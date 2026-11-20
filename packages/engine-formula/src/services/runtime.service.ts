@@ -1074,7 +1074,11 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
     }
 
     setRuntimeFeatureRange(featureId: string, featureRange: IFeatureDirtyRangeType) {
-        this._runtimeFeatureRange[featureId] = featureRange;
+        if (Object.keys(featureRange).length) {
+            this._runtimeFeatureRange[featureId] = featureRange;
+        } else {
+            delete this._runtimeFeatureRange[featureId];
+        }
     }
 
     getRuntimeFeatureCellData() {
@@ -1082,7 +1086,11 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
     }
 
     setRuntimeFeatureCellData(featureId: string, featureData: IRuntimeUnitDataType) {
-        this._runtimeFeatureCellData[featureId] = featureData;
+        if (Object.keys(featureData).length) {
+            this._runtimeFeatureCellData[featureId] = featureData;
+        } else {
+            delete this._runtimeFeatureCellData[featureId];
+        }
     }
 
     setDependencyTreeModelData(data: IFormulaDependencyTreeJson[]) {

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICellData, IUnitRange, IWorkbookCalculationSettings, Nullable } from '@univerjs/core';
+import type { ICellData, IRange, IUnitRange, IWorkbookCalculationSettings, Nullable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import {
     CellValueType,
@@ -133,6 +133,7 @@ interface IFeatureOutput {
 export class CalculateFormulaService extends Disposable implements ICalculateFormulaService {
     private readonly _featureOutputs = new Map<string, Map<string, IFeatureOutput>>();
     private readonly _releasedFeatureRanges = new Set<IUnitRange>();
+    private _activeFeatureCalculation?: { unitId: string; subUnitId: string; featureId: string; invalidated: boolean };
     protected readonly _executionInProgressListener$ = new Subject<IExecutionInProgressParams>();
 
     readonly executionInProgressListener$ = this._executionInProgressListener$.asObservable();
@@ -375,6 +376,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         super();
         if (_features) {
             this.disposeWithMe(_features.onChanged$.subscribe(({ unitId, subUnitId, featureIds }) => {
+                const active = this._activeFeatureCalculation;
+                if (active?.unitId === unitId && active.subUnitId === subUnitId && featureIds.includes(active.featureId)) {
+                    active.invalidated = true;
+                }
                 for (const id of featureIds) {
                     const owners = this._featureOutputs.get(id);
                     const owner = JSON.stringify([unitId, subUnitId]);
@@ -402,7 +407,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
 
     protected _loadFeatureDirtyRanges(config: IFormulaDatasetConfig): IUnitRange[] {
         const released = [...this._releasedFeatureRanges];
-        this._currentConfigService.load(released.length ? { ...config, dirtyRanges: [...config.dirtyRanges, ...released] } : config);
+        const { dirtyRanges } = this._getArrayFormulaDirtyRangeAndExcludedRange({}, this._runtimeService.getRuntimeFeatureRange());
+        const pending = [...released, ...dirtyRanges];
+        this._currentConfigService.load(pending.length ? { ...config, dirtyRanges: [...config.dirtyRanges, ...pending] } : config);
         return released;
     }
 
@@ -465,6 +472,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         this._runtimeService.releaseCalculationCache?.();
         super.dispose();
 
+        for (const id of this._featureOutputs.keys()) {
+            this._runtimeService.setRuntimeFeatureCellData(id, {});
+            this._runtimeService.setRuntimeFeatureRange(id, {});
+        }
         this._featureOutputs.clear();
         this._releasedFeatureRanges.clear();
         this._executionInProgressListener$.complete();
@@ -1417,11 +1428,24 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
              * and return the dirty area marked by the feature,
              * so as to allow the formulas depending on the dirty area to continue the calculation.
              */
-            if (this._features && this._features.get(tree.unitId, tree.subUnitId, featureId)?.getDirtyData !== getDirtyData) {
+            const registration = this._features?.get(tree.unitId, tree.subUnitId, featureId);
+            if (this._features && registration?.getDirtyData !== getDirtyData) {
                 return false;
             }
-            const { runtimeCellData, dirtyRanges } = getDirtyData(this._currentConfigService.getDirtyData(true), this._runtimeService.getAllRuntimeData());
-            this._setFeatureOutput(featureId, tree.unitId, tree.subUnitId, { runtimeCellData, dirtyRanges });
+            const active = { unitId: tree.unitId, subUnitId: tree.subUnitId, featureId, invalidated: false };
+            this._activeFeatureCalculation = active;
+            let output: IFeatureOutput;
+            try {
+                output = getDirtyData(this._currentConfigService.getDirtyData(true), this._runtimeService.getAllRuntimeData());
+            } finally {
+                this._activeFeatureCalculation = undefined;
+            }
+
+            // Even re-registering the same object invalidates work from its previous lifetime.
+            if (this._disposed || active.invalidated || (this._features && this._features.get(tree.unitId, tree.subUnitId, featureId) !== registration)) {
+                return false;
+            }
+            this._setFeatureOutput(featureId, tree.unitId, tree.subUnitId, output);
             return false;
         }
 

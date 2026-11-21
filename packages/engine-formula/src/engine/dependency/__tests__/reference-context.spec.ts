@@ -103,7 +103,7 @@ it('selects order and size sensitive references while retaining ordinary formula
     } finally { bed.univer.dispose(); }
 });
 
-it('executes explicitly dirty opaque features once while propagating their output to formulas and chained features', async () => {
+it.each([false, true])('propagates dirty features once to formulas and chained features (reverse registration: %s)', async (reverseRegistration) => {
     const bed = createCommandTestBed({ id: 'test', name: 'test', appVersion: '1.3.1', locale: LocaleType.EN_US, styles: {}, sheetOrder: ['s'], sheets: { s: { id: 's', name: 'Sheet', rowCount: 10, columnCount: 10 } } });
     const service = bed.get(ICalculateFormulaService);
     let featureValue = 41;
@@ -156,6 +156,12 @@ it('executes explicitly dirty opaque features once while propagating their outpu
                 };
             },
         });
+        if (reverseRegistration) {
+            const features = bed.get(IFeatureCalculationManagerService);
+            const registration = features.get('test', 's', 'feature')!;
+            features.remove('test', 's', ['feature']);
+            features.register('test', 's', 'feature', registration);
+        }
         const config = { formulaData: { test: { s: { 0: { 0: { f: '=B1' }, 2: { f: '=5' }, 4: { f: '=D1' } } } } }, arrayFormulaCellData: {}, arrayFormulaRange: {}, forceCalculate: true, dirtyRanges: [], dirtyNameMap: {}, dirtyDefinedNameMap: {}, dirtyUnitFeatureMap: {}, dirtyUnitOtherFormulaMap: {} };
         await service.execute(config);
         featureValue = 42;
@@ -168,9 +174,17 @@ it('executes explicitly dirty opaque features once while propagating their outpu
         await service.execute({ ...config, forceCalculate: false, dirtyUnitFeatureMap });
         expect(observed).toEqual([[41, 5, 82], [42, undefined, 84], [43, undefined, 86]]);
         expect(executions).toHaveLength(1);
-        expect(chainedExecutions).toContain(FormulaExecuteStageType.CURRENTLY_CALCULATING_ARRAY_FORMULA);
+        expect(chainedExecutions).toContain(FormulaExecuteStageType.CURRENTLY_CALCULATING);
         expect(dirtyUnitFeatureMap).toEqual({ test: { s: { feature: true } } });
         expect(bed.get(IFormulaCurrentConfigService).isForceCalculate()).toBe(false);
+        executions.length = 0;
+        chainedExecutions.length = 0;
+        await service.execute({ ...config, forceCalculate: false, dirtyRanges: [
+            { unitId: 'test', sheetId: 's', range: { startRow: 0, endRow: 0, startColumn: 5, endColumn: 5 } },
+        ] });
+        expect(observed[3]).toEqual([undefined, undefined, undefined]);
+        expect(executions).toHaveLength(0);
+        expect(chainedExecutions).toHaveLength(0);
     } finally {
         subscription.unsubscribe();
         bed.univer.dispose();

@@ -854,14 +854,29 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
          * registration Executor based on the dependency relationship.
          */
         const featureMap = this._featureCalculationManagerService.getReferenceExecutorMap();
+        const registrations: Array<{ featureId: string; params: IFeatureCalculationManagerParam }> = [];
         featureMap.forEach((subUnitMap, _) => {
             subUnitMap.forEach((featureMap, _) => {
                 featureMap.forEach((params, featureId) => {
                     const treeId = this._dependencyManagerService.getFeatureFormulaDependency(params.unitId, params.subUnitId, featureId);
                     this._getFeatureFormulaTreePro(featureId, treeId, params);
+                    registrations.push({ featureId, params });
                 });
             });
         });
+        // Bind feature-to-feature edges after collecting every output, regardless of registration order.
+        for (const { featureId, params } of registrations) {
+            const nodes = this._getFeatureFormulaDependencyNodes(params.dependencyRanges);
+            if (nodes.length) {
+                this._dependencyManagerService.addFeatureFormulaDependency(
+                    params.unitId,
+                    params.subUnitId,
+                    featureId,
+                    { rangeList: params.dependencyRanges },
+                    nodes
+                );
+            }
+        }
     }
 
     private _getFeatureFormulaTreePro(featureId: string, treeId: Nullable<number>, params: IFeatureCalculationManagerParam) {

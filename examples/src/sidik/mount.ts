@@ -14,259 +14,132 @@
  * limitations under the License.
  */
 
-import type { HasilImpor } from '@sidik/xlsx-import';
-import type { IWorkbookData } from '@univerjs/core';
-import type { FUniver } from '@univerjs/core/facade';
-import { imporFile } from '@sidik/xlsx-import';
-import { LocaleType } from '@univerjs/core';
-import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
-import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
-import { createUniver } from '@univerjs/presets';
 import { loadSheetLocale } from 'virtual:univer-examples-sheet-locale';
 import type { MountExample } from '../mount-example';
-import type { IStudioTab } from './studio-shell';
-import { applyWorkbenchUIChrome, createMountedUniver } from '../mount-example';
-import { applyWorkbookZoom } from '../sheets/apply-workbook-zoom';
-import { getEffectiveWorkbenchRegion } from '../workbench-settings';
-import { alamatApi } from './api/konfigurasi';
+import type { IRuangKerja } from './ruang-kerja';
+import type { ServerState } from './server-controller';
+import type { IMasuk } from './ui/masuk';
+import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { createTokenStore } from './api/sesi';
+import { hostServer } from './bagian';
+import { el } from './dom';
+import { createRuangKerja } from './ruang-kerja';
 import { createServerController } from './server-controller';
-import { createServerPanel } from './server-panel';
-import { createStudioShell } from './studio-shell';
+import { buatLayarKlienLama, buatLayarMemeriksa } from './ui/layar-polos';
+import { createMasuk } from './ui/masuk';
+import { bacaTema, terapkanTema } from './ui/tema';
 import '../sheets/global.css';
 import './studio.css';
 
-interface IStudioEntry {
-    key: string;
-    result: HasilImpor;
-    /** Latest state of the workbook, captured when the user leaves the tab. Undefined until then. */
-    snapshot?: IWorkbookData;
-}
+export const PESAN_STUDIO_BELUM_SIAP = 'Studio belum siap membuka master. Muat ulang halaman.';
 
-/** Workbench locale ids are the same strings as `LocaleType`; resolve through the enum so the types agree. */
-function toUniverLocale(locale: string): LocaleType {
-    return Object.values(LocaleType).find((value) => value === locale) ?? LocaleType.EN_US;
-}
+type JenisLayar = 'memeriksa' | 'keluar' | 'kedaluwarsa' | 'masuk';
 
-let entryCounter = 0;
-
-function nextEntryKey(): string {
-    entryCounter += 1;
-    return `berkas-${entryCounter}`;
-}
-
-async function importOne(file: File): Promise<HasilImpor> {
-    try {
-        return await imporFile(file);
-    } catch (error) {
-        // Reading the file itself failed (for example a directory or a revoked handle).
-        return {
-            status: 'galat',
-            nama: file.name,
-            ukuran: file.size,
-            pesan: error instanceof Error ? error.message : String(error),
-        };
-    }
-}
-
+/**
+ * Studio for the Sidik lab. Nothing opens before the account has signed in: the screen follows the state of the
+ * session controller (checking, signed out, outdated Studio, signed in). The signed in part is created on sign in
+ * and removed on sign out, an ended session or an outdated client, so no master stays in the page afterwards.
+ */
 export const mount: MountExample = async (host, options) => {
-    const univerLocale = toUniverLocale(options.locale);
     const localePack = await loadSheetLocale(options.locale);
+    const alamat = alamatApi();
+    // Screens show the host only. The full address is for the client, never for the user.
+    const hostAlamat = hostServer(alamat);
 
-    const entries: IStudioEntry[] = [];
-    let activeKey: string | undefined;
-    let currentZoom = options.zoomRatio;
+    const akar = el('div', 'sidik-app');
+    terapkanTema(akar, bacaTema());
+    host.replaceChildren(akar);
+
+    let ruang: IRuangKerja | undefined;
+    let layarMasuk: IMasuk | undefined;
+    let jenisKini: JenisLayar | undefined;
     let disposed = false;
-    // Imports and tab switches touch the one Univer instance, so they run one at a time.
-    let queue: Promise<void> = Promise.resolve();
 
-    const shell = createStudioShell(host, {
-        onFiles: (files) => enqueue(() => addFiles(files)),
-        onSelect: (key) => enqueue(() => activate(key)),
-        onClose: (key) => enqueue(() => closeEntry(key)),
-    });
-
-    // Signing in to the Sidik API is optional: it only adds the master list. Local import works without it.
-    const serverAddress = alamatApi();
-    const server = createServerController({ baseUrl: serverAddress, tokenStore: createTokenStore() });
-    const serverPanel = createServerPanel(shell.serverHost, server, serverAddress);
-    void server.start();
-
-    const { univer, univerAPI } = createUniver({
-        locale: univerLocale,
-        region: toUniverLocale(getEffectiveWorkbenchRegion(options)),
-        locales: {
-            [univerLocale]: localePack,
+    const controller = createServerController({
+        baseUrl: alamat,
+        tokenStore: createTokenStore(),
+        versiKlien: VERSI_KLIEN,
+        onBukaMaster: async (id, client) => {
+            if (ruang === undefined) {
+                throw new Error(PESAN_STUDIO_BELUM_SIAP);
+            }
+            await ruang.bukaMaster(id, client);
         },
-        theme: options.theme,
-        darkMode: options.darkMode,
-        direction: options.direction,
-        presets: [
-            UniverSheetsCorePreset({ container: shell.sheetHost, ribbonType: options.ribbonType }),
-            UniverSheetsFindReplacePreset(),
-        ],
     });
 
-    function enqueue(task: () => Promise<void>): void {
-        queue = queue.then(task).catch((error) => {
-            if (!disposed) {
-                shell.setStatus(`Galat: ${error instanceof Error ? error.message : String(error)}`);
+    function lepasRuang(): void {
+        ruang?.dispose();
+        ruang = undefined;
+    }
+
+    function tampilkan(jenis: JenisLayar, layar: HTMLElement): void {
+        jenisKini = jenis;
+        akar.replaceChildren(layar);
+    }
+
+    function gambar(state: ServerState): void {
+        if (state.kind === 'masuk') {
+            layarMasuk = undefined;
+            if (ruang === undefined) {
+                ruang = createRuangKerja({
+                    state,
+                    controller,
+                    host: hostAlamat,
+                    akarTema: akar,
+                    options,
+                    localePack,
+                });
+                tampilkan('masuk', ruang.el);
+            } else {
+                ruang.perbarui(state);
             }
-        });
-    }
-
-    function findEntry(key: string | undefined): IStudioEntry | undefined {
-        return key === undefined ? undefined : entries.find((entry) => entry.key === key);
-    }
-
-    function refreshTabs(): void {
-        const tabs: IStudioTab[] = entries.map((entry) => ({
-            key: entry.key,
-            name: entry.result.nama,
-            status: entry.result.status,
-        }));
-        shell.setTabs(tabs, activeKey);
-    }
-
-    /** Keep edits: read the open workbook back into its entry, then remove it from Univer. */
-    function leaveCurrentWorkbook(univerApi: FUniver): void {
-        const open = univerApi.getActiveWorkbook();
-        if (!open) {
-            return;
-        }
-        const owner = findEntry(activeKey);
-        if (owner?.result.status === 'ok') {
-            owner.snapshot = open.save();
-        }
-        univerApi.disposeUnit(open.getId());
-    }
-
-    async function showEntry(entry: IStudioEntry | undefined): Promise<void> {
-        leaveCurrentWorkbook(univerAPI);
-        activeKey = entry?.key;
-        refreshTabs();
-        shell.setSummary(entry?.result);
-
-        if (!entry) {
-            shell.setOverlay({ kind: 'empty' });
             return;
         }
 
-        const { result } = entry;
-        if (result.status !== 'ok') {
-            shell.setOverlay({
-                kind: 'message',
-                title: result.status === 'ditolak' ? 'Berkas ini tidak dibuka' : 'Berkas ini gagal dibaca',
-                text: result.pesan,
-            });
-            return;
-        }
-
-        // First open: show exactly what Excel saved when every formula has a cached value.
-        // Reopened after edits: the snapshot already holds computed values, so only fill what is empty.
-        univerAPI.getFormula().setInitialFormulaComputing(
-            entry.snapshot ? CalculationMode.WHEN_EMPTY : CalculationMode[result.modeHitung]
-        );
-        univerAPI.createWorkbook(entry.snapshot ?? result.data);
-        shell.setOverlay({ kind: 'none' });
-        if (currentZoom !== 1) {
-            await applyZoomWhenRendered(currentZoom);
+        lepasRuang();
+        if (state.kind === 'memeriksa') {
+            if (jenisKini !== 'memeriksa') {
+                layarMasuk = undefined;
+                tampilkan('memeriksa', buatLayarMemeriksa());
+            }
+        } else if (state.kind === 'kedaluwarsa') {
+            if (jenisKini !== 'kedaluwarsa') {
+                layarMasuk = undefined;
+                tampilkan('kedaluwarsa', buatLayarKlienLama(VERSI_KLIEN, hostAlamat));
+            }
+        } else {
+            if (jenisKini !== 'keluar' || layarMasuk === undefined) {
+                layarMasuk = createMasuk({
+                    host: hostAlamat,
+                    versi: VERSI_KLIEN,
+                    onMasuk: (identifier, password) => void controller.login(identifier, password),
+                });
+                tampilkan('keluar', layarMasuk.el);
+            }
+            layarMasuk.perbarui({ sibuk: state.sibuk, galat: state.galat });
         }
     }
 
-    /**
-     * Zoom is cosmetic. Right after createWorkbook the render unit is not ready yet, so the first
-     * attempt can fail; retry a few frames later and never surface a zoom failure as an import error.
-     */
-    async function applyZoomWhenRendered(zoomRatio: typeof options.zoomRatio): Promise<void> {
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    // Subscribing draws the first screen at once. `start` then restores a stored session, if there is one.
+    const berhenti = controller.subscribe((state) => {
+        if (!disposed) {
+            gambar(state);
+        }
+    });
+    void controller.start();
+
+    return {
+        dispose() {
             if (disposed) {
                 return;
             }
-            try {
-                await applyWorkbookZoom(univerAPI, { ...options, zoomRatio });
-                return;
-            } catch {
-                // Rollback already restored the previous zoom; try again on the next frame.
-            }
-        }
-    }
-
-    async function activate(key: string): Promise<void> {
-        const entry = findEntry(key);
-        if (!entry || key === activeKey) {
-            return;
-        }
-        await showEntry(entry);
-    }
-
-    async function closeEntry(key: string): Promise<void> {
-        const index = entries.findIndex((entry) => entry.key === key);
-        if (index < 0) {
-            return;
-        }
-        if (key !== activeKey) {
-            entries.splice(index, 1);
-            refreshTabs();
-            return;
-        }
-        leaveCurrentWorkbook(univerAPI);
-        entries.splice(index, 1);
-        activeKey = undefined;
-        await showEntry(entries[Math.min(index, entries.length - 1)]);
-    }
-
-    async function addFiles(files: File[]): Promise<void> {
-        let firstAdded: IStudioEntry | undefined;
-        let firstOpenable: IStudioEntry | undefined;
-        for (const [index, file] of files.entries()) {
-            shell.setStatus(`Mengimpor ${index + 1} dari ${files.length}: ${file.name}`);
-            const result = await importOne(file);
-            if (disposed) {
-                return;
-            }
-            const entry: IStudioEntry = { key: nextEntryKey(), result };
-            entries.push(entry);
-            firstAdded ??= entry;
-            if (result.status === 'ok') {
-                firstOpenable ??= entry;
-            }
-            refreshTabs();
-        }
-        shell.setStatus(undefined);
-        // Open the first file that actually has a workbook; if none does, show why the first one was refused.
-        await showEntry(firstOpenable ?? firstAdded);
-    }
-
-    try {
-        applyWorkbenchUIChrome(univerAPI, options.uiChrome);
-        const mounted = createMountedUniver(
-            host,
-            univer,
-            univerAPI,
-            options,
-            loadSheetLocale,
-            (nextOptions) => {
-                currentZoom = nextOptions.zoomRatio;
-                return applyWorkbookZoom(univerAPI, nextOptions);
-            }
-        );
-        return {
-            ...mounted,
-            dispose() {
-                disposed = true;
-                serverPanel.dispose();
-                shell.dispose();
-                mounted.dispose();
-            },
-        };
-    } catch (error) {
-        disposed = true;
-        serverPanel.dispose();
-        shell.dispose();
-        univer.dispose();
-        host.replaceChildren();
-        throw error;
-    }
+            disposed = true;
+            berhenti();
+            lepasRuang();
+            layarMasuk = undefined;
+            host.replaceChildren();
+        },
+        // Studio has no settings menu: language, region and look are fixed, and light or dark is chosen inside.
+        updateSettings: () => Promise.resolve(),
+    };
 };

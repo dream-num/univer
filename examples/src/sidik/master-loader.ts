@@ -17,12 +17,18 @@
 import type { ImporBerhasil } from '@sidik/xlsx-import';
 import type { SelPerLembar } from './adapter';
 import type { IStudioClient } from './api/client';
-import type { ISelKanonik } from './api/tipe';
+import type { ISelKanonik, IWorkbookDetail } from './api/tipe';
 import { masterKeHasil } from './adapter';
 import { ApiError } from './api/galat';
 
 /** Rows asked per request. The server clips a longer range to this limit (`MAKS_BARIS_HALAMAN`). */
 export const BARIS_PER_PERMINTAAN = 500;
+
+/** A master read from the server: the workbook in the local import shape, and the detail the server sent with it. */
+export interface IMasterTermuat {
+    hasil: ImporBerhasil;
+    detail: IWorkbookDetail;
+}
 
 /**
  * Read one master from the server, every page of every sheet, and return it in the same shape as a
@@ -30,6 +36,11 @@ export const BARIS_PER_PERMINTAAN = 500;
  * excluded (old format) has no cells and is not requested.
  */
 export async function muatMaster(client: IStudioClient, id: number): Promise<ImporBerhasil> {
+    return (await muatMasterLengkap(client, id)).hasil;
+}
+
+/** Same as `muatMaster`, and also hands back the detail, so the screen can tell an old version from the active master. */
+export async function muatMasterLengkap(client: IStudioClient, id: number): Promise<IMasterTermuat> {
     const detail = await client.detailWorkbook(id);
     const sel: Record<number, ISelKanonik[]> = {};
 
@@ -58,5 +69,5 @@ export async function muatMaster(client: IStudioClient, id: number): Promise<Imp
         }
     }
 
-    return masterKeHasil(detail, sel as SelPerLembar);
+    return { hasil: masterKeHasil(detail, sel as SelPerLembar), detail };
 }

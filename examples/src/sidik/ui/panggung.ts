@@ -1,0 +1,281 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { HasilImpor, ImporBerhasil } from '@sidik/xlsx-import';
+import { button, el, icon } from '../dom';
+import { IKON } from './ikon';
+import { pasangSeret } from './seret';
+
+/** What a tab needs to know about one opened workbook. */
+export interface ITabPanggung {
+    key: string;
+    nama: string;
+    status: HasilImpor['status'];
+}
+
+export type OverlayPanggung = { kind: 'none' } | { kind: 'pesan'; judul: string; teks: string };
+
+export interface IPanggungOpsi {
+    /** Back to the list of masters. */
+    onKembali: () => void;
+    onPilih: (key: string) => void;
+    onTutup: (key: string) => void;
+    /** Files dropped on the sheet. */
+    onBerkas: (berkas: File[]) => void;
+}
+
+export interface IPanggung {
+    readonly el: HTMLElement;
+    /** Empty element that Univer mounts into. The stage never touches its children. */
+    readonly sheetHost: HTMLElement;
+    setTabs: (tabs: ITabPanggung[], aktif: string | undefined) => void;
+    setRingkasan: (hasil: HasilImpor | undefined, dariServer: boolean) => void;
+    setOverlay: (overlay: OverlayPanggung) => void;
+    /** A busy line at the right of the tab bar. Pass undefined to clear it. */
+    setStatus: (teks: string | undefined) => void;
+    /** Shows the banner for an old version, which is read-only. */
+    setRiwayat: (tampil: boolean) => void;
+    /** Shows "Baca saja" next to the tabs. */
+    setBacaSaja: (bacaSaja: boolean) => void;
+    dispose: () => void;
+}
+
+export const TEKS_BANNER_RIWAYAT = 'Riwayat — bukan master aktif';
+export const TEKS_BANNER_RIWAYAT_RINCI
+    = 'Versi lama yang sudah digantikan. Tampil baca saja — tidak bisa diedit atau dihitung ulang.';
+
+const FORMAT_ANGKA = new Intl.NumberFormat('id-ID');
+
+export function formatUkuran(byte: number): string {
+    if (byte < 1024) {
+        return `${FORMAT_ANGKA.format(byte)} B`;
+    }
+    if (byte < 1024 * 1024) {
+        return `${FORMAT_ANGKA.format(Math.round(byte / 1024))} KB`;
+    }
+    return `${(byte / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+/** The sentence about formulas in the summary. A master from the server is never calculated by Studio. */
+export function jelaskanHitungan(hasil: ImporBerhasil, dariServer: boolean): string {
+    const { rumus, rumusTanpaCache } = hasil.ringkasan;
+    if (rumus === 0) {
+        return 'Tidak ada rumus di berkas ini.';
+    }
+    if (dariServer) {
+        return rumusTanpaCache === 0
+            ? 'Nilai rumus dihitung dan disimpan oleh server. Studio menampilkannya apa adanya dan tidak menghitung ulang.'
+            : `${FORMAT_ANGKA.format(rumusTanpaCache)} rumus belum punya hasil tersimpan di server, jadi selnya tampil kosong. Studio tidak menghitung ulang.`;
+    }
+    if (hasil.modeHitung === 'NO_CALCULATION') {
+        return 'Semua rumus punya hasil tersimpan dari Excel. Nilai ditampilkan apa adanya; saat sel diubah, rumus yang bergantung dihitung ulang.';
+    }
+    return `${FORMAT_ANGKA.format(rumusTanpaCache)} rumus belum punya hasil tersimpan. Hasilnya dihitung oleh mesin Univer saat dibuka dan bisa berbeda dari Excel.`;
+}
+
+function barisStat(label: string, nilai: number): HTMLElement {
+    const baris = el('div', 'sidik-stat');
+    baris.append(el('dt', undefined, label), el('dd', undefined, FORMAT_ANGKA.format(nilai)));
+    return baris;
+}
+
+function daftarFitur(item: Array<{ label: string; jumlah: number }>): HTMLElement {
+    const daftar = el('ul', 'sidik-feature-list');
+    for (const satu of item) {
+        const li = el('li');
+        li.append(el('span', undefined, satu.label), el('b', undefined, FORMAT_ANGKA.format(satu.jumlah)));
+        daftar.append(li);
+    }
+    return daftar;
+}
+
+function seksi(judul: string, nada: 'ok' | 'warn' | 'note', isi: HTMLElement): HTMLElement {
+    const kotak = el('section', `sidik-section sidik-section-${nada}`);
+    kotak.append(el('h3', undefined, judul), isi);
+    return kotak;
+}
+
+/** Fills the summary panel with what the import read and what it left out. */
+export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefined, dariServer: boolean): void {
+    wadah.replaceChildren();
+    if (hasil === undefined) {
+        wadah.append(el('p', 'sidik-muted', 'Belum ada berkas. Ringkasan muncul di sini setelah workbook dibuka.'));
+        return;
+    }
+
+    wadah.append(el('h2', 'sidik-file-name', hasil.nama), el('p', 'sidik-muted', formatUkuran(hasil.ukuran)));
+
+    if (hasil.status !== 'ok') {
+        const judul = hasil.status === 'ditolak' ? 'Tidak dibuka' : 'Gagal dibaca';
+        wadah.append(seksi(judul, 'warn', el('p', undefined, hasil.pesan)));
+        return;
+    }
+
+    const { ringkasan } = hasil;
+    const stat = el('dl', 'sidik-stats');
+    stat.append(
+        barisStat('Lembar', ringkasan.jumlahLembar),
+        barisStat('Lembar tersembunyi', ringkasan.lembarTersembunyi),
+        barisStat('Sel terisi', ringkasan.selTerisi),
+        barisStat('Rumus', ringkasan.rumus),
+        barisStat('Rumus array', ringkasan.rumusArray),
+        barisStat('Sel digabung', ringkasan.merge),
+        barisStat('Nama terdefinisi', ringkasan.namaTerdefinisi)
+    );
+    wadah.append(seksi('Terbaca dan dibawa', 'ok', stat));
+    wadah.append(seksi('Nilai rumus', 'note', el('p', undefined, jelaskanHitungan(hasil, dariServer))));
+
+    if (ringkasan.tidakTerbawa.length > 0) {
+        wadah.append(seksi('Tidak terbawa', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
+    }
+    if (ringkasan.disederhanakan.length > 0) {
+        wadah.append(seksi('Disederhanakan', 'note', daftarFitur(ringkasan.disederhanakan)));
+    }
+
+    wadah.append(
+        el(
+            'p',
+            'sidik-muted sidik-footnote',
+            'Ringkasan ini dibuat otomatis oleh kode, tanpa model bahasa. Hanya fitur yang dikenali kode impor yang dicantumkan; sisanya belum diperiksa.'
+        )
+    );
+}
+
+function labelStatus(status: HasilImpor['status']): string {
+    if (status === 'ok') {
+        return '';
+    }
+    return status === 'ditolak' ? 'tidak dibuka' : 'gagal';
+}
+
+/**
+ * The sheet area of Workbook Alat. It holds the one Univer sheet, a bar of tabs (one per opened workbook),
+ * the banner for an old version and a summary panel. The page around it is drawn by the shell.
+ */
+export function createPanggung(opsi: IPanggungOpsi): IPanggung {
+    const akar = el('div', 'sidik-panggung');
+
+    const bilah = el('div', 'sidik-bilah-lembar');
+    const kembali = el('button', 'sidik-tombol-ikon');
+    kembali.type = 'button';
+    kembali.title = 'Kembali ke daftar';
+    kembali.setAttribute('aria-label', 'Kembali ke daftar');
+    kembali.append(icon(IKON.kembali, 20));
+    kembali.addEventListener('click', opsi.onKembali);
+
+    const daftarTab = el('div', 'sidik-tabs');
+    daftarTab.setAttribute('role', 'tablist');
+    daftarTab.setAttribute('aria-label', 'Workbook yang dibuka');
+    const status = el('span', 'sidik-status-lembar');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.hidden = true;
+    const bacaSaja = el('span', 'sidik-badge sidik-badge-redup', 'Baca saja');
+    bacaSaja.hidden = true;
+    const tombolRingkasan = button('Ringkasan', 'sidik-tombol-teks sidik-kecil-tombol');
+    tombolRingkasan.setAttribute('aria-pressed', 'false');
+    bilah.append(kembali, daftarTab, status, bacaSaja, tombolRingkasan);
+
+    const spanduk = el('div', 'sidik-spanduk-riwayat');
+    spanduk.setAttribute('role', 'note');
+    spanduk.hidden = true;
+    spanduk.append(el('b', undefined, TEKS_BANNER_RIWAYAT), el('span', undefined, TEKS_BANNER_RIWAYAT_RINCI));
+
+    const badan = el('div', 'sidik-lembar-badan');
+    const sheetHost = el('div', 'sidik-sheet');
+    const overlay = el('div', 'sidik-overlay');
+    overlay.hidden = true;
+    const ringkasan = el('aside', 'sidik-ringkasan');
+    ringkasan.setAttribute('aria-label', 'Ringkasan workbook');
+    ringkasan.hidden = true;
+    badan.append(sheetHost, overlay, ringkasan);
+
+    const tirai = el('div', 'sidik-drop-veil', 'Lepas berkas di sini untuk mengimpor');
+    tirai.hidden = true;
+    akar.append(bilah, spanduk, badan, tirai);
+
+    let ringkasanTerbuka = false;
+    tombolRingkasan.addEventListener('click', () => {
+        ringkasanTerbuka = !ringkasanTerbuka;
+        ringkasan.hidden = !ringkasanTerbuka;
+        tombolRingkasan.setAttribute('aria-pressed', String(ringkasanTerbuka));
+    });
+
+    const lepasSeret = pasangSeret(akar, {
+        onBerkas: opsi.onBerkas,
+        onAktif: (aktif) => {
+            tirai.hidden = !aktif;
+        },
+    });
+
+    return {
+        el: akar,
+        sheetHost,
+        setTabs(tab, aktif) {
+            daftarTab.replaceChildren();
+            for (const satu of tab) {
+                const terpilih = satu.key === aktif;
+                const item = el('div', 'sidik-tab');
+                item.dataset.status = satu.status;
+                item.setAttribute('aria-selected', String(terpilih));
+
+                const pilih = el('button', 'sidik-tab-pilih');
+                pilih.type = 'button';
+                pilih.setAttribute('role', 'tab');
+                pilih.setAttribute('aria-selected', String(terpilih));
+                pilih.append(el('span', 'sidik-tab-nama', satu.nama));
+                const label = labelStatus(satu.status);
+                if (label !== '') {
+                    pilih.append(el('span', 'sidik-badge sidik-badge-awas', label));
+                }
+                pilih.addEventListener('click', () => opsi.onPilih(satu.key));
+
+                const tutup = el('button', 'sidik-tab-tutup', '×');
+                tutup.type = 'button';
+                tutup.setAttribute('aria-label', `Tutup ${satu.nama}`);
+                tutup.addEventListener('click', () => opsi.onTutup(satu.key));
+
+                item.append(pilih, tutup);
+                daftarTab.append(item);
+            }
+        },
+        setRingkasan(hasil, dariServer) {
+            gambarRingkasan(ringkasan, hasil, dariServer);
+        },
+        setOverlay(berikut) {
+            overlay.replaceChildren();
+            overlay.hidden = berikut.kind === 'none';
+            if (berikut.kind === 'pesan') {
+                const isi = el('div', 'sidik-overlay-isi sidik-overlay-awas');
+                isi.append(el('h2', undefined, berikut.judul), el('p', undefined, berikut.teks));
+                overlay.append(isi);
+            }
+        },
+        setStatus(teks) {
+            status.hidden = teks === undefined;
+            status.textContent = teks ?? '';
+        },
+        setRiwayat(tampil) {
+            spanduk.hidden = !tampil;
+        },
+        setBacaSaja(nilai) {
+            bacaSaja.hidden = !nilai;
+        },
+        dispose() {
+            lepasSeret();
+        },
+    };
+}

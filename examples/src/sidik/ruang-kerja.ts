@@ -1,0 +1,512 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * The signed-in part of Studio: the shell of the old Flutter Studio, its pages and the one Univer sheet stage.
+ * It lives from sign in to sign out. Sign out, an ended session and an outdated client all dispose it, so no
+ * master stays in the page after the account leaves.
+ */
+
+import type { HasilImpor } from '@sidik/xlsx-import';
+import type { IWorkbookData } from '@univerjs/core';
+import type { FUniver } from '@univerjs/core/facade';
+import { imporFile } from '@sidik/xlsx-import';
+import { LocaleType } from '@univerjs/core';
+import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
+import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
+import { createUniver } from '@univerjs/presets';
+import type { LoadExampleLocale } from '../mount-example';
+import type { IWorkbenchMountOptions } from '../workbench-settings';
+import type { IStudioClient } from './api/client';
+import type { IWorkbookRingkas } from './api/tipe';
+import type { KunciBagian } from './bagian';
+import type { IServerController } from './server-controller';
+import type { ICangkang } from './ui/cangkang';
+import type { IDialogSesi } from './ui/dialog-sesi';
+import type { ModeTema } from './ui/tema';
+import type { IHalaman, StateMasuk } from './ui/tipe';
+import { applyWorkbenchUIChrome, createUniverDisposer } from '../mount-example';
+import { getEffectiveWorkbenchRegion } from '../workbench-settings';
+import { bacaKesehatan } from './api/kesehatan';
+import { alamatApi } from './api/konfigurasi';
+import { bolehBagian, cariBagian } from './bagian';
+import { muatMasterLengkap } from './master-loader';
+import { createBeranda } from './ui/beranda';
+import { createCangkang } from './ui/cangkang';
+import { createDaftarWorkbook } from './ui/daftar-workbook';
+import { createDialogSesi } from './ui/dialog-sesi';
+import { createImpor, JUDUL_IMPOR } from './ui/impor';
+import { createPanggung } from './ui/panggung';
+import { createRiwayat } from './ui/riwayat';
+import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
+import { adalahRiwayat } from './workbook-daftar';
+
+export const TEKS_TANPA_IZIN_IMPOR = 'Akun ini tidak punya izin mengimpor berkas.';
+const JEDA_PESAN_MS = 4000;
+
+export interface IRuangKerjaOpsi {
+    state: StateMasuk;
+    controller: IServerController;
+    /** Host of the server for the status bar. Never a URL. */
+    host: string;
+    /** The element that carries the light or dark choice. */
+    akarTema: HTMLElement;
+    options: IWorkbenchMountOptions;
+    localePack: Awaited<ReturnType<LoadExampleLocale>>;
+}
+
+export interface IRuangKerja {
+    readonly el: HTMLElement;
+    perbarui: (state: StateMasuk) => void;
+    /** Loads one master from the server and shows it on the stage. Rejects when it cannot be loaded or shown. */
+    bukaMaster: (id: number, client: IStudioClient) => Promise<void>;
+    dispose: () => void;
+}
+
+interface IEntriStudio {
+    key: string;
+    result: HasilImpor;
+    /** `server` is a master from the API (read only); `lokal` is a file the user dropped on the stage. */
+    sumber: 'server' | 'lokal';
+    /** An old version of a master. */
+    riwayat: boolean;
+    serverId?: number;
+    /** Latest state of the workbook, captured when the user leaves the tab. Undefined until then. */
+    snapshot?: IWorkbookData;
+}
+
+/** Workbench locale ids are the same strings as `LocaleType`; resolve through the enum so the types agree. */
+function keLocaleUniver(locale: string): LocaleType {
+    return Object.values(LocaleType).find((value) => value === locale) ?? LocaleType.EN_US;
+}
+
+async function imporSatu(file: File): Promise<HasilImpor> {
+    try {
+        return await imporFile(file);
+    } catch (error) {
+        // Reading the file itself failed (for example a directory or a revoked handle).
+        return {
+            status: 'galat',
+            nama: file.name,
+            ukuran: file.size,
+            pesan: error instanceof Error ? error.message : String(error),
+        };
+    }
+}
+
+let hitungEntri = 0;
+
+function kunciEntri(): string {
+    hitungEntri += 1;
+    return `berkas-${hitungEntri}`;
+}
+
+function pesanGalat(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
+    const { controller, options } = opsi;
+    let state = opsi.state;
+    let tema: ModeTema = bacaTema();
+    let disposed = false;
+    let univerAPI: FUniver | undefined;
+    let lepasUniver: (() => void) | undefined;
+    let timerPesan: ReturnType<typeof setTimeout> | undefined;
+
+    const entries: IEntriStudio[] = [];
+    let kunciAktifEntri: string | undefined;
+    let bagianAktif: KunciBagian = 'beranda';
+    // Tab switches, imports and opening a master touch the one Univer instance, so they run one at a time.
+    let antrean: Promise<unknown> = Promise.resolve();
+
+    const cangkang: ICangkang = createCangkang({
+        host: opsi.host,
+        pengguna: state.pengguna,
+        izin: state.izin,
+        tema,
+        muatKesehatan: () => bacaKesehatan(alamatApi()),
+        onPilih: (kunci) => bukaBagian(kunci),
+        onKeluar: () => void controller.logout(),
+        onTema: (mode) => {
+            tema = mode;
+            simpanTema(mode);
+            terapkanTema(opsi.akarTema, mode);
+            cangkang.setTema(mode);
+            univerAPI?.toggleDarkMode(mode === 'gelap');
+        },
+    });
+
+    const beranda = createBeranda({
+        onBuka: () => bukaBagian('workbookAlat'),
+        onCobaLagi: () => void controller.muatUlang(''),
+    });
+    const daftar = createDaftarWorkbook({
+        onCari: (cari) => void controller.muatUlang(cari),
+        onBuka: (id) => void controller.buka(id),
+        onRiwayat: (workbook) => bukaRiwayat(workbook),
+        onCobaLagi: () => void controller.muatUlang(),
+    });
+    const riwayat = createRiwayat({
+        ambil: async (id) => {
+            try {
+                return await controller.client.riwayat(id);
+            } catch (error) {
+                // A 426 is not a failure of this page: the whole Studio must be updated.
+                controller.tanganiKedaluwarsa(error);
+                throw error;
+            }
+        },
+        onKembali: () => bukaBagian('workbookAlat'),
+        onBuka: (id) => void controller.buka(id),
+    });
+    const impor = createImpor({ onBerkas: (berkas) => tambahBerkas(berkas) });
+    const panggung = createPanggung({
+        onKembali: () => bukaBagian('workbookAlat'),
+        onPilih: (key) => jalankanDiam(() => aktifkan(key)),
+        onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
+        onBerkas: (berkas) => tambahBerkas(berkas),
+    });
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor];
+
+    // The stage sits next to the page in the content area; only one of them shows.
+    panggung.el.hidden = true;
+    cangkang.isi.append(panggung.el);
+
+    let dialog: IDialogSesi | undefined;
+
+    function jalankan(tugas: () => Promise<void>): Promise<void> {
+        const hasil = antrean.then(tugas);
+        antrean = hasil.catch(() => undefined);
+        return hasil;
+    }
+
+    /** For actions without a caller to report to: the error goes to the status line of the stage. */
+    function jalankanDiam(tugas: () => Promise<void>): void {
+        jalankan(tugas).catch((error) => {
+            if (!disposed) {
+                panggung.setStatus(`Galat: ${pesanGalat(error)}`);
+            }
+        });
+    }
+
+    function pesanSementara(teks: string): void {
+        panggung.setStatus(teks);
+        if (timerPesan !== undefined) {
+            clearTimeout(timerPesan);
+        }
+        timerPesan = setTimeout(() => {
+            timerPesan = undefined;
+            panggung.setStatus(undefined);
+        }, JEDA_PESAN_MS);
+    }
+
+    function tampil(tampilan: 'halaman' | 'panggung'): void {
+        cangkang.halaman.hidden = tampilan !== 'halaman';
+        panggung.el.hidden = tampilan !== 'panggung';
+    }
+
+    function tampilkanHalaman(halaman: IHalaman, judul: string): void {
+        cangkang.halaman.replaceChildren(halaman.el);
+        cangkang.setJudul(judul);
+        cangkang.halaman.scrollTop = 0;
+        tampil('halaman');
+    }
+
+    function bukaBagian(kunci: KunciBagian): void {
+        bagianAktif = kunci;
+        cangkang.setAktif(kunci);
+        switch (kunci) {
+            case 'workbookAlat':
+                tampilkanHalaman(daftar, cariBagian(kunci).label);
+                break;
+            case 'impor':
+                tampilkanHalaman(impor, JUDUL_IMPOR);
+                break;
+            default:
+                // The search of the list does not follow the user to Beranda.
+                if (state.cari !== '') {
+                    void controller.muatUlang('');
+                }
+                tampilkanHalaman(beranda, cariBagian('beranda').label);
+        }
+    }
+
+    function bukaRiwayat(workbook: IWorkbookRingkas): void {
+        bagianAktif = 'workbookAlat';
+        cangkang.setAktif('workbookAlat');
+        riwayat.tampilkan(workbook);
+        // The page carries its own header with the master name. The top bar keeps the section title.
+        tampilkanHalaman(riwayat, cariBagian('workbookAlat').label);
+    }
+
+    function cariEntri(key: string | undefined): IEntriStudio | undefined {
+        return key === undefined ? undefined : entries.find((entri) => entri.key === key);
+    }
+
+    function segarkanTab(): void {
+        panggung.setTabs(
+            entries.map((entri) => ({ key: entri.key, nama: entri.result.nama, status: entri.result.status })),
+            kunciAktifEntri
+        );
+        const aktif = cariEntri(kunciAktifEntri);
+        panggung.setRingkasan(aktif?.result, aktif?.sumber === 'server');
+        panggung.setRiwayat(aktif?.riwayat === true);
+        panggung.setBacaSaja(aktif?.sumber === 'server');
+    }
+
+    /** Creates Univer the first time a sheet needs it, once the stage is visible and has its size. */
+    function pastikanUniver(): FUniver {
+        if (univerAPI !== undefined) {
+            return univerAPI;
+        }
+        const locale = keLocaleUniver(options.locale);
+        const { univer, univerAPI: api } = createUniver({
+            locale,
+            region: keLocaleUniver(getEffectiveWorkbenchRegion(options)),
+            locales: { [locale]: opsi.localePack },
+            theme: options.theme,
+            darkMode: tema === 'gelap',
+            direction: options.direction,
+            presets: [
+                UniverSheetsCorePreset({ container: panggung.sheetHost, ribbonType: options.ribbonType }),
+                UniverSheetsFindReplacePreset(),
+            ],
+        });
+        applyWorkbenchUIChrome(api, options.uiChrome);
+        lepasUniver = createUniverDisposer(panggung.sheetHost, univer, api);
+        univerAPI = api;
+        return api;
+    }
+
+    /** Keep edits: read the open workbook back into its entry, then remove it from Univer. */
+    function tinggalkanWorkbook(): void {
+        const open = univerAPI?.getActiveWorkbook();
+        if (!open || univerAPI === undefined) {
+            return;
+        }
+        const pemilik = cariEntri(kunciAktifEntri);
+        if (pemilik?.result.status === 'ok') {
+            pemilik.snapshot = open.save();
+        }
+        univerAPI.disposeUnit(open.getId());
+    }
+
+    async function tampilkanEntri(entri: IEntriStudio | undefined): Promise<void> {
+        tinggalkanWorkbook();
+        kunciAktifEntri = entri?.key;
+        segarkanTab();
+
+        if (entri === undefined) {
+            panggung.setOverlay({ kind: 'none' });
+            bukaBagian('workbookAlat');
+            return;
+        }
+
+        bagianAktif = 'workbookAlat';
+        cangkang.setAktif('workbookAlat');
+        cangkang.setJudul(cariBagian('workbookAlat').label);
+        tampil('panggung');
+
+        const { result } = entri;
+        if (result.status !== 'ok') {
+            panggung.setOverlay({
+                kind: 'pesan',
+                judul: result.status === 'ditolak' ? 'Berkas ini tidak dibuka' : 'Berkas ini gagal dibaca',
+                teks: result.pesan,
+            });
+            return;
+        }
+
+        const api = pastikanUniver();
+        // A master from the server shows the values the server saved and never calculates. A local file shows
+        // what Excel saved; after edits the snapshot already holds computed values, so only empty cells fill.
+        const modeHitung = entri.sumber === 'server'
+            ? CalculationMode.NO_CALCULATION
+            : entri.snapshot ? CalculationMode.WHEN_EMPTY : CalculationMode[result.modeHitung];
+        api.getFormula().setInitialFormulaComputing(modeHitung);
+        const workbook = api.createWorkbook(entri.snapshot ?? result.data);
+        if (entri.sumber === 'server') {
+            workbook.setNumfmtLocal('id');
+            // Fail closed: if the sheet cannot be made read only, the master is not shown as editable.
+            try {
+                await workbook.getWorkbookPermission().setMode('viewer');
+            } catch (error) {
+                api.disposeUnit(workbook.getId());
+                throw error;
+            }
+        }
+        panggung.setOverlay({ kind: 'none' });
+    }
+
+    async function aktifkan(key: string): Promise<void> {
+        const entri = cariEntri(key);
+        if (entri === undefined) {
+            return;
+        }
+        if (key === kunciAktifEntri) {
+            // The workbook is still loaded in Univer. Only bring the stage back from the list or Beranda.
+            bagianAktif = 'workbookAlat';
+            cangkang.setAktif('workbookAlat');
+            cangkang.setJudul(cariBagian('workbookAlat').label);
+            tampil('panggung');
+            return;
+        }
+        await tampilkanEntri(entri);
+    }
+
+    async function tutupEntri(key: string): Promise<void> {
+        const index = entries.findIndex((entri) => entri.key === key);
+        if (index < 0) {
+            return;
+        }
+        if (key !== kunciAktifEntri) {
+            entries.splice(index, 1);
+            segarkanTab();
+            return;
+        }
+        tinggalkanWorkbook();
+        entries.splice(index, 1);
+        kunciAktifEntri = undefined;
+        await tampilkanEntri(entries[Math.min(index, entries.length - 1)]);
+    }
+
+    function tambahBerkas(berkas: File[]): void {
+        if (!bolehBagian(cariBagian('impor'), state.izin.boleh)) {
+            pesanSementara(TEKS_TANPA_IZIN_IMPOR);
+            return;
+        }
+        jalankanDiam(() => tambahBerkasLokal(berkas));
+    }
+
+    async function tambahBerkasLokal(berkas: File[]): Promise<void> {
+        let pertamaDitambah: IEntriStudio | undefined;
+        let pertamaBisaDibuka: IEntriStudio | undefined;
+        // The stage must be on screen before any status line is read.
+        tampil('panggung');
+        for (const [index, file] of berkas.entries()) {
+            panggung.setStatus(`Mengimpor ${index + 1} dari ${berkas.length}: ${file.name}`);
+            const result = await imporSatu(file);
+            if (disposed) {
+                return;
+            }
+            const entri: IEntriStudio = { key: kunciEntri(), result, sumber: 'lokal', riwayat: false };
+            entries.push(entri);
+            pertamaDitambah ??= entri;
+            if (result.status === 'ok') {
+                pertamaBisaDibuka ??= entri;
+            }
+            segarkanTab();
+        }
+        panggung.setStatus(undefined);
+        // Open the first file that actually has a workbook; if none does, show why the first one was refused.
+        await tampilkanEntri(pertamaBisaDibuka ?? pertamaDitambah);
+    }
+
+    async function bukaMaster(id: number, client: IStudioClient): Promise<void> {
+        const sudahTerbuka = entries.find((entri) => entri.sumber === 'server' && entri.serverId === id);
+        if (sudahTerbuka !== undefined) {
+            await jalankan(() => aktifkan(sudahTerbuka.key));
+            return;
+        }
+        const termuat = await muatMasterLengkap(client, id);
+        if (disposed) {
+            return;
+        }
+        await jalankan(async () => {
+            if (disposed) {
+                return;
+            }
+            const entri: IEntriStudio = {
+                key: kunciEntri(),
+                result: termuat.hasil,
+                sumber: 'server',
+                riwayat: adalahRiwayat(termuat.detail),
+                serverId: id,
+            };
+            entries.push(entri);
+            try {
+                await tampilkanEntri(entri);
+            } catch (error) {
+                // Do not keep a tab that could not be shown.
+                const index = entries.indexOf(entri);
+                if (index >= 0) {
+                    entries.splice(index, 1);
+                }
+                kunciAktifEntri = undefined;
+                segarkanTab();
+                throw error;
+            }
+        });
+    }
+
+    function perbaruiDialog(next: StateMasuk): void {
+        if (next.sesiBerakhir === undefined) {
+            dialog?.el.remove();
+            dialog = undefined;
+            return;
+        }
+        if (dialog === undefined) {
+            dialog = createDialogSesi(next.pengguna, {
+                onMasuk: (sandi) => void controller.masukUlang(sandi),
+                onKeluar: () => void controller.logout(),
+            });
+            cangkang.el.append(dialog.el);
+            dialog.fokus();
+        }
+        dialog.perbarui(next.sesiBerakhir);
+    }
+
+    function perbarui(next: StateMasuk): void {
+        if (disposed) {
+            return;
+        }
+        state = next;
+        for (const halaman of semuaHalaman) {
+            halaman.perbarui(next);
+        }
+        perbaruiDialog(next);
+    }
+
+    bukaBagian(bagianAktif);
+    perbarui(state);
+    void cangkang.periksaServer();
+
+    return {
+        el: cangkang.el,
+        perbarui,
+        bukaMaster,
+        dispose() {
+            if (disposed) {
+                return;
+            }
+            disposed = true;
+            if (timerPesan !== undefined) {
+                clearTimeout(timerPesan);
+            }
+            for (const halaman of semuaHalaman) {
+                halaman.dispose?.();
+            }
+            panggung.dispose();
+            lepasUniver?.();
+            univerAPI = undefined;
+            entries.length = 0;
+            dialog?.el.remove();
+            cangkang.dispose();
+            cangkang.el.remove();
+        },
+    };
+}

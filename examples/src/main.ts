@@ -24,6 +24,7 @@ import './global.css';
 const loaders = {
     docs: () => import('./docs/mount'),
     sheets: () => import('./sheets/mount'),
+    sidik: () => import('./sidik/mount'),
 } satisfies Record<string, ExampleLoader>;
 
 type ExampleName = keyof typeof loaders;

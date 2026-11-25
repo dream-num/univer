@@ -13,6 +13,7 @@
         "typecheck": "tsrs --noEmit"
     },
     "dependencies": {
+        "@sidik/xlsx-import": "workspace:*",
         "@univerjs/core": "workspace:*",
         "@univerjs/design": "workspace:*",
         "@univerjs/docs": "workspace:*",

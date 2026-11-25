@@ -78,12 +78,15 @@ html.univer-dark body {
 
 .workbench-brand {
     display: flex;
-    width: 68px;
+    width: 96px;
     height: 20px;
     align-items: center;
     flex: 0 0 auto;
-    background: url('./assets/univer-logo.svg') center / contain no-repeat;
-    filter: brightness(0);
+    background: url('./assets/sidik-logo.svg') center / contain no-repeat;
+}
+
+html.univer-dark .workbench-brand {
+    filter: brightness(0) invert(1);
 }
 
 .workbench-header nav {

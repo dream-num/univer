@@ -10,6 +10,7 @@ import type {
     WorkbenchZoomRatio,
 } from './workbench-settings';
 import { createExampleSwitcher } from './mount-example';
+import { NAMA_STUDIO } from './sidik/nama';
 import {
     clearWorkbenchSettings,
     getDefaultWorkbenchSettings,
@@ -22,8 +23,6 @@ import { renderWorkbenchSettingsControl, unmountWorkbenchSettingsControl } from 
 import './global.css';
 
 const loaders = {
-    docs: () => import('./docs/mount'),
-    sheets: () => import('./sheets/mount'),
     sidik: () => import('./sidik/mount'),
 } satisfies Record<string, ExampleLoader>;
 
@@ -62,8 +61,8 @@ function getExampleName(): ExampleName {
         return name as ExampleName;
     }
 
-    history.replaceState(null, '', '#sheets');
-    return 'sheets';
+    history.replaceState(null, '', '#sidik');
+    return 'sidik';
 }
 
 function showError(error: unknown) {
@@ -115,11 +114,11 @@ async function openCurrentExample() {
         }
     }
 
-    document.title = `Univer ${name[0].toUpperCase()}${name.slice(1)} Workbench`;
+    document.title = NAMA_STUDIO;
     host.setAttribute('aria-busy', 'true');
     status.hidden = false;
     delete status.dataset.error;
-    status.textContent = `Loading ${name}…`;
+    status.textContent = `Memuat ${NAMA_STUDIO}…`;
 
     try {
         await switcher.open(name, getMountOptions());
@@ -177,7 +176,7 @@ async function updateWorkbenchSettings(
             renderWorkbenchSettings(appliedSettings);
             if (persistenceError) {
                 const detail = persistenceError instanceof Error ? ` ${persistenceError.message}` : '';
-                showError(new Error(`Preferences were applied, but could not be saved.${detail}`));
+                showError(new Error(`Pengaturan diterapkan, tetapi tidak bisa disimpan.${detail}`));
             }
         }
     }

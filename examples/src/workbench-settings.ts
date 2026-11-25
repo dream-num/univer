@@ -9,6 +9,7 @@ import {
     redTheme,
     yellowTheme,
 } from '@univerjs/themes';
+import { sidikTheme } from './sidik/theme';
 
 export const WORKBENCH_LOCALES = [
     'enUS',
@@ -33,7 +34,7 @@ export const WORKBENCH_LOCALES = [
 ] as const;
 export const WORKBENCH_DIRECTIONS = ['ltr', 'rtl'] as const;
 export const WORKBENCH_DEVICES = ['desktop', 'mobile'] as const;
-export const WORKBENCH_THEMES = ['blue', 'green', 'orange', 'purple', 'red', 'yellow', 'dark-blue'] as const;
+export const WORKBENCH_THEMES = ['sidik', 'blue', 'green', 'orange', 'purple', 'red', 'yellow', 'dark-blue'] as const;
 export const WORKBENCH_RIBBON_TYPES = ['grid', 'classic', 'collapsed', 'simple'] as const satisfies readonly RibbonType[];
 export const WORKBENCH_REGIONS = ['auto', ...WORKBENCH_LOCALES] as const;
 export const WORKBENCH_UI_CHROME_MODES = ['full', 'no-ribbon', 'canvas-only'] as const;
@@ -100,6 +101,7 @@ const THEMES = {
     orange: orangeTheme,
     purple: purpleTheme,
     red: redTheme,
+    sidik: sidikTheme,
     yellow: yellowTheme,
     'dark-blue': darkBlueTheme,
 } satisfies Record<WorkbenchTheme, Theme>;
@@ -165,10 +167,10 @@ export function readWorkbenchSettings(storage: Pick<Storage, 'getItem'>): IWorkb
 export function getDefaultWorkbenchSettings(): IWorkbenchSettings {
     return {
         device: 'desktop',
-        locale: 'zhCN',
+        locale: 'idID',
         region: 'auto',
         direction: 'ltr',
-        theme: 'blue',
+        theme: 'sidik',
         darkMode: false,
         ribbonType: 'grid',
         uiChrome: 'full',

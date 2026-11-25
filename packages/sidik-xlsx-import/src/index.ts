@@ -18,7 +18,7 @@ export { deteksiBerkas, PESAN_JENIS } from './deteksi';
 export type { JenisBerkas } from './deteksi';
 export { imporBytes, imporFile } from './impor';
 export type { BerkasMasuk, HasilImpor, ImporBerhasil, ImporDitolak, ImporGalat } from './impor';
-export { konversiWorkbook, normalisasiRumus, serialDariTanggal } from './konversi';
+export { irisanImplisit, konversiWorkbook, normalisasiRumus, serialDariTanggal } from './konversi';
 export type { HasilKonversi, Hitungan, OpsiKonversi } from './konversi';
 export { bacaInfoPaket, bacaTautanLuarXml } from './paket';
 export type { InfoPaket, LembarCache, NamaTerdefinisi, NilaiCache, SelCache, TautanLuar } from './paket';

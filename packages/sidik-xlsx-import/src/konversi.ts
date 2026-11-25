@@ -70,6 +70,8 @@ export interface Hitungan {
     rujukanLuarDitulis: number;
   /** rumus sel yang masih punya `[N]` tanpa cache (hasilnya tetap galat). */
     rumusLuarTersisa: number;
+  /** rumus biasa (bukan array) yang isinya hanya satu rentang; diberi `@` supaya jadi irisan implisit seperti di Excel. */
+    irisanImplisit: number;
   // --- yang tidak dibawa / disederhanakan ---
     teksKaya: number;
     tautan: number;
@@ -112,6 +114,7 @@ const hitunganKosong = (): Hitungan => ({
     selCacheLuar: 0,
     rujukanLuarDitulis: 0,
     rumusLuarTersisa: 0,
+    irisanImplisit: 0,
     teksKaya: 0,
     tautan: 0,
     catatanSel: 0,
@@ -141,6 +144,19 @@ export function serialDariTanggal(d: Date, date1904: boolean): number {
 /** Buang awalan fungsi baru OOXML (`_xlfn.`, `_xlws.`); Univer memakai nama fungsi polos. */
 export function normalisasiRumus(f: string): string {
     return f.replace(/_xlfn\.(_xlws\.)?/g, '').replace(/_xlws\./g, '');
+}
+
+/**
+ * Seluruh rumus hanyalah satu rentang (`'Lembar'!F24:H24`, `A1:A5`, `B:B`, `3:3`). Excel lama menyimpannya sebagai rumus
+ * biasa dan menampilkan irisan implisit (nilai pada kolom/baris sel itu); Univer menganggapnya hasil array yang tumpah,
+ * sehingga sel menjadi #SPILL! bila sel tetangganya terisi. Operator `@` meminta irisan implisit di Univer juga.
+ */
+const POLA_RENTANG_POLOS = /^(?:(?:'(?:[^']|'')+'|[A-Z_][\w.]*)!)?(?:\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)$/i;
+
+/** `teks` = rumus tanpa `=`. Kembalikan `@teks` bila isinya hanya satu rentang, selain itu null. */
+export function irisanImplisit(teks: string): string | null {
+    const t = teks.trim();
+    return POLA_RENTANG_POLOS.test(t) ? `@${t}` : null;
 }
 
 interface NilaiSederhana { v?: string | number; t?: CellValueType }
@@ -550,6 +566,11 @@ function petakanSel(
                     teks = t.teks;
                     hitungan.rujukanLuarDitulis += t.jumlah;
                     if (t.sisa) hitungan.rumusLuarTersisa++;
+                }
+                const irisan = nilai.shareType === 'array' && nilai.ref ? null : irisanImplisit(teks);
+                if (irisan !== null) {
+                    teks = irisan;
+                    hitungan.irisanImplisit++;
                 }
                 out.f = `=${teks}`;
             }

@@ -88,6 +88,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
     ];
 
     const kandidatSederhana: FiturImpor[] = [
+        { kode: 'irisan-implisit', label: 'Rumus berisi satu rentang di satu sel diberi operator @ (irisan implisit seperti Excel), supaya tidak #SPILL!', jumlah: h.irisanImplisit },
         { kode: 'tautan-luar-cache', label: 'Rujukan ke buku kerja lain diarahkan ke lembar tersembunyi berisi nilai cache (nilai terakhir di berkas)', jumlah: h.rujukanLuarDitulis },
         { kode: 'teks-kaya', label: 'Teks kaya (gaya per kata) jadi teks polos', jumlah: h.teksKaya },
         { kode: 'hyperlink', label: 'Hyperlink: teks dibawa, tautannya tidak', jumlah: h.tautan },

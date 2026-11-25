@@ -160,7 +160,26 @@ export const mount: MountExample = async (host, options) => {
         univerAPI.createWorkbook(entry.snapshot ?? result.data);
         shell.setOverlay({ kind: 'none' });
         if (currentZoom !== 1) {
-            await applyWorkbookZoom(univerAPI, { ...options, zoomRatio: currentZoom });
+            await applyZoomWhenRendered(currentZoom);
+        }
+    }
+
+    /**
+     * Zoom is cosmetic. Right after createWorkbook the render unit is not ready yet, so the first
+     * attempt can fail; retry a few frames later and never surface a zoom failure as an import error.
+     */
+    async function applyZoomWhenRendered(zoomRatio: typeof options.zoomRatio): Promise<void> {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            if (disposed) {
+                return;
+            }
+            try {
+                await applyWorkbookZoom(univerAPI, { ...options, zoomRatio });
+                return;
+            } catch {
+                // Rollback already restored the previous zoom; try again on the next frame.
+            }
         }
     }
 

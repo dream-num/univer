@@ -1,0 +1,870 @@
+{
+    "_catatan": "FIXTURE BUATAN TANGAN mengikuti routes/api.php dan resource API di origin/main (studio, 25 Nov 2026). Bukan keluaran API nyata. Disalin dari fixture studio-web lalu dilengkapi: kolom daftar/detail (ukuran, jumlah_lembar, berkas_asli_*, ada_versi_xlsm, versi_xlsm_id, aktif, digantikan_oleh_id, jumlah_riwayat, diimpor_pada, catatan) dan tata_letak.gambar. Tidak ada kata sandi atau token asli.",
+    "login": {
+        "data": {
+            "token": "token-uji-bukan-rahasia",
+            "user": {
+                "id": 7,
+                "nama": "Penguji Studio",
+                "email": "penguji@example.test"
+            }
+        }
+    },
+    "me": {
+        "data": {
+            "user": {
+                "id": 7,
+                "nama": "Penguji Studio",
+                "email": "penguji@example.test"
+            },
+            "izin": {
+                "role": "super_admin",
+                "boleh": [
+                    "workbook.lihat",
+                    "workbook.impor"
+                ],
+                "batasan": {}
+            }
+        }
+    },
+    "daftar": {
+        "data": [
+            {
+                "id": 9001,
+                "nama": "Fixture_PoC_Viewer",
+                "kode_profil": null,
+                "keluarga": null,
+                "sumber": "xlsm",
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "kunci_jenis": "fixture:poc",
+                "status": "aktif",
+                "versi": 1,
+                "ukuran": 48210,
+                "jumlah_lembar": 3,
+                "berkas_asli_tersimpan": true,
+                "berkas_asli_terenkripsi": false,
+                "ada_versi_xlsm": false,
+                "versi_xlsm_id": null,
+                "aktif": true,
+                "digantikan_oleh_id": null,
+                "jumlah_riwayat": 1,
+                "diimpor_pada": "2026-11-20T08:15:00+00:00"
+            },
+            {
+                "id": 9002,
+                "nama": "Timbangan_Analitik",
+                "kode_profil": "NERACA",
+                "keluarga": "massa",
+                "sumber": "xlsm",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "kunci_jenis": "massa:timbangan",
+                "status": "aktif",
+                "versi": 3,
+                "ukuran": 48210,
+                "jumlah_lembar": 7,
+                "berkas_asli_tersimpan": true,
+                "berkas_asli_terenkripsi": false,
+                "ada_versi_xlsm": false,
+                "versi_xlsm_id": null,
+                "aktif": true,
+                "digantikan_oleh_id": null,
+                "jumlah_riwayat": 2,
+                "diimpor_pada": "2026-11-20T08:15:00+00:00"
+            },
+            {
+                "id": 9003,
+                "nama": "Termohigro_0525",
+                "kode_profil": "THERMO",
+                "keluarga": "suhu",
+                "sumber": "csv",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kunci_jenis": "suhu:termohigro",
+                "status": "aktif",
+                "versi": 1,
+                "ukuran": 48210,
+                "jumlah_lembar": 1,
+                "berkas_asli_tersimpan": false,
+                "berkas_asli_terenkripsi": false,
+                "ada_versi_xlsm": true,
+                "versi_xlsm_id": 9004,
+                "aktif": true,
+                "digantikan_oleh_id": null,
+                "jumlah_riwayat": 0,
+                "diimpor_pada": "2026-11-20T08:15:00+00:00"
+            }
+        ]
+    },
+    "detail": {
+        "data": {
+            "id": 9001,
+            "nama": "Fixture_PoC_Viewer",
+            "kode_profil": null,
+            "keluarga": null,
+            "sumber": "xlsm",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "kunci_jenis": "fixture:poc",
+            "status": "aktif",
+            "versi": 1,
+            "boleh_edit_sel_terkunci": false,
+            "lembar": [
+                {
+                    "id": 101,
+                    "urutan": 1,
+                    "nama": "INPUT DATA",
+                    "tersembunyi": "tidak",
+                    "dikecualikan": false,
+                    "alasan_dikecualikan": null,
+                    "tautan_tabel": null,
+                    "jumlah_baris": 19,
+                    "jumlah_kolom": 5,
+                    "jumlah_sel": 41,
+                    "jumlah_rumus": 10,
+                    "tata_letak": {
+                        "gambar": [],
+                        "merge": [
+                            "A1:C1"
+                        ],
+                        "lebar_kolom": {
+                            "A": 28,
+                            "B": 14,
+                            "C": 14,
+                            "E": 10
+                        },
+                        "tinggi_baris": {
+                            "1": 30
+                        },
+                        "kolom_tersembunyi": [
+                            "E"
+                        ],
+                        "baris_tersembunyi": [
+                            4
+                        ],
+                        "lebar_kolom_bawaan": 9.140625,
+                        "tinggi_baris_bawaan": 15,
+                        "lebar_perkiraan": false,
+                        "freeze": "B2",
+                        "garis_kisi": true,
+                        "zoom": null,
+                        "jumlah_komentar": 0,
+                        "dilindungi": false,
+                        "sel_tidak_terkunci": []
+                    }
+                },
+                {
+                    "id": 102,
+                    "urutan": 2,
+                    "nama": "TABEL",
+                    "tersembunyi": "tidak",
+                    "dikecualikan": false,
+                    "alasan_dikecualikan": null,
+                    "tautan_tabel": null,
+                    "jumlah_baris": 3,
+                    "jumlah_kolom": 2,
+                    "jumlah_sel": 6,
+                    "jumlah_rumus": 0,
+                    "tata_letak": {
+                        "gambar": [],
+                        "merge": [],
+                        "lebar_kolom": {},
+                        "tinggi_baris": {},
+                        "kolom_tersembunyi": [],
+                        "baris_tersembunyi": [],
+                        "lebar_kolom_bawaan": 9.140625,
+                        "tinggi_baris_bawaan": 15,
+                        "lebar_perkiraan": false,
+                        "freeze": null,
+                        "garis_kisi": true,
+                        "zoom": null,
+                        "jumlah_komentar": 0,
+                        "dilindungi": false,
+                        "sel_tidak_terkunci": []
+                    }
+                },
+                {
+                    "id": 103,
+                    "urutan": 3,
+                    "nama": "SERTIFIKAT",
+                    "tersembunyi": "hidden",
+                    "dikecualikan": false,
+                    "alasan_dikecualikan": null,
+                    "tautan_tabel": null,
+                    "jumlah_baris": 2,
+                    "jumlah_kolom": 1,
+                    "jumlah_sel": 2,
+                    "jumlah_rumus": 1,
+                    "tata_letak": {
+                        "gambar": [],
+                        "merge": [],
+                        "lebar_kolom": {},
+                        "tinggi_baris": {},
+                        "kolom_tersembunyi": [],
+                        "baris_tersembunyi": [],
+                        "lebar_kolom_bawaan": 9.140625,
+                        "tinggi_baris_bawaan": 15,
+                        "lebar_perkiraan": false,
+                        "freeze": null,
+                        "garis_kisi": true,
+                        "zoom": null,
+                        "jumlah_komentar": 0,
+                        "dilindungi": false,
+                        "sel_tidak_terkunci": []
+                    }
+                }
+            ],
+            "ukuran": 48210,
+            "jumlah_lembar": 3,
+            "berkas_asli_tersimpan": true,
+            "berkas_asli_terenkripsi": false,
+            "ada_versi_xlsm": false,
+            "versi_xlsm_id": null,
+            "aktif": true,
+            "digantikan_oleh_id": null,
+            "jumlah_riwayat": 1,
+            "diimpor_pada": "2026-11-20T08:15:00+00:00",
+            "catatan": null
+        }
+    },
+    "riwayat": {
+        "data": [
+            {
+                "id": 9001,
+                "nama": "Fixture_PoC_Viewer",
+                "kode_profil": null,
+                "keluarga": null,
+                "sumber": "xlsm",
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "kunci_jenis": "fixture:poc",
+                "status": "aktif",
+                "versi": 1,
+                "ukuran": 48210,
+                "jumlah_lembar": 3,
+                "berkas_asli_tersimpan": true,
+                "berkas_asli_terenkripsi": false,
+                "ada_versi_xlsm": false,
+                "versi_xlsm_id": null,
+                "aktif": true,
+                "digantikan_oleh_id": null,
+                "jumlah_riwayat": 1,
+                "diimpor_pada": "2026-11-20T08:15:00+00:00"
+            }
+        ],
+        "kunci_jenis": "fixture:poc"
+    },
+    "lembar": {
+        "101": {
+            "data": {
+                "sel": [
+                    {
+                        "a": "A1",
+                        "b": 1,
+                        "f": null,
+                        "g": {
+                            "tebal": true,
+                            "isi": "#FFFF00"
+                        },
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Lembar Input",
+                        "t": "s"
+                    },
+                    {
+                        "a": "A2",
+                        "b": 2,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Titik 1",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B2",
+                        "b": 2,
+                        "f": "0.000",
+                        "g": null,
+                        "k": 2,
+                        "n": 2,
+                        "r": null,
+                        "s": "2.000",
+                        "t": "n"
+                    },
+                    {
+                        "a": "C2",
+                        "b": 2,
+                        "f": "0.000",
+                        "g": null,
+                        "k": 3,
+                        "n": 4,
+                        "r": "=B2*2",
+                        "s": "4.000",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A3",
+                        "b": 3,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Titik 2 (cache sengaja beda)",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B3",
+                        "b": 3,
+                        "f": "0.000",
+                        "g": null,
+                        "k": 2,
+                        "n": 2,
+                        "r": null,
+                        "s": "2.000",
+                        "t": "n"
+                    },
+                    {
+                        "a": "C3",
+                        "b": 3,
+                        "f": "0.000",
+                        "g": null,
+                        "k": 3,
+                        "n": 999,
+                        "r": "=B3*2",
+                        "s": "999.000",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A4",
+                        "b": 4,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Baris tersembunyi",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B4",
+                        "b": 4,
+                        "f": "0.000",
+                        "g": null,
+                        "k": 2,
+                        "n": 7.5,
+                        "r": null,
+                        "s": "7.500",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A5",
+                        "b": 5,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Rasio",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B5",
+                        "b": 5,
+                        "f": "0.00%",
+                        "g": null,
+                        "k": 2,
+                        "n": 0.255,
+                        "r": null,
+                        "s": "25.50%",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A6",
+                        "b": 6,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Ribuan",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B6",
+                        "b": 6,
+                        "f": "#,##0.00",
+                        "g": null,
+                        "k": 2,
+                        "n": 1234.567,
+                        "r": null,
+                        "s": "1,234.57",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A7",
+                        "b": 7,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Tanggal",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B7",
+                        "b": 7,
+                        "f": "yyyy-mm-dd",
+                        "g": null,
+                        "k": 2,
+                        "n": 46000,
+                        "r": null,
+                        "s": "2025-12-09",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A8",
+                        "b": 8,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Presisi float",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B8",
+                        "b": 8,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 0.30000000000000004,
+                        "r": null,
+                        "s": "0.3",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A9",
+                        "b": 9,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Hasil teks",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B9",
+                        "b": 9,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": null,
+                        "r": "=IF(B2>1,\"LULUS\",\"GAGAL\")",
+                        "s": "LULUS",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A10",
+                        "b": 10,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Galat",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B10",
+                        "b": 10,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": null,
+                        "r": "=B2/0",
+                        "s": "#DIV/0!",
+                        "t": "e"
+                    },
+                    {
+                        "a": "A11",
+                        "b": 11,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "VLOOKUP",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B11",
+                        "b": 11,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 20,
+                        "r": "=VLOOKUP(B2,TABEL!A1:B3,2,FALSE)",
+                        "s": "20",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A12",
+                        "b": 12,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "INDEX/MATCH",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B12",
+                        "b": 12,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 20,
+                        "r": "=INDEX(TABEL!B1:B3,MATCH(B2,TABEL!A1:A3,0))",
+                        "s": "20",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A13",
+                        "b": 13,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Formula tanpa cache",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B13",
+                        "b": 13,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": null,
+                        "r": "=B2*3",
+                        "s": "",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A14",
+                        "b": 14,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Nama terdefinisi (tidak ada di API)",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B14",
+                        "b": 14,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 2.5,
+                        "r": "=FaktorKoreksi*B2",
+                        "s": "2.5",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A15",
+                        "b": 15,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Teks mirip angka",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B15",
+                        "b": 15,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": null,
+                        "r": null,
+                        "s": "012.0",
+                        "t": "s"
+                    },
+                    {
+                        "a": "A16",
+                        "b": 16,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Teks koma desimal",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B16",
+                        "b": 16,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": null,
+                        "r": null,
+                        "s": "1,5",
+                        "t": "s"
+                    },
+                    {
+                        "a": "A17",
+                        "b": 17,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Boolean (bentuk nilai tak dirinci kontrak)",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B17",
+                        "b": 17,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": null,
+                        "r": null,
+                        "s": "TRUE",
+                        "t": "b"
+                    },
+                    {
+                        "a": "A18",
+                        "b": 18,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Volatile RAND",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B18",
+                        "b": 18,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 0.123456,
+                        "r": "=RAND()",
+                        "s": "0.123456",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A19",
+                        "b": 19,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Volatile TODAY",
+                        "t": "s"
+                    },
+                    {
+                        "a": "B19",
+                        "b": 19,
+                        "f": "yyyy-mm-dd",
+                        "g": null,
+                        "k": 2,
+                        "n": 46000,
+                        "r": "=TODAY()",
+                        "s": "2025-12-09",
+                        "t": "f"
+                    },
+                    {
+                        "a": "E1",
+                        "b": 1,
+                        "f": null,
+                        "g": null,
+                        "k": 5,
+                        "n": null,
+                        "r": null,
+                        "s": "kolom tersembunyi",
+                        "t": "s"
+                    },
+                    {
+                        "a": "E2",
+                        "b": 2,
+                        "f": null,
+                        "g": null,
+                        "k": 5,
+                        "n": 5,
+                        "r": null,
+                        "s": "5",
+                        "t": "n"
+                    }
+                ],
+                "baris_dari": 1,
+                "baris_sampai": 200,
+                "jumlah_baris": 19
+            }
+        },
+        "102": {
+            "data": {
+                "sel": [
+                    {
+                        "a": "A1",
+                        "b": 1,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": 1,
+                        "r": null,
+                        "s": "1",
+                        "t": "n"
+                    },
+                    {
+                        "a": "B1",
+                        "b": 1,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 10,
+                        "r": null,
+                        "s": "10",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A2",
+                        "b": 2,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": 2,
+                        "r": null,
+                        "s": "2",
+                        "t": "n"
+                    },
+                    {
+                        "a": "B2",
+                        "b": 2,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 20,
+                        "r": null,
+                        "s": "20",
+                        "t": "n"
+                    },
+                    {
+                        "a": "A3",
+                        "b": 3,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": 3,
+                        "r": null,
+                        "s": "3",
+                        "t": "n"
+                    },
+                    {
+                        "a": "B3",
+                        "b": 3,
+                        "f": null,
+                        "g": null,
+                        "k": 2,
+                        "n": 1.25,
+                        "r": null,
+                        "s": "1.25",
+                        "t": "n"
+                    }
+                ],
+                "baris_dari": 1,
+                "baris_sampai": 200,
+                "jumlah_baris": 3
+            }
+        },
+        "103": {
+            "data": {
+                "sel": [
+                    {
+                        "a": "A1",
+                        "b": 1,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": 4,
+                        "r": "='INPUT DATA'!C2",
+                        "s": "4",
+                        "t": "f"
+                    },
+                    {
+                        "a": "A2",
+                        "b": 2,
+                        "f": null,
+                        "g": null,
+                        "k": 1,
+                        "n": null,
+                        "r": null,
+                        "s": "Lembar tersembunyi",
+                        "t": "s"
+                    }
+                ],
+                "baris_dari": 1,
+                "baris_sampai": 200,
+                "jumlah_baris": 2
+            }
+        }
+    },
+    "hitung": {
+        "data": {
+            "lembar": [
+                {
+                    "lembar_id": 101,
+                    "sel": [
+                        {
+                            "a": "C2",
+                            "n": 6,
+                            "s": "6.000"
+                        }
+                    ]
+                }
+            ],
+            "jumlah_dihitung": 1,
+            "durasi_ms": 12,
+            "galat": []
+        }
+    },
+    "impor": {
+        "data": {
+            "status": "baru",
+            "id": 9010,
+            "nama": "Impor_Uji",
+            "sumber": "xlsx",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "kode_profil": null,
+            "keluarga": null,
+            "diganti": 0,
+            "kunci_jenis": "impor:uji",
+            "versi": 1,
+            "status_jenis": "aktif",
+            "menggantikan": null,
+            "peta_sel": "belum_terpetakan",
+            "acuan": null,
+            "lembar": 2,
+            "sel": 14,
+            "rumus": 3,
+            "dikecualikan": 0
+        }
+    },
+    "klien_kedaluwarsa": {
+        "kode": "klien_kedaluwarsa",
+        "message": "Versi Sidik Studio ini sudah terlalu lama untuk server. Perbarui aplikasinya, lalu masuk lagi.",
+        "versi_minimum": "9.9.9"
+    }
+}

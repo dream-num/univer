@@ -1,0 +1,543 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { ITokenStore } from './sesi';
+import type {
+    IEditSel,
+    IFilterDaftar,
+    IGambarLembar,
+    IHalamanSel,
+    IHasilHitung,
+    IHasilLogin,
+    ILembarMeta,
+    IOpsiImpor,
+    IPenggunaStudio,
+    IRingkasanImpor,
+    IRiwayatWorkbook,
+    ISelKanonik,
+    ISesiStudio,
+    ITataLetak,
+    IWorkbookDetail,
+    IWorkbookRingkas,
+} from './tipe';
+import { ApiError, apiErrorFromResponse } from './galat';
+import { VERSI_KLIEN } from './konfigurasi';
+
+/**
+ * Typed client of the Sidik Studio API. It only calls routes that exist in `routes/api.php` on the API
+ * main branch (studio group) and does not calculate anything: what the server says is what is returned.
+ * Every request carries `X-Klien` and `X-Versi-Klien`, so an outdated build is answered with 426.
+ */
+
+export const HEADER_KLIEN = 'X-Klien';
+export const HEADER_VERSI_KLIEN = 'X-Versi-Klien';
+export const NILAI_KLIEN_STUDIO = 'sidik-studio';
+
+/** Shown to the user on 426. The server message is kept in `ApiError.message`. */
+export const PESAN_PERBARUI_STUDIO = 'Versi Sidik Studio ini sudah terlalu lama untuk server. Perbarui Studio, lalu masuk lagi.';
+
+export interface IStudioClientOptions {
+    /** For example `http://localhost:8000` (no `/api`). */
+    baseUrl: string;
+    tokenStore: ITokenStore;
+    /** Injected in tests (no real network); the global fetch by default. */
+    fetchImpl?: typeof fetch;
+    /** Called when a request that carried a token is answered with 401. The token is already cleared. */
+    onUnauthorized?: () => void;
+    /** Overrides the version sent as `X-Versi-Klien`. */
+    versiKlien?: string;
+}
+
+export interface IStudioClient {
+    login: (identifier: string, password: string) => Promise<IHasilLogin>;
+    me: () => Promise<ISesiStudio>;
+    logout: () => Promise<void>;
+    daftarWorkbook: (filter?: IFilterDaftar) => Promise<IWorkbookRingkas[]>;
+    detailWorkbook: (id: number) => Promise<IWorkbookDetail>;
+    riwayat: (id: number) => Promise<IRiwayatWorkbook>;
+    halamanSel: (workbookId: number, lembarId: number, barisDari?: number, barisSampai?: number) => Promise<IHalamanSel>;
+    gambar: (workbookId: number, sha: string) => Promise<Blob>;
+    hitung: (workbookId: number, edit: IEditSel[], waktuAcuan?: string | null) => Promise<IHasilHitung>;
+    impor: (opsi: IOpsiImpor) => Promise<IRingkasanImpor>;
+}
+
+export function normalizeBaseUrl(url: string): string {
+    return url.trim().replace(/\/+$/, '');
+}
+
+// ---------- shape guards ----------
+
+type Rec = Record<string, unknown>;
+
+function isRec(v: unknown): v is Rec {
+    return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function kontrakGalat(pesan: string): ApiError {
+    return new ApiError({ status: 0, kind: 'kontrak', message: `Jawaban API tidak sesuai kontrak: ${pesan}` });
+}
+
+function reqStr(o: Rec, key: string, ctx: string): string {
+    const v = o[key];
+    if (typeof v !== 'string') {
+        throw kontrakGalat(`${ctx}.${key} bukan teks`);
+    }
+    return v;
+}
+
+function optStr(o: Rec, key: string, ctx: string): string | null {
+    const v = o[key];
+    if (v === undefined || v === null) {
+        return null;
+    }
+    if (typeof v !== 'string') {
+        throw kontrakGalat(`${ctx}.${key} bukan teks`);
+    }
+    return v;
+}
+
+function reqNum(o: Rec, key: string, ctx: string): number {
+    const v = o[key];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+        throw kontrakGalat(`${ctx}.${key} bukan angka`);
+    }
+    return v;
+}
+
+function optNum(o: Rec, key: string, ctx: string): number | null {
+    const v = o[key];
+    if (v === undefined || v === null) {
+        return null;
+    }
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+        throw kontrakGalat(`${ctx}.${key} bukan angka`);
+    }
+    return v;
+}
+
+function optBool(o: Rec, key: string): boolean | null {
+    const v = o[key];
+    return typeof v === 'boolean' ? v : null;
+}
+
+function unwrapData(body: unknown): unknown {
+    if (!isRec(body) || !('data' in body)) {
+        throw kontrakGalat('tidak ada pembungkus `data`');
+    }
+    return body.data;
+}
+
+function parsePengguna(raw: unknown): IPenggunaStudio {
+    if (!isRec(raw)) {
+        throw kontrakGalat('user bukan objek');
+    }
+    return { id: reqNum(raw, 'id', 'user'), nama: reqStr(raw, 'nama', 'user'), email: optStr(raw, 'email', 'user') };
+}
+
+function parseDaftarTeks(raw: unknown): string[] {
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function parseSesi(raw: unknown): ISesiStudio {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data sesi bukan objek');
+    }
+    const izin = raw.izin;
+    if (!isRec(izin)) {
+        throw kontrakGalat('izin bukan objek');
+    }
+    const batasan: Record<string, string> = {};
+    if (isRec(izin.batasan)) {
+        for (const [k, v] of Object.entries(izin.batasan)) {
+            if (typeof v === 'string') {
+                batasan[k] = v;
+            }
+        }
+    }
+    return {
+        user: parsePengguna(raw.user),
+        izin: { role: reqStr(izin, 'role', 'izin'), boleh: parseDaftarTeks(izin.boleh), batasan },
+    };
+}
+
+export function parseRingkas(raw: unknown, ctx = 'workbook'): IWorkbookRingkas {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        kode_profil: optStr(raw, 'kode_profil', ctx),
+        keluarga: optStr(raw, 'keluarga', ctx),
+        sumber: reqStr(raw, 'sumber', ctx),
+        sha256: reqStr(raw, 'sha256', ctx),
+        ukuran: optNum(raw, 'ukuran', ctx) ?? 0,
+        jumlah_lembar: reqNum(raw, 'jumlah_lembar', ctx),
+        berkas_asli_tersimpan: raw.berkas_asli_tersimpan === true,
+        berkas_asli_terenkripsi: optBool(raw, 'berkas_asli_terenkripsi'),
+        ada_versi_xlsm: raw.ada_versi_xlsm === true,
+        versi_xlsm_id: optNum(raw, 'versi_xlsm_id', ctx),
+        kunci_jenis: optStr(raw, 'kunci_jenis', ctx),
+        aktif: optBool(raw, 'aktif'),
+        status: reqStr(raw, 'status', ctx),
+        versi: optNum(raw, 'versi', ctx),
+        digantikan_oleh_id: optNum(raw, 'digantikan_oleh_id', ctx),
+        jumlah_riwayat: optNum(raw, 'jumlah_riwayat', ctx) ?? 0,
+        diimpor_pada: optStr(raw, 'diimpor_pada', ctx),
+    };
+}
+
+/** PHP encodes an empty map as `[]`; accept that as `{}`. */
+function parsePeta(raw: unknown, ctx: string): Record<string, number> {
+    if (Array.isArray(raw) && raw.length === 0) {
+        return {};
+    }
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw)) {
+        if (typeof v !== 'number') {
+            throw kontrakGalat(`${ctx}.${k} bukan angka`);
+        }
+        out[k] = v;
+    }
+    return out;
+}
+
+function parseGambar(raw: unknown, ctx: string): IGambarLembar {
+    if (!isRec(raw) || !isRec(raw.dari)) {
+        throw kontrakGalat(`${ctx} bukan objek gambar`);
+    }
+    const dari = raw.dari;
+    return {
+        id: reqStr(raw, 'id', ctx),
+        dari: {
+            kolom: reqNum(dari, 'kolom', `${ctx}.dari`),
+            baris: reqNum(dari, 'baris', `${ctx}.dari`),
+            dx: optNum(dari, 'dx', `${ctx}.dari`) ?? 0,
+            dy: optNum(dari, 'dy', `${ctx}.dari`) ?? 0,
+        },
+        lebar: reqNum(raw, 'lebar', ctx),
+        tinggi: reqNum(raw, 'tinggi', ctx),
+        jenis: reqStr(raw, 'jenis', ctx),
+        ...(typeof raw.ekstensi === 'string' ? { ekstensi: raw.ekstensi } : {}),
+    };
+}
+
+function parseTataLetak(raw: unknown, ctx: string): ITataLetak {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        merge: parseDaftarTeks(raw.merge),
+        lebar_kolom: parsePeta(raw.lebar_kolom ?? {}, `${ctx}.lebar_kolom`),
+        tinggi_baris: parsePeta(raw.tinggi_baris ?? {}, `${ctx}.tinggi_baris`),
+        kolom_tersembunyi: parseDaftarTeks(raw.kolom_tersembunyi),
+        baris_tersembunyi: Array.isArray(raw.baris_tersembunyi)
+            ? raw.baris_tersembunyi.filter((x): x is number => typeof x === 'number')
+            : [],
+        lebar_kolom_bawaan: optNum(raw, 'lebar_kolom_bawaan', ctx),
+        tinggi_baris_bawaan: optNum(raw, 'tinggi_baris_bawaan', ctx),
+        lebar_perkiraan: raw.lebar_perkiraan === true,
+        freeze: optStr(raw, 'freeze', ctx),
+        garis_kisi: raw.garis_kisi !== false,
+        zoom: optNum(raw, 'zoom', ctx),
+        jumlah_komentar: optNum(raw, 'jumlah_komentar', ctx) ?? 0,
+        gambar: Array.isArray(raw.gambar) ? raw.gambar.map((g, i) => parseGambar(g, `${ctx}.gambar[${i}]`)) : [],
+        dilindungi: raw.dilindungi === true,
+        sel_tidak_terkunci: parseDaftarTeks(raw.sel_tidak_terkunci),
+    };
+}
+
+function parseLembarMeta(raw: unknown, ctx: string): ILembarMeta {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        urutan: reqNum(raw, 'urutan', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        tersembunyi: optStr(raw, 'tersembunyi', ctx) ?? 'tidak',
+        dikecualikan: raw.dikecualikan === true,
+        alasan_dikecualikan: optStr(raw, 'alasan_dikecualikan', ctx),
+        tautan_tabel: optStr(raw, 'tautan_tabel', ctx),
+        jumlah_baris: optNum(raw, 'jumlah_baris', ctx) ?? 0,
+        jumlah_kolom: optNum(raw, 'jumlah_kolom', ctx) ?? 0,
+        jumlah_sel: optNum(raw, 'jumlah_sel', ctx) ?? 0,
+        jumlah_rumus: optNum(raw, 'jumlah_rumus', ctx) ?? 0,
+        tata_letak: parseTataLetak(raw.tata_letak ?? {}, `${ctx}.tata_letak`),
+    };
+}
+
+export function parseDetail(raw: unknown): IWorkbookDetail {
+    const ringkas = parseRingkas(raw, 'workbook');
+    const rec = raw as Rec;
+    if (!Array.isArray(rec.lembar)) {
+        throw kontrakGalat('workbook.lembar bukan daftar');
+    }
+    return {
+        ...ringkas,
+        catatan: optStr(rec, 'catatan', 'workbook'),
+        boleh_edit_sel_terkunci: rec.boleh_edit_sel_terkunci === true,
+        lembar: rec.lembar.map((l, i) => parseLembarMeta(l, `workbook.lembar[${i}]`)),
+    };
+}
+
+function parseSel(raw: unknown, ctx: string): ISelKanonik {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        a: reqStr(raw, 'a', ctx),
+        b: reqNum(raw, 'b', ctx),
+        k: reqNum(raw, 'k', ctx),
+        t: reqStr(raw, 't', ctx),
+        n: optNum(raw, 'n', ctx),
+        s: optStr(raw, 's', ctx),
+        r: optStr(raw, 'r', ctx),
+        f: optStr(raw, 'f', ctx),
+        g: isRec(raw.g) ? raw.g : null,
+    };
+}
+
+function parseHalaman(raw: unknown): IHalamanSel {
+    if (!isRec(raw) || !Array.isArray(raw.sel)) {
+        throw kontrakGalat('halaman sel bukan objek dengan daftar `sel`');
+    }
+    return {
+        sel: raw.sel.map((s, i) => parseSel(s, `sel[${i}]`)),
+        baris_dari: reqNum(raw, 'baris_dari', 'halaman'),
+        baris_sampai: reqNum(raw, 'baris_sampai', 'halaman'),
+        jumlah_baris: optNum(raw, 'jumlah_baris', 'halaman') ?? 0,
+    };
+}
+
+function parseHitung(raw: unknown): IHasilHitung {
+    if (!isRec(raw) || !Array.isArray(raw.lembar) || !Array.isArray(raw.galat)) {
+        throw kontrakGalat('hasil hitung tidak lengkap');
+    }
+    return {
+        lembar: raw.lembar.map((l, i) => {
+            if (!isRec(l) || !Array.isArray(l.sel)) {
+                throw kontrakGalat(`hitung.lembar[${i}] tidak lengkap`);
+            }
+            return { lembar_id: reqNum(l, 'lembar_id', `hitung.lembar[${i}]`), sel: l.sel.filter(isRec) };
+        }),
+        jumlah_dihitung: reqNum(raw, 'jumlah_dihitung', 'hitung'),
+        durasi_ms: optNum(raw, 'durasi_ms', 'hitung') ?? 0,
+        galat: raw.galat.map((g, i) => {
+            if (!isRec(g)) {
+                throw kontrakGalat(`hitung.galat[${i}] bukan objek`);
+            }
+            return {
+                lembar_id: reqNum(g, 'lembar_id', `hitung.galat[${i}]`),
+                a: reqStr(g, 'a', `hitung.galat[${i}]`),
+                pesan: reqStr(g, 'pesan', `hitung.galat[${i}]`),
+            };
+        }),
+    };
+}
+
+function parseImpor(raw: unknown): IRingkasanImpor {
+    if (!isRec(raw)) {
+        throw kontrakGalat('ringkasan impor bukan objek');
+    }
+    const ctx = 'impor';
+    return {
+        status: reqStr(raw, 'status', ctx),
+        id: optNum(raw, 'id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        sumber: reqStr(raw, 'sumber', ctx),
+        sha256: reqStr(raw, 'sha256', ctx),
+        kode_profil: optStr(raw, 'kode_profil', ctx),
+        keluarga: optStr(raw, 'keluarga', ctx),
+        kunci_jenis: optStr(raw, 'kunci_jenis', ctx) ?? '',
+        versi: optNum(raw, 'versi', ctx),
+        status_jenis: optStr(raw, 'status_jenis', ctx),
+        menggantikan: optNum(raw, 'menggantikan', ctx),
+        peta_sel: optStr(raw, 'peta_sel', ctx),
+        lembar: optNum(raw, 'lembar', ctx) ?? 0,
+        sel: optNum(raw, 'sel', ctx) ?? 0,
+        rumus: optNum(raw, 'rumus', ctx) ?? 0,
+        dikecualikan: optNum(raw, 'dikecualikan', ctx) ?? 0,
+    };
+}
+
+// ---------- client ----------
+
+export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
+    const base = normalizeBaseUrl(opts.baseUrl);
+    const versiKlien = opts.versiKlien ?? VERSI_KLIEN;
+    const doFetch = (...args: Parameters<typeof fetch>): Promise<Response> => (opts.fetchImpl ?? fetch)(...args);
+
+    interface IRequestInit {
+        /** JSON body. Use `form` for a multipart upload. */
+        json?: unknown;
+        form?: FormData;
+        query?: Record<string, string | number | undefined>;
+        authed?: boolean;
+        /** Expect bytes, not JSON (image route). */
+        biner?: boolean;
+    }
+
+    function bangunUrl(path: string, query?: IRequestInit['query']): string {
+        const pairs = Object.entries(query ?? {}).filter((e): e is [string, string | number] => e[1] !== undefined && e[1] !== '');
+        const qs = pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
+        return `${base}/api${path}${qs === '' ? '' : `?${qs}`}`;
+    }
+
+    async function kirim(method: 'GET' | 'POST', path: string, init: IRequestInit = {}): Promise<Response> {
+        const authed = init.authed ?? true;
+        // `X-Klien` also on login: that is what makes the server issue a Studio token.
+        const headers: Record<string, string> = {
+            Accept: init.biner ? '*/*' : 'application/json',
+            [HEADER_KLIEN]: NILAI_KLIEN_STUDIO,
+            [HEADER_VERSI_KLIEN]: versiKlien,
+        };
+        let body: BodyInit | undefined;
+        if (init.form !== undefined) {
+            // No manual Content-Type: the browser adds the multipart boundary.
+            body = init.form;
+        } else if (init.json !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            body = JSON.stringify(init.json);
+        }
+        const tokenSent = authed && opts.tokenStore.get() !== null;
+        if (tokenSent) {
+            headers.Authorization = `Bearer ${opts.tokenStore.get()}`;
+        }
+        let res: Response;
+        try {
+            res = await doFetch(bangunUrl(path, init.query), { method, headers, body });
+        } catch (e) {
+            throw new ApiError({
+                status: 0,
+                kind: 'jaringan',
+                message: `Tidak dapat menghubungi API di ${base}. Periksa alamat, server, dan CORS. (${e instanceof Error ? e.message : String(e)})`,
+            });
+        }
+        if (!res.ok) {
+            const text = await res.text();
+            let parsed: unknown;
+            try {
+                parsed = text === '' ? undefined : JSON.parse(text);
+            } catch {
+                parsed = undefined;
+            }
+            if (res.status === 401 && tokenSent) {
+                opts.tokenStore.clear();
+                opts.onUnauthorized?.();
+            }
+            throw apiErrorFromResponse(res.status, parsed);
+        }
+        return res;
+    }
+
+    async function kirimJson(method: 'GET' | 'POST', path: string, init: IRequestInit = {}): Promise<unknown> {
+        const res = await kirim(method, path, init);
+        const text = await res.text();
+        if (text === '') {
+            return undefined;
+        }
+        try {
+            return JSON.parse(text) as unknown;
+        } catch {
+            throw kontrakGalat('jawaban sukses bukan JSON');
+        }
+    }
+
+    return {
+        async login(identifier, password) {
+            const body = await kirimJson('POST', '/login', { authed: false, json: { identifier, password } });
+            const data = unwrapData(body);
+            if (!isRec(data)) {
+                throw kontrakGalat('data login bukan objek');
+            }
+            return { token: reqStr(data, 'token', 'data'), user: parsePengguna(data.user) };
+        },
+
+        async me() {
+            return parseSesi(unwrapData(await kirimJson('GET', '/studio/me')));
+        },
+
+        async logout() {
+            await kirimJson('POST', '/studio/logout');
+        },
+
+        async daftarWorkbook(filter = {}) {
+            const data = unwrapData(await kirimJson('GET', '/studio/workbook', {
+                query: { cari: filter.cari?.trim(), kode_profil: filter.kodeProfil?.trim() },
+            }));
+            if (!Array.isArray(data)) {
+                throw kontrakGalat('data bukan daftar');
+            }
+            return data.map((w, i) => parseRingkas(w, `data[${i}]`));
+        },
+
+        async detailWorkbook(id) {
+            return parseDetail(unwrapData(await kirimJson('GET', `/studio/workbook/${id}`)));
+        },
+
+        async riwayat(id) {
+            const body = await kirimJson('GET', `/studio/workbook/${id}/riwayat`);
+            const data = unwrapData(body);
+            if (!Array.isArray(data) || !isRec(body)) {
+                throw kontrakGalat('data riwayat bukan daftar');
+            }
+            return {
+                kunci_jenis: typeof body.kunci_jenis === 'string' ? body.kunci_jenis : null,
+                versi: data.map((w, i) => parseRingkas(w, `data[${i}]`)),
+            };
+        },
+
+        async halamanSel(workbookId, lembarId, barisDari, barisSampai) {
+            const data = unwrapData(await kirimJson('GET', `/studio/workbook/${workbookId}/lembar/${lembarId}`, {
+                query: { baris_dari: barisDari, baris_sampai: barisSampai },
+            }));
+            return parseHalaman(data);
+        },
+
+        async gambar(workbookId, sha) {
+            const res = await kirim('GET', `/studio/workbook/${workbookId}/gambar/${encodeURIComponent(sha)}`, { biner: true });
+            return res.blob();
+        },
+
+        async hitung(workbookId, edit, waktuAcuan) {
+            const json: Record<string, unknown> = { edit };
+            if (waktuAcuan !== undefined && waktuAcuan !== null) {
+                json.waktu_acuan = waktuAcuan;
+            }
+            return parseHitung(unwrapData(await kirimJson('POST', `/studio/workbook/${workbookId}/hitung`, { json })));
+        },
+
+        async impor(opsi) {
+            const form = new FormData();
+            form.append('berkas', opsi.berkas, opsi.namaBerkas);
+            form.append('alasan', opsi.alasan);
+            if (opsi.sandi !== undefined && opsi.sandi !== '') {
+                form.append('sandi', opsi.sandi);
+            }
+            if (opsi.gantikan !== undefined) {
+                form.append('gantikan', String(opsi.gantikan));
+            }
+            if (opsi.kunciJenis !== undefined && opsi.kunciJenis.trim() !== '') {
+                form.append('kunci_jenis', opsi.kunciJenis.trim());
+            }
+            return parseImpor(unwrapData(await kirimJson('POST', '/studio/workbook/impor', { form })));
+        },
+    };
+}

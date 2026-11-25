@@ -1,0 +1,202 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Wire types of the Sidik Studio API. The source of truth is the API code on origin/main
+ * (`routes/api.php` studio group, `WorkbookController`, `WorkbookMasterResource`,
+ * `WorkbookMasterLembarResource`, `HitungWorkbook`, `ImporWorkbook`), not the older fixtures.
+ */
+
+export interface IPenggunaStudio {
+    id: number;
+    nama: string;
+    email: string | null;
+}
+
+export interface IHasilLogin {
+    token: string;
+    user: IPenggunaStudio;
+}
+
+export interface IIzinStudio {
+    role: string;
+    boleh: string[];
+    batasan: Record<string, string>;
+}
+
+export interface ISesiStudio {
+    user: IPenggunaStudio;
+    izin: IIzinStudio;
+}
+
+/** One master workbook in the list (and the base of the detail). */
+export interface IWorkbookRingkas {
+    id: number;
+    nama: string;
+    kode_profil: string | null;
+    keluarga: string | null;
+    /** `xlsm`, `xlsx` or `csv`. Kept as text so an unknown source never breaks the list. */
+    sumber: string;
+    sha256: string;
+    ukuran: number;
+    jumlah_lembar: number;
+    berkas_asli_tersimpan: boolean;
+    berkas_asli_terenkripsi: boolean | null;
+    ada_versi_xlsm: boolean;
+    versi_xlsm_id: number | null;
+    kunci_jenis: string | null;
+    aktif: boolean | null;
+    /** `aktif` or `riwayat`. */
+    status: string;
+    versi: number | null;
+    digantikan_oleh_id: number | null;
+    jumlah_riwayat: number;
+    diimpor_pada: string | null;
+}
+
+export interface IGambarLembar {
+    id: string;
+    dari: { kolom: number; baris: number; dx: number; dy: number };
+    lebar: number;
+    tinggi: number;
+    jenis: string;
+    ekstensi?: string;
+}
+
+/** Layout of one sheet. The two maps arrive as JSON objects (`{}` when empty). */
+export interface ITataLetak {
+    merge: string[];
+    lebar_kolom: Record<string, number>;
+    tinggi_baris: Record<string, number>;
+    kolom_tersembunyi: string[];
+    baris_tersembunyi: number[];
+    lebar_kolom_bawaan: number | null;
+    tinggi_baris_bawaan: number | null;
+    lebar_perkiraan: boolean;
+    freeze: string | null;
+    garis_kisi: boolean;
+    zoom: number | null;
+    jumlah_komentar: number;
+    gambar: IGambarLembar[];
+    dilindungi: boolean;
+    sel_tidak_terkunci: string[];
+}
+
+export interface ILembarMeta {
+    id: number;
+    urutan: number;
+    nama: string;
+    /** `tidak`, `hidden` or `veryHidden`. */
+    tersembunyi: string;
+    dikecualikan: boolean;
+    alasan_dikecualikan: string | null;
+    tautan_tabel: string | null;
+    jumlah_baris: number;
+    jumlah_kolom: number;
+    jumlah_sel: number;
+    jumlah_rumus: number;
+    tata_letak: ITataLetak;
+}
+
+export interface IWorkbookDetail extends IWorkbookRingkas {
+    catatan: string | null;
+    boleh_edit_sel_terkunci: boolean;
+    lembar: ILembarMeta[];
+}
+
+export interface IRiwayatWorkbook {
+    kunci_jenis: string | null;
+    versi: IWorkbookRingkas[];
+}
+
+/** Canonical cell: `a` A1 address, `b` row and `k` column (1-based), `t` type, `n` number, `s` shown text, `r` formula, `f` number format, `g` style. */
+export interface ISelKanonik {
+    a: string;
+    b: number;
+    k: number;
+    t: string;
+    n: number | null;
+    s: string | null;
+    r: string | null;
+    f: string | null;
+    g: Record<string, unknown> | null;
+}
+
+export interface IHalamanSel {
+    sel: ISelKanonik[];
+    baris_dari: number;
+    baris_sampai: number;
+    jumlah_baris: number;
+}
+
+export interface IEditSel {
+    lembar_id: number;
+    a: string;
+    /** `null` or `''` clears the cell. */
+    isi: string | null;
+}
+
+export interface IHitungGalat {
+    lembar_id: number;
+    a: string;
+    pesan: string;
+}
+
+export interface IHasilHitung {
+    lembar: Array<{ lembar_id: number; sel: Array<Record<string, unknown>> }>;
+    jumlah_dihitung: number;
+    durasi_ms: number;
+    galat: IHitungGalat[];
+}
+
+/** Import summary. Only the fields the UI reads are typed; the rest is passed through. */
+export interface IRingkasanImpor {
+    /** For example `baru`, `sudah_ada`, `diganti`. Kept as text: the server owns this vocabulary. */
+    status: string;
+    id: number | null;
+    nama: string;
+    sumber: string;
+    sha256: string;
+    kode_profil: string | null;
+    keluarga: string | null;
+    kunci_jenis: string;
+    versi: number | null;
+    status_jenis: string | null;
+    menggantikan: number | null;
+    peta_sel: string | null;
+    lembar: number;
+    sel: number;
+    rumus: number;
+    dikecualikan: number;
+}
+
+export interface IOpsiImpor {
+    berkas: Blob;
+    /** Original file name; the server derives the workbook name and type from it. */
+    namaBerkas: string;
+    /** Required by the server (at least 5 letters); it lands in the audit trail. */
+    alasan: string;
+    /** Workbook password, only for an encrypted .xlsm. Never stored. */
+    sandi?: string;
+    /** Id of the active master this import replaces. */
+    gantikan?: number;
+    kunciJenis?: string;
+}
+
+export interface IFilterDaftar {
+    cari?: string;
+    kodeProfil?: string;
+}

@@ -70,10 +70,15 @@ export interface IServerController {
     masukUlang: (password: string) => Promise<void>;
     muatUlang: (cari?: string) => Promise<void>;
     buka: (id: number) => Promise<void>;
+    /**
+     * For a request the screens make on their own (such as the history of a master). When the error is a 426
+     * the controller moves to the "update Studio" screen and returns true; any other error is left alone.
+     */
+    tanganiKedaluwarsa: (error: unknown) => boolean;
 }
 
 export const PESAN_SESI_BERAKHIR = 'Sesi berakhir. Masuk lagi untuk melanjutkan.';
-export const PESAN_AKUN_BERBEDA = 'Ini bukan akun yang tadi. Masuk dengan akun yang sama, atau pilih Keluar.';
+export const PESAN_AKUN_BERBEDA = 'Server mengembalikan akun lain. Keluar, lalu masuk dengan akun yang benar.';
 export const PESAN_ISI_KATA_SANDI = 'Isi kata sandi.';
 
 function klienKedaluwarsa(error: unknown): boolean {
@@ -180,6 +185,7 @@ export function createServerController(opts: IServerControllerOptions): IServerC
         client,
         bisaMembuka: opts.onBukaMaster !== undefined,
         getState: () => state,
+        tanganiKedaluwarsa: kalauKedaluwarsa,
 
         subscribe(listener) {
             listeners.add(listener);

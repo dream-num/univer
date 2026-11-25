@@ -30,6 +30,8 @@ interface IMockOptions {
     brokenLogin?: boolean;
     /** Make the list answer 426. */
     listOutdated?: boolean;
+    /** Make the history of a master answer 426. */
+    historyOutdated?: boolean;
     /** Id of the account a successful login answers with (another account than the stored session). */
     loginUserId?: number;
     /** Per-call delay of the list, to test stale answers. */
@@ -101,6 +103,9 @@ function setup(mock: IMockOptions = {}, token: string | null = null, onBukaMaste
             await mock.listDelay?.(cari);
             const data = fixture.daftar.data.filter((m) => m.nama.toLowerCase().includes(cari.toLowerCase()));
             return json({ ...fixture.daftar, data });
+        }
+        if (/^\/api\/studio\/workbook\/\d+\/riwayat$/.test(url.pathname)) {
+            return mock.historyOutdated ? json(fixture.klien_kedaluwarsa, 426) : json({ message: 'Server error' }, 500);
         }
         if (url.pathname === '/api/studio/logout') {
             return mock.logoutFails ? json({ message: 'Server error' }, 500) : json({});
@@ -185,6 +190,25 @@ describe('server panel: signed out', () => {
         await controller.start();
         expect(controller.getState()).toEqual({ kind: 'kedaluwarsa' });
         expect(tokenStore.get()).toBeNull();
+    });
+
+    it('moves to the "update Studio" screen when a screen reports a 426 of its own request', async () => {
+        const { controller, tokenStore } = setup({ historyOutdated: true }, TOKEN);
+        await controller.start();
+        expect(controller.getState().kind).toBe('masuk');
+        const error = await controller.client.riwayat(9002).catch((e: unknown) => e);
+        expect(controller.tanganiKedaluwarsa(error)).toBe(true);
+        expect(controller.getState()).toEqual({ kind: 'kedaluwarsa' });
+        expect(tokenStore.get()).toBeNull();
+    });
+
+    it('leaves the state alone when a screen reports an error that is not a 426', async () => {
+        const { controller, tokenStore } = setup({}, TOKEN);
+        await controller.start();
+        const error = await controller.client.riwayat(9002).catch((e: unknown) => e);
+        expect(controller.tanganiKedaluwarsa(error)).toBe(false);
+        expect(controller.getState().kind).toBe('masuk');
+        expect(tokenStore.get()).toBe(TOKEN);
     });
 
     it('explains a network failure instead of throwing', async () => {

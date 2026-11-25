@@ -1,0 +1,535 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
+import type { Cell, Workbook, Worksheet } from 'exceljs';
+import {
+    BooleanNumber,
+    BorderStyleTypes,
+    CellValueType,
+    FormulaType,
+    HorizontalAlign,
+    LocaleType,
+    VerticalAlign,
+    WorksheetHiddenState,
+    WrapStrategy,
+} from '@univerjs/core';
+import type { InfoPaket } from './paket';
+import type { PaletTema, WarnaMentah } from './warna';
+import { bacaFontBawaan } from './paket';
+import { bacaPaletTema, selesaikanWarna } from './warna';
+
+/** Huruf kolom ("A", "AB") -> indeks 0-based. */
+export function colToIndex(huruf: string): number {
+    let n = 0;
+    for (const ch of huruf.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n - 1;
+}
+
+/** lebar kolom (karakter) -> px; sama dengan adapter API (Calibri 11: 9.140625 = 64 px). */
+const PX_PER_CHAR = 7;
+const PX_PER_POINT = 96 / 72;
+export const NAMA_RESOURCE_NAMA_TERDEFINISI = 'SHEET_DEFINED_NAME_PLUGIN';
+const CAKUPAN_GLOBAL = 'AllDefaultWorkbook';
+
+// ExcelJS.ValueType; konstanta lokal supaya tidak bergantung pada enum runtime (yang dimuat malas).
+const VT = { Null: 0, Merge: 1, Number: 2, String: 3, Date: 4, Hyperlink: 5, Formula: 6, SharedString: 7, RichText: 8, Boolean: 9, Error: 10 } as const;
+
+export interface Hitungan {
+    lembar: number;
+  /** sel dengan nilai atau rumus (sel anak merge dan sel kosong ber-gaya tidak dihitung). */
+    selTerisi: number;
+    rumus: number;
+    rumusBersama: number;
+    rumusArray: number;
+  /** rumus tanpa hasil cache di berkas; nilainya baru ada setelah dihitung ulang. */
+    rumusTanpaCache: number;
+    merge: number;
+    namaTerdefinisi: number;
+    namaDilewati: number;
+  // --- yang tidak dibawa / disederhanakan ---
+    teksKaya: number;
+    tautan: number;
+    catatanSel: number;
+    kondisional: number;
+    validasiData: number;
+    tabel: number;
+    gambar: number;
+    lembarDilindungi: number;
+    filterOtomatis: number;
+    isianGradien: number;
+    isianPola: number;
+    indentasi: number;
+    susutMuat: number;
+    gayaBaris: number;
+}
+
+export interface HasilKonversi {
+    data: IWorkbookData;
+    hitungan: Hitungan;
+}
+
+export interface OpsiKonversi {
+    id: string;
+    nama: string;
+    paket?: InfoPaket | null;
+}
+
+const hitunganKosong = (): Hitungan => ({
+    lembar: 0,
+    selTerisi: 0,
+    rumus: 0,
+    rumusBersama: 0,
+    rumusArray: 0,
+    rumusTanpaCache: 0,
+    merge: 0,
+    namaTerdefinisi: 0,
+    namaDilewati: 0,
+    teksKaya: 0,
+    tautan: 0,
+    catatanSel: 0,
+    kondisional: 0,
+    validasiData: 0,
+    tabel: 0,
+    gambar: 0,
+    lembarDilindungi: 0,
+    filterOtomatis: 0,
+    isianGradien: 0,
+    isianPola: 0,
+    indentasi: 0,
+    susutMuat: 0,
+    gayaBaris: 0,
+});
+
+// ---------------------------------------------------------------------------------------------
+// Nilai & rumus
+// ---------------------------------------------------------------------------------------------
+
+/** Tanggal JS -> nomor seri Excel (sistem 1900 atau 1904). Kebalikan dari excelToDate milik ExcelJS. */
+export function serialDariTanggal(d: Date, date1904: boolean): number {
+    const serial = d.getTime() / 86400000 + 25569;
+    return date1904 ? serial - 1462 : serial;
+}
+
+/** Buang awalan fungsi baru OOXML (`_xlfn.`, `_xlws.`); Univer memakai nama fungsi polos. */
+export function normalisasiRumus(f: string): string {
+    return f.replace(/_xlfn\.(_xlws\.)?/g, '').replace(/_xlws\./g, '');
+}
+
+interface NilaiSederhana { v?: string | number; t?: CellValueType }
+
+function nilaiDariJs(x: unknown, date1904: boolean): NilaiSederhana | null {
+    if (x === null || x === undefined) return null;
+    if (typeof x === 'number') return { v: x, t: CellValueType.NUMBER };
+    if (typeof x === 'string') return { v: x, t: CellValueType.STRING };
+    if (typeof x === 'boolean') return { v: x ? 1 : 0, t: CellValueType.BOOLEAN };
+    if (x instanceof Date) return { v: serialDariTanggal(x, date1904), t: CellValueType.NUMBER };
+    if (typeof x === 'object' && 'error' in x) return { v: String((x as { error: unknown }).error), t: CellValueType.STRING };
+    return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gaya
+// ---------------------------------------------------------------------------------------------
+
+const HORIZONTAL: Record<string, HorizontalAlign> = {
+    left: HorizontalAlign.LEFT,
+    fill: HorizontalAlign.LEFT,
+    center: HorizontalAlign.CENTER,
+    centerContinuous: HorizontalAlign.CENTER,
+    right: HorizontalAlign.RIGHT,
+    justify: HorizontalAlign.JUSTIFIED,
+    distributed: HorizontalAlign.DISTRIBUTED,
+};
+const VERTICAL: Record<string, VerticalAlign> = {
+    top: VerticalAlign.TOP,
+    middle: VerticalAlign.MIDDLE,
+    center: VerticalAlign.MIDDLE,
+    distributed: VerticalAlign.MIDDLE,
+    justify: VerticalAlign.MIDDLE,
+    bottom: VerticalAlign.BOTTOM,
+};
+const BORDER: Record<string, BorderStyleTypes> = {
+    thin: BorderStyleTypes.THIN,
+    hair: BorderStyleTypes.HAIR,
+    dotted: BorderStyleTypes.DOTTED,
+    dashed: BorderStyleTypes.DASHED,
+    dashDot: BorderStyleTypes.DASH_DOT,
+    dashDotDot: BorderStyleTypes.DASH_DOT_DOT,
+    double: BorderStyleTypes.DOUBLE,
+    medium: BorderStyleTypes.MEDIUM,
+    mediumDashed: BorderStyleTypes.MEDIUM_DASHED,
+    mediumDashDot: BorderStyleTypes.MEDIUM_DASH_DOT,
+    mediumDashDotDot: BorderStyleTypes.MEDIUM_DASH_DOT_DOT,
+    slantDashDot: BorderStyleTypes.SLANT_DASH_DOT,
+    thick: BorderStyleTypes.THICK,
+};
+
+interface KonteksGaya {
+    tema: PaletTema;
+    hitungan: Hitungan;
+}
+
+interface GayaMentah {
+    numFmt?: string;
+    font?: {
+        name?: string;
+        size?: number;
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean | string;
+        strike?: boolean;
+        color?: WarnaMentah;
+    };
+    alignment?: {
+        horizontal?: string;
+        vertical?: string;
+        wrapText?: boolean;
+        textRotation?: number | 'vertical';
+        indent?: number;
+        shrinkToFit?: boolean;
+    };
+    border?: Record<string, { style?: string; color?: WarnaMentah } | undefined>;
+    fill?: {
+        type?: string;
+        pattern?: string;
+        fgColor?: WarnaMentah;
+        bgColor?: WarnaMentah;
+        stops?: Array<{ color?: WarnaMentah }>;
+    };
+}
+
+/** Gaya sel ExcelJS -> IStyleData. `hitung` false untuk gaya kolom (supaya hitungan fitur tidak ganda). */
+export function petakanGaya(gaya: unknown, k: KonteksGaya, hitung = true): IStyleData {
+    const g = (gaya ?? {}) as GayaMentah;
+    const s: IStyleData = {};
+    const f = g.font;
+    if (f) {
+        if (f.name) s.ff = f.name;
+        if (typeof f.size === 'number') s.fs = f.size;
+        if (f.bold) s.bl = BooleanNumber.TRUE;
+        if (f.italic) s.it = BooleanNumber.TRUE;
+        if (f.underline && f.underline !== 'none') s.ul = { s: BooleanNumber.TRUE };
+        if (f.strike) s.st = { s: BooleanNumber.TRUE };
+        const warna = selesaikanWarna(f.color, k.tema);
+        if (warna && warna !== '#000000') s.cl = { rgb: warna };
+    }
+
+    const fill = g.fill;
+    if (fill) {
+        if (fill.type === 'pattern') {
+            if (fill.pattern === 'solid') {
+                const warna = selesaikanWarna(fill.fgColor, k.tema);
+                if (warna) s.bg = { rgb: warna };
+            } else if (fill.pattern && fill.pattern !== 'none' && hitung) {
+                k.hitungan.isianPola++;
+            }
+        } else if (fill.type === 'gradient') {
+            const warna = selesaikanWarna(fill.stops?.[0]?.color, k.tema);
+            if (warna) s.bg = { rgb: warna };
+            if (hitung) k.hitungan.isianGradien++;
+        }
+    }
+
+    if (g.border) {
+        const sisi = (nama: string) => {
+            const b = g.border?.[nama];
+            if (!b?.style) return undefined;
+            return { s: BORDER[b.style] ?? BorderStyleTypes.THIN, cl: { rgb: selesaikanWarna(b.color, k.tema) ?? '#000000' } };
+        };
+        const bd = { t: sisi('top'), r: sisi('right'), b: sisi('bottom'), l: sisi('left') };
+        if (bd.t || bd.r || bd.b || bd.l) s.bd = bd;
+    }
+
+    const a = g.alignment;
+    if (a) {
+        if (a.horizontal && HORIZONTAL[a.horizontal] !== undefined) s.ht = HORIZONTAL[a.horizontal];
+        if (a.vertical && VERTICAL[a.vertical] !== undefined) s.vt = VERTICAL[a.vertical];
+        if (a.wrapText) s.tb = WrapStrategy.WRAP;
+        if (a.textRotation === 'vertical' || a.textRotation === 255) {
+            s.tr = { a: 0, v: BooleanNumber.TRUE };
+        } else if (typeof a.textRotation === 'number' && a.textRotation !== 0) {
+      // OOXML: 1-90 = berlawanan jarum jam, 91-180 = searah jarum jam (nilai - 90 derajat). Tanda di Univer BELUM diverifikasi visual.
+            s.tr = { a: a.textRotation <= 90 ? a.textRotation : 90 - a.textRotation };
+        }
+        if (hitung) {
+            if (a.indent) k.hitungan.indentasi++;
+            if (a.shrinkToFit) k.hitungan.susutMuat++;
+        }
+    }
+
+    if (g.numFmt && g.numFmt !== 'General') s.n = { pattern: g.numFmt };
+    return s;
+}
+
+const punyaIsianAtauBingkai = (s: IStyleData) => s.bg !== undefined || s.bd !== undefined;
+
+// ---------------------------------------------------------------------------------------------
+// Konversi
+// ---------------------------------------------------------------------------------------------
+
+export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonversi {
+    const hitungan = hitunganKosong();
+    const paket = opsi.paket ?? null;
+    const tema = bacaPaletTema(paket?.temaXml);
+    const k: KonteksGaya = { tema, hitungan };
+    const date1904 = Boolean((wb.properties as { date1904?: boolean } | undefined)?.date1904);
+
+    const styles: Record<string, IStyleData> = {};
+    const idGaya = new Map<string, string>();
+    const gayaId = (s: IStyleData): string | undefined => {
+        if (Object.keys(s).length === 0) return undefined;
+        const kunci = JSON.stringify(s);
+        let id = idGaya.get(kunci);
+        if (!id) {
+            id = `st${idGaya.size + 1}`;
+            idGaya.set(kunci, id);
+            styles[id] = s;
+        }
+        return id;
+    };
+
+    const sheets: Record<string, Partial<IWorksheetData>> = {};
+    const sheetOrder: string[] = [];
+    const idLembarDariNama = new Map<string, string>();
+
+    wb.worksheets.forEach((ws, urutan) => {
+        const sid = `${opsi.id}-sheet-${urutan + 1}`;
+        sheetOrder.push(sid);
+        idLembarDariNama.set(ws.name, sid);
+        hitungan.lembar++;
+        sheets[sid] = konversiLembar(ws, sid, k, gayaId, date1904);
+    });
+
+    const resources = bangunSumberDaya(paket, idLembarDariNama, hitungan);
+    const fontBawaan = bacaFontBawaan(paket?.gayaXml ?? null);
+
+    const data = {
+        id: opsi.id,
+        name: opsi.nama,
+        appVersion: '1.6.1',
+        locale: LocaleType.EN_US,
+        styles,
+        sheetOrder,
+        sheets,
+        ...(fontBawaan ? { defaultStyle: { ff: fontBawaan.nama, fs: fontBawaan.ukuran } } : {}),
+        resources: resources.length > 0 ? resources : undefined,
+    } as IWorkbookData;
+    return { data, hitungan };
+}
+
+function bangunSumberDaya(paket: InfoPaket | null, idLembarDariNama: Map<string, string>, hitungan: Hitungan) {
+    const peta: Record<string, unknown> = {};
+    let n = 0;
+    for (const d of paket?.nama ?? []) {
+        if (d.nama.startsWith('_xlnm.')) continue; // Print_Area, Print_Titles, _FilterDatabase: pengaturan cetak/filter, bukan nama pengguna
+        if (/#REF!/.test(d.rujukan) || /\[\d+\]/.test(d.rujukan)) {
+            hitungan.namaDilewati++; // rujukan rusak atau menunjuk buku kerja lain
+            continue;
+        }
+        let cakupan = CAKUPAN_GLOBAL;
+        if (d.sheetLokal !== undefined) {
+            const sid = idLembarDariNama.get(d.sheetLokal);
+            if (!sid) {
+                hitungan.namaDilewati++;
+                continue;
+            }
+            cakupan = sid;
+        }
+        n++;
+        const id = `dn${n}`;
+        peta[id] = { id, name: d.nama, formulaOrRefString: d.rujukan, localSheetId: cakupan, ...(d.tersembunyi ? { hidden: true } : {}) };
+    }
+    hitungan.namaTerdefinisi = n;
+    return n > 0 ? [{ name: NAMA_RESOURCE_NAMA_TERDEFINISI, data: JSON.stringify(peta) }] : [];
+}
+
+function konversiLembar(
+    ws: Worksheet,
+    sid: string,
+    k: KonteksGaya,
+    gayaId: (s: IStyleData) => string | undefined,
+    date1904: boolean
+): Partial<IWorksheetData> {
+    const { hitungan } = k;
+    const cellData: Record<number, Record<number, ICellData>> = {};
+    const rowData: Record<number, { h?: number; hd?: BooleanNumber }> = {};
+    const columnData: Record<number, { w?: number; hd?: BooleanNumber; s?: string }> = {};
+
+    ws.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+        const r = rowNumber - 1;
+        const tinggi = row.height;
+        if (typeof tinggi === 'number' && tinggi > 0) (rowData[r] ??= {}).h = Math.round(tinggi * PX_PER_POINT);
+        if (row.hidden) (rowData[r] ??= {}).hd = BooleanNumber.TRUE;
+        const gayaBaris = row as unknown as { style?: object; _hasStyle?: boolean };
+        if (gayaBaris.style && Object.keys(gayaBaris.style).length > 0 && gayaBaris._hasStyle) hitungan.gayaBaris++;
+
+        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+            const isi = petakanSel(cell, k, gayaId, date1904);
+            if (isi) (cellData[r] ??= {})[colNumber - 1] = isi;
+        });
+    });
+
+  // Kolom: lebar, sembunyi, gaya kolom (mis. seluruh kolom berlatar).
+    const kolom = (ws.columns ?? []) as Array<{ number: number; width?: number; hidden?: boolean; style?: unknown } | undefined>;
+    for (const c of kolom) {
+        if (!c || c.number > 16384) continue;
+        const idx = c.number - 1;
+        if (typeof c.width === 'number' && c.width > 0) (columnData[idx] ??= {}).w = Math.round(c.width * PX_PER_CHAR);
+        if (c.hidden) (columnData[idx] ??= {}).hd = BooleanNumber.TRUE;
+        if (c.style && Object.keys(c.style as object).length > 0) {
+            const gaya = petakanGaya(c.style, k, false);
+            if (punyaIsianAtauBingkai(gaya)) {
+                const id = gayaId(gaya);
+                if (id) (columnData[idx] ??= {}).s = id;
+            }
+        }
+    }
+
+    const merges = (ws.model.merges ?? []) as string[];
+    const mergeData = merges
+        .map((m) => {
+            const [dari, ke = dari] = m.split(':');
+            const a = /^\$?([A-Za-z]+)\$?(\d+)$/.exec(dari);
+            const b = /^\$?([A-Za-z]+)\$?(\d+)$/.exec(ke);
+            if (!a || !b) return null;
+            return { startRow: Number(a[2]) - 1, startColumn: colToIndex(a[1]), endRow: Number(b[2]) - 1, endColumn: colToIndex(b[1]) };
+        })
+        .filter((m): m is NonNullable<typeof m> => m !== null && (m.startRow !== m.endRow || m.startColumn !== m.endColumn));
+    hitungan.merge += mergeData.length;
+
+  // Fitur yang tidak dibawa; dihitung supaya ringkasan jujur.
+    const dalam = ws as unknown as {
+        conditionalFormattings?: { rules?: unknown[] }[];
+        dataValidations?: { model?: object };
+    };
+    hitungan.kondisional += (dalam.conditionalFormattings ?? []).reduce((n, c) => n + (c.rules?.length ?? 0), 0);
+    hitungan.validasiData += Object.keys(dalam.dataValidations?.model ?? {}).length;
+    hitungan.tabel += ws.getTables?.().length ?? 0;
+    hitungan.gambar += ws.getImages?.().length ?? 0;
+    if ((ws.model as { sheetProtection?: unknown }).sheetProtection) hitungan.lembarDilindungi++;
+    if (ws.autoFilter) hitungan.filterOtomatis++;
+
+    const tampilan = (ws.views?.[0] ?? {}) as {
+        state?: string;
+        xSplit?: number;
+        ySplit?: number;
+        showGridLines?: boolean;
+        zoomScale?: number;
+    };
+    const beku = tampilan.state === 'frozen' ? { x: tampilan.xSplit ?? 0, y: tampilan.ySplit ?? 0 } : null;
+    const props = ws.properties as { tabColor?: WarnaMentah; defaultColWidth?: number; defaultRowHeight?: number };
+    const warnaTab = selesaikanWarna(props.tabColor, k.tema);
+
+    const hidden =
+        ws.state === 'veryHidden' ? WorksheetHiddenState.VERY_HIDDEN : ws.state === 'hidden' ? WorksheetHiddenState.HIDDEN : WorksheetHiddenState.VISIBLE;
+
+    return {
+        id: sid,
+        name: ws.name,
+        hidden,
+        rowCount: Math.max(ws.rowCount + 200, 1000),
+        columnCount: Math.max(ws.columnCount + 20, 26),
+        defaultColumnWidth: Math.round((props.defaultColWidth ?? 9.140625) * PX_PER_CHAR),
+        defaultRowHeight: Math.round((props.defaultRowHeight ?? 15) * PX_PER_POINT),
+        showGridlines: tampilan.showGridLines === false ? BooleanNumber.FALSE : BooleanNumber.TRUE,
+        zoomRatio: tampilan.zoomScale ? tampilan.zoomScale / 100 : 1,
+        ...(warnaTab ? { tabColor: warnaTab } : {}),
+        freeze: beku
+            ? { xSplit: beku.x, ySplit: beku.y, startColumn: beku.x, startRow: beku.y }
+            : { xSplit: 0, ySplit: 0, startColumn: -1, startRow: -1 },
+        mergeData,
+        cellData,
+        rowData,
+        columnData,
+    };
+}
+
+function petakanSel(
+    cell: Cell,
+    k: KonteksGaya,
+    gayaId: (s: IStyleData) => string | undefined,
+    date1904: boolean
+): ICellData | null {
+    const { hitungan } = k;
+    const tipe = cell.type as number;
+    const gaya = petakanGaya(cell.style, k);
+    const out: ICellData = {};
+    let terisi = false;
+
+    switch (tipe) {
+        case VT.Null:
+        case VT.Merge:
+            break;
+        case VT.Number:
+        case VT.String:
+        case VT.SharedString:
+        case VT.Boolean:
+        case VT.Date:
+        case VT.Error: {
+            const n = nilaiDariJs(cell.value, date1904);
+            if (n) {
+                Object.assign(out, n);
+                terisi = true;
+            }
+            break;
+        }
+        case VT.Hyperlink: {
+            const nilai = cell.value as { text?: unknown };
+            const n = nilaiDariJs(typeof nilai.text === 'string' ? nilai.text : String(cell.text ?? ''), date1904);
+            if (n) Object.assign(out, n);
+            terisi = true;
+            hitungan.tautan++;
+            break;
+        }
+        case VT.RichText: {
+            const n = nilaiDariJs(cell.text, date1904);
+            if (n) Object.assign(out, n);
+            terisi = true;
+            hitungan.teksKaya++;
+            break;
+        }
+        case VT.Formula: {
+            const nilai = cell.value as { shareType?: string; sharedFormula?: string; ref?: string };
+            const rumus = cell.formula;
+            terisi = true;
+            hitungan.rumus++;
+            if (typeof rumus === 'string' && rumus.length > 0) out.f = `=${normalisasiRumus(rumus)}`;
+            if (nilai.shareType === 'array' && nilai.ref) {
+                out.ft = FormulaType.ARRAY;
+                out.ref = nilai.ref;
+                hitungan.rumusArray++;
+            } else if (nilai.sharedFormula !== undefined || nilai.shareType === 'shared') {
+                hitungan.rumusBersama++; // diperluas: tiap sel membawa rumusnya sendiri
+            }
+            const hasil = nilaiDariJs(cell.result, date1904);
+            if (hasil) Object.assign(out, hasil);
+            else hitungan.rumusTanpaCache++;
+            break;
+        }
+        default:
+            break;
+    }
+
+    if (terisi) hitungan.selTerisi++;
+    if (cell.note) hitungan.catatanSel++;
+
+    const id = gayaId(gaya);
+  // Sel kosong/anak merge hanya dicatat bila gayanya terlihat (isian atau bingkai).
+    if (!terisi && !(id && punyaIsianAtauBingkai(gaya))) return null;
+    if (id) out.s = id;
+    return out;
+}

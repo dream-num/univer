@@ -16,20 +16,24 @@
 
 import type { IStudioClient } from './api/client';
 import type { ITokenStore } from './api/sesi';
-import type { IPenggunaStudio, IWorkbookRingkas } from './api/tipe';
+import type { IIzinStudio, IPenggunaStudio, ISesiStudio, IWorkbookRingkas } from './api/tipe';
 import { createStudioClient, PESAN_PERBARUI_STUDIO } from './api/client';
 import { isApiError } from './api/galat';
 
 /**
- * State of the "Server Sidik" panel. DOM free on purpose: the panel only renders this state, and
- * the tests drive it with a mock fetch. Signing in is optional; the local import never waits for it.
+ * State of the Studio session. DOM free on purpose: the shell only renders this state, and the tests
+ * drive it with a mock fetch. Nothing in Studio opens before the account has signed in.
  */
 export type ServerState =
     | { kind: 'memeriksa' }
     | { kind: 'keluar'; sibuk: boolean; galat?: string }
+    /** The server refused this client with 426: Studio itself must be updated. */
+    | { kind: 'kedaluwarsa' }
     | {
         kind: 'masuk';
         pengguna: IPenggunaStudio;
+        /** Role and permissions from the server. They only decide what the shell shows. */
+        izin: IIzinStudio;
         daftar: IWorkbookRingkas[];
         cari: string;
         /** The list is being (re)loaded. */
@@ -37,6 +41,8 @@ export type ServerState =
         /** Id of the master being opened. */
         membukaId?: number;
         galat?: string;
+        /** Set after a 401. The screen stays as it is; the shell asks for the password again on top of it. */
+        sesiBerakhir?: { sibuk: boolean; galat?: string };
     };
 
 export interface IServerControllerOptions {
@@ -60,11 +66,19 @@ export interface IServerController {
     start: () => Promise<void>;
     login: (identifier: string, password: string) => Promise<void>;
     logout: () => Promise<void>;
+    /** Signs in again after a 401, for the same account only. */
+    masukUlang: (password: string) => Promise<void>;
     muatUlang: (cari?: string) => Promise<void>;
     buka: (id: number) => Promise<void>;
 }
 
 export const PESAN_SESI_BERAKHIR = 'Sesi berakhir. Masuk lagi untuk melanjutkan.';
+export const PESAN_AKUN_BERBEDA = 'Ini bukan akun yang tadi. Masuk dengan akun yang sama, atau pilih Keluar.';
+export const PESAN_ISI_KATA_SANDI = 'Isi kata sandi.';
+
+function klienKedaluwarsa(error: unknown): boolean {
+    return isApiError(error) && error.klienKedaluwarsa;
+}
 
 /** Text for the user. The server's own message is kept; only 426 gets the fixed "update Studio" text. */
 export function pesanGalat(error: unknown): string {
@@ -98,22 +112,45 @@ export function createServerController(opts: IServerControllerOptions): IServerC
         versiKlien: opts.versiKlien,
         onUnauthorized: () => {
             generasi += 1;
+            if (state.kind === 'masuk') {
+                // Keep the screen and whatever is open on it; the shell asks for the password on top.
+                set({ ...state, memuat: false, membukaId: undefined, sesiBerakhir: { sibuk: false } });
+                return;
+            }
             set({ kind: 'keluar', sibuk: false, galat: PESAN_SESI_BERAKHIR });
         },
     });
 
-    async function muatDaftarUntuk(pengguna: IPenggunaStudio, cari: string): Promise<void> {
+    /** Moves to the "update Studio" screen when the error is a 426. Returns true when it did. */
+    function kalauKedaluwarsa(error: unknown): boolean {
+        if (!klienKedaluwarsa(error)) {
+            return false;
+        }
+        generasi += 1;
+        opts.tokenStore.clear();
+        set({ kind: 'kedaluwarsa' });
+        return true;
+    }
+
+    async function muatDaftarUntuk(sesi: ISesiStudio, cari: string): Promise<void> {
         generasi += 1;
         const saya = generasi;
-        set({ kind: 'masuk', pengguna, daftar: state.kind === 'masuk' ? state.daftar : [], cari, memuat: true });
+        set({
+            kind: 'masuk',
+            pengguna: sesi.user,
+            izin: sesi.izin,
+            daftar: state.kind === 'masuk' ? state.daftar : [],
+            cari,
+            memuat: true,
+        });
         try {
             const daftar = await client.daftarWorkbook({ cari });
             if (saya === generasi) {
-                set({ kind: 'masuk', pengguna, daftar, cari, memuat: false });
+                set({ kind: 'masuk', pengguna: sesi.user, izin: sesi.izin, daftar, cari, memuat: false });
             }
         } catch (error) {
-            // A 401 already moved the state to "keluar" through onUnauthorized.
-            if (saya === generasi && state.kind === 'masuk') {
+            // A 401 already moved the state to the "sesi berakhir" dialog through onUnauthorized.
+            if (saya === generasi && !kalauKedaluwarsa(error) && state.kind === 'masuk') {
                 set({ ...state, memuat: false, galat: pesanGalat(error) });
             }
         }
@@ -138,9 +175,9 @@ export function createServerController(opts: IServerControllerOptions): IServerC
             set({ kind: 'memeriksa' });
             try {
                 const sesi = await client.me();
-                await muatDaftarUntuk(sesi.user, '');
+                await muatDaftarUntuk(sesi, '');
             } catch (error) {
-                if (state.kind === 'memeriksa') {
+                if (state.kind === 'memeriksa' && !kalauKedaluwarsa(error)) {
                     // A network or server failure (a 401 was handled by onUnauthorized above).
                     set({ kind: 'keluar', sibuk: false, galat: pesanGalat(error) });
                 }
@@ -156,10 +193,45 @@ export function createServerController(opts: IServerControllerOptions): IServerC
             try {
                 const hasil = await client.login(identifier.trim(), password);
                 opts.tokenStore.set(hasil.token);
-                await muatDaftarUntuk(hasil.user, '');
+                // The login answer has no permissions; the shell needs them to decide what it shows.
+                await muatDaftarUntuk(await client.me(), '');
             } catch (error) {
                 opts.tokenStore.clear();
-                set({ kind: 'keluar', sibuk: false, galat: pesanGalat(error) });
+                if (!kalauKedaluwarsa(error)) {
+                    set({ kind: 'keluar', sibuk: false, galat: pesanGalat(error) });
+                }
+            }
+        },
+
+        async masukUlang(password) {
+            if (state.kind !== 'masuk' || state.sesiBerakhir === undefined) {
+                return;
+            }
+            const saya = state;
+            const identitas = saya.pengguna.idPegawai ?? saya.pengguna.email ?? '';
+            if (password === '') {
+                set({ ...saya, sesiBerakhir: { sibuk: false, galat: PESAN_ISI_KATA_SANDI } });
+                return;
+            }
+            set({ ...saya, sesiBerakhir: { sibuk: true } });
+            try {
+                const hasil = await client.login(identitas, password);
+                if (hasil.user.id !== saya.pengguna.id) {
+                    // Another account answered. Do not keep its token; the sheet on screen is not its to see.
+                    opts.tokenStore.clear();
+                    set({ ...saya, sesiBerakhir: { sibuk: false, galat: PESAN_AKUN_BERBEDA } });
+                    return;
+                }
+                opts.tokenStore.set(hasil.token);
+                await muatDaftarUntuk(await client.me(), saya.cari);
+            } catch (error) {
+                if (kalauKedaluwarsa(error)) {
+                    return;
+                }
+                opts.tokenStore.clear();
+                if (state.kind === 'masuk') {
+                    set({ ...state, sesiBerakhir: { sibuk: false, galat: pesanGalat(error) } });
+                }
             }
         },
 
@@ -178,11 +250,16 @@ export function createServerController(opts: IServerControllerOptions): IServerC
             if (state.kind !== 'masuk') {
                 return;
             }
-            await muatDaftarUntuk(state.pengguna, cari ?? state.cari);
+            await muatDaftarUntuk({ user: state.pengguna, izin: state.izin }, cari ?? state.cari);
         },
 
         async buka(id) {
-            if (state.kind !== 'masuk' || opts.onBukaMaster === undefined || state.membukaId !== undefined) {
+            if (
+                state.kind !== 'masuk'
+                || opts.onBukaMaster === undefined
+                || state.membukaId !== undefined
+                || state.sesiBerakhir !== undefined
+            ) {
                 return;
             }
             set({ ...state, membukaId: id, galat: undefined });
@@ -192,7 +269,8 @@ export function createServerController(opts: IServerControllerOptions): IServerC
                     set({ ...state, membukaId: undefined });
                 }
             } catch (error) {
-                if (state.kind === 'masuk') {
+                // After a 401 the "sesi berakhir" dialog already says what happened.
+                if (state.kind === 'masuk' && state.sesiBerakhir === undefined && !kalauKedaluwarsa(error)) {
                     set({ ...state, membukaId: undefined, galat: pesanGalat(error) });
                 }
             }

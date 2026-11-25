@@ -144,7 +144,12 @@ function parsePengguna(raw: unknown): IPenggunaStudio {
     if (!isRec(raw)) {
         throw kontrakGalat('user bukan objek');
     }
-    return { id: reqNum(raw, 'id', 'user'), nama: reqStr(raw, 'nama', 'user'), email: optStr(raw, 'email', 'user') };
+    return {
+        id: reqNum(raw, 'id', 'user'),
+        nama: reqStr(raw, 'nama', 'user'),
+        email: optStr(raw, 'email', 'user'),
+        idPegawai: optStr(raw, 'employee_id', 'user'),
+    };
 }
 
 function parseDaftarTeks(raw: unknown): string[] {

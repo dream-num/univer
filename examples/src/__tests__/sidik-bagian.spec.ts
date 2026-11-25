@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+    BAGIAN_STUDIO,
+    barisAkun,
+    bisaDibuka,
+    bolehBagian,
+    cariBagian,
+    hostServer,
+    labelLencana,
+    labelPeran,
+    petunjukBelumSiap,
+} from '../sidik/bagian';
+
+const SUPER_ADMIN = ['workbook.lihat', 'workbook.impor'];
+
+describe('Studio sections', () => {
+    it('keeps the order of the old Flutter Studio sidebar', () => {
+        expect(BAGIAN_STUDIO.map((b) => b.label)).toEqual([
+            'Beranda',
+            'Kelola Data',
+            'Data Acuan',
+            'Workbook Alat',
+            'Lembar Hitung',
+            'Pengesahan',
+            'Impor',
+            'Pengaturan',
+        ]);
+    });
+
+    it('marks only the built sections as ready', () => {
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'workbookAlat', 'impor']);
+    });
+
+    it('finds a section by key', () => {
+        expect(cariBagian('workbookAlat').label).toBe('Workbook Alat');
+    });
+});
+
+describe('Studio section badges and tooltips', () => {
+    it('shows no badge on a ready section', () => {
+        expect(labelLencana(cariBagian('beranda'))).toBeNull();
+    });
+
+    it('shows the planned stage, or "Belum" when none is planned', () => {
+        expect(labelLencana(cariBagian('kelolaData'))).toBe('S2');
+        expect(labelLencana(cariBagian('pengaturan'))).toBe('S1');
+        expect(labelLencana(cariBagian('dataAcuan'))).toBe('Belum');
+    });
+
+    it('says honestly why a section is dimmed', () => {
+        expect(petunjukBelumSiap(cariBagian('lembarHitung'))).toBe('Belum tersedia. Dibangun di Tahap 4.');
+        expect(petunjukBelumSiap(cariBagian('dataAcuan'))).toBe('Belum tersedia. Bagian ini belum dijadwalkan di Studio web.');
+    });
+});
+
+describe('Studio section access', () => {
+    it('opens Beranda for any signed-in account', () => {
+        expect(bolehBagian(cariBagian('beranda'), [])).toBe(true);
+    });
+
+    it('needs the permission the server names', () => {
+        expect(bolehBagian(cariBagian('workbookAlat'), SUPER_ADMIN)).toBe(true);
+        expect(bolehBagian(cariBagian('workbookAlat'), ['workbook.impor'])).toBe(false);
+        expect(bolehBagian(cariBagian('impor'), ['workbook.lihat'])).toBe(false);
+    });
+
+    it('fails closed without a session', () => {
+        expect(bolehBagian(cariBagian('beranda'), null)).toBe(false);
+        expect(bolehBagian(cariBagian('workbookAlat'), null)).toBe(false);
+    });
+
+    it('opens a section only when it is built and allowed', () => {
+        expect(bisaDibuka(cariBagian('workbookAlat'), SUPER_ADMIN)).toBe(true);
+        expect(bisaDibuka(cariBagian('workbookAlat'), [])).toBe(false);
+        // Allowed by the server does not open a section that is not built.
+        expect(bisaDibuka(cariBagian('pengesahan'), SUPER_ADMIN)).toBe(false);
+    });
+});
+
+describe('Studio account line', () => {
+    it('uses the lab names of the roles', () => {
+        expect(labelPeran('super_admin')).toBe('Super Admin');
+        expect(labelPeran('admin')).toBe('Master Data');
+        expect(labelPeran('teknisi')).toBe('Teknisi');
+        expect(labelPeran('viewer')).toBe('Viewer');
+        expect(labelPeran('peran_baru')).toBe('peran_baru');
+    });
+
+    it('joins role, employee ID and a non-production environment', () => {
+        expect(barisAkun({ peran: 'admin', idPegawai: 'STU-0001' })).toBe('Master Data · STU-0001');
+        expect(barisAkun({ peran: 'admin', idPegawai: 'STU-0001', lingkungan: 'staging' })).toBe(
+            'Master Data · STU-0001 · STAGING'
+        );
+    });
+
+    it('hides the environment in production and skips a missing employee ID', () => {
+        expect(barisAkun({ peran: 'viewer', idPegawai: null, lingkungan: 'production' })).toBe('Viewer');
+        expect(barisAkun({ peran: 'viewer', lingkungan: ' Prod ' })).toBe('Viewer');
+    });
+});
+
+describe('Studio server host', () => {
+    it('keeps only the host', () => {
+        expect(hostServer('https://sidik-calibration-api.onrender.com')).toBe('sidik-calibration-api.onrender.com');
+        expect(hostServer('http://127.0.0.1:8000/api')).toBe('127.0.0.1:8000');
+    });
+
+    it('returns an empty text for something that is no URL', () => {
+        expect(hostServer('')).toBe('');
+        expect(hostServer('bukan url')).toBe('');
+    });
+});

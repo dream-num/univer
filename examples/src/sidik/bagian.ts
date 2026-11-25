@@ -1,0 +1,133 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * The sections of Studio, in the order of the old Flutter Studio sidebar (`seksi_studio.dart`).
+ * Pure data and rules, no DOM, so the tests run in node. A section the web Studio has not built yet
+ * stays in the list, dimmed, with an honest label; it never opens an empty screen.
+ */
+
+export type KunciBagian =
+    | 'beranda'
+    | 'kelolaData'
+    | 'dataAcuan'
+    | 'workbookAlat'
+    | 'lembarHitung'
+    | 'pengesahan'
+    | 'impor'
+    | 'pengaturan';
+
+export interface IBagian {
+    kunci: KunciBagian;
+    label: string;
+    /** True when this web Studio has the section built. */
+    siap: boolean;
+    /** Stage of the Studio plan that builds the section ("S2"). Absent when no stage is planned yet. */
+    tahap?: string;
+    /** Permission the server must grant. Absent: every signed-in account may open it. */
+    izin?: string;
+}
+
+export const BAGIAN_STUDIO: readonly IBagian[] = [
+    { kunci: 'beranda', label: 'Beranda', siap: true },
+    { kunci: 'kelolaData', label: 'Kelola Data', siap: false, tahap: 'S2' },
+    { kunci: 'dataAcuan', label: 'Data Acuan', siap: false },
+    { kunci: 'workbookAlat', label: 'Workbook Alat', siap: true, izin: 'workbook.lihat' },
+    { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: false, tahap: 'S4' },
+    { kunci: 'pengesahan', label: 'Pengesahan', siap: false, tahap: 'S3' },
+    { kunci: 'impor', label: 'Impor', siap: true, izin: 'workbook.impor' },
+    { kunci: 'pengaturan', label: 'Pengaturan', siap: false, tahap: 'S1' },
+];
+
+export const LABEL_BELUM_DIBANGUN = 'Belum dibangun';
+
+/** The section with this key. Throws on an unknown key, which is a programming error, not user input. */
+export function cariBagian(kunci: KunciBagian): IBagian {
+    const bagian = BAGIAN_STUDIO.find((b) => b.kunci === kunci);
+    if (bagian === undefined) {
+        throw new Error(`Bagian tidak dikenal: ${kunci}`);
+    }
+    return bagian;
+}
+
+/** Text of the badge on a dimmed section: its stage, or "Belum" when no stage is planned. */
+export function labelLencana(bagian: IBagian): string | null {
+    if (bagian.siap) {
+        return null;
+    }
+    return bagian.tahap ?? 'Belum';
+}
+
+/** The honest tooltip of a dimmed section. */
+export function petunjukBelumSiap(bagian: IBagian): string {
+    return bagian.tahap === undefined
+        ? 'Belum tersedia. Bagian ini belum dijadwalkan di Studio web.'
+        : `Belum tersedia. Dibangun di Tahap ${bagian.tahap.replace(/^S/, '')}.`;
+}
+
+/**
+ * Whether the account may open the section. Fail closed: a section that needs a permission opens only
+ * when the server's list names that permission. Without a session nothing opens.
+ */
+export function bolehBagian(bagian: IBagian, boleh: readonly string[] | null): boolean {
+    if (boleh === null) {
+        return false;
+    }
+    return bagian.izin === undefined || boleh.includes(bagian.izin);
+}
+
+/** A section the user can click: built and allowed. */
+export function bisaDibuka(bagian: IBagian, boleh: readonly string[] | null): boolean {
+    return bagian.siap && bolehBagian(bagian, boleh);
+}
+
+/** Text for a built section the account has no permission for. */
+export const PETUNJUK_TANPA_IZIN = 'Akun ini tidak punya izin untuk bagian ini.';
+
+const LABEL_PERAN: Readonly<Record<string, string>> = {
+    super_admin: 'Super Admin',
+    // The lab calls the holder of master data "Master Data", not "Admin" as the field app does.
+    admin: 'Master Data',
+    teknisi: 'Teknisi',
+    viewer: 'Viewer',
+};
+
+/** Studio's name for a server role. An unknown role is shown as the server sent it. */
+export function labelPeran(peran: string): string {
+    return LABEL_PERAN[peran] ?? peran;
+}
+
+/** The opening line of the account footer: "Master Data · 1234 · STAGING". The environment shows only outside production. */
+export function barisAkun(opts: { peran: string; idPegawai?: string | null; lingkungan?: string | null }): string {
+    const bagian = [labelPeran(opts.peran)];
+    if (opts.idPegawai) {
+        bagian.push(opts.idPegawai);
+    }
+    const lingkungan = opts.lingkungan?.trim();
+    if (lingkungan && !['production', 'prod'].includes(lingkungan.toLowerCase())) {
+        bagian.push(lingkungan.toUpperCase());
+    }
+    return bagian.join(' · ');
+}
+
+/** Host of a server address without scheme and path ("sidik-calibration-api.onrender.com"). Empty when it is no URL. */
+export function hostServer(alamat: string): string {
+    try {
+        return new URL(alamat).host;
+    } catch {
+        return '';
+    }
+}

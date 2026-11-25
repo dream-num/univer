@@ -24,6 +24,8 @@ export interface IPenggunaStudio {
     id: number;
     nama: string;
     email: string | null;
+    /** Employee ID (`employee_id`). The login accepts it in place of the email. */
+    idPegawai: string | null;
 }
 
 export interface IHasilLogin {

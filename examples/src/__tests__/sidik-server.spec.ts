@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IMinimalStorage } from '../sidik/api/sesi';
 import type { ServerState } from '../sidik/server-controller';
-import { PESAN_PERBARUI_STUDIO } from '../sidik/api/client';
 import { createTokenStore } from '../sidik/api/sesi';
-import { createServerController, PESAN_SESI_BERAKHIR } from '../sidik/server-controller';
+import { createServerController, PESAN_AKUN_BERBEDA, PESAN_SESI_BERAKHIR } from '../sidik/server-controller';
 import fixture from './fixtures/api-studio.json';
 
 // The panel logic is driven with a mock fetch built from the fixture. The real API is never called.
@@ -20,6 +19,10 @@ interface IMockOptions {
     /** Make logout fail. */
     logoutFails?: boolean;
     networkDown?: boolean;
+    /** Make the list answer 426. */
+    listOutdated?: boolean;
+    /** Id of the account a successful login answers with (another account than the stored session). */
+    loginUserId?: number;
     /** Per-call delay of the list, to test stale answers. */
     listDelay?: (cari: string) => Promise<void>;
 }
@@ -66,7 +69,9 @@ function setup(mock: IMockOptions = {}, token: string | null = null, onBukaMaste
             if (mock.loginStatus !== undefined || sent.password !== 'kata-sandi-uji') {
                 return json({ message: 'Email atau kata sandi salah.', errors: { identifier: ['Email atau kata sandi salah.'] } }, mock.loginStatus ?? 422);
             }
-            return json(fixture.login);
+            return mock.loginUserId === undefined
+                ? json(fixture.login)
+                : json({ data: { ...fixture.login.data, user: { ...fixture.login.data.user, id: mock.loginUserId } } });
         }
         if (url.pathname === '/api/studio/me') {
             return mock.meUnauthorized || headers?.Authorization !== `Bearer ${TOKEN}`
@@ -76,6 +81,9 @@ function setup(mock: IMockOptions = {}, token: string | null = null, onBukaMaste
         if (url.pathname === '/api/studio/workbook') {
             if (mock.listUnauthorized) {
                 return json({ message: 'Unauthenticated.' }, 401);
+            }
+            if (mock.listOutdated) {
+                return json(fixture.klien_kedaluwarsa, 426);
             }
             const cari = url.searchParams.get('cari') ?? '';
             await mock.listDelay?.(cari);
@@ -122,6 +130,9 @@ describe('server panel: signed out', () => {
         expect(storage.data.get('studio.token')).toBe(TOKEN);
         const state = masuk(controller.getState());
         expect(state.pengguna.nama).toBe('Penguji Studio');
+        expect(state.pengguna.idPegawai).toBe('STU-0001');
+        // The permissions come from /studio/me, because the login answer does not carry them.
+        expect(state.izin).toEqual({ role: 'super_admin', boleh: ['workbook.lihat', 'workbook.impor'], batasan: {} });
         expect(state.daftar.map((m) => m.nama)).toEqual(fixture.daftar.data.map((m) => m.nama));
         expect(state.memuat).toBe(false);
         // Order: busy login, then loading, then the list.
@@ -131,10 +142,15 @@ describe('server panel: signed out', () => {
             'memuat',
             'masuk',
         ]);
-        expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /api/login', 'GET /api/studio/workbook']);
+        expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+            'POST /api/login',
+            'GET /api/studio/me',
+            'GET /api/studio/workbook',
+        ]);
         // The identifier is trimmed; the password is sent only to the login route.
         expect(JSON.parse(calls[0].body ?? '{}')).toEqual({ identifier: 'penguji@example.test', password: 'kata-sandi-uji' });
         expect(calls[1].authorization).toBe(`Bearer ${TOKEN}`);
+        expect(calls[2].authorization).toBe(`Bearer ${TOKEN}`);
     });
 
     it('shows the server message on a wrong password and keeps no token', async () => {
@@ -145,10 +161,18 @@ describe('server panel: signed out', () => {
         expect(storage.data.size).toBe(0);
     });
 
-    it('shows the "update Studio" message on 426', async () => {
-        const { controller } = setup({ loginStatus: 426 });
+    it('moves to the "update Studio" screen on 426 and keeps no token', async () => {
+        const { controller, tokenStore } = setup({ loginStatus: 426 });
         await controller.login('penguji@example.test', 'kata-sandi-uji');
-        expect(controller.getState()).toEqual({ kind: 'keluar', sibuk: false, galat: PESAN_PERBARUI_STUDIO });
+        expect(controller.getState()).toEqual({ kind: 'kedaluwarsa' });
+        expect(tokenStore.get()).toBeNull();
+    });
+
+    it('also moves to the "update Studio" screen when a later request answers 426', async () => {
+        const { controller, tokenStore } = setup({ listOutdated: true }, TOKEN);
+        await controller.start();
+        expect(controller.getState()).toEqual({ kind: 'kedaluwarsa' });
+        expect(tokenStore.get()).toBeNull();
     });
 
     it('explains a network failure instead of throwing', async () => {
@@ -175,11 +199,75 @@ describe('server panel: stored session', () => {
         expect(tokenStore.get()).toBeNull();
     });
 
-    it('goes back to the login screen when a later request answers 401', async () => {
+    it('keeps the screen and asks for the password again when a later request answers 401', async () => {
         const { controller, tokenStore } = setup({ listUnauthorized: true }, TOKEN);
         await controller.start();
-        expect(controller.getState()).toEqual({ kind: 'keluar', sibuk: false, galat: PESAN_SESI_BERAKHIR });
+        const state = masuk(controller.getState());
+        expect(state.sesiBerakhir).toEqual({ sibuk: false });
+        expect(state.memuat).toBe(false);
+        expect(state.pengguna.nama).toBe('Penguji Studio');
         expect(tokenStore.get()).toBeNull();
+    });
+});
+
+describe('server panel: session expired dialog', () => {
+    /** A session that expired on the first list request, then a server that answers again. */
+    async function sesiBerakhir(mock: IMockOptions = {}) {
+        const opsi: IMockOptions = { ...mock, listUnauthorized: true };
+        const env = setup(opsi, TOKEN);
+        await env.controller.start();
+        opsi.listUnauthorized = false;
+        return env;
+    }
+
+    it('signs in again as the same account with the employee ID and reloads the list', async () => {
+        const { controller, calls, tokenStore } = await sesiBerakhir();
+        await controller.masukUlang('kata-sandi-uji');
+        const state = masuk(controller.getState());
+        expect(state.sesiBerakhir).toBeUndefined();
+        expect(state.daftar).toHaveLength(fixture.daftar.data.length);
+        expect(tokenStore.get()).toBe(TOKEN);
+        const login = calls.filter((c) => c.path === '/api/login');
+        expect(JSON.parse(login[0].body ?? '{}')).toEqual({ identifier: 'STU-0001', password: 'kata-sandi-uji' });
+    });
+
+    it('asks for a password before it calls the server', async () => {
+        const { controller, calls } = await sesiBerakhir();
+        const before = calls.length;
+        await controller.masukUlang('');
+        expect(masuk(controller.getState()).sesiBerakhir).toEqual({ sibuk: false, galat: 'Isi kata sandi.' });
+        expect(calls).toHaveLength(before);
+    });
+
+    it('keeps the dialog and the server message on a wrong password', async () => {
+        const { controller, tokenStore } = await sesiBerakhir();
+        await controller.masukUlang('salah');
+        expect(masuk(controller.getState()).sesiBerakhir).toEqual({ sibuk: false, galat: 'Email atau kata sandi salah.' });
+        expect(tokenStore.get()).toBeNull();
+    });
+
+    it('refuses another account and does not keep its token', async () => {
+        const { controller, tokenStore } = await sesiBerakhir({ loginUserId: 99 });
+        await controller.masukUlang('kata-sandi-uji');
+        expect(masuk(controller.getState()).sesiBerakhir).toEqual({ sibuk: false, galat: PESAN_AKUN_BERBEDA });
+        expect(tokenStore.get()).toBeNull();
+    });
+
+    it('does nothing when the session has not expired', async () => {
+        const { controller, calls } = setup({}, TOKEN);
+        await controller.start();
+        const before = calls.length;
+        await controller.masukUlang('kata-sandi-uji');
+        expect(calls).toHaveLength(before);
+    });
+
+    it('does not open a master while the dialog is up', async () => {
+        const open = vi.fn(async () => {});
+        const opsi: IMockOptions = { listUnauthorized: true };
+        const { controller } = setup(opsi, TOKEN, open);
+        await controller.start();
+        await controller.buka(9001);
+        expect(open).not.toHaveBeenCalled();
     });
 });
 

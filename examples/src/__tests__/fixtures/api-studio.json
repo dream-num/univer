@@ -6,7 +6,8 @@
             "user": {
                 "id": 7,
                 "nama": "Penguji Studio",
-                "email": "penguji@example.test"
+                "email": "penguji@example.test",
+                "employee_id": "STU-0001"
             }
         }
     },
@@ -15,7 +16,8 @@
             "user": {
                 "id": 7,
                 "nama": "Penguji Studio",
-                "email": "penguji@example.test"
+                "email": "penguji@example.test",
+                "employee_id": "STU-0001"
             },
             "izin": {
                 "role": "super_admin",

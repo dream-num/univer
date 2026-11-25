@@ -17,8 +17,11 @@
 /** Sent as `X-Versi-Klien`. The server rejects with 426 when this is below its minimum. Raise it with the contract. */
 export const VERSI_KLIEN = '0.1.0';
 
-/** API address when `VITE_SIDIK_API` is not set. Local development only; never a production address. */
-export const ALAMAT_API_BAWAAN = 'http://localhost:8000';
+/**
+ * Production API address, used when `VITE_SIDIK_API` is not set. A public address is not a secret.
+ * Local development points `VITE_SIDIK_API` at its own server (for example `http://localhost:8000`).
+ */
+export const ALAMAT_API_BAWAAN = 'https://sidik-calibration-api.onrender.com';
 
 /** Base URL of the Sidik API (no trailing `/api`). Not a secret; a token must never be put in a `VITE_*` variable. */
 export function alamatApi(): string {

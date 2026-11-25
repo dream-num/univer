@@ -88,9 +88,9 @@ describe('token store', () => {
 });
 
 describe('configuration', () => {
-    it('uses the local default address when VITE_SIDIK_API is not set', () => {
+    it('uses the production address when VITE_SIDIK_API is not set', () => {
         expect(alamatApi()).toBe(ALAMAT_API_BAWAAN);
-        expect(ALAMAT_API_BAWAAN).toBe('http://localhost:8000');
+        expect(ALAMAT_API_BAWAAN).toBe('https://sidik-calibration-api.onrender.com');
     });
 
     it('strips trailing slashes from the base URL', () => {

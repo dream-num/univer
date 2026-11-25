@@ -98,7 +98,8 @@ export async function imporBytes(berkas: BerkasMasuk): Promise<HasilImpor> {
             nama: nama.replace(/\.(xlsx|xlsm)$/i, ''),
             paket,
         });
-        const tersembunyi = Object.values(data.sheets).filter((s) => s.hidden !== undefined && s.hidden !== 0).length;
+        // Lembar cache tautan luar selalu tersembunyi tetapi bukan lembar milik berkas: jangan dihitung sebagai lembar tersembunyi.
+        const tersembunyi = Object.values(data.sheets).filter((s) => s.hidden !== undefined && s.hidden !== 0).length - hitungan.lembarCacheLuar;
         return {
             status: 'ok',
             nama,

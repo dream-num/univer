@@ -23,6 +23,18 @@ export interface FiturImpor {
     jumlah: number;
 }
 
+/** Hasil membawa cache tautan luar (xl/externalLinks) sebagai lembar tersembunyi. */
+export interface RingkasanTautanLuar {
+    /** Lembar tersembunyi `_LUAR{N}_{nama}` yang dibuat (tidak dihitung di jumlahLembar atau lembarTersembunyi). */
+    lembarCache: number;
+    /** Sel bernilai di semua lembar cache. */
+    selCache: number;
+    /** Awalan `[N]Lembar!` di rumus sel dan nama terdefinisi yang diarahkan ke lembar cache. */
+    rujukanDitulis: number;
+    /** Rumus sel yang masih menunjuk buku kerja lain tanpa cache (hasilnya tetap galat). */
+    rumusTersisa: number;
+}
+
 export interface RingkasanImpor {
     jumlahLembar: number;
     lembarTersembunyi: number;
@@ -33,6 +45,8 @@ export interface RingkasanImpor {
     rumusTanpaCache: number;
     merge: number;
     namaTerdefinisi: number;
+    /** Optional so that summaries built by hand elsewhere keep compiling. */
+    tautanLuar?: RingkasanTautanLuar;
     /** Features present in the file that are NOT converted (the cell content stays, the feature is gone). */
     tidakTerbawa: FiturImpor[];
     /** Features that are converted in a simplified form. */
@@ -62,7 +76,8 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'grafik', label: 'Grafik', jumlah: grafik },
         { kode: 'proteksi', label: 'Proteksi lembar', jumlah: h.lembarDilindungi },
         { kode: 'nama-dilewati', label: 'Nama terdefinisi (rujukan rusak, buku kerja lain, atau lembar tak dikenal)', jumlah: h.namaDilewati },
-        { kode: 'tautan-luar', label: 'Tautan ke buku kerja lain (external links)', jumlah: tautanLuar },
+        { kode: 'tautan-luar', label: 'Tautan ke buku kerja lain (external links): koneksi tidak dibawa, hanya nilai cache-nya', jumlah: tautanLuar },
+        { kode: 'tautan-luar-tersisa', label: 'Rumus yang masih menunjuk buku kerja lain tanpa cache (hasilnya galat)', jumlah: h.rumusLuarTersisa },
         { kode: 'makro', label: 'Makro VBA (tidak dijalankan dan tidak disimpan)', jumlah: makro },
         { kode: 'pivot', label: 'Tabel pivot', jumlah: pivot },
         { kode: 'kontrol', label: 'Kontrol formulir / ActiveX', jumlah: kontrolForm },
@@ -73,6 +88,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
     ];
 
     const kandidatSederhana: FiturImpor[] = [
+        { kode: 'tautan-luar-cache', label: 'Rujukan ke buku kerja lain diarahkan ke lembar tersembunyi berisi nilai cache (nilai terakhir di berkas)', jumlah: h.rujukanLuarDitulis },
         { kode: 'teks-kaya', label: 'Teks kaya (gaya per kata) jadi teks polos', jumlah: h.teksKaya },
         { kode: 'hyperlink', label: 'Hyperlink: teks dibawa, tautannya tidak', jumlah: h.tautan },
         { kode: 'isian-pola', label: 'Isian pola (arsir) tidak digambar', jumlah: h.isianPola },
@@ -90,6 +106,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         rumusTanpaCache: h.rumusTanpaCache,
         merge: h.merge,
         namaTerdefinisi: h.namaTerdefinisi,
+        tautanLuar: { lembarCache: h.lembarCacheLuar, selCache: h.selCacheLuar, rujukanDitulis: h.rujukanLuarDitulis, rumusTersisa: h.rumusLuarTersisa },
         tidakTerbawa: kandidatTidakTerbawa.filter((f) => f.jumlah > 0),
         disederhanakan: kandidatSederhana.filter((f) => f.jumlah > 0),
     };

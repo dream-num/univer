@@ -29,6 +29,7 @@ import {
 } from '@univerjs/core';
 import type { InfoPaket } from './paket';
 import type { PaletTema, WarnaMentah } from './warna';
+import { bangunTautanLuar, tulisUlangRujukanLuar } from './luar';
 import { bacaFontBawaan } from './paket';
 import { bacaPaletTema, selesaikanWarna } from './warna';
 
@@ -60,6 +61,15 @@ export interface Hitungan {
     merge: number;
     namaTerdefinisi: number;
     namaDilewati: number;
+  // --- tautan ke buku kerja lain: nilai cache dibawa sebagai lembar tersembunyi ---
+  /** lembar tersembunyi `_LUAR{N}_{nama}` yang dibuat dari cache externalLink. */
+    lembarCacheLuar: number;
+  /** sel bernilai di semua lembar cache itu. */
+    selCacheLuar: number;
+  /** awalan `[N]Lembar!` (di rumus sel dan nama terdefinisi) yang diarahkan ke lembar cache. */
+    rujukanLuarDitulis: number;
+  /** rumus sel yang masih punya `[N]` tanpa cache (hasilnya tetap galat). */
+    rumusLuarTersisa: number;
   // --- yang tidak dibawa / disederhanakan ---
     teksKaya: number;
     tautan: number;
@@ -98,6 +108,10 @@ const hitunganKosong = (): Hitungan => ({
     merge: 0,
     namaTerdefinisi: 0,
     namaDilewati: 0,
+    lembarCacheLuar: 0,
+    selCacheLuar: 0,
+    rujukanLuarDitulis: 0,
+    rumusLuarTersisa: 0,
     teksKaya: 0,
     tautan: 0,
     catatanSel: 0,
@@ -181,6 +195,8 @@ const BORDER: Record<string, BorderStyleTypes> = {
 interface KonteksGaya {
     tema: PaletTema;
     hitungan: Hitungan;
+  /** (nomor tautan, lembar luar) -> nama lembar cache; kosong/tidak ada = rujukan luar dibiarkan. */
+    petaLuar?: Map<string, string>;
 }
 
 interface GayaMentah {
@@ -285,8 +301,9 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
     const hitungan = hitunganKosong();
     const paket = opsi.paket ?? null;
     const tema = bacaPaletTema(paket?.temaXml);
-    const k: KonteksGaya = { tema, hitungan };
     const date1904 = Boolean((wb.properties as { date1904?: boolean } | undefined)?.date1904);
+    const luar = bangunTautanLuar(paket?.tautanLuar ?? [], { idBuku: opsi.id, namaAda: wb.worksheets.map((w) => w.name), date1904 });
+    const k: KonteksGaya = { tema, hitungan, petaLuar: luar.peta };
 
     const styles: Record<string, IStyleData> = {};
     const idGaya = new Map<string, string>();
@@ -314,7 +331,15 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
         sheets[sid] = konversiLembar(ws, sid, k, gayaId, date1904);
     });
 
-    const resources = bangunSumberDaya(paket, idLembarDariNama, hitungan);
+    // Lembar cache tautan luar: tersembunyi, di akhir urutan, tanpa rumus. Bukan lembar milik berkas, jadi tidak masuk hitungan.lembar.
+    for (const l of luar.lembar) {
+        sheetOrder.push(l.id);
+        sheets[l.id] = l.data;
+    }
+    hitungan.lembarCacheLuar = luar.lembar.length;
+    hitungan.selCacheLuar = luar.selCache;
+
+    const resources = bangunSumberDaya(paket, idLembarDariNama, hitungan, luar.peta);
     const fontBawaan = bacaFontBawaan(paket?.gayaXml ?? null);
 
     const data = {
@@ -331,13 +356,24 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
     return { data, hitungan };
 }
 
-function bangunSumberDaya(paket: InfoPaket | null, idLembarDariNama: Map<string, string>, hitungan: Hitungan) {
+function bangunSumberDaya(paket: InfoPaket | null, idLembarDariNama: Map<string, string>, hitungan: Hitungan, petaLuar: Map<string, string>) {
     const peta: Record<string, unknown> = {};
     let n = 0;
     for (const d of paket?.nama ?? []) {
         if (d.nama.startsWith('_xlnm.')) continue; // Print_Area, Print_Titles, _FilterDatabase: pengaturan cetak/filter, bukan nama pengguna
-        if (/#REF!/.test(d.rujukan) || /\[\d+\]/.test(d.rujukan)) {
-            hitungan.namaDilewati++; // rujukan rusak atau menunjuk buku kerja lain
+        let rujukan = d.rujukan;
+        if (/\[\d+\]/.test(rujukan)) {
+            // Menunjuk buku kerja lain: arahkan ke lembar cache bila ada; kalau masih tersisa `[N]`, tetap dilewati.
+            const t = tulisUlangRujukanLuar(rujukan, petaLuar);
+            if (t.sisa || t.jumlah === 0) {
+                hitungan.namaDilewati++;
+                continue;
+            }
+            hitungan.rujukanLuarDitulis += t.jumlah;
+            rujukan = t.teks;
+        }
+        if (/#REF!/.test(rujukan)) {
+            hitungan.namaDilewati++; // rujukan rusak
             continue;
         }
         let cakupan = CAKUPAN_GLOBAL;
@@ -351,7 +387,7 @@ function bangunSumberDaya(paket: InfoPaket | null, idLembarDariNama: Map<string,
         }
         n++;
         const id = `dn${n}`;
-        peta[id] = { id, name: d.nama, formulaOrRefString: d.rujukan, localSheetId: cakupan, ...(d.tersembunyi ? { hidden: true } : {}) };
+        peta[id] = { id, name: d.nama, formulaOrRefString: rujukan, localSheetId: cakupan, ...(d.tersembunyi ? { hidden: true } : {}) };
     }
     hitungan.namaTerdefinisi = n;
     return n > 0 ? [{ name: NAMA_RESOURCE_NAMA_TERDEFINISI, data: JSON.stringify(peta) }] : [];
@@ -507,7 +543,16 @@ function petakanSel(
             const rumus = cell.formula;
             terisi = true;
             hitungan.rumus++;
-            if (typeof rumus === 'string' && rumus.length > 0) out.f = `=${normalisasiRumus(rumus)}`;
+            if (typeof rumus === 'string' && rumus.length > 0) {
+                let teks = normalisasiRumus(rumus);
+                if (/\[\d+\]/.test(teks)) {
+                    const t = tulisUlangRujukanLuar(teks, k.petaLuar ?? new Map());
+                    teks = t.teks;
+                    hitungan.rujukanLuarDitulis += t.jumlah;
+                    if (t.sisa) hitungan.rumusLuarTersisa++;
+                }
+                out.f = `=${teks}`;
+            }
             if (nilai.shareType === 'array' && nilai.ref) {
                 out.ft = FormulaType.ARRAY;
                 out.ref = nilai.ref;

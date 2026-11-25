@@ -34,6 +34,8 @@ export type StudioOverlay = { kind: 'none' } | { kind: 'empty' } | { kind: 'mess
 export interface IStudioShell {
     /** Empty element that Univer mounts into. The shell never touches its children. */
     readonly sheetHost: HTMLElement;
+    /** Empty element for the server panel (sign in and master list). */
+    readonly serverHost: HTMLElement;
     setTabs: (tabs: IStudioTab[], activeKey: string | undefined) => void;
     setSummary: (result: HasilImpor | undefined) => void;
     setOverlay: (overlay: StudioOverlay) => void;
@@ -182,7 +184,13 @@ export function createStudioShell(host: HTMLElement, handlers: IStudioShellHandl
 
     const main = el('div', 'sidik-main');
     const summary = el('aside', 'sidik-summary');
-    summary.setAttribute('aria-label', 'Ringkasan impor');
+    summary.setAttribute('aria-label', 'Server dan ringkasan impor');
+    // The server panel (sign in, master list) sits above the import summary and never replaces it.
+    const serverHost = el('div', 'sidik-server-host');
+    const summaryBody = el('div', 'sidik-summary-body');
+    summaryBody.setAttribute('role', 'region');
+    summaryBody.setAttribute('aria-label', 'Ringkasan impor');
+    summary.append(serverHost, summaryBody);
     const stage = el('div', 'sidik-stage');
     const sheetHost = el('div', 'sidik-sheet');
     const overlay = el('div', 'sidik-overlay');
@@ -307,13 +315,14 @@ export function createStudioShell(host: HTMLElement, handlers: IStudioShellHandl
     }
 
     setTabs([], undefined);
-    renderSummary(summary, undefined);
+    renderSummary(summaryBody, undefined);
     setOverlay({ kind: 'empty' });
 
     return {
         sheetHost,
+        serverHost,
         setTabs,
-        setSummary: (result) => renderSummary(summary, result),
+        setSummary: (result) => renderSummary(summaryBody, result),
         setOverlay,
         setStatus,
         dispose() {

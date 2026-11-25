@@ -180,6 +180,219 @@ html.univer-dark .sidik-studio {
     background: var(--sidik-surface-alt);
 }
 
+.sidik-server {
+    padding: 10px 12px 12px;
+    border: 1px solid var(--sidik-border);
+    border-inline-start: 3px solid var(--sidik-accent);
+    border-radius: 6px;
+    background: var(--sidik-surface);
+}
+
+.sidik-server[hidden],
+.sidik-server [hidden] {
+    display: none;
+}
+
+.sidik-server-title {
+    margin: 0 0 8px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.sidik-server p {
+    margin: 0 0 8px;
+}
+
+.sidik-login {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sidik-field-label {
+    color: var(--sidik-muted);
+    font-size: 12px;
+}
+
+.sidik-input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--sidik-border);
+    border-radius: 6px;
+    color: var(--sidik-text);
+    background: var(--sidik-surface);
+    font: inherit;
+}
+
+.sidik-input:focus-visible {
+    outline: 2px solid var(--sidik-accent);
+    outline-offset: 1px;
+}
+
+.sidik-input:disabled {
+    opacity: 0.6;
+}
+
+.sidik-button:disabled {
+    cursor: default;
+    filter: none;
+    opacity: 0.6;
+}
+
+.sidik-button-quiet {
+    border-color: var(--sidik-border);
+    color: var(--sidik-text);
+    background: var(--sidik-surface-alt);
+}
+
+.sidik-error {
+    padding: 6px 8px;
+    border: 1px solid var(--sidik-warn);
+    border-radius: 6px;
+    color: var(--sidik-text);
+    background: var(--sidik-warn-bg);
+}
+
+.sidik-server-address {
+    margin: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.sidik-session {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-session-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sidik-who {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+}
+
+.sidik-search-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sidik-search-row .sidik-input {
+    min-width: 0;
+    flex: 1;
+}
+
+.sidik-search-row .sidik-button {
+    flex: none;
+    white-space: nowrap;
+}
+
+.sidik-master-list {
+    display: flex;
+    max-height: 320px;
+    flex-direction: column;
+    overflow-y: auto;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sidik-master {
+    border: 1px solid var(--sidik-border);
+    border-radius: 6px;
+    background: var(--sidik-surface-alt);
+}
+
+.sidik-master-open {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    text-align: start;
+}
+
+.sidik-master-open:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sidik-surface-alt) 85%, var(--sidik-accent));
+}
+
+.sidik-master-open:focus-visible {
+    outline: 2px solid var(--sidik-accent);
+    outline-offset: 2px;
+}
+
+.sidik-master-open:disabled {
+    cursor: default;
+}
+
+.sidik-master-body {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+}
+
+.sidik-master-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.sidik-master-meta {
+    font-size: 12px;
+}
+
+.sidik-master-code {
+    align-self: flex-start;
+    padding: 0 6px;
+    border: 1px solid var(--sidik-border);
+    border-radius: 999px;
+    color: var(--sidik-note);
+    background: var(--sidik-surface);
+    font-size: 11px;
+}
+
+.sidik-master-opening {
+    flex: 0 0 auto;
+    padding-inline-end: 8px;
+    color: var(--sidik-accent);
+    font-size: 12px;
+}
+
+.sidik-summary-body {
+    min-width: 0;
+}
+
+.sidik-server-host:not(:empty) + .sidik-summary-body {
+    margin-top: 12px;
+}
+
 .sidik-file-name {
     margin: 0 0 2px;
     font-size: 15px;

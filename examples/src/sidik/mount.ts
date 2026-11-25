@@ -28,6 +28,10 @@ import type { IStudioTab } from './studio-shell';
 import { applyWorkbenchUIChrome, createMountedUniver } from '../mount-example';
 import { applyWorkbookZoom } from '../sheets/apply-workbook-zoom';
 import { getEffectiveWorkbenchRegion } from '../workbench-settings';
+import { alamatApi } from './api/konfigurasi';
+import { createTokenStore } from './api/sesi';
+import { createServerController } from './server-controller';
+import { createServerPanel } from './server-panel';
 import { createStudioShell } from './studio-shell';
 import '../sheets/global.css';
 import './studio.css';
@@ -81,6 +85,12 @@ export const mount: MountExample = async (host, options) => {
         onSelect: (key) => enqueue(() => activate(key)),
         onClose: (key) => enqueue(() => closeEntry(key)),
     });
+
+    // Signing in to the Sidik API is optional: it only adds the master list. Local import works without it.
+    const serverAddress = alamatApi();
+    const server = createServerController({ baseUrl: serverAddress, tokenStore: createTokenStore() });
+    const serverPanel = createServerPanel(shell.serverHost, server, serverAddress);
+    void server.start();
 
     const { univer, univerAPI } = createUniver({
         locale: univerLocale,
@@ -246,12 +256,14 @@ export const mount: MountExample = async (host, options) => {
             ...mounted,
             dispose() {
                 disposed = true;
+                serverPanel.dispose();
                 shell.dispose();
                 mounted.dispose();
             },
         };
     } catch (error) {
         disposed = true;
+        serverPanel.dispose();
         shell.dispose();
         univer.dispose();
         host.replaceChildren();

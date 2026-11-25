@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IMinimalStorage } from '../sidik/api/sesi';
 import type { ServerState } from '../sidik/server-controller';
+import { ApiError } from '../sidik/api/galat';
 import { createTokenStore } from '../sidik/api/sesi';
-import { createServerController, PESAN_AKUN_BERBEDA, PESAN_SESI_BERAKHIR } from '../sidik/server-controller';
+import {
+    createServerController,
+    PESAN_AKUN_BERBEDA,
+    PESAN_JARINGAN,
+    PESAN_SESI_BERAKHIR,
+    pesanMasuk,
+} from '../sidik/server-controller';
 import fixture from './fixtures/api-studio.json';
 
 // The panel logic is driven with a mock fetch built from the fixture. The real API is never called.
@@ -19,6 +26,8 @@ interface IMockOptions {
     /** Make logout fail. */
     logoutFails?: boolean;
     networkDown?: boolean;
+    /** Make login answer 200 with a body that does not match the contract. */
+    brokenLogin?: boolean;
     /** Make the list answer 426. */
     listOutdated?: boolean;
     /** Id of the account a successful login answers with (another account than the stored session). */
@@ -63,6 +72,9 @@ function setup(mock: IMockOptions = {}, token: string | null = null, onBukaMaste
         }
         if (url.pathname === '/api/login') {
             const sent = JSON.parse(String(init?.body)) as { password: string };
+            if (mock.brokenLogin) {
+                return json({ data: 'bukan objek' });
+            }
             if (mock.loginStatus === 426) {
                 return json(fixture.klien_kedaluwarsa, 426);
             }
@@ -180,7 +192,28 @@ describe('server panel: signed out', () => {
         await controller.login('penguji@example.test', 'kata-sandi-uji');
         const state = controller.getState();
         expect(state.kind).toBe('keluar');
-        expect(state.kind === 'keluar' && state.galat).toContain('Tidak dapat menghubungi API');
+        expect(state.kind === 'keluar' && state.galat).toBe(PESAN_JARINGAN);
+        // The address of the server is never part of what the user reads.
+        expect(JSON.stringify(state)).not.toContain('localhost');
+    });
+
+    it('says a problem on this device is not a server answer', async () => {
+        const { controller } = setup({ brokenLogin: true });
+        await controller.login('penguji@example.test', 'kata-sandi-uji');
+        const state = controller.getState();
+        expect(state.kind === 'keluar' && state.galat).toMatch(/^Masuk gagal di perangkat ini: /);
+    });
+});
+
+describe('sign in error texts', () => {
+    it('keeps what the server said and names the other cases', () => {
+        expect(pesanMasuk(new ApiError({ status: 403, kind: 'http', message: 'Akun ini tidak punya akses ke Sidik Studio.' })))
+            .toBe('Akun ini tidak punya akses ke Sidik Studio.');
+        expect(pesanMasuk(new ApiError({ status: 0, kind: 'jaringan', message: 'Tidak dapat menghubungi API di https://x.test' })))
+            .toBe(PESAN_JARINGAN);
+        expect(pesanMasuk(new ApiError({ status: 200, kind: 'kontrak', message: 'data login bukan objek' })))
+            .toBe('Masuk gagal di perangkat ini: data login bukan objek');
+        expect(pesanMasuk(new Error('storage penuh'))).toBe('Masuk gagal di perangkat ini: storage penuh');
     });
 });
 

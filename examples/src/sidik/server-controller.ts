@@ -80,16 +80,36 @@ function klienKedaluwarsa(error: unknown): boolean {
     return isApiError(error) && error.klienKedaluwarsa;
 }
 
-/** Text for the user. The server's own message is kept; only 426 gets the fixed "update Studio" text. */
+export const PESAN_JARINGAN = 'Tidak bisa terhubung ke server. Coba lagi.';
+
+/**
+ * Text for the user. The server's own message is kept; 426 and a network failure get fixed texts.
+ * The address of the server is never part of the text.
+ */
 export function pesanGalat(error: unknown): string {
     if (isApiError(error)) {
         if (error.klienKedaluwarsa) {
             return PESAN_PERBARUI_STUDIO;
         }
+        if (error.kind === 'jaringan') {
+            return PESAN_JARINGAN;
+        }
         const perKolom = error.fieldMessages().map(([, pesan]) => pesan);
         return perKolom.length > 0 ? perKolom.join(' ') : error.message;
     }
     return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Text for a failed sign in. What the server answered is shown as it is (wrong password, an account
+ * that Studio does not accept). Anything that did not come from a server answer or a network failure is
+ * a problem on this device or in this build, and the text says so.
+ */
+export function pesanMasuk(error: unknown): string {
+    if (isApiError(error) && error.kind !== 'kontrak') {
+        return pesanGalat(error);
+    }
+    return `Masuk gagal di perangkat ini: ${error instanceof Error ? error.message : String(error)}`;
 }
 
 export function createServerController(opts: IServerControllerOptions): IServerController {
@@ -198,7 +218,7 @@ export function createServerController(opts: IServerControllerOptions): IServerC
             } catch (error) {
                 opts.tokenStore.clear();
                 if (!kalauKedaluwarsa(error)) {
-                    set({ kind: 'keluar', sibuk: false, galat: pesanGalat(error) });
+                    set({ kind: 'keluar', sibuk: false, galat: pesanMasuk(error) });
                 }
             }
         },

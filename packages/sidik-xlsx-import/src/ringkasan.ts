@@ -1,0 +1,96 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { Hitungan } from './konversi';
+import type { InfoPaket } from './paket';
+
+export interface FiturImpor {
+    kode: string;
+    label: string;
+    jumlah: number;
+}
+
+export interface RingkasanImpor {
+    jumlahLembar: number;
+    lembarTersembunyi: number;
+    selTerisi: number;
+    rumus: number;
+    rumusArray: number;
+    /** Formulas without a cached result in the file; their values only exist after a recalculation. */
+    rumusTanpaCache: number;
+    merge: number;
+    namaTerdefinisi: number;
+    /** Features present in the file that are NOT converted (the cell content stays, the feature is gone). */
+    tidakTerbawa: FiturImpor[];
+    /** Features that are converted in a simplified form. */
+    disederhanakan: FiturImpor[];
+}
+
+function hitungEntri(entri: string[], pola: RegExp): number {
+    return entri.reduce((n, e) => (pola.test(e) ? n + 1 : n), 0);
+}
+
+export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersembunyi = 0): RingkasanImpor {
+    const entri = paket?.entri ?? [];
+    const media = hitungEntri(entri, /^xl\/media\//);
+    const objekGambar = hitungEntri(entri, /^xl\/drawings\/drawing\d+\.xml$/);
+    const grafik = hitungEntri(entri, /^xl\/charts\/chart\d+\.xml$/);
+    const tautanLuar = hitungEntri(entri, /^xl\/externalLinks\/externalLink\d+\.xml$/);
+    const pivot = hitungEntri(entri, /^xl\/pivotTables\/pivotTable\d+\.xml$/);
+    const kontrolForm = hitungEntri(entri, /^xl\/(ctrlProps|activeX)\//);
+    const makro = entri.includes('xl/vbaProject.bin') ? 1 : 0;
+    const areaCetak = (paket?.nama ?? []).filter((n) => /^_xlnm\.Print_(Area|Titles)$/.test(n.nama)).length;
+
+    const kandidatTidakTerbawa: FiturImpor[] = [
+        { kode: 'kondisional', label: 'Format bersyarat (conditional formatting)', jumlah: h.kondisional },
+        { kode: 'validasi', label: 'Validasi data (daftar pilihan, batas isian)', jumlah: h.validasiData },
+        { kode: 'gambar', label: 'Gambar / logo', jumlah: media || h.gambar },
+        { kode: 'objek', label: 'Objek gambar (bentuk, kotak teks)', jumlah: objekGambar },
+        { kode: 'grafik', label: 'Grafik', jumlah: grafik },
+        { kode: 'proteksi', label: 'Proteksi lembar', jumlah: h.lembarDilindungi },
+        { kode: 'nama-dilewati', label: 'Nama terdefinisi (rujukan rusak, buku kerja lain, atau lembar tak dikenal)', jumlah: h.namaDilewati },
+        { kode: 'tautan-luar', label: 'Tautan ke buku kerja lain (external links)', jumlah: tautanLuar },
+        { kode: 'makro', label: 'Makro VBA (tidak dijalankan dan tidak disimpan)', jumlah: makro },
+        { kode: 'pivot', label: 'Tabel pivot', jumlah: pivot },
+        { kode: 'kontrol', label: 'Kontrol formulir / ActiveX', jumlah: kontrolForm },
+        { kode: 'catatan', label: 'Catatan sel (komentar)', jumlah: h.catatanSel },
+        { kode: 'tabel', label: 'Tabel Excel (gaya dan filter tabel)', jumlah: h.tabel },
+        { kode: 'filter', label: 'Filter otomatis (AutoFilter)', jumlah: h.filterOtomatis },
+        { kode: 'cetak', label: 'Area atau judul cetak', jumlah: areaCetak },
+    ];
+
+    const kandidatSederhana: FiturImpor[] = [
+        { kode: 'teks-kaya', label: 'Teks kaya (gaya per kata) jadi teks polos', jumlah: h.teksKaya },
+        { kode: 'hyperlink', label: 'Hyperlink: teks dibawa, tautannya tidak', jumlah: h.tautan },
+        { kode: 'isian-pola', label: 'Isian pola (arsir) tidak digambar', jumlah: h.isianPola },
+        { kode: 'isian-gradien', label: 'Isian gradien jadi satu warna', jumlah: h.isianGradien },
+        { kode: 'indentasi', label: 'Indentasi sel tidak dibawa', jumlah: h.indentasi },
+        { kode: 'susut-muat', label: 'Susutkan agar muat (shrink to fit) tidak dibawa', jumlah: h.susutMuat },
+    ];
+
+    return {
+        jumlahLembar: h.lembar,
+        lembarTersembunyi,
+        selTerisi: h.selTerisi,
+        rumus: h.rumus,
+        rumusArray: h.rumusArray,
+        rumusTanpaCache: h.rumusTanpaCache,
+        merge: h.merge,
+        namaTerdefinisi: h.namaTerdefinisi,
+        tidakTerbawa: kandidatTidakTerbawa.filter((f) => f.jumlah > 0),
+        disederhanakan: kandidatSederhana.filter((f) => f.jumlah > 0),
+    };
+}

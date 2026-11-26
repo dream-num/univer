@@ -202,3 +202,59 @@ export interface IFilterDaftar {
     cari?: string;
     kodeProfil?: string;
 }
+
+/** One choice of a method parameter (`pilihan[]` of `GET /studio/parameter-metode`). */
+export interface IPilihanParameter {
+    kode: string;
+    label: string;
+    keterangan: string;
+    setara_master: string;
+    bukti_singkat: string;
+}
+
+/** One decision recorded for a method parameter. `id` is null for an old entry that lives in the registry file. */
+export interface IPenetapanParameter {
+    id: number | null;
+    nomor: number;
+    nilai: string;
+    /** `Y-m-d`. */
+    berlaku_mulai: string;
+    dicatat_pada: string | null;
+    /** `menunggu_tm`, `disetujui` or `ditarik`. Kept as text: the server owns this vocabulary. */
+    status: string;
+    keputusan_oleh: string | null;
+    tanggal_keputusan: string | null;
+    catatan: string | null;
+    /** `db` (recorded from Studio) or `berkas` (history in the registry file). */
+    sumber: string;
+}
+
+/** One method parameter of the registry with all its decisions (`GET /studio/parameter-metode`). */
+export interface IParameterMetode {
+    kunci: string;
+    alat: string;
+    nama: string;
+    keterangan: string;
+    /** `hitung` (moves a result) or `cetak` (only a date on the certificate). */
+    lingkup: string;
+    butir_tm: string[];
+    dampak: string;
+    pilihan: IPilihanParameter[];
+    bawaan: string;
+    aktif_sekarang: string;
+    penetapan: IPenetapanParameter[];
+}
+
+/** Body of `POST /studio/parameter-metode/{kunci}/penetapan`. */
+export interface ICatatPenetapan {
+    nilai: string;
+    /** `Y-m-d`; the server decides whether the date is allowed. */
+    berlaku_mulai: string;
+    catatan?: string | null;
+}
+
+export interface IHasilCatatPenetapan {
+    /** The sentence the server sent with the 201. */
+    pesan: string;
+    penetapan: IPenetapanParameter;
+}

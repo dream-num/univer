@@ -16,15 +16,20 @@
 
 import type { ITokenStore } from './sesi';
 import type {
+    ICatatPenetapan,
     IEditSel,
     IFilterDaftar,
     IGambarLembar,
     IHalamanSel,
+    IHasilCatatPenetapan,
     IHasilHitung,
     IHasilLogin,
     ILembarMeta,
     IOpsiImpor,
+    IParameterMetode,
+    IPenetapanParameter,
     IPenggunaStudio,
+    IPilihanParameter,
     IRingkasanImpor,
     IRiwayatWorkbook,
     ISelKanonik,
@@ -72,6 +77,10 @@ export interface IStudioClient {
     gambar: (workbookId: number, sha: string) => Promise<Blob>;
     hitung: (workbookId: number, edit: IEditSel[], waktuAcuan?: string | null) => Promise<IHasilHitung>;
     impor: (opsi: IOpsiImpor) => Promise<IRingkasanImpor>;
+    /** `GET /studio/parameter-metode`: every method parameter of the registry with all its decisions. */
+    parameterMetode: () => Promise<IParameterMetode[]>;
+    /** `POST /studio/parameter-metode/{kunci}/penetapan`: records a decision as `menunggu_tm`. It moves no number. */
+    catatPenetapan: (kunci: string, isi: ICatatPenetapan) => Promise<IHasilCatatPenetapan>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -382,6 +391,59 @@ function parseImpor(raw: unknown): IRingkasanImpor {
     };
 }
 
+export function parsePenetapan(raw: unknown, ctx: string): IPenetapanParameter {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: optNum(raw, 'id', ctx),
+        nomor: reqNum(raw, 'nomor', ctx),
+        nilai: reqStr(raw, 'nilai', ctx),
+        berlaku_mulai: reqStr(raw, 'berlaku_mulai', ctx),
+        dicatat_pada: optStr(raw, 'dicatat_pada', ctx),
+        status: reqStr(raw, 'status', ctx),
+        keputusan_oleh: optStr(raw, 'keputusan_oleh', ctx),
+        tanggal_keputusan: optStr(raw, 'tanggal_keputusan', ctx),
+        catatan: optStr(raw, 'catatan', ctx),
+        sumber: optStr(raw, 'sumber', ctx) ?? 'db',
+    };
+}
+
+function parsePilihan(raw: unknown, ctx: string): IPilihanParameter {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        kode: reqStr(raw, 'kode', ctx),
+        label: reqStr(raw, 'label', ctx),
+        keterangan: optStr(raw, 'keterangan', ctx) ?? '',
+        setara_master: optStr(raw, 'setara_master', ctx) ?? '',
+        bukti_singkat: optStr(raw, 'bukti_singkat', ctx) ?? '',
+    };
+}
+
+export function parseParameterMetode(raw: unknown, ctx: string): IParameterMetode {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    if (!Array.isArray(raw.pilihan) || !Array.isArray(raw.penetapan)) {
+        throw kontrakGalat(`${ctx}.pilihan atau ${ctx}.penetapan bukan daftar`);
+    }
+    return {
+        kunci: reqStr(raw, 'kunci', ctx),
+        alat: optStr(raw, 'alat', ctx) ?? '',
+        nama: reqStr(raw, 'nama', ctx),
+        keterangan: optStr(raw, 'keterangan', ctx) ?? '',
+        lingkup: reqStr(raw, 'lingkup', ctx),
+        butir_tm: parseDaftarTeks(raw.butir_tm),
+        dampak: optStr(raw, 'dampak', ctx) ?? '',
+        pilihan: raw.pilihan.map((p, i) => parsePilihan(p, `${ctx}.pilihan[${i}]`)),
+        bawaan: reqStr(raw, 'bawaan', ctx),
+        aktif_sekarang: reqStr(raw, 'aktif_sekarang', ctx),
+        penetapan: raw.penetapan.map((p, i) => parsePenetapan(p, `${ctx}.penetapan[${i}]`)),
+    };
+}
+
 // ---------- client ----------
 
 export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
@@ -527,6 +589,25 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
                 json.waktu_acuan = waktuAcuan;
             }
             return parseHitung(unwrapData(await kirimJson('POST', `/studio/workbook/${workbookId}/hitung`, { json })));
+        },
+
+        async parameterMetode() {
+            const data = unwrapData(await kirimJson('GET', '/studio/parameter-metode'));
+            if (!Array.isArray(data)) {
+                throw kontrakGalat('data bukan daftar');
+            }
+            return data.map((p, i) => parseParameterMetode(p, `data[${i}]`));
+        },
+
+        async catatPenetapan(kunci, isi) {
+            const json: Record<string, unknown> = { nilai: isi.nilai, berlaku_mulai: isi.berlaku_mulai };
+            if (isi.catatan !== undefined && isi.catatan !== null && isi.catatan.trim() !== '') {
+                json.catatan = isi.catatan;
+            }
+            const body = await kirimJson('POST', `/studio/parameter-metode/${encodeURIComponent(kunci)}/penetapan`, { json });
+            const penetapan = parsePenetapan(unwrapData(body), 'data');
+            const pesan = isRec(body) && typeof body.message === 'string' ? body.message : '';
+            return { pesan, penetapan };
         },
 
         async impor(opsi) {

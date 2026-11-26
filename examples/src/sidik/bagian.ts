@@ -43,7 +43,7 @@ export interface IBagian {
 
 export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'beranda', label: 'Beranda', siap: true },
-    { kunci: 'kelolaData', label: 'Kelola Data', siap: false, tahap: 'S2' },
+    { kunci: 'kelolaData', label: 'Kelola Data', siap: true },
     { kunci: 'dataAcuan', label: 'Data Acuan', siap: false },
     { kunci: 'workbookAlat', label: 'Workbook Alat', siap: true, izin: 'workbook.lihat' },
     { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: false, tahap: 'S4' },

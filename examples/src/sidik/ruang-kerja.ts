@@ -21,7 +21,7 @@
  */
 
 import type { HasilImpor } from '@sidik/xlsx-import';
-import type { IWorkbookData } from '@univerjs/core';
+import type { IWorkbookData, Univer } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import { imporFile } from '@sidik/xlsx-import';
 import { LocaleType } from '@univerjs/core';
@@ -35,6 +35,7 @@ import type { IWorkbookRingkas } from './api/tipe';
 import type { KunciBagian } from './bagian';
 import type { IServerController } from './server-controller';
 import type { ICangkang } from './ui/cangkang';
+import type { IUniverData } from './ui/data';
 import type { IDialogSesi } from './ui/dialog-sesi';
 import type { ModeTema } from './ui/tema';
 import type { IHalaman, StateMasuk } from './ui/tipe';
@@ -47,6 +48,7 @@ import { muatMasterLengkap } from './master-loader';
 import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
+import { createData } from './ui/data';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createPanggung } from './ui/panggung';
@@ -147,6 +149,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             terapkanTema(opsi.akarTema, mode);
             cangkang.setTema(mode);
             univerAPI?.toggleDarkMode(mode === 'gelap');
+            data.setTema(mode === 'gelap');
         },
     });
 
@@ -174,13 +177,18 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBuka: (id) => void controller.buka(id),
     });
     const impor = createImpor({ onBerkas: (berkas) => tambahBerkas(berkas) });
+    const data = createData({
+        client: controller.client,
+        buatUniver: buatUniverData,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -230,6 +238,11 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         bagianAktif = kunci;
         cangkang.setAktif(kunci);
         switch (kunci) {
+            case 'kelolaData':
+                tampilkanHalaman(data, cariBagian(kunci).label);
+                // The grid needs its place on screen before Univer is made, so it loads after the page is shown.
+                data.aktif();
+                break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);
                 break;
@@ -268,11 +281,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         panggung.setBacaSaja(aktif?.sumber === 'server');
     }
 
-    /** Creates Univer the first time a sheet needs it, once the stage is visible and has its size. */
-    function pastikanUniver(): FUniver {
-        if (univerAPI !== undefined) {
-            return univerAPI;
-        }
+    /** One Univer instance in this element, with the locale, region, theme and direction of the workbench. */
+    function buatUniver(host: HTMLElement, uiChrome: IWorkbenchMountOptions['uiChrome']): { univer: Univer; api: FUniver } {
         const locale = keLocaleUniver(options.locale);
         const { univer, univerAPI: api } = createUniver({
             locale,
@@ -282,14 +292,43 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             darkMode: tema === 'gelap',
             direction: options.direction,
             presets: [
-                UniverSheetsCorePreset({ container: panggung.sheetHost, ribbonType: options.ribbonType }),
+                UniverSheetsCorePreset({ container: host, ribbonType: options.ribbonType }),
                 UniverSheetsFindReplacePreset(),
             ],
         });
-        applyWorkbenchUIChrome(api, options.uiChrome);
+        applyWorkbenchUIChrome(api, uiChrome);
+        return { univer, api };
+    }
+
+    /** Creates Univer the first time a sheet needs it, once the stage is visible and has its size. */
+    function pastikanUniver(): FUniver {
+        if (univerAPI !== undefined) {
+            return univerAPI;
+        }
+        const { univer, api } = buatUniver(panggung.sheetHost, options.uiChrome);
         lepasUniver = createUniverDisposer(panggung.sheetHost, univer, api);
         univerAPI = api;
         return api;
+    }
+
+    /**
+     * A second instance for the Data screen, apart from the stage so a master on the stage is never touched by the
+     * grid. It leaves `window.univer` to the stage and keeps a formula bar but no ribbon.
+     */
+    function buatUniverData(host: HTMLElement): IUniverData {
+        const { univer, api } = buatUniver(host, 'no-ribbon');
+        let lepas = false;
+        return {
+            api,
+            lepas: () => {
+                if (lepas) {
+                    return;
+                }
+                lepas = true;
+                univer.dispose();
+                host.replaceChildren();
+            },
+        };
     }
 
     /** Keep edits: read the open workbook back into its entry, then remove it from Univer. */

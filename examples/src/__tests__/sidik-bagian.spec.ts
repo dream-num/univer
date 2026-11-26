@@ -28,7 +28,7 @@ describe('Studio sections', () => {
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'workbookAlat', 'impor']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'workbookAlat', 'impor']);
     });
 
     it('finds a section by key', () => {
@@ -42,7 +42,7 @@ describe('Studio section badges and tooltips', () => {
     });
 
     it('shows the planned stage, or "Belum" when none is planned', () => {
-        expect(labelLencana(cariBagian('kelolaData'))).toBe('S2');
+        expect(labelLencana(cariBagian('pengesahan'))).toBe('S3');
         expect(labelLencana(cariBagian('pengaturan'))).toBe('S1');
         expect(labelLencana(cariBagian('dataAcuan'))).toBe('Belum');
     });

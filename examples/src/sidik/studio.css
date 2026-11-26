@@ -1606,3 +1606,73 @@ button.sidik-baris:disabled {
     left: 50%;
     transform: translateX(-50%);
 }
+
+/* ---------- Data screen (grid of the method parameter registry) ---------- */
+
+.sidik-data {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* The page has 24px of padding; the grid takes the whole area. */
+    height: calc(100% + 48px);
+    margin: -24px;
+    min-height: 0;
+}
+
+.sidik-data-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-height: 48px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-data-status {
+    flex: 1;
+    min-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-data-pengantar {
+    flex: none;
+    max-width: 960px;
+    padding: 0 16px;
+}
+
+.sidik-data-spanduk {
+    flex: none;
+    margin: 0 16px;
+}
+
+.sidik-data-badan {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+    border-top: 1px solid var(--garis);
+}
+
+.sidik-data-lembar {
+    position: absolute;
+    inset: 0;
+}
+
+.sidik-data-lapis {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px;
+    background: var(--permukaan);
+}
+
+.sidik-data-lapis > * {
+    width: min(720px, 100%);
+}

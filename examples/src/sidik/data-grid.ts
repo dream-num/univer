@@ -293,7 +293,7 @@ export interface IHasilKirim {
 }
 
 /** Errors after which sending the next row cannot work or must wait: the same answer would come back. */
-function hentikan(error: unknown): boolean {
+export function hentikan(error: unknown): boolean {
     if (!isApiError(error)) {
         return true;
     }
@@ -306,7 +306,7 @@ function hentikan(error: unknown): boolean {
  * of the wrong shape). The decision could be recorded, and a decision is never overwritten, so the user must look
  * at the list before sending again.
  */
-function mungkinTersimpan(error: unknown): boolean {
+export function mungkinTersimpan(error: unknown): boolean {
     return isApiError(error) && (error.kind === 'jaringan' || error.kind === 'kontrak' || error.status >= 500);
 }
 

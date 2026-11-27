@@ -98,14 +98,14 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
     const itemPerKunci = new Map<KunciBagian, HTMLButtonElement>();
 
     for (const bagian of BAGIAN_STUDIO) {
-        if (!bolehBagian(bagian, boleh)) {
+        if (!bolehBagian(bagian, boleh, opsi.izin.role)) {
             continue;
         }
         const item = el('button', 'sidik-item');
         item.type = 'button';
         item.append(icon(IKON_BAGIAN[bagian.kunci], 20), el('span', 'sidik-item-label', bagian.label));
         const lencana = labelLencana(bagian);
-        if (bisaDibuka(bagian, boleh)) {
+        if (bisaDibuka(bagian, boleh, opsi.izin.role)) {
             item.addEventListener('click', () => {
                 tutupLaci();
                 opsi.onPilih(bagian.kunci);

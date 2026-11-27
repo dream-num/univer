@@ -63,6 +63,7 @@ export const IKON = {
 export const IKON_BAGIAN: Readonly<Record<KunciBagian, string>> = {
     beranda: IKON.beranda,
     kelolaData: IKON.tabel,
+    kelolaAlat: IKON.server,
     dataAcuan: IKON.dataset,
     workbookAlat: IKON.grid,
     lembarHitung: IKON.fungsi,

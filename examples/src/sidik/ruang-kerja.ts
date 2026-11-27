@@ -45,6 +45,7 @@ import { bacaKesehatan } from './api/kesehatan';
 import { alamatApi } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { muatMasterLengkap } from './master-loader';
+import { createAlat } from './ui/alat';
 import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
@@ -150,6 +151,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             cangkang.setTema(mode);
             univerAPI?.toggleDarkMode(mode === 'gelap');
             data.setTema(mode === 'gelap');
+            alat.setTema(mode === 'gelap');
         },
     });
 
@@ -182,13 +184,18 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         buatUniver: buatUniverData,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const alat = createAlat({
+        client: controller.client,
+        buatUniver: buatUniverData,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -242,6 +249,11 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 tampilkanHalaman(data, cariBagian(kunci).label);
                 // The grid needs its place on screen before Univer is made, so it loads after the page is shown.
                 data.aktif();
+                break;
+            case 'kelolaAlat':
+                tampilkanHalaman(alat, cariBagian(kunci).label);
+                // The same as the Data screen: the grid needs its place on screen first. The screen refuses a role that is not Super Admin.
+                alat.aktif();
                 break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);

@@ -1676,3 +1676,44 @@ button.sidik-baris:disabled {
 .sidik-data-lapis > * {
     width: min(720px, 100%);
 }
+
+/* ---------- Confirm dialog (a list and a danger button) ---------- */
+
+.sidik-dialog-daftar {
+    display: flex;
+    max-height: 180px;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 12px 8px 28px;
+    overflow-y: auto;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+    color: var(--teks);
+    font-size: 13px;
+}
+
+.sidik-tombol-bahaya {
+    border-color: var(--gagal);
+    background: var(--gagal);
+    color: #fff;
+}
+
+.sidik-tombol-bahaya:hover:not(:disabled) {
+    filter: brightness(0.92);
+}
+
+/* ---------- Equipment screen (grid of equipment, reuses the Data screen layout) ---------- */
+
+.sidik-alat-halaman {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 16px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--garis);
+    background: var(--permukaan);
+}

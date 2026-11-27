@@ -18,6 +18,7 @@ describe('Studio sections', () => {
         expect(BAGIAN_STUDIO.map((b) => b.label)).toEqual([
             'Beranda',
             'Kelola Data',
+            'Alat',
             'Data Acuan',
             'Workbook Alat',
             'Lembar Hitung',
@@ -28,7 +29,7 @@ describe('Studio sections', () => {
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'workbookAlat', 'impor']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'workbookAlat', 'impor']);
     });
 
     it('finds a section by key', () => {
@@ -74,6 +75,29 @@ describe('Studio section access', () => {
         expect(bisaDibuka(cariBagian('workbookAlat'), [])).toBe(false);
         // Allowed by the server does not open a section that is not built.
         expect(bisaDibuka(cariBagian('pengesahan'), SUPER_ADMIN)).toBe(false);
+    });
+
+    it('opens the equipment section for the role Super Admin only, whatever the permission list says', () => {
+        const alat = cariBagian('kelolaAlat');
+        expect(bolehBagian(alat, SUPER_ADMIN, 'super_admin')).toBe(true);
+        expect(bolehBagian(alat, [], 'super_admin')).toBe(true);
+        expect(bolehBagian(alat, SUPER_ADMIN, 'admin')).toBe(false);
+        expect(bolehBagian(alat, SUPER_ADMIN, 'teknisi')).toBe(false);
+        expect(bisaDibuka(alat, SUPER_ADMIN, 'super_admin')).toBe(true);
+        expect(bisaDibuka(alat, SUPER_ADMIN, 'admin')).toBe(false);
+    });
+
+    it('fails closed for the equipment section when the role is missing or the session is gone', () => {
+        const alat = cariBagian('kelolaAlat');
+        expect(bolehBagian(alat, SUPER_ADMIN)).toBe(false);
+        expect(bolehBagian(alat, SUPER_ADMIN, null)).toBe(false);
+        expect(bolehBagian(alat, null, 'super_admin')).toBe(false);
+        expect(bisaDibuka(alat, null, 'super_admin')).toBe(false);
+    });
+
+    it('lets a role on a section that names no role (the role does not widen other sections)', () => {
+        expect(bolehBagian(cariBagian('workbookAlat'), SUPER_ADMIN, 'admin')).toBe(true);
+        expect(bolehBagian(cariBagian('workbookAlat'), ['workbook.impor'], 'super_admin')).toBe(false);
     });
 });
 

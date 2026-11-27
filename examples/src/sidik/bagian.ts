@@ -23,6 +23,7 @@
 export type KunciBagian =
     | 'beranda'
     | 'kelolaData'
+    | 'kelolaAlat'
     | 'dataAcuan'
     | 'workbookAlat'
     | 'lembarHitung'
@@ -39,11 +40,14 @@ export interface IBagian {
     tahap?: string;
     /** Permission the server must grant. Absent: every signed-in account may open it. */
     izin?: string;
+    /** Role the account must hold. Absent: any role. The server gates the equipment API by role, not by a permission string. */
+    peran?: string;
 }
 
 export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'beranda', label: 'Beranda', siap: true },
     { kunci: 'kelolaData', label: 'Kelola Data', siap: true },
+    { kunci: 'kelolaAlat', label: 'Alat', siap: true, peran: 'super_admin' },
     { kunci: 'dataAcuan', label: 'Data Acuan', siap: false },
     { kunci: 'workbookAlat', label: 'Workbook Alat', siap: true, izin: 'workbook.lihat' },
     { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: false, tahap: 'S4' },
@@ -80,18 +84,23 @@ export function petunjukBelumSiap(bagian: IBagian): string {
 
 /**
  * Whether the account may open the section. Fail closed: a section that needs a permission opens only
- * when the server's list names that permission. Without a session nothing opens.
+ * when the server's list names that permission, and a section that needs a role opens only for that role.
+ * Without a session nothing opens. `peran` is the role of the account; a caller that leaves it out never
+ * opens a section that needs a role.
  */
-export function bolehBagian(bagian: IBagian, boleh: readonly string[] | null): boolean {
+export function bolehBagian(bagian: IBagian, boleh: readonly string[] | null, peran?: string | null): boolean {
     if (boleh === null) {
+        return false;
+    }
+    if (bagian.peran !== undefined && bagian.peran !== peran) {
         return false;
     }
     return bagian.izin === undefined || boleh.includes(bagian.izin);
 }
 
 /** A section the user can click: built and allowed. */
-export function bisaDibuka(bagian: IBagian, boleh: readonly string[] | null): boolean {
-    return bagian.siap && bolehBagian(bagian, boleh);
+export function bisaDibuka(bagian: IBagian, boleh: readonly string[] | null, peran?: string | null): boolean {
+    return bagian.siap && bolehBagian(bagian, boleh, peran);
 }
 
 /** Text for a built section the account has no permission for. */

@@ -258,3 +258,82 @@ export interface IHasilCatatPenetapan {
     pesan: string;
     penetapan: IPenetapanParameter;
 }
+
+// ---------- Alat (equipment master, `/studio/equipments`) ----------
+
+/** A number the server may send as a JSON number or as a numeric string; shown as text, never calculated. */
+export type NilaiAngka = number | string | null;
+
+export interface IPelangganAlat {
+    id: number | null;
+    nama: string | null;
+    alamat: string | null;
+}
+
+/** One equipment as the server answers it. `catatan` is write-only: the server does not send it back. */
+export interface IAlat {
+    id: number;
+    nama_alat: string;
+    serial_number: string;
+    /** Category CODE. */
+    kategori: string | null;
+    merk: string | null;
+    pelanggan: IPelangganAlat | null;
+    /** `Y-m-d` (the server may add a time part). */
+    tanggal_kalibrasi_terakhir: string | null;
+    tanggal_jatuh_tempo: string | null;
+    /** `aktif`, `nonaktif` or `overdue` (the last one is worked out by the server). */
+    status: string | null;
+    model: string | null;
+    no_identifikasi: string | null;
+    range_min: NilaiAngka;
+    range_max: NilaiAngka;
+    satuan: string | null;
+    rentang_ukur: string | null;
+    resolusi: NilaiAngka;
+    /** List of `{ titik | maks, resolusi, satuan }`. Kept as the server sent it. */
+    resolusi_rentang: unknown[] | null;
+    toleransi: NilaiAngka;
+    lokasi: string | null;
+    nama_alat_kemampuan: string | null;
+}
+
+/** Query of `GET /studio/equipments`. Only what Studio uses. */
+export interface IQueryAlat {
+    search?: string;
+    page?: number;
+    per_page?: number;
+}
+
+/** One page of the equipment list. `meta` is read leniently: the contract names `meta` and `links` but not their keys. */
+export interface IHalamanAlat {
+    data: IAlat[];
+    halaman: number;
+    terakhir: number | null;
+    total: number | null;
+    perHalaman: number | null;
+    adaBerikut: boolean;
+}
+
+/** Body of `POST` and `PATCH /studio/equipments`. `null` clears a nullable column; unsent columns are not touched. */
+export interface IIsiAlat {
+    nama_alat?: string;
+    serial_number?: string;
+    kategori?: string;
+    pelanggan_id?: number | string;
+    nama_alat_kemampuan?: string | null;
+    merk?: string | null;
+    model?: string | null;
+    no_identifikasi?: string | null;
+    satuan?: string | null;
+    lokasi?: string | null;
+    range_min?: NilaiAngka;
+    range_max?: NilaiAngka;
+    resolusi?: NilaiAngka;
+    resolusi_rentang?: unknown[];
+    toleransi?: NilaiAngka;
+    tanggal_kalibrasi_terakhir?: string | null;
+    tanggal_jatuh_tempo?: string | null;
+    status?: string;
+    catatan?: string | null;
+}

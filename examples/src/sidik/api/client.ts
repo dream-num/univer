@@ -16,20 +16,25 @@
 
 import type { ITokenStore } from './sesi';
 import type {
+    IAlat,
     ICatatPenetapan,
     IEditSel,
     IFilterDaftar,
     IGambarLembar,
+    IHalamanAlat,
     IHalamanSel,
     IHasilCatatPenetapan,
     IHasilHitung,
     IHasilLogin,
+    IIsiAlat,
     ILembarMeta,
     IOpsiImpor,
     IParameterMetode,
+    IPelangganAlat,
     IPenetapanParameter,
     IPenggunaStudio,
     IPilihanParameter,
+    IQueryAlat,
     IRingkasanImpor,
     IRiwayatWorkbook,
     ISelKanonik,
@@ -37,6 +42,7 @@ import type {
     ITataLetak,
     IWorkbookDetail,
     IWorkbookRingkas,
+    NilaiAngka,
 } from './tipe';
 import { ApiError, apiErrorFromResponse } from './galat';
 import { VERSI_KLIEN } from './konfigurasi';
@@ -81,6 +87,16 @@ export interface IStudioClient {
     parameterMetode: () => Promise<IParameterMetode[]>;
     /** `POST /studio/parameter-metode/{kunci}/penetapan`: records a decision as `menunggu_tm`. It moves no number. */
     catatPenetapan: (kunci: string, isi: ICatatPenetapan) => Promise<IHasilCatatPenetapan>;
+    /** `GET /studio/equipments`: one page of equipment (Super Admin only). */
+    alat: (query?: IQueryAlat) => Promise<IHalamanAlat>;
+    /** `GET /studio/equipments/{id}`: one equipment (404 when it is gone or belongs to another lab). */
+    detailAlat: (id: number) => Promise<IAlat>;
+    /** `POST /studio/equipments`. The answer is what the server stored. */
+    tambahAlat: (isi: IIsiAlat) => Promise<IAlat>;
+    /** `PATCH /studio/equipments/{id}`: only the columns in `isi` change. */
+    ubahAlat: (id: number, isi: IIsiAlat) => Promise<IAlat>;
+    /** `DELETE /studio/equipments/{id}`: soft delete, there is no restore. Returns the server sentence. */
+    hapusAlat: (id: number) => Promise<string>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -444,12 +460,100 @@ export function parseParameterMetode(raw: unknown, ctx: string): IParameterMetod
     };
 }
 
+// ---------- alat ----------
+
+/** A number as the server sends it: JSON number or numeric string. Anything else is not a value. */
+function nilaiAngka(o: Rec, key: string, ctx: string): NilaiAngka {
+    const v = o[key];
+    if (v === undefined || v === null || v === '') {
+        return null;
+    }
+    if (typeof v === 'number' && Number.isFinite(v)) {
+        return v;
+    }
+    if (typeof v === 'string') {
+        return v;
+    }
+    throw kontrakGalat(`${ctx}.${key} bukan angka`);
+}
+
+function parsePelangganAlat(raw: unknown, ctx: string): IPelangganAlat | null {
+    if (raw === undefined || raw === null) {
+        return null;
+    }
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: optNum(raw, 'id', ctx),
+        nama: optStr(raw, 'nama', ctx),
+        alamat: optStr(raw, 'alamat', ctx),
+    };
+}
+
+export function parseAlat(raw: unknown, ctx: string): IAlat {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const rentang = raw.rentang_ukur;
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nama_alat: reqStr(raw, 'nama_alat', ctx),
+        serial_number: reqStr(raw, 'serial_number', ctx),
+        kategori: optStr(raw, 'kategori', ctx),
+        merk: optStr(raw, 'merk', ctx),
+        pelanggan: parsePelangganAlat(raw.pelanggan, `${ctx}.pelanggan`),
+        tanggal_kalibrasi_terakhir: optStr(raw, 'tanggal_kalibrasi_terakhir', ctx),
+        tanggal_jatuh_tempo: optStr(raw, 'tanggal_jatuh_tempo', ctx),
+        status: optStr(raw, 'status', ctx),
+        model: optStr(raw, 'model', ctx),
+        no_identifikasi: optStr(raw, 'no_identifikasi', ctx),
+        range_min: nilaiAngka(raw, 'range_min', ctx),
+        range_max: nilaiAngka(raw, 'range_max', ctx),
+        satuan: optStr(raw, 'satuan', ctx),
+        // Display only: the contract does not say what shape this has, so anything but text is shown as JSON.
+        rentang_ukur: typeof rentang === 'string' ? rentang : (rentang === undefined || rentang === null ? null : JSON.stringify(rentang)),
+        resolusi: nilaiAngka(raw, 'resolusi', ctx),
+        resolusi_rentang: Array.isArray(raw.resolusi_rentang) ? raw.resolusi_rentang : null,
+        toleransi: nilaiAngka(raw, 'toleransi', ctx),
+        lokasi: optStr(raw, 'lokasi', ctx),
+        nama_alat_kemampuan: optStr(raw, 'nama_alat_kemampuan', ctx),
+    };
+}
+
+/** `{ data, links, meta }`. The keys of `meta` and `links` follow the usual Laravel page; each one is optional here. */
+export function parseHalamanAlat(body: unknown, halamanDiminta: number): IHalamanAlat {
+    const data = unwrapData(body);
+    if (!Array.isArray(data)) {
+        throw kontrakGalat('data alat bukan daftar');
+    }
+    const meta = isRec(body) && isRec(body.meta) ? body.meta : {};
+    const links = isRec(body) && isRec(body.links) ? body.links : {};
+    const angka = (key: string): number | null => {
+        const v = meta[key];
+        return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    };
+    const halaman = angka('current_page') ?? halamanDiminta;
+    const terakhir = angka('last_page');
+    const adaBerikut = terakhir !== null ? halaman < terakhir : typeof links.next === 'string' && links.next !== '';
+    return {
+        data: data.map((a, i) => parseAlat(a, `data[${i}]`)),
+        halaman,
+        terakhir,
+        total: angka('total'),
+        perHalaman: angka('per_page'),
+        adaBerikut,
+    };
+}
+
 // ---------- client ----------
 
 export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
     const base = normalizeBaseUrl(opts.baseUrl);
     const versiKlien = opts.versiKlien ?? VERSI_KLIEN;
     const doFetch = (...args: Parameters<typeof fetch>): Promise<Response> => (opts.fetchImpl ?? fetch)(...args);
+
+    type MetodeHttp = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
     interface IRequestInit {
         /** JSON body. Use `form` for a multipart upload. */
@@ -467,7 +571,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         return `${base}/api${path}${qs === '' ? '' : `?${qs}`}`;
     }
 
-    async function kirim(method: 'GET' | 'POST', path: string, init: IRequestInit = {}): Promise<Response> {
+    async function kirim(method: MetodeHttp, path: string, init: IRequestInit = {}): Promise<Response> {
         const authed = init.authed ?? true;
         // `X-Klien` also on login: that is what makes the server issue a Studio token.
         const headers: Record<string, string> = {
@@ -509,12 +613,12 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
                 opts.tokenStore.clear();
                 opts.onUnauthorized?.();
             }
-            throw apiErrorFromResponse(res.status, parsed);
+            throw apiErrorFromResponse(res.status, parsed, res.headers.get('Retry-After'));
         }
         return res;
     }
 
-    async function kirimJson(method: 'GET' | 'POST', path: string, init: IRequestInit = {}): Promise<unknown> {
+    async function kirimJson(method: MetodeHttp, path: string, init: IRequestInit = {}): Promise<unknown> {
         const res = await kirim(method, path, init);
         const text = await res.text();
         if (text === '') {
@@ -608,6 +712,30 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             const penetapan = parsePenetapan(unwrapData(body), 'data');
             const pesan = isRec(body) && typeof body.message === 'string' ? body.message : '';
             return { pesan, penetapan };
+        },
+
+        async alat(query = {}) {
+            const body = await kirimJson('GET', '/studio/equipments', {
+                query: { search: query.search, page: query.page, per_page: query.per_page },
+            });
+            return parseHalamanAlat(body, query.page ?? 1);
+        },
+
+        async detailAlat(id) {
+            return parseAlat(unwrapData(await kirimJson('GET', `/studio/equipments/${id}`)), 'data');
+        },
+
+        async tambahAlat(isi) {
+            return parseAlat(unwrapData(await kirimJson('POST', '/studio/equipments', { json: isi })), 'data');
+        },
+
+        async ubahAlat(id, isi) {
+            return parseAlat(unwrapData(await kirimJson('PATCH', `/studio/equipments/${id}`, { json: isi })), 'data');
+        },
+
+        async hapusAlat(id) {
+            const body = await kirimJson('DELETE', `/studio/equipments/${id}`);
+            return isRec(body) && typeof body.message === 'string' ? body.message : '';
         },
 
         async impor(opsi) {

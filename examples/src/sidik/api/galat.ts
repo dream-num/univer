@@ -39,6 +39,8 @@ export class ApiError extends Error {
     readonly errors: Record<string, string[]>;
     /** Minimum Studio version the server asks for (only on 426). */
     readonly versiMinimum: string | null;
+    /** Seconds from the `Retry-After` header (429), when the browser lets the page read it. */
+    readonly retryAfterDetik: number | null;
 
     constructor(init: {
         status: number;
@@ -47,6 +49,7 @@ export class ApiError extends Error {
         kode?: string | null;
         errors?: Record<string, string[]>;
         versiMinimum?: string | null;
+        retryAfterDetik?: number | null;
     }) {
         super(init.message);
         this.name = 'ApiError';
@@ -55,6 +58,7 @@ export class ApiError extends Error {
         this.kode = init.kode ?? null;
         this.errors = init.errors ?? {};
         this.versiMinimum = init.versiMinimum ?? null;
+        this.retryAfterDetik = init.retryAfterDetik ?? null;
     }
 
     /** True for 426 `klien_kedaluwarsa`: the user must update Studio, retrying does not help. */
@@ -97,8 +101,20 @@ function normalizeErrors(raw: unknown): Record<string, string[]> {
     return out;
 }
 
-/** Build an ApiError from an error answer. `body` is the parsed JSON, or undefined when it was not JSON. */
-export function apiErrorFromResponse(status: number, body: unknown): ApiError {
+/** Seconds out of a `Retry-After` header value; HTTP dates and junk give null. */
+export function bacaRetryAfter(nilai: string | null | undefined): number | null {
+    if (nilai === null || nilai === undefined || !/^\d{1,6}$/.test(nilai.trim())) {
+        return null;
+    }
+    return Number(nilai.trim());
+}
+
+/**
+ * Build an ApiError from an error answer. `body` is the parsed JSON, or undefined when it was not JSON.
+ * `retryAfter` is the raw `Retry-After` header, when there is one.
+ */
+export function apiErrorFromResponse(status: number, body: unknown, retryAfter?: string | null): ApiError {
+    const retryAfterDetik = bacaRetryAfter(retryAfter);
     if (isRecord(body)) {
         const message = typeof body.message === 'string' && body.message.trim() !== ''
             ? body.message
@@ -110,7 +126,13 @@ export function apiErrorFromResponse(status: number, body: unknown): ApiError {
             kode: typeof body.kode === 'string' ? body.kode : null,
             errors: normalizeErrors(body.errors),
             versiMinimum: typeof body.versi_minimum === 'string' ? body.versi_minimum : null,
+            retryAfterDetik,
         });
     }
-    return new ApiError({ status, kind: 'http', message: `Galat ${status} dari server (jawaban bukan JSON).` });
+    return new ApiError({
+        status,
+        kind: 'http',
+        message: `Galat ${status} dari server (jawaban bukan JSON).`,
+        retryAfterDetik,
+    });
 }

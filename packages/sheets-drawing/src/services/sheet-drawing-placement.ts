@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IGroupBaseBound, ITransformState, Nullable } from '@univerjs/core';
+import type { IGroupBaseBound, ITransformState } from '@univerjs/core';
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ICellOverGridPosition } from '@univerjs/sheets';
 import { DrawingTypeEnum } from '@univerjs/core';
@@ -149,9 +149,9 @@ export function getLegacySheetDrawingPosition(drawing: ISheetDrawing, skeleton: 
 
 /** Whether a drawing's geometry is anchored to worksheet cells rather than absolute or group-relative coordinates. */
 export function isCellAnchoredSheetDrawing(
-    drawing: Nullable<Pick<ISheetDrawing, 'groupId' | 'anchorType'>>
+    drawing: Pick<ISheetDrawing, 'groupId' | 'anchorType'>
 ): boolean {
-    return drawing != null && !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None;
+    return !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None;
 }
 
 /** Convert old position and orientation fields at the drawing model boundary. */

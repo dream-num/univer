@@ -544,7 +544,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
         Object.keys(drawingData).forEach((drawingId) => {
             const drawing = drawingData[drawingId] as ISheetDrawing;
-            if (!isCellAnchoredSheetDrawing(drawing)) {
+            if (!drawing || !isCellAnchoredSheetDrawing(drawing)) {
                 return;
             }
             const refreshed = this._tryRefreshDrawingPlacement(drawing, skeleton, this._currentCommand.id, ({ to }) =>
@@ -1089,7 +1089,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
         Object.keys(drawingData).forEach((drawingId) => {
             const drawing = drawingData[drawingId] as ISheetDrawing;
-            if (!isCellAnchoredSheetDrawing(drawing)) {
+            if (!drawing || !isCellAnchoredSheetDrawing(drawing)) {
                 return;
             }
 

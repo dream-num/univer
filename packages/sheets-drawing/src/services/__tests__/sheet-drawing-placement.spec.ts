@@ -351,8 +351,6 @@ describe('sheet drawing placement extents', () => {
 
     it('identifies cell-anchored drawings and leaves grouped children untouched during validation and refresh', () => {
         const skeleton = bed.get(SheetSkeletonService).ensureSkeleton('test', 'sheet1')!;
-        expect(isCellAnchoredSheetDrawing(null)).toBe(false);
-        expect(isCellAnchoredSheetDrawing(undefined)).toBe(false);
         expect(isCellAnchoredSheetDrawing({ anchorType: undefined })).toBe(true);
         expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Position })).toBe(true);
         expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Both })).toBe(true);

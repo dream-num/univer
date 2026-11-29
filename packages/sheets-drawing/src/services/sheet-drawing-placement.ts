@@ -151,7 +151,7 @@ export function getLegacySheetDrawingPosition(drawing: ISheetDrawing, skeleton: 
 export function isCellAnchoredSheetDrawing(
     drawing: Nullable<Pick<ISheetDrawing, 'groupId' | 'anchorType'>>
 ): boolean {
-    return Boolean(drawing) && !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None;
+    return drawing != null && !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None;
 }
 
 /** Convert old position and orientation fields at the drawing model boundary. */

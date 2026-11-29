@@ -443,7 +443,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const { anchorType = SheetDrawingAnchorType.Position, transform, unitId, subUnitId, drawingId } = drawing;
         const sheetSkeletonParam = this._sheetSkeletonService.getSkeletonParam(unitId, subUnitId);
 
-        if (anchorType === SheetDrawingAnchorType.None || !transform || !sheetSkeletonParam) {
+        if (anchorType === SheetDrawingAnchorType.None || drawing.groupId || !transform || !sheetSkeletonParam) {
             return {
                 updateDrawings,
                 deleteDrawings,

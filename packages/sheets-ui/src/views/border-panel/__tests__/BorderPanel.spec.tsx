@@ -73,6 +73,21 @@ function renderPanel(value: IBorderInfo, direction: 'ltr' | 'rtl' = 'ltr', local
 }
 
 describe('BorderPanel', () => {
+    it.each([
+        { direction: 'ltr', locale: LocaleType.EN_US, labels: ['Border color', 'Border style'] },
+        { direction: 'rtl', locale: LocaleType.AR_SA, labels: ['لون الحدود', 'نمط الحدود'] },
+    ] as const)('names the color and style buttons in $locale', ({ direction, locale, labels }) => {
+        const { container } = renderPanel({
+            type: BorderType.ALL,
+            color: '#123456',
+            style: BorderStyleTypes.THIN,
+            activeBorderType: true,
+        }, direction, locale);
+
+        const triggers = container.querySelectorAll('button');
+        expect(Array.from(triggers, (button) => button.getAttribute('aria-label'))).toEqual(labels);
+    });
+
     it('keeps the current border color and style when selecting a new border type', () => {
         const rendered = renderPanel({
             type: BorderType.ALL,

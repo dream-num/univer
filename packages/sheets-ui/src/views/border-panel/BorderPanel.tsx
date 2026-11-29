@@ -116,6 +116,7 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                               dark:hover:!univer-bg-gray-700
                             `}
                             type="button"
+                            aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.borderColor')}
                         >
                             <PaintBucketDoubleIcon
                                 className={`
@@ -173,6 +174,7 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                               dark:hover:!univer-bg-gray-700
                             `}
                             type="button"
+                            aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.borderStyle')}
                         >
                             <BorderLine
                                 className={`

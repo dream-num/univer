@@ -22,6 +22,7 @@ import { Disposable, DrawingTypeEnum, ICommandService, ILogService, Inject } fro
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { SetWorksheetActiveOperation, SheetSkeletonService } from '@univerjs/sheets';
 import {
+    isCellAnchoredSheetDrawing,
     ISheetDrawingService,
     refreshSheetDrawingPlacement,
     SheetDrawingAnchorType,
@@ -161,8 +162,7 @@ function prepareSheetDrawings(drawings: ISheetDrawing[], skeleton?: SpreadsheetS
         if (
             skeleton &&
             (drawing.axisAlignSheetTransform || drawing.sheetTransform) &&
-            !drawing.groupId &&
-            drawing.anchorType !== SheetDrawingAnchorType.None
+            isCellAnchoredSheetDrawing(drawing)
         ) {
             try {
                 const refreshed = refreshSheetDrawingPlacement(drawing, skeleton);

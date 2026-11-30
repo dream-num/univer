@@ -48,6 +48,7 @@ export function FilterValueSelectionActions({ model, items }: IFilterValueSelect
             </div>
             <span
                 role="status"
+                dir="auto"
                 className="
                   univer-text-xs univer-tabular-nums univer-text-gray-500
                   dark:!univer-text-gray-300

@@ -49,13 +49,13 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
             <div
                 className="
                   univer-flex univer-min-h-14 univer-flex-wrap univer-items-center univer-border-0 univer-border-b
-                  univer-border-solid univer-border-gray-200 univer-px-2
+                  univer-border-solid univer-border-gray-200
                   dark:!univer-border-gray-700
-                  [&_button]:univer-min-h-12
+                  [&_button]:univer-min-h-12 [&_button]:univer-border-0 [&_button]:univer-px-2
                 "
             >
                 {searching && (
-                    <div className="univer-flex univer-w-full univer-items-center univer-gap-2">
+                    <div className="univer-flex univer-w-full univer-items-center univer-gap-2 univer-ps-2">
                         <Input
                             autoFocus
                             className="univer-flex-1"
@@ -95,7 +95,7 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
                     </button>
                 )}
             </div>
-            <div className="univer-min-h-0 univer-flex-1 univer-py-2">
+            <div className="univer-min-h-0 univer-flex-1 univer-px-1 univer-py-2">
                 <Tree
                     data={items}
                     defaultExpandAll={false}
@@ -103,9 +103,17 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
                     onChange={(node) => model.onFilterCheckToggled(node as IFilterByValueWithTreeItem)}
                     defaultCache={model.treeMapCache}
                     itemHeight={48}
-                    treeNodeClassName="univer-h-full univer-pr-2 univer-text-base univer-text-gray-900 dark:!univer-text-gray-0"
+                    treeNodeClassName="univer-h-12 univer-text-base univer-text-gray-900 dark:!univer-text-gray-0"
                     attachRender={(item) => (
-                        <span className="univer-ml-auto univer-text-sm univer-text-gray-500">{`(${item.count})`}</span>
+                        <span
+                            className="
+                              univer-flex univer-flex-1 univer-justify-end univer-px-1 univer-text-sm
+                              univer-tabular-nums univer-text-gray-500
+                              dark:!univer-text-gray-300
+                            "
+                        >
+                            {`(${item.count})`}
+                        </span>
                     )}
                 />
             </div>

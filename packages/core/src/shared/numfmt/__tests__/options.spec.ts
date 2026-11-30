@@ -109,11 +109,11 @@ numfmtTest('uses three-digit groups for the bundled interface locales', (t) => {
 });
 
 numfmtTest('uses Excel monetary grouping for both numbers and currency', (t) => {
-    for (const region of [LocaleType.ML_IN, LocaleType.MR_IN, LocaleType.OR_IN]) {
+    for (const region of [LocaleType.ML_IN, 'mr-IN', 'or-IN']) {
         t.format('#,##0', 1234567890, '1,234,567,890', { region });
         t.format('"₹"#,##0', 1234567890, '₹1,234,567,890', { region });
     }
-    for (const region of [LocaleType.BN_BD, LocaleType.HI_IN, LocaleType.EN_IN]) {
+    for (const region of ['bn-BD', 'hi-IN', LocaleType.EN_IN]) {
         t.format('#,##0', 1234567890, '1,23,45,67,890', { region });
         t.format('"₹"#,##0', 1234567890, '₹1,23,45,67,890', { region });
     }

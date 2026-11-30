@@ -24,45 +24,45 @@ const paired = [3, 2] as const;
 // Profiles that use the default three-digit grouping need no entry.
 const pairedRegions = new Set([
     'as',
-    LocaleType.AS_IN,
+    'as-in',
     'bn',
-    LocaleType.BN_BD,
-    LocaleType.BN_IN,
+    'bn-bd',
+    'bn-in',
     'brx',
-    LocaleType.BRX_IN,
+    'brx-in',
     'ccp',
-    LocaleType.CCP_CAKM,
-    LocaleType.CCP_CAKM_BD,
-    LocaleType.CCP_CAKM_IN,
+    'ccp-cakm',
+    'ccp-cakm-bd',
+    'ccp-cakm-in',
     'dz',
-    LocaleType.DZ_BT,
-    LocaleType.EN_IN,
+    'dz-bt',
+    LocaleType.EN_IN.toLowerCase(),
     'gu',
-    LocaleType.GU_IN,
+    'gu-in',
     'hi',
-    LocaleType.HI_IN,
-    LocaleType.HI_LATN,
-    LocaleType.HI_LATN_IN,
+    'hi-in',
+    'hi-latn',
+    'hi-latn-in',
     'ne',
-    LocaleType.NE_IN,
-    LocaleType.NE_NP,
+    'ne-in',
+    'ne-np',
     'pa',
-    LocaleType.PA_GURU,
-    LocaleType.PA_IN,
+    'pa-guru',
+    'pa-in',
     'sa',
-    LocaleType.SA_IN,
+    'sa-in',
     'ta',
-    LocaleType.TA_IN,
-    LocaleType.TA_LK,
+    'ta-in',
+    'ta-lk',
     'te',
-    LocaleType.TE_IN,
+    'te-in',
 ]);
 
 function resolveNumberGrouping(region?: string): typeof standard | typeof paired {
     const locale = region && getRegionLocale(region);
     if (!locale) return standard;
-    if (pairedRegions.has(locale.baseName)) return paired;
-    if (locale.script && locale.region && pairedRegions.has(`${locale.language}-${locale.region}`)) return paired;
+    if (pairedRegions.has(locale.baseName.toLowerCase())) return paired;
+    if (locale.script && locale.region && pairedRegions.has(`${locale.language}-${locale.region.toLowerCase()}`)) return paired;
     return standard;
 }
 

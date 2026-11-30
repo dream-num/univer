@@ -18,7 +18,7 @@ import type { IGroupBaseBound, ITransformState, Nullable } from '@univerjs/core'
 import { offsetRotationAxis } from './offset-rotation-axis';
 import { Vector2 } from './vector2';
 
-function doesDrawingGroupAngleSwapAxes(angle: number = 0): boolean {
+function isMajorAxisSwapped(angle: number = 0): boolean {
     const normalizedAngle = ((angle % 360) + 360) % 360;
     return (normalizedAngle >= 45 && normalizedAngle < 135)
         || (normalizedAngle >= 225 && normalizedAngle < 315);
@@ -238,7 +238,7 @@ export function mapChildBoundInDrawingGroup(
 ): IGroupBaseBound {
     const rotatedBound = getRotatedBoundInGroup(objectBound, angle);
     const mappedRotatedBound = getRenderTransformBaseOnParentBound(baseBound, parentBound, rotatedBound);
-    const swapsAxes = doesDrawingGroupAngleSwapAxes(angle);
+    const swapsAxes = isMajorAxisSwapped(angle);
     const mappedCenterX = mappedRotatedBound.left + mappedRotatedBound.width / 2;
     const mappedCenterY = mappedRotatedBound.top + mappedRotatedBound.height / 2;
     const width = swapsAxes ? mappedRotatedBound.height : mappedRotatedBound.width;
@@ -265,7 +265,7 @@ export function mapChildBoundInDrawingGroup(
  * @param angle - The rotation angle in degrees
  */
 export function getRotatedBoundInGroup(bound: IGroupBaseBound, angle: number): IGroupBaseBound {
-    if (!doesDrawingGroupAngleSwapAxes(angle)) {
+    if (!isMajorAxisSwapped(angle)) {
         return {
             left: bound.left,
             top: bound.top,

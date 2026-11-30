@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
-import { DataValidationRenderMode, DataValidationType, ObjectMatrix } from '@univerjs/core';
+import { DataValidationRenderMode, DataValidationType, ObjectMatrix, RANGE_TYPE } from '@univerjs/core';
 import { AddDataValidationMutation } from '@univerjs/data-validation';
+import { LexerTreeBuilder } from '@univerjs/engine-formula';
+import { getMoveRangeCommandMutations } from '@univerjs/sheets';
 import { ListValidator } from '@univerjs/sheets-data-validation';
 import { COPY_TYPE, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,6 +28,142 @@ describe('DataValidationCopyPasteController', () => {
     let testBed: ReturnType<typeof createDvUiTestBed>;
 
     afterEach(() => testBed.univer.dispose());
+
+    it.each([
+        [DataValidationType.CUSTOM, 'sheet1'],
+        [DataValidationType.CUSTOM, 'sheet2'],
+        [DataValidationType.LIST, 'sheet1'],
+        [DataValidationType.LIST, 'sheet2'],
+    ] as const)('copies a relative %s rule to %s and retains the original rule on undo', (type, targetSheet) => {
+        testBed = createDvUiTestBed();
+        testBed.injector.add([DataValidationCopyPasteController]);
+        testBed.injector.get(DataValidationCopyPasteController);
+        const { commandService, dataValidationModel, unitId, subUnitId } = testBed;
+        const source = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 };
+        const formula1 = type === DataValidationType.LIST ? '=B1:B3' : '=AND(B1>0,$B1>0,B$1>0,$B$1>0)';
+        const rule = { uid: 'source', ranges: [source], type, formula1 };
+        commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
+        const hook = testBed.getClipboardHook();
+        hook.onBeforeCopy!(unitId, subUnitId, source, COPY_TYPE.COPY);
+        const changes = hook.onPasteCells!(
+            { unitId, subUnitId, range: { rows: [0, 1, 2], cols: [0] } },
+            { unitId, subUnitId: targetSheet, range: { rows: [9, 10, 11], cols: [2] } },
+            new ObjectMatrix(),
+            { copyType: COPY_TYPE.COPY, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE }
+        );
+        for (const side of ['redos', 'undos', 'redos'] as const) {
+            for (const m of changes[side]) {
+                expect(commandService.syncExecuteCommand(m.id, m.params)).toBe(true);
+            }
+            const pasted = dataValidationModel.getRuleByLocation(unitId, targetSheet, 9, 2);
+            if (side === 'undos') {
+                expect(pasted).toBeUndefined();
+                expect(dataValidationModel.getRules(unitId, subUnitId)).toEqual([rule]);
+            } else {
+                const anchor = pasted!.ranges[0];
+                const effective = type === DataValidationType.LIST
+                    ? pasted!.formula1
+                    : testBed.injector.get(LexerTreeBuilder)
+                        .moveFormulaRefOffset(pasted!.formula1!, 2 - anchor.startColumn, 9 - anchor.startRow);
+                expect(effective).toBe(type === DataValidationType.LIST ? '=D10:D12' : '=AND(D10>0,$B10>0,D$1>0,$B$1>0)');
+                expect(dataValidationModel.getRuleByLocation(unitId, subUnitId, 0, 0)?.formula1).toBe(formula1);
+            }
+        }
+    });
+
+    it('retains a whole-column validation on a cross-sheet cut and restores the overwritten rule', () => {
+        testBed = createDvUiTestBed();
+        testBed.injector.add([DataValidationCopyPasteController]);
+        testBed.injector.get(DataValidationCopyPasteController);
+        const { commandService, unitId, dataValidationModel, workbook } = testBed;
+        const subUnitId = 'sheet2';
+        const height = workbook.getSheetBySheetId(subUnitId)!.getRowCount();
+        workbook.addWorksheet('whole-target', 2, { id: 'whole-target', name: 'Whole target', rowCount: height });
+        const source = { startRow: 0, endRow: height - 1, startColumn: 0, endColumn: 0, rangeType: RANGE_TYPE.COLUMN };
+        const target = { ...source, startColumn: 2, endColumn: 2 };
+        const previous = { uid: 'old', ranges: [{ ...target, rangeType: RANGE_TYPE.NORMAL, startRow: 4, endRow: 5 }], type: DataValidationType.CUSTOM, formula1: '=Z5>42' };
+        const rule = { uid: 'full', ranges: [source], type: DataValidationType.CUSTOM, formula1: '=B1>0' };
+        commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
+        commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId: 'whole-target', rule: previous });
+        const rows = Array.from({ length: height }, (_, index) => index);
+        const hook = testBed.getClipboardHook();
+        hook.onBeforeCopy!(unitId, subUnitId, source, COPY_TYPE.CUT, { rows, cols: [0] });
+        const cell = testBed.injector.invoke((a) => getMoveRangeCommandMutations(a, {
+            fromUnitId: unitId,
+            fromSubUnitId: subUnitId,
+            fromRange: source,
+            toUnitId: unitId,
+            toSubUnitId: 'whole-target',
+            toRange: target,
+        }, { includeAutoHeight: false }))!;
+        const paste = hook.onPasteCells!(
+            { unitId, subUnitId, range: { rows, cols: [0] } },
+            { unitId, subUnitId: 'whole-target', range: { rows, cols: [2] } },
+            new ObjectMatrix(),
+            { copyType: COPY_TYPE.CUT, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, movesCells: true }
+        );
+        for (const side of ['redos', 'undos', 'redos'] as const) {
+            for (const group of [cell, paste]) {
+                for (const m of group[side]) {
+                    expect(commandService.syncExecuteCommand(m.id, m.params)).toBe(true);
+                }
+            }
+            if (side === 'undos') {
+                expect(dataValidationModel.getRules(unitId, subUnitId)).toEqual([rule]);
+                expect(dataValidationModel.getRules(unitId, 'whole-target')).toEqual([previous]);
+            } else {
+                expect(dataValidationModel.getRules(unitId, subUnitId)).toEqual([]);
+                expect(dataValidationModel.getRules(unitId, 'whole-target')).toMatchObject([{ ranges: [target], formula1: '=D1>0' }]);
+            }
+        }
+    });
+
+    it.each([true, false])('rebases both ends of a cross-sheet cut with the cell move hook enabled = %s', (movesCells) => {
+        testBed = createDvUiTestBed();
+        testBed.injector.add([DataValidationCopyPasteController]);
+        testBed.injector.get(DataValidationCopyPasteController);
+        const { commandService, dataValidationModel, unitId, subUnitId } = testBed;
+        const source = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 2 };
+        const fromRange = { ...source, endRow: 2 };
+        const toRange = { startRow: 9, endRow: 10, startColumn: 13, endColumn: 13 };
+        const rule = { uid: 'relative', type: DataValidationType.CUSTOM, ranges: [source], formula1: '=SUM(H2:H4)>0' };
+        commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
+        const hook = testBed.getClipboardHook();
+        hook.onBeforeCopy!(unitId, subUnitId, fromRange, COPY_TYPE.CUT);
+        const mutations = [];
+        if (movesCells) {
+            mutations.push(testBed.injector.invoke((accessor) => getMoveRangeCommandMutations(accessor, {
+                fromUnitId: unitId,
+                fromSubUnitId: subUnitId,
+                fromRange,
+                toUnitId: unitId,
+                toSubUnitId: 'sheet2',
+                toRange,
+            }, { includeAutoHeight: false })!));
+        }
+        mutations.push(hook.onPasteCells!(
+            { unitId, subUnitId, range: { rows: [1, 2], cols: [2] } },
+            { unitId, subUnitId: 'sheet2', range: { rows: [9, 10], cols: [13] } },
+            new ObjectMatrix(),
+            { copyType: COPY_TYPE.CUT, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, movesCells }
+        ));
+        for (const key of ['redos', 'undos', 'redos'] as const) {
+            for (const group of mutations) {
+                for (const mutation of group[key]) {
+                    expect(commandService.syncExecuteCommand(mutation.id, mutation.params)).toBe(true);
+                }
+            }
+            const left = dataValidationModel.getRules(unitId, subUnitId);
+            const right = dataValidationModel.getRules(unitId, 'sheet2');
+            if (key === 'undos') {
+                expect(left).toEqual([rule]);
+                expect(right).toEqual([]);
+            } else {
+                expect(left).toMatchObject([{ ranges: [{ ...source, startRow: 3 }], formula1: '=SUM(H4:H6)>0' }]);
+                expect(right).toMatchObject([{ ranges: [toRange], formula1: '=SUM(S10:S12)>0' }]);
+            }
+        }
+    });
 
     it.each([
         { name: 'cross-sheet copy', copyType: COPY_TYPE.COPY, targetSheet: 'sheet2', row: 0, column: 0, firstRow: 0 },

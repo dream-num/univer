@@ -58,6 +58,9 @@ export interface ITreeProps {
 
     height?: number;
 
+    /** Shrink the scroll area when the visible rows take up less than the configured height. */
+    fitContentHeight?: boolean;
+
     itemHeight?: number;
 
     attachRender?: (node: ITreeItemProps) => ReactNode;
@@ -100,6 +103,7 @@ export function Tree(props: ITreeProps) {
         onChange,
         onExpend,
         height = 200,
+        fitContentHeight = false,
         itemHeight = 32,
         attachRender,
     } = props;
@@ -125,6 +129,7 @@ export function Tree(props: ITreeProps) {
     }, [valueGroup, findNode]);
 
     const flatData = useMemo(() => flattenTree(data, isExpanded), [data, isExpanded]);
+    const hasBranches = useMemo(() => data.some((node) => node.children?.length), [data]);
 
     const activeFocusedKey = useMemo(() => {
         if (focusedKey && flatData.some((item) => item.key === focusedKey)) {
@@ -218,20 +223,20 @@ export function Tree(props: ITreeProps) {
                 data-tree-key={key}
                 tabIndex={key === activeFocusedKey ? 0 : -1}
                 className={clsx(`
-                  univer-relative univer-box-border univer-flex univer-items-center univer-rounded univer-pe-1
-                  univer-text-sm univer-transition-colors univer-duration-200
+                  univer-relative univer-box-border univer-flex univer-items-center univer-rounded univer-text-sm
+                  univer-transition-colors univer-duration-200
                   hover:univer-bg-gray-100
                   motion-reduce:univer-transition-none
                   dark:hover:!univer-bg-gray-600
-                `, focusClassName, treeNodeClassName)}
+                `, focusClassName, 'focus-visible:-univer-outline-offset-2', treeNodeClassName)}
                 style={{ paddingInlineStart: `${indent}px` }}
                 onFocus={() => setFocusedKey(key)}
                 onKeyDown={(e) => handleItemKeyDown(e, treeItem, index)}
             >
                 <div
                     className="
-                      univer-relative univer-flex univer-h-full univer-w-full univer-items-center univer-gap-1
-                      univer-py-0.5
+                      univer-relative univer-box-border univer-flex univer-h-full univer-w-full univer-items-center
+                      univer-gap-1 univer-px-1 univer-py-0.5
                     "
                 >
                     {hasChildren
@@ -272,10 +277,11 @@ export function Tree(props: ITreeProps) {
                                 />
                             </button>
                         )
-                        : (
+                        : hasBranches && (
                             <span aria-hidden="true" className="univer-inline-block univer-size-5 univer-shrink-0" />
                         )}
                     <Checkbox
+                        aria-label={title}
                         checked={selected && !intermediated}
                         indeterminate={selected && intermediated}
                         onChange={() => {
@@ -318,7 +324,7 @@ export function Tree(props: ITreeProps) {
                 <VirtualList
                     data={flatData}
                     itemKey={(item) => item.key}
-                    height={height}
+                    height={fitContentHeight ? Math.min(height, flatData.length * itemHeight) : height}
                     itemHeight={itemHeight}
                     className={scrollbarClassName}
                 >

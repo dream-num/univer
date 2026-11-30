@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Nur filtern',
             'search-placeholder': 'Verwenden Sie Leerzeichen, um Schlüsselwörter zu trennen',
             'select-all': 'Alle auswählen',
+            'clear-selection': 'Auswahl aufheben',
+            'selection-count': '{0} von {1} ausgewählt',
             'input-values-placeholder': 'Werte eingeben',
             and: 'UND',
             or: 'ODER',

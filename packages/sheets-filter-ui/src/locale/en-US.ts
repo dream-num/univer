@@ -47,6 +47,8 @@ const locale = {
             'filter-only': 'Filter Only',
             'search-placeholder': 'Use space to separate keywords',
             'select-all': 'Select All',
+            'clear-selection': 'Clear Selection',
+            'selection-count': '{0} of {1} selected',
             'input-values-placeholder': 'Input Values',
             and: 'AND',
             or: 'OR',

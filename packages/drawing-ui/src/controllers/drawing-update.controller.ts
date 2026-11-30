@@ -42,7 +42,6 @@ import {
     DrawingGroupObject,
     Group,
     IRenderManagerService,
-    RENDER_CLASS_TYPE,
 } from '@univerjs/engine-render';
 import type { ISetDrawingAlignOperationParams } from '../commands/operations/drawing-align.operation';
 import { AlignType, SetDrawingAlignOperation } from '../commands/operations/drawing-align.operation';
@@ -294,11 +293,7 @@ export class DrawingUpdateController extends Disposable {
                 return;
             }
 
-            if (object.classType === RENDER_CLASS_TYPE.GROUP && !(object instanceof DrawingGroupObject)) {
-                object.transformByState({ left: transform.left, top: transform.top });
-            } else {
-                object.transformByState(transform);
-            }
+            object.transformByState(transform);
 
             // const group = object?.ancestorGroup;
             // if (group != null && objects.includes(group) === false) {
@@ -427,11 +422,7 @@ export class DrawingUpdateController extends Disposable {
                 return;
             }
 
-            if (object.classType === RENDER_CLASS_TYPE.GROUP && !(object instanceof DrawingGroupObject)) {
-                object.transformByState({ left: transform.left, top: transform.top });
-            } else {
-                object.transformByState(transform);
-            }
+            object.transformByState(transform);
 
             // transform && object.transformByState(transform);
 

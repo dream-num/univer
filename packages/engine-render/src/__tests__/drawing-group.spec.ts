@@ -16,9 +16,11 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { CURSOR_TYPE, RENDER_CLASS_TYPE } from '../basics/const';
+import { getGroupState, transformObjectOutOfGroup } from '../basics/group-transform';
 import { Vector2 } from '../basics/vector2';
 import { DrawingGroupObject } from '../drawing-group';
 import { Group } from '../group';
+import { Image } from '../shape/image';
 import { Rect } from '../shape/rect';
 
 function createContext() {
@@ -228,6 +230,54 @@ describe('drawing group', () => {
         expect(bound.top).toBeCloseTo(-100, 6);
         expect(bound.width).toBeCloseTo(100, 6);
         expect(bound.height).toBeCloseTo(200, 6);
+
+        const ungrouped = transformObjectOutOfGroup(
+            child.getState(),
+            drawingGroup.getState(),
+            drawingGroup.width,
+            drawingGroup.height,
+            drawingGroup.getBaseBound()
+        );
+        expect(ungrouped.left).toBeCloseTo(bound.left + drawingGroup.left + drawingGroup.width / 2, 6);
+        expect(ungrouped.top).toBeCloseTo(bound.top + drawingGroup.top + drawingGroup.height / 2, 6);
+        expect(ungrouped.width).toBeCloseTo(bound.width, 6);
+        expect(ungrouped.height).toBeCloseTo(bound.height, 6);
+    });
+
+    it('encloses and hit-tests rotated children using axis-adjusted group state', () => {
+        const img0 = new Image('img-0', { left: 100, top: 100, width: 100, height: 40, angle: 0 });
+        const img90 = new Image('img-90', { left: 200, top: 200, width: 200, height: 40, angle: 90 });
+        const groupState = getGroupState(0, 0, [img0.getState(), img90.getState()]);
+
+        const group = new DrawingGroupObject('rotated-hit-group');
+        group.setBaseBound({
+            left: groupState.left,
+            top: groupState.top,
+            width: groupState.width,
+            height: groupState.height,
+        });
+        group.transformByState(groupState);
+        group.addObjects(img0, img90);
+
+        expect(groupState.width).toBe(220);
+        expect(groupState.height).toBe(220);
+        // Bottom region of the 90° vertical bar (x: 280..320, y: 120..320) must be hittable.
+        expect(group.isHit(Vector2.create(300, 300))).toBe(true);
+    });
+
+    it('renders zero-height line group children without NaN', () => {
+        const lineGroup = new DrawingGroupObject('zero-height-group');
+        lineGroup.setBaseBound({ left: 100, top: 100, width: 200, height: 0 });
+        lineGroup.transformByState({ left: 150, top: 130, width: 400, height: 0 });
+
+        const line = new Rect('horizontal-line', { left: 100, top: 100, width: 100, height: 0 });
+        lineGroup.addObject(line);
+
+        const bound = line.getRealBound();
+        expect(bound.left).toBe(-200);
+        expect(bound.top).toBe(0);
+        expect(bound.width).toBe(200);
+        expect(bound.height).toBe(0);
     });
 
     it('covers group object management, transform recalculation and dispose flow', () => {

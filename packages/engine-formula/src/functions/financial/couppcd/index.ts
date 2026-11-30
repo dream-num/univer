@@ -14,29 +14,17 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem, EXCEL_1904_OFFSET } from '@univerjs/core';
-import { calculateCouppcd } from '../../../basics/financial';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
+import { getBondPeriod } from '../excel-bonds';
 
-export class Couppcd extends CouponFunction {
+export class ExcelCouppcd extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number, _basis: number, textDates: boolean): BaseValueObject {
-        let result = calculateCouppcd(settlement, maturity, frequency, this.getDateSystem());
-
-        // special handle for excel
-        if (this.getDateSystem() === DateSystem.Date1900 && result < 0) {
-            result = 0;
-        }
-
-        // Excel's 1904 COUPPCD text path keeps the legacy 1900 serial offset.
-        if (
-            this.getDateSystem() === DateSystem.Date1904 &&
-            textDates
-        ) {
-            result -= EXCEL_1904_OFFSET;
-        }
-
+        const dateSystem = this.getDateSystem();
+        const { previous } = getBondPeriod(settlement, maturity, frequency, dateSystem);
+        const result = dateSystem === DateSystem.Date1900 ? Math.max(0, previous) : previous - (textDates ? EXCEL_1904_OFFSET : 0);
         return NumberValueObject.create(result);
     }
 }

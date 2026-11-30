@@ -14,17 +14,18 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
-import { FUNCTION_NAMES_ENGINEERING } from './function-names';
 
 const BIT_WIDTH = 48;
+
 const MAX_BIT_NUMBER = 2 ** BIT_WIDTH - 1;
+
 const MAX_SHIFT = 53;
 
 function isBitNumber(number: number): boolean {
@@ -35,7 +36,7 @@ function coerceNumber(value: BaseValueObject): BaseValueObject {
     return value.isError() ? value : value.convertToNumberObjectValue();
 }
 
-function bitFunction(evaluate: (number: number, argument: number) => number) {
+export function bitFunction(evaluate: (number: number, argument: number) => number): Ctor<BaseFunction> {
     return class ExcelBitFunction extends BaseFunction {
         override minParams = 2;
         override maxParams = 2;
@@ -55,11 +56,11 @@ function bitFunction(evaluate: (number: number, argument: number) => number) {
     };
 }
 
-function bitwise(operation: (left: bigint, right: bigint) => bigint) {
+export function bitwise(operation: (left: bigint, right: bigint) => bigint): Ctor<BaseFunction> {
     return bitFunction((left, right) => isBitNumber(right) ? Number(operation(BigInt(left), BigInt(right))) : NaN);
 }
 
-function shiftBits(number: number, shift: number): number {
+export function shiftBits(number: number, shift: number): number {
     if (number === 0) return 0;
     const displacement = Math.trunc(shift);
     if (Math.abs(displacement) > MAX_SHIFT) return NaN;
@@ -67,11 +68,3 @@ function shiftBits(number: number, shift: number): number {
     if (Math.abs(displacement) > BIT_WIDTH) return 0;
     return Math.trunc(number * 2 ** displacement);
 }
-
-export const excelBitwiseFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [bitwise((left, right) => left & right), FUNCTION_NAMES_ENGINEERING.BITAND],
-    [bitwise((left, right) => left | right), FUNCTION_NAMES_ENGINEERING.BITOR],
-    [bitwise((left, right) => left ^ right), FUNCTION_NAMES_ENGINEERING.BITXOR],
-    [bitFunction(shiftBits), FUNCTION_NAMES_ENGINEERING.BITLSHIFT],
-    [bitFunction((number, shift) => shiftBits(number, -shift)), FUNCTION_NAMES_ENGINEERING.BITRSHIFT],
-];

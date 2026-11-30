@@ -17,6 +17,7 @@
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
@@ -57,5 +58,14 @@ export class T extends BaseFunction {
         }
 
         return value;
+    }
+}
+
+export class ExcelT extends T {
+    protected override _resolveReference(value: BaseReferenceObject): BaseValueObject {
+        if (value instanceof MultiAreaReferenceObject && value.isArrayOfReferences()) {
+            return value.toArrayValueObject();
+        }
+        return super._resolveReference(value);
     }
 }

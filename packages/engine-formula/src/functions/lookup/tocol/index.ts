@@ -22,7 +22,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class Tocol extends BaseFunction {
+export class ExcelTocol extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 3;
@@ -109,11 +109,11 @@ export class Tocol extends BaseFunction {
     }
 
     protected _flattenValue(value: BaseValueObject): BaseValueObject {
-        return value.isNull() ? NumberValueObject.create(0) : value;
+        return value;
     }
 
     protected _preservesSingletonArray(): boolean {
-        return false;
+        return true;
     }
 
     private _getArrayValueByColumn(array: BaseValueObject, ignore: number): BaseValueObject[] {

@@ -17,16 +17,16 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { getTwoArrayNumberValues, studentTCDF } from '../../../basics/statistical';
+import { getTwoArrayNumberValues, studentTPositiveTailFromSquare } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class TTest extends BaseFunction {
+export class ExcelTTest extends BaseFunction {
     protected _lowerTail(statistic: number, degrees: number): number {
-        return studentTCDF(-statistic, degrees);
+        return studentTPositiveTailFromSquare(statistic * statistic, degrees);
     }
 
     override minParams = 4;

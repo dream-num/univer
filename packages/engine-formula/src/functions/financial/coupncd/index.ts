@@ -15,14 +15,13 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { calculateCoupncd } from '../../../basics/financial';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
+import { getBondPeriod } from '../excel-bonds';
 
-export class Coupncd extends CouponFunction {
+export class ExcelCoupncd extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number): BaseValueObject {
-        const result = calculateCoupncd(settlement, maturity, frequency, this.getDateSystem());
-
-        return NumberValueObject.create(result);
+        const { next } = getBondPeriod(settlement, maturity, frequency, this.getDateSystem());
+        return NumberValueObject.create(next);
     }
 }

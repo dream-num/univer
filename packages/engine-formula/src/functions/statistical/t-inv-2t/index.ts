@@ -17,14 +17,14 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { studentTINV } from '../../../basics/statistical';
+import { studentTQuantile } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class TInv2t extends BaseFunction {
+export class ExcelTInv2t extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
@@ -97,11 +97,12 @@ export class TInv2t extends BaseFunction {
         return NumberValueObject.create(result);
     }
 
-    protected _probabilityError(probability: number, _degrees: number): ErrorType | undefined {
-        return probability <= 0 || probability > 1 ? ErrorType.NUM : undefined;
+    protected _probabilityError(probability: number, degrees: number): ErrorType | undefined {
+        if (probability === 0 && degrees === 1) return ErrorType.DIV_BY_ZERO;
+        return probability <= 0 || probability >= 2 ? ErrorType.NUM : undefined;
     }
 
     protected _quantile(probability: number, degrees: number): number {
-        return Math.abs(studentTINV(probability / 2, degrees));
+        return -studentTQuantile(probability / 2, degrees);
     }
 }

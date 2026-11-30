@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
+import { NullValueObject, NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 import { formatExcelTextNumber } from '../format-excel-text-number';
 
@@ -115,5 +116,32 @@ export class Arraytotext extends BaseFunction {
 
     protected _readFormat(format: BaseValueObject): number {
         return Number(format.getValue());
+    }
+}
+
+export class ExcelArraytotext extends Arraytotext {
+    override needsReferenceObject = true;
+
+    override calculate(array: BaseValueObject | BaseReferenceObject, format?: BaseValueObject | BaseReferenceObject): BaseValueObject {
+        const option = format?.isReferenceObject() ? (format as BaseReferenceObject).toArrayValueObject() : format as BaseValueObject | undefined;
+        if (!array.isReferenceObject()) return super.calculate(array as BaseValueObject, option);
+        const source = (array as BaseReferenceObject).toArrayValueObject();
+        const value = source.getRowCount() === 1 && source.getColumnCount() === 1
+            ? source.getRealValue(0, 0) ?? NullValueObject.create()
+            : source;
+        return super.calculate(value, option);
+    }
+
+    protected override _handleSingleObject(array: BaseValueObject, format: BaseValueObject): BaseValueObject {
+        if (array.isNull()) return ErrorValueObject.create(ErrorType.VALUE);
+        return super._handleSingleObject(array, format);
+    }
+
+    protected override _formatNumber(value: number): string {
+        return formatExcelTextNumber(value);
+    }
+
+    protected override _readFormat(format: BaseValueObject): number {
+        return Math.floor(super._readFormat(format));
     }
 }

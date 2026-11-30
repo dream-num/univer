@@ -14,118 +14,118 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { FunctionDefinition } from '../base-function';
 import { Accrint } from './accrint';
 import { Accrintm } from './accrintm';
-import { Amordegrc } from './amordegrc';
-import { Amorlinc } from './amorlinc';
-import { Coupdaybs } from './coupdaybs';
-import { Coupdays } from './coupdays';
-import { Coupdaysnc } from './coupdaysnc';
-import { Coupncd } from './coupncd';
-import { Coupnum } from './coupnum';
-import { Couppcd } from './couppcd';
-import { Cumipmt } from './cumipmt';
-import { Cumprinc } from './cumprinc';
-import { Db } from './db';
-import { Ddb } from './ddb';
+import { ExcelAmordegrc } from './amordegrc';
+import { ExcelAmorlinc } from './amorlinc';
+import { ExcelCoupdaybs } from './coupdaybs';
+import { ExcelCoupdays } from './coupdays';
+import { ExcelCoupdaysnc } from './coupdaysnc';
+import { ExcelCoupncd } from './coupncd';
+import { ExcelCoupnum } from './coupnum';
+import { ExcelCouppcd } from './couppcd';
+import { ExcelCumipmt } from './cumipmt';
+import { ExcelCumprinc } from './cumprinc';
+import { ExcelDb } from './db';
+import { ExcelDdb } from './ddb';
 import { Disc } from './disc';
-import { Dollarde } from './dollarde';
-import { Dollarfr } from './dollarfr';
-import { Duration } from './duration';
-import { Effect } from './effect';
+import { ExcelDollarde } from './dollarde';
+import { DollarfrFunction } from './dollarfr';
+import { ExcelDuration } from './duration';
+import { EffectFunction } from './effect';
 import { FUNCTION_NAMES_FINANCIAL } from './function-names';
-import { Fv } from './fv';
-import { Fvschedule } from './fvschedule';
+import { ExcelFv } from './fv';
+import { ExcelFvschedule } from './fvschedule';
 import { Intrate } from './intrate';
-import { Ipmt } from './ipmt';
-import { Irr } from './irr';
-import { Ispmt } from './ispmt';
-import { Mduration } from './mduration';
-import { Mirr } from './mirr';
-import { Nominal } from './nominal';
-import { Nper } from './nper';
-import { Npv } from './npv';
-import { Oddfprice } from './oddfprice';
-import { Oddfyield } from './oddfyield';
-import { Oddlprice } from './oddlprice';
-import { Oddlyield } from './oddlyield';
-import { Pduration } from './pduration';
-import { Pmt } from './pmt';
-import { Ppmt } from './ppmt';
-import { Price } from './price';
+import { ExcelIpmt } from './ipmt';
+import { ExcelIrr } from './irr';
+import { ExcelIspmt } from './ispmt';
+import { ExcelMduration } from './mduration';
+import { ExcelMirr } from './mirr';
+import { NominalFunction } from './nominal';
+import { ExcelNper } from './nper';
+import { ExcelNpv } from './npv';
+import { ExcelOddfprice } from './oddfprice';
+import { ExcelOddfyield } from './oddfyield';
+import { ExcelOddlprice } from './oddlprice';
+import { ExcelOddlyield } from './oddlyield';
+import { ExcelPduration } from './pduration';
+import { ExcelPmt } from './pmt';
+import { ExcelPpmt } from './ppmt';
+import { ExcelPrice } from './price';
 import { Pricedisc } from './pricedisc';
 import { Pricemat } from './pricemat';
-import { Pv } from './pv';
-import { Rate } from './rate';
+import { ExcelPv } from './pv';
+import { ExcelRate } from './rate';
 import { Received } from './received';
 import { Rri } from './rri';
-import { Sln } from './sln';
-import { Syd } from './syd';
-import { Tbilleq } from './tbilleq';
-import { Tbillprice } from './tbillprice';
-import { Tbillyield } from './tbillyield';
+import { ExcelSln } from './sln';
+import { ExcelSyd } from './syd';
+import { ExcelTbilleq } from './tbilleq';
+import { ExcelTbillprice } from './tbillprice';
+import { ExcelTbillyield } from './tbillyield';
 import { Vdb } from './vdb';
 import { Xirr } from './xirr';
 import { Xnpv } from './xnpv';
-import { Yield } from './yield';
+import { ExcelYield } from './yield';
 import { Yielddisc } from './yielddisc';
 import { Yieldmat } from './yieldmat';
 
-export const functionFinancial = [
+export const functionFinancial: FunctionDefinition[] = [
     [Accrint, FUNCTION_NAMES_FINANCIAL.ACCRINT],
     [Accrintm, FUNCTION_NAMES_FINANCIAL.ACCRINTM],
-    [Amordegrc, FUNCTION_NAMES_FINANCIAL.AMORDEGRC],
-    [Amorlinc, FUNCTION_NAMES_FINANCIAL.AMORLINC],
-    [Coupdaybs, FUNCTION_NAMES_FINANCIAL.COUPDAYBS],
-    [Coupdays, FUNCTION_NAMES_FINANCIAL.COUPDAYS],
-    [Coupdaysnc, FUNCTION_NAMES_FINANCIAL.COUPDAYSNC],
-    [Coupncd, FUNCTION_NAMES_FINANCIAL.COUPNCD],
-    [Coupnum, FUNCTION_NAMES_FINANCIAL.COUPNUM],
-    [Couppcd, FUNCTION_NAMES_FINANCIAL.COUPPCD],
-    [Cumipmt, FUNCTION_NAMES_FINANCIAL.CUMIPMT],
-    [Cumprinc, FUNCTION_NAMES_FINANCIAL.CUMPRINC],
-    [Db, FUNCTION_NAMES_FINANCIAL.DB],
-    [Ddb, FUNCTION_NAMES_FINANCIAL.DDB],
+    [ExcelAmordegrc, FUNCTION_NAMES_FINANCIAL.AMORDEGRC],
+    [ExcelAmorlinc, FUNCTION_NAMES_FINANCIAL.AMORLINC],
+    [ExcelCoupdaybs, FUNCTION_NAMES_FINANCIAL.COUPDAYBS],
+    [ExcelCoupdays, FUNCTION_NAMES_FINANCIAL.COUPDAYS],
+    [ExcelCoupdaysnc, FUNCTION_NAMES_FINANCIAL.COUPDAYSNC],
+    [ExcelCoupncd, FUNCTION_NAMES_FINANCIAL.COUPNCD],
+    [ExcelCoupnum, FUNCTION_NAMES_FINANCIAL.COUPNUM],
+    [ExcelCouppcd, FUNCTION_NAMES_FINANCIAL.COUPPCD],
+    [ExcelCumipmt, FUNCTION_NAMES_FINANCIAL.CUMIPMT],
+    [ExcelCumprinc, FUNCTION_NAMES_FINANCIAL.CUMPRINC],
+    [ExcelDb, FUNCTION_NAMES_FINANCIAL.DB],
+    [ExcelDdb, FUNCTION_NAMES_FINANCIAL.DDB],
     [Disc, FUNCTION_NAMES_FINANCIAL.DISC],
-    [Dollarde, FUNCTION_NAMES_FINANCIAL.DOLLARDE],
-    [Dollarfr, FUNCTION_NAMES_FINANCIAL.DOLLARFR],
-    [Duration, FUNCTION_NAMES_FINANCIAL.DURATION],
-    [Effect, FUNCTION_NAMES_FINANCIAL.EFFECT],
-    [Fv, FUNCTION_NAMES_FINANCIAL.FV],
-    [Fvschedule, FUNCTION_NAMES_FINANCIAL.FVSCHEDULE],
+    [ExcelDollarde, FUNCTION_NAMES_FINANCIAL.DOLLARDE],
+    [DollarfrFunction, FUNCTION_NAMES_FINANCIAL.DOLLARFR],
+    [ExcelDuration, FUNCTION_NAMES_FINANCIAL.DURATION],
+    [EffectFunction, FUNCTION_NAMES_FINANCIAL.EFFECT],
+    [ExcelFv, FUNCTION_NAMES_FINANCIAL.FV],
+    [ExcelFvschedule, FUNCTION_NAMES_FINANCIAL.FVSCHEDULE],
     [Intrate, FUNCTION_NAMES_FINANCIAL.INTRATE],
-    [Ipmt, FUNCTION_NAMES_FINANCIAL.IPMT],
-    [Irr, FUNCTION_NAMES_FINANCIAL.IRR],
-    [Ispmt, FUNCTION_NAMES_FINANCIAL.ISPMT],
-    [Mduration, FUNCTION_NAMES_FINANCIAL.MDURATION],
-    [Mirr, FUNCTION_NAMES_FINANCIAL.MIRR],
-    [Nominal, FUNCTION_NAMES_FINANCIAL.NOMINAL],
-    [Nper, FUNCTION_NAMES_FINANCIAL.NPER],
-    [Npv, FUNCTION_NAMES_FINANCIAL.NPV],
-    [Oddfprice, FUNCTION_NAMES_FINANCIAL.ODDFPRICE],
-    [Oddfyield, FUNCTION_NAMES_FINANCIAL.ODDFYIELD],
-    [Oddlprice, FUNCTION_NAMES_FINANCIAL.ODDLPRICE],
-    [Oddlyield, FUNCTION_NAMES_FINANCIAL.ODDLYIELD],
-    [Pduration, FUNCTION_NAMES_FINANCIAL.PDURATION],
-    [Pmt, FUNCTION_NAMES_FINANCIAL.PMT],
-    [Ppmt, FUNCTION_NAMES_FINANCIAL.PPMT],
-    [Price, FUNCTION_NAMES_FINANCIAL.PRICE],
+    [ExcelIpmt, FUNCTION_NAMES_FINANCIAL.IPMT],
+    [ExcelIrr, FUNCTION_NAMES_FINANCIAL.IRR],
+    [ExcelIspmt, FUNCTION_NAMES_FINANCIAL.ISPMT],
+    [ExcelMduration, FUNCTION_NAMES_FINANCIAL.MDURATION],
+    [ExcelMirr, FUNCTION_NAMES_FINANCIAL.MIRR],
+    [NominalFunction, FUNCTION_NAMES_FINANCIAL.NOMINAL],
+    [ExcelNper, FUNCTION_NAMES_FINANCIAL.NPER],
+    [ExcelNpv, FUNCTION_NAMES_FINANCIAL.NPV],
+    [ExcelOddfprice, FUNCTION_NAMES_FINANCIAL.ODDFPRICE],
+    [ExcelOddfyield, FUNCTION_NAMES_FINANCIAL.ODDFYIELD],
+    [ExcelOddlprice, FUNCTION_NAMES_FINANCIAL.ODDLPRICE],
+    [ExcelOddlyield, FUNCTION_NAMES_FINANCIAL.ODDLYIELD],
+    [ExcelPduration, FUNCTION_NAMES_FINANCIAL.PDURATION],
+    [ExcelPmt, FUNCTION_NAMES_FINANCIAL.PMT],
+    [ExcelPpmt, FUNCTION_NAMES_FINANCIAL.PPMT],
+    [ExcelPrice, FUNCTION_NAMES_FINANCIAL.PRICE],
     [Pricedisc, FUNCTION_NAMES_FINANCIAL.PRICEDISC],
     [Pricemat, FUNCTION_NAMES_FINANCIAL.PRICEMAT],
-    [Pv, FUNCTION_NAMES_FINANCIAL.PV],
-    [Rate, FUNCTION_NAMES_FINANCIAL.RATE],
+    [ExcelPv, FUNCTION_NAMES_FINANCIAL.PV],
+    [ExcelRate, FUNCTION_NAMES_FINANCIAL.RATE],
     [Received, FUNCTION_NAMES_FINANCIAL.RECEIVED],
     [Rri, FUNCTION_NAMES_FINANCIAL.RRI],
-    [Sln, FUNCTION_NAMES_FINANCIAL.SLN],
-    [Syd, FUNCTION_NAMES_FINANCIAL.SYD],
-    [Tbilleq, FUNCTION_NAMES_FINANCIAL.TBILLEQ],
-    [Tbillprice, FUNCTION_NAMES_FINANCIAL.TBILLPRICE],
-    [Tbillyield, FUNCTION_NAMES_FINANCIAL.TBILLYIELD],
+    [ExcelSln, FUNCTION_NAMES_FINANCIAL.SLN],
+    [ExcelSyd, FUNCTION_NAMES_FINANCIAL.SYD],
+    [ExcelTbilleq, FUNCTION_NAMES_FINANCIAL.TBILLEQ],
+    [ExcelTbillprice, FUNCTION_NAMES_FINANCIAL.TBILLPRICE],
+    [ExcelTbillyield, FUNCTION_NAMES_FINANCIAL.TBILLYIELD],
     [Vdb, FUNCTION_NAMES_FINANCIAL.VDB],
     [Xirr, FUNCTION_NAMES_FINANCIAL.XIRR],
     [Xnpv, FUNCTION_NAMES_FINANCIAL.XNPV],
-    [Yield, FUNCTION_NAMES_FINANCIAL.YIELD],
+    [ExcelYield, FUNCTION_NAMES_FINANCIAL.YIELD],
     [Yielddisc, FUNCTION_NAMES_FINANCIAL.YIELDDISC],
     [Yieldmat, FUNCTION_NAMES_FINANCIAL.YIELDMAT],
-] satisfies NonNullable<IUniverEngineFormulaConfig['function']>;
+];

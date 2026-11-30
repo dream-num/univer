@@ -17,7 +17,7 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { calculateFV } from '../../../basics/financial';
+import { calculateCompoundingTerm } from '../../../basics/financial';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
@@ -25,7 +25,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class Fv extends BaseFunction {
+export class ExcelFv extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 5;
@@ -101,11 +101,15 @@ export class Fv extends BaseFunction {
         return resultArray;
     }
 
-    protected _calculateValue(...args: Parameters<typeof calculateFV>): number {
-        return calculateFV(...args);
+    protected _calculateValue(rate: number, periods: number, payment: number, pv: number, type: number): number {
+        if (rate === 0) return -pv - payment * periods;
+        const term = calculateCompoundingTerm(rate, periods);
+        return -pv * term - payment * (1 + rate * type) * (term - 1) / rate;
     }
 
-    protected _domainError(_rate: number, _periods: number): ErrorType | undefined {
-        return undefined;
+    protected _domainError(rate: number, periods: number): ErrorType | undefined {
+        if (rate !== -1) return undefined;
+        if (periods === 0) return ErrorType.NUM;
+        return periods < 0 ? ErrorType.DIV_BY_ZERO : undefined;
     }
 }

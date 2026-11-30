@@ -14,23 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { observationStatistic } from '../excel-observation-statistics';
 
-export class VarP extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 255;
-
-    override lazyIfReferenceArrayArgumentIndexes = Array.from({ length: this.maxParams }, (_, index) => index);
-
-    override calculate(...variants: BaseValueObject[]) {
-        const flattenArray = this.flattenArray(variants);
-
-        if (flattenArray.isError()) {
-            return flattenArray;
-        }
-
-        return flattenArray.var();
-    }
-}
+export const ExcelPopulationVariance: Ctor<BaseFunction> = observationStatistic('variance', false, false, false);

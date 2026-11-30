@@ -17,15 +17,15 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { calculateIPMT, calculatePMT } from '../../../basics/financial';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculatePayment, LOG_MIN_NORMAL } from '../excel-annuity';
 
-export class Ppmt extends BaseFunction {
+export class ExcelPpmt extends BaseFunction {
     override minParams = 4;
 
     override maxParams = 6;
@@ -108,10 +108,19 @@ export class Ppmt extends BaseFunction {
     }
 
     protected _calculateValue(rate: number, period: number, periods: number, pv: number, fv: number, type: number): number {
-        return calculatePMT(rate, periods, pv, fv, type) - calculateIPMT(rate, period, periods, pv, fv, type);
+        if (rate === 0 || (period === 1 && type === 1)) return calculatePayment(rate, periods, pv, fv, type);
+        const growth = Math.log1p(rate);
+        const term = periods * growth;
+        if (term < LOG_MIN_NORMAL) return NaN;
+        // Payment minus interest loses principal when the two nearly cancel.
+        const elapsed = period - 1 - type;
+        const discount = rate > 0
+            ? Math.exp((elapsed - periods) * growth) / -Math.expm1(-term)
+            : Math.exp(elapsed * growth) / Math.expm1(term);
+        return -(pv + fv) * rate * discount;
     }
 
-    protected _isPaymentDomainValid(_rate: number, period: number, periods: number): boolean {
-        return period >= 1 && Math.floor(period) <= Math.ceil(periods) && period - periods < 1;
+    protected _isPaymentDomainValid(rate: number, period: number, periods: number): boolean {
+        return rate > -1 && period >= 1 && period - periods < 1;
     }
 }

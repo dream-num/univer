@@ -15,7 +15,6 @@
  */
 
 import type { IFunctionNames } from '../../basics/function';
-import type { IUniverEngineFormulaConfig } from '../../config/config';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
@@ -24,10 +23,11 @@ import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
-import { FUNCTION_NAMES_MATH } from './function-names';
 
 const MAX_INTEGER = 2 ** 53;
+
 const MOD_QUOTIENT_LIMIT = 1_125_900_000_000;
+
 const ROUND_MULTIPLE_MIDPOINT = 0.5 - 5e-15;
 
 function coerceNumber(value: BaseValueObject, allowLogical = false): number | ErrorValueObject {
@@ -37,7 +37,7 @@ function coerceNumber(value: BaseValueObject, allowLogical = false): number | Er
     return number.isError() ? number as ErrorValueObject : Number(number.getValue());
 }
 
-function gcdOrLcm(variants: BaseValueObject[], isLcm: boolean): BaseValueObject {
+export function gcdOrLcm(variants: BaseValueObject[], isLcm: boolean): BaseValueObject {
     const first = variants[0];
     if (first instanceof NullValueObject && first.isOmitted()) return ErrorValueObject.create(ErrorType.NA);
     let result = isLcm ? 1 : 0;
@@ -82,27 +82,13 @@ function gcdOrLcm(variants: BaseValueObject[], isLcm: boolean): BaseValueObject 
     return invalid || !Number.isFinite(result) ? ErrorValueObject.create(ErrorType.NUM) : NumberValueObject.create(result);
 }
 
-class ExcelGcd extends BaseFunction {
-    override minParams = 1;
-    override maxParams = 255;
-    override calculate(...args: BaseValueObject[]): BaseValueObject {
-        return gcdOrLcm(args, false);
-    }
-}
-
-class ExcelLcm extends ExcelGcd {
-    override calculate(...args: BaseValueObject[]): BaseValueObject {
-        return gcdOrLcm(args, true);
-    }
-}
-
 type Operation = 'mod' | 'mround' | 'quotient';
 
 interface IExcelBinaryArithmetic extends BaseFunction {
     calculate(...args: BaseValueObject[]): BaseValueObject;
 }
 
-function binaryArithmetic(kind: Operation): new (name: IFunctionNames) => IExcelBinaryArithmetic {
+export function binaryArithmetic(kind: Operation): new (name: IFunctionNames) => IExcelBinaryArithmetic {
     return class ExcelBinaryArithmetic extends BaseFunction {
         override minParams = 2;
         override maxParams = 2;
@@ -139,12 +125,3 @@ function binaryArithmetic(kind: Operation): new (name: IFunctionNames) => IExcel
         }
     };
 }
-
-export const ExcelQuotient = binaryArithmetic('quotient');
-
-export const excelIntegerArithmeticFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelGcd, FUNCTION_NAMES_MATH.GCD],
-    [ExcelLcm, FUNCTION_NAMES_MATH.LCM],
-    [binaryArithmetic('mod'), FUNCTION_NAMES_MATH.MOD],
-    [binaryArithmetic('mround'), FUNCTION_NAMES_MATH.MROUND],
-];

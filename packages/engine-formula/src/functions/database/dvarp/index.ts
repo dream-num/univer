@@ -21,6 +21,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Dvarp extends BaseFunction {
     override minParams = 3;
@@ -86,3 +87,5 @@ export class Dvarp extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const DvarpFunction: ReturnType<typeof databaseFunction> = databaseFunction(Dvarp);

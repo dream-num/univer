@@ -116,3 +116,13 @@ export class Nper extends BaseFunction {
         return true;
     }
 }
+
+export class ExcelNper extends Nper {
+    protected override _isZeroDivisor(rate: number, payment: number): boolean {
+        return super._isZeroDivisor(rate, payment) || (rate !== 0 && 1 + rate === 1);
+    }
+
+    protected override _supportsRate(rate: number): boolean {
+        return rate > -1;
+    }
+}

@@ -88,15 +88,20 @@ function output(value: BaseValueObject): Value {
 
 function expectedOutput(value: Value): unknown {
     if (typeof value === 'number') {
-        return expect.closeTo(value, 12);
+        return expect.closeTo(value, numericPrecision(value));
     }
     if (Array.isArray(value)) {
         return value.map((row) => row.map(expectedOutput));
     }
     if (typeof value === 'object' && value != null && 'number' in value) {
-        return { ...value, number: expect.closeTo(value.number, 12) };
+        return { ...value, number: expect.closeTo(value.number, numericPrecision(value.number)) };
     }
     return value;
+}
+
+function numericPrecision(value: number): number {
+    const tolerance = Number.EPSILON * Math.max(1, Math.abs(value)) * 16;
+    return Math.max(0, Math.floor(-Math.log10(tolerance)));
 }
 
 export function getRegisteredFunction<T extends BaseFunction>(name: IFunctionNames): T {

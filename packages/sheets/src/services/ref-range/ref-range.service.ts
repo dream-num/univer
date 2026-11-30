@@ -274,7 +274,8 @@ export class RefRangeService extends Disposable {
                                     )
                                 );
                             }
-                            return effects;
+                            // One callback can observe both sheets of a cut. Its function identity is the registration key.
+                            return [...new Set(effects)];
                         }
                         case EffectRefRangId.InsertRowCommandId: {
                             const params = command.params as IInsertRowCommandParams;
@@ -370,7 +371,7 @@ export class RefRangeService extends Disposable {
                         }
                         case EffectRefRangId.ReorderRangeCommandId: {
                             const params = command.params as IReorderRangeCommandParams;
-                            const target = getSheetCommandTarget(this._univerInstanceService);
+                            const target = getSheetCommandTarget(this._univerInstanceService, params);
                             if (!target) return [];
 
                             const { unitId, subUnitId } = target;

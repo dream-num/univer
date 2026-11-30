@@ -16,14 +16,46 @@
 
 import type { IAccessor, Injector, IRange, IWorkbookData } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import { DataValidationType, Direction, ICommandService, LocaleType, RANGE_TYPE } from '@univerjs/core';
-import { DataValidatorRegistryService } from '@univerjs/data-validation';
-import { serializeRange } from '@univerjs/engine-formula';
-import { InsertColByRangeCommand, InsertColMutation, InsertRowByRangeCommand, InsertRowMutation, SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    DataValidationType,
+    Direction,
+    ICommandService,
+    IUniverInstanceService,
+    LocaleType,
+    RANGE_TYPE,
+    RedoCommand,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    AddDataValidationMutation,
+    DataValidatorRegistryService,
+    RemoveDataValidationMutation,
+    UpdateDataValidationMutation,
+} from '@univerjs/data-validation';
+import { serializeRange, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import {
+    InsertColByRangeCommand,
+    InsertColMutation,
+    InsertRowByRangeCommand,
+    InsertRowMutation,
+    MoveRowsCommand,
+    RemoveRowCommand,
+    SetSelectionsOperation,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AddSheetDataValidationCommand, ClearRangeDataValidationCommand, UpdateSheetDataValidationRangeCommand } from '../../commands/commands/data-validation.command';
+import {
+    AddSheetDataValidationCommand,
+    ClearRangeDataValidationCommand,
+    UpdateSheetDataValidationRangeCommand,
+} from '../../commands/commands/data-validation.command';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
+import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
+import { UniverSheetsDataValidationPlugin } from '../../plugin';
 import { createDefaultNewRule } from '../../utils/create';
 import { DataValidationFormulaRefRangeController } from '../dv-formula-ref-range.controller';
 import { DataValidationRefRangeController } from '../dv-ref-range.controller';
@@ -296,4 +328,68 @@ describe('data validation ref range on row and column insertion', () => {
         expect(worksheet.getDataValidations().flatMap((item) => item.getRanges().map((range) => range.getA1Notation()))).toEqual(['A:A']);
         expect(serializeRange(worksheet.getDataValidations()[0].rule.ranges[0])).toBe('A:A');
     });
+});
+
+it('removes a list and its source together and restores its original settings on undo', async () => {
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} } });
+    try {
+        univer.registerPlugin(UniverFormulaEnginePlugin, { notExecuteFormula: true });
+        univer.registerPlugin(UniverSheetsDataValidationPlugin);
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: 'test',
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', name: 'Items' } },
+        });
+        const injector = univer.__getInjector();
+        injector.get(IUniverInstanceService).focusUnit('test');
+        const target = { unitId: 'test', subUnitId: 'sheet' };
+        const rule = {
+            uid: 'list',
+            type: DataValidationType.LIST,
+            formula1: '=$H$2:$H$4',
+            allowBlank: true,
+            ranges: [{ startRow: 1, endRow: 3, startColumn: 1, endColumn: 1 }],
+        };
+        const commands = injector.get(ICommandService);
+        commands.syncExecuteCommand(AddDataValidationMutation.id, { ...target, rule });
+        const params = { ...target, range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 25 } };
+        const { redos } = injector.get(SheetInterceptorService).onCommandExecute({ id: RemoveRowCommand.id, params });
+        // A collaborator must not receive a setting update for a rule deleted by the same command.
+        expect(redos.filter((m) => m.id === RemoveDataValidationMutation.id || m.id === UpdateDataValidationMutation.id)
+            .map((m) => m.id)).toEqual([RemoveDataValidationMutation.id]);
+        expect(await commands.executeCommand(RemoveRowCommand.id, params)).toBe(true);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(injector.get(SheetDataValidationModel).getRuleById('test', 'sheet', 'list')).toMatchObject(rule);
+    } finally {
+        univer.dispose();
+    }
+});
+
+it('keeps the moved validation host pointing to the remaining reference rows through undo and redo', async () => {
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} } });
+    try {
+        univer.registerPlugin(UniverFormulaEnginePlugin, { notExecuteFormula: true });
+        univer.registerPlugin(UniverSheetsDataValidationPlugin);
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
+        const injector = univer.__getInjector();
+        injector.get(IUniverInstanceService).focusUnit('test');
+        const commands = injector.get(ICommandService);
+        const rules = injector.get(SheetDataValidationModel);
+        const target = { unitId: 'test', subUnitId: 'sheet1' };
+        const source = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 2 };
+        const original = { uid: 'custom', type: DataValidationType.CUSTOM, ranges: [source], formula1: '=SUM(H2:H4)>0' };
+        commands.syncExecuteCommand(AddDataValidationMutation.id, { ...target, rule: original });
+        const fromRange = { startRow: 2, endRow: 2, startColumn: 0, endColumn: 25, rangeType: RANGE_TYPE.ROW };
+        const toRange = { ...fromRange, startRow: 10, endRow: 10 };
+        injector.get(SheetsSelectionsService).setSelections([{ range: fromRange, primary: null, style: null }]);
+        expect(await commands.executeCommand(MoveRowsCommand.id, { ...target, fromRange, toRange })).toBe(true);
+        const movedFormula = () => rules.getRuleByLocation('test', 'sheet1', 9, 2)?.formula1;
+        expect(movedFormula()).toBe('=SUM(H3:H4)>0');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(rules.getRules('test', 'sheet1')).toMatchObject([original]);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(movedFormula()).toBe('=SUM(H3:H4)>0');
+    } finally {
+        univer.dispose();
+    }
 });

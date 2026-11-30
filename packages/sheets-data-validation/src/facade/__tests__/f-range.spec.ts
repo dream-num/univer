@@ -32,10 +32,12 @@ import {
     SetFormulaCalculationStartMutation,
     SetOtherFormulaMutation,
 } from '@univerjs/engine-formula';
+import { SetRangeValuesMutation } from '@univerjs/sheets';
 import {
     AddSheetDataValidationCommand,
     ClearRangeDataValidationCommand,
     DataValidationCustomFormulaService,
+    DataValidationFormulaService,
     RemoveSheetDataValidationCommand,
     UpdateSheetDataValidationOptionsCommand,
     UpdateSheetDataValidationRangeCommand,
@@ -162,6 +164,32 @@ describe('Test FRange', () => {
         expect(targetRange.getDataValidations()).toHaveLength(1);
         targetRange.setDataValidation(null);
         expect(targetRange.getDataValidations()).toEqual([]);
+    });
+
+    it.each([DataValidationType.LIST, DataValidationType.LIST_MULTIPLE])('validates every cell against the same %s source', async (type) => {
+        const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const target = { unitId: 'test', subUnitId: sheet.getSheetId() };
+        commandService.registerCommand(SetRangeValuesMutation);
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            ...target,
+            cellValue: {
+                9: { 2: { v: 'Red' }, 3: { v: 'Red' } },
+                10: { 2: { v: 'Red' }, 3: { v: 'Green' } },
+                11: { 2: { v: 'Gold' }, 3: { v: 'Blue' } },
+                12: { 3: { v: 'Gold' } },
+            },
+        });
+        for (const formula1 of ['=D10:D12', '=$D$10:$D$12']) {
+            const range = sheet.getRange('C10:C12');
+            const rule = { uid: 'dropdown', type, formula1, ranges: [range.getRange()] };
+            commandService.syncExecuteCommand(AddSheetDataValidationCommand.id, { ...target, rule });
+            const id = get(DataValidationFormulaService).getRuleFormulaInfo(target.unitId, target.subUnitId, rule.uid)![0]!.id;
+            await commandService.executeCommand(SetFormulaCalculationResultMutation.id, {
+                unitOtherData: { [target.unitId]: { [target.subUnitId]: { [id]: { 0: { 0: [[{ v: 'Red' }], [{ v: 'Green' }], [{ v: 'Blue' }]] } } } } },
+            });
+            expect(await range.getValidatorStatus()).toEqual([[DataValidationStatus.VALID, DataValidationStatus.VALID, DataValidationStatus.INVALID]]);
+            range.setDataValidation(null);
+        }
     });
 
     it('resolves onCalculationResultApplied after data-validation custom formula results are emitted', async () => {

@@ -84,7 +84,7 @@ function colRange(col: number): IRange {
 describe('SheetsHyperLinkRichTextRefRangeController', () => {
     const instances: Univer[] = [];
 
-    function createEditor(sameSheetColumn = 0) {
+    function createEditor(sameSheetColumn = 0, hostCell = link('same-sheet', 'D12')) {
         const univer = new Univer();
         instances.push(univer);
         univer.registerPlugin(UniverSheetsHyperLinkPlugin);
@@ -107,7 +107,7 @@ describe('SheetsHyperLinkRichTextRefRangeController', () => {
                     rowCount: 20,
                     columnCount: 26,
                     cellData: {
-                        9: { [sameSheetColumn]: link('same-sheet', 'D12') },
+                        9: { [sameSheetColumn]: hostCell },
                         10: { 0: link('next-row', 'D15') },
                         11: { 3: { v: 'target' } },
                     },
@@ -131,6 +131,7 @@ describe('SheetsHyperLinkRichTextRefRangeController', () => {
         });
 
         return {
+            workbook,
             commands,
             outgoing,
             insert: (row: number) => commands.executeCommand(InsertRowCommand.id, {
@@ -146,6 +147,30 @@ describe('SheetsHyperLinkRichTextRefRangeController', () => {
 
     afterEach(() => {
         instances.splice(0).forEach((univer) => univer.dispose());
+    });
+
+    it('updates one internal span and preserves the external span in the same moved cell through undo and redo', async () => {
+        const cell = link('internal', 'D12');
+        const body = cell.p!.body!;
+        body.dataStream = 'Go Web\r\n';
+        body.customRanges!.push({
+            rangeId: 'external',
+            rangeType: CustomRangeType.HYPERLINK,
+            startIndex: 3,
+            endIndex: 5,
+            properties: { url: 'https://example.com/' },
+        });
+        const editor = createEditor(0, cell);
+        const read = (row: number) => editor.workbook.getSheetBySheetId('items')!.getCellRaw(row, 0)?.p?.body;
+        const original = Tools.deepClone(read(9)!);
+        const moved = Tools.deepClone(original);
+        moved.customRanges![0].properties!.url = '#gid=items&range=D13';
+        expect(await editor.insert(0)).toBe(true);
+        expect(read(10)).toEqual(moved);
+        expect(await editor.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read(9)).toEqual(original);
+        expect(await editor.commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read(10)).toEqual(moved);
     });
 
     it('keeps cross-sheet and adjacent same-sheet links through alternating inserts, undo and redo', async () => {

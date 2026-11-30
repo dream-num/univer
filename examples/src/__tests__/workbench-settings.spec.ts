@@ -1,3 +1,4 @@
+import { LocaleType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import {
     clearWorkbenchSettings,
@@ -5,6 +6,7 @@ import {
     getEffectiveWorkbenchRegion,
     getWorkbenchUIChromeVisibility,
     readWorkbenchSettings,
+    WORKBENCH_LOCALES,
     writeWorkbenchSettings,
 } from '../workbench-settings';
 
@@ -49,6 +51,21 @@ describe('readWorkbenchSettings', () => {
             zoomRatio: 1.1,
         })).toEqual(getDefaultWorkbenchSettings());
         expect(readWorkbenchSettings({ getItem: () => '{invalid-json' })).toEqual(getDefaultWorkbenchSettings());
+    });
+
+    it('offers the interface packs shipped for both workbench products', () => {
+        const sheets = Object.keys(import.meta.glob('../sheets/locales/*.ts'));
+        const docs = Object.keys(import.meta.glob('../docs/locales/*.ts'));
+        for (const paths of [sheets, docs]) {
+            const tags = paths.map((path) => path.split('/').pop()!.slice(0, -3));
+            expect([...WORKBENCH_LOCALES].sort()).toEqual(tags.sort());
+        }
+    });
+
+    it('allows region-specific formatting without offering a missing interface pack', () => {
+        const settings = readStoredSettings({ locale: LocaleType.ML_IN, region: LocaleType.ML_IN });
+        expect(settings.locale).toBe(getDefaultWorkbenchSettings().locale);
+        expect(settings.region).toBe(LocaleType.ML_IN);
     });
 
     it('supports every built-in locale and follows its default direction', () => {

@@ -1,10 +1,11 @@
-import type { IUniverDebuggerConfig } from '../config/config';
-import { IConfigService, LocaleService, LocaleType } from '@univerjs/core';
+import type { BuiltInLocale } from '@univerjs/core';
+import { BUILT_IN_LOCALES, IConfigService, LocaleService, LocaleType } from '@univerjs/core';
 import { useDependency } from '@univerjs/ui';
 import { useCallback, useEffect } from 'react';
+import type { IUniverDebuggerConfig } from '../config/config';
 import { DEBUGGER_PLUGIN_CONFIG_KEY } from '../config/config';
 
-const localeLabels: Record<LocaleType, string> = {
+const localeLabels: Record<BuiltInLocale, string> = {
     [LocaleType.AR_SA]: 'العربية',
     [LocaleType.CA_ES]: 'Català',
     [LocaleType.DE_DE]: 'Deutsch',
@@ -32,8 +33,7 @@ export function useLocale() {
     const configs = configService.getConfig<IUniverDebuggerConfig>(DEBUGGER_PLUGIN_CONFIG_KEY);
     const localeLoader = configs?.localeLoader;
 
-    const loadLocales = useCallback(async (value: string) => {
-        const locale = value as LocaleType;
+    const loadLocales = useCallback(async (locale: BuiltInLocale) => {
         if (!localeLoader) {
             throw new Error('[UniverDebuggerPlugin]: localeLoader is required.');
         }
@@ -45,19 +45,20 @@ export function useLocale() {
     }, [localeLoader, localeService]);
 
     useEffect(() => {
-        const locale = localStorage.getItem('local.locale');
+        const stored = localStorage.getItem('local.locale');
+        const locale = BUILT_IN_LOCALES.find((tag) => tag === stored);
 
         if (locale) {
             loadLocales(locale).then(() => {
-                localeService.setLocale(locale as LocaleType);
+                localeService.setLocale(locale);
             });
         }
     }, [loadLocales, localeService]);
 
-    const onSelect = async (value: string) => {
+    const onSelect = async (value: BuiltInLocale) => {
         await loadLocales(value);
 
-        localeService.setLocale(value as LocaleType);
+        localeService.setLocale(value);
 
         localStorage.setItem('local.locale', value);
     };
@@ -65,14 +66,14 @@ export function useLocale() {
     return {
         type: 'subItem' as const,
         children: '🌐 Languages',
-        options: Object.values(LocaleType).map((locale) => ({
+        options: BUILT_IN_LOCALES.map((locale) => ({
             type: 'radio' as const,
             value: localeService.getCurrentLocale(),
             options: [{
                 label: localeLabels[locale],
                 value: locale,
             }],
-            onSelect,
+            onSelect: () => onSelect(locale),
         })),
     };
 }

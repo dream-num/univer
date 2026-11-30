@@ -22,7 +22,7 @@
 import { expect } from 'vitest';
 import { getCurrencySymbolByLocale } from '../../../services/locale/currency-symbol';
 import { DateSystem } from '../../../types/enum/date-system';
-import { LocaleType } from '../../../types/enum/locale-type';
+import { BUILT_IN_LOCALES, LocaleType } from '../../../types/enum/locale-type';
 import { format, getFormatInfo } from '../api';
 import { currencySymbols } from '../currency-symbols';
 import { getNumfmtCurrencySymbol } from '../utils';
@@ -102,18 +102,18 @@ numfmtTest('option: nbsp', (t) => {
     t.format('0 "foo bar" .0', 1.1, '1 foo bar .1', { nbsp: true });
 });
 
-numfmtTest('groups numbers for each built-in region', (t) => {
-    for (const region of Object.values(LocaleType)) {
+numfmtTest('uses three-digit groups for the bundled interface locales', (t) => {
+    for (const region of BUILT_IN_LOCALES) {
         t.format('#,##0', 1234567890, '1,234,567,890', { region });
     }
 });
 
 numfmtTest('uses Excel monetary grouping for both numbers and currency', (t) => {
-    for (const region of ['ml-IN', 'mr-IN', 'or-IN']) {
+    for (const region of [LocaleType.ML_IN, LocaleType.MR_IN, LocaleType.OR_IN]) {
         t.format('#,##0', 1234567890, '1,234,567,890', { region });
         t.format('"₹"#,##0', 1234567890, '₹1,234,567,890', { region });
     }
-    for (const region of ['bn-BD', 'hi-IN', 'en-IN']) {
+    for (const region of [LocaleType.BN_BD, LocaleType.HI_IN, LocaleType.EN_IN]) {
         t.format('#,##0', 1234567890, '1,23,45,67,890', { region });
         t.format('"₹"#,##0', 1234567890, '₹1,23,45,67,890', { region });
     }
@@ -124,7 +124,7 @@ numfmtTest('uses the same currency tokens for classification, selection and mone
         const pattern = `"${symbol}"#,##0`;
         expect(getFormatInfo(pattern).type, symbol).toBe('currency');
         expect(getNumfmtCurrencySymbol(pattern), symbol).toBe(symbol);
-        t.format(pattern, 123456789, `${symbol}123,456,789`, { region: 'ml-IN' });
+        t.format(pattern, 123456789, `${symbol}123,456,789`, { region: LocaleType.ML_IN });
     }
     expect(getNumfmtCurrencySymbol('0.00,"K"')).toBeUndefined();
     expect(getFormatInfo('#,##0"L"').type).toBe('grouped');
@@ -132,13 +132,13 @@ numfmtTest('uses the same currency tokens for classification, selection and mone
     t.format('0" hours"', 12, '12 hours');
     expect(getFormatInfo('#,##0" Reports"').type).toBe('grouped');
     expect(getNumfmtCurrencySymbol('[$-409]#,##0;[Red]-#,##0')).toBeUndefined();
-    t.format('[$ABC-409]#,##0', 123456789, 'ABC123,456,789', { region: 'ml-IN' });
+    t.format('[$ABC-409]#,##0', 123456789, 'ABC123,456,789', { region: LocaleType.ML_IN });
     expect(getFormatInfo('"Rp"#,##0', { currency: 'USD' }).type).toBe('grouped');
     expect(getFormatInfo('"Rp"#,##0').type).toBe('currency');
 });
 
 numfmtTest('keeps grouping for equivalent regional tags and scripts', (t) => {
-    for (const region of ['en-IN', 'en-IN-u-nu-latn', 'hi-Deva-IN', 'bn-Beng-BD']) {
+    for (const region of [LocaleType.EN_IN, 'en-IN-u-nu-latn', 'hi-Deva-IN', 'bn-Beng-BD']) {
         t.format('#,##0', 123456789, '12,34,56,789', { region });
     }
     t.format('#,##0', 123456789, '12,34,56,789', { region: 'en-IN-x-test' });
@@ -179,10 +179,9 @@ numfmtTest('option: grouping', (t) => {
     t.format('#,##0', 1234567890, '1,234,567,890', { grouping: [3, 3] });
     t.format('#,##0', 1234567890, '1,234,567,890', { grouping: [3] });
     t.format('#,##0', 1234567890, '1,23,45,67,890', { grouping: [3, 2] });
-    t.format('#,##0', 1234567890, '1,23,45,67,890', { region: 'en-IN' });
-    t.format('#,##0', 1234567890, '1,23,45,67,890', { region: 'en-IN' });
-    t.format('#,##0', 1234567890, '1,234,567,890', { region: 'en-IN', grouping: [3, 3] });
-    t.format('0', 1234567890, '1234567890', { region: 'en-IN' });
+    t.format('#,##0', 1234567890, '1,23,45,67,890', { region: LocaleType.EN_IN });
+    t.format('#,##0', 1234567890, '1,234,567,890', { region: LocaleType.EN_IN, grouping: [3, 3] });
+    t.format('0', 1234567890, '1234567890', { region: LocaleType.EN_IN });
     t.format('#,##0', 1234567890, '12,34,56,78,90', { grouping: [2, 2] });
     t.format('#,##0', 1234567890, '12,34,56,78,90', { grouping: [2] });
     t.format('#,##0', 1234567890, '12,345,678,90', { grouping: [2, 3] });

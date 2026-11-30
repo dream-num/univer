@@ -1,11 +1,11 @@
-import type { ILanguagePack, LocaleType, UniverInstanceType } from '@univerjs/core';
+import type { BuiltInLocale, ILanguagePack, UniverInstanceType } from '@univerjs/core';
 import type { MenuConfig } from '@univerjs/ui';
 
 export const DEBUGGER_PLUGIN_CONFIG_KEY = 'debugger.config';
 
 export const configSymbol = Symbol(DEBUGGER_PLUGIN_CONFIG_KEY);
 
-export type UniverDebuggerLocaleLoader = (locale: LocaleType) => ILanguagePack | Promise<ILanguagePack>;
+export type UniverDebuggerLocaleLoader = (locale: BuiltInLocale) => ILanguagePack | Promise<ILanguagePack>;
 
 export interface IUniverDebuggerConfig {
     menu?: MenuConfig;

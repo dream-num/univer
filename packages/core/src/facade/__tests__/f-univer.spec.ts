@@ -78,6 +78,21 @@ describe('FUniver integration', () => {
         univer.dispose();
     });
 
+    it.each([
+        ['en-in', 'en-IN'],
+        ['sr-Latn-BA-u-nu-latn', 'sr-Latn-BA-u-nu-latn'],
+        ['x-ACME', 'x-acme'],
+    ])('accepts the same BCP 47 tag %s for a custom language pack and regional formatting', (input, tag) => {
+        const localeService = univer.__getInjector().get(LocaleService);
+        univerAPI.setLocale(input);
+        univerAPI.setRegion(input);
+        univerAPI.loadLocales(tag, { greeting: 'Hello' });
+
+        expect(univerAPI.getCurrentLocale()).toBe(tag);
+        expect(univerAPI.getCurrentRegion()).toBe(tag);
+        expect(localeService.t('greeting')).toBe('Hello');
+    });
+
     it('should bridge lifecycle, locale, unit and command flows through the facade api', async () => {
         const injector = univer.__getInjector();
         const commandService = injector.get(ICommandService);

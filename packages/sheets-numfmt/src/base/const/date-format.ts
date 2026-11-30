@@ -43,7 +43,7 @@ const CJK_DATE_PROFILE: IDateFormatProfile = {
     shortDate: 'MM-dd',
     periodBeforeTime: true,
 };
-const DATE_FORMAT_PROFILES: Record<LocaleType, IDateFormatProfile> = {
+const DATE_FORMAT_PROFILES = {
     [LocaleType.EN_US]: MDY_DATE_PROFILE,
     [LocaleType.FR_FR]: DMY_DATE_PROFILE,
     [LocaleType.ZH_CN]: CJK_DATE_PROFILE,
@@ -78,13 +78,11 @@ const DATE_FORMAT_PROFILES: Record<LocaleType, IDateFormatProfile> = {
         dates: ['dd/mm/yyyy', 'd/m/yyyy', 'dd/mm'],
         shortDate: 'dd/mm',
     },
-};
+} satisfies Partial<Record<LocaleType, IDateFormatProfile>>;
 
-const builtInRegions = new Map(Object.values(LocaleType).map((locale) => [getRegionTag(locale).toLowerCase(), locale]));
-
-export function getDateFormatLocale(region: string): LocaleType | undefined {
-    const locale = getRegionLocale(region);
-    return locale && builtInRegions.get(locale.baseName.toLowerCase());
+export function getDateFormatLocale(region: string): keyof typeof DATE_FORMAT_PROFILES | undefined {
+    const tag = getRegionLocale(region)?.baseName;
+    return tag && Object.hasOwn(DATE_FORMAT_PROFILES, tag) ? tag as keyof typeof DATE_FORMAT_PROFILES : undefined;
 }
 
 function getDateProfile(region: string): IDateFormatProfile {

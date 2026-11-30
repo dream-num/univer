@@ -435,7 +435,7 @@ export class FUniver extends Disposable {
     /**
      * Load locales for the given locale.
      * @description This method is utilized to load locales, which can be either built-in or custom-defined.
-     * @param {string} locale - A unique locale identifier.
+     * @param {string} locale - A BCP 47 language tag for a built-in or custom language pack.
      * @param {ILanguagePack} locales  - The locales object containing the translations.
      * @example
      * ```ts
@@ -451,7 +451,7 @@ export class FUniver extends Disposable {
 
     /**
      * Set the current locale.
-     * @param {string} locale - A unique locale identifier.
+     * @param {string} locale - A BCP 47 language tag for a built-in or custom language pack.
      * @example
      * ```ts
      * univerAPI.setLocale('es-ES');
@@ -464,7 +464,7 @@ export class FUniver extends Disposable {
 
     /**
      * Set the region used for locale-sensitive formatting.
-     * @param {string} region - A unique region identifier.
+     * @param {string} region - A BCP 47 language tag for regional formatting.
      * @example
      * ```ts
      * univerAPI.setRegion('en-US');

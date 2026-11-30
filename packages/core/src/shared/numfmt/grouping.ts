@@ -15,7 +15,7 @@
  */
 
 import type { NumberGrouping } from './types';
-import { getRegionLocale } from '../../types/enum/locale-type';
+import { getRegionLocale, LocaleType } from '../../types/enum/locale-type';
 
 const standard = [3, 3] as const;
 const paired = [3, 2] as const;
@@ -24,45 +24,45 @@ const paired = [3, 2] as const;
 // Profiles that use the default three-digit grouping need no entry.
 const pairedRegions = new Set([
     'as',
-    'as-in',
+    LocaleType.AS_IN,
     'bn',
-    'bn-bd',
-    'bn-in',
+    LocaleType.BN_BD,
+    LocaleType.BN_IN,
     'brx',
-    'brx-in',
+    LocaleType.BRX_IN,
     'ccp',
-    'ccp-cakm',
-    'ccp-cakm-bd',
-    'ccp-cakm-in',
+    LocaleType.CCP_CAKM,
+    LocaleType.CCP_CAKM_BD,
+    LocaleType.CCP_CAKM_IN,
     'dz',
-    'dz-bt',
-    'en-in',
+    LocaleType.DZ_BT,
+    LocaleType.EN_IN,
     'gu',
-    'gu-in',
+    LocaleType.GU_IN,
     'hi',
-    'hi-in',
-    'hi-latn',
-    'hi-latn-in',
+    LocaleType.HI_IN,
+    LocaleType.HI_LATN,
+    LocaleType.HI_LATN_IN,
     'ne',
-    'ne-in',
-    'ne-np',
+    LocaleType.NE_IN,
+    LocaleType.NE_NP,
     'pa',
-    'pa-guru',
-    'pa-in',
+    LocaleType.PA_GURU,
+    LocaleType.PA_IN,
     'sa',
-    'sa-in',
+    LocaleType.SA_IN,
     'ta',
-    'ta-in',
-    'ta-lk',
+    LocaleType.TA_IN,
+    LocaleType.TA_LK,
     'te',
-    'te-in',
+    LocaleType.TE_IN,
 ]);
 
 function resolveNumberGrouping(region?: string): typeof standard | typeof paired {
     const locale = region && getRegionLocale(region);
     if (!locale) return standard;
-    if (pairedRegions.has(locale.baseName.toLowerCase())) return paired;
-    if (locale.script && locale.region && pairedRegions.has(`${locale.language}-${locale.region.toLowerCase()}`)) return paired;
+    if (pairedRegions.has(locale.baseName)) return paired;
+    if (locale.script && locale.region && pairedRegions.has(`${locale.language}-${locale.region}`)) return paired;
     return standard;
 }
 

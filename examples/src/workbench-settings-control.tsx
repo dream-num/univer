@@ -43,7 +43,7 @@ const RIBBON_TYPE_LABELS = {
     simple: 'Simple',
 } satisfies Record<WorkbenchRibbonType, string>;
 
-const REGION_LABELS = {
+const REGION_LABELS: Partial<Record<WorkbenchRegion, string>> = {
     'ar-SA': 'Saudi Arabia',
     auto: 'Follow language',
     'ca-ES': 'Catalonia (Spain)',
@@ -66,7 +66,7 @@ const REGION_LABELS = {
     'zh-CN': 'China',
     'zh-HK': 'Hong Kong',
     'zh-TW': 'Taiwan',
-} satisfies Record<WorkbenchRegion, string>;
+};
 
 const UI_CHROME_LABELS = {
     'canvas-only': 'Canvas only',
@@ -150,13 +150,13 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         },
         {
             type: 'subItem',
-            children: renderSettingLabel('Region', REGION_LABELS[settings.region]),
+            children: renderSettingLabel('Region', REGION_LABELS[settings.region] ?? settings.region),
             options: [{
                 type: 'radio',
                 value: settings.region,
                 options: WORKBENCH_REGIONS.map((value) => ({
                     value,
-                    label: value === 'auto' ? REGION_LABELS[value] : `${REGION_LABELS[value]} (${value})`,
+                    label: value !== 'auto' && REGION_LABELS[value] ? `${REGION_LABELS[value]} (${value})` : REGION_LABELS[value] ?? value,
                 })),
                 onSelect: (value) => onRegionChange(value as WorkbenchRegion),
             }],

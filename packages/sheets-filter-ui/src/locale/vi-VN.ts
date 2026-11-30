@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Chỉ lọc',
             'search-placeholder': 'Sử dụng khoảng trắng để tách các từ khóa',
             'select-all': 'Chọn tất cả',
+            'clear-selection': 'Bỏ chọn tất cả',
+            'selection-count': 'Đã chọn {0}/{1}',
             'input-values-placeholder': 'Vui lòng nhập',
             or: 'hoặc',
             and: 'và',

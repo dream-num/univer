@@ -16,7 +16,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { CURSOR_TYPE, RENDER_CLASS_TYPE } from '../basics/const';
-import { getDrawingGroupState, transformObjectOutOfGroup } from '../basics/drawing-group-transform';
+import { getDrawingGroupState, transformObjectOutOfGroup } from '../basics/group-transform';
 import { Vector2 } from '../basics/vector2';
 import { DrawingGroupObject } from '../drawing-group';
 import { Group } from '../group';

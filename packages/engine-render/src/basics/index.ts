@@ -20,7 +20,6 @@ export { cjk } from './cjk-regexp';
 export * from './const';
 export * from './document-node-tools';
 export * from './draw';
-export * from './drawing-group-transform';
 export * from './group-transform';
 export * from './i-document-skeleton-cached';
 export * from './i-events';

@@ -18,7 +18,7 @@ import type { IGroupBaseBound, ITransformState, Nullable } from '@univerjs/core'
 import { offsetRotationAxis } from './offset-rotation-axis';
 import { Vector2 } from './vector2';
 
-function isMajorAxisSwapped(angle: number = 0): boolean {
+function isMajorAxisSwapped(angle: number): boolean {
     const normalizedAngle = ((angle % 360) + 360) % 360;
     return (normalizedAngle >= 45 && normalizedAngle < 135)
         || (normalizedAngle >= 225 && normalizedAngle < 315);

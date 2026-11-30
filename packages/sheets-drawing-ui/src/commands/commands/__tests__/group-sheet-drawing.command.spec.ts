@@ -180,6 +180,8 @@ describe('GroupSheetDrawingCommand', () => {
 
             const child1 = {
                 ...createSheetDrawing('child-0', 100, 100),
+                allowTransform: true,
+                source: 'data:image/png;base64,LEGACY_CHILD_PAYLOAD',
                 transform: { left: 100, top: 100, width: 100, height: 40, angle: 0 },
             };
             const child2 = {
@@ -216,11 +218,15 @@ describe('GroupSheetDrawingCommand', () => {
             expect(initialSceneGroup.height).toBe(140);
 
             const publishedGroupTransforms: Array<{ width?: number; height?: number }> = [];
+            const publishedGroupChildren: Array<Record<string, unknown>> = [];
             const subscription = drawingManagerService.group$.subscribe((params) => {
                 params.forEach((item) => {
                     publishedGroupTransforms.push({
                         width: item.parent.transform?.width,
                         height: item.parent.transform?.height,
+                    });
+                    item.children.forEach((child) => {
+                        publishedGroupChildren.push(child as unknown as Record<string, unknown>);
                     });
                 });
             });
@@ -237,8 +243,10 @@ describe('GroupSheetDrawingCommand', () => {
                 const restoredModelGroup = sheetDrawingService.getDrawingByParam(parent);
                 expect(restoredModelGroup?.transform).toMatchObject(legacyBound);
                 expect(restoredModelGroup?.groupBaseBound).toEqual(legacyBound);
+                expect((sheetDrawingService.getDrawingByParam(child1) as unknown as { source?: string })?.source).toBe('data:image/png;base64,LEGACY_CHILD_PAYLOAD');
 
                 expect(publishedGroupTransforms).toEqual([{ width: 300, height: 140 }]);
+                expect(publishedGroupChildren.every((child) => !('source' in child))).toBe(true);
 
                 const restoredSceneGroup = render.scene.getObjectIncludeInGroup(groupKey) as DrawingGroupObject;
                 expect(restoredSceneGroup).toBeInstanceOf(DrawingGroupObject);
@@ -279,6 +287,7 @@ describe('GroupSheetDrawingCommand', () => {
 
             const child1 = {
                 ...createSheetDrawing('child-1', 10, 20),
+                source: 'data:image/png;base64,STANDALONE_CHILD_PAYLOAD',
                 transform: { left: 10, top: 20, width: 80, height: 40, angle: 15, flipX: false },
             };
             const child2 = {
@@ -306,7 +315,7 @@ describe('GroupSheetDrawingCommand', () => {
                 ],
             }])).toBe(true);
 
-            const publishedUngroupChildren: Array<{ drawingId: string; left?: number; top?: number; flipX?: boolean }> = [];
+            const publishedUngroupChildren: Array<{ drawingId: string; left?: number; top?: number; flipX?: boolean; hasSource: boolean }> = [];
             const subscription = drawingManagerService.ungroup$.subscribe((params) => {
                 params.forEach((item) => {
                     item.children.forEach((child) => {
@@ -315,6 +324,7 @@ describe('GroupSheetDrawingCommand', () => {
                             left: child.transform?.left,
                             top: child.transform?.top,
                             flipX: child.transform?.flipX,
+                            hasSource: 'source' in child,
                         });
                     });
                 });
@@ -325,11 +335,12 @@ describe('GroupSheetDrawingCommand', () => {
 
                 expect(sheetDrawingService.getDrawingByParam(parent)).toBeUndefined();
                 expect(sheetDrawingService.getDrawingByParam(child1)?.transform).toMatchObject(child1.transform);
+                expect((sheetDrawingService.getDrawingByParam(child1) as unknown as { source?: string })?.source).toBe('data:image/png;base64,STANDALONE_CHILD_PAYLOAD');
                 expect(sheetDrawingService.getDrawingByParam(child2)?.transform).toMatchObject(child2.transform);
 
                 expect(publishedUngroupChildren).toEqual([
-                    { drawingId: 'child-1', left: 10, top: 20, flipX: false },
-                    { drawingId: 'child-2', left: 110, top: 80, flipX: false },
+                    { drawingId: 'child-1', left: 10, top: 20, flipX: false, hasSource: false },
+                    { drawingId: 'child-2', left: 110, top: 80, flipX: false, hasSource: false },
                 ]);
 
                 const sceneChild1 = render.scene.getObject(getDrawingShapeKeyByDrawingSearch(child1)) as Image;
@@ -343,6 +354,95 @@ describe('GroupSheetDrawingCommand', () => {
             } finally {
                 subscription.unsubscribe();
             }
+        } finally {
+            testBed.univer.dispose();
+            contextSpy.mockRestore();
+        }
+    });
+
+    it('resets omitted child rotation/flips and restores parent flips in scene on ungroup undo', async () => {
+        const contextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+            return new Proxy({
+                canvas: this,
+                getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+                measureText: () => ({ width: 0, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0 }),
+            }, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+        });
+        const testBed = createSheetsDrawingUiTestBed(undefined, [
+            [ICanvasColorService, { useClass: CanvasColorService }],
+            [DrawingUpdateController],
+        ]);
+        try {
+            testBed.commandService.registerCommand(CloseImageCropOperation);
+            const render = testBed.get(IRenderManagerService).createRender(testBed.unitId);
+            render.deactivate();
+            testBed.get(DrawingUpdateController);
+
+            const sheetDrawingService = testBed.get(ISheetDrawingService);
+
+            // Omit angle, flipX, and flipY on children to verify undo explicitly resets them.
+            const child1 = {
+                ...createSheetDrawing('child-omitted-1', 100, 100),
+                transform: { left: 100, top: 100, width: 100, height: 40 },
+            };
+            const child2 = {
+                ...createSheetDrawing('child-omitted-2', 200, 160),
+                transform: { left: 200, top: 160, width: 80, height: 40 },
+            };
+
+            await insertDrawings(testBed, [child1, child2]);
+            const sceneChild1 = new Image(getDrawingShapeKeyByDrawingSearch(child1), { ...child1.transform });
+            const sceneChild2 = new Image(getDrawingShapeKeyByDrawingSearch(child2), { ...child2.transform });
+            render.scene.addObject(sceneChild1, 7);
+            render.scene.addObject(sceneChild2, 7);
+
+            const parent = {
+                unitId: testBed.unitId,
+                subUnitId: testBed.subUnitId,
+                drawingId: 'g-rot-flip',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                transform: { left: 100, top: 100, width: 180, height: 100, angle: 33, flipX: true, flipY: true },
+                groupBaseBound: { left: 100, top: 100, width: 180, height: 100 },
+            };
+
+            expect(await testBed.commandService.executeCommand(GroupSheetDrawingCommand.id, [{
+                parent,
+                children: [
+                    { ...child1, groupId: parent.drawingId },
+                    { ...child2, groupId: parent.drawingId },
+                ],
+            }])).toBe(true);
+
+            const groupKey = getDrawingShapeKeyByDrawingSearch(parent);
+            const initialSceneGroup = render.scene.getObjectIncludeInGroup(groupKey) as DrawingGroupObject;
+            expect(initialSceneGroup.angle).toBe(33);
+            expect(initialSceneGroup.flipX).toBe(true);
+            expect(initialSceneGroup.flipY).toBe(true);
+
+            const univerAPI = FUniver.newAPI(testBed.univer);
+            const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+            expect(sheet.ungroupDrawings([parent.drawingId])).toBe(true);
+            expect(sceneChild1.angle).toBe(33);
+            expect(sceneChild1.flipX).toBe(true);
+            expect(sceneChild1.flipY).toBe(true);
+
+            expect(await testBed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+
+            const restoredModelGroup = sheetDrawingService.getDrawingByParam(parent);
+            expect(restoredModelGroup?.transform).toMatchObject({ angle: 33, flipX: true, flipY: true });
+
+            const restoredSceneGroup = render.scene.getObjectIncludeInGroup(groupKey) as DrawingGroupObject;
+            expect(restoredSceneGroup).toBeInstanceOf(DrawingGroupObject);
+            expect(restoredSceneGroup.angle).toBe(33);
+            expect(restoredSceneGroup.flipX).toBe(true);
+            expect(restoredSceneGroup.flipY).toBe(true);
+
+            expect(sceneChild1.angle).toBe(0);
+            expect(sceneChild1.flipX).toBe(false);
+            expect(sceneChild1.flipY).toBe(false);
+            expect(sceneChild2.angle).toBe(0);
+            expect(sceneChild2.flipX).toBe(false);
+            expect(sceneChild2.flipY).toBe(false);
         } finally {
             testBed.univer.dispose();
             contextSpy.mockRestore();

@@ -288,6 +288,10 @@ describe('drawing group', () => {
         // Empty areas inside and outside the group frame must not hit.
         expect(group.isHit(Vector2.create(200, 20))).toBe(false);
         expect(group.isHit(Vector2.create(1000, 1000))).toBe(false);
+
+        // Hidden children must not be hit.
+        firstImage.hide();
+        expect(group.isHit(visiblePointOnFirstImage)).toBe(false);
     });
 
     it('keeps plain Group unrotated dimensions consistent across resize with rotated children', () => {

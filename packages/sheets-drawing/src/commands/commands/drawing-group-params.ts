@@ -50,3 +50,41 @@ export function anchorTopLevelDrawing(accessor: IAccessor, drawing: IDrawingPara
 
     return { ...drawing, transform, axisAlignSheetTransform: transformToAxisAlignPosition(transform, skeleton) } as IDrawingParam;
 }
+
+/**
+ * Builds a lightweight render-notification payload for group/ungroup undo
+ * mutations without copying heavy drawing content (e.g. image sources or chart
+ * payloads), while explicitly defaulting omitted rotation/flip fields so scene
+ * objects reset cleanly.
+ */
+export function buildDrawingGroupUndoParam(drawing: IDrawingParam): IDrawingParam {
+    const param: IDrawingParam = {
+        unitId: drawing.unitId,
+        subUnitId: drawing.subUnitId,
+        drawingId: drawing.drawingId,
+        drawingType: drawing.drawingType,
+    };
+
+    if (drawing.groupId !== undefined) {
+        param.groupId = drawing.groupId;
+    }
+
+    if (drawing.allowTransform !== undefined) {
+        param.allowTransform = drawing.allowTransform;
+    }
+
+    if (drawing.groupBaseBound) {
+        param.groupBaseBound = { ...drawing.groupBaseBound };
+    }
+
+    if (drawing.transform) {
+        param.transform = {
+            ...drawing.transform,
+            angle: drawing.transform.angle ?? 0,
+            flipX: drawing.transform.flipX ?? false,
+            flipY: drawing.transform.flipY ?? false,
+        };
+    }
+
+    return param;
+}

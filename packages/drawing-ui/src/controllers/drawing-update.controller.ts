@@ -294,13 +294,6 @@ export class DrawingUpdateController extends Disposable {
             }
 
             object.transformByState(transform);
-
-            // const group = object?.ancestorGroup;
-            // if (group != null && objects.includes(group) === false) {
-            //     objects.push(group);
-            // } else if (object != null && objects.includes(object) === false) {
-            //     objects.push(object);
-            // }
         });
 
         if (objects.length === 0) {
@@ -328,7 +321,15 @@ export class DrawingUpdateController extends Disposable {
             );
         }
         // group.reCalculateObjects();
-        parent.transform && group.transformByState({ left: parent.transform.left, top: parent.transform.top, width: parent.transform.width, height: parent.transform.height, angle: parent.transform.angle });
+        parent.transform && group.transformByState({
+            left: parent.transform.left,
+            top: parent.transform.top,
+            width: parent.transform.width,
+            height: parent.transform.height,
+            angle: parent.transform.angle ?? 0,
+            flipX: parent.transform.flipX ?? false,
+            flipY: parent.transform.flipY ?? false,
+        });
 
         transformer.clearSelectedObjects();
         transformer.setSelectedControl(group);

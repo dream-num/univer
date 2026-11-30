@@ -186,6 +186,13 @@ describe('group transform', () => {
             width: 50,
             height: 80,
         });
+
+        expect(mapChildBoundInDrawingGroup(baseBound, parent, { left: 120, top: 110, width: 100, height: 40 })).toEqual({
+            left: 140,
+            top: 105,
+            width: 200,
+            height: 20,
+        });
     });
 
     it('preserves rotated child sizing when ungrouping from a rotated and non-uniformly scaled group', () => {

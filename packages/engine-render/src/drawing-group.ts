@@ -144,11 +144,9 @@ export class DrawingGroupObject extends Group {
     override isHit(coord: Vector2): boolean {
         // A group's Excel-style selection frame uses major-axis switching, so rotated
         // children (e.g. at 45°) can visibly extend beyond the group frame. Delegate hit
-        // testing directly to visible children, which compose with parent.ancestorTransform.
-        const objects = this.getObjectsByOrder();
-        for (let i = 0; i < objects.length; i++) {
-            const object = objects[i];
-            if (object.isHit(coord)) {
+        // testing directly to visible children without sorting or allocating via getObjectsByOrder().
+        for (const object of this._objects) {
+            if (object.visible && object.isHit(coord)) {
                 return true;
             }
         }

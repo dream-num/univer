@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-import type { IAccessor, ICommand } from '@univerjs/core';
+import type { IAccessor, ICommand, IDrawingParam } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam, IDrawingJsonUndo1 } from '@univerjs/drawing';
-import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core';
+import { CommandType, ICommandService, IUndoRedoService, Tools } from '@univerjs/core';
 import { ISheetDrawingService } from '../../services/sheet-drawing.service';
 import { DrawingApplyType, SetDrawingApplyMutation } from '../mutations/set-drawing-apply.mutation';
 import { ClearSheetDrawingTransformerOperation } from '../operations/clear-drawing-transformer.operation';
-import { anchorTopLevelDrawing, groupToUngroup } from './drawing-group-params';
+import { anchorTopLevelDrawing } from './drawing-group-params';
 
 export const GroupSheetDrawingCommand: ICommand = {
     id: 'sheet.command.group-sheet-image',
@@ -54,6 +54,23 @@ export const GroupSheetDrawingCommand: ICommand = {
             });
         });
 
+        // Capture the pre-group child states before applying the mutation so
+        // undoing restores the exact standalone transforms and metadata.
+        const undoObjects: IDrawingGroupUpdateParam[] = [];
+        for (const { parent, children } of groupParams) {
+            const restoredChildren: IDrawingParam[] = [];
+            for (const child of children) {
+                const storedChild = sheetDrawingService.getDrawingByParam(child);
+                if (!storedChild) return false;
+                restoredChildren.push(Tools.deepClone(storedChild));
+            }
+
+            undoObjects.push({
+                parent: Tools.deepClone(parent),
+                children: restoredChildren,
+            });
+        }
+
         const jsonOp = sheetDrawingService.getGroupDrawingOp(groupParams) as IDrawingJsonUndo1;
 
         const { unitId, subUnitId, undo, redo, objects } = jsonOp;
@@ -64,7 +81,7 @@ export const GroupSheetDrawingCommand: ICommand = {
             undoRedoService.pushUndoRedo({
                 unitID: unitId,
                 undoMutations: [
-                    { id: SetDrawingApplyMutation.id, params: { op: undo, unitId, subUnitId, objects: groupToUngroup(objects as IDrawingGroupUpdateParam[]), type: DrawingApplyType.UNGROUP } },
+                    { id: SetDrawingApplyMutation.id, params: { op: undo, unitId, subUnitId, objects: undoObjects, type: DrawingApplyType.UNGROUP } },
                     { id: ClearSheetDrawingTransformerOperation.id, params: unitIds },
                 ],
                 redoMutations: [

@@ -111,4 +111,21 @@ describe('UngroupSheetDrawingCommand', () => {
         const skeleton = bed.get(SheetSkeletonService).ensureSkeleton(released.unitId, released.subUnitId)!;
         expect(released.axisAlignSheetTransform).toEqual(transformToAxisAlignPosition(released.transform!, skeleton));
     });
+
+    it('returns false when the group parent or a child does not exist in the drawing service', async () => {
+        const { bed, search, shape, group } = setup();
+        const children = [shape('first', { left: 100, top: 20, width: 40, height: 30 }), shape('second', { left: 200, top: 20, width: 40, height: 30 })];
+        expect(await bed.commandService.executeCommand(InsertSheetDrawingCommand.id, { unitId: children[0].unitId, drawings: children })).toBe(true);
+        const parent = await group(children);
+
+        expect(await bed.commandService.executeCommand(UngroupSheetDrawingCommand.id, [{
+            parent: { ...parent, drawingId: 'missing-group' },
+            children: [{ ...search('first'), groupId: undefined }],
+        }])).toBe(false);
+
+        expect(await bed.commandService.executeCommand(UngroupSheetDrawingCommand.id, [{
+            parent,
+            children: [{ ...search('missing-child'), groupId: undefined }],
+        }])).toBe(false);
+    });
 });

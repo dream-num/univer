@@ -93,14 +93,12 @@ describe('drawing group', () => {
             height: 60,
         });
 
-        const child = new Rect('child', {
-            left: 0,
-            top: 0,
-            width: 20,
-            height: 20,
-            fill: '#333333',
+        const child = new Image('child', {
+            left: 10,
+            top: 12,
+            width: 50,
+            height: 40,
         });
-        vi.spyOn(child, 'isHit').mockReturnValue(true);
         vi.spyOn(child, 'render').mockImplementation(() => child);
 
         drawingGroup.addObjects(child);
@@ -263,6 +261,33 @@ describe('drawing group', () => {
         expect(groupState.height).toBe(220);
         // Bottom region of the 90° vertical bar (x: 280..320, y: 120..320) must be hittable.
         expect(group.isHit(Vector2.create(300, 300))).toBe(true);
+    });
+
+    it('hit-tests visible pixels of 45° rotated children that extend beyond the axis-adjusted group frame', () => {
+        const firstImage = new Image('img-45-1', { left: 100, top: 100, width: 200, height: 20, angle: 45 });
+        const secondImage = new Image('img-45-2', { left: 100, top: 150, width: 200, height: 20, angle: 45 });
+        const groupState = getDrawingGroupState(0, 0, [firstImage.getState(), secondImage.getState()]);
+
+        const group = new DrawingGroupObject('rotated-45-hit-group');
+        group.setBaseBound({
+            left: groupState.left,
+            top: groupState.top,
+            width: groupState.width,
+            height: groupState.height,
+        });
+        group.transformByState(groupState);
+        group.addObjects(firstImage, secondImage);
+
+        // Excel-style axis-adjusted selection frame spans x: 190..210, y: 10..260.
+        expect(groupState).toMatchObject({ left: 190, top: 10, width: 20, height: 250 });
+
+        const visiblePointOnFirstImage = Vector2.create(230, 140);
+        expect(firstImage.isHit(visiblePointOnFirstImage)).toBe(true);
+        expect(group.isHit(visiblePointOnFirstImage)).toBe(true);
+
+        // Empty areas inside and outside the group frame must not hit.
+        expect(group.isHit(Vector2.create(200, 20))).toBe(false);
+        expect(group.isHit(Vector2.create(1000, 1000))).toBe(false);
     });
 
     it('keeps plain Group unrotated dimensions consistent across resize with rotated children', () => {

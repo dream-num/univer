@@ -80,9 +80,15 @@ export function buildDrawingGroupUndoParam(drawing: IDrawingParam): IDrawingPara
     if (drawing.transform) {
         param.transform = {
             ...drawing.transform,
+            left: drawing.transform.left ?? 0,
+            top: drawing.transform.top ?? 0,
+            width: drawing.transform.width ?? 0,
+            height: drawing.transform.height ?? 0,
             angle: drawing.transform.angle ?? 0,
             flipX: drawing.transform.flipX ?? false,
             flipY: drawing.transform.flipY ?? false,
+            skewX: drawing.transform.skewX ?? 0,
+            skewY: drawing.transform.skewY ?? 0,
         };
     }
 

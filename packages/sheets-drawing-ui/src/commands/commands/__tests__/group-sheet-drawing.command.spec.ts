@@ -380,19 +380,19 @@ describe('GroupSheetDrawingCommand', () => {
 
             const sheetDrawingService = testBed.get(ISheetDrawingService);
 
-            // Omit angle, flipX, and flipY on children to verify undo explicitly resets them.
+            // Omit angle, flipX, and flipY on child1 and also omit left/top on child2 to verify undo explicitly resets them.
             const child1 = {
                 ...createSheetDrawing('child-omitted-1', 100, 100),
                 transform: { left: 100, top: 100, width: 100, height: 40 },
             };
             const child2 = {
-                ...createSheetDrawing('child-omitted-2', 200, 160),
-                transform: { left: 200, top: 160, width: 80, height: 40 },
+                ...createSheetDrawing('child-omitted-2', 0, 0),
+                transform: { width: 80, height: 40 },
             };
 
             await insertDrawings(testBed, [child1, child2]);
             const sceneChild1 = new Image(getDrawingShapeKeyByDrawingSearch(child1), { ...child1.transform });
-            const sceneChild2 = new Image(getDrawingShapeKeyByDrawingSearch(child2), { ...child2.transform });
+            const sceneChild2 = new Image(getDrawingShapeKeyByDrawingSearch(child2), { left: 0, top: 0, ...child2.transform });
             render.scene.addObject(sceneChild1, 7);
             render.scene.addObject(sceneChild2, 7);
 
@@ -401,8 +401,8 @@ describe('GroupSheetDrawingCommand', () => {
                 subUnitId: testBed.subUnitId,
                 drawingId: 'g-rot-flip',
                 drawingType: DrawingTypeEnum.DRAWING_GROUP,
-                transform: { left: 100, top: 100, width: 180, height: 100, angle: 33, flipX: true, flipY: true },
-                groupBaseBound: { left: 100, top: 100, width: 180, height: 100 },
+                transform: { left: 100, top: 100, width: 200, height: 140, angle: 33, flipX: true, flipY: true, skewX: 15, skewY: -5 },
+                groupBaseBound: { left: 0, top: 0, width: 200, height: 140 },
             };
 
             expect(await testBed.commandService.executeCommand(GroupSheetDrawingCommand.id, [{
@@ -418,6 +418,8 @@ describe('GroupSheetDrawingCommand', () => {
             expect(initialSceneGroup.angle).toBe(33);
             expect(initialSceneGroup.flipX).toBe(true);
             expect(initialSceneGroup.flipY).toBe(true);
+            expect(initialSceneGroup.skewX).toBe(15);
+            expect(initialSceneGroup.skewY).toBe(-5);
 
             const univerAPI = FUniver.newAPI(testBed.univer);
             const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
@@ -425,21 +427,27 @@ describe('GroupSheetDrawingCommand', () => {
             expect(sceneChild1.angle).toBe(33);
             expect(sceneChild1.flipX).toBe(true);
             expect(sceneChild1.flipY).toBe(true);
+            expect(sceneChild2.left).not.toBe(0);
+            expect(sceneChild2.top).not.toBe(0);
 
             expect(await testBed.commandService.executeCommand(UndoCommand.id)).toBe(true);
 
             const restoredModelGroup = sheetDrawingService.getDrawingByParam(parent);
-            expect(restoredModelGroup?.transform).toMatchObject({ angle: 33, flipX: true, flipY: true });
+            expect(restoredModelGroup?.transform).toMatchObject({ angle: 33, flipX: true, flipY: true, skewX: 15, skewY: -5 });
 
             const restoredSceneGroup = render.scene.getObjectIncludeInGroup(groupKey) as DrawingGroupObject;
             expect(restoredSceneGroup).toBeInstanceOf(DrawingGroupObject);
             expect(restoredSceneGroup.angle).toBe(33);
             expect(restoredSceneGroup.flipX).toBe(true);
             expect(restoredSceneGroup.flipY).toBe(true);
+            expect(restoredSceneGroup.skewX).toBe(15);
+            expect(restoredSceneGroup.skewY).toBe(-5);
 
             expect(sceneChild1.angle).toBe(0);
             expect(sceneChild1.flipX).toBe(false);
             expect(sceneChild1.flipY).toBe(false);
+            expect(sceneChild2.left).toBe(0);
+            expect(sceneChild2.top).toBe(0);
             expect(sceneChild2.angle).toBe(0);
             expect(sceneChild2.flipX).toBe(false);
             expect(sceneChild2.flipY).toBe(false);

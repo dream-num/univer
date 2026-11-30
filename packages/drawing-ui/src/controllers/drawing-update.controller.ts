@@ -329,6 +329,8 @@ export class DrawingUpdateController extends Disposable {
             angle: parent.transform.angle ?? 0,
             flipX: parent.transform.flipX ?? false,
             flipY: parent.transform.flipY ?? false,
+            skewX: parent.transform.skewX ?? 0,
+            skewY: parent.transform.skewY ?? 0,
         });
 
         transformer.clearSelectedObjects();

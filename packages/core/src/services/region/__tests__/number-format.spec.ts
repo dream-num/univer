@@ -20,7 +20,8 @@ import { getNumfmtParseValueFilter } from '../../../shared/numfmt/utils';
 import samples from './fixtures/excel-number-format.json';
 
 describe('Excel regional number formats', () => {
-    it('round-trips the Excel 16.115 display and direct-entry samples in every measured region', () => {
+    // Malayalam grouping follows Windows Excel (#8411). The other samples come from Excel for Mac 16.115.
+    it('round-trips the regional display and direct-entry samples', () => {
         for (const { regions, general, formatted, direct } of samples) {
             for (const region of regions.split(' ')) {
                 const options = { region, locale: 'en' };
@@ -51,6 +52,12 @@ describe('Excel regional number formats', () => {
         expect(format('#,##0.0', 1234567.5, { region })).toBe(display);
         expect(getNumfmtParseValueFilter(display, { region })?.v).toBe(1234567.5);
         expect(getNumfmtParseValueFilter('1,234', { region })?.v ?? '1,234').toBe(commaInput);
+    });
+
+    it.each(['ml', 'ml-IN', 'ML-mLyM-in-u-nu-latn'])('uses three-digit grouping for Malayalam (%s)', (region) => {
+        expect(format('#,##0', 100001, { region })).toBe('100,001');
+        expect(getNumfmtParseValueFilter('100,001', { region })?.v).toBe(100001);
+        expect(getNumfmtParseValueFilter('1,00,001', { region })).toBeNull();
     });
 
     it('uses HTML grouping only for an external table in regions with ungrouped display', () => {

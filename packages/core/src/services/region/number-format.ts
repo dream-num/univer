@@ -65,7 +65,8 @@ rules.add('default', 'af', 'NA');
 rules.add('default', 'pa', 'PK');
 rules.add('default', 'ss', 'SZ');
 rules.add("'", 'gsw tn wae');
-rules.add('paired', 'as bgc bho bn brx ccp doi dz gu hi kn kok kxv mai ml mr ne nnp or pa raj sa sat ta te ur xnr');
+// Malayalam retains the published Windows Excel three-digit grouping for numbers and currency.
+rules.add('paired', 'as bgc bho bn brx ccp doi dz gu hi kn kok kxv mai mr ne nnp or pa raj sa sat ta te ur xnr');
 rules.add(' ', 'acf af ba be bg blo br bua ce cs cv et fi fr gcf ht hu hy ie inh ka kea kk ky ln lt lu lv mgh myv nb nn no nqo nr oc os pl rm ru sah se seh sjd sje sju sk smn sq ss sv tg tk ts tt tyv uk uz ve vmw xh');
 rules.add('', 'la quc und');
 

@@ -492,6 +492,11 @@ describe('standalone Sheet formula calculation trigger', () => {
         sheet.getRange('A1').setValue(100001);
         await editResult;
         expect(sheet.getRange('B1:E1').getValues()).toEqual([['100,001', '100,001.00', '100001.00', '$100,001.00']]);
+
+        const malayalam = api.getFormula().onCalculationResultApplied(10_000);
+        api.setRegion('ml-IN');
+        await malayalam;
+        expect(sheet.getRange('B1:I1').getValues()).toEqual([['100,001', '100,001.00', '100001.00', '₹100,001.00', 100001, 100001, '#VALUE!', -1]]);
     });
 });
 

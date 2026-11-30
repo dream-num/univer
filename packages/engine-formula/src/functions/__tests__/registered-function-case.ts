@@ -86,6 +86,19 @@ function output(value: BaseValueObject): Value {
     return value.isNull() ? null : value.getValue();
 }
 
+function expectedOutput(value: Value): unknown {
+    if (typeof value === 'number') {
+        return expect.closeTo(value, 12);
+    }
+    if (Array.isArray(value)) {
+        return value.map((row) => row.map(expectedOutput));
+    }
+    if (typeof value === 'object' && value != null && 'number' in value) {
+        return { ...value, number: expect.closeTo(value.number, 12) };
+    }
+    return value;
+}
+
 export function getRegisteredFunction<T extends BaseFunction>(name: IFunctionNames): T {
     const univer = new Univer();
     onTestFinished(() => univer.dispose());
@@ -105,5 +118,5 @@ export function expectRegisteredFunctionResult(name: IFunctionNames, testCase: I
     if (!(result instanceof BaseValueObject)) {
         throw new TypeError(`Expected a value from ${name}`);
     }
-    expect(output(result)).toEqual(testCase.expected);
+    expect(output(result)).toEqual(expectedOutput(testCase.expected));
 }

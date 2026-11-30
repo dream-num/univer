@@ -19,3 +19,5 @@ import { ExcelDuration } from '../duration';
 export class ExcelMduration extends ExcelDuration {
     protected override readonly modified = true;
 }
+
+export { ExcelMduration as Mduration };

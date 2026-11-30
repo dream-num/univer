@@ -106,3 +106,5 @@ export class ExcelTInv2t extends BaseFunction {
         return -studentTQuantile(probability / 2, degrees);
     }
 }
+
+export { ExcelTInv2t as TInv2t };

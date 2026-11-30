@@ -16,13 +16,13 @@
 
 import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import type { compileRegex } from '../excel-regex';
+import type { compileRegex } from '../excel-regex.internal';
 import { ErrorType } from '../../../basics/error-type';
 import { createNewArray } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { calculateRegex, numericRegexOption, regexText } from '../excel-regex';
+import { calculateRegex, numericRegexOption, regexText } from '../excel-regex.internal';
 
 function extractText([text, pattern, returnMode, caseSensitivity]: BaseValueObject[], getRegex: typeof compileRegex): BaseValueObject {
     const mode = numericRegexOption(returnMode);
@@ -62,3 +62,5 @@ export class ExcelRegexextract extends BaseFunction {
         return calculateRegex([text, pattern, returnMode, caseSensitivity], extractText);
     }
 }
+
+export { ExcelRegexextract as Regexextract };

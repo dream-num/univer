@@ -19,7 +19,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { accruedDays, getCouponDateParts } from '../../../basics/financial';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
-import { couponDaysBeforeSettlement, getBondPeriod } from '../excel-bonds';
+import { couponDaysBeforeSettlement, getBondPeriod } from '../excel-bonds.internal';
 
 export class ExcelCoupdaybs extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number, basis: number): BaseValueObject {
@@ -36,3 +36,5 @@ export class ExcelCoupdaybs extends CouponFunction {
         return NumberValueObject.create(couponDaysBeforeSettlement(period, settlement, basis, dateSystem));
     }
 }
+
+export { ExcelCoupdaybs as Coupdaybs };

@@ -23,7 +23,7 @@ import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { numericValue } from '../excel-cash-flow';
+import { numericValue } from '../excel-cash-flow.internal';
 import { mapFinancialScalars, resolveSingleCellArgument } from '../scalar-arguments';
 
 function scheduleFactor(schedule: BaseValueObject): number | BaseValueObject {
@@ -74,3 +74,5 @@ export class ExcelFvschedule extends BaseFunction {
         });
     }
 }
+
+export { ExcelFvschedule as Fvschedule };

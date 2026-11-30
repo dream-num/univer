@@ -18,7 +18,7 @@ import type { ArrayValueObject } from '../../../engine/value-object/array-value-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { formatExcelFixedDecimal } from '../excel-fixed-decimal';
+import { formatExcelFixedDecimal } from '../excel-fixed-decimal.internal';
 
 export class ExcelBahttext extends BaseFunction {
     override minParams = 1;
@@ -103,3 +103,5 @@ export class ExcelBahttext extends BaseFunction {
         return result;
     }
 }
+
+export { ExcelBahttext as Bahttext };

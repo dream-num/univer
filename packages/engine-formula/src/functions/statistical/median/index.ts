@@ -18,7 +18,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { numberResult, visitNumbers } from '../excel-center-statistics';
+import { numberResult, visitNumbers } from '../excel-center-statistics.internal';
 
 export class ExcelMedian extends BaseFunction {
     override minParams = 1;
@@ -41,3 +41,5 @@ export class ExcelMedian extends BaseFunction {
         return numberResult(Number.isFinite(sum) ? sum / 2 : left / 2 + right / 2);
     }
 }
+
+export { ExcelMedian as Median };

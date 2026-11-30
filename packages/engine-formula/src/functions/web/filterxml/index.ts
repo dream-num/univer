@@ -94,3 +94,5 @@ export class ExcelFilterxml extends BaseFunction {
         return number.isNumber() ? number : text;
     }
 }
+
+export { ExcelFilterxml as Filterxml };

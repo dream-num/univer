@@ -16,6 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { pairedAggregate } from '../../statistical/excel-paired-numeric';
+import { pairedAggregate } from '../../statistical/excel-paired-numeric.internal';
 
 export const Chitest: Ctor<BaseFunction> = pairedAggregate();

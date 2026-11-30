@@ -125,3 +125,5 @@ export class ExcelAmordegrc extends BaseFunction {
         return NumberValueObject.create(openingBalance < salvage ? 0 : Math.round(depreciation));
     }
 }
+
+export { ExcelAmordegrc as Amordegrc };

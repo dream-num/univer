@@ -21,3 +21,5 @@ export class ExcelDollar extends ExcelFixed {
     override needsLocale = true;
     protected override readonly _currency: boolean = true;
 }
+
+export { ExcelDollar as Dollar };

@@ -19,7 +19,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { numericValue, readCashflows } from '../excel-cash-flow';
+import { numericValue, readCashflows } from '../excel-cash-flow.internal';
 import { mapFinancialScalars } from '../scalar-arguments';
 
 function calculateMirr(amounts: number[], financeRate: number, reinvestRate: number): number | ErrorValueObject {
@@ -57,3 +57,5 @@ export class ExcelMirr extends BaseFunction {
         });
     }
 }
+
+export { ExcelMirr as Mirr };

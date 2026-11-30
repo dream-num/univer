@@ -15,10 +15,12 @@
  */
 
 import { numericArrayFunction } from '../../numeric-array';
-import { binaryArithmetic } from '../excel-integer-arithmetic';
+import { binaryArithmetic } from '../excel-integer-arithmetic.internal';
 import { FUNCTION_NAMES_MATH } from '../function-names';
 
 export const ExcelQuotient: ReturnType<typeof numericArrayFunction> = numericArrayFunction(
     binaryArithmetic('quotient'),
     FUNCTION_NAMES_MATH.QUOTIENT
 );
+
+export { ExcelQuotient as Quotient };

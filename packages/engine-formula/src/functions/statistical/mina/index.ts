@@ -19,3 +19,5 @@ import { ExcelMin } from '../min';
 export class ExcelMina extends ExcelMin {
     protected override readonly _includeReferenceValues = true;
 }
+
+export { ExcelMina as Mina };

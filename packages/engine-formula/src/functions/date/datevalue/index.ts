@@ -18,3 +18,5 @@ import { createDateTimeValueFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
 export const ExcelDatevalue = createDateTimeValueFunction(FUNCTION_NAMES_DATE.DATEVALUE);
+
+export { ExcelDatevalue as Datevalue };

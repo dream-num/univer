@@ -171,3 +171,5 @@ export class ExcelTorow extends BaseFunction {
         }
     }
 }
+
+export { ExcelTorow as Torow };

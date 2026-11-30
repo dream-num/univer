@@ -20,7 +20,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NullValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { formatExcelFixedDecimal } from '../excel-fixed-decimal';
+import { formatExcelFixedDecimal } from '../excel-fixed-decimal.internal';
 import { RegionalNumberFormatFunction } from '../regional-number-format.function';
 
 export class ExcelFixed extends RegionalNumberFormatFunction {
@@ -65,3 +65,5 @@ export class ExcelFixed extends RegionalNumberFormatFunction {
         return StringValueObject.create(negative ? `(${amount})` : amount);
     }
 }
+
+export { ExcelFixed as Fixed };

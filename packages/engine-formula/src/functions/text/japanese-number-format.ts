@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { formatExcelFixedDecimal } from './excel-fixed-decimal';
+import { formatExcelFixedDecimal } from './excel-fixed-decimal.internal';
 
 const JAPANESE_DIGITS = ['〇一二三四五六七八九', '〇壱弐参四伍六七八九', '０１２３４５６７８９'];
 

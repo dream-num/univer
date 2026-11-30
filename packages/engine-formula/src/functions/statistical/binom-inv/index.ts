@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { discreteDistributionFunction } from '../excel-discrete-distributions';
+import { discreteDistributionFunction } from '../excel-discrete-distributions.internal';
 
 export const ExcelBinomInv: Ctor<BaseFunction> = discreteDistributionFunction('binomial-inverse');
+
+export { ExcelBinomInv as BinomInv };

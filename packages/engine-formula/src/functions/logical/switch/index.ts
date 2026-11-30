@@ -23,7 +23,7 @@ import { getScalarRangeEndpointSelector } from '../../../engine/utils/value-obje
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { resolveSelectionArgument, selectionResult } from '../excel-logical';
+import { resolveSelectionArgument, selectionResult } from '../excel-logical.internal';
 
 function switchValuesEqual(expression: BaseValueObject, candidate: BaseValueObject): boolean {
     const left = expression.getValue() ?? 0;
@@ -98,3 +98,5 @@ export class ExcelSwitch extends BaseFunction {
         return pairEnd < args.length ? selectionResult(args[pairEnd]) : ErrorValueObject.create(ErrorType.NA);
     }
 }
+
+export { ExcelSwitch as Switch };

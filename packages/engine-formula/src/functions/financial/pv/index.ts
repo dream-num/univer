@@ -24,7 +24,7 @@ import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { MIN_NORMAL } from '../excel-annuity';
+import { MIN_NORMAL } from '../excel-annuity.internal';
 
 export class ExcelPv extends BaseFunction {
     override minParams = 3;
@@ -111,3 +111,5 @@ export class ExcelPv extends BaseFunction {
         return Math.abs(term) < MIN_NORMAL ? ErrorType.DIV_BY_ZERO : undefined;
     }
 }
+
+export { ExcelPv as Pv };

@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { pairedAggregate } from '../excel-paired-numeric';
+import { pairedAggregate } from '../excel-paired-numeric.internal';
 
 export const ExcelChisquareTest: Ctor<BaseFunction> = pairedAggregate();
+
+export { ExcelChisquareTest as ChisqTest };

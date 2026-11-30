@@ -412,3 +412,5 @@ export class ExcelTTest extends BaseFunction {
         };
     }
 }
+
+export { ExcelTTest as TTest };

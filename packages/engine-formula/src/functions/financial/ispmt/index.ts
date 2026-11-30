@@ -85,3 +85,5 @@ export class ExcelIspmt extends BaseFunction {
         return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
+
+export { ExcelIspmt as Ispmt };

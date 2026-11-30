@@ -20,7 +20,7 @@ import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/val
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { limitedText } from '../excel-text-serialization';
+import { limitedText } from '../excel-text-serialization.internal';
 import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class ExcelValuetotext extends BaseFunction {
@@ -44,3 +44,5 @@ export class ExcelValuetotext extends BaseFunction {
         });
     }
 }
+
+export { ExcelValuetotext as Valuetotext };

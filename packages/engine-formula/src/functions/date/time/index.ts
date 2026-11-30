@@ -46,3 +46,5 @@ export class ExcelTime extends BaseFunction {
         });
     }
 }
+
+export { ExcelTime as Time };

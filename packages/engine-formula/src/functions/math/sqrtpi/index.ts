@@ -17,7 +17,7 @@
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { numberResult, strictNumber } from '../excel-powers';
+import { numberResult, strictNumber } from '../excel-powers.internal';
 
 export class ExcelSqrtpi extends BaseFunction {
     override minParams = 1;
@@ -31,3 +31,5 @@ export class ExcelSqrtpi extends BaseFunction {
         });
     }
 }
+
+export { ExcelSqrtpi as Sqrtpi };

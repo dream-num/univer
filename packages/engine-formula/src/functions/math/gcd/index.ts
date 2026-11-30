@@ -16,7 +16,7 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { gcdOrLcm } from '../excel-integer-arithmetic';
+import { gcdOrLcm } from '../excel-integer-arithmetic.internal';
 
 export class ExcelGcd extends BaseFunction {
     override minParams = 1;
@@ -25,3 +25,5 @@ export class ExcelGcd extends BaseFunction {
         return gcdOrLcm(args, false);
     }
 }
+
+export { ExcelGcd as Gcd };

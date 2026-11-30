@@ -17,7 +17,7 @@
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
-import { getBondPeriod } from '../excel-bonds';
+import { getBondPeriod } from '../excel-bonds.internal';
 
 export class ExcelCoupncd extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number): BaseValueObject {
@@ -25,3 +25,5 @@ export class ExcelCoupncd extends CouponFunction {
         return NumberValueObject.create(next);
     }
 }
+
+export { ExcelCoupncd as Coupncd };

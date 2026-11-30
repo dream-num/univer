@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { numericAggregate } from '../excel-powers';
+import { numericAggregate } from '../excel-powers.internal';
 
 export const ExcelSumsq: Ctor<BaseFunction> = numericAggregate(false);
+
+export { ExcelSumsq as Sumsq };

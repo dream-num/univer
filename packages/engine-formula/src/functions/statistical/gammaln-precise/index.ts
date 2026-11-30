@@ -16,6 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { gammaFunction } from '../excel-gamma';
+import { gammaFunction } from '../excel-gamma.internal';
 
 export const GammalnPrecise: Ctor<BaseFunction> = gammaFunction('log-gamma');

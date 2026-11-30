@@ -19,3 +19,5 @@ import { ExcelMax } from '../max';
 export class ExcelMaxa extends ExcelMax {
     protected override readonly _includeReferenceValues = true;
 }
+
+export { ExcelMaxa as Maxa };

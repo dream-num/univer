@@ -52,3 +52,5 @@ export class ExcelInfo extends BaseFunction {
         return value instanceof ArrayValueObject ? value.mapValue(calculate) : calculate(value);
     }
 }
+
+export { ExcelInfo as Info };

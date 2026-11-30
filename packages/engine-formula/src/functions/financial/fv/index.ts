@@ -113,3 +113,5 @@ export class ExcelFv extends BaseFunction {
         return periods < 0 ? ErrorType.DIV_BY_ZERO : undefined;
     }
 }
+
+export { ExcelFv as Fv };

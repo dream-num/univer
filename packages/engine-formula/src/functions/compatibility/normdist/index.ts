@@ -16,6 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { normalDistributionFunction } from '../../statistical/excel-normal-distribution';
+import { normalDistributionFunction } from '../../statistical/excel-normal-distribution.internal';
 
 export const Normdist: Ctor<BaseFunction> = normalDistributionFunction('general');

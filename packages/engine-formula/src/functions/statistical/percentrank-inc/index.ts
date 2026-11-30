@@ -117,3 +117,5 @@ export class ExcelPercentrank extends BaseFunction {
         return rows === 1 && columns === 1 ? result.get(0, 0) ?? missing : result;
     }
 }
+
+export { ExcelPercentrank as PercentrankInc };

@@ -14,31 +14,11 @@
  * limitations under the License.
  */
 
-import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
-import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
+export {
+    booleanText,
+    convertDirectArgument,
+    resolveSelectionArgument,
+    selectionResult,
+} from './excel-logical.internal';
 
-export function booleanText(value: BaseValueObject): boolean | undefined {
-    if (!value.isString()) return;
-    const text = String(value.getValue()).toUpperCase();
-    if (text === 'TRUE') return true;
-    if (text === 'FALSE') return false;
-}
-
-export function convertDirectArgument(value: BaseValueObject): BaseValueObject {
-    if (value instanceof NullValueObject && value.isOmitted()) return BooleanValueObject.create(false);
-    const bool = booleanText(value);
-    return bool === undefined ? value : BooleanValueObject.create(bool);
-}
-
-export function resolveSelectionArgument(arg: FunctionVariantType): BaseValueObject {
-    if (!arg.isReferenceObject()) return arg as BaseValueObject;
-    const array = (arg as BaseReferenceObject).toArrayValueObject();
-    return array.getRowCount() === 1 && array.getColumnCount() === 1 ? array.getFirstCell() : array;
-}
-
-export function selectionResult(value: BaseValueObject): BaseValueObject {
-    if (value.isArray()) return (value as ArrayValueObject).mapValue(selectionResult);
-    return value.isNull() ? NumberValueObject.create(0) : value;
-}
+export { excelLogicalFunctions } from './function-groups';

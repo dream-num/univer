@@ -19,7 +19,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { compoundQuotient, midpointSpacing, productRoundingError, roundRateIntermediate } from '../excel-rate';
+import { compoundQuotient, midpointSpacing, productRoundingError, roundRateIntermediate } from '../excel-rate.internal';
 import { mapFinancialScalars } from '../scalar-arguments';
 
 function compoundProduct(left: number, right: number): number {
@@ -104,3 +104,5 @@ export class ExcelRate extends BaseFunction {
         return Number.isFinite(rate) ? NumberValueObject.create(rate) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
+
+export { ExcelRate as Rate };

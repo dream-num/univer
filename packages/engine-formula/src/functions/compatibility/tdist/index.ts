@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { studentTDistributionFunction } from '../../statistical/excel-student-t';
+import { studentTDistributionFunction } from '../../statistical/excel-student-t.internal';
 
 export const ExcelTdist: Ctor<BaseFunction> = studentTDistributionFunction('legacy');
+
+export { ExcelTdist as Tdist };

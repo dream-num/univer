@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { byteTextFunction, midText } from '../excel-byte-text';
+import { byteTextFunction, midText } from '../excel-byte-text.internal';
 
 export const ExcelMidb: Ctor<BaseFunction> = byteTextFunction(3, 3, midText);
+
+export { ExcelMidb as Midb };

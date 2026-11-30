@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
-import { ExcelExtrema } from '../excel-extrema';
+import { ExcelExtrema } from '../excel-extrema.internal';
 
 export class ExcelMin extends ExcelExtrema {
     protected readonly _select = Math.min;
 }
+
+export { ExcelMin as Min };

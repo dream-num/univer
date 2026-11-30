@@ -18,3 +18,5 @@ import { createTimePartFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
 export const ExcelMinute = createTimePartFunction(FUNCTION_NAMES_DATE.MINUTE);
+
+export { ExcelMinute as Minute };

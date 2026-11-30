@@ -48,3 +48,5 @@ export class ExcelDays extends BaseFunction {
         });
     }
 }
+
+export { ExcelDays as Days };

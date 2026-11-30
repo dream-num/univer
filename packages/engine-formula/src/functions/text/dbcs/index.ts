@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { ExcelCharacterWidth } from '../excel-text-serialization';
+import { ExcelCharacterWidth } from '../excel-text-serialization.internal';
 import { toFullWidth } from '../excel-text-width';
 
 export class ExcelDbcs extends ExcelCharacterWidth {
@@ -22,3 +22,5 @@ export class ExcelDbcs extends ExcelCharacterWidth {
         return toFullWidth(text);
     }
 }
+
+export { ExcelDbcs as Dbcs };

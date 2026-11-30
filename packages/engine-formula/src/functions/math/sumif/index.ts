@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
-import { ExcelSingleCriterion } from '../../statistical/excel-single-criterion';
+import { ExcelSingleCriterion } from '../../statistical/excel-single-criterion.internal';
 
 export class ExcelSumif extends ExcelSingleCriterion {
     protected readonly _operation = 'sum';
 }
+
+export { ExcelSumif as Sumif };

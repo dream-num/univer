@@ -98,3 +98,5 @@ export class ExcelConfidenceT extends BaseFunction {
         return Number.isFinite(value) ? NumberValueObject.create(value) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
+
+export { ExcelConfidenceT as ConfidenceT };

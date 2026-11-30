@@ -18,7 +18,7 @@ import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import type { BaseFunction } from '../../base-function';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
-import { asText, byteTextFunction, readCount, valueError } from '../excel-byte-text';
+import { asText, byteTextFunction, readCount, valueError } from '../excel-byte-text.internal';
 
 function substituteText([source, search, replacement, occurrence]: BaseValueObject[]): BaseValueObject {
     const instance = occurrence === undefined ? undefined : readCount(occurrence, NaN);
@@ -40,3 +40,5 @@ function substituteText([source, search, replacement, occurrence]: BaseValueObje
 }
 
 export const ExcelSubstitute: Ctor<BaseFunction> = byteTextFunction(3, 4, substituteText);
+
+export { ExcelSubstitute as Substitute };

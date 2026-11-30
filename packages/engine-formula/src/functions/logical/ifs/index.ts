@@ -21,7 +21,7 @@ import { getScalarRangeEndpointSelector } from '../../../engine/utils/value-obje
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { booleanText, resolveSelectionArgument, selectionResult } from '../excel-logical';
+import { booleanText, resolveSelectionArgument, selectionResult } from '../excel-logical.internal';
 
 function conditionValue(condition: BaseValueObject): boolean | BaseValueObject {
     if (condition.isError()) return condition;
@@ -94,3 +94,5 @@ export class ExcelIfs extends BaseFunction {
         return ErrorValueObject.create(ErrorType.NA);
     }
 }
+
+export { ExcelIfs as Ifs };

@@ -42,3 +42,5 @@ export class ExcelPercentof extends ExcelSum {
         return total.isError() && values.isArray() ? ErrorValueObject.create(ErrorType.NUM) : total;
     }
 }
+
+export { ExcelPercentof as Percentof };

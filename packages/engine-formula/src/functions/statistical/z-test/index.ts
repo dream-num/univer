@@ -22,7 +22,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
 import { coerceExcelDistributionNumber } from '../excel-distribution-arguments';
-import { normalResult } from '../excel-normal-distribution';
+import { normalResult } from '../excel-normal-distribution.internal';
 
 export class ExcelZTest extends BaseFunction {
     override minParams = 2;
@@ -91,3 +91,5 @@ export class ExcelZTest extends BaseFunction {
         return scalar.isError() ? scalar as ErrorValueObject : [Number(scalar.getValue())];
     }
 }
+
+export { ExcelZTest as ZTest };

@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
-import { ExcelLegacyLookup } from '../excel-legacy-lookup';
+import { ExcelLegacyLookup } from '../excel-legacy-lookup.internal';
 
 export class ExcelHlookup extends ExcelLegacyLookup {
     protected readonly _horizontal = true;
 }
+
+export { ExcelHlookup as Hlookup };

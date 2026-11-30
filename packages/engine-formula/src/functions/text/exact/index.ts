@@ -17,6 +17,8 @@
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
-import { asText, byteTextFunction } from '../excel-byte-text';
+import { asText, byteTextFunction } from '../excel-byte-text.internal';
 
 export const ExcelExact: Ctor<BaseFunction> = byteTextFunction(2, 2, ([left, right]) => BooleanValueObject.create(asText(left) === asText(right)));
+
+export { ExcelExact as Exact };

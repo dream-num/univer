@@ -26,7 +26,7 @@ import {
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { zeroIfNoNumericExtremum } from '../excel-observation-statistics';
+import { zeroIfNoNumericExtremum } from '../excel-observation-statistics.internal';
 
 export class Minifs extends BaseFunction {
     override minParams = 3;

@@ -109,3 +109,5 @@ export class ExcelModeMult extends BaseFunction {
         return ArrayValueObject.createByArray(result.map((value) => [value]));
     }
 }
+
+export { ExcelModeMult as ModeMult };

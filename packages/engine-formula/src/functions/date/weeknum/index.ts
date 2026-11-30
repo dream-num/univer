@@ -118,3 +118,5 @@ export class ExcelWeeknum extends BaseFunction {
         });
     }
 }
+
+export { ExcelWeeknum as Weeknum };

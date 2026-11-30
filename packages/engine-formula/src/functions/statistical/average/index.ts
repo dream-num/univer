@@ -19,7 +19,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { numberResult, visitNumbers } from '../excel-center-statistics';
+import { numberResult, visitNumbers } from '../excel-center-statistics.internal';
 
 export class ExcelAverage extends BaseFunction {
     override minParams = 1;
@@ -77,3 +77,5 @@ export class ExcelAverage extends BaseFunction {
         return count === 0 ? ErrorValueObject.create(ErrorType.DIV_BY_ZERO) : numberResult(sum / count);
     }
 }
+
+export { ExcelAverage as Average };

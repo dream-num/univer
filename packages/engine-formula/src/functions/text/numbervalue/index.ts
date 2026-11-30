@@ -141,3 +141,5 @@ export class ExcelNumbervalue extends BaseFunction {
         return NumberValueObject.create((negative ? -number : number) / 100 ** percentCount + 0);
     }
 }
+
+export { ExcelNumbervalue as Numbervalue };

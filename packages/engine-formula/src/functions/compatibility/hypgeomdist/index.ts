@@ -21,3 +21,5 @@ export class ExcelHypgeomdist extends ExcelHypgeomDist {
 
     override maxParams = 4;
 }
+
+export { ExcelHypgeomdist as Hypgeomdist };

@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { positiveMean } from '../excel-center-statistics';
+import { positiveMean } from '../excel-center-statistics.internal';
 
 export const ExcelHarmean: Ctor<BaseFunction> = positiveMean(true);
+
+export { ExcelHarmean as Harmean };

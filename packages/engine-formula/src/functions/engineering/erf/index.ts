@@ -75,3 +75,5 @@ class ErfScalar extends BaseFunction {
 }
 
 export class ExcelErf extends numericArrayFunction(ErfScalar, FUNCTION_NAMES_ENGINEERING.ERF) {}
+
+export { ExcelErf as Erf };

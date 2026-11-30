@@ -19,3 +19,5 @@ import { ExcelPercentrank } from '../percentrank-inc';
 export class ExcelPercentrankExc extends ExcelPercentrank {
     protected override readonly _exclusive = true;
 }
+
+export { ExcelPercentrankExc as PercentrankExc };

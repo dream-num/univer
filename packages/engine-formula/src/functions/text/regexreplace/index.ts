@@ -16,12 +16,12 @@
 
 import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import type { compileRegex } from '../excel-regex';
+import type { compileRegex } from '../excel-regex.internal';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { calculateRegex, numericRegexOption, regexText } from '../excel-regex';
+import { calculateRegex, numericRegexOption, regexText } from '../excel-regex.internal';
 
 const MAX_REPLACEMENT_LENGTH = 65_535;
 
@@ -135,3 +135,5 @@ export class ExcelRegexreplace extends BaseFunction {
         return calculateRegex([text, pattern, replacement, occurrence, caseSensitivity], replaceText);
     }
 }
+
+export { ExcelRegexreplace as Regexreplace };

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { ExcelBondFunction } from '../excel-bonds';
+import { ExcelBondFunction } from '../excel-bonds.internal';
 
 export class ExcelOddfprice extends ExcelBondFunction {
     override minParams = 8;
@@ -25,3 +25,5 @@ export class ExcelOddfprice extends ExcelBondFunction {
 
     protected readonly solvingYield: boolean = false;
 }
+
+export { ExcelOddfprice as Oddfprice };

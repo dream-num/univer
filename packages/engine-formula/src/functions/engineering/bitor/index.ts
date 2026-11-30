@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { bitwise } from '../excel-bitwise';
+import { bitwise } from '../excel-bitwise.internal';
 
 export const ExcelBitor: Ctor<BaseFunction> = bitwise((left, right) => left | right);
+
+export { ExcelBitor as Bitor };

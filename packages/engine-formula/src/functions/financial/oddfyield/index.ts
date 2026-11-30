@@ -19,3 +19,5 @@ import { ExcelOddfprice } from '../oddfprice';
 export class ExcelOddfyield extends ExcelOddfprice {
     protected override readonly solvingYield = true;
 }
+
+export { ExcelOddfyield as Oddfyield };

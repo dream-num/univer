@@ -16,6 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { observationStatistic } from '../../statistical/excel-observation-statistics';
+import { observationStatistic } from '../../statistical/excel-observation-statistics.internal';
 
 export const Stdev: Ctor<BaseFunction> = observationStatistic('variance', true, true, false);

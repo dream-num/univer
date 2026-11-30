@@ -18,3 +18,5 @@ import { createNetworkdaysFunction } from '../day-count';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
 export const ExcelNetworkdaysIntl = createNetworkdaysFunction(FUNCTION_NAMES_DATE.NETWORKDAYS_INTL);
+
+export { ExcelNetworkdaysIntl as NetworkdaysIntl };

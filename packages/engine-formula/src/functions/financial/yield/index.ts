@@ -19,3 +19,5 @@ import { ExcelPrice } from '../price';
 export class ExcelYield extends ExcelPrice {
     protected override readonly solvingYield: boolean = true;
 }
+
+export { ExcelYield as Yield };

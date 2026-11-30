@@ -211,3 +211,5 @@ class OddlyieldScalar extends BaseFunction {
 }
 
 export class ExcelOddlyield extends numericArrayFunction(OddlyieldScalar, FUNCTION_NAMES_FINANCIAL.ODDLYIELD) {}
+
+export { ExcelOddlyield as Oddlyield };

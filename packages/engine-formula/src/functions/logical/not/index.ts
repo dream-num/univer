@@ -20,7 +20,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { booleanText } from '../excel-logical';
+import { booleanText } from '../excel-logical.internal';
 
 export class ExcelNot extends BaseFunction {
     override minParams = 1;
@@ -39,3 +39,5 @@ export class ExcelNot extends BaseFunction {
         return bool === undefined ? ErrorValueObject.create(ErrorType.VALUE) : BooleanValueObject.create(!bool);
     }
 }
+
+export { ExcelNot as Not };

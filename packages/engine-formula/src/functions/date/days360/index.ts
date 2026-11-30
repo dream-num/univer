@@ -70,3 +70,5 @@ export class ExcelDays360 extends BaseFunction {
         });
     }
 }
+
+export { ExcelDays360 as Days360 };

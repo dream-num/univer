@@ -16,7 +16,7 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { calculateRootArithmetic } from '../excel-root-arithmetic';
+import { calculateRootArithmetic } from '../excel-root-arithmetic.internal';
 
 export class Minus extends BaseFunction {
     override minParams = 2;

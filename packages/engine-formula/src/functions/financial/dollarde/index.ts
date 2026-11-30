@@ -62,3 +62,5 @@ class DollardeScalar extends BaseFunction {
 }
 
 export class ExcelDollarde extends numericArrayFunction(DollardeScalar, FUNCTION_NAMES_FINANCIAL.DOLLARDE) {}
+
+export { ExcelDollarde as Dollarde };

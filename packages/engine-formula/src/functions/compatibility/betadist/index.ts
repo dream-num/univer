@@ -26,3 +26,5 @@ export class ExcelBetadist extends BetaDist {
         return super.calculate(x, alpha, beta, BooleanValueObject.create(true), a, b);
     }
 }
+
+export { ExcelBetadist as Betadist };

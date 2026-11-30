@@ -85,3 +85,5 @@ export class ExcelPduration extends BaseFunction {
         return resultArray;
     }
 }
+
+export { ExcelPduration as Pduration };

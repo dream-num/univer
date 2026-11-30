@@ -15,7 +15,7 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { gcdOrLcm } from '../excel-integer-arithmetic';
+import { gcdOrLcm } from '../excel-integer-arithmetic.internal';
 import { ExcelGcd } from '../gcd';
 
 export class ExcelLcm extends ExcelGcd {
@@ -23,3 +23,5 @@ export class ExcelLcm extends ExcelGcd {
         return gcdOrLcm(args, true);
     }
 }
+
+export { ExcelLcm as Lcm };

@@ -16,13 +16,13 @@
 
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import type { CompareValues, ILookupVector } from '../excel-match';
+import type { CompareValues, ILookupVector } from '../excel-match.internal';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { asVector, createComparison, exactPosition, probe, result, valueRank } from '../excel-match';
+import { asVector, createComparison, exactPosition, probe, result, valueRank } from '../excel-match.internal';
 
 function readArgument(argument: FunctionVariantType, keepShape = false): BaseValueObject {
     if (!argument.isReferenceObject()) return argument as BaseValueObject;
@@ -99,3 +99,5 @@ export class ExcelMatch extends BaseFunction {
         }, key.isArray());
     }
 }
+
+export { ExcelMatch as Match };

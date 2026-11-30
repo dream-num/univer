@@ -23,7 +23,7 @@ import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { calculatePayment, LOG_MIN_NORMAL } from '../excel-annuity';
+import { calculatePayment, LOG_MIN_NORMAL } from '../excel-annuity.internal';
 
 export class ExcelPpmt extends BaseFunction {
     override minParams = 4;
@@ -124,3 +124,5 @@ export class ExcelPpmt extends BaseFunction {
         return rate > -1 && period >= 1 && period - periods < 1;
     }
 }
+
+export { ExcelPpmt as Ppmt };

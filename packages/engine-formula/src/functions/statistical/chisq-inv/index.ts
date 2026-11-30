@@ -16,6 +16,8 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { chiSquareFunction } from '../excel-chisquare';
+import { chiSquareFunction } from '../excel-chisquare.internal';
 
 export const ExcelChisqInv: Ctor<BaseFunction> = chiSquareFunction('inverse');
+
+export { ExcelChisqInv as ChisqInv };

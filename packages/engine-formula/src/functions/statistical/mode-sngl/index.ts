@@ -92,3 +92,5 @@ export class ExcelModeSngl extends BaseFunction {
         return getModeSnglResult(valueCountMap, valueMaxCount);
     }
 }
+
+export { ExcelModeSngl as ModeSngl };

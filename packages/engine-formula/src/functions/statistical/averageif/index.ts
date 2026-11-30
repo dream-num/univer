@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
-import { ExcelSingleCriterion } from '../excel-single-criterion';
+import { ExcelSingleCriterion } from '../excel-single-criterion.internal';
 
 export class ExcelAverageif extends ExcelSingleCriterion {
     protected readonly _operation = 'average';
 }
+
+export { ExcelAverageif as Averageif };

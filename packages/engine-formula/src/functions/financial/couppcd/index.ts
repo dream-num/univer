@@ -18,7 +18,7 @@ import { DateSystem, EXCEL_1904_OFFSET } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
-import { getBondPeriod } from '../excel-bonds';
+import { getBondPeriod } from '../excel-bonds.internal';
 
 export class ExcelCouppcd extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number, _basis: number, textDates: boolean): BaseValueObject {
@@ -28,3 +28,5 @@ export class ExcelCouppcd extends CouponFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export { ExcelCouppcd as Couppcd };

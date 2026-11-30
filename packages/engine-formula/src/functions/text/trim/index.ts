@@ -16,7 +16,7 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { textCleanup } from '../excel-text-serialization';
+import { textCleanup } from '../excel-text-serialization.internal';
 
 export const ExcelTrim: Ctor<BaseFunction> = textCleanup((text) => {
     const collapsed = text.replace(/ +/g, ' ');
@@ -24,3 +24,5 @@ export const ExcelTrim: Ctor<BaseFunction> = textCleanup((text) => {
     const to = collapsed.endsWith(' ') ? collapsed.length - 1 : collapsed.length;
     return collapsed.slice(from, to);
 });
+
+export { ExcelTrim as Trim };

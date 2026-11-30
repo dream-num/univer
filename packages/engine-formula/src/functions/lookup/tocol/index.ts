@@ -171,3 +171,5 @@ export class ExcelTocol extends BaseFunction {
         }
     }
 }
+
+export { ExcelTocol as Tocol };

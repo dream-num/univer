@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Apenas Filtrar',
             'search-placeholder': 'Use espaço para separar palavras-chave',
             'select-all': 'Selecionar Todos',
+            'clear-selection': 'Limpar seleção',
+            'selection-count': 'Seleção: {0} de {1}',
             'input-values-placeholder': 'Inserir Valores',
             and: 'E',
             or: 'OU',

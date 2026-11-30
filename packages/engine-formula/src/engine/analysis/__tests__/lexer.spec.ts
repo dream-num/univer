@@ -19,9 +19,9 @@ import { LocaleType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BaseValueObject } from '../../value-object/base-value-object';
 import { FUNCTION_NAMES_DATE } from '../../../functions/date/function-names';
-import { Month } from '../../../functions/date/month';
+import { ExcelMonth } from '../../../functions/date/month';
 import { FUNCTION_NAMES_MATH } from '../../../functions/math/function-names';
-import { Sum } from '../../../functions/math/sum';
+import { ExcelSum } from '../../../functions/math/sum';
 import { Divided } from '../../../functions/meta/divided';
 import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
 import { Multiply } from '../../../functions/meta/multiply';
@@ -105,11 +105,12 @@ describe('lexer test', () => {
         const reader = get(LexerTreeBuilder);
         const parser = get(AstTreeBuilder);
         const interpreter = get(Interpreter);
+        const injector = univer.__getInjector();
         functionService.registerExecutors(
-            new Sum(FUNCTION_NAMES_MATH.SUM),
-            new Plus(FUNCTION_NAMES_META.PLUS),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY),
-            new Divided(FUNCTION_NAMES_META.DIVIDED)
+            injector.createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+            injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
+            injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED)
         );
 
         const calculate = (formula: string) => {
@@ -471,7 +472,9 @@ describe('lexer test', () => {
                 name: 'MONTH',
                 formulaOrRefString: '$B$5',
             });
-            functionService.registerExecutors(new Month(FUNCTION_NAMES_DATE.MONTH));
+            functionService.registerExecutors(
+                univer.__getInjector().createInstance(ExcelMonth, FUNCTION_NAMES_DATE.MONTH)
+            );
 
             const node = lexer.treeBuilder('=MONTH(D10)') as LexerNode;
             const serialized = JSON.stringify(node.serialize());
@@ -487,7 +490,9 @@ describe('lexer test', () => {
                 name: 'month',
                 formulaOrRefString: '$B$5',
             });
-            functionService.registerExecutors(new Month(FUNCTION_NAMES_DATE.MONTH));
+            functionService.registerExecutors(
+                univer.__getInjector().createInstance(ExcelMonth, FUNCTION_NAMES_DATE.MONTH)
+            );
 
             const node = lexer.treeBuilder('=month+1') as LexerNode;
             const serialized = JSON.stringify(node.serialize());

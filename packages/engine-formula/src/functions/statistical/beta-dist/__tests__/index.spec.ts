@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { BetaDist } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { BetaDist } from '../index';
 
 describe('Test betaDist function', () => {
-    const testFunction = new BetaDist(FUNCTION_NAMES_STATISTICAL.BETA_DIST);
+    let testFunction: BetaDist;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.BETA_DIST);
+    });
 
     describe('BetaDist', () => {
         it('Value is normal', () => {
@@ -100,7 +105,7 @@ describe('Test betaDist function', () => {
 
             const x2 = NumberValueObject.create(3);
             const result3 = testFunction.calculate(x2, alpha2, beta2, cumulative, A, B);
-            expect(getObjectValue(result3)).toBe(0);
+            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
 
             const alpha3 = NumberValueObject.create(520);
             const beta3 = NumberValueObject.create(520);

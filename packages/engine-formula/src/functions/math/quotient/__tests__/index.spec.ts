@@ -14,28 +14,27 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelQuotient } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import {
+    BooleanValueObject,
+    NullValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Quotient } from '../index';
 
 describe('Test quotient function', () => {
-    let injector: Injector;
-    let testFunction: Quotient;
+    let testFunction: InstanceType<typeof ExcelQuotient>;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Quotient, { useFactory: () => injector.createInstance(Quotient, FUNCTION_NAMES_MATH.QUOTIENT) }],
-        ]);
-        testFunction = injector.get(Quotient);
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.QUOTIENT);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Quotient', () => {
         it('Value is normal number', () => {
@@ -103,7 +102,7 @@ describe('Test quotient function', () => {
             const denominator = NumberValueObject.create(2);
             const result = testFunction.calculate(numerator, denominator);
             expect(getObjectValue(result)).toStrictEqual([
-                [0, 0, 0, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, ErrorType.VALUE, 0, ErrorType.VALUE, ErrorType.VALUE, 0],
                 [0, 50, 1, ErrorType.VALUE, -1, ErrorType.NAME],
             ]);
         });

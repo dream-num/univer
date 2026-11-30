@@ -66,7 +66,7 @@ import { FormulaUnitReferenceResolver, IFormulaUnitReferenceResolver } from '../
 import { FUNCTION_NAMES_META } from '../meta/function-names';
 import { Minus } from '../meta/minus';
 
-const getTestWorkbookData = (): IWorkbookData => {
+export const getFunctionTestWorkbookData = (): IWorkbookData => {
     return {
         id: 'test',
         appVersion: '3.0.0-alpha',
@@ -218,7 +218,7 @@ export function createFunctionTestBed(workbookData?: IWorkbookData, dependencies
     }
 
     univer.registerPlugin(TestPlugin);
-    const sheet = univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData || getTestWorkbookData());
+    const sheet = univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData || getFunctionTestWorkbookData());
 
     const univerInstanceService = get(IUniverInstanceService);
     univerInstanceService.focusUnit('test');

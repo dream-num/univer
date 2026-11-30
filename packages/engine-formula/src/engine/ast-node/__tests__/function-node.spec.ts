@@ -15,9 +15,16 @@
  */
 
 import type { ICellData, IWorkbookData, Workbook } from '@univerjs/core';
-import type { LambdaValueObjectObject } from '../../value-object/lambda-value-object';
-import { BooleanNumber, DateSystem, FormulaType, IUniverInstanceService, LocaleType, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    DateSystem,
+    FormulaType,
+    IUniverInstanceService,
+    LocaleType,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import type { LambdaValueObjectObject } from '../../value-object/lambda-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { createFunctionTestBed } from '../../../functions/__tests__/create-function-test-bed';
 import { AsyncCustomFunction, CustomFunction } from '../../../functions/custom-function';
@@ -32,7 +39,7 @@ import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
 import { Plus } from '../../../functions/meta/plus';
 import { Linest } from '../../../functions/statistical/linest';
 import { FUNCTION_NAMES_TEXT } from '../../../functions/text/function-names';
-import { Substitute } from '../../../functions/text/substitute';
+import { ExcelSubstitute } from '../../../functions/text/substitute';
 import { getObjectValue } from '../../../functions/util';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IFunctionService } from '../../../services/function.service';
@@ -74,13 +81,17 @@ function createDateSystemWorkbookData(id: string, dateSystem: DateSystem): IWork
 }
 
 describe('FunctionNode workbook context', () => {
+    // Full-precision LINEST coefficients for the six observations used below.
+    const slope = 2.0000000000000004;
+    const intercept = 0.9999999999999982;
+
     it.each([
-        { label: 'legacy multi-cell ref', metadata: { ref: 'A1:B1' }, columns: 2, expected: [[2, 1]] },
-        { label: 'undeclared cached range', metadata: {}, columns: 2, expected: 2 },
-        { label: 'empty ref', metadata: { ref: '' }, columns: 2, expected: 2 },
-        { label: 'single-cell ref', metadata: { ref: 'A1' }, columns: 1, expected: 2 },
-        { label: 'explicit dynamic array', metadata: { ft: FormulaType.ARRAY, fd: BooleanNumber.TRUE }, columns: 2, expected: [[2, 1]] },
-        { label: 'explicit fixed array', metadata: { ft: FormulaType.ARRAY, fd: BooleanNumber.FALSE, ref: 'A1:B1' }, columns: 2, expected: [[2, 1]] },
+        { label: 'legacy multi-cell ref', metadata: { ref: 'A1:B1' }, columns: 2, expected: [[slope, intercept]] },
+        { label: 'undeclared cached range', metadata: {}, columns: 2, expected: slope },
+        { label: 'empty ref', metadata: { ref: '' }, columns: 2, expected: slope },
+        { label: 'single-cell ref', metadata: { ref: 'A1' }, columns: 1, expected: slope },
+        { label: 'explicit dynamic array', metadata: { ft: FormulaType.ARRAY, fd: BooleanNumber.TRUE }, columns: 2, expected: [[slope, intercept]] },
+        { label: 'explicit fixed array', metadata: { ft: FormulaType.ARRAY, fd: BooleanNumber.FALSE, ref: 'A1:B1' }, columns: 2, expected: [[slope, intercept]] },
     ])('preserves top-level LINEST semantics for $label', ({ metadata, columns, expected }) => {
         const formula = '=LINEST({3;5;7;9;11;13},{1;2;3;4;5;6})';
         const anchor: ICellData & { ref?: string } = { f: formula, ...metadata };
@@ -119,7 +130,9 @@ describe('FunctionNode workbook context', () => {
         try {
             const config = bed.get(IFormulaCurrentConfigService);
             config.load({ formulaData: {}, arrayFormulaCellData: {}, arrayFormulaRange: {}, forceCalculate: false, dirtyRanges: [], dirtyNameMap: {}, dirtyDefinedNameMap: {}, dirtyUnitFeatureMap: {}, dirtyUnitOtherFormulaMap: {}, allUnitData: { [bed.unitId]: bed.sheetData } });
-            bed.get(IFunctionService).registerExecutors(new Sheet('SHEET'));
+            bed.get(IFunctionService).registerExecutors(
+                bed.univer.__getInjector().createInstance(Sheet, 'SHEET')
+            );
             bed.get(IFormulaRuntimeService).setCurrent(0, 0, 1, 1, bed.sheetId, bed.unitId);
             const lexerNode = bed.get(Lexer).treeBuilder('=SHEET("Sheet2")') as LexerNode;
             const node = bed.get(AstTreeBuilder).parse(lexerNode) as BaseAstNode;
@@ -154,8 +167,11 @@ describe('FunctionNode workbook context', () => {
             allUnitData: { [testBed.unitId]: testBed.sheetData },
         });
         runtimeService.setCurrent(0, 0, 1, 1, testBed.sheetId, testBed.unitId);
-        testBed.get(IFunctionService).registerExecutors(new Accrint(FUNCTION_NAMES_FINANCIAL.ACCRINT));
-        testBed.get(IFunctionService).registerExecutors(new Plus(FUNCTION_NAMES_META.PLUS));
+        const injector = testBed.univer.__getInjector();
+        testBed.get(IFunctionService).registerExecutors(
+            injector.createInstance(Accrint, FUNCTION_NAMES_FINANCIAL.ACCRINT),
+            injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS)
+        );
 
         const calculate = (formula: string) => {
             const lexerNode = lexer.treeBuilder(formula);
@@ -195,15 +211,18 @@ describe('FunctionNode workbook context', () => {
             excludedCell: {},
             allUnitData: { [testBed.unitId]: testBed.sheetData },
         });
-        testBed.get(IFunctionService).registerExecutors(new Plus(FUNCTION_NAMES_META.PLUS));
-        testBed.get(IFunctionService).registerExecutors(new Abs(FUNCTION_NAMES_MATH.ABS));
-        testBed.get(IFunctionService).registerExecutors(new Substitute(FUNCTION_NAMES_TEXT.SUBSTITUTE));
-        testBed.get(IFunctionService).registerExecutors(new DateFunction(FUNCTION_NAMES_DATE.DATE));
-        const customDate = new CustomFunction('CUSTOMDATE');
+        const injector = testBed.univer.__getInjector();
+        testBed.get(IFunctionService).registerExecutors(
+            injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+            injector.createInstance(Abs, FUNCTION_NAMES_MATH.ABS),
+            injector.createInstance(ExcelSubstitute, FUNCTION_NAMES_TEXT.SUBSTITUTE),
+            injector.createInstance(DateFunction, FUNCTION_NAMES_DATE.DATE)
+        );
+        const customDate = injector.createInstance(CustomFunction, 'CUSTOMDATE');
         customDate.calculateCustom = () => '1904-1-1';
-        const customDateArray = new CustomFunction('CUSTOMDATEARRAY');
+        const customDateArray = injector.createInstance(CustomFunction, 'CUSTOMDATEARRAY');
         customDateArray.calculateCustom = () => [['1904-1-1']];
-        const asyncCustomDate = new AsyncCustomFunction('ASYNCCUSTOMDATE');
+        const asyncCustomDate = injector.createInstance(AsyncCustomFunction, 'ASYNCCUSTOMDATE');
         const date1904Result = createDeferred<string>();
         const date1900Result = createDeferred<string>();
         const date1904Started = createDeferred<void>();

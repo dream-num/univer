@@ -14,28 +14,27 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelAverage } from '..';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import {
+    BooleanValueObject,
+    NullValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Average } from '../index';
 
 describe('Test average function', () => {
-    let injector: Injector;
-    let testFunction: Average;
+    let testFunction: ExcelAverage;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Average, { useFactory: () => injector.createInstance(Average, FUNCTION_NAMES_STATISTICAL.AVERAGE) }],
-        ]);
-        testFunction = injector.get(Average);
+        testFunction = getRegisteredFunction<ExcelAverage>(FUNCTION_NAMES_STATISTICAL.AVERAGE);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Average', () => {
         it('Var1 is number, var2 is number', () => {
@@ -206,7 +205,7 @@ describe('Test average function', () => {
 
         it('Positioned function result array is averaged as a whole', () => {
             // e.g. =AVERAGE(FILTER(B1:B3,A1:A3="Phone")) entered in H1, where FILTER returns {3;7}
-            const averageFunction = new Average(FUNCTION_NAMES_STATISTICAL.AVERAGE);
+            const averageFunction = testFunction;
             averageFunction.setRefInfo('', '', 0, 7);
             const var1 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([[3], [7]]),
@@ -222,7 +221,7 @@ describe('Test average function', () => {
         });
 
         it('Legacy implicit aggregate array still uses implicit intersection', () => {
-            const averageFunction = new Average(FUNCTION_NAMES_STATISTICAL.AVERAGE);
+            const averageFunction = testFunction;
             averageFunction.setRefInfo('', '', 1, 7);
             const var1 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([[3], [7]]),

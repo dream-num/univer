@@ -14,13 +14,18 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Pi } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Pi } from '../index';
 
 describe('Test pi function', () => {
-    const testFunction = new Pi(FUNCTION_NAMES_MATH.PI);
+    let testFunction: Pi;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.PI);
+    });
 
     describe('Pi', () => {
         it('function is normal', () => {

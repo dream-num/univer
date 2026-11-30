@@ -21,7 +21,7 @@ import type { LexerNode } from '../../analysis/lexer-node';
 import { CustomFunction } from '../../../functions/custom-function';
 import { Sheet } from '../../../functions/information/sheet';
 import { Rows } from '../../../functions/lookup/rows';
-import { Sum } from '../../../functions/math/sum';
+import { ExcelSum } from '../../../functions/math/sum';
 import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IFeatureCalculationManagerService } from '../../../services/feature-calculation-manager.service';
@@ -49,10 +49,15 @@ it('selects order and size sensitive references while retaining ordinary formula
     }]));
     const bed = createCommandTestBed({ id: 'test', name: 'test', appVersion: '1.3.1', locale: LocaleType.EN_US, styles: {}, sheetOrder: ['Main', 'Start', 'End', 'Middle'], sheets });
     try {
-        bed.get(IFunctionService).registerExecutors(new Sum('SUM'), new Sheet('SHEET'), new Rows('ROWS'));
-        const custom = new CustomFunction('CUSTOMSHEETS');
+        const injector = bed.univer.__getInjector();
+        bed.get(IFunctionService).registerExecutors(
+            injector.createInstance(ExcelSum, 'SUM'),
+            injector.createInstance(Sheet, 'SHEET'),
+            injector.createInstance(Rows, 'ROWS')
+        );
+        const custom = injector.createInstance(CustomFunction, 'CUSTOMSHEETS');
         custom.needsSheetsInfo = true;
-        const customSize = new CustomFunction('CUSTOMSIZE');
+        const customSize = injector.createInstance(CustomFunction, 'CUSTOMSIZE');
         customSize.needsSheetRowColumnCount = true;
         bed.get(IFunctionService).registerExecutors(custom, customSize);
         const config = bed.get(IFormulaCurrentConfigService);

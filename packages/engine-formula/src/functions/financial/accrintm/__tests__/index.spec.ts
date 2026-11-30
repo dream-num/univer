@@ -14,28 +14,23 @@
  * limitations under the License.
  */
 
-import { DateSystem, Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Accrintm } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Accrintm } from '../index';
 
 describe('Test accrintm function', () => {
-    let injector: Injector;
     let testFunction: Accrintm;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Accrintm, { useFactory: () => injector.createInstance(Accrintm, FUNCTION_NAMES_FINANCIAL.ACCRINTM) }],
-        ]);
-        testFunction = injector.get(Accrintm);
+        testFunction = getRegisteredFunction<Accrintm>(FUNCTION_NAMES_FINANCIAL.ACCRINTM);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Accrintm', () => {
         it('value is normal', () => {

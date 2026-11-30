@@ -537,7 +537,6 @@ describe('SheetDrawingActiveRenderController', () => {
         'preserves group-relative child transforms during activation (%s)',
         async (anchorType) => {
             const bed = createTestBed();
-            const subscriptions = new Disposable();
             try {
                 const base = await insertDrawing(bed, SheetDrawingAnchorType.Both);
                 const sheetService = bed.get(ISheetDrawingService);
@@ -588,8 +587,10 @@ describe('SheetDrawingActiveRenderController', () => {
 
                 const added = vi.fn();
                 const removed = vi.fn();
-                subscriptions.disposeWithMe(sheetService.add$.subscribe(added));
-                subscriptions.disposeWithMe(sheetService.remove$.subscribe(removed));
+                const addSubscription = sheetService.add$.subscribe(added);
+                onTestFinished(() => addSubscription.unsubscribe());
+                const removeSubscription = sheetService.remove$.subscribe(removed);
+                onTestFinished(() => removeSubscription.unsubscribe());
 
                 bed.getController();
                 bed.render.activate();
@@ -609,7 +610,6 @@ describe('SheetDrawingActiveRenderController', () => {
                     expect(manager.getDrawingByParam(child)).toEqual(child);
                 }
             } finally {
-                subscriptions.dispose();
                 bed.univer.dispose();
             }
         }

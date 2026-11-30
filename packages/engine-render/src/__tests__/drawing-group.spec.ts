@@ -16,7 +16,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { CURSOR_TYPE, RENDER_CLASS_TYPE } from '../basics/const';
-import { getGroupState, transformObjectOutOfGroup } from '../basics/group-transform';
+import { getDrawingGroupState, transformObjectOutOfGroup } from '../basics/drawing-group-transform';
 import { Vector2 } from '../basics/vector2';
 import { DrawingGroupObject } from '../drawing-group';
 import { Group } from '../group';
@@ -244,10 +244,10 @@ describe('drawing group', () => {
         expect(ungrouped.height).toBeCloseTo(bound.height, 6);
     });
 
-    it('encloses and hit-tests rotated children using axis-adjusted group state', () => {
+    it('encloses and hit-tests rotated children using axis-adjusted drawing group state', () => {
         const img0 = new Image('img-0', { left: 100, top: 100, width: 100, height: 40, angle: 0 });
         const img90 = new Image('img-90', { left: 200, top: 200, width: 200, height: 40, angle: 90 });
-        const groupState = getGroupState(0, 0, [img0.getState(), img90.getState()]);
+        const groupState = getDrawingGroupState(0, 0, [img0.getState(), img90.getState()]);
 
         const group = new DrawingGroupObject('rotated-hit-group');
         group.setBaseBound({
@@ -263,6 +263,26 @@ describe('drawing group', () => {
         expect(groupState.height).toBe(220);
         // Bottom region of the 90° vertical bar (x: 280..320, y: 120..320) must be hittable.
         expect(group.isHit(Vector2.create(300, 300))).toBe(true);
+    });
+
+    it('keeps plain Group unrotated dimensions consistent across resize with rotated children', () => {
+        const rect90 = new Rect('plain-group-rot90', {
+            left: 10,
+            top: 20,
+            width: 200,
+            height: 40,
+            angle: 90,
+        });
+        const plainGroup = new Group('plain-group', rect90);
+
+        expect(plainGroup.width).toBe(200);
+        expect(plainGroup.height).toBe(40);
+
+        plainGroup.resize(240, 60);
+        expect(rect90.width).toBe(240);
+        expect(rect90.height).toBe(60);
+        expect(plainGroup.width).toBe(240);
+        expect(plainGroup.height).toBe(60);
     });
 
     it('renders zero-height line group children without NaN', () => {

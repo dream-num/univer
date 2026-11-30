@@ -25,7 +25,7 @@ import type { Engine } from './engine';
 import type { Layer } from './layer';
 import type { Scene } from './scene';
 import { CURSOR_TYPE, RENDER_CLASS_TYPE } from './basics/const';
-import { mapChildBoundInGroup } from './basics/group-transform';
+import { mapChildBoundInGroup } from './basics/drawing-group-transform';
 import { TRANSFORM_CHANGE_OBSERVABLE_TYPE } from './basics/interfaces';
 import { generateRandomKey, toPx } from './basics/tools';
 import { Transform } from './basics/transform';

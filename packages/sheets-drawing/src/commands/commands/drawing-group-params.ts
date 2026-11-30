@@ -17,7 +17,7 @@
 import type { IAccessor, IDrawingParam, Nullable, Workbook } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { DrawingTypeEnum, IUniverInstanceService, SheetTypes, UniverInstanceType } from '@univerjs/core';
-import { getGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
+import { getDrawingGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
 import { transformToAxisAlignPosition } from '../../basics/transform-position';
@@ -59,7 +59,7 @@ export function ungroupToGroup(ungroupParams: IDrawingGroupUpdateParam[]) {
     ungroupParams.forEach((ungroupParam) => {
         const { parent, children } = ungroupParam;
         const { drawingId: groupId } = parent;
-        const groupTransform = getGroupState(0, 0, children.map((o) => o.transform || {}));
+        const groupTransform = getDrawingGroupState(0, 0, children.map((o) => o.transform || {}));
 
         const newChildren = children.map((drawing) => {
             const transform = drawing.transform || { left: 0, top: 0 };

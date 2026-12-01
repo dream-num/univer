@@ -23,6 +23,7 @@ import type { ISheetDrawing } from '../../services/sheet-drawing.service';
 import { transformSheetDrawingReference } from '../../basics/drawing-reference';
 import { normalizeHistoricalSheetDrawingEdit } from '../../services/sheet-drawing-changeset';
 import {
+    isCellAnchoredSheetDrawing,
     normalizeSheetDrawing,
     tryRefreshSheetDrawingPlacement,
     validateSheetDrawingPlacement,
@@ -95,7 +96,7 @@ function refreshReceivedDrawings(
             continue;
         }
         try {
-            if (drawing.groupId || drawing.anchorType === SheetDrawingAnchorType.None) {
+            if (!isCellAnchoredSheetDrawing(drawing)) {
                 const normalized = normalizeSheetDrawing(drawing);
                 if (normalized !== drawing) drawings.push({ ...normalized, sheetTransform: undefined });
                 continue;

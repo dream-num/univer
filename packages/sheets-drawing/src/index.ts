@@ -48,6 +48,7 @@ export {
     applySheetDrawingPlacement,
     getLegacySheetDrawingPosition,
     getSheetDrawingPlacement,
+    isCellAnchoredSheetDrawing,
     normalizeSheetDrawingPlacement,
     refreshSheetDrawingPlacement,
     transformDrawingsToChartSheet,

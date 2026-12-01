@@ -59,7 +59,7 @@ import { RegisterOtherFormulaService } from '../services/register-other-formula.
 type FormulaDataSyncController = Pick<
     DataSyncPrimaryController,
     'registerSyncingMutations' | 'syncUnitMutations' | 'waitForPendingMutations'
->;
+> & Partial<Pick<DataSyncPrimaryController, 'registerNonSnapshotMutations'>>;
 
 export class FormulaController extends Disposable {
     private readonly _syncedOtherFormulaUnits = new Set<string>();
@@ -137,6 +137,29 @@ export class FormulaController extends Disposable {
             if (mutation.id !== SetTriggerFormulaCalculationStartMutation.id) {
                 this._dataSyncPrimaryController?.registerSyncingMutations(mutation);
             }
+        });
+
+        [
+            SetFormulaDataMutation,
+            SetArrayFormulaDataMutation,
+            SetImageFormulaDataMutation,
+            SetFormulaCalculationStartMutation,
+            SetTriggerFormulaCalculationStartMutation,
+            SetFormulaStringBatchCalculationMutation,
+            SetFormulaStringBatchCalculationResultMutation,
+            SetQueryFormulaDependencyMutation,
+            SetQueryFormulaDependencyResultMutation,
+            SetFormulaCalculationStopMutation,
+            SetFormulaCalculationNotificationMutation,
+            SetFormulaCalculationResultMutation,
+            SetQueryFormulaDependencyAllMutation,
+            SetQueryFormulaDependencyAllResultMutation,
+            SetFormulaDependencyCalculationMutation,
+            SetFormulaDependencyCalculationResultMutation,
+            SetCellFormulaDependencyCalculationMutation,
+            SetCellFormulaDependencyCalculationResultMutation,
+        ].forEach((mutation) => {
+            this._dataSyncPrimaryController?.registerNonSnapshotMutations?.(mutation);
         });
     }
 

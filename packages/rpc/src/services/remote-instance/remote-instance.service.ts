@@ -16,6 +16,13 @@
 
 import type { IBaseSnapshot, IExecutionOptions, IMutationInfo, IWorkbookData } from '@univerjs/core';
 import { createIdentifier, ICommandService, ILogService, Inject, IUniverInstanceService, LifecycleService, LifecycleStages, UniverInstanceType } from '@univerjs/core';
+import type {
+    IAbortCreateInstanceParams,
+    IBeginCreateInstanceParams,
+    ICommitCreateInstanceParams,
+    IPutInstanceChunkParams,
+} from './snapshot-chunk-coordinator';
+import { SnapshotChunkReceiver } from './snapshot-chunk-coordinator';
 
 export interface IRemoteSyncMutationOptions extends IExecutionOptions {
     /** If this mutation is executed after it was sent from the peer univer instance (e.g. in a web worker). */
@@ -61,23 +68,49 @@ export interface IRemoteInstanceService {
     whenReady(): Promise<true>;
 
     createInstance(params: { unitID: string; type: UniverInstanceType; snapshot: IWorkbookData | IBaseSnapshot }): Promise<boolean>;
+    beginCreateInstance?(params: IBeginCreateInstanceParams): Promise<boolean>;
+    putInstanceChunk?(params: IPutInstanceChunkParams): Promise<boolean>;
+    commitCreateInstance?(params: ICommitCreateInstanceParams): Promise<boolean>;
+    abortCreateInstance?(params: IAbortCreateInstanceParams): Promise<boolean>;
     disposeInstance(params: { unitID: string }): Promise<boolean>;
     syncMutation(params: { mutationInfo: IMutationInfo }, options?: IExecutionOptions): Promise<boolean>;
 }
 
 export class WebWorkerRemoteInstanceService implements IRemoteInstanceService {
+    private readonly _chunkReceiver: SnapshotChunkReceiver;
+
     constructor(
         @IUniverInstanceService protected readonly _univerInstanceService: IUniverInstanceService,
         @ICommandService protected readonly _commandService: ICommandService,
         @ILogService protected readonly _logService: ILogService,
         @Inject(LifecycleService) protected readonly _lifecycleService: LifecycleService
     ) {
-        // empty
+        this._chunkReceiver = new SnapshotChunkReceiver((params) => this.createInstance(params));
+    }
+
+    dispose(): void {
+        this._chunkReceiver.dispose();
     }
 
     whenReady(): Promise<true> {
         if (this._lifecycleService.stage >= LifecycleStages.Ready) return Promise.resolve(true);
         return this._lifecycleService.onStage(LifecycleStages.Ready).then(() => true);
+    }
+
+    async beginCreateInstance(params: IBeginCreateInstanceParams): Promise<boolean> {
+        return this._chunkReceiver.begin(params);
+    }
+
+    async putInstanceChunk(params: IPutInstanceChunkParams): Promise<boolean> {
+        return this._chunkReceiver.put(params);
+    }
+
+    async commitCreateInstance(params: ICommitCreateInstanceParams): Promise<boolean> {
+        return this._chunkReceiver.commit(params);
+    }
+
+    async abortCreateInstance(params: IAbortCreateInstanceParams): Promise<boolean> {
+        return this._chunkReceiver.abort(params);
     }
 
     async syncMutation(params: { mutationInfo: IMutationInfo }, options?: IExecutionOptions): Promise<boolean> {

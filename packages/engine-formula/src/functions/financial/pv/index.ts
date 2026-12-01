@@ -24,6 +24,7 @@ import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { MIN_NORMAL } from '../excel-annuity';
 
 export class Pv extends BaseFunction {
     override minParams = 3;
@@ -105,7 +106,8 @@ export class Pv extends BaseFunction {
         return resultArray;
     }
 
-    protected _domainError(_rate: number, _periods: number, _term: number): ErrorType | undefined {
-        return undefined;
+    protected _domainError(rate: number, periods: number, term: number): ErrorType | undefined {
+        if (rate === -1) return periods === 0 ? ErrorType.NUM : ErrorType.DIV_BY_ZERO;
+        return Math.abs(term) < MIN_NORMAL ? ErrorType.DIV_BY_ZERO : undefined;
     }
 }

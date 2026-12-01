@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
@@ -22,28 +21,8 @@ import { cancelsToZero } from '../../basics/math';
 import { createNewArray } from '../../engine/utils/array-object';
 import { arithmeticOperandError, ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
-import { FUNCTION_NAMES_META } from './function-names';
-import { Minus } from './minus';
-import { Plus } from './plus';
 
-class ExcelFormulaResultPlus extends Plus {
-    calculateAtFormulaRoot(left: BaseValueObject, right: BaseValueObject): BaseValueObject {
-        return calculateRootArithmetic(left, right, false, (a, b) => super.calculate(a, b));
-    }
-}
-
-class ExcelFormulaResultMinus extends Minus {
-    calculateAtFormulaRoot(left: BaseValueObject, right: BaseValueObject): BaseValueObject {
-        return calculateRootArithmetic(left, right, true, (a, b) => super.calculate(a, b));
-    }
-}
-
-export const excelRootArithmeticFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelFormulaResultPlus, FUNCTION_NAMES_META.PLUS],
-    [ExcelFormulaResultMinus, FUNCTION_NAMES_META.MINUS],
-];
-
-function calculateRootArithmetic(
+export function calculateRootArithmetic(
     left: BaseValueObject,
     right: BaseValueObject,
     subtract: boolean,

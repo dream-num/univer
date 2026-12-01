@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Pricemat } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Pricemat } from '../index';
 
 describe('Test pricemat function', () => {
-    const testFunction = new Pricemat(FUNCTION_NAMES_FINANCIAL.PRICEMAT);
+    let testFunction: Pricemat;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.PRICEMAT);
+    });
 
     describe('Pricemat', () => {
         it('Value is normal', () => {

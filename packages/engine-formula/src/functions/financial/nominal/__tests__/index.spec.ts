@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { NominalFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Nominal } from '../index';
 
 describe('Test nominal function', () => {
-    const testFunction = new Nominal(FUNCTION_NAMES_FINANCIAL.NOMINAL);
+    let testFunction: InstanceType<typeof NominalFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.NOMINAL);
+    });
 
     describe('Nominal', () => {
         it('Value is normal', () => {
@@ -76,7 +81,9 @@ describe('Test nominal function', () => {
             });
             const npery = NumberValueObject.create(4);
             const result = testFunction.calculate(effectRate, npery);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.7686761942580072, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
+            ]);
         });
     });
 });

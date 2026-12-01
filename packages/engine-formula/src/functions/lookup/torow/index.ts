@@ -109,11 +109,11 @@ export class Torow extends BaseFunction {
     }
 
     protected _flattenValue(value: BaseValueObject): BaseValueObject {
-        return value.isNull() ? NumberValueObject.create(0) : value;
+        return value;
     }
 
     protected _preservesSingletonArray(): boolean {
-        return false;
+        return true;
     }
 
     private _getArrayValueByColumn(array: BaseValueObject, ignore: number): BaseValueObject[] {

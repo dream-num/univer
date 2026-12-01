@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Iserr } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Iserr } from '../index';
 
 describe('Test iserr function', () => {
-    const testFunction = new Iserr(FUNCTION_NAMES_INFORMATION.ISERR);
+    let testFunction: Iserr;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISERR);
+    });
 
     describe('Iserr', () => {
         it('value error', () => {

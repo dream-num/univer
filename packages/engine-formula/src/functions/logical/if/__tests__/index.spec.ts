@@ -14,29 +14,23 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelIf } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { If } from '../index';
 
 describe('Test if function', () => {
-    let injector: Injector;
-    let testFunction: If;
+    let testFunction: ExcelIf;
 
     beforeEach(() => {
-        injector = new Injector([
-            [If, { useFactory: () => injector.createInstance(If, FUNCTION_NAMES_LOGICAL.IF) }],
-        ]);
-        testFunction = injector.get(If);
+        testFunction = getRegisteredFunction<ExcelIf>(FUNCTION_NAMES_LOGICAL.IF);
     });
 
-    afterEach(() => injector.dispose());
-
-    describe('If', () => {
+    describe('ExcelIf', () => {
         it('LogicalTest and valueIfTrue', () => {
             const logicTest = BooleanValueObject.create(true);
             const valueIfTrue = NumberValueObject.create(1);

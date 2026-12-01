@@ -14,11 +14,13 @@
  * limitations under the License.
  */
 
+import { DateSystem } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { getTwoDateDaysByBasis } from '../../../basics/date';
 import { calculateCoupncd } from '../../../basics/financial';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
+import { couponBasis, elapsedCouponDays, getBondPeriod } from '../excel-bonds';
 
 export class Coupdaysnc extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number, basis: number): BaseValueObject {
@@ -32,5 +34,21 @@ export class Coupdaysnc extends CouponFunction {
         const { days } = getTwoDateDaysByBasis(settlement, coupDateSerialNumber, basis, this.getDateSystem());
 
         return NumberValueObject.create(days);
+    }
+}
+
+export class ExcelCoupdaysnc extends Coupdaysnc {
+    protected override calculateCoupon(settlement: number, maturity: number, frequency: number, basis: number): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const period = getBondPeriod(settlement, maturity, frequency, dateSystem);
+        if (basis >= 1 && basis <= 3) {
+            return NumberValueObject.create(period.next - settlement);
+        }
+        if (couponBasis(basis, dateSystem) === 0) {
+            if (period.previous >= 0 || dateSystem === DateSystem.Date1904) {
+                return NumberValueObject.create(360 / frequency - elapsedCouponDays(period, settlement, 0, dateSystem));
+            }
+        }
+        return super.calculateCoupon(settlement, maturity, frequency, basis);
     }
 }

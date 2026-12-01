@@ -14,28 +14,22 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Sortby } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Sortby } from '../index';
 
 describe('Test sortby function', () => {
-    let injector: Injector;
     let testFunction: Sortby;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Sortby, { useFactory: () => injector.createInstance(Sortby, FUNCTION_NAMES_LOOKUP.SORTBY) }],
-        ]);
-        testFunction = injector.get(Sortby);
+        testFunction = getRegisteredFunction<Sortby>(FUNCTION_NAMES_LOOKUP.SORTBY);
     });
-
-    afterEach(() => injector.dispose());
 
     it.each([
         { keys: [true, false, true, false], order: 1, expected: [2, 4, 1, 3] },

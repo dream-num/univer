@@ -22,38 +22,8 @@ import { ErrorValueObject, formatValueForFormulaText } from '../../engine/value-
 import { NullValueObject, StringValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
 
-abstract class ExcelTextDelimiter extends BaseFunction {
-    override minParams = 2;
-    override maxParams = 6;
-
-    protected abstract readonly _before: boolean;
-
-    override calculate(text: BaseValueObject, delimiter: BaseValueObject, ...options: BaseValueObject[]): BaseValueObject {
-        const delimiters = readDelimiters(delimiter);
-        const values = [text, ...options];
-        const arrays = values.filter((value): value is ArrayValueObject => value.isArray());
-        if (arrays.length === 0) {
-            return splitText(values, delimiters, this._before);
-        }
-
-        const rows = Math.max(...arrays.map((array) => array.getRowCount()));
-        const columns = Math.max(...arrays.map((array) => array.getColumnCount()));
-        const missing = ErrorValueObject.create(ErrorType.NA);
-        const matrices = values.map((value) => expandArrayValueObject(rows, columns, value, missing));
-        return matrices[0].mapValue((_, row, column) => splitText(
-            matrices.map((array) => array.get(row, column) ?? missing),
-            delimiters,
-            this._before
-        ));
-    }
-}
-
-export class ExcelTextbefore extends ExcelTextDelimiter {
-    protected override readonly _before = true;
-}
-
-export class ExcelTextafter extends ExcelTextDelimiter {
-    protected override readonly _before = false;
+function delimiterText(value: BaseValueObject | null | undefined): string {
+    return value && !value.isNull() ? formatValueForFormulaText(value.getValue()) : '';
 }
 
 function readDelimiters(value: BaseValueObject): string[] | ErrorValueObject {
@@ -72,10 +42,6 @@ function readDelimiters(value: BaseValueObject): string[] | ErrorValueObject {
     return error ?? delimiters;
 }
 
-function delimiterText(value: BaseValueObject | null | undefined): string {
-    return value && !value.isNull() ? formatValueForFormulaText(value.getValue()) : '';
-}
-
 function isOmitted(value: BaseValueObject | undefined): boolean {
     return value === undefined || (value instanceof NullValueObject && value.isOmitted());
 }
@@ -88,96 +54,7 @@ function readNumber(value: BaseValueObject | undefined, defaultValue: number): n
     return number.isError() ? NaN : Number(number.getValue());
 }
 
-function splitText(
-    [input, instanceNumber, matchMode, matchEnd, ifNotFound]: BaseValueObject[],
-    delimiters: string[] | ErrorValueObject,
-    before: boolean
-): BaseValueObject {
-    if (input.isError()) {
-        return input;
-    }
-    if (!Array.isArray(delimiters)) {
-        return delimiters;
-    }
-    const optionError = [instanceNumber, matchMode, matchEnd].find((option) => option?.isError());
-    if (optionError) {
-        return optionError;
-    }
-    const instance = Math.floor(readNumber(instanceNumber, 1));
-    const mode = Math.trunc(readNumber(matchMode, 0));
-    const end = Math.trunc(readNumber(matchEnd, 0));
-    if (!Number.isFinite(instance) || instance === 0 || (mode !== 0 && mode !== 1) || (end !== 0 && end !== 1)) {
-        return ErrorValueObject.create(ErrorType.VALUE);
-    }
-
-    const text = delimiterText(input);
-    const fromEnd = instance < 0;
-    const minWidth = delimiters.reduce((width, value) => Math.min(width, value.length), Infinity);
-    const result = (start: number, finish: number) => StringValueObject.create(before ? text.slice(0, start) : text.slice(finish));
-    if (minWidth === 0) {
-        const position = fromEnd || text.length === 1 ? text.length : 0;
-        return result(position, position);
-    }
-    const fallback = () => {
-        if (isOmitted(ifNotFound)) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-        return ifNotFound.isError() ? ifNotFound : StringValueObject.create(delimiterText(ifNotFound));
-    };
-    if (Math.abs(instance) > text.length - minWidth + 1) {
-        return isOmitted(instanceNumber) ? fallback() : ErrorValueObject.create(ErrorType.VALUE);
-    }
-
-    const source = mode === 1 ? foldDelimiterText(text) : text;
-    const patterns = mode === 1 ? delimiters.map(foldDelimiterText) : delimiters;
-    const hit = findDelimiterOccurrence(source, patterns, instance, end === 1);
-    return hit ? result(hit.index, hit.index + hit.width) : fallback();
-}
-
-function findDelimiterOccurrence(
-    source: string,
-    patterns: string[],
-    instance: number,
-    matchEnd: boolean
-): { index: number; width: number } | undefined {
-    let remaining = Math.abs(instance);
-    const fromEnd = instance < 0;
-    let start = 0;
-    let finish = source.length;
-    while (start < finish) {
-        const hit = findDelimiter(source.slice(start, finish), patterns, fromEnd);
-        if (!hit) {
-            break;
-        }
-        const position = start + hit.index;
-        remaining--;
-        if (remaining === 0) {
-            return { index: position, width: hit.width };
-        }
-        if (fromEnd) {
-            finish = position;
-        } else {
-            start = position + hit.width;
-        }
-    }
-    if (matchEnd && remaining === 1) {
-        return { index: fromEnd ? 0 : source.length, width: 0 };
-    }
-}
-
-function findDelimiter(text: string, patterns: string[], fromEnd: boolean): { index: number; width: number } | undefined {
-    let found: { index: number; width: number } | undefined;
-    for (const pattern of patterns) {
-        const index = fromEnd ? text.lastIndexOf(pattern) : text.indexOf(pattern);
-        if (index < 0) {
-            continue;
-        }
-        if (!found || (fromEnd ? index > found.index : index < found.index) || (index === found.index && pattern.length > found.width)) {
-            found = { index, width: pattern.length };
-        }
-    }
-    return found;
-}
+let delimiterCaseMap: Map<number, string> | undefined;
 
 // Excel delimiter matching folds single BMP code units using its own case table.
 // Each range records the first and last input, the stride, and the output offset.
@@ -272,9 +149,8 @@ export const TEXT_DELIMITER_CASE_RANGES = [
     [0x2C75, 0x2C75, 1, 1],
     [0xFF21, 0xFF3A, 1, 32],
 ] as const;
-export const TEXT_DELIMITER_WORD_ENDS = '\t\n\r !"#$%&\'+,-./:;<=>?@[\\]_{|}';
 
-let delimiterCaseMap: Map<number, string> | undefined;
+export const TEXT_DELIMITER_WORD_ENDS = '\t\n\r !"#$%&\'+,-./:;<=>?@[\\]_{|}';
 
 function foldDelimiterText(text: string): string {
     if (!/[\u0080-\uFFFF]/.test(text)) {
@@ -295,4 +171,121 @@ function foldDelimiterText(text: string): string {
         }
         return delimiterCaseMap!.get(character.charCodeAt(0)) ?? (character < '\u0080' ? character.toLowerCase() : character);
     });
+}
+
+function findDelimiter(text: string, patterns: string[], fromEnd: boolean): { index: number; width: number } | undefined {
+    let found: { index: number; width: number } | undefined;
+    for (const pattern of patterns) {
+        const index = fromEnd ? text.lastIndexOf(pattern) : text.indexOf(pattern);
+        if (index < 0) {
+            continue;
+        }
+        if (!found || (fromEnd ? index > found.index : index < found.index) || (index === found.index && pattern.length > found.width)) {
+            found = { index, width: pattern.length };
+        }
+    }
+    return found;
+}
+
+function findDelimiterOccurrence(
+    source: string,
+    patterns: string[],
+    instance: number,
+    matchEnd: boolean
+): { index: number; width: number } | undefined {
+    let remaining = Math.abs(instance);
+    const fromEnd = instance < 0;
+    let start = 0;
+    let finish = source.length;
+    while (start < finish) {
+        const hit = findDelimiter(source.slice(start, finish), patterns, fromEnd);
+        if (!hit) {
+            break;
+        }
+        const position = start + hit.index;
+        remaining--;
+        if (remaining === 0) {
+            return { index: position, width: hit.width };
+        }
+        if (fromEnd) {
+            finish = position;
+        } else {
+            start = position + hit.width;
+        }
+    }
+    if (matchEnd && remaining === 1) {
+        return { index: fromEnd ? 0 : source.length, width: 0 };
+    }
+}
+
+function splitText(
+    [input, instanceNumber, matchMode, matchEnd, ifNotFound]: BaseValueObject[],
+    delimiters: string[] | ErrorValueObject,
+    before: boolean
+): BaseValueObject {
+    if (input.isError()) {
+        return input;
+    }
+    if (!Array.isArray(delimiters)) {
+        return delimiters;
+    }
+    const optionError = [instanceNumber, matchMode, matchEnd].find((option) => option?.isError());
+    if (optionError) {
+        return optionError;
+    }
+    const instance = Math.floor(readNumber(instanceNumber, 1));
+    const mode = Math.trunc(readNumber(matchMode, 0));
+    const end = Math.trunc(readNumber(matchEnd, 0));
+    if (!Number.isFinite(instance) || instance === 0 || (mode !== 0 && mode !== 1) || (end !== 0 && end !== 1)) {
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+
+    const text = delimiterText(input);
+    const fromEnd = instance < 0;
+    const minWidth = delimiters.reduce((width, value) => Math.min(width, value.length), Infinity);
+    const result = (start: number, finish: number) => StringValueObject.create(before ? text.slice(0, start) : text.slice(finish));
+    if (minWidth === 0) {
+        const position = fromEnd || text.length === 1 ? text.length : 0;
+        return result(position, position);
+    }
+    const fallback = () => {
+        if (isOmitted(ifNotFound)) {
+            return ErrorValueObject.create(ErrorType.NA);
+        }
+        return ifNotFound.isError() ? ifNotFound : StringValueObject.create(delimiterText(ifNotFound));
+    };
+    if (Math.abs(instance) > text.length - minWidth + 1) {
+        return isOmitted(instanceNumber) ? fallback() : ErrorValueObject.create(ErrorType.VALUE);
+    }
+
+    const source = mode === 1 ? foldDelimiterText(text) : text;
+    const patterns = mode === 1 ? delimiters.map(foldDelimiterText) : delimiters;
+    const hit = findDelimiterOccurrence(source, patterns, instance, end === 1);
+    return hit ? result(hit.index, hit.index + hit.width) : fallback();
+}
+
+export abstract class ExcelTextDelimiter extends BaseFunction {
+    override minParams = 2;
+    override maxParams = 6;
+
+    protected abstract readonly _before: boolean;
+
+    override calculate(text: BaseValueObject, delimiter: BaseValueObject, ...options: BaseValueObject[]): BaseValueObject {
+        const delimiters = readDelimiters(delimiter);
+        const values = [text, ...options];
+        const arrays = values.filter((value): value is ArrayValueObject => value.isArray());
+        if (arrays.length === 0) {
+            return splitText(values, delimiters, this._before);
+        }
+
+        const rows = Math.max(...arrays.map((array) => array.getRowCount()));
+        const columns = Math.max(...arrays.map((array) => array.getColumnCount()));
+        const missing = ErrorValueObject.create(ErrorType.NA);
+        const matrices = values.map((value) => expandArrayValueObject(rows, columns, value, missing));
+        return matrices[0].mapValue((_, row, column) => splitText(
+            matrices.map((array) => array.get(row, column) ?? missing),
+            delimiters,
+            this._before
+        ));
+    }
 }

@@ -19,6 +19,8 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { limitedText } from '../excel-text-serialization';
+import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Concat extends BaseFunction {
     override minParams = 1;
@@ -64,5 +66,20 @@ export class Concat extends BaseFunction {
 
     protected _formatText(value: string | number | boolean | null): string {
         return formatValueForFormulaText(value);
+    }
+}
+
+export class ExcelConcat extends Concat {
+    protected override _formatText(value: string | number | boolean | null): string {
+        return typeof value === 'number' ? formatExcelTextNumber(value) : super._formatText(value);
+    }
+
+    protected override _propagatesScalarErrors(): boolean {
+        return true;
+    }
+
+    override calculate(...textValues: BaseValueObject[]): BaseValueObject {
+        const result = super.calculate(...textValues);
+        return result.isString() ? limitedText(String(result.getValue())) : result;
     }
 }

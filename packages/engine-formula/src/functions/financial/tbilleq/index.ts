@@ -15,27 +15,20 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { DateSystem, excelSerialToDate } from '@univerjs/core';
-import { getDateSerialNumberByObject, getDaysInYear } from '../../../basics/date';
+import { getDateSerialNumberByObject } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsNullorArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_FINANCIAL } from '../function-names';
 import { isExcelTBillPeriod } from '../tbill-period';
 
-export class Tbilleq extends BaseFunction {
+class TbilleqScalar extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 3;
-
-    protected _isPeriodValid(settlement: number, maturity: number, yearDays: number): boolean {
-        return Math.floor(maturity) - Math.floor(settlement) <= yearDays;
-    }
-
-    protected _fraction(days: number, serialZero: boolean, yearDays: number): number {
-        return days / (serialZero ? yearDays : 365);
-    }
 
     override calculate(settlement: BaseValueObject, maturity: BaseValueObject, discount: BaseValueObject): BaseValueObject {
         const { isError, errorObject, variants } = checkVariantsErrorIsNullorArrayOrBoolean(settlement, maturity, discount);
@@ -74,14 +67,8 @@ export class Tbilleq extends BaseFunction {
         // where DSM is the number of days between settlement and maturity computed according to the 360 days per year basis.
         const DSM = Math.floor(maturitySerialNumber) - Math.floor(settlementSerialNumber);
 
-        const date = excelSerialToDate(settlementSerialNumber, this.getDateSystem());
-        // Native Date normalizes Excel's 1900 serial zero to 1899-12-31; retain Excel's 1900 leap-year boundary.
-        const isSerialZero = settlementSerialNumber === 0;
-        const year = this.getDateSystem() === DateSystem.Date1900 && isSerialZero ? 1900 : date.getUTCFullYear();
-        const yearDays = getDaysInYear(year);
-
         // if maturity is more than one year after settlement, TBILLEQ returns the #NUM! error value.
-        if (!this._isPeriodValid(settlementSerialNumber, maturitySerialNumber, yearDays)) {
+        if (!isExcelTBillPeriod(settlementSerialNumber, maturitySerialNumber, this.getDateSystem())) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
@@ -90,7 +77,7 @@ export class Tbilleq extends BaseFunction {
 
         if (DSM > 182) {
             const tbillPrice = 100 * (1 - discountValue * DSM / 360);
-            const fraction = this._fraction(DSM, isSerialZero, yearDays);
+            const fraction = DSM / Math.max(365, DSM);
 
             result = (-fraction + Math.sqrt(fraction * fraction - (fraction * 2 - 1) * (1 - 100 / tbillPrice))) / (fraction - 0.5);
 
@@ -107,12 +94,4 @@ export class Tbilleq extends BaseFunction {
     }
 }
 
-export class ExcelTbilleq extends Tbilleq {
-    protected override _isPeriodValid(settlement: number, maturity: number): boolean {
-        return isExcelTBillPeriod(settlement, maturity, this.getDateSystem());
-    }
-
-    protected override _fraction(days: number): number {
-        return days / Math.max(365, days);
-    }
-}
+export class ExcelTbilleq extends numericArrayFunction(TbilleqScalar, FUNCTION_NAMES_FINANCIAL.TBILLEQ) {}

@@ -15,7 +15,6 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IUniverEngineFormulaConfig } from '../../config/config';
 import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
@@ -28,12 +27,14 @@ import { normalizeTextForComparison } from '../../engine/utils/compare';
 import { findCompareToken } from '../../engine/utils/object-compare';
 import { deserializeRangeWithSheet } from '../../engine/utils/reference';
 import { createSortCompare } from '../../engine/utils/sort-compare';
-import { createEqualityCandidateReader, mapReferenceGridCriteria, singleCriterionNumberKey } from '../../engine/utils/value-object';
+import {
+    createEqualityCandidateReader,
+    mapReferenceGridCriteria,
+    singleCriterionNumberKey,
+} from '../../engine/utils/value-object';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_MATH } from '../math/function-names';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
 type CriterionMatch = (cell: BaseValueObject) => boolean;
 
@@ -175,7 +176,7 @@ function calculateResult(
     return NumberValueObject.create(operation === 'count' ? count : sum);
 }
 
-abstract class ExcelSingleCriterion extends BaseFunction {
+export abstract class ExcelSingleCriterion extends BaseFunction {
     override minParams = 2;
     override maxParams = 3;
     override needsReferenceObject = true;
@@ -271,22 +272,3 @@ abstract class ExcelSingleCriterion extends BaseFunction {
         return expanded;
     }
 }
-
-class ExcelCountif extends ExcelSingleCriterion {
-    override maxParams = 2;
-    protected readonly _operation = 'count';
-}
-
-class ExcelSumif extends ExcelSingleCriterion {
-    protected readonly _operation = 'sum';
-}
-
-class ExcelAverageif extends ExcelSingleCriterion {
-    protected readonly _operation = 'average';
-}
-
-export const excelSingleCriterionFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelCountif, FUNCTION_NAMES_STATISTICAL.COUNTIF],
-    [ExcelSumif, FUNCTION_NAMES_MATH.SUMIF],
-    [ExcelAverageif, FUNCTION_NAMES_STATISTICAL.AVERAGEIF],
-];

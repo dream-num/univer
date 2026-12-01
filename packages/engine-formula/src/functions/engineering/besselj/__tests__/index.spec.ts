@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelBesselj } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Besselj } from '../index';
 
 describe('Test besselj function', () => {
-    const testFunction = new Besselj(FUNCTION_NAMES_ENGINEERING.BESSELJ);
+    let testFunction: ExcelBesselj;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.BESSELJ);
+    });
 
     describe('Besselj', () => {
         it('Value is normal number', () => {
@@ -43,7 +48,7 @@ describe('Test besselj function', () => {
             const x2 = NumberValueObject.create(2);
             const n2 = NumberValueObject.create(222);
             const result2 = testFunction.calculate(x2, n2);
-            expect(result2.getValue()).toBe(ErrorType.NUM);
+            expect(result2.getValue()).toBe(0);
         });
 
         it('Value is number string', () => {
@@ -88,7 +93,7 @@ describe('Test besselj function', () => {
             });
             const n = NumberValueObject.create(1);
             const result = testFunction.calculate(x, n);
-            expect(getObjectValue(result)).toBe(0);
+            expect(getObjectValue(result)).toBe(ErrorType.NA);
         });
 
         it('Value is error', () => {
@@ -113,7 +118,10 @@ describe('Test besselj function', () => {
             });
             const n = NumberValueObject.create(1);
             const result = testFunction.calculate(x, n);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.4400505856771301, 0, 0.5058005725559581, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NA],
+                [0, -0.07714535200539635, 0.5324190500345355, ErrorType.VALUE, -0.3390589582725358, ErrorType.NAME],
+            ]);
         });
     });
 });

@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
+import { DateSystem, excelDateSerial, getDateSystemMaxSerial } from '@univerjs/core';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { DateSystem, excelDateSerial, getDateSystemMaxSerial } from '@univerjs/core';
 import { DEFAULT_DATE_FORMAT } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
@@ -29,8 +29,6 @@ export class DateFunction extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 3;
-
-    protected readonly useExcelDateBounds: boolean = false;
 
     override calculate(year: BaseValueObject, month: BaseValueObject, day: BaseValueObject) {
         const maxRowLength = Math.max(
@@ -80,17 +78,15 @@ export class DateFunction extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.NUM);
             }
 
-            if (yearValue < (this.useExcelDateBounds ? 1900 : 1899)) {
+            if (yearValue < 1900) {
                 yearValue += 1900;
             }
-            if (this.useExcelDateBounds) {
-                if (!this._isExcelMonthValid(yearValue, monthValue)) {
-                    return ErrorValueObject.create(ErrorType.NUM);
-                }
-                // Excel uses 32767 for a day outside the signed 16-bit range.
-                if (dayValue < -32768 || dayValue > 32767) {
-                    dayValue = 32767;
-                }
+            if (!this._isExcelMonthValid(yearValue, monthValue)) {
+                return ErrorValueObject.create(ErrorType.NUM);
+            }
+            // Excel uses 32767 for a day outside the signed 16-bit range.
+            if (dayValue < -32768 || dayValue > 32767) {
+                dayValue = 32767;
             }
 
             // Build the serial from the first day of the normalized month. This keeps
@@ -99,7 +95,7 @@ export class DateFunction extends BaseFunction {
             const firstDateOfMonth = new Date(Date.UTC(yearValue, monthValue - 1, 1));
             const currentSerial = excelDateSerial(firstDateOfMonth, this.getDateSystem()) + dayValue - 1;
 
-            if (currentSerial < 0 || (this.useExcelDateBounds && currentSerial > getDateSystemMaxSerial(this.getDateSystem()))) {
+            if (currentSerial < 0 || currentSerial > getDateSystemMaxSerial(this.getDateSystem())) {
                 return ErrorValueObject.create(ErrorType.NUM);
             }
 

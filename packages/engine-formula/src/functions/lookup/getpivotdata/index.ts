@@ -14,18 +14,17 @@
  * limitations under the License.
  */
 
-import type { ICellData, IRange, Nullable, Styles } from '@univerjs/core';
+import type { IAccessor, ICellData, IRange, Nullable, Styles } from '@univerjs/core';
+import { createIdentifier, Quantity } from '@univerjs/core';
+import type { IFunctionNames } from '../../../basics/function';
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { createIdentifier } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-const PIVOT_SCAN_ROW_LIMIT = 200;
-const PIVOT_SCAN_COLUMN_LIMIT = 50;
 const PIVOT_TOTAL_SUFFIX = ' TOTAL';
 const PIVOT_GRAND_TOTAL_LABEL = 'Grand Total';
 const PIVOT_YEAR_FIELD = 'YEAR';
@@ -105,7 +104,7 @@ interface IPivotCellReader {
 class PivotCellReader implements IPivotCellReader {
     private readonly _styles: Nullable<Styles>;
 
-    constructor(private readonly _anchor: BaseReferenceObject, private readonly _range?: IRange, private readonly _rightToLeft = false) {
+    constructor(private readonly _anchor: BaseReferenceObject, private readonly _range: IRange, private readonly _rightToLeft = false) {
         this._styles = _anchor.getCurrentStylesData();
     }
 
@@ -143,11 +142,11 @@ class PivotCellReader implements IPivotCellReader {
             return null;
         }
         const runtimeCell = this._anchor.getCurrentRuntimeSheetData()?.getValue(row, physicalColumn);
-        return runtimeCell ?? (this._range && this._anchor.getRuntimeFeatureCellValue(row, physicalColumn)) ?? this._storedCell(row, physicalColumn);
+        return runtimeCell ?? this._anchor.getRuntimeFeatureCellValue(row, physicalColumn) ?? this._storedCell(row, physicalColumn);
     }
 
     private _physicalColumn(column: number): number {
-        return this._rightToLeft && this._range ? this._range.startColumn + this._range.endColumn - column : column;
+        return this._rightToLeft ? this._range.startColumn + this._range.endColumn - column : column;
     }
 
     private _storedCell(row: number, column: number): Nullable<ICellData> {
@@ -156,7 +155,7 @@ class PivotCellReader implements IPivotCellReader {
 
     private _contains(row: number, column: number): boolean {
         const range = this._range;
-        return !range || (row >= range.startRow && row <= range.endRow && column >= range.startColumn && column <= range.endColumn);
+        return (row >= range.startRow && row <= range.endRow && column >= range.startColumn && column <= range.endColumn);
     }
 }
 
@@ -167,8 +166,12 @@ export class Getpivotdata extends BaseFunction {
 
     override needsReferenceObject = true;
 
+    constructor(name: IFunctionNames, private readonly _injector?: IAccessor) {
+        super(name);
+    }
+
     protected get pivotReportLookup(): IPivotFormulaReportLookup | undefined {
-        return undefined;
+        return this._injector?.get(IPivotFormulaReportLookup, Quantity.OPTIONAL) ?? undefined;
     }
 
     override calculate(...variants: FunctionVariantType[]): BaseValueObject {
@@ -184,12 +187,9 @@ export class Getpivotdata extends BaseFunction {
         const reference = anchor as BaseReferenceObject;
         const range = reference.getRangePosition();
         const lookup = this.pivotReportLookup;
-        if (!lookup && (range.startRow !== range.endRow || range.startColumn !== range.endColumn)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
         const report = lookup?.getPivotFormulaReport(reference.getUnitId(), reference.getSheetId(), range);
         const body = report?.ranges[report.ranges.length - 1];
-        if (lookup && !body) {
+        if (!report || !body) {
             return ErrorValueObject.create(ErrorType.REF);
         }
 
@@ -197,37 +197,33 @@ export class Getpivotdata extends BaseFunction {
         for (let index = 2; index < variants.length; index += 2) {
             const field = this._textArgument(variants[index]);
             const item = this._textArgument(variants[index + 1]);
-            const pageField = report?.layout?.pageFields?.find(({ names }) => names.some((name) => samePivotText(name, field)));
+            const pageField = report.layout?.pageFields?.find(({ names }) => names.some((name) => samePivotText(name, field)));
             if (pageField) {
                 const { value, displayValue } = pageField;
                 if (!value || (!samePivotText(value, item) && (displayValue === undefined || !samePivotText(displayValue, item)))) {
                     return ErrorValueObject.create(ErrorType.REF);
                 }
             } else {
-                if (report) {
-                    if (!report.fields.some((name) => samePivotText(name, field))) return ErrorValueObject.create(ErrorType.REF);
-                    const matchesField = (names: readonly string[]) => names.some((name) => samePivotText(name, field));
-                    const aliases = report.layout?.rowFieldNames?.find(matchesField) ?? report.layout?.columnFieldNames?.find(matchesField);
-                    const previous = fieldPairs.find(([name]) => samePivotText(name, field) || aliases?.some((alias) => samePivotText(name, alias)));
-                    if (previous) {
-                        if (!samePivotText(previous[1], item)) return ErrorValueObject.create(ErrorType.REF);
-                        continue;
-                    }
+                if (!report.fields.some((name) => samePivotText(name, field))) return ErrorValueObject.create(ErrorType.REF);
+                const matchesField = (names: readonly string[]) => names.some((name) => samePivotText(name, field));
+                const aliases = report.layout?.rowFieldNames?.find(matchesField) ?? report.layout?.columnFieldNames?.find(matchesField);
+                const previous = fieldPairs.find(([name]) => samePivotText(name, field) || aliases?.some((alias) => samePivotText(name, alias)));
+                if (previous) {
+                    if (!samePivotText(previous[1], item)) return ErrorValueObject.create(ErrorType.REF);
+                    continue;
                 }
                 fieldPairs.push([field, item]);
             }
         }
 
         let dataField = this._textArgument(variants[0]).trim();
-        if (report) {
-            const measure = report.dataFields.find((field) => samePivotText(field.displayName, dataField)) ??
-                report.dataFields.find((field) => samePivotText(field.sourceName, dataField));
-            if (!measure) {
-                return ErrorValueObject.create(ErrorType.REF);
-            }
-            dataField = measure.displayName || measure.sourceName;
+        const measure = report.dataFields.find((field) => samePivotText(field.displayName, dataField)) ??
+            report.dataFields.find((field) => samePivotText(field.sourceName, dataField));
+        if (!measure) {
+            return ErrorValueObject.create(ErrorType.REF);
         }
-        const result = visiblePivotGet(new PivotCellReader(reference, body, report?.layout?.rightToLeft), body ?? range, dataField, fieldPairs, report);
+        dataField = measure.displayName || measure.sourceName;
+        const result = visiblePivotGet(new PivotCellReader(reference, body, report.layout?.rightToLeft), body, dataField, fieldPairs, report);
 
         return result ?? ErrorValueObject.create(ErrorType.REF);
     }
@@ -254,30 +250,29 @@ function visiblePivotGet(
     anchorRange: IRange,
     dataField: string,
     fieldPairs: PivotFieldPair[],
-    report?: IPivotFormulaReport
+    report: IPivotFormulaReport
 ): Nullable<BaseValueObject> {
     const startRow = anchorRange.startRow;
     const startColumn = anchorRange.startColumn;
-    const maxRow = report ? anchorRange.endRow : startRow + PIVOT_SCAN_ROW_LIMIT;
-    const maxColumn = report ? anchorRange.endColumn : startColumn + PIVOT_SCAN_COLUMN_LIMIT;
-    const scanRange = report ? anchorRange : { startRow, startColumn, endRow: maxRow, endColumn: maxColumn };
+    const maxRow = anchorRange.endRow;
+    const maxColumn = anchorRange.endColumn;
 
-    const firstDataRow = report?.layout?.firstDataRow;
-    const grandTotalLabel = report?.layout?.grandTotalLabel ?? PIVOT_GRAND_TOTAL_LABEL;
+    const firstDataRow = report.layout?.firstDataRow;
+    const grandTotalLabel = report.layout?.grandTotalLabel ?? PIVOT_GRAND_TOTAL_LABEL;
     // A rowless report can put its only measure caption next to the values.
-    const rowlessCaptionRow = report?.layout?.columnSubtotals && firstDataRow === maxRow ? firstDataRow : undefined;
+    const rowlessCaptionRow = report.layout?.columnSubtotals && firstDataRow === maxRow ? firstDataRow : undefined;
     const lastHeaderRow = rowlessCaptionRow ?? (firstDataRow == null ? maxRow : Math.min(maxRow, firstDataRow - 1));
-    const columnFields = report?.columnFields;
-    const columnHeaders = report?.layout?.columnHeaders;
-    const rowMeasures = report?.layout?.rowMeasures;
-    const columnFieldNames = report?.layout?.columnFieldNames;
+    const columnFields = report.columnFields;
+    const columnHeaders = report.layout?.columnHeaders;
+    const rowMeasures = report.layout?.rowMeasures;
+    const columnFieldNames = report.layout?.columnFieldNames;
     const hierarchy = columnFieldNames && columnFieldNames.length > 1 ? columnFieldNames : undefined;
     const columnFieldIndex = (field: string) => columnFieldNames?.length
         ? columnFieldNames.findIndex((names) => names.some((name) => samePivotText(name, field)))
         : (columnFields?.findIndex((name) => samePivotText(name, field)) ?? -1);
     if (fieldPairs.some(([, item]) => !item.trim())) return null;
-    const columnPairs = report ? fieldPairs.filter(([field]) => columnFieldIndex(field) >= 0) : fieldPairs;
-    const sortedColumnPairs = report ? [...columnPairs].sort(([left], [right]) => columnFieldIndex(left) - columnFieldIndex(right)) : [];
+    const columnPairs = fieldPairs.filter(([field]) => columnFieldIndex(field) >= 0);
+    const sortedColumnPairs = [...columnPairs].sort(([left], [right]) => columnFieldIndex(left) - columnFieldIndex(right));
     const columnItems: PivotColumnItem[] = [];
     for (const [index, [field, item]] of sortedColumnPairs.entries()) {
         const level = columnFieldNames?.length ? columnFieldIndex(field) : index;
@@ -295,7 +290,7 @@ function visiblePivotGet(
         }
 
         const hasHeaderItems = columnItems.length > 1 || (columnItems.length === 1 &&
-            (rowMeasures !== undefined || columnHeaders !== undefined || dataColumn > startColumn || hierarchy != null || report?.layout?.columnSubtotals !== undefined));
+            (rowMeasures !== undefined || columnHeaders !== undefined || dataColumn > startColumn || hierarchy != null || report.layout?.columnSubtotals !== undefined));
         const columnMatch = columnPairs.length && !hasHeaderItems
             ? findPivotColumnItemMatch(
                 reader,
@@ -305,7 +300,7 @@ function visiblePivotGet(
                 maxColumn,
                 columnPairs,
                 firstDataRow,
-                report && report.layout?.columnGrandTotals === undefined ? grandTotalLabel : undefined
+                report.layout?.columnGrandTotals === undefined ? grandTotalLabel : undefined
             )
             : null;
         const matchedColumn = hasHeaderItems
@@ -324,23 +319,21 @@ function visiblePivotGet(
         if (hasHeaderItems && matchedColumn == null) {
             continue;
         }
-        const needsTotalColumn = report?.columnFields.length && !columnPairs.length;
+        const needsTotalColumn = report.columnFields.length && !columnPairs.length;
         const totalColumn = needsTotalColumn
             ? findPivotGrandTotalColumn(reader, headerRow, rowMeasures ? startColumn : dataColumn, anchorRange, dataField, report, grandTotalLabel, firstDataRow)
             : undefined;
-        if ((report && columnPairs.length && matchedColumn == null) || (needsTotalColumn && totalColumn == null)) {
+        if ((columnPairs.length && matchedColumn == null) || (needsTotalColumn && totalColumn == null)) {
             return null;
         }
         const resolvedColumn = matchedColumn ?? totalColumn ?? dataColumn;
-        const rowPairs = report
-            ? fieldPairs.filter(([field]) => columnFieldIndex(field) < 0)
-            : fieldPairs.filter((_, index) => index !== columnMatch?.index);
+        const rowPairs = fieldPairs.filter(([field]) => columnFieldIndex(field) < 0);
 
-        const row = findPivotResultRow(reader, scanRange, headerRow, dataColumn, resolvedColumn, dataField, rowPairs, report);
+        const row = findPivotResultRow(reader, anchorRange, headerRow, dataColumn, resolvedColumn, dataField, rowPairs, report);
         if (row == null) return null;
 
         const value = reader.value(row, resolvedColumn);
-        return report && value.isNull() ? NumberValueObject.create(0) : value;
+        return value.isNull() ? NumberValueObject.create(0) : value;
     }
 
     return null;
@@ -354,14 +347,14 @@ function findPivotResultRow(
     resolvedColumn: number,
     dataField: string,
     rowPairs: PivotFieldPair[],
-    report?: IPivotFormulaReport
+    report: IPivotFormulaReport
 ): Nullable<number> {
     const { startRow, startColumn, endRow, endColumn } = range;
-    const layout = report?.layout;
+    const layout = report.layout;
     const firstDataRow = layout?.firstDataRow;
     const compactGroups = layout?.compactRowGroups;
     const rowMeasures = layout?.rowMeasures;
-    if (rowMeasures && report) {
+    if (rowMeasures) {
         const measure = findPivotMeasureIndex(report, dataField);
         const row = findPivotMeasureRow(rowMeasures.rows, measure, rowPairs, layout?.rowFieldNames ?? [], rowMeasures.requireSubtotal);
         if (row == null || row < startRow || row > endRow || resolvedColumn < startColumn || resolvedColumn > endColumn) return;
@@ -492,17 +485,17 @@ function findPivotColumnByHeaderItems(
     dataColumn: number,
     dataField: string,
     items: readonly PivotColumnItem[],
-    dataStartRow?: number,
+    dataStartRow: number | undefined,
     levels = items.length,
-    report?: IPivotFormulaReport
+    report: IPivotFormulaReport
 ): number | undefined {
     const { startRow, startColumn, endRow, endColumn } = range;
-    const layout = report?.layout;
+    const layout = report.layout;
     const headers = layout?.columnHeaders;
     const subtotals = layout?.columnSubtotals;
     const rowMeasures = layout?.rowMeasures;
     const hasMeasureRow = !rowMeasures && (headers !== undefined || dataColumn > startColumn ||
-        (subtotals !== undefined && (report?.dataFields.length ?? 0) > 1 && headerRow === (dataStartRow ?? 0) - 1));
+        (subtotals !== undefined && report.dataFields.length > 1 && headerRow === (dataStartRow ?? 0) - 1));
     const firstDataRow = dataStartRow ?? findFirstPivotDataRow(
         reader,
         hasMeasureRow ? headerRow : headerRow + levels,
@@ -526,7 +519,7 @@ function findPivotColumnByHeaderItems(
     const matchesLegacySubtotal = requestsSubtotal && subtotals === undefined
         ? createLegacySubtotalMatcher(items, labels, deepestLevel, subtotalItem, layout?.subtotalLabel ?? 'Total', dataField, hasMeasureRow ? (column) => samePivotDataField(reader.text(headerRow, column), dataField) : undefined)
         : undefined;
-    const measure = report ? findPivotMeasureIndex(report, dataField) : -1;
+    const measure = findPivotMeasureIndex(report, dataField);
     const physicalColumn = (column: number) => layout?.rightToLeft ? startColumn + endColumn - column : column;
     const firstGrandTotal = layout?.columnGrandTotals?.[0];
     const firstColumn = rowMeasures?.firstColumn ?? headers?.firstColumn ?? (hasMeasureRow && dataColumn === startColumn ? startColumn : startColumn + 1);
@@ -541,7 +534,7 @@ function findPivotColumnByHeaderItems(
         if (subtotals !== undefined && physical === firstGrandTotal) break;
         const caption = headers ? reader.text(headers.measureRow, column).trim() : '';
         const measureChanged = caption !== '' && !samePivotText(caption, measureCaption) &&
-            report?.dataFields.some(({ displayName }) => samePivotDataField(caption, displayName));
+            report.dataFields.some(({ displayName }) => samePivotDataField(caption, displayName));
         if (measureChanged) measureCaption = caption;
         const subtotal = subtotals?.[subtotalIndex];
         if (subtotal?.[0] === physical) {

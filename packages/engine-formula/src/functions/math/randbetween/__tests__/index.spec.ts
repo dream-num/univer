@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Randbetween } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Randbetween } from '../index';
 
 describe('Test randbetween function', () => {
-    const testFunction = new Randbetween(FUNCTION_NAMES_MATH.RANDBETWEEN);
+    let testFunction: Randbetween;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.RANDBETWEEN);
+    });
 
     describe('Randbetween', () => {
         const mockRandom = vi.spyOn(Math, 'random');

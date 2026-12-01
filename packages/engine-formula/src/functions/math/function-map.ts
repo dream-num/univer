@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { FunctionDefinition } from '../base-function';
 import { Abs } from './abs';
 import { Acos } from './acos';
 import { Acosh } from './acosh';
@@ -66,7 +67,7 @@ import { Odd } from './odd';
 import { Pi } from './pi';
 import { Power } from './power';
 import { Product } from './product';
-import { Quotient } from './quotient';
+import { ExcelQuotient } from './quotient';
 import { Radians } from './radians';
 import { Rand } from './rand';
 import { Randarray } from './randarray';
@@ -98,7 +99,7 @@ import { Tan } from './tan';
 import { Tanh } from './tanh';
 import { Trunc } from './trunc';
 
-export const functionMath = [
+export const functionMath: FunctionDefinition[] = [
     [Abs, FUNCTION_NAMES_MATH.ABS],
     [Acos, FUNCTION_NAMES_MATH.ACOS],
     [Acosh, FUNCTION_NAMES_MATH.ACOSH],
@@ -150,7 +151,7 @@ export const functionMath = [
     [Pi, FUNCTION_NAMES_MATH.PI],
     [Power, FUNCTION_NAMES_MATH.POWER],
     [Product, FUNCTION_NAMES_MATH.PRODUCT],
-    [Quotient, FUNCTION_NAMES_MATH.QUOTIENT],
+    [ExcelQuotient, FUNCTION_NAMES_MATH.QUOTIENT],
     [Radians, FUNCTION_NAMES_MATH.RADIANS],
     [Rand, FUNCTION_NAMES_MATH.RAND],
     [Randarray, FUNCTION_NAMES_MATH.RANDARRAY],

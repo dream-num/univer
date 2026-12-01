@@ -500,6 +500,7 @@ describe('data-sync controllers', () => {
             configService
         );
         controller.registerSyncingMutations({ id: 'sheet.mutation.set-range-values' } as never);
+        controller.registerNonSnapshotMutations({ id: 'custom.signal.mutation' } as never);
 
         // Non-sheet unit (UNIVER_DOC) bypasses chunked path completely
         const docDisposable = controller.syncUnit('doc-1');
@@ -527,6 +528,13 @@ describe('data-sync controllers', () => {
                 }),
             },
         });
+        beforeCallback?.({
+            id: 'custom.signal.mutation',
+            type: CommandType.MUTATION,
+            params: { unitId: 'sheet-large' },
+        }, {});
+        expect(remoteInstanceImpl.createInstance).toHaveBeenCalledTimes(1);
+
         beforeCallback?.({
             id: 'sheet.mutation.set-range-values',
             type: CommandType.MUTATION,

@@ -44,18 +44,6 @@ import { IRPCChannelService } from '../../services/rpc/channel.service';
 import { ChannelClientDisposedError, fromModule, toModule } from '../../services/rpc/rpc.service';
 
 /**
- * Formula calculation control / metadata notification mutations that do not mutate
- * source workbook snapshot cells and therefore do not invalidate an in-flight chunked transfer.
- */
-const NON_MUTATING_SNAPSHOT_SIGNALS = new Set<string>([
-    'formula.mutation.set-formula-calculation-start',
-    'formula.mutation.set-trigger-formula-calculation-start',
-    'formula.mutation.set-formula-calculation-stop',
-    'formula.mutation.set-formula-calculation-notification',
-    'formula.mutation.set-array-formula-data',
-]);
-
-/**
  * This controller is responsible for syncing data from the primary thread to
  * the worker thread.
  *
@@ -69,6 +57,8 @@ export class DataSyncPrimaryController extends RxDisposable {
     private readonly _syncingUnits = new Set<string>();
 
     private readonly _syncingMutations = new Set<string>();
+
+    private readonly _nonSnapshotMutations = new Set<string>();
 
     private _syncMutationQueue: Promise<unknown> = Promise.resolve();
 
@@ -98,6 +88,14 @@ export class DataSyncPrimaryController extends RxDisposable {
 
     registerSyncingMutations(mutation: IMutation<object>): void {
         this._syncingMutations.add(mutation.id);
+    }
+
+    /**
+     * Register a mutation that does not mutate source document snapshots (e.g. calculation
+     * lifecycle signals) so it will not prematurely abort an in-flight chunked snapshot sync.
+     */
+    registerNonSnapshotMutations(mutation: IMutation<object>): void {
+        this._nonSnapshotMutations.add(mutation.id);
     }
 
     /**
@@ -248,7 +246,7 @@ export class DataSyncPrimaryController extends RxDisposable {
             if (
                 commandInfo.type === CommandType.MUTATION &&
                 !(options as IRemoteSyncMutationOptions)?.fromSync &&
-                !NON_MUTATING_SNAPSHOT_SIGNALS.has(commandInfo.id)
+                !this._nonSnapshotMutations.has(commandInfo.id)
             ) {
                 const params = commandInfo.params as { unitId?: string; unitID?: string } | undefined;
                 this._snapshotSender.beforeMutation(params?.unitId ?? params?.unitID);

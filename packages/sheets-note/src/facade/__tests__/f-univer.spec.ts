@@ -165,7 +165,7 @@ describe('sheets-note facade mixins', () => {
         expect(workbook).toBeTruthy();
         const sheet = workbook!.getActiveSheet();
 
-        const range = sheet.getRange(1, 1, 1, 1);
+        const range = sheet.getRange(3, 4);
         expect(range.getNote()).toBeUndefined();
 
         range.createOrUpdateNote({ width: 160, height: 72, note: 'hello', show: true });
@@ -180,7 +180,7 @@ describe('sheets-note facade mixins', () => {
         });
         expect(sheet.getNotes()).toHaveLength(1);
 
-        range.deleteNote();
+        sheet.getRange(2, 3).deleteNote();
         expect(range.getNote()).toBeUndefined();
         expect(sheet.getNotes()).toHaveLength(0);
     });

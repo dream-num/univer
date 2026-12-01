@@ -14,11 +14,31 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, Workbook } from '@univerjs/core';
-import type { ICopySheetCommandParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
+import type { IMutationInfo, IRange, Workbook } from '@univerjs/core';
+import type {
+    IAddWorksheetMergeMutationParams,
+    ICopySheetCommandParams,
+    IRemoveSheetCommandParams,
+} from '@univerjs/sheets';
+import {
+    cellToRange,
+    Disposable,
+    generateRandomId,
+    Inject,
+    IResourceManagerService,
+    IUniverInstanceService,
+    Rectangle,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    AddWorksheetMergeCommand,
+    CopySheetCommand,
+    getSheetCommandTarget,
+    INTERCEPTOR_POINT,
+    RemoveSheetCommand,
+    SheetInterceptorService,
+} from '@univerjs/sheets';
 import type { ISheetNote } from '../models/sheets-note.model';
-import { Disposable, generateRandomId, Inject, IResourceManagerService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
-import { CopySheetCommand, RemoveSheetCommand, SheetInterceptorService } from '@univerjs/sheets';
 import { RemoveNoteMutation, UpdateNoteMutation } from '../commands/mutations/note.mutation';
 import { PLUGIN_NAME } from '../const';
 import { SheetsNoteModel } from '../models/sheets-note.model';
@@ -31,6 +51,11 @@ interface INoteData {
     };
 }
 
+function isCoveredByMerge(note: ISheetNote, range: IRange) {
+    return (note.row !== range.startRow || note.col !== range.startColumn) &&
+        Rectangle.contains(range, cellToRange(note.row, note.col));
+}
+
 export class SheetsNoteResourceController extends Disposable {
     constructor(
         @IResourceManagerService private readonly _resourceManagerService: IResourceManagerService,
@@ -41,6 +66,33 @@ export class SheetsNoteResourceController extends Disposable {
         super();
         this._initSnapshot();
         this._initSheetChange();
+        this.disposeWithMe(this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.MERGE_REQUIRES_CONFIRMATION, {
+            handler: (value, { worksheet, range }, next) => {
+                const notes = this._sheetsNoteModel.getSheetNotes(worksheet.getUnitId(), worksheet.getSheetId());
+                if (!notes?.size) {
+                    return next(value);
+                }
+
+                // Excel counts a cell with a note as occupied when checking for a merge conflict.
+                let hasNote = false;
+                for (const note of notes.values()) {
+                    if (!Rectangle.contains(range, cellToRange(note.row, note.col))) {
+                        continue;
+                    }
+                    if (hasNote) {
+                        return true;
+                    }
+                    hasNote = true;
+                    if (note.row !== range.startRow || note.col !== range.startColumn) {
+                        const anchor = worksheet.getCellRaw(range.startRow, range.startColumn);
+                        if (anchor && worksheet.cellHasValue(anchor)) {
+                            return true;
+                        }
+                    }
+                }
+                return next(value);
+            },
+        }));
     }
 
     private _initSnapshot() {
@@ -93,17 +145,22 @@ export class SheetsNoteResourceController extends Disposable {
                     this._sheetsNoteModel.deleteUnitNotes(unitId);
                 },
                 onLoad: (unitId, value) => {
-                    // Load notes from the parsed data
+                    const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
                     Object.entries(value).forEach(([sheetId, sheetNotes]) => {
+                        const worksheet = workbook?.getSheetBySheetId(sheetId);
+                        const occupiedMerges = new Set<IRange>();
                         Object.entries(sheetNotes).forEach(([row, colNotes]) => {
                             Object.entries(colNotes).forEach(([col, note]) => {
-                                this._sheetsNoteModel.updateNote(
-                                    unitId,
-                                    sheetId,
-                                    Number(row),
-                                    Number(col),
-                                    note
-                                );
+                                let noteRow = Number(row);
+                                let noteCol = Number(col);
+                                const merge = worksheet?.getMergedCell(noteRow, noteCol);
+                                // Keep the first saved note visible and preserve every additional note for unmerge.
+                                if (merge && !occupiedMerges.has(merge)) {
+                                    occupiedMerges.add(merge);
+                                    noteRow = merge.startRow;
+                                    noteCol = merge.startColumn;
+                                }
+                                this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, note);
                             });
                         });
                     });
@@ -118,15 +175,17 @@ export class SheetsNoteResourceController extends Disposable {
             this._sheetInterceptorService.interceptCommand({
                 // eslint-disable-next-line max-lines-per-function
                 getMutations: (commandInfo) => {
-                    if (commandInfo.id === RemoveSheetCommand.id) {
+                    if (commandInfo.id === RemoveSheetCommand.id || commandInfo.id === AddWorksheetMergeCommand.id) {
                         const params = commandInfo.params as IRemoveSheetCommandParams;
-                        const unitId = params.unitId || this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
-                        const subUnitId = params.subUnitId || this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()?.getSheetId();
-
-                        if (!unitId || !subUnitId) {
+                        const target = getSheetCommandTarget(this._univerInstanceService, params);
+                        if (!target) {
                             return { redos: [], undos: [] };
                         }
 
+                        const { unitId, subUnitId } = target;
+                        const ranges = commandInfo.id === AddWorksheetMergeCommand.id
+                            ? (commandInfo.params as IAddWorksheetMergeMutationParams).ranges
+                            : undefined;
                         const sheetNotes = this._sheetsNoteModel.getSheetNotes(unitId, subUnitId);
 
                         if (!sheetNotes) {
@@ -137,6 +196,9 @@ export class SheetsNoteResourceController extends Disposable {
                         const undos: IMutationInfo[] = [];
 
                         sheetNotes.forEach((note) => {
+                            if (ranges && !ranges.some((range) => isCoveredByMerge(note, range))) {
+                                return;
+                            }
                             redos.push({
                                 id: RemoveNoteMutation.id,
                                 params: {

@@ -55,7 +55,6 @@ import {
     UNDO_REDO_HISTORY_LIMIT_CONFIG_KEY,
 } from './services/undoredo/undoredo.service';
 import { UserManagerService } from './services/user-manager/user-manager.service';
-import { DisposableCollection, toDisposable } from './shared/lifecycle';
 import { Workbook } from './sheets/workbook';
 
 export interface IUniverConfig {
@@ -130,7 +129,7 @@ export class Univer implements IDisposable {
         return this._injector.get(PluginService);
     }
 
-    private _disposingCallbacks = new DisposableCollection();
+    private readonly _lifecycleService: LifecycleService;
 
     /**
      * Create a Univer instance.
@@ -157,6 +156,7 @@ export class Univer implements IDisposable {
             undoRedoHistoryLimit ?? DEFAULT_UNDO_REDO_HISTORY_LIMIT
         );
 
+        this._lifecycleService = injector.get(LifecycleService);
         this._init(injector);
     }
 
@@ -176,12 +176,11 @@ export class Univer implements IDisposable {
      * @returns To remove this callback function from this Univer instance's on disposing list.
      */
     onDispose(callback: () => void): IDisposable {
-        const d = this._disposingCallbacks.add(toDisposable(callback));
-        return toDisposable(() => d.dispose(true));
+        return this._lifecycleService.onDispose(callback);
     }
 
     dispose(): void {
-        this._disposingCallbacks.dispose();
+        this._lifecycleService.dispose();
         this._injector.dispose();
     }
 
@@ -228,9 +227,8 @@ export class Univer implements IDisposable {
     }
 
     private _tryProgressToReady(): void {
-        const lifecycleService = this._injector.get(LifecycleService);
-        if (lifecycleService.stage < LifecycleStages.Ready) {
-            this._injector.get(LifecycleService).stage = LifecycleStages.Ready;
+        if (this._lifecycleService.stage < LifecycleStages.Ready) {
+            this._lifecycleService.stage = LifecycleStages.Ready;
         }
     }
 

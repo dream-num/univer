@@ -16,9 +16,10 @@
 
 import type { ReactNode } from 'react';
 import { DownIcon } from '@univerjs/icons';
-import { useContext, useId, useState } from 'react';
+import { useContext, useState } from 'react';
 import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { createComponentId } from '../../helper/create-component-id';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 
 interface IAccordionItem {
@@ -28,6 +29,7 @@ interface IAccordionItem {
 }
 
 export interface IAccordionProps {
+    id?: string;
     className?: string;
     items: IAccordionItem[];
     defaultOpenIndex?: number | null;
@@ -38,7 +40,8 @@ export interface IAccordionProps {
 export function Accordion(props: IAccordionProps) {
     const { className, defaultOpenIndex = null, items, onOpenIndexChange } = props;
     const { direction } = useContext(ConfigContext);
-    const accordionId = useId();
+    const [generatedId] = useState(createComponentId);
+    const accordionId = props.id ?? generatedId;
     const [innerOpenIndex, setInnerOpenIndex] = useState<number | null>(defaultOpenIndex);
     const openIndex = props.openIndex !== undefined ? props.openIndex : innerOpenIndex;
 

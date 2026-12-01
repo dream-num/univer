@@ -30,11 +30,12 @@ import {
     SearchIcon,
     SymbolsIcon,
 } from '@univerjs/icons';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
 import type { IPopup } from '../../services/popup/canvas-popup.service';
 import type { EmojiCategory, EmojiSkinTone, IEmojiItem, IEmojiVariant } from './emoji-picker-utils';
 import { useDependency, useObservable } from '../../utils/di';
+import { useDeferredValue } from '../hooks/use-deferred-value';
 import { useVirtualList } from '../hooks/virtual-list';
 import {
     applyEmojiSkinTone,

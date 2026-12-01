@@ -20,7 +20,7 @@ import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import type { ISheetDrawing, ISheetDrawingPlacement, ISheetDrawingPlacementInput, ISheetImage } from '@univerjs/sheets-drawing';
 import { DrawingTypeEnum, generateRandomId, ImageSourceType } from '@univerjs/core';
 import { isGroupableDrawingType } from '@univerjs/drawing';
-import { getGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
+import { getDrawingGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import { getSheetDrawingPlacement, GroupSheetDrawingCommand, InsertSheetDrawingCommand, ISheetDrawingService, normalizeSheetDrawingPlacement, RemoveSheetDrawingCommand, SetSheetDrawingCommand, SetSheetDrawingPlacementCommand, SetWorksheetBackgroundImageCommand, SheetDrawingAnchorType, UngroupSheetDrawingCommand } from '@univerjs/sheets-drawing';
 import { FWorksheet } from '@univerjs/sheets/facade';
@@ -782,7 +782,7 @@ export class FWorksheetDrawingMixin extends FWorksheet implements IFWorksheetDra
         if (drawings.some((drawing) => !isGroupableDrawingType(drawing!.drawingType))) return null;
 
         const validDrawings = drawings as ISheetDrawing[];
-        const groupTransform = getGroupState(0, 0, validDrawings.map((drawing) => drawing.transform || {}));
+        const groupTransform = getDrawingGroupState(0, 0, validDrawings.map((drawing) => drawing.transform || {}));
         const groupParam = {
             unitId,
             subUnitId,

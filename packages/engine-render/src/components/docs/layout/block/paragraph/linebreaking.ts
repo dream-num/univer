@@ -614,18 +614,6 @@ function _getFollowingIndentedParagraphAnchorLeft(
         : undefined;
 }
 
-function _changeDrawingToSkeletonFormat(
-    drawingIds: string[],
-    drawings: IDrawings
-): Map<string, IDocumentSkeletonDrawing> {
-    const skeDrawings: Map<string, IDocumentSkeletonDrawing> = new Map();
-    drawingIds.forEach((drawingId) => {
-        const drawingOrigin = drawings[drawingId];
-        drawingOrigin && skeDrawings.set(drawingId, _getDrawingSkeletonFormat(drawingOrigin));
-    });
-    return skeDrawings;
-}
-
 function _getDrawingSkeletonFormat(drawingOrigin: IDocDrawingBase): IDocumentSkeletonDrawing {
     const { drawingId } = drawingOrigin;
 

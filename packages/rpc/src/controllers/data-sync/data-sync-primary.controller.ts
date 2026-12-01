@@ -52,6 +52,12 @@ export class DataSyncPrimaryController extends RxDisposable {
 
     private readonly _syncingUnits = new Set<string>();
 
+    private readonly _unitGenerations = new Map<string, number>();
+
+    private _unitGenerationSeq = 0;
+
+    private _isDisposed = false;
+
     private readonly _syncingMutations = new Set<string>();
 
     private readonly _nonSnapshotMutations = new Set<string>();
@@ -76,8 +82,11 @@ export class DataSyncPrimaryController extends RxDisposable {
     }
 
     override dispose(): void {
+        this._isDisposed = true;
         this._snapshotSender?.dispose();
         this._snapshotSender = null;
+        this._syncingUnits.clear();
+        this._unitGenerations.clear();
         super.dispose();
     }
 
@@ -99,7 +108,9 @@ export class DataSyncPrimaryController extends RxDisposable {
      */
     syncUnit(unitId: string): IDisposable {
         const alreadySyncing = this._syncingUnits.has(unitId);
-        this._syncingUnits.add(unitId);
+        if (!alreadySyncing) {
+            this._activateUnitSync(unitId);
+        }
         const unit = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
             ?? this._univerInstanceService.getUnit<BaseDataModel>(unitId, UniverInstanceType.UNIVER_BASE);
         if (!alreadySyncing && unit) {
@@ -112,7 +123,7 @@ export class DataSyncPrimaryController extends RxDisposable {
 
         return toDisposable(() => {
             if (!alreadySyncing) {
-                this._syncingUnits.delete(unitId);
+                this._deactivateUnitSync(unitId);
             }
             if (!alreadySyncing && unit) {
                 this._snapshotSender?.cancel(unit.getUnitId());
@@ -126,21 +137,35 @@ export class DataSyncPrimaryController extends RxDisposable {
     /** Sync registered mutations for a unit without creating a replica unit. */
     syncUnitMutations(unitId: string): IDisposable {
         const alreadySyncing = this._syncingUnits.has(unitId);
-        this._syncingUnits.add(unitId);
+        if (!alreadySyncing) {
+            this._activateUnitSync(unitId);
+        }
         return toDisposable(() => {
             if (!alreadySyncing) {
-                this._syncingUnits.delete(unitId);
+                this._deactivateUnitSync(unitId);
             }
         });
     }
 
     async syncMutation(commandInfo: IMutationInfo, options?: IRemoteSyncMutationOptions): Promise<boolean> {
-        const unitId = (commandInfo.params as { unitId?: string } | undefined)?.unitId || undefined;
+        const params = commandInfo.params as { unitId?: string; unitID?: string } | undefined;
+        const unitId = params?.unitId || params?.unitID || undefined;
+        const expectedGeneration = unitId ? this._unitGenerations.get(unitId) : undefined;
+        const isStale = (): boolean =>
+            this._isDisposed ||
+            (expectedGeneration !== undefined && this._unitGenerations.get(unitId!) !== expectedGeneration);
+
         const sync = async (): Promise<boolean> => {
+            if (isStale()) {
+                return false;
+            }
             await this._remoteReady;
+            if (isStale()) {
+                return false;
+            }
             if (this._snapshotSender) {
                 const ready = await this._snapshotSender.waitForUnit(unitId);
-                if (!ready) {
+                if (!ready || isStale()) {
                     return false;
                 }
             }
@@ -153,6 +178,16 @@ export class DataSyncPrimaryController extends RxDisposable {
 
     async waitForPendingMutations(): Promise<void> {
         await this._syncMutationQueue.catch(() => false);
+    }
+
+    private _activateUnitSync(unitId: string): void {
+        this._syncingUnits.add(unitId);
+        this._unitGenerations.set(unitId, ++this._unitGenerationSeq);
+    }
+
+    private _deactivateUnitSync(unitId: string): void {
+        this._syncingUnits.delete(unitId);
+        this._unitGenerations.delete(unitId);
     }
 
     private _initRPCChannels(): void {
@@ -171,7 +206,7 @@ export class DataSyncPrimaryController extends RxDisposable {
     }
 
     private _createRemoteInstance(params: ICreateInstanceParams): Promise<boolean> {
-        if (this._snapshotSender && this._snapshotSender.shouldUseChunked(params)) {
+        if (this._snapshotSender) {
             return this._snapshotSender.createInstance(params);
         }
         return this._remoteInstanceService.createInstance(params);
@@ -179,19 +214,24 @@ export class DataSyncPrimaryController extends RxDisposable {
 
     private _init(): void {
         this._univerInstanceService.getTypeOfUnitAdded$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(takeUntil(this.dispose$)).subscribe((event) => {
-            const { unit: sheet } = event;
-            this._syncingUnits.add(sheet.getUnitId());
+            const { unit: sheet, options } = event;
+            this._activateUnitSync(sheet.getUnitId());
 
-            // If a sheet is created, it should sync the data to the worker thread.
-            this._handleRemoteRequest(this._createRemoteInstance({
+            const params: ICreateInstanceParams = {
                 unitID: sheet.getUnitId(),
                 type: UniverInstanceType.UNIVER_SHEET,
                 snapshot: sheet.getSnapshot(),
-            }), 'create the remote workbook');
+            };
+            if (options?.makeCurrent === false) {
+                params.makeCurrent = false;
+            }
+
+            // If a sheet is created, it should sync the data to the worker thread.
+            this._handleRemoteRequest(this._createRemoteInstance(params), 'create the remote workbook');
         });
 
         this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(takeUntil(this.dispose$)).subscribe((workbook) => {
-            this._syncingUnits.delete(workbook.getUnitId());
+            this._deactivateUnitSync(workbook.getUnitId());
             this._snapshotSender?.cancel(workbook.getUnitId());
             // If a sheet is disposed, it should sync the data to the worker thread.
             this._handleRemoteRequest(this._remoteInstanceService.disposeInstance({

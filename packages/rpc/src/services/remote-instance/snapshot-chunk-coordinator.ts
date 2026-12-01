@@ -22,6 +22,7 @@ export interface ICreateInstanceParams {
     unitID: string;
     type: UniverInstanceType;
     snapshot: IWorkbookData | IBaseSnapshot;
+    makeCurrent?: boolean;
 }
 
 export interface IBeginCreateInstanceParams {
@@ -39,6 +40,7 @@ export interface IPutInstanceChunkParams {
 export interface ICommitCreateInstanceParams {
     token: string;
     parts: number;
+    makeCurrent?: boolean;
 }
 
 export interface IAbortCreateInstanceParams {
@@ -159,7 +161,7 @@ export class SnapshotChunkReceiver {
         return true;
     }
 
-    commit({ token, parts }: ICommitCreateInstanceParams): Promise<boolean> {
+    commit({ token, parts, makeCurrent }: ICommitCreateInstanceParams): Promise<boolean> {
         const session = this._getSession(token);
         if (!Number.isSafeInteger(parts) || parts < 0 || session.parts.size !== parts) {
             throw new Error('Missing snapshot blocks');
@@ -169,8 +171,28 @@ export class SnapshotChunkReceiver {
                 throw new Error('Missing snapshot blocks');
             }
         }
+        const params = makeCurrent === false
+            ? { ...session.params, makeCurrent: false }
+            : session.params;
         this.abort({ token });
-        return this._createInstance(session.params);
+        return this._createInstance(params);
+    }
+
+    hasSession(token: string): boolean {
+        return this._sessions.has(token);
+    }
+
+    getUnitSessionToken(unitID: string): string | undefined {
+        return this._units.get(unitID);
+    }
+
+    abortUnit(unitID: string): string | null {
+        const token = this._units.get(unitID);
+        if (!token) {
+            return null;
+        }
+        this.abort({ token });
+        return token;
     }
 
     abort({ token }: IAbortCreateInstanceParams): boolean {
@@ -198,6 +220,7 @@ export class SnapshotChunkReceiver {
 
 interface ISenderSessionState {
     token: string;
+    createSequence: number | null;
     codec: ISnapshotChunkCodec;
     params: ICreateInstanceParams;
     stopped: boolean;
@@ -220,9 +243,11 @@ export class SnapshotChunkSender {
     private readonly _codecsByType = new Map<UniverInstanceType, ISnapshotChunkCodec>();
     private readonly _pending = new Map<string, ISenderSessionState>();
     private readonly _failures = new Map<string, unknown>();
+    private readonly _latestCreateSequenceByType = new Map<UniverInstanceType, number>();
     private readonly _scheduler: IMacrotaskScheduler;
     private readonly _inFlight: number;
     private _sequence = 0;
+    private _createSequence = 0;
     private _disposed = false;
     private _remoteUnsupported = false;
 
@@ -280,6 +305,11 @@ export class SnapshotChunkSender {
         this.cancel(params.unitID);
         this._failures.delete(params.unitID);
 
+        const createSequence = params.makeCurrent === false ? null : ++this._createSequence;
+        if (createSequence !== null) {
+            this._latestCreateSequenceByType.set(params.type, createSequence);
+        }
+
         if (!this.shouldUseChunked(params)) {
             return this._remote.createInstance(params);
         }
@@ -294,6 +324,7 @@ export class SnapshotChunkSender {
 
         const state: ISenderSessionState = {
             token: `snapshot-${++this._sequence}`,
+            createSequence,
             codec,
             params,
             stopped: false,
@@ -371,7 +402,13 @@ export class SnapshotChunkSender {
             this.cancel(unitID);
         }
         this._failures.clear();
+        this._latestCreateSequenceByType.clear();
         this._scheduler.close();
+    }
+
+    private _shouldMakeCurrent(state: ISenderSessionState): boolean {
+        return state.createSequence !== null &&
+            this._latestCreateSequenceByType.get(state.params.type) === state.createSequence;
     }
 
     private _finish(state: ISenderSessionState, result: boolean, error?: unknown): void {
@@ -397,9 +434,11 @@ export class SnapshotChunkSender {
         if (typeof this._remote.abortCreateInstance !== 'function') {
             return;
         }
-        Promise.resolve()
-            .then(() => this._remote.abortCreateInstance?.({ token: state.token }))
-            .catch(() => false);
+        try {
+            Promise.resolve(this._remote.abortCreateInstance({ token: state.token })).catch(() => false);
+        } catch {
+            // ignore synchronous abort errors from mock or disposed peers
+        }
     }
 
     private _canSafelyFallbackToLegacy(state: ISenderSessionState): boolean {
@@ -407,8 +446,11 @@ export class SnapshotChunkSender {
     }
 
     private _invokeLegacyCreateSynchronously(state: ISenderSessionState): void {
+        const createParams = this._shouldMakeCurrent(state) || state.params.makeCurrent === false
+            ? state.params
+            : { ...state.params, makeCurrent: false };
         try {
-            Promise.resolve(this._remote.createInstance(state.params)).then(
+            Promise.resolve(this._remote.createInstance(createParams)).then(
                 (value) => this._finish(state, value),
                 (failure) => this._finish(state, false, failure)
             );
@@ -488,10 +530,10 @@ export class SnapshotChunkSender {
 
             if (!state.stopped) {
                 state.commitAttempted = true;
-                const created = await this._remote.commitCreateInstance!({
-                    token: state.token,
-                    parts: state.parts,
-                });
+                const commitParams: ICommitCreateInstanceParams = this._shouldMakeCurrent(state)
+                    ? { token: state.token, parts: state.parts }
+                    : { token: state.token, parts: state.parts, makeCurrent: false };
+                const created = await this._remote.commitCreateInstance!(commitParams);
                 this._finish(state, created);
             }
         } catch (error) {

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IWorkbookData } from '@univerjs/core';
-import { UniverInstanceType } from '@univerjs/core';
+import type { IWorkbookData, Workbook } from '@univerjs/core';
+import { LocaleType, LogLevel, Univer, UniverInstanceType } from '@univerjs/core';
 import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, vi } from 'vitest';
 import type { IChunkedRemoteEndpoint, ICreateInstanceParams } from '../snapshot-chunk-coordinator';
@@ -577,5 +577,209 @@ describe('snapshot-chunk codec & coordinator', () => {
         expect(binaryChunks[0].cellCount).toBe(1);
         expect(binaryChunks[0].structuredRows).toBeDefined();
         expect(binaryChunks[1].cellCount).toBe(8192);
+    });
+
+    it('preserves explicit empty rows (e.g. cellData[20000] = {}) and plain Object prototypes across round-trip', () => {
+        const cellData: Record<number, Record<number, Record<string, unknown>>> = {};
+        for (let r = 0; r < 16384; r++) {
+            cellData[r] = { 0: { v: r } };
+        }
+        cellData[20000] = {};
+
+        const original: IWorkbookData = {
+            ...makeSnapshot(),
+            sheetOrder: ['sheet', 'emptyOnly'],
+            sheets: {
+                sheet: { id: 'sheet', name: 'Sheet1', cellData: cellData as never },
+                emptyOnly: { id: 'emptyOnly', name: 'Sheet2', cellData: { 500: {} } as never },
+            },
+        };
+
+        const codec = new SheetRowJsonSnapshotCodec();
+        expect(codec.shouldChunk(original)).toBe(true);
+        const chunks = Array.from(codec.iterateChunks(original));
+        const restored = codec.extractMetadata(original);
+        for (const chunk of chunks) {
+            codec.applyChunk(restored, structuredClone(chunk));
+        }
+
+        expect(Object.getPrototypeOf(restored.sheets)).toBe(Object.prototype);
+        expect(Object.getPrototypeOf(restored.sheets.sheet.cellData)).toBe(Object.prototype);
+        expect(Object.getPrototypeOf(restored.sheets.sheet.cellData![0])).toBe(Object.prototype);
+        expect(Object.prototype.hasOwnProperty.call(restored.sheets.sheet.cellData, '20000')).toBe(true);
+        expect(restored.sheets.sheet.cellData![20000]).toEqual({});
+        expect(Object.prototype.hasOwnProperty.call(restored.sheets.emptyOnly.cellData, '500')).toBe(true);
+        expect(restored.sheets.emptyOnly.cellData![500]).toEqual({});
+
+        const univer = new Univer({ locale: LocaleType.EN_US, logLevel: LogLevel.SILENT });
+        const baselineBook = univer.createUnit<IWorkbookData, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            structuredClone({ ...original, id: 'baseline-book' })
+        );
+        const restoredBook = univer.createUnit<IWorkbookData, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            { ...restored, id: 'restored-book' }
+        );
+        expect(restoredBook.getSheetBySheetId('sheet')!.getLastRowWithContent()).toBe(
+            baselineBook.getSheetBySheetId('sheet')!.getLastRowWithContent()
+        );
+        expect(restoredBook.getSheetBySheetId('sheet')!.getLastRowWithContent()).toBe(20000);
+        expect(restoredBook.getSheetBySheetId('emptyOnly')!.getLastRowWithContent()).toBe(500);
+        univer.dispose();
+    });
+
+    it('enforces the 512 KiB UTF-8 byte budget for CJK, JSON-escaped control chars, emoji, and non-plain cells', () => {
+        const codec = new SheetRowJsonSnapshotCodec();
+        const encoder = new TextEncoder();
+        const maxBytes = 512 * 1024;
+
+        const cases: Array<{ label: string; value: string; count: number }> = [
+            { label: 'CJK', value: '汉'.repeat(1024), count: 500 },
+            { label: 'control-escapes', value: '\u0000'.repeat(1024), count: 500 },
+            { label: 'emoji-surrogates', value: '😀'.repeat(512), count: 500 },
+            { label: 'quotes-and-slashes', value: '"\\\n'.repeat(340), count: 500 },
+        ];
+
+        for (const testCase of cases) {
+            const cellData: Record<number, Record<number, { v: string }>> = {};
+            for (let r = 0; r < testCase.count; r++) {
+                cellData[r] = { 0: { v: testCase.value } };
+            }
+            const book: IWorkbookData = {
+                ...makeSnapshot(),
+                sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData } },
+            };
+            const chunks = Array.from(codec.iterateChunks(book));
+            expect(chunks.length, testCase.label).toBeGreaterThan(1);
+
+            const restored = codec.extractMetadata(book);
+            for (const chunk of chunks) {
+                expect(chunk.json, testCase.label).toBeDefined();
+                const utf8Bytes = encoder.encode(chunk.json!).byteLength;
+                expect(utf8Bytes, testCase.label).toBeLessThanOrEqual(maxBytes);
+                codec.applyChunk(restored, chunk);
+            }
+            expect(restored.sheets.sheet.cellData![0][0].v, testCase.label).toBe(testCase.value);
+            expect(restored.sheets.sheet.cellData![testCase.count - 1][0].v, testCase.label).toBe(testCase.value);
+        }
+
+        // Non-plain object placed directly as a cell value is also byte-accounted and isolated
+        const directBinaryBook: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    name: 'Sheet1',
+                    cellData: {
+                        0: {
+                            0: { v: 'before' } as never,
+                            1: new Uint8Array(700 * 1024) as never,
+                            2: { v: 'after' } as never,
+                        },
+                    },
+                },
+            },
+        };
+        const directChunks = Array.from(codec.iterateChunks(directBinaryBook));
+        expect(directChunks.map((c) => c.cellCount)).toEqual([1, 1, 1]);
+        expect(directChunks[1].structuredRows).toBeDefined();
+    });
+
+    it('marks superseded chunked commits and fallbacks with makeCurrent: false while honoring makeCurrent: false on newer units', async () => {
+        let releaseGate!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            releaseGate = resolve;
+        });
+        const commits: Array<{ token: string; parts: number; makeCurrent?: boolean }> = [];
+        const legacyCreates: ICreateInstanceParams[] = [];
+
+        const sender = new SnapshotChunkSender(
+            {
+                createInstance: async (params) => {
+                    legacyCreates.push(params);
+                    return true;
+                },
+                beginCreateInstance: async () => true,
+                putInstanceChunk: async () => {
+                    await gate;
+                    return true;
+                },
+                commitCreateInstance: async (params) => {
+                    commits.push(params);
+                    return true;
+                },
+                abortCreateInstance: async () => true,
+            },
+            { yieldTask: () => setImmediate() },
+            [new SheetRowJsonSnapshotCodec({ minCells: 2, batchCells: 2 })]
+        );
+
+        const largeA: ICreateInstanceParams = {
+            unitID: 'book-a',
+            type: UniverInstanceType.UNIVER_SHEET,
+            snapshot: { ...makeSnapshot(), id: 'book-a' },
+        };
+        const smallB: ICreateInstanceParams = {
+            unitID: 'book-b',
+            type: UniverInstanceType.UNIVER_SHEET,
+            snapshot: {
+                ...makeSnapshot(),
+                id: 'book-b',
+                sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: { 0: { 0: { v: 1 } } } } },
+            },
+        };
+
+        const createA = sender.createInstance(largeA);
+        await expect(sender.createInstance(smallB)).resolves.toBe(true);
+        expect(legacyCreates[0]).toEqual(smallB);
+        expect('makeCurrent' in legacyCreates[0]).toBe(false);
+
+        releaseGate();
+        await expect(createA).resolves.toBe(true);
+        expect(commits).toHaveLength(1);
+        expect(commits[0].makeCurrent).toBe(false);
+
+        // Fallback after a newer unit was created must also preserve makeCurrent: false
+        let releaseGate2!: () => void;
+        const gate2 = new Promise<void>((resolve) => {
+            releaseGate2 = resolve;
+        });
+        const sender2 = new SnapshotChunkSender(
+            {
+                createInstance: async (params) => {
+                    legacyCreates.push(params);
+                    return true;
+                },
+                beginCreateInstance: async () => {
+                    await gate2;
+                    return true;
+                },
+                putInstanceChunk: async () => true,
+                commitCreateInstance: async (params) => {
+                    commits.push(params);
+                    return true;
+                },
+                abortCreateInstance: async () => true,
+            },
+            { yieldTask: () => setImmediate() },
+            [new SheetRowJsonSnapshotCodec({ minCells: 2, batchCells: 2 })]
+        );
+
+        const createA2 = sender2.createInstance(largeA);
+        await expect(sender2.createInstance(smallB)).resolves.toBe(true);
+        sender2.beforeMutation('book-a');
+        releaseGate2();
+        await expect(createA2).resolves.toBe(true);
+        expect(legacyCreates[legacyCreates.length - 1].unitID).toBe('book-a');
+        expect(legacyCreates[legacyCreates.length - 1].makeCurrent).toBe(false);
+
+        // Creating a newer unit with makeCurrent: false must NOT strip makeCurrent from an earlier chunked unit
+        const createA3 = sender.createInstance(largeA);
+        await expect(sender.createInstance({ ...smallB, makeCurrent: false })).resolves.toBe(true);
+        await expect(createA3).resolves.toBe(true);
+        expect(commits[commits.length - 1].makeCurrent).toBeUndefined();
+
+        sender.dispose();
+        sender2.dispose();
     });
 });

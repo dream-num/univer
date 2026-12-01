@@ -205,6 +205,55 @@ describe('remote-instance.service', () => {
         );
 
         await expect(service.abortCreateInstance!({ token: 'chunk-1' })).resolves.toBe(true);
+
+        // Late chunked commit superseded by a newer createInstance must pass { makeCurrent: false }
+        await expect(service.beginCreateInstance!({
+            token: 'late-a',
+            codecId: SHEET_ROW_JSON_CODEC_ID,
+            params: {
+                unitID: 'sheet-a',
+                type: UniverInstanceType.UNIVER_SHEET,
+                snapshot: {
+                    id: 'sheet-a',
+                    sheetOrder: ['sa'],
+                    sheets: { sa: { id: 'sa', cellData: {} } },
+                } as never,
+            },
+        })).resolves.toBe(true);
+        await expect(service.createInstance({
+            unitID: 'sheet-b',
+            type: UniverInstanceType.UNIVER_SHEET,
+            snapshot: { id: 'sheet-b' } as never,
+        })).resolves.toBe(true);
+        expect(createUnit).toHaveBeenLastCalledWith(UniverInstanceType.UNIVER_SHEET, { id: 'sheet-b' });
+
+        await expect(service.commitCreateInstance!({
+            token: 'late-a',
+            parts: 0,
+        })).resolves.toBe(true);
+        expect(createUnit).toHaveBeenLastCalledWith(
+            UniverInstanceType.UNIVER_SHEET,
+            expect.objectContaining({ id: 'sheet-a' }),
+            { makeCurrent: false }
+        );
+
+        // disposeInstance aborts any in-flight receiver session for that unit
+        await expect(service.beginCreateInstance!({
+            token: 'pending-c',
+            codecId: SHEET_ROW_JSON_CODEC_ID,
+            params: {
+                unitID: 'sheet-c',
+                type: UniverInstanceType.UNIVER_SHEET,
+                snapshot: {
+                    id: 'sheet-c',
+                    sheetOrder: ['sc'],
+                    sheets: { sc: { id: 'sc', cellData: {} } },
+                } as never,
+            },
+        })).resolves.toBe(true);
+        await expect(service.disposeInstance({ unitID: 'sheet-c' })).resolves.toBe(true);
+        await expect(service.commitCreateInstance!({ token: 'pending-c', parts: 0 })).rejects.toThrow(/session/i);
+
         (service as WebWorkerRemoteInstanceService).dispose();
     });
 });

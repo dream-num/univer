@@ -26,7 +26,7 @@ export class Coupnum extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number): BaseValueObject {
         const dateSystem = this.getDateSystem();
         const period = getBondPeriod(settlement, maturity, frequency, dateSystem);
-        if (dateSystem === DateSystem.Date1900 && period.previous <= 0) {
+        if (period.previous < 0 || (period.previous === 0 && dateSystem === DateSystem.Date1900)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
         return NumberValueObject.create(period.count);

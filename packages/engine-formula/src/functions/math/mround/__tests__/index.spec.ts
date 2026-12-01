@@ -32,7 +32,17 @@ const cases: IRegisteredFunctionCase[] = [
     { label: 'Value is normal number', args: [2.15, 1], expected: 2 },
     { label: 'Value is normal string', args: ['test', 1], expected: { error: ErrorType.VALUE } },
     { label: 'Value is number string', args: ['21.5', '1'], expected: 22 },
+    { label: 'rounds grouped numeric text', args: ['1,000', 3], expected: 999 },
+    { label: 'rounds currency text', args: ['$5', 2], expected: 6 },
+    { label: 'accepts a percentage as the multiple', args: [7, '50%'], expected: 7 },
 ];
+
+for (const text of ['0x10', '0b11', 'Infinity', '', ' ']) {
+    cases.push(
+        { label: `rejects ${JSON.stringify(text)} as the number`, args: [text, 1], expected: { error: ErrorType.VALUE } },
+        { label: `rejects ${JSON.stringify(text)} as the multiple`, args: [1, text], expected: { error: ErrorType.VALUE } }
+    );
+}
 
 describe('MROUND', () => {
     it.each(cases)('$label', (testCase) => {

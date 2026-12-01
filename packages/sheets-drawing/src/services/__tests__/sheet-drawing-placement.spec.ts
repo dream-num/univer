@@ -31,10 +31,12 @@ import { transformToAxisAlignPosition, transformToDrawingPosition } from '../../
 import {
     applySheetDrawingPlacement,
     getSheetDrawingTransformWithOrientation,
+    isCellAnchoredSheetDrawing,
     normalizeSheetDrawingPlacement,
     refreshSheetDrawingPlacement,
     transformDrawingsToChartSheet,
     tryRefreshSheetDrawingPlacement,
+    validateSheetDrawingPlacement,
 } from '../sheet-drawing-placement';
 import { SheetDrawingAnchorType } from '../sheet-drawing.service';
 
@@ -346,6 +348,34 @@ describe('sheet drawing placement extents', () => {
             })).toThrow('SHEET_DRAWING_PLACEMENT_EXTENT_INVALID');
         }
     );
+
+    it('identifies cell-anchored drawings and leaves grouped children untouched during validation and refresh', () => {
+        const skeleton = bed.get(SheetSkeletonService).ensureSkeleton('test', 'sheet1')!;
+        expect(isCellAnchoredSheetDrawing({ anchorType: undefined })).toBe(true);
+        expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Position })).toBe(true);
+        expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Both })).toBe(true);
+        expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.None })).toBe(false);
+        expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Both, groupId: '' })).toBe(true);
+        expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Both, groupId: 'group-1' })).toBe(false);
+        expect(isCellAnchoredSheetDrawing({ anchorType: SheetDrawingAnchorType.Position, groupId: 'group-1' })).toBe(false);
+
+        const groupedChild: ISheetDrawing = {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            drawingId: 'child-1',
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            groupId: 'group-1',
+            anchorType: SheetDrawingAnchorType.Both,
+            transform: { left: 734, top: 200, width: 413.333, height: 44, angle: 90 },
+            axisAlignSheetTransform: {
+                from: { row: 0, column: 0, rowOffset: 197.689, columnOffset: 562.737 },
+                to: { row: 0, column: 0, rowOffset: 218.222, columnOffset: 946.07 },
+            },
+        };
+        expect(validateSheetDrawingPlacement(groupedChild)).toBeUndefined();
+        expect(tryRefreshSheetDrawingPlacement(groupedChild, skeleton)).toEqual({ ok: true, drawing: groupedChild });
+        expect(refreshSheetDrawingPlacement(groupedChild, skeleton)).toBe(groupedChild);
+    });
 });
 
 describe('Drawing transfer to Chart Sheet model coordinates', () => {

@@ -18,8 +18,12 @@ import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import { JSON1 } from '@univerjs/core';
 import type { ISetDrawingApplyMutationParams } from '../commands/mutations/set-drawing-apply.mutation';
 import type { ISheetDrawing } from './sheet-drawing.service';
-import { getLegacySheetDrawingPosition, normalizeSheetDrawing, refreshSheetDrawingPlacement } from './sheet-drawing-placement';
-import { SheetDrawingAnchorType } from './sheet-drawing.service';
+import {
+    getLegacySheetDrawingPosition,
+    isCellAnchoredSheetDrawing,
+    normalizeSheetDrawing,
+    refreshSheetDrawingPlacement,
+} from './sheet-drawing-placement';
 
 function isLegacyDrawing(value: JSON1.Doc | undefined): boolean {
     return value !== undefined && value !== null && typeof value === 'object' && 'sheetTransform' in value;
@@ -184,7 +188,7 @@ function applySheetTransformEdit(current: ISheetDrawing, edit: DrawingEdit, skel
         // The old axisAlignSheetTransform no longer matches the edited rectangle.
         Reflect.deleteProperty(updated, 'axisAlignSheetTransform');
     }
-    const normalized = skeleton && !updated.groupId && updated.anchorType !== SheetDrawingAnchorType.None
+    const normalized = skeleton && isCellAnchoredSheetDrawing(updated)
         ? refreshSheetDrawingPlacement(updated, skeleton)
         : normalizeSheetDrawing(updated);
     const { sheetTransform: _legacy, ...drawing } = normalized;

@@ -89,7 +89,13 @@ import {
 } from '../basics/transform-position';
 import { DrawingApplyType, SetDrawingApplyMutation } from '../commands/mutations/set-drawing-apply.mutation';
 import { ClearSheetDrawingTransformerOperation } from '../commands/operations/clear-drawing-transformer.operation';
-import { getLegacySheetDrawingPosition, getSheetDrawingPositionAnchorField, tryRefreshSheetDrawingPlacement, validateSheetDrawingPlacement } from '../services/sheet-drawing-placement';
+import {
+    getLegacySheetDrawingPosition,
+    getSheetDrawingPositionAnchorField,
+    isCellAnchoredSheetDrawing,
+    tryRefreshSheetDrawingPlacement,
+    validateSheetDrawingPlacement,
+} from '../services/sheet-drawing-placement';
 import { SheetDrawingTransformPlanService } from '../services/sheet-drawing-transform-plan.service';
 import { ISheetDrawingService, SheetDrawingAnchorType } from '../services/sheet-drawing.service';
 
@@ -443,7 +449,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const { anchorType = SheetDrawingAnchorType.Position, transform, unitId, subUnitId, drawingId } = drawing;
         const sheetSkeletonParam = this._sheetSkeletonService.getSkeletonParam(unitId, subUnitId);
 
-        if (anchorType === SheetDrawingAnchorType.None || !transform || !sheetSkeletonParam) {
+        if (!isCellAnchoredSheetDrawing(drawing) || !transform || !sheetSkeletonParam) {
             return {
                 updateDrawings,
                 deleteDrawings,
@@ -538,7 +544,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
         Object.keys(drawingData).forEach((drawingId) => {
             const drawing = drawingData[drawingId] as ISheetDrawing;
-            if (drawing?.anchorType === SheetDrawingAnchorType.None || drawing?.groupId) {
+            if (!drawing || !isCellAnchoredSheetDrawing(drawing)) {
                 return;
             }
             const refreshed = this._tryRefreshDrawingPlacement(drawing, skeleton, this._currentCommand.id, ({ to }) =>
@@ -629,7 +635,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const updates: Partial<ISheetDrawing>[] = [];
         const deletes: Partial<ISheetDrawing>[] = [];
         for (const drawing of Object.values(this._sheetDrawingService.getDrawingData(unitId, subUnitId))) {
-            if (drawing.anchorType === SheetDrawingAnchorType.None || drawing.groupId || !drawing.transform) continue;
+            if (!isCellAnchoredSheetDrawing(drawing) || !drawing.transform) continue;
             const result = this._transformDrawingReference(drawing, reference, skeletonParam.skeleton);
             if (result === null) deletes.push({ unitId, subUnitId, drawingId: drawing.drawingId });
             else if (result) updates.push(result);
@@ -1083,7 +1089,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
         Object.keys(drawingData).forEach((drawingId) => {
             const drawing = drawingData[drawingId] as ISheetDrawing;
-            if (drawing?.anchorType === SheetDrawingAnchorType.None || drawing?.groupId) {
+            if (!drawing || !isCellAnchoredSheetDrawing(drawing)) {
                 return;
             }
 

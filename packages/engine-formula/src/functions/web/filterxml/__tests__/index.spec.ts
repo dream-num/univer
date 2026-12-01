@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ExcelFilterxml } from '..';
+import type { Filterxml } from '..';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
 import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
@@ -39,7 +39,7 @@ describe('FILTERXML', () => {
 });
 
 function calculate(xml: string, path: string) {
-    const executor = getRegisteredFunction<ExcelFilterxml>(FUNCTION_NAMES_WEB.FILTERXML);
+    const executor = getRegisteredFunction<Filterxml>(FUNCTION_NAMES_WEB.FILTERXML);
     const result = executor.calculate(
         StringValueObject.create(xml),
         StringValueObject.create(path)
@@ -49,7 +49,7 @@ function calculate(xml: string, path: string) {
         : result.getValue();
 }
 
-describe('ExcelFilterxml', () => {
+describe('Filterxml', () => {
     it.each([
         ['<r><g><x>1</x><x>2</x></g><g><x>3</x></g></r>', '//x[1]', [1, 3]],
         ['<r><g><x>1</x><x>2</x></g><g><x>3</x></g></r>', '(//x)[last()]', 3],

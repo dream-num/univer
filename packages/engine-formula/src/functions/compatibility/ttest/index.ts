@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 
-import { ExcelTTest } from '../../statistical/t-test';
+import { TTest } from '../../statistical/t-test';
 
-export class Ttest extends ExcelTTest {}
+export class Ttest extends TTest {}

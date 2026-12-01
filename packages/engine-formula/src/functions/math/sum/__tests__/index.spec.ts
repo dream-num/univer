@@ -16,7 +16,7 @@
 
 import { DateSystem } from '@univerjs/core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelSum } from '..';
+import type { Sum } from '..';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { stripErrorMargin } from '../../../../engine/utils/math-kit';
@@ -31,7 +31,7 @@ import {
 import { FUNCTION_NAMES_MATH } from '../../function-names';
 
 describe('Test sum function', () => {
-    let testFunction: ExcelSum;
+    let testFunction: Sum;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.SUM);

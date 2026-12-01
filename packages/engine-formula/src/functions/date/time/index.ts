@@ -23,7 +23,7 @@ import { BaseFunction } from '../../base-function';
 import { calculateScalarArray } from '../../scalar-array';
 import { SECONDS_PER_DAY } from '../date-time';
 
-export class ExcelTime extends BaseFunction {
+export class Time extends BaseFunction {
     override minParams = 3;
     override maxParams = 3;
 
@@ -46,5 +46,3 @@ export class ExcelTime extends BaseFunction {
         });
     }
 }
-
-export { ExcelTime as Time };

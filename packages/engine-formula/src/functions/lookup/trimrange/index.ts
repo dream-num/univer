@@ -248,5 +248,3 @@ function trimEdges(first: number, last: number, mode: number, isBlank: (index: n
     }
     return [start, end] as const;
 }
-
-export { Trimrange as TrimReferenceOperator };

@@ -25,7 +25,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelFv extends BaseFunction {
+export class Fv extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 5;
@@ -113,5 +113,3 @@ export class ExcelFv extends BaseFunction {
         return periods < 0 ? ErrorType.DIV_BY_ZERO : undefined;
     }
 }
-
-export { ExcelFv as Fv };

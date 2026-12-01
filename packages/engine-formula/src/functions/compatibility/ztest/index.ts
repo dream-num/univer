@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 
-import { ExcelZTest } from '../../statistical/z-test';
+import { ZTest } from '../../statistical/z-test';
 
-export class Ztest extends ExcelZTest {}
+export class Ztest extends ZTest {}

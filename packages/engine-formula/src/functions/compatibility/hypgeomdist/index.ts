@@ -14,12 +14,10 @@
  * limitations under the License.
  */
 
-import { ExcelHypgeomDist } from '../../statistical/hypgeom-dist';
+import { HypgeomDist } from '../../statistical/hypgeom-dist';
 
-export class ExcelHypgeomdist extends ExcelHypgeomDist {
+export class Hypgeomdist extends HypgeomDist {
     override minParams = 4;
 
     override maxParams = 4;
 }
-
-export { ExcelHypgeomdist as Hypgeomdist };

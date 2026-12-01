@@ -30,7 +30,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { FUNCTION_NAMES_LOOKUP } from '../../../functions/lookup/function-names';
 import { Index } from '../../../functions/lookup/index';
 import { Indirect } from '../../../functions/lookup/indirect';
-import { ExcelSum } from '../../../functions/math/sum';
+import { Sum } from '../../../functions/math/sum';
 import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IDefinedNamesService } from '../../../services/defined-names.service';
@@ -50,7 +50,7 @@ describe('value-dependent reference ranges', () => {
         const bed = createCommandTestBed();
         try {
             bed.get(IFunctionService).registerExecutors(
-                bed.univer.__getInjector().createInstance(ExcelSum, 'SUM')
+                bed.univer.__getInjector().createInstance(Sum, 'SUM')
             );
             const cells = bed.sheetData[bed.sheetId].cellData;
             for (let row = 0; row < 4; row++) {
@@ -114,7 +114,7 @@ describe('value-dependent reference ranges', () => {
             const injector = bed.univer.__getInjector();
             bed.get(IFunctionService).registerExecutors(
                 injector.createInstance(Index, 'INDEX'),
-                injector.createInstance(ExcelSum, 'SUM')
+                injector.createInstance(Sum, 'SUM')
             );
             const service = bed.get(ICalculateFormulaService);
             const horizontal = direction === 'horizontal';

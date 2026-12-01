@@ -17,9 +17,9 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { changeCase } from '../excel-text-serialization.internal';
+import { changeCase } from '../excel-text-serialization';
 
-export class ExcelLower extends BaseFunction {
+export class Lower extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
@@ -42,5 +42,3 @@ export class ExcelLower extends BaseFunction {
         return changeCase(value, false);
     }
 }
-
-export { ExcelLower as Lower };

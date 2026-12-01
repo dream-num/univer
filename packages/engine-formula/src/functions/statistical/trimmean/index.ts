@@ -19,9 +19,9 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { numberResult, scalarNumber, visitNumbers } from '../excel-center-statistics.internal';
+import { numberResult, scalarNumber, visitNumbers } from '../excel-center-statistics';
 
-export class ExcelTrimmean extends BaseFunction {
+export class Trimmean extends BaseFunction {
     override minParams = 2;
     override maxParams = 2;
 
@@ -60,5 +60,3 @@ export class ExcelTrimmean extends BaseFunction {
         return result.getRowCount() === 1 && result.getColumnCount() === 1 ? result.getFirstCell() : result;
     }
 }
-
-export { ExcelTrimmean as Trimmean };

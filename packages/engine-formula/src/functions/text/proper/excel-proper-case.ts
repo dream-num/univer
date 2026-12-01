@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { TEXT_DELIMITER_CASE_RANGES, TEXT_DELIMITER_WORD_ENDS } from '../excel-text-delimiter.internal';
+import { TEXT_DELIMITER_CASE_RANGES, TEXT_DELIMITER_WORD_ENDS } from '../excel-text-delimiter';
 import { WORD_INTERIOR_OVERRIDES, WORD_LETTERS, WORD_START_MAPPINGS } from './excel-proper-data';
 
 function findRange<T extends readonly [number, number, ...number[]]>(ranges: readonly T[], code: number): T | undefined {

@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelOddfprice } from '../oddfprice';
+import { Oddfprice } from '../oddfprice';
 
-export class ExcelOddfyield extends ExcelOddfprice {
+export class Oddfyield extends Oddfprice {
     protected override readonly solvingYield = true;
 }
-
-export { ExcelOddfyield as Oddfyield };

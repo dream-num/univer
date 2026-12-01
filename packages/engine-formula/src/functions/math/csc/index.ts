@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { circularFunction } from '../excel-circular-functions.internal';
+import { circularFunction } from '../excel-circular-functions';
 
-export const ExcelCsc: Ctor<BaseFunction> = circularFunction('sin', true);
-
-export { ExcelCsc as Csc };
+export const Csc: Ctor<BaseFunction> = circularFunction('sin', true);

@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelMax } from '../max';
+import { Max } from '../max';
 
-export class ExcelMaxa extends ExcelMax {
+export class Maxa extends Max {
     protected override readonly _includeReferenceValues = true;
 }
-
-export { ExcelMaxa as Maxa };

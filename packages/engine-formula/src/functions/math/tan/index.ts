@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { circularFunction } from '../excel-circular-functions.internal';
+import { circularFunction } from '../excel-circular-functions';
 
-export const ExcelTan: Ctor<BaseFunction> = circularFunction('tan');
-
-export { ExcelTan as Tan };
+export const Tan: Ctor<BaseFunction> = circularFunction('tan');

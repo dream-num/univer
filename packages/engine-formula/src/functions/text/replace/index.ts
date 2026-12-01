@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { byteTextFunction, replaceText } from '../excel-byte-text.internal';
+import { byteTextFunction, replaceText } from '../excel-byte-text';
 
-export const ExcelReplace: Ctor<BaseFunction> = byteTextFunction(4, 4, replaceText);
-
-export { ExcelReplace as Replace };
+export const Replace: Ctor<BaseFunction> = byteTextFunction(4, 4, replaceText);

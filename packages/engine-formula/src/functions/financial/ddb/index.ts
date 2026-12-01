@@ -17,9 +17,9 @@
 import { ErrorType } from '../../../basics/error-type';
 import { calculateDDB } from '../../../basics/financial';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { ExcelDepreciationFunction } from '../excel-depreciation.internal';
+import { ExcelDepreciationFunction } from '../excel-depreciation';
 
-export class ExcelDdb extends ExcelDepreciationFunction {
+export class Ddb extends ExcelDepreciationFunction {
     override minParams = 4;
 
     override maxParams = 5;
@@ -31,5 +31,3 @@ export class ExcelDdb extends ExcelDepreciationFunction {
         return calculateDDB(cost, salvage, life, Math.max(period, 1), factor);
     }
 }
-
-export { ExcelDdb as Ddb };

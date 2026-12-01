@@ -15,7 +15,7 @@
  */
 
 import type { FunctionDefinition } from '../base-function';
-import { ExcelBetadist } from './betadist';
+import { Betadist } from './betadist';
 import { Betainv } from './betainv';
 import { Binomdist } from './binomdist';
 import { Chidist } from './chidist';
@@ -31,14 +31,14 @@ import { Ftest } from './ftest';
 import { FUNCTION_NAMES_COMPATIBILITY } from './function-names';
 import { Gammadist } from './gammadist';
 import { Gammainv } from './gammainv';
-import { ExcelHypgeomdist } from './hypgeomdist';
+import { Hypgeomdist } from './hypgeomdist';
 import { Loginv } from './loginv';
-import { ExcelLognormdist } from './lognormdist';
+import { Lognormdist } from './lognormdist';
 import { Mode } from './mode';
-import { ExcelNegbinomdist } from './negbinomdist';
+import { Negbinomdist } from './negbinomdist';
 import { Normdist } from './normdist';
 import { Norminv } from './norminv';
-import { ExcelNormsdist } from './normsdist';
+import { Normsdist } from './normsdist';
 import { Normsinv } from './normsinv';
 import { Percentile } from './percentile';
 import { Percentrank } from './percentrank';
@@ -47,7 +47,7 @@ import { Quartile } from './quartile';
 import { Rank } from './rank';
 import { Stdev } from './stdev';
 import { Stdevp } from './stdevp';
-import { ExcelTdist } from './tdist';
+import { Tdist } from './tdist';
 import { Tinv } from './tinv';
 import { Ttest } from './ttest';
 import { Var } from './var';
@@ -56,7 +56,7 @@ import { Weibull } from './weibull';
 import { Ztest } from './ztest';
 
 export const functionCompatibility: FunctionDefinition[] = [
-    [ExcelBetadist, FUNCTION_NAMES_COMPATIBILITY.BETADIST],
+    [Betadist, FUNCTION_NAMES_COMPATIBILITY.BETADIST],
     [Betainv, FUNCTION_NAMES_COMPATIBILITY.BETAINV],
     [Binomdist, FUNCTION_NAMES_COMPATIBILITY.BINOMDIST],
     [Chidist, FUNCTION_NAMES_COMPATIBILITY.CHIDIST],
@@ -71,14 +71,14 @@ export const functionCompatibility: FunctionDefinition[] = [
     [Ftest, FUNCTION_NAMES_COMPATIBILITY.FTEST],
     [Gammadist, FUNCTION_NAMES_COMPATIBILITY.GAMMADIST],
     [Gammainv, FUNCTION_NAMES_COMPATIBILITY.GAMMAINV],
-    [ExcelHypgeomdist, FUNCTION_NAMES_COMPATIBILITY.HYPGEOMDIST],
-    [ExcelLognormdist, FUNCTION_NAMES_COMPATIBILITY.LOGNORMDIST],
+    [Hypgeomdist, FUNCTION_NAMES_COMPATIBILITY.HYPGEOMDIST],
+    [Lognormdist, FUNCTION_NAMES_COMPATIBILITY.LOGNORMDIST],
     [Loginv, FUNCTION_NAMES_COMPATIBILITY.LOGINV],
     [Mode, FUNCTION_NAMES_COMPATIBILITY.MODE],
-    [ExcelNegbinomdist, FUNCTION_NAMES_COMPATIBILITY.NEGBINOMDIST],
+    [Negbinomdist, FUNCTION_NAMES_COMPATIBILITY.NEGBINOMDIST],
     [Normdist, FUNCTION_NAMES_COMPATIBILITY.NORMDIST],
     [Norminv, FUNCTION_NAMES_COMPATIBILITY.NORMINV],
-    [ExcelNormsdist, FUNCTION_NAMES_COMPATIBILITY.NORMSDIST],
+    [Normsdist, FUNCTION_NAMES_COMPATIBILITY.NORMSDIST],
     [Normsinv, FUNCTION_NAMES_COMPATIBILITY.NORMSINV],
     [Percentile, FUNCTION_NAMES_COMPATIBILITY.PERCENTILE],
     [Percentrank, FUNCTION_NAMES_COMPATIBILITY.PERCENTRANK],
@@ -87,7 +87,7 @@ export const functionCompatibility: FunctionDefinition[] = [
     [Rank, FUNCTION_NAMES_COMPATIBILITY.RANK],
     [Stdev, FUNCTION_NAMES_COMPATIBILITY.STDEV],
     [Stdevp, FUNCTION_NAMES_COMPATIBILITY.STDEVP],
-    [ExcelTdist, FUNCTION_NAMES_COMPATIBILITY.TDIST],
+    [Tdist, FUNCTION_NAMES_COMPATIBILITY.TDIST],
     [Tinv, FUNCTION_NAMES_COMPATIBILITY.TINV],
     [Ttest, FUNCTION_NAMES_COMPATIBILITY.TTEST],
     [Var, FUNCTION_NAMES_COMPATIBILITY.VAR],

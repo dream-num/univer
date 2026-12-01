@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelIfs } from '..';
+import type { Ifs } from '..';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import {
@@ -33,7 +33,7 @@ import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
 
 describe('ifs', () => {
     describe('Test ifs function', () => {
-        let textFunction: ExcelIfs;
+        let textFunction: Ifs;
 
         beforeEach(() => {
             textFunction = getRegisteredFunction(FUNCTION_NAMES_LOGICAL.IFS);

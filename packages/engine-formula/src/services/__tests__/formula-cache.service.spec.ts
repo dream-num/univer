@@ -36,7 +36,7 @@ import { generateExecuteAstNodeData } from '../../engine/utils/ast-node-tool';
 import { generateAstNode } from '../../engine/utils/generate-ast-node';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
-import { ExcelSum } from '../../functions/math/sum';
+import { Sum } from '../../functions/math/sum';
 import { FUNCTION_NAMES_META } from '../../functions/meta/function-names';
 import { Minus } from '../../functions/meta/minus';
 import { ICalculateFormulaService } from '../calculate-formula.service';
@@ -98,7 +98,7 @@ function registerCustom(client: ReturnType<typeof createCommandTestBed>, value: 
 }
 
 function registerSum(client: ReturnType<typeof createCommandTestBed>) {
-    const executor = client.univer.__getInjector().createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM);
+    const executor = client.univer.__getInjector().createInstance(Sum, FUNCTION_NAMES_MATH.SUM);
     client.get(IFunctionService).registerExecutors(executor);
 }
 

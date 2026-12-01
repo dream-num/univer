@@ -512,5 +512,3 @@ export type IDependencyManagerService = Pick<DependencyManagerService, keyof Dep
 export const IDependencyManagerService = createIdentifier<IDependencyManagerService>(
     'univer.formula.dependency-manager.service'
 );
-
-export { DependencyManagerService as DependencyManagerBaseService };

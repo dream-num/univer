@@ -42,7 +42,7 @@ import { FUNCTION_NAMES_LOGICAL } from '../../../functions/logical/function-name
 import { Groupby } from '../../../functions/logical/groupby';
 import { If } from '../../../functions/logical/if';
 import { Or } from '../../../functions/logical/or';
-import { ExcelPercentof } from '../../../functions/logical/percentof';
+import { Percentof } from '../../../functions/logical/percentof';
 import { FUNCTION_NAMES_LOOKUP } from '../../../functions/lookup/function-names';
 import { Hstack } from '../../../functions/lookup/hstack';
 import { Index } from '../../../functions/lookup/index';
@@ -51,7 +51,7 @@ import { Offset } from '../../../functions/lookup/offset';
 import { FUNCTION_NAMES_MATH } from '../../../functions/math/function-names';
 import { Pi } from '../../../functions/math/pi';
 import { Subtotal } from '../../../functions/math/subtotal';
-import { ExcelSum } from '../../../functions/math/sum';
+import { Sum } from '../../../functions/math/sum';
 import { Compare } from '../../../functions/meta/compare';
 import { Divided } from '../../../functions/meta/divided';
 import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
@@ -59,9 +59,9 @@ import { Minus } from '../../../functions/meta/minus';
 import { Multiply } from '../../../functions/meta/multiply';
 import { Plus } from '../../../functions/meta/plus';
 import { Counta } from '../../../functions/statistical/counta';
-import { ExcelCountif } from '../../../functions/statistical/countif';
+import { Countif } from '../../../functions/statistical/countif';
 import { FUNCTION_NAMES_STATISTICAL } from '../../../functions/statistical/function-names';
-import { ExcelPopulationDeviation } from '../../../functions/statistical/stdev-p';
+import { StdevP } from '../../../functions/statistical/stdev-p';
 import { FUNCTION_NAMES_TEXT } from '../../../functions/text/function-names';
 import { Regexmatch } from '../../../functions/text/regexmatch';
 import { FormulaDataModel } from '../../../models/formula-data.model';
@@ -176,7 +176,7 @@ describe('Test indirect', () => {
 
         const injector = testBed.univer.__getInjector();
         functionService.registerExecutors(
-            injector.createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
             injector.createInstance(Subtotal, FUNCTION_NAMES_MATH.SUBTOTAL),
             injector.createInstance(Compare, FUNCTION_NAMES_META.COMPARE),
             injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
@@ -184,9 +184,9 @@ describe('Test indirect', () => {
             injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
             injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED),
             injector.createInstance(Pi, FUNCTION_NAMES_MATH.PI),
-            injector.createInstance(ExcelCountif, FUNCTION_NAMES_STATISTICAL.COUNTIF),
+            injector.createInstance(Countif, FUNCTION_NAMES_STATISTICAL.COUNTIF),
             injector.createInstance(Counta, FUNCTION_NAMES_STATISTICAL.COUNTA),
-            injector.createInstance(ExcelPopulationDeviation, FUNCTION_NAMES_STATISTICAL.STDEV_P),
+            injector.createInstance(StdevP, FUNCTION_NAMES_STATISTICAL.STDEV_P),
             injector.createInstance(Regexmatch, FUNCTION_NAMES_TEXT.REGEXMATCH),
             injector.createInstance(Hstack, FUNCTION_NAMES_LOOKUP.HSTACK),
             injector.createInstance(Index, FUNCTION_NAMES_LOOKUP.INDEX),
@@ -195,7 +195,7 @@ describe('Test indirect', () => {
             injector.createInstance(Groupby, FUNCTION_NAMES_LOGICAL.GROUPBY),
             injector.createInstance(If, FUNCTION_NAMES_LOGICAL.IF),
             injector.createInstance(Or, FUNCTION_NAMES_LOGICAL.OR),
-            injector.createInstance(ExcelPercentof, FUNCTION_NAMES_LOGICAL.PERCENTOF),
+            injector.createInstance(Percentof, FUNCTION_NAMES_LOGICAL.PERCENTOF),
             injector.createInstance(Isblank, FUNCTION_NAMES_INFORMATION.ISBLANK)
         );
 

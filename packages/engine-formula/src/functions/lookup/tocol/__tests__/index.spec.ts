@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelTocol } from '../index';
+import type { Tocol } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -25,7 +25,7 @@ import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 
 describe('Test tocol function', () => {
-    let testFunction: ExcelTocol;
+    let testFunction: Tocol;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.TOCOL);

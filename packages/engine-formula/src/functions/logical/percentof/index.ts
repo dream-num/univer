@@ -18,9 +18,9 @@ import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/r
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { ExcelSum } from '../../math/sum';
+import { Sum } from '../../math/sum';
 
-export class ExcelPercentof extends ExcelSum {
+export class Percentof extends Sum {
     override minParams = 2;
     override maxParams = 2;
     override needsReferenceObject = true;
@@ -42,5 +42,3 @@ export class ExcelPercentof extends ExcelSum {
         return total.isError() && values.isArray() ? ErrorValueObject.create(ErrorType.NUM) : total;
     }
 }
-
-export { ExcelPercentof as Percentof };

@@ -16,9 +16,9 @@
 
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { ExcelDepreciationFunction } from '../excel-depreciation.internal';
+import { ExcelDepreciationFunction } from '../excel-depreciation';
 
-export class ExcelSyd extends ExcelDepreciationFunction {
+export class Syd extends ExcelDepreciationFunction {
     override minParams = 4;
 
     override maxParams = 4;
@@ -28,5 +28,3 @@ export class ExcelSyd extends ExcelDepreciationFunction {
         return (cost - salvage) * (life - period + 1) * 2 / (life * (life + 1));
     }
 }
-
-export { ExcelSyd as Syd };

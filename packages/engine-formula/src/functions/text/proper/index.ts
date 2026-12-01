@@ -19,10 +19,10 @@ import type { ArrayValueObject } from '../../../engine/value-object/array-value-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { formulaInputText } from '../excel-text-serialization.internal';
+import { formulaInputText } from '../excel-text-serialization';
 import { excelProperCase } from './excel-proper-case';
 
-export class ExcelProper extends BaseFunction {
+export class Proper extends BaseFunction {
     override minParams = 1;
     override maxParams = 1;
     override needsReferenceObject = true;
@@ -43,5 +43,3 @@ export class ExcelProper extends BaseFunction {
         return StringValueObject.create(excelProperCase(formulaInputText(value)));
     }
 }
-
-export { ExcelProper as Proper };

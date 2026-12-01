@@ -58,5 +58,3 @@ export class ExcelEncodeurl extends BaseFunction {
 function encodeUrlComponent(value: string): string {
     return encodeURIComponent(value).replace(/[!~'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
-
-export { ExcelEncodeurl as Encodeurl };

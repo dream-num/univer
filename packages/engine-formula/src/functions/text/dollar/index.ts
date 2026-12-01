@@ -14,12 +14,10 @@
  * limitations under the License.
  */
 
-import { ExcelFixed } from '../fixed';
+import { Fixed } from '../fixed';
 
-export class ExcelDollar extends ExcelFixed {
+export class Dollar extends Fixed {
     override maxParams = 2;
     override needsLocale = true;
     protected override readonly _currency: boolean = true;
 }
-
-export { ExcelDollar as Dollar };

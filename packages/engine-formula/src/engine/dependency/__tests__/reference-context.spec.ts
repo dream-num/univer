@@ -21,7 +21,7 @@ import type { LexerNode } from '../../analysis/lexer-node';
 import { CustomFunction } from '../../../functions/custom-function';
 import { Sheet } from '../../../functions/information/sheet';
 import { Rows } from '../../../functions/lookup/rows';
-import { ExcelSum } from '../../../functions/math/sum';
+import { Sum } from '../../../functions/math/sum';
 import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IFeatureCalculationManagerService } from '../../../services/feature-calculation-manager.service';
@@ -51,7 +51,7 @@ it('selects order and size sensitive references while retaining ordinary formula
     try {
         const injector = bed.univer.__getInjector();
         bed.get(IFunctionService).registerExecutors(
-            injector.createInstance(ExcelSum, 'SUM'),
+            injector.createInstance(Sum, 'SUM'),
             injector.createInstance(Sheet, 'SHEET'),
             injector.createInstance(Rows, 'ROWS')
         );

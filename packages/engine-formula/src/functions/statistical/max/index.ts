@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelExtrema } from '../excel-extrema.internal';
+import { ExcelExtrema } from '../excel-extrema';
 
-export class ExcelMax extends ExcelExtrema {
+export class Max extends ExcelExtrema {
     protected readonly _select = Math.max;
 }
-
-export { ExcelMax as Max };

@@ -15,14 +15,14 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import type { CompareValues, ILookupVector } from '../excel-match.internal';
+import type { CompareValues, ILookupVector } from '../excel-match';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { compileRegex } from '../../text/excel-regex.internal';
-import { asVector, createComparison, exactPosition, findPosition, probe, result } from '../excel-match.internal';
+import { compileRegex } from '../../text/excel-regex';
+import { asVector, createComparison, exactPosition, findPosition, probe, result } from '../excel-match';
 
 function binarySearch(vector: ILookupVector, key: BaseValueObject, mode: number, reverse: boolean, compare: CompareValues): number | undefined {
     let first = 0;
@@ -64,7 +64,7 @@ function matchOption(value: BaseValueObject, fallback: number): number | BaseVal
     return number.isError() ? number : Math.floor(Number(number.getValue()));
 }
 
-export class ExcelXmatch extends BaseFunction {
+export class Xmatch extends BaseFunction {
     override minParams = 2;
     override maxParams = 4;
 
@@ -101,5 +101,3 @@ export class ExcelXmatch extends BaseFunction {
         );
     }
 }
-
-export { ExcelXmatch as Xmatch };

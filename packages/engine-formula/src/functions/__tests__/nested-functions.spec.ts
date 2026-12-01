@@ -37,14 +37,14 @@ import { IFunctionService } from '../../services/function.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { ISuperTableService } from '../../services/super-table.service';
 import { DateFunction } from '../date/date';
-import { ExcelDatevalue } from '../date/datevalue';
-import { ExcelDay } from '../date/day';
-import { ExcelEdate } from '../date/edate';
+import { Datevalue } from '../date/datevalue';
+import { Day } from '../date/day';
+import { Edate } from '../date/edate';
 import { FUNCTION_NAMES_DATE } from '../date/function-names';
-import { ExcelMonth } from '../date/month';
-import { ExcelNetworkdaysIntl } from '../date/networkdays-intl';
+import { Month } from '../date/month';
+import { NetworkdaysIntl } from '../date/networkdays-intl';
 import { Today } from '../date/today';
-import { ExcelYear } from '../date/year';
+import { Year } from '../date/year';
 import { FUNCTION_NAMES_INFORMATION } from '../information/function-names';
 import { Isref } from '../information/isref';
 import { FUNCTION_NAMES_LOGICAL } from '../logical/function-names';
@@ -55,19 +55,19 @@ import { Choose } from '../lookup/choose';
 import { FUNCTION_NAMES_LOOKUP } from '../lookup/function-names';
 import { Hyperlink } from '../lookup/hyperlink';
 import { Index } from '../lookup/index/index';
-import { ExcelMatch } from '../lookup/match';
+import { Match } from '../lookup/match';
 import { Offset } from '../lookup/offset';
 import { Row } from '../lookup/row';
 import { Sort } from '../lookup/sort';
 import { Unique } from '../lookup/unique';
-import { ExcelVlookup } from '../lookup/vlookup';
+import { Vlookup } from '../lookup/vlookup';
 import { Xlookup } from '../lookup/xlookup';
-import { ExcelXmatch } from '../lookup/xmatch';
+import { Xmatch } from '../lookup/xmatch';
 import { Fact } from '../math/fact';
 import { FUNCTION_NAMES_MATH } from '../math/function-names';
-import { ExcelProduct } from '../math/product';
-import { ExcelSum } from '../math/sum';
-import { ExcelSumif } from '../math/sumif';
+import { Product } from '../math/product';
+import { Sum } from '../math/sum';
+import { Sumif } from '../math/sumif';
 import { Sumifs } from '../math/sumifs';
 import { Sumproduct } from '../math/sumproduct';
 import { Compare } from '../meta/compare';
@@ -76,18 +76,18 @@ import { FUNCTION_NAMES_META } from '../meta/function-names';
 import { Minus } from '../meta/minus';
 import { Multiply } from '../meta/multiply';
 import { Plus } from '../meta/plus';
-import { ExcelCountif } from '../statistical/countif';
+import { Countif } from '../statistical/countif';
 import { FUNCTION_NAMES_STATISTICAL } from '../statistical/function-names';
-import { ExcelMax } from '../statistical/max';
-import { ExcelMedian } from '../statistical/median';
-import { ExcelMin } from '../statistical/min';
+import { Max } from '../statistical/max';
+import { Median } from '../statistical/median';
+import { Min } from '../statistical/min';
 import { Concatenate } from '../text/concatenate';
 import { Euroconvert } from '../text/euroconvert';
 import { FUNCTION_NAMES_TEXT } from '../text/function-names';
-import { ExcelLeft } from '../text/left';
-import { ExcelTextLength } from '../text/len';
+import { Left } from '../text/left';
+import { Len } from '../text/len';
 import { T } from '../text/t';
-import { ExcelText } from '../text/text';
+import { Text } from '../text/text';
 import { Textjoin } from '../text/textjoin';
 import { getObjectValue } from '../util';
 import { createFunctionTestBed } from './create-function-test-bed';
@@ -655,47 +655,47 @@ describe('Test nested functions', () => {
             injector.createInstance(Iferror, FUNCTION_NAMES_LOGICAL.IFERROR),
             injector.createInstance(Isref, FUNCTION_NAMES_INFORMATION.ISREF),
             injector.createInstance(Xlookup, FUNCTION_NAMES_LOOKUP.XLOOKUP),
-            injector.createInstance(ExcelMax, FUNCTION_NAMES_STATISTICAL.MAX),
-            injector.createInstance(ExcelMedian, FUNCTION_NAMES_STATISTICAL.MEDIAN),
-            injector.createInstance(ExcelSumif, FUNCTION_NAMES_MATH.SUMIF),
+            injector.createInstance(Max, FUNCTION_NAMES_STATISTICAL.MAX),
+            injector.createInstance(Median, FUNCTION_NAMES_STATISTICAL.MEDIAN),
+            injector.createInstance(Sumif, FUNCTION_NAMES_MATH.SUMIF),
             injector.createInstance(Sumifs, FUNCTION_NAMES_MATH.SUMIFS),
-            injector.createInstance(ExcelEdate, FUNCTION_NAMES_DATE.EDATE),
+            injector.createInstance(Edate, FUNCTION_NAMES_DATE.EDATE),
             injector.createInstance(DateFunction, FUNCTION_NAMES_DATE.DATE),
-            injector.createInstance(ExcelDatevalue, FUNCTION_NAMES_DATE.DATEVALUE),
+            injector.createInstance(Datevalue, FUNCTION_NAMES_DATE.DATEVALUE),
             injector.createInstance(Today, FUNCTION_NAMES_DATE.TODAY),
-            injector.createInstance(ExcelDay, FUNCTION_NAMES_DATE.DAY),
-            injector.createInstance(ExcelMonth, FUNCTION_NAMES_DATE.MONTH),
-            injector.createInstance(ExcelYear, FUNCTION_NAMES_DATE.YEAR),
-            injector.createInstance(ExcelNetworkdaysIntl, FUNCTION_NAMES_DATE.NETWORKDAYS_INTL),
+            injector.createInstance(Day, FUNCTION_NAMES_DATE.DAY),
+            injector.createInstance(Month, FUNCTION_NAMES_DATE.MONTH),
+            injector.createInstance(Year, FUNCTION_NAMES_DATE.YEAR),
+            injector.createInstance(NetworkdaysIntl, FUNCTION_NAMES_DATE.NETWORKDAYS_INTL),
             injector.createInstance(Address, FUNCTION_NAMES_LOOKUP.ADDRESS),
-            injector.createInstance(ExcelXmatch, FUNCTION_NAMES_LOOKUP.XMATCH),
-            injector.createInstance(ExcelMin, FUNCTION_NAMES_STATISTICAL.MIN),
+            injector.createInstance(Xmatch, FUNCTION_NAMES_LOOKUP.XMATCH),
+            injector.createInstance(Min, FUNCTION_NAMES_STATISTICAL.MIN),
             injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
             injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS),
             injector.createInstance(Concatenate, FUNCTION_NAMES_TEXT.CONCATENATE),
             injector.createInstance(Euroconvert, FUNCTION_NAMES_TEXT.EUROCONVERT),
-            injector.createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
             injector.createInstance(Sumproduct, FUNCTION_NAMES_MATH.SUMPRODUCT),
             injector.createInstance(Choose, FUNCTION_NAMES_LOOKUP.CHOOSE),
-            injector.createInstance(ExcelVlookup, FUNCTION_NAMES_LOOKUP.VLOOKUP),
+            injector.createInstance(Vlookup, FUNCTION_NAMES_LOOKUP.VLOOKUP),
             injector.createInstance(Sort, FUNCTION_NAMES_LOOKUP.SORT),
             injector.createInstance(Unique, FUNCTION_NAMES_LOOKUP.UNIQUE),
-            injector.createInstance(ExcelTextLength, FUNCTION_NAMES_TEXT.LEN),
+            injector.createInstance(Len, FUNCTION_NAMES_TEXT.LEN),
             injector.createInstance(Compare, FUNCTION_NAMES_META.COMPARE),
             injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED),
             injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
-            injector.createInstance(ExcelProduct, FUNCTION_NAMES_MATH.PRODUCT),
+            injector.createInstance(Product, FUNCTION_NAMES_MATH.PRODUCT),
             injector.createInstance(Fact, FUNCTION_NAMES_MATH.FACT),
             injector.createInstance(T, FUNCTION_NAMES_TEXT.T),
-            injector.createInstance(ExcelText, FUNCTION_NAMES_TEXT.TEXT),
+            injector.createInstance(Text, FUNCTION_NAMES_TEXT.TEXT),
             injector.createInstance(Textjoin, FUNCTION_NAMES_TEXT.TEXTJOIN),
             injector.createInstance(Hyperlink, FUNCTION_NAMES_LOOKUP.HYPERLINK),
             injector.createInstance(Row, FUNCTION_NAMES_LOOKUP.ROW),
-            injector.createInstance(ExcelMatch, FUNCTION_NAMES_LOOKUP.MATCH),
+            injector.createInstance(Match, FUNCTION_NAMES_LOOKUP.MATCH),
             injector.createInstance(Offset, FUNCTION_NAMES_LOOKUP.OFFSET),
             injector.createInstance(Index, FUNCTION_NAMES_LOOKUP.INDEX),
-            injector.createInstance(ExcelCountif, FUNCTION_NAMES_STATISTICAL.COUNTIF),
-            injector.createInstance(ExcelLeft, FUNCTION_NAMES_TEXT.LEFT)
+            injector.createInstance(Countif, FUNCTION_NAMES_STATISTICAL.COUNTIF),
+            injector.createInstance(Left, FUNCTION_NAMES_TEXT.LEFT)
         );
 
         superTableService.registerTable(testBed.unitId, 'data', {

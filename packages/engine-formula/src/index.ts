@@ -267,7 +267,7 @@ export { functionDate } from './functions/date/function-map';
 export { FUNCTION_NAMES_DATE } from './functions/date/function-names';
 export { Isoweeknum } from './functions/date/isoweeknum';
 export { Weekday } from './functions/date/weekday';
-export { ExcelWeeknum as Weeknum } from './functions/date/weeknum';
+export { Weeknum } from './functions/date/weeknum';
 export { ExcelBesseli } from './functions/engineering/besseli';
 export { ExcelBesselj } from './functions/engineering/besselj';
 export { ExcelBesselk } from './functions/engineering/besselk';

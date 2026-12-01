@@ -18,7 +18,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BetaDist } from '../../statistical/beta-dist';
 
-export class ExcelBetadist extends BetaDist {
+export class Betadist extends BetaDist {
     override minParams = 3;
     override maxParams = 5;
 
@@ -26,5 +26,3 @@ export class ExcelBetadist extends BetaDist {
         return super.calculate(x, alpha, beta, BooleanValueObject.create(true), a, b);
     }
 }
-
-export { ExcelBetadist as Betadist };

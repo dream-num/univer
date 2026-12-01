@@ -16,10 +16,10 @@
 
 import type { FunctionDefinition } from '../base-function';
 import { ExcelEncodeurl } from './encodeurl';
-import { ExcelFilterxml } from './filterxml';
+import { Filterxml } from './filterxml';
 import { FUNCTION_NAMES_WEB } from './function-names';
 
 export const functionWeb: FunctionDefinition[] = [
     [ExcelEncodeurl, FUNCTION_NAMES_WEB.ENCODEURL],
-    [ExcelFilterxml, FUNCTION_NAMES_WEB.FILTERXML],
+    [Filterxml, FUNCTION_NAMES_WEB.FILTERXML],
 ];

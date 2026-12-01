@@ -57,5 +57,3 @@ export class ComplexFunction extends BaseFunction {
         });
     }
 }
-
-export { ComplexFunction as Complex };

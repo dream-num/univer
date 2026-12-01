@@ -23,9 +23,9 @@ import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { LOG_MIN_NORMAL } from '../excel-annuity.internal';
+import { LOG_MIN_NORMAL } from '../excel-annuity';
 
-export class ExcelIpmt extends BaseFunction {
+export class Ipmt extends BaseFunction {
     override minParams = 4;
 
     override maxParams = 6;
@@ -125,5 +125,3 @@ export class ExcelIpmt extends BaseFunction {
         return period >= 1 && period - periods < 1 && (rate > -1 || (period === 1 && type !== 0));
     }
 }
-
-export { ExcelIpmt as Ipmt };

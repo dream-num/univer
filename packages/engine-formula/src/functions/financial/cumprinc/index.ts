@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelCumulativePayment } from '../excel-annuity.internal';
+import { ExcelCumulativePayment } from '../excel-annuity';
 
-export class ExcelCumprinc extends ExcelCumulativePayment {
+export class Cumprinc extends ExcelCumulativePayment {
     protected readonly principal = true;
 }
-
-export { ExcelCumprinc as Cumprinc };

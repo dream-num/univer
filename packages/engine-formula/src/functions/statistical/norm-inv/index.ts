@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { normalInverseFunction } from '../excel-normal-distribution.internal';
+import { normalInverseFunction } from '../excel-normal-distribution';
 
-export const ExcelNormInv: Ctor<BaseFunction> = normalInverseFunction('general');
-
-export { ExcelNormInv as NormInv };
+export const NormInv: Ctor<BaseFunction> = normalInverseFunction('general');

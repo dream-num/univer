@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { lognormalDistributionFunction } from '../excel-normal-distribution.internal';
+import { lognormalDistributionFunction } from '../excel-normal-distribution';
 
-export const ExcelLognormDist: Ctor<BaseFunction> = lognormalDistributionFunction(false);
-
-export { ExcelLognormDist as LognormDist };
+export const LognormDist: Ctor<BaseFunction> = lognormalDistributionFunction(false);

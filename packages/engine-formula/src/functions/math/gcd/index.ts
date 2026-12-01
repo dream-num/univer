@@ -16,14 +16,12 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { gcdOrLcm } from '../excel-integer-arithmetic.internal';
+import { gcdOrLcm } from '../excel-integer-arithmetic';
 
-export class ExcelGcd extends BaseFunction {
+export class Gcd extends BaseFunction {
     override minParams = 1;
     override maxParams = 255;
     override calculate(...args: BaseValueObject[]): BaseValueObject {
         return gcdOrLcm(args, false);
     }
 }
-
-export { ExcelGcd as Gcd };

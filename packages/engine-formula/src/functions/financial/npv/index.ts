@@ -21,10 +21,10 @@ import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { numericValue, readCashflows } from '../excel-cash-flow.internal';
+import { numericValue, readCashflows } from '../excel-cash-flow';
 import { mapFinancialScalars } from '../scalar-arguments';
 
-export class ExcelNpv extends BaseFunction {
+export class Npv extends BaseFunction {
     override minParams = 2;
     override maxParams = 255;
     override needsLocale = true;
@@ -42,5 +42,3 @@ export class ExcelNpv extends BaseFunction {
         });
     }
 }
-
-export { ExcelNpv as Npv };

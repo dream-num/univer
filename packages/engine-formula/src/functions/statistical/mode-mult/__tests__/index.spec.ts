@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelModeMult } from '../index';
+import type { ModeMult } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -25,7 +25,7 @@ import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
 
 describe('Test modeMult function', () => {
-    let testFunction: ExcelModeMult;
+    let testFunction: ModeMult;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.MODE_MULT);

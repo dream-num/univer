@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelLower } from '../index';
+import type { Lower } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -24,7 +24,7 @@ import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
 
 describe('Test lower function', () => {
-    let testFunction: ExcelLower;
+    let testFunction: Lower;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.LOWER);

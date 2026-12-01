@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelUnicode } from '../../unicode';
+import type { Unicode } from '../../unicode';
 import type { Unichar } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
@@ -78,7 +78,7 @@ describe('Test unichar function', () => {
         });
 
         it('Round trips a code point above U+FFFF through UNICODE', () => {
-            const unicode = getRegisteredFunction<InstanceType<typeof ExcelUnicode>>(FUNCTION_NAMES_TEXT.UNICODE);
+            const unicode = getRegisteredFunction<InstanceType<typeof Unicode>>(FUNCTION_NAMES_TEXT.UNICODE);
             const character = testFunction.calculate(NumberValueObject.create(128512));
 
             const result = unicode.calculate(character);

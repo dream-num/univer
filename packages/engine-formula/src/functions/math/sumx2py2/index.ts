@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { pairedAggregate } from '../../statistical/excel-paired-numeric.internal';
+import { pairedAggregate } from '../../statistical/excel-paired-numeric';
 
-export const ExcelSumx2Py2: Ctor<BaseFunction> = pairedAggregate((left, right) => left ** 2 + right ** 2);
-
-export { ExcelSumx2Py2 as Sumx2py2 };
+export const Sumx2py2: Ctor<BaseFunction> = pairedAggregate((left, right) => left ** 2 + right ** 2);

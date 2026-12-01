@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { bitFunction, shiftBits } from '../excel-bitwise.internal';
+import { bitFunction, shiftBits } from '../excel-bitwise';
 
-export const ExcelBitrshift: Ctor<BaseFunction> = bitFunction((number, shift) => shiftBits(number, -shift));
-
-export { ExcelBitrshift as Bitrshift };
+export const Bitrshift: Ctor<BaseFunction> = bitFunction((number, shift) => shiftBits(number, -shift));

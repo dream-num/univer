@@ -18,9 +18,9 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { coerceNumber, numberResult, powerValue } from '../excel-powers.internal';
+import { coerceNumber, numberResult, powerValue } from '../excel-powers';
 
-export class ExcelPower extends BaseFunction {
+export class Power extends BaseFunction {
     override minParams = 2;
     override maxParams = 2;
 
@@ -35,5 +35,3 @@ export class ExcelPower extends BaseFunction {
         });
     }
 }
-
-export { ExcelPower as Power };

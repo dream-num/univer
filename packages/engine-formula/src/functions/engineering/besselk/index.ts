@@ -66,5 +66,3 @@ class BesselkScalar extends BaseFunction {
 }
 
 export class ExcelBesselk extends numericArrayFunction(BesselkScalar, FUNCTION_NAMES_ENGINEERING.BESSELK) {}
-
-export { ExcelBesselk as Besselk };

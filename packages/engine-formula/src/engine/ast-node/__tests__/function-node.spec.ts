@@ -39,7 +39,7 @@ import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
 import { Plus } from '../../../functions/meta/plus';
 import { Linest } from '../../../functions/statistical/linest';
 import { FUNCTION_NAMES_TEXT } from '../../../functions/text/function-names';
-import { ExcelSubstitute } from '../../../functions/text/substitute';
+import { Substitute } from '../../../functions/text/substitute';
 import { getObjectValue } from '../../../functions/util';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IFunctionService } from '../../../services/function.service';
@@ -215,7 +215,7 @@ describe('FunctionNode workbook context', () => {
         testBed.get(IFunctionService).registerExecutors(
             injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
             injector.createInstance(Abs, FUNCTION_NAMES_MATH.ABS),
-            injector.createInstance(ExcelSubstitute, FUNCTION_NAMES_TEXT.SUBSTITUTE),
+            injector.createInstance(Substitute, FUNCTION_NAMES_TEXT.SUBSTITUTE),
             injector.createInstance(DateFunction, FUNCTION_NAMES_DATE.DATE)
         );
         const customDate = injector.createInstance(CustomFunction, 'CUSTOMDATE');

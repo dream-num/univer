@@ -23,7 +23,7 @@ import { BaseFunction } from '../../base-function';
 import { calculateScalarArray } from '../../scalar-array';
 import { calendarNumber } from '../date-time';
 
-export class ExcelDays360 extends BaseFunction {
+export class Days360 extends BaseFunction {
     override minParams = 2;
     override maxParams = 3;
 
@@ -70,5 +70,3 @@ export class ExcelDays360 extends BaseFunction {
         });
     }
 }
-
-export { ExcelDays360 as Days360 };

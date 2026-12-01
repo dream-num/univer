@@ -19,7 +19,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
-import { MIN_NORMAL, probability, result } from '../excel-f-distribution.internal';
+import { MIN_NORMAL, probability, result } from '../excel-f-distribution';
 
 function sample(input: BaseValueObject): number[] | ErrorValueObject {
     if (!input.isArray()) {
@@ -54,7 +54,7 @@ function sampleVariance(values: number[]): number {
     return squares / (values.length - 1);
 }
 
-export class ExcelFTest extends BaseFunction {
+export class FTest extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
@@ -79,5 +79,3 @@ export class ExcelFTest extends BaseFunction {
         return result(2 * (tail <= 0.5 ? tail : probability(ratio, a, b, false)));
     }
 }
-
-export { ExcelFTest as FTest };

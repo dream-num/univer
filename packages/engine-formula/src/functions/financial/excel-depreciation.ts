@@ -14,6 +14,28 @@
  * limitations under the License.
  */
 
-export { ExcelDepreciationFunction } from './excel-depreciation.internal';
+import type { BaseValueObject } from '../../engine/value-object/base-value-object';
+import { ErrorType } from '../../basics/error-type';
+import { checkVariantsErrorIsStringToNumber } from '../../engine/utils/check-variant-error';
+import { getCurrencyFormat } from '../../engine/utils/numfmt-kit';
+import { ErrorValueObject } from '../../engine/value-object/base-value-object';
+import { NumberValueObject } from '../../engine/value-object/primitive-object';
+import { BaseFunction } from '../base-function';
+import { mapFinancialScalars } from './scalar-arguments';
 
-export { excelDepreciationFunctions } from './function-groups';
+export abstract class ExcelDepreciationFunction extends BaseFunction {
+    override needsLocale = true;
+
+    override calculate(...input: BaseValueObject[]): BaseValueObject {
+        return mapFinancialScalars(input, (args, row, column) => {
+            const { variants, errorObject } = checkVariantsErrorIsStringToNumber(...args);
+            if (errorObject) return errorObject;
+            const result = this._calculateValue(variants!.map((value) => Number(value.getValue())));
+            if (typeof result !== 'number') return result;
+            if (!Number.isFinite(result)) return ErrorValueObject.create(ErrorType.NUM);
+            return NumberValueObject.create(result, row === 0 && column === 0 ? getCurrencyFormat(this.getLocale()) : undefined);
+        });
+    }
+
+    protected abstract _calculateValue(values: number[]): number | ErrorValueObject;
+}

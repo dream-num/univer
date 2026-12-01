@@ -53,5 +53,3 @@ class ErfcScalar extends BaseFunction {
 }
 
 export class ExcelErfc extends numericArrayFunction(ErfcScalar, FUNCTION_NAMES_ENGINEERING.ERFC) {}
-
-export { ExcelErfc as Erfc };

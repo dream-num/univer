@@ -20,7 +20,7 @@ import { getTwoDateDaysByBasis } from '../../../basics/date';
 import { calculateCoupncd } from '../../../basics/financial';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
-import { couponBasis, elapsedCouponDays, getBondPeriod } from '../excel-bonds.internal';
+import { couponBasis, elapsedCouponDays, getBondPeriod } from '../excel-bonds';
 
 export class Coupdaysnc extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number, basis: number): BaseValueObject {

@@ -23,7 +23,7 @@ import type { LexerNode } from '../../analysis/lexer-node';
 import type { BaseAstNode } from '../../ast-node/base-ast-node';
 import { If } from '../../../functions/logical/if';
 import { Index } from '../../../functions/lookup/index/index';
-import { ExcelSum } from '../../../functions/math/sum';
+import { Sum } from '../../../functions/math/sum';
 import { UniverFormulaEnginePlugin } from '../../../plugin';
 import { createIndexedFormulaTestBed } from '../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
@@ -58,7 +58,7 @@ describe('Implicit intersection dependencies', () => {
         try {
             const injector = bed.univer.__getInjector();
             bed.get(IFunctionService).registerExecutors(
-                injector.createInstance(ExcelSum, 'SUM'),
+                injector.createInstance(Sum, 'SUM'),
                 injector.createInstance(If, 'IF'),
                 injector.createInstance(Index, 'INDEX')
             );

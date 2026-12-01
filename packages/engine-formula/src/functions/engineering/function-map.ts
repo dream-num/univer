@@ -22,11 +22,11 @@ import { ExcelBessely } from './bessely';
 import { Bin2decFunction } from './bin2dec';
 import { Bin2hexFunction } from './bin2hex';
 import { Bin2octFunction } from './bin2oct';
-import { ExcelBitand } from './bitand';
-import { ExcelBitlshift } from './bitlshift';
-import { ExcelBitor } from './bitor';
-import { ExcelBitrshift } from './bitrshift';
-import { ExcelBitxor } from './bitxor';
+import { Bitand } from './bitand';
+import { Bitlshift } from './bitlshift';
+import { Bitor } from './bitor';
+import { Bitrshift } from './bitrshift';
+import { Bitxor } from './bitxor';
 import { ComplexFunction } from './complex';
 import { Convert } from './convert';
 import { Dec2binFunction } from './dec2bin';
@@ -82,11 +82,11 @@ export const functionEngineering: FunctionDefinition[] = [
     [Bin2decFunction, FUNCTION_NAMES_ENGINEERING.BIN2DEC],
     [Bin2hexFunction, FUNCTION_NAMES_ENGINEERING.BIN2HEX],
     [Bin2octFunction, FUNCTION_NAMES_ENGINEERING.BIN2OCT],
-    [ExcelBitand, FUNCTION_NAMES_ENGINEERING.BITAND],
-    [ExcelBitlshift, FUNCTION_NAMES_ENGINEERING.BITLSHIFT],
-    [ExcelBitor, FUNCTION_NAMES_ENGINEERING.BITOR],
-    [ExcelBitrshift, FUNCTION_NAMES_ENGINEERING.BITRSHIFT],
-    [ExcelBitxor, FUNCTION_NAMES_ENGINEERING.BITXOR],
+    [Bitand, FUNCTION_NAMES_ENGINEERING.BITAND],
+    [Bitlshift, FUNCTION_NAMES_ENGINEERING.BITLSHIFT],
+    [Bitor, FUNCTION_NAMES_ENGINEERING.BITOR],
+    [Bitrshift, FUNCTION_NAMES_ENGINEERING.BITRSHIFT],
+    [Bitxor, FUNCTION_NAMES_ENGINEERING.BITXOR],
     [ComplexFunction, FUNCTION_NAMES_ENGINEERING.COMPLEX],
     [Convert, FUNCTION_NAMES_ENGINEERING.CONVERT],
     [Dec2binFunction, FUNCTION_NAMES_ENGINEERING.DEC2BIN],

@@ -21,10 +21,10 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { couponDaysBeforeSettlement, getBondPeriod, periodLength, readBondValues } from '../excel-bonds.internal';
+import { couponDaysBeforeSettlement, getBondPeriod, periodLength, readBondValues } from '../excel-bonds';
 import { mapFinancialScalars, resolveSingleCellArgument } from '../scalar-arguments';
 
-export class ExcelDuration extends BaseFunction {
+export class Duration extends BaseFunction {
     override minParams = 5;
 
     override maxParams = 6;
@@ -101,5 +101,3 @@ export class ExcelDuration extends BaseFunction {
         return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
-
-export { ExcelDuration as Duration };

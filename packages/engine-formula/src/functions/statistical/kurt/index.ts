@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { observationStatistic } from '../excel-observation-statistics.internal';
+import { observationStatistic } from '../excel-observation-statistics';
 
-export const ExcelKurt: Ctor<BaseFunction> = observationStatistic('kurtosis', true);
-
-export { ExcelKurt as Kurt };
+export const Kurt: Ctor<BaseFunction> = observationStatistic('kurtosis', true);

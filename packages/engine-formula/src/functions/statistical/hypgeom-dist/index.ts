@@ -20,7 +20,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { binomialMass, MIN_NORMAL } from '../excel-hypergeometric.internal';
+import { binomialMass, MIN_NORMAL } from '../excel-hypergeometric';
 
 function probabilityMass(successes: number, sample: number, populationSuccesses: number, population: number): number {
     // Condition two binomial counts on their sum. Excel rounds the individual
@@ -65,7 +65,7 @@ function hypergeometric(successes: number, sample: number, populationSuccesses: 
         : probabilityMass(successes, sample, populationSuccesses, population);
 }
 
-export class ExcelHypgeomDist extends BaseFunction {
+export class HypgeomDist extends BaseFunction {
     override minParams = 5;
 
     override maxParams = 5;
@@ -98,5 +98,3 @@ export class ExcelHypgeomDist extends BaseFunction {
         return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
-
-export { ExcelHypgeomDist as HypgeomDist };

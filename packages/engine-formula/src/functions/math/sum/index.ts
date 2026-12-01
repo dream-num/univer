@@ -18,9 +18,9 @@ import type { ArrayValueObject } from '../../../engine/value-object/array-value-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { cancelsToZero } from '../../../basics/math';
 import { BaseFunction } from '../../base-function';
-import { coerceNumber, numberResult } from '../excel-powers.internal';
+import { coerceNumber, numberResult } from '../excel-powers';
 
-export class ExcelSum extends BaseFunction {
+export class Sum extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 255;
@@ -95,5 +95,3 @@ export class ExcelSum extends BaseFunction {
         return numberResult(cancelsToZero(previousTotal, last, result, false) ? 0 : result);
     }
 }
-
-export { ExcelSum as Sum };

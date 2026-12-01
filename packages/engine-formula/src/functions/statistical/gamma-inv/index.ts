@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { gammaFunction } from '../excel-gamma.internal';
+import { gammaFunction } from '../excel-gamma';
 
-export const ExcelGammaInv: Ctor<BaseFunction> = gammaFunction('inverse');
-
-export { ExcelGammaInv as GammaInv };
+export const GammaInv: Ctor<BaseFunction> = gammaFunction('inverse');

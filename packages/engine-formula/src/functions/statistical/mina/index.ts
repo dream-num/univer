@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelMin } from '../min';
+import { Min } from '../min';
 
-export class ExcelMina extends ExcelMin {
+export class Mina extends Min {
     protected override readonly _includeReferenceValues = true;
 }
-
-export { ExcelMina as Mina };

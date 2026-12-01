@@ -23,9 +23,9 @@ import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { calculatePayment } from '../excel-annuity.internal';
+import { calculatePayment } from '../excel-annuity';
 
-export class ExcelPmt extends BaseFunction {
+export class Pmt extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 5;
@@ -106,5 +106,3 @@ export class ExcelPmt extends BaseFunction {
         return calculatePayment(...args);
     }
 }
-
-export { ExcelPmt as Pmt };

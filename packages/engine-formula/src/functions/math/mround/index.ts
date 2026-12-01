@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { binaryArithmetic } from '../excel-integer-arithmetic.internal';
+import { binaryArithmetic } from '../excel-integer-arithmetic';
 
-export const ExcelMround: Ctor<BaseFunction> = binaryArithmetic('mround');
-
-export { ExcelMround as Mround };
+export const Mround: Ctor<BaseFunction> = binaryArithmetic('mround');

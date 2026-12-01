@@ -24,7 +24,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelTInv2t extends BaseFunction {
+export class TInv2t extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
@@ -106,5 +106,3 @@ export class ExcelTInv2t extends BaseFunction {
         return -studentTQuantile(probability / 2, degrees);
     }
 }
-
-export { ExcelTInv2t as TInv2t };

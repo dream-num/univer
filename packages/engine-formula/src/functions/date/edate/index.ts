@@ -17,6 +17,4 @@
 import { createMonthShiftFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelEdate = createMonthShiftFunction(FUNCTION_NAMES_DATE.EDATE);
-
-export { ExcelEdate as Edate };
+export const Edate = createMonthShiftFunction(FUNCTION_NAMES_DATE.EDATE);

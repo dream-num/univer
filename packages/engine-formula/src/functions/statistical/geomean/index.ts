@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { positiveMean } from '../excel-center-statistics.internal';
+import { positiveMean } from '../excel-center-statistics';
 
-export const ExcelGeomean: Ctor<BaseFunction> = positiveMean(false);
-
-export { ExcelGeomean as Geomean };
+export const Geomean: Ctor<BaseFunction> = positiveMean(false);

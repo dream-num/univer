@@ -78,7 +78,7 @@ function percentrank(values: number[], x: number, significance: number, exclusiv
     return NumberValueObject.create(Math.trunc(rank * factor) / factor);
 }
 
-export class ExcelPercentrank extends BaseFunction {
+export class PercentrankInc extends BaseFunction {
     override minParams = 2;
     override maxParams = 3;
     override needsReferenceObject = true;
@@ -117,5 +117,3 @@ export class ExcelPercentrank extends BaseFunction {
         return rows === 1 && columns === 1 ? result.get(0, 0) ?? missing : result;
     }
 }
-
-export { ExcelPercentrank as PercentrankInc };

@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 
-import { ExcelPercentrank } from '../../statistical/percentrank-inc';
+import { PercentrankInc } from '../../statistical/percentrank-inc';
 
-export class Percentrank extends ExcelPercentrank {}
+export class Percentrank extends PercentrankInc {}

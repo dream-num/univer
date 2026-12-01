@@ -18,7 +18,7 @@ import type { FunctionDefinition } from '../base-function';
 import { ExcelCell } from './cell';
 import { ErrorType } from './error-type';
 import { FUNCTION_NAMES_INFORMATION } from './function-names';
-import { ExcelInfo } from './info';
+import { Info } from './info';
 import { Isbetween } from './isbetween';
 import { Isblank } from './isblank';
 import { Isdate } from './isdate';
@@ -45,7 +45,7 @@ import { Type } from './type';
 export const functionInformation: FunctionDefinition[] = [
     [ExcelCell, FUNCTION_NAMES_INFORMATION.CELL],
     [ErrorType, FUNCTION_NAMES_INFORMATION.ERROR_TYPE],
-    [ExcelInfo, FUNCTION_NAMES_INFORMATION.INFO],
+    [Info, FUNCTION_NAMES_INFORMATION.INFO],
     [Isbetween, FUNCTION_NAMES_INFORMATION.ISBETWEEN],
     [Isblank, FUNCTION_NAMES_INFORMATION.ISBLANK],
     [Isdate, FUNCTION_NAMES_INFORMATION.ISDATE],

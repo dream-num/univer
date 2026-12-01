@@ -17,6 +17,4 @@
 import { createTimePartFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelHour = createTimePartFunction(FUNCTION_NAMES_DATE.HOUR);
-
-export { ExcelHour as Hour };
+export const Hour = createTimePartFunction(FUNCTION_NAMES_DATE.HOUR);

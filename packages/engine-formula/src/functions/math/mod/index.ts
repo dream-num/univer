@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { binaryArithmetic } from '../excel-integer-arithmetic.internal';
+import { binaryArithmetic } from '../excel-integer-arithmetic';
 
-export const ExcelMod: Ctor<BaseFunction> = binaryArithmetic('mod');
-
-export { ExcelMod as Mod };
+export const Mod: Ctor<BaseFunction> = binaryArithmetic('mod');

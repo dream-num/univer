@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { discreteDistributionFunction } from '../excel-discrete-distributions.internal';
+import { discreteDistributionFunction } from '../excel-discrete-distributions';
 
-export const ExcelPoisson: Ctor<BaseFunction> = discreteDistributionFunction('poisson');
-
-export { ExcelPoisson as PoissonDist };
+export const PoissonDist: Ctor<BaseFunction> = discreteDistributionFunction('poisson');

@@ -92,5 +92,3 @@ export class ExcelChar extends BaseFunction {
         return StringValueObject.create(result);
     }
 }
-
-export { ExcelChar as Char };

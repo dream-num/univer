@@ -24,7 +24,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelAmordegrc extends BaseFunction {
+export class Amordegrc extends BaseFunction {
     override minParams = 6;
     override maxParams = 7;
 
@@ -125,5 +125,3 @@ export class ExcelAmordegrc extends BaseFunction {
         return NumberValueObject.create(openingBalance < salvage ? 0 : Math.round(depreciation));
     }
 }
-
-export { ExcelAmordegrc as Amordegrc };

@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelXmatch } from '..';
+import type { Xmatch } from '..';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
@@ -45,7 +45,7 @@ const arrayValueObject3 = ArrayValueObject.create(/*ts*/ `{
 }`);
 
 describe('Test xmatch', () => {
-    let testFunction: ExcelXmatch;
+    let testFunction: Xmatch;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XMATCH);

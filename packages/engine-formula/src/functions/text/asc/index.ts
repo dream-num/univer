@@ -14,13 +14,11 @@
  * limitations under the License.
  */
 
-import { ExcelCharacterWidth } from '../excel-text-serialization.internal';
+import { ExcelCharacterWidth } from '../excel-text-serialization';
 import { toHalfWidth } from '../excel-text-width';
 
-export class ExcelAsc extends ExcelCharacterWidth {
+export class Asc extends ExcelCharacterWidth {
     protected override _convertWidth(text: string): string {
         return toHalfWidth(text);
     }
 }
-
-export { ExcelAsc as Asc };

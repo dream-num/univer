@@ -24,7 +24,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelConfidenceT extends BaseFunction {
+export class ConfidenceT extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 3;
@@ -98,5 +98,3 @@ export class ExcelConfidenceT extends BaseFunction {
         return Number.isFinite(value) ? NumberValueObject.create(value) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
-
-export { ExcelConfidenceT as ConfidenceT };

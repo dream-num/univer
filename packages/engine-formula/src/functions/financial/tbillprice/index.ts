@@ -87,5 +87,3 @@ class TbillpriceScalar extends BaseFunction {
 }
 
 export class ExcelTbillprice extends numericArrayFunction(TbillpriceScalar, FUNCTION_NAMES_FINANCIAL.TBILLPRICE) {}
-
-export { ExcelTbillprice as Tbillprice };

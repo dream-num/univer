@@ -17,9 +17,9 @@
 import { ErrorType } from '../../../basics/error-type';
 import { round } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { ExcelDepreciationFunction } from '../excel-depreciation.internal';
+import { ExcelDepreciationFunction } from '../excel-depreciation';
 
-export class ExcelDb extends ExcelDepreciationFunction {
+export class Db extends ExcelDepreciationFunction {
     override minParams = 4;
 
     override maxParams = 5;
@@ -41,5 +41,3 @@ export class ExcelDb extends ExcelDepreciationFunction {
         return wholePeriod > wholeLife ? depreciation * (12 - months) / 12 : depreciation;
     }
 }
-
-export { ExcelDb as Db };

@@ -16,7 +16,7 @@
 
 import { DateSystem } from '@univerjs/core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelCoupncd } from '../index';
+import type { Coupncd } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -25,7 +25,7 @@ import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
 
 describe('Test coupncd function', () => {
-    let testFunction: ExcelCoupncd;
+    let testFunction: Coupncd;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.COUPNCD);

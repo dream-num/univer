@@ -35,7 +35,7 @@ import { createFunctionTestBed } from '../../functions/__tests__/create-function
 import { AsyncCustomFunction } from '../../functions/custom-function';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Subtotal } from '../../functions/math/subtotal';
-import { ExcelSum } from '../../functions/math/sum';
+import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
 import { FormulaDataModel } from '../../models/formula-data.model';
 import { CalculateFormulaService, ICalculateFormulaService } from '../calculate-formula.service';
@@ -333,7 +333,7 @@ describe('CalculateFormulaService', () => {
         const injector = testBed.univer.__getInjector();
         testBed.get(IFunctionService).registerExecutors(
             injector.createInstance(Subtotal, FUNCTION_NAMES_MATH.SUBTOTAL),
-            injector.createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM)
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM)
         );
         const filter = testBed.get(ISheetRowFilteredService).register(
             (_unitId, sheetId, row) => sheetId === 'orders' && row === 2

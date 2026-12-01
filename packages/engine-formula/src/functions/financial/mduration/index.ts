@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelDuration } from '../duration';
+import { Duration } from '../duration';
 
-export class ExcelMduration extends ExcelDuration {
+export class Mduration extends Duration {
     protected override readonly modified = true;
 }
-
-export { ExcelMduration as Mduration };

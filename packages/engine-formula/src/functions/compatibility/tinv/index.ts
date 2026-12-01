@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 
-import { ExcelTInv2t } from '../../statistical/t-inv-2t';
+import { TInv2t } from '../../statistical/t-inv-2t';
 
-export class Tinv extends ExcelTInv2t {}
+export class Tinv extends TInv2t {}

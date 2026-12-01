@@ -20,7 +20,7 @@ import { ArrayValueObject } from '../../../engine/value-object/array-value-objec
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelInfo extends BaseFunction {
+export class Info extends BaseFunction {
     override minParams = 1;
     override maxParams = 1;
 
@@ -52,5 +52,3 @@ export class ExcelInfo extends BaseFunction {
         return value instanceof ArrayValueObject ? value.mapValue(calculate) : calculate(value);
     }
 }
-
-export { ExcelInfo as Info };

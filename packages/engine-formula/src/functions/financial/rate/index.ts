@@ -19,7 +19,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { compoundQuotient, midpointSpacing, productRoundingError, roundRateIntermediate } from '../excel-rate.internal';
+import { compoundQuotient, midpointSpacing, productRoundingError, roundRateIntermediate } from '../excel-rate';
 import { mapFinancialScalars } from '../scalar-arguments';
 
 function compoundProduct(left: number, right: number): number {
@@ -80,7 +80,7 @@ function solveRate(periods: number, payment: number, present: number, future: nu
     return converged ? current : NaN;
 }
 
-export class ExcelRate extends BaseFunction {
+export class Rate extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 6;
@@ -104,5 +104,3 @@ export class ExcelRate extends BaseFunction {
         return Number.isFinite(rate) ? NumberValueObject.create(rate) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
-
-export { ExcelRate as Rate };

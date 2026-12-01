@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 
-import { ExcelFTest } from '../../statistical/f-test';
+import { FTest } from '../../statistical/f-test';
 
-export class Ftest extends ExcelFTest {}
+export class Ftest extends FTest {}

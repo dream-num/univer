@@ -23,7 +23,7 @@ import { getModeSnglResult } from '../../../basics/statistical';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelModeSngl extends BaseFunction {
+export class ModeSngl extends BaseFunction {
     protected readonly validateStringArguments = false;
 
     override minParams = 1;
@@ -92,5 +92,3 @@ export class ExcelModeSngl extends BaseFunction {
         return getModeSnglResult(valueCountMap, valueMaxCount);
     }
 }
-
-export { ExcelModeSngl as ModeSngl };

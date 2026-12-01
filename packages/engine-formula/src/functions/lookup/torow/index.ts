@@ -22,7 +22,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelTorow extends BaseFunction {
+export class Torow extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 3;
@@ -171,5 +171,3 @@ export class ExcelTorow extends BaseFunction {
         }
     }
 }
-
-export { ExcelTorow as Torow };

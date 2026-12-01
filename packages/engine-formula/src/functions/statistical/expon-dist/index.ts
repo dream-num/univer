@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { scaleDistributionFunction } from '../excel-scale-distributions.internal';
+import { scaleDistributionFunction } from '../excel-scale-distributions';
 
-export const ExcelExponDist: Ctor<BaseFunction> = scaleDistributionFunction(false);
-
-export { ExcelExponDist as ExponDist };
+export const ExponDist: Ctor<BaseFunction> = scaleDistributionFunction(false);

@@ -27,7 +27,7 @@ import { Filter } from '../../../functions/lookup/filter';
 import { FUNCTION_NAMES_LOOKUP } from '../../../functions/lookup/function-names';
 import { Vstack } from '../../../functions/lookup/vstack';
 import { FUNCTION_NAMES_MATH } from '../../../functions/math/function-names';
-import { ExcelSum } from '../../../functions/math/sum';
+import { Sum } from '../../../functions/math/sum';
 import { Compare } from '../../../functions/meta/compare';
 import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
 import { getObjectValue } from '../../../functions/util';
@@ -173,7 +173,7 @@ describe('three-dimensional sheet reference', () => {
         );
         const injector = testBed.univer.__getInjector();
         testBed.get(IFunctionService).registerExecutors(
-            injector.createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
             injector.createInstance(Let, FUNCTION_NAMES_LOGICAL.LET),
             injector.createInstance(Vstack, FUNCTION_NAMES_LOOKUP.VSTACK),
             injector.createInstance(Filter, FUNCTION_NAMES_LOOKUP.FILTER),

@@ -14,10 +14,23 @@
  * limitations under the License.
  */
 
-export { ExcelDollar } from './dollar';
+import { getNumfmtNumberGrouping, groupNumfmtIntegerDigits } from '@univerjs/core';
 
-export {
-    formatExcelFixedDecimal,
-    groupExcelInteger,
-} from './excel-fixed-decimal.internal';
-export { ExcelFixed } from './fixed';
+export function groupExcelInteger(whole: string, region?: string): string {
+    return groupNumfmtIntegerDigits(whole, ',', getNumfmtNumberGrouping(region));
+}
+
+export function formatExcelFixedDecimal(value: number, decimals: number, groupThousands: boolean, region?: string): string {
+    const [mantissa, exponent] = Math.abs(value).toExponential(14).split('e');
+    const digits = mantissa.replace('.', '');
+    const cutoff = Number(exponent) + 1 + decimals;
+    const retained = Number(digits.slice(0, Math.max(0, cutoff))) + (cutoff >= 0 && digits[cutoff] >= '5' ? 1 : 0);
+    const trailingZeros = retained ? Math.max(0, cutoff - digits.length) + Math.max(0, -decimals) : 0;
+    const decimalPlaces = Math.max(0, decimals);
+    const padded = (String(retained) + '0'.repeat(trailingZeros)).padStart(decimalPlaces + 1, '0');
+    const point = padded.length - decimalPlaces;
+    const sign = value < 0 && retained !== 0 ? '-' : '';
+    const whole = padded.slice(0, point);
+    const integer = groupThousands ? groupExcelInteger(whole, region) : whole;
+    return `${sign}${integer}${decimalPlaces ? `.${padded.slice(point)}` : ''}`;
+}

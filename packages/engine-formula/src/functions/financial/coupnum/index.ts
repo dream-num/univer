@@ -20,9 +20,9 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
-import { getBondPeriod } from '../excel-bonds.internal';
+import { getBondPeriod } from '../excel-bonds';
 
-export class ExcelCoupnum extends CouponFunction {
+export class Coupnum extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number): BaseValueObject {
         const dateSystem = this.getDateSystem();
         const period = getBondPeriod(settlement, maturity, frequency, dateSystem);
@@ -32,5 +32,3 @@ export class ExcelCoupnum extends CouponFunction {
         return NumberValueObject.create(period.count);
     }
 }
-
-export { ExcelCoupnum as Coupnum };

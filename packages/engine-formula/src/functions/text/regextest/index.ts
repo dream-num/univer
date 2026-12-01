@@ -20,7 +20,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { calculateRegex, numericRegexOption, regexText } from '../excel-regex.internal';
+import { calculateRegex, numericRegexOption, regexText } from '../excel-regex';
 
 export class ExcelRegextest extends BaseFunction {
     override minParams = 2;
@@ -40,5 +40,3 @@ export class ExcelRegextest extends BaseFunction {
         });
     }
 }
-
-export { ExcelRegextest as Regextest };

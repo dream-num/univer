@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { discreteDistributionFunction } from '../../statistical/excel-discrete-distributions.internal';
+import { discreteDistributionFunction } from '../../statistical/excel-discrete-distributions';
 
-export const ExcelNegbinomdist: Ctor<BaseFunction> = discreteDistributionFunction('negative-binomial-mass');
-
-export { ExcelNegbinomdist as Negbinomdist };
+export const Negbinomdist: Ctor<BaseFunction> = discreteDistributionFunction('negative-binomial-mass');

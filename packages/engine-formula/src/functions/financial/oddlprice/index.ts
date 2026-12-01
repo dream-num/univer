@@ -207,5 +207,3 @@ class OddlpriceScalar extends BaseFunction {
 }
 
 export class ExcelOddlprice extends numericArrayFunction(OddlpriceScalar, FUNCTION_NAMES_FINANCIAL.ODDLPRICE) {}
-
-export { ExcelOddlprice as Oddlprice };

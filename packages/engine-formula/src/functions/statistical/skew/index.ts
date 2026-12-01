@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { observationStatistic } from '../excel-observation-statistics.internal';
+import { observationStatistic } from '../excel-observation-statistics';
 
-export const ExcelSkew: Ctor<BaseFunction> = observationStatistic('skewness', true);
-
-export { ExcelSkew as Skew };
+export const Skew: Ctor<BaseFunction> = observationStatistic('skewness', true);

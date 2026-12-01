@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { fDistributionFunction } from '../excel-f-distribution.internal';
+import { fDistributionFunction } from '../excel-f-distribution';
 
-export const ExcelFInv: Ctor<BaseFunction> = fDistributionFunction(false, true);
-
-export { ExcelFInv as FInv };
+export const FInv: Ctor<BaseFunction> = fDistributionFunction(false, true);

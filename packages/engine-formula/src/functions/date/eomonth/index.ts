@@ -17,6 +17,4 @@
 import { createMonthShiftFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelEomonth = createMonthShiftFunction(FUNCTION_NAMES_DATE.EOMONTH);
-
-export { ExcelEomonth as Eomonth };
+export const Eomonth = createMonthShiftFunction(FUNCTION_NAMES_DATE.EOMONTH);

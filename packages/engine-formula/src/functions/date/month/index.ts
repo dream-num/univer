@@ -17,6 +17,4 @@
 import { createCalendarFieldFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelMonth = createCalendarFieldFunction(FUNCTION_NAMES_DATE.MONTH);
-
-export { ExcelMonth as Month };
+export const Month = createCalendarFieldFunction(FUNCTION_NAMES_DATE.MONTH);

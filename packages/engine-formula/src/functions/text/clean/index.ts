@@ -16,9 +16,7 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { textCleanup } from '../excel-text-serialization.internal';
+import { textCleanup } from '../excel-text-serialization';
 
 // eslint-disable-next-line no-control-regex
-export const ExcelClean: Ctor<BaseFunction> = textCleanup((text) => text.replace(/[\x00-\x1F\x80-\x9F]/g, ''));
-
-export { ExcelClean as Clean };
+export const Clean: Ctor<BaseFunction> = textCleanup((text) => text.replace(/[\x00-\x1F\x80-\x9F]/g, ''));

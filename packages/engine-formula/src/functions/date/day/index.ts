@@ -17,6 +17,4 @@
 import { createCalendarFieldFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelDay = createCalendarFieldFunction(FUNCTION_NAMES_DATE.DAY);
-
-export { ExcelDay as Day };
+export const Day = createCalendarFieldFunction(FUNCTION_NAMES_DATE.DAY);

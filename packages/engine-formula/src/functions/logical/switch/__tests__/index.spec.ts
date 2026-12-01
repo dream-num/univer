@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelSwitch } from '..';
+import type { Switch } from '..';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import {
@@ -33,7 +33,7 @@ import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
 
 describe('switch', () => {
     describe('Test switch function', () => {
-        let textFunction: ExcelSwitch;
+        let textFunction: Switch;
 
         beforeEach(() => {
             textFunction = getRegisteredFunction(FUNCTION_NAMES_LOGICAL.SWITCH);

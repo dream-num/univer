@@ -17,8 +17,6 @@
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { asText, byteTextFunction } from '../excel-byte-text.internal';
+import { asText, byteTextFunction } from '../excel-byte-text';
 
-export const ExcelLenb: Ctor<BaseFunction> = byteTextFunction(1, 1, ([value]) => NumberValueObject.create(asText(value).length));
-
-export { ExcelLenb as Lenb };
+export const Lenb: Ctor<BaseFunction> = byteTextFunction(1, 1, ([value]) => NumberValueObject.create(asText(value).length));

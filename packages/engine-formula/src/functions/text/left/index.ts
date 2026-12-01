@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { byteTextFunction, sliceEnd } from '../excel-byte-text.internal';
+import { byteTextFunction, sliceEnd } from '../excel-byte-text';
 
-export const ExcelLeft: Ctor<BaseFunction> = byteTextFunction(1, 2, (args) => sliceEnd(args, false));
-
-export { ExcelLeft as Left };
+export const Left: Ctor<BaseFunction> = byteTextFunction(1, 2, (args) => sliceEnd(args, false));

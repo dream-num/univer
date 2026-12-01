@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelAverage } from '..';
+import type { Average } from '..';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -30,10 +30,10 @@ import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
 
 describe('Test average function', () => {
-    let testFunction: ExcelAverage;
+    let testFunction: Average;
 
     beforeEach(() => {
-        testFunction = getRegisteredFunction<ExcelAverage>(FUNCTION_NAMES_STATISTICAL.AVERAGE);
+        testFunction = getRegisteredFunction<Average>(FUNCTION_NAMES_STATISTICAL.AVERAGE);
     });
 
     describe('Average', () => {

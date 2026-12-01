@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { chiSquareFunction } from '../excel-chisquare.internal';
+import { chiSquareFunction } from '../excel-chisquare';
 
-export const ExcelChiSquareRightTail: Ctor<BaseFunction> = chiSquareFunction('right-tail');
-
-export { ExcelChiSquareRightTail as ChisqDistRt };
+export const ChisqDistRt: Ctor<BaseFunction> = chiSquareFunction('right-tail');

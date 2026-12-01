@@ -19,7 +19,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { limitedText } from '../excel-text-serialization.internal';
+import { limitedText } from '../excel-text-serialization';
 import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Concat extends BaseFunction {

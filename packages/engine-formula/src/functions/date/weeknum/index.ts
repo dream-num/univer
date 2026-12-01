@@ -29,7 +29,7 @@ interface IReturnTypeMap {
     [index: number]: number;
 }
 
-export class ExcelWeeknum extends BaseFunction {
+export class Weeknum extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 2;
@@ -118,5 +118,3 @@ export class ExcelWeeknum extends BaseFunction {
         });
     }
 }
-
-export { ExcelWeeknum as Weeknum };

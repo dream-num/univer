@@ -95,5 +95,3 @@ class TbilleqScalar extends BaseFunction {
 }
 
 export class ExcelTbilleq extends numericArrayFunction(TbilleqScalar, FUNCTION_NAMES_FINANCIAL.TBILLEQ) {}
-
-export { ExcelTbilleq as Tbilleq };

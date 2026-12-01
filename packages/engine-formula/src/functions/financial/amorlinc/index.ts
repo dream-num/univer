@@ -66,7 +66,7 @@ function firstPeriodYears(purchase: number, firstEnd: number, basis: number, dat
     return days === 0 ? 1 : days / year;
 }
 
-export class ExcelAmorlinc extends BaseFunction {
+export class Amorlinc extends BaseFunction {
     override minParams = 6;
 
     override maxParams = 7;
@@ -115,5 +115,3 @@ export class ExcelAmorlinc extends BaseFunction {
         return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
-
-export { ExcelAmorlinc as Amorlinc };

@@ -16,9 +16,9 @@
 
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { ExcelDepreciationFunction } from '../excel-depreciation.internal';
+import { ExcelDepreciationFunction } from '../excel-depreciation';
 
-export class ExcelSln extends ExcelDepreciationFunction {
+export class Sln extends ExcelDepreciationFunction {
     override minParams = 3;
 
     override maxParams = 3;
@@ -27,5 +27,3 @@ export class ExcelSln extends ExcelDepreciationFunction {
         return life === 0 ? ErrorValueObject.create(ErrorType.DIV_BY_ZERO) : (cost - salvage) / life;
     }
 }
-
-export { ExcelSln as Sln };

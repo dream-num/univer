@@ -23,7 +23,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelIspmt extends BaseFunction {
+export class Ispmt extends BaseFunction {
     override minParams = 4;
 
     override maxParams = 4;
@@ -85,5 +85,3 @@ export class ExcelIspmt extends BaseFunction {
         return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }
-
-export { ExcelIspmt as Ispmt };

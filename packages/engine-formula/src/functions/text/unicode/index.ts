@@ -18,7 +18,7 @@ import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import type { BaseFunction } from '../../base-function';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { asText, byteTextFunction, valueError } from '../excel-byte-text.internal';
+import { asText, byteTextFunction, valueError } from '../excel-byte-text';
 
 function unicode([value]: BaseValueObject[]): BaseValueObject {
     const code = asText(value).codePointAt(0);
@@ -26,6 +26,4 @@ function unicode([value]: BaseValueObject[]): BaseValueObject {
     return NumberValueObject.create(code);
 }
 
-export const ExcelUnicode: Ctor<BaseFunction> = byteTextFunction(1, 1, unicode);
-
-export { ExcelUnicode as Unicode };
+export const Unicode: Ctor<BaseFunction> = byteTextFunction(1, 1, unicode);

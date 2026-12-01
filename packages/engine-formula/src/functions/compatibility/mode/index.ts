@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 
-import { ExcelModeSngl } from '../../statistical/mode-sngl';
+import { ModeSngl } from '../../statistical/mode-sngl';
 
-export class Mode extends ExcelModeSngl {}
+export class Mode extends ModeSngl {}

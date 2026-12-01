@@ -41,7 +41,7 @@ function invalidValue(): ErrorValueObject {
     return ErrorValueObject.create(ErrorType.VALUE);
 }
 
-export class ExcelFilterxml extends BaseFunction {
+export class Filterxml extends BaseFunction {
     override minParams = 2;
     override maxParams = 2;
     override needsReferenceObject = true;
@@ -94,5 +94,3 @@ export class ExcelFilterxml extends BaseFunction {
         return number.isNumber() ? number : text;
     }
 }
-
-export { ExcelFilterxml as Filterxml };

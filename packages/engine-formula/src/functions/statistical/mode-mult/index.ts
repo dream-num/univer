@@ -27,7 +27,7 @@ type valueMapType = Record<number, {
     order: number;
 }>;
 
-export class ExcelModeMult extends BaseFunction {
+export class ModeMult extends BaseFunction {
     protected readonly validateStringArguments = false;
 
     override minParams = 1;
@@ -109,5 +109,3 @@ export class ExcelModeMult extends BaseFunction {
         return ArrayValueObject.createByArray(result.map((value) => [value]));
     }
 }
-
-export { ExcelModeMult as ModeMult };

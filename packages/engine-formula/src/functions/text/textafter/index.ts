@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelTextDelimiter } from '../excel-text-delimiter.internal';
+import { ExcelTextDelimiter } from '../excel-text-delimiter';
 
 export class ExcelTextafter extends ExcelTextDelimiter {
     protected override readonly _before = false;
 }
-
-export { ExcelTextafter as Textafter };

@@ -17,6 +17,4 @@
 import { createCalendarFieldFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelYear = createCalendarFieldFunction(FUNCTION_NAMES_DATE.YEAR);
-
-export { ExcelYear as Year };
+export const Year = createCalendarFieldFunction(FUNCTION_NAMES_DATE.YEAR);

@@ -20,8 +20,8 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { numericValue, readCashflows } from '../excel-cash-flow.internal';
-import { compoundQuotient } from '../excel-rate.internal';
+import { numericValue, readCashflows } from '../excel-cash-flow';
+import { compoundQuotient } from '../excel-rate';
 import { mapFinancialScalars } from '../scalar-arguments';
 
 function irrDiscount(rate: number): number {
@@ -81,7 +81,7 @@ function solveIrr(cashflows: number[], discount: number): number | undefined {
     }
 }
 
-export class ExcelIrr extends BaseFunction {
+export class Irr extends BaseFunction {
     override minParams = 1;
     override maxParams = 2;
     override needsReferenceObject = true;
@@ -109,5 +109,3 @@ export class ExcelIrr extends BaseFunction {
         return value.isReferenceObject() ? (value as BaseReferenceObject).toArrayValueObject() : value as BaseValueObject;
     }
 }
-
-export { ExcelIrr as Irr };

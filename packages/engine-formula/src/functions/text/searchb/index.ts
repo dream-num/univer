@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { textSearchFunction } from '../excel-byte-text.internal';
+import { textSearchFunction } from '../excel-byte-text';
 
-export const ExcelSearchb: Ctor<BaseFunction> = textSearchFunction(true);
-
-export { ExcelSearchb as Searchb };
+export const Searchb: Ctor<BaseFunction> = textSearchFunction(true);

@@ -17,6 +17,4 @@
 import { createTimePartFunction } from '../date-time';
 import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export const ExcelSecond = createTimePartFunction(FUNCTION_NAMES_DATE.SECOND);
-
-export { ExcelSecond as Second };
+export const Second = createTimePartFunction(FUNCTION_NAMES_DATE.SECOND);

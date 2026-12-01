@@ -14,11 +14,9 @@
  * limitations under the License.
  */
 
-import { ExcelSingleCriterion } from '../excel-single-criterion.internal';
+import { ExcelSingleCriterion } from '../excel-single-criterion';
 
-export class ExcelCountif extends ExcelSingleCriterion {
+export class Countif extends ExcelSingleCriterion {
     override maxParams = 2;
     protected readonly _operation = 'count';
 }
-
-export { ExcelCountif as Countif };

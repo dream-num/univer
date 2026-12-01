@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelNumbervalue } from '../index';
+import type { Numbervalue } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -25,7 +25,7 @@ import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
 
 describe('Test numbervalue function', () => {
-    let testFunction: ExcelNumbervalue;
+    let testFunction: Numbervalue;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.NUMBERVALUE);

@@ -19,9 +19,9 @@ import { LocaleType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BaseValueObject } from '../../value-object/base-value-object';
 import { FUNCTION_NAMES_DATE } from '../../../functions/date/function-names';
-import { ExcelMonth } from '../../../functions/date/month';
+import { Month } from '../../../functions/date/month';
 import { FUNCTION_NAMES_MATH } from '../../../functions/math/function-names';
-import { ExcelSum } from '../../../functions/math/sum';
+import { Sum } from '../../../functions/math/sum';
 import { Divided } from '../../../functions/meta/divided';
 import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
 import { Multiply } from '../../../functions/meta/multiply';
@@ -107,7 +107,7 @@ describe('lexer test', () => {
         const interpreter = get(Interpreter);
         const injector = univer.__getInjector();
         functionService.registerExecutors(
-            injector.createInstance(ExcelSum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
             injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
             injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
             injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED)
@@ -473,7 +473,7 @@ describe('lexer test', () => {
                 formulaOrRefString: '$B$5',
             });
             functionService.registerExecutors(
-                univer.__getInjector().createInstance(ExcelMonth, FUNCTION_NAMES_DATE.MONTH)
+                univer.__getInjector().createInstance(Month, FUNCTION_NAMES_DATE.MONTH)
             );
 
             const node = lexer.treeBuilder('=MONTH(D10)') as LexerNode;
@@ -491,7 +491,7 @@ describe('lexer test', () => {
                 formulaOrRefString: '$B$5',
             });
             functionService.registerExecutors(
-                univer.__getInjector().createInstance(ExcelMonth, FUNCTION_NAMES_DATE.MONTH)
+                univer.__getInjector().createInstance(Month, FUNCTION_NAMES_DATE.MONTH)
             );
 
             const node = lexer.treeBuilder('=month+1') as LexerNode;

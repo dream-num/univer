@@ -15,7 +15,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExcelTInv2t } from '../index';
+import type { TInv2t } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -25,7 +25,7 @@ import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
 
 describe('Test tInv2t function', () => {
-    let testFunction: ExcelTInv2t;
+    let testFunction: TInv2t;
 
     beforeEach(() => {
         testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.T_INV_2T);

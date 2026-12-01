@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelPrice } from '../price';
+import { Price } from '../price';
 
-export class ExcelYield extends ExcelPrice {
+export class Yield extends Price {
     protected override readonly solvingYield: boolean = true;
 }
-
-export { ExcelYield as Yield };

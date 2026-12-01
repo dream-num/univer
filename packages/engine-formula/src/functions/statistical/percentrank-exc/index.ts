@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import { ExcelPercentrank } from '../percentrank-inc';
+import { PercentrankInc } from '../percentrank-inc';
 
-export class ExcelPercentrankExc extends ExcelPercentrank {
+export class PercentrankExc extends PercentrankInc {
     protected override readonly _exclusive = true;
 }
-
-export { ExcelPercentrankExc as PercentrankExc };

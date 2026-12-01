@@ -14,9 +14,33 @@
  * limitations under the License.
  */
 
-export {
-    numericValue,
-    readCashflows,
-} from './excel-cash-flow.internal';
+import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
+import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 
-export { excelCashFlowFunctions } from './function-groups';
+export function numericValue(value: BaseValueObject): number | BaseValueObject {
+    const number = value.isString() ? value.convertToNumberObjectValue() : value;
+    return number.isError() ? number : Number(number.getValue());
+}
+
+export function readCashflows(inputs: BaseValueObject[], acceptScalars: boolean): number[] | BaseValueObject {
+    const amounts: number[] = [];
+    for (const input of inputs) {
+        if (input.isArray()) {
+            let error: BaseValueObject | undefined;
+            (input as ArrayValueObject).iterator((item) => {
+                if (item?.isError()) {
+                    error = item;
+                    return false;
+                }
+                if (item?.isNumber()) amounts.push(Number(item.getValue()));
+                return true;
+            });
+            if (error) return error;
+        } else if (acceptScalars) {
+            const amount = numericValue(input);
+            if (typeof amount !== 'number') return amount;
+            amounts.push(amount);
+        }
+    }
+    return amounts;
+}

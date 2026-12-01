@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { scaleDistributionFunction } from '../excel-scale-distributions.internal';
+import { scaleDistributionFunction } from '../excel-scale-distributions';
 
-export const ExcelWeibullDist: Ctor<BaseFunction> = scaleDistributionFunction(true);
-
-export { ExcelWeibullDist as WeibullDist };
+export const WeibullDist: Ctor<BaseFunction> = scaleDistributionFunction(true);

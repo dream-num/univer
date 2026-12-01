@@ -20,7 +20,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { parseFormulaNumericText, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { formatExcelFixedDecimal, groupExcelInteger } from '../excel-fixed-decimal.internal';
+import { formatExcelFixedDecimal, groupExcelInteger } from '../excel-fixed-decimal';
 import { formatExcelTextNumber } from '../format-excel-text-number';
 import { formatJapaneseGeneral } from '../japanese-number-format';
 import { RegionalNumberFormatFunction } from '../regional-number-format.function';
@@ -117,7 +117,7 @@ function isValidTextFormat(code: string): boolean {
     return true;
 }
 
-export function normalizeExcelWeekdayFormat(formatText: string): string {
+function normalizeExcelWeekdayFormat(formatText: string): string {
     if (!formatText.includes('\u00C5')) {
         return formatText;
     }
@@ -125,7 +125,7 @@ export function normalizeExcelWeekdayFormat(formatText: string): string {
     return formatText.replace(/\u00C5{4,}/g, 'dddd').replace(/\u00C5{1,3}/g, 'ddd');
 }
 
-export class ExcelText extends RegionalNumberFormatFunction {
+export class Text extends RegionalNumberFormatFunction {
     override minParams = 2;
 
     override maxParams = 2;
@@ -200,5 +200,3 @@ export class ExcelText extends RegionalNumberFormatFunction {
         return rendered === OVERFLOW || rendered.length > 255 ? ErrorValueObject.create(ErrorType.VALUE) : StringValueObject.create(rendered);
     }
 }
-
-export { ExcelText as Text };

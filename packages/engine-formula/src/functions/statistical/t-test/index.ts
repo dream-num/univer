@@ -24,7 +24,7 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class ExcelTTest extends BaseFunction {
+export class TTest extends BaseFunction {
     protected _lowerTail(statistic: number, degrees: number): number {
         return studentTPositiveTailFromSquare(statistic * statistic, degrees);
     }
@@ -412,5 +412,3 @@ export class ExcelTTest extends BaseFunction {
         };
     }
 }
-
-export { ExcelTTest as TTest };

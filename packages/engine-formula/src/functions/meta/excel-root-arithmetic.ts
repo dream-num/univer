@@ -14,6 +14,51 @@
  * limitations under the License.
  */
 
-export { calculateRootArithmetic } from './excel-root-arithmetic.internal';
+import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
+import type { BaseValueObject } from '../../engine/value-object/base-value-object';
+import { ErrorType } from '../../basics/error-type';
+import { cancelsToZero } from '../../basics/math';
+import { createNewArray } from '../../engine/utils/array-object';
+import { arithmeticOperandError, ErrorValueObject } from '../../engine/value-object/base-value-object';
+import { NumberValueObject } from '../../engine/value-object/primitive-object';
 
-export { excelRootArithmeticFunctions } from './function-groups';
+export function calculateRootArithmetic(
+    left: BaseValueObject,
+    right: BaseValueObject,
+    subtract: boolean,
+    evaluate: (left: BaseValueObject, right: BaseValueObject) => BaseValueObject
+): BaseValueObject {
+    const calculate = (a: BaseValueObject, b: BaseValueObject) => {
+        const result = b.isError() && !a.isError() ? arithmeticOperandError(a) ?? b : evaluate(a, b);
+        if (!result.isNumber() || result.getValue() === 0) {
+            return result;
+        }
+        const lhs = Number(a.convertToNumberObjectValue().getValue());
+        const rhs = Number(b.convertToNumberObjectValue().getValue());
+        return cancelsToZero(lhs, rhs, Number(result.getValue()), subtract)
+            ? NumberValueObject.create(0)
+            : result;
+    };
+    if (!left.isArray() && !right.isArray()) {
+        return calculate(left, right);
+    }
+
+    const leftArray = left.isArray() ? left as ArrayValueObject : undefined;
+    const rightArray = right.isArray() ? right as ArrayValueObject : undefined;
+    const rows = Math.max(leftArray?.getRowCount() ?? 1, rightArray?.getRowCount() ?? 1);
+    const columns = Math.max(leftArray?.getColumnCount() ?? 1, rightArray?.getColumnCount() ?? 1);
+    const missing = ErrorValueObject.create(ErrorType.NA);
+    const read = (value: BaseValueObject, array: ArrayValueObject | undefined, row: number, column: number) => array
+        ? array.get(array.getRowCount() === 1 ? 0 : row, array.getColumnCount() === 1 ? 0 : column)
+        : value;
+    const result = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
+        const a = read(left, leftArray, row, column);
+        const b = read(right, rightArray, row, column);
+        return a && b ? calculate(a, b) : missing;
+    }));
+    const array = createNewArray(result, rows, columns);
+    if (!subtract) {
+        array.setLegacyImplicitForAggregate(true);
+    }
+    return array;
+}

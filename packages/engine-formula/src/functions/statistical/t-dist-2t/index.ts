@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { studentTDistributionFunction } from '../excel-student-t.internal';
+import { studentTDistributionFunction } from '../excel-student-t';
 
-export const ExcelTDist2T: Ctor<BaseFunction> = studentTDistributionFunction('two-tails');
-
-export { ExcelTDist2T as TDist2t };
+export const TDist2t: Ctor<BaseFunction> = studentTDistributionFunction('two-tails');

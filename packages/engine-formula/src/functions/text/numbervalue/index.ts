@@ -59,7 +59,7 @@ function parseNumbervalueDate(text: string, original: BaseValueObject): number {
     return Number(StringValueObject.create(text).withDateSystem(original.getDateSystem()).convertToNumberObjectValue().getValue());
 }
 
-export class ExcelNumbervalue extends BaseFunction {
+export class Numbervalue extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 3;
@@ -141,5 +141,3 @@ export class ExcelNumbervalue extends BaseFunction {
         return NumberValueObject.create((negative ? -number : number) / 100 ** percentCount + 0);
     }
 }
-
-export { ExcelNumbervalue as Numbervalue };

@@ -21,7 +21,7 @@ import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { MAX_CELL_TEXT_LENGTH } from '../excel-text-serialization.internal';
+import { MAX_CELL_TEXT_LENGTH } from '../excel-text-serialization';
 import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Concatenate extends BaseFunction {

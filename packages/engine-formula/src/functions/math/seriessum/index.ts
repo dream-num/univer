@@ -21,7 +21,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars, resolveSingleCellArgument } from '../../financial/scalar-arguments';
-import { normalIntermediate, numberResult, powerValue, strictNumber } from '../excel-powers.internal';
+import { normalIntermediate, numberResult, powerValue, strictNumber } from '../excel-powers';
 
 function seriesValue(base: number, initialExponent: number, step: number, coefficients: BaseValueObject): BaseValueObject {
     let exponent = initialExponent;
@@ -55,7 +55,7 @@ function seriesValue(base: number, initialExponent: number, step: number, coeffi
     return error ?? numberResult(result);
 }
 
-export class ExcelSeriesSum extends BaseFunction {
+export class Seriessum extends BaseFunction {
     override minParams = 4;
     override maxParams = 4;
     override needsReferenceObject = true;
@@ -80,5 +80,3 @@ export class ExcelSeriesSum extends BaseFunction {
         });
     }
 }
-
-export { ExcelSeriesSum as Seriessum };

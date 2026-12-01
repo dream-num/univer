@@ -24,18 +24,18 @@ import { Groupby } from './groupby';
 import { ExcelIf } from './if';
 import { Iferror } from './iferror';
 import { Ifna } from './ifna';
-import { ExcelIfs } from './ifs';
+import { Ifs } from './ifs';
 import { Lambda } from './lambda';
 import { Let } from './let';
 import { Makearray } from './makearray';
 import { Map } from './map';
-import { ExcelNot } from './not';
+import { Not } from './not';
 import { ExcelOr } from './or';
-import { ExcelPercentof } from './percentof';
+import { Percentof } from './percentof';
 import { Pivotby } from './pivotby';
 import { Reduce } from './reduce';
 import { Scan } from './scan';
-import { ExcelSwitch } from './switch';
+import { Switch } from './switch';
 import { True } from './true';
 import { ExcelXor } from './xor';
 
@@ -48,18 +48,18 @@ export const functionLogical: FunctionDefinition[] = [
     [ExcelIf, FUNCTION_NAMES_LOGICAL.IF],
     [Iferror, FUNCTION_NAMES_LOGICAL.IFERROR],
     [Ifna, FUNCTION_NAMES_LOGICAL.IFNA],
-    [ExcelIfs, FUNCTION_NAMES_LOGICAL.IFS],
+    [Ifs, FUNCTION_NAMES_LOGICAL.IFS],
     [Lambda, FUNCTION_NAMES_LOGICAL.LAMBDA],
     [Let, FUNCTION_NAMES_LOGICAL.LET],
     [Makearray, FUNCTION_NAMES_LOGICAL.MAKEARRAY],
     [Map, FUNCTION_NAMES_LOGICAL.MAP],
-    [ExcelNot, FUNCTION_NAMES_LOGICAL.NOT],
+    [Not, FUNCTION_NAMES_LOGICAL.NOT],
     [ExcelOr, FUNCTION_NAMES_LOGICAL.OR],
-    [ExcelPercentof, FUNCTION_NAMES_LOGICAL.PERCENTOF],
+    [Percentof, FUNCTION_NAMES_LOGICAL.PERCENTOF],
     [Pivotby, FUNCTION_NAMES_LOGICAL.PIVOTBY],
     [Reduce, FUNCTION_NAMES_LOGICAL.REDUCE],
     [Scan, FUNCTION_NAMES_LOGICAL.SCAN],
-    [ExcelSwitch, FUNCTION_NAMES_LOGICAL.SWITCH],
+    [Switch, FUNCTION_NAMES_LOGICAL.SWITCH],
     [True, FUNCTION_NAMES_LOGICAL.TRUE],
     [ExcelXor, FUNCTION_NAMES_LOGICAL.XOR],
 ];

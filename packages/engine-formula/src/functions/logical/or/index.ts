@@ -20,7 +20,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { convertDirectArgument } from '../excel-logical.internal';
+import { convertDirectArgument } from '../excel-logical';
 
 export class Or extends BaseFunction {
     override minParams = 1;

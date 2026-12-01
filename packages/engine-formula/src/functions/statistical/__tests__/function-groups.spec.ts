@@ -15,12 +15,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
-import { excelNormalDistributionFunctions } from '../statistical/excel-normal-distribution';
-import { FUNCTION_NAMES_STATISTICAL } from '../statistical/function-names';
+import { FUNCTION_NAMES_COMPATIBILITY } from '../../compatibility/function-names';
+import { excelNormalDistributionFunctions } from '../function-groups';
+import { FUNCTION_NAMES_STATISTICAL } from '../function-names';
 
-describe('legacy function groups', () => {
-    it('preserves the original normal distribution group', () => {
+describe('excelNormalDistributionFunctions', () => {
+    it('preserves the original function group', () => {
         expect(excelNormalDistributionFunctions.map(([, name]) => name)).toEqual([
             FUNCTION_NAMES_STATISTICAL.NORM_DIST,
             FUNCTION_NAMES_COMPATIBILITY.NORMDIST,

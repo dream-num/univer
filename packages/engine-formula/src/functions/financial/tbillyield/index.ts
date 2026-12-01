@@ -80,5 +80,3 @@ class TbillyieldScalar extends BaseFunction {
 }
 
 export class ExcelTbillyield extends numericArrayFunction(TbillyieldScalar, FUNCTION_NAMES_FINANCIAL.TBILLYIELD) {}
-
-export { ExcelTbillyield as Tbillyield };

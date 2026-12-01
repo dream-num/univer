@@ -16,8 +16,6 @@
 
 import type { Ctor } from '@univerjs/core';
 import type { BaseFunction } from '../../base-function';
-import { numericAggregate } from '../excel-powers.internal';
+import { numericAggregate } from '../excel-powers';
 
-export const ExcelProduct: Ctor<BaseFunction> = numericAggregate(true);
-
-export { ExcelProduct as Product };
+export const Product: Ctor<BaseFunction> = numericAggregate(true);

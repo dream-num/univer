@@ -65,6 +65,24 @@ describe('Test quotient function', () => {
             expect(getObjectValue(result)).toBe(ErrorType.VALUE);
         });
 
+        it('divides grouped, currency and percentage text', () => {
+            const grouped = StringValueObject.create('1,000');
+            const currency = StringValueObject.create('$5');
+            const percent = StringValueObject.create('50%');
+
+            expect(testFunction.calculate(grouped, NumberValueObject.create(3)).getValue()).toBe(333);
+            expect(testFunction.calculate(currency, NumberValueObject.create(2)).getValue()).toBe(2);
+            expect(testFunction.calculate(NumberValueObject.create(7), percent).getValue()).toBe(14);
+        });
+
+        it.each(['0x10', '0b11', 'Infinity', '', ' '])('rejects %j in either argument', (text) => {
+            const invalid = StringValueObject.create(text);
+            const one = NumberValueObject.create(1);
+
+            expect(testFunction.calculate(invalid, one).getValue()).toBe(ErrorType.VALUE);
+            expect(testFunction.calculate(one, invalid).getValue()).toBe(ErrorType.VALUE);
+        });
+
         it('Value is boolean', () => {
             const numerator = BooleanValueObject.create(true);
             const denominator = NumberValueObject.create(2);

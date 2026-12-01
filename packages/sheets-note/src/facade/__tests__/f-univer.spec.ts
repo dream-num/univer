@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import type { Dependency, Injector, IWorkbookData, UnitModel } from '@univerjs/core';
-import type { ISelectionWithStyle } from '@univerjs/sheets';
+import type { Dependency, Injector, IWorkbookData, UnitModel, Workbook } from '@univerjs/core';
 import {
     ICommandService,
     ILogService,
@@ -23,7 +22,6 @@ import {
     IUniverInstanceService,
     LocaleType,
     LogLevel,
-    RANGE_TYPE,
     touchDependencies,
     UndoCommand,
     Univer,
@@ -69,6 +67,7 @@ const TEST_WORKBOOK_DATA: IWorkbookData = {
         [subUnitId]: {
             id: subUnitId,
             name: 'Sheet1',
+            mergeData: [{ startRow: 1, endRow: 4, startColumn: 1, endColumn: 5 }],
             rowCount: 10,
             columnCount: 10,
             cellData: {},
@@ -143,31 +142,6 @@ function createFacadeTestBed(workbookData?: IWorkbookData, dependencies?: Depend
         sheet,
         univerAPI,
     };
-}
-
-function setSingleCellSelection(injector: Injector, row: number, col: number) {
-    const selection: ISelectionWithStyle = {
-        range: {
-            startRow: row,
-            endRow: row,
-            startColumn: col,
-            endColumn: col,
-            rangeType: RANGE_TYPE.NORMAL,
-        },
-        primary: {
-            startRow: row,
-            endRow: row,
-            startColumn: col,
-            endColumn: col,
-            actualRow: row,
-            actualColumn: col,
-            isMerged: false,
-            isMergedMainCell: false,
-        },
-        style: null,
-    };
-
-    injector.get(SheetsSelectionsService).setSelections([selection]);
 }
 
 describe('sheets-note facade mixins', () => {
@@ -289,7 +263,9 @@ describe('sheets-note facade mixins', () => {
             note: { id: 'note-1', row: 1, col: 1, width: 160, height: 72, note: 'updated', show: false },
         })).toBe(true);
 
-        setSingleCellSelection(injector, 1, 1);
+        const worksheet = injector.get(IUniverInstanceService).getUnit<Workbook>(unitId)!.getActiveSheet();
+        const primary = worksheet.getCellInfoInMergeData(3, 4);
+        injector.get(SheetsSelectionsService).setSelections([{ range: primary, primary, style: null }]);
         expect(commandService.syncExecuteCommand(SheetToggleNotePopupCommand.id)).toBe(true);
         expect(sheet.getRange(1, 1).getNote()?.show).toBe(true);
 

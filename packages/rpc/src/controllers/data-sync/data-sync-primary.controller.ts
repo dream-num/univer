@@ -217,22 +217,7 @@ export class DataSyncPrimaryController extends RxDisposable {
             }), 'dispose the remote workbook');
         });
 
-        // Guard in-flight chunked transfers against live snapshot mutations before they execute.
-        if (typeof this._commandService.beforeCommandExecuted === 'function') {
-            this.disposeWithMe(this._commandService.beforeCommandExecuted((commandInfo, options) => {
-                if (!this._snapshotSender?.hasPendingSessions()) {
-                    return;
-                }
-                if (
-                    commandInfo.type === CommandType.MUTATION &&
-                    !(options as IRemoteSyncMutationOptions)?.fromSync &&
-                    !NON_MUTATING_SNAPSHOT_SIGNALS.has(commandInfo.id)
-                ) {
-                    const params = commandInfo.params as { unitId?: string; unitID?: string } | undefined;
-                    this._snapshotSender.beforeMutation(params?.unitId ?? params?.unitID);
-                }
-            }));
-        }
+        this._registerBeforeMutationGuard();
 
         // Mutations executed on the main thread should be synced to the worker thread.
         this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo, options) => {
@@ -250,6 +235,25 @@ export class DataSyncPrimaryController extends RxDisposable {
                     this.syncMutation(commandInfo as IMutationInfo, options),
                     `sync mutation ${id}`
                 );
+            }
+        }));
+    }
+
+    private _registerBeforeMutationGuard(): void {
+        if (typeof this._commandService.beforeCommandExecuted !== 'function') {
+            return;
+        }
+        this.disposeWithMe(this._commandService.beforeCommandExecuted((commandInfo, options) => {
+            if (!this._snapshotSender?.hasPendingSessions()) {
+                return;
+            }
+            if (
+                commandInfo.type === CommandType.MUTATION &&
+                !(options as IRemoteSyncMutationOptions)?.fromSync &&
+                !NON_MUTATING_SNAPSHOT_SIGNALS.has(commandInfo.id)
+            ) {
+                const params = commandInfo.params as { unitId?: string; unitID?: string } | undefined;
+                this._snapshotSender.beforeMutation(params?.unitId ?? params?.unitID);
             }
         }));
     }

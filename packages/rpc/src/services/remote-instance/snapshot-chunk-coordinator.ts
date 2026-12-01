@@ -417,20 +417,11 @@ export class SnapshotChunkSender {
             .catch(() => false);
     }
 
-    private _fallback(state: ISenderSessionState, error?: unknown): void {
-        if (state.stopped || state.finished) {
-            return;
-        }
-        // An ambiguous commit or post-send source mutation cannot safely re-clone and replay.
-        if (state.commitAttempted || state.sourceChanged) {
-            const failure = error ?? new Error('Snapshot changed during failed transmission');
-            this._abortRemote(state);
-            this._finish(state, false, failure);
-            return;
-        }
-        state.stopped = true;
-        this._abortRemote(state);
-        // Legacy createInstance MUST be invoked synchronously before the source mutation executes.
+    private _canSafelyFallbackToLegacy(state: ISenderSessionState): boolean {
+        return !state.commitAttempted && !state.sourceChanged;
+    }
+
+    private _invokeLegacyCreateSynchronously(state: ISenderSessionState): void {
         try {
             Promise.resolve(this._remote.createInstance(state.params)).then(
                 (value) => this._finish(state, value),
@@ -441,24 +432,42 @@ export class SnapshotChunkSender {
         }
     }
 
+    private _fallback(state: ISenderSessionState, error?: unknown): void {
+        if (state.stopped || state.finished) {
+            return;
+        }
+        if (!this._canSafelyFallbackToLegacy(state)) {
+            const failure = error ?? new Error('Snapshot changed during failed transmission');
+            this._abortRemote(state);
+            this._finish(state, false, failure);
+            return;
+        }
+        state.stopped = true;
+        this._abortRemote(state);
+        this._invokeLegacyCreateSynchronously(state);
+    }
+
+    private async _beginRemoteSession(state: ISenderSessionState): Promise<void> {
+        try {
+            await this._remote.beginCreateInstance!({
+                token: state.token,
+                codecId: state.codec.codecId,
+                params: {
+                    ...state.params,
+                    snapshot: state.codec.extractMetadata(state.params.snapshot) as IWorkbookData | IBaseSnapshot,
+                },
+            });
+        } catch (beginError) {
+            if (this._isUnsupportedError(beginError)) {
+                this._remoteUnsupported = true;
+            }
+            throw beginError;
+        }
+    }
+
     private async _run(state: ISenderSessionState): Promise<void> {
         try {
-            try {
-                await this._remote.beginCreateInstance!({
-                    token: state.token,
-                    codecId: state.codec.codecId,
-                    params: {
-                        ...state.params,
-                        snapshot: state.codec.extractMetadata(state.params.snapshot) as IWorkbookData | IBaseSnapshot,
-                    },
-                });
-            } catch (beginError) {
-                // Gracefully detect legacy peers that do not implement chunked RPC methods
-                if (this._isUnsupportedError(beginError)) {
-                    this._remoteUnsupported = true;
-                }
-                throw beginError;
-            }
+            await this._beginRemoteSession(state);
 
             const iterator = state.codec.iterateChunks(state.params.snapshot, this._limits);
             while (!state.stopped && !state.allPosted) {

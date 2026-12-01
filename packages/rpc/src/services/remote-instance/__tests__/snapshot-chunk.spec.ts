@@ -90,6 +90,46 @@ describe('snapshot-chunk codec & coordinator', () => {
             codec.applyChunk(reconstructed, chunk);
         }
         expect(JSON.parse(JSON.stringify(reconstructed))).toEqual(wide);
+
+        // Enforce byte budget for large rich-text / formula cells
+        const rich: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    name: 'Sheet1',
+                    cellData: {
+                        0: { 0: { v: 'a'.repeat(120), f: '=SUM(A1:A10)', p: { id: 'd', body: { dataStream: 'x'.repeat(100) } } as never } },
+                        1: { 0: { v: 'b'.repeat(120) } },
+                    },
+                },
+            },
+        };
+        const byteBounded = Array.from(codec.iterateChunks(rich, { batchCells: 100, maxChunkBytes: 200 }));
+        expect(byteBounded.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('sender leaves non-sheet document types (doc, slide, base) on the unchanged legacy path', async () => {
+        const legacyCreate = vi.fn(async () => true);
+        const beginCreateInstance = vi.fn(async () => true);
+        const sender = new SnapshotChunkSender({
+            createInstance: legacyCreate,
+            beginCreateInstance,
+            putInstanceChunk: async () => true,
+            commitCreateInstance: async () => true,
+            abortCreateInstance: async () => true,
+        }, { minCells: 1 });
+
+        for (const type of [UniverInstanceType.UNIVER_DOC, UniverInstanceType.UNIVER_SLIDE, UniverInstanceType.UNIVER_BASE]) {
+            await expect(sender.createInstance({
+                unitID: `unit-${type}`,
+                type,
+                snapshot: { id: `unit-${type}` } as never,
+            })).resolves.toBe(true);
+        }
+        expect(beginCreateInstance).not.toHaveBeenCalled();
+        expect(legacyCreate).toHaveBeenCalledTimes(3);
+        sender.dispose();
     });
 
     it('receiver accepts out-of-order row-JSON blocks and creates only after completeness is verified', async () => {

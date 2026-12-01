@@ -17,6 +17,7 @@
 import { ICommandService, ILogService, Injector, IUniverInstanceService, LifecycleService, LifecycleStages, UniverInstanceType } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { IRemoteInstanceService, IRemoteSyncService, RemoteSyncPrimaryService, WebWorkerRemoteInstanceService } from '../remote-instance.service';
+import { SHEET_ROW_JSON_CODEC_ID } from '../snapshot-chunk.codec';
 
 describe('remote-instance.service', () => {
     it('RemoteSyncPrimaryService should sync mutation with normalized options', async () => {
@@ -166,5 +167,44 @@ describe('remote-instance.service', () => {
             type: UniverInstanceType.UNIVER_SHEET,
             snapshot: {} as never,
         })).rejects.toThrow('bad-value');
+
+        await expect(service.beginCreateInstance!({
+            token: 'chunk-1',
+            codecId: SHEET_ROW_JSON_CODEC_ID,
+            params: {
+                unitID: 'sheet-chunked',
+                type: UniverInstanceType.UNIVER_SHEET,
+                snapshot: {
+                    id: 'sheet-chunked',
+                    sheetOrder: ['s1'],
+                    sheets: { s1: { id: 's1', cellData: {} } },
+                } as never,
+            },
+        })).resolves.toBe(true);
+        await expect(service.putInstanceChunk!({
+            token: 'chunk-1',
+            index: 0,
+            payload: { sheetId: 's1', json: JSON.stringify({ 0: { 0: { v: 42 } } }), cellCount: 1 },
+        })).resolves.toBe(true);
+        await expect(service.commitCreateInstance!({
+            token: 'chunk-1',
+            parts: 1,
+        })).resolves.toBe(true);
+        expect(createUnit).toHaveBeenLastCalledWith(
+            UniverInstanceType.UNIVER_SHEET,
+            expect.objectContaining({
+                id: 'sheet-chunked',
+                sheets: expect.objectContaining({
+                    s1: expect.objectContaining({
+                        cellData: expect.objectContaining({
+                            0: { 0: { v: 42 } },
+                        }),
+                    }),
+                }),
+            })
+        );
+
+        await expect(service.abortCreateInstance!({ token: 'chunk-1' })).resolves.toBe(true);
+        (service as WebWorkerRemoteInstanceService).dispose();
     });
 });

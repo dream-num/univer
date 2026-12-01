@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import type { ICommandService, ILogService, Injector, IUniverInstanceService } from '@univerjs/core';
-import type { IRPCChannelService } from '../../../services/rpc/channel.service';
-import type { IChannel } from '../../../services/rpc/rpc.service';
+import type { ICommandService, IConfigService, ILogService, Injector, IUniverInstanceService } from '@univerjs/core';
 import { CommandType, UniverInstanceType } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import type { IRPCChannelService } from '../../../services/rpc/channel.service';
+import type { IChannel } from '../../../services/rpc/rpc.service';
 import { IRemoteInstanceService, IRemoteSyncService, RemoteInstanceServiceName, RemoteSyncServiceName } from '../../../services/remote-instance/remote-instance.service';
 import { ChannelClientDisposedError } from '../../../services/rpc/rpc.service';
 import { DataSyncPrimaryController } from '../data-sync-primary.controller';
@@ -421,5 +421,147 @@ describe('data-sync controllers', () => {
         }, {});
 
         controller.dispose();
+    });
+
+    it('DataSyncPrimaryController uses chunked sync for large sheets, respects chunkedSnapshot=false, and bypasses non-sheet units', async () => {
+        const added$ = new Subject<{ unit: { getUnitId(): string; getSnapshot(): unknown } }>();
+        const disposed$ = new Subject<{ getUnitId(): string }>();
+        let beforeCallback: ((commandInfo: unknown, options?: unknown) => void) | undefined;
+        let executedCallback: ((commandInfo: unknown, options?: unknown) => void) | undefined;
+        const dependencies: Array<[unknown, IDependencyFactory]> = [];
+        let remoteProxy: unknown;
+
+        const remoteInstanceImpl = {
+            createInstance: vi.fn(async () => true),
+            beginCreateInstance: vi.fn(async () => true),
+            putInstanceChunk: vi.fn(async () => true),
+            commitCreateInstance: vi.fn(async () => true),
+            abortCreateInstance: vi.fn(async () => true),
+            disposeInstance: vi.fn(async () => true),
+            syncMutation: vi.fn(async () => true),
+            whenReady: vi.fn(async () => true as const),
+        };
+        const remoteChannel = buildRemoteChannel(remoteInstanceImpl);
+        const rpcChannelService: IRPCChannelService = {
+            requestChannel: vi.fn(() => remoteChannel),
+            registerChannel: vi.fn(),
+        };
+        const injector = {
+            add: vi.fn((dependency: [unknown, IDependencyFactory]) => {
+                dependencies.push(dependency);
+            }),
+            get: vi.fn((token: unknown) => {
+                if (token === IRemoteInstanceService) {
+                    if (!remoteProxy) {
+                        const record = dependencies.find(([depToken]) => depToken === IRemoteInstanceService);
+                        remoteProxy = record?.[1].useFactory();
+                    }
+                    return remoteProxy;
+                }
+                return undefined;
+            }),
+        } as unknown as Injector;
+        const commandService = {
+            beforeCommandExecuted: vi.fn((callback: (commandInfo: unknown, options?: unknown) => void) => {
+                beforeCallback = callback;
+                return { dispose: vi.fn() };
+            }),
+            onCommandExecuted: vi.fn((callback: (commandInfo: unknown, options?: unknown) => void) => {
+                executedCallback = callback;
+                return { dispose: vi.fn() };
+            }),
+        } as unknown as ICommandService;
+        const univerInstanceService = {
+            getTypeOfUnitAdded$: vi.fn(() => added$.asObservable()),
+            getTypeOfUnitDisposed$: vi.fn(() => disposed$.asObservable()),
+            getUnit: vi.fn((unitId: string) => {
+                if (unitId === 'doc-1') {
+                    return {
+                        type: UniverInstanceType.UNIVER_DOC,
+                        getUnitId: () => 'doc-1',
+                        getSnapshot: () => ({ id: 'doc-1', body: { dataStream: 'hello\r\n' } }),
+                    };
+                }
+                return null;
+            }),
+        } as unknown as IUniverInstanceService;
+        const configService = {
+            getConfig: vi.fn(() => ({ chunkedSnapshot: { minCells: 1, batchCells: 2, inFlight: 2 } })),
+        } as unknown as IConfigService;
+        const logService = { error: vi.fn() } as unknown as ILogService;
+
+        const controller = new DataSyncPrimaryController(
+            injector,
+            commandService,
+            univerInstanceService,
+            rpcChannelService,
+            { syncMutation: vi.fn(async () => true) } as never,
+            logService,
+            configService
+        );
+        controller.registerSyncingMutations({ id: 'sheet.mutation.set-range-values' } as never);
+
+        // Non-sheet unit (UNIVER_DOC) bypasses chunked path completely
+        const docDisposable = controller.syncUnit('doc-1');
+        await flushPromises();
+        expect(remoteInstanceImpl.createInstance).toHaveBeenCalledTimes(1);
+        expect(remoteInstanceImpl.beginCreateInstance).not.toHaveBeenCalled();
+        docDisposable.dispose();
+
+        // Large sheet uses chunked path; live mutation during transfer triggers synchronous fallback
+        let resolveBegin!: (value: boolean) => void;
+        remoteInstanceImpl.beginCreateInstance.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+            resolveBegin = resolve;
+        }));
+        added$.next({
+            unit: {
+                getUnitId: () => 'sheet-large',
+                getSnapshot: () => ({
+                    id: 'sheet-large',
+                    sheetOrder: ['s1'],
+                    sheets: { s1: { id: 's1', cellData: { 0: { 0: { v: 1 }, 1: { v: 2 } } } } },
+                }),
+            },
+        });
+        beforeCallback?.({
+            id: 'sheet.mutation.set-range-values',
+            type: CommandType.MUTATION,
+            params: { unitId: 'sheet-large' },
+        }, {});
+        executedCallback?.({
+            id: 'sheet.mutation.set-range-values',
+            type: CommandType.MUTATION,
+            params: { unitId: 'sheet-large' },
+        }, {});
+        resolveBegin(true);
+        await flushPromises(12);
+        expect(remoteInstanceImpl.createInstance).toHaveBeenCalledTimes(2);
+        expect(remoteInstanceImpl.syncMutation).toHaveBeenCalledTimes(1);
+        controller.dispose();
+
+        // chunkedSnapshot: false disables chunking completely
+        const disabledConfig = { getConfig: vi.fn(() => ({ chunkedSnapshot: false })) } as unknown as IConfigService;
+        const disabledController = new DataSyncPrimaryController(
+            injector,
+            commandService,
+            univerInstanceService,
+            rpcChannelService,
+            { syncMutation: vi.fn(async () => true) } as never,
+            logService,
+            disabledConfig
+        );
+        added$.next({
+            unit: {
+                getUnitId: () => 'sheet-disabled',
+                getSnapshot: () => ({
+                    id: 'sheet-disabled',
+                    sheetOrder: ['s1'],
+                    sheets: { s1: { id: 's1', cellData: { 0: { 0: { v: 1 } } } } },
+                }),
+            },
+        });
+        await flushPromises();
+        expect(remoteInstanceImpl.createInstance).toHaveBeenCalledTimes(3);
+        disabledController.dispose();
     });
 });

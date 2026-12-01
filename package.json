@@ -51,7 +51,7 @@
         "@eslint-react/eslint-plugin": "^5.28.8",
         "@eslint/compat": "^2.1.1",
         "@types/node": "^26.6.6",
-        "@types/react": "19.3.1",
+        "@types/react": "19.3.3",
         "@types/react-dom": "19.3.0",
         "@univerjs-infra/shared": "workspace:*",
         "@univerjs/design": "workspace:*",
@@ -66,10 +66,10 @@
         "react-dom": "19.3.1",
         "serve": "^14.2.8",
         "tailwindcss": "3.4.18",
-        "tsrs": "7.1.0-beta.tsrs5",
+        "tsrs": "7.1.0-beta.tsrs6",
         "turbo": "^2.11.13",
         "typescript": "^6.0.3",
-        "vitest": "^5.1.1"
+        "vitest": "^5.1.2"
     },
     "lint-staged": {
         "*": "eslint --fix"

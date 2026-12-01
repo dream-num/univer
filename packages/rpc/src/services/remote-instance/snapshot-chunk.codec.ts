@@ -25,7 +25,10 @@ const DEFAULT_SHEET_MAX_CHUNK_BYTES = 512 * 1024;
 
 export interface ISnapshotChunkPayload {
     sheetId: string;
-    json: string;
+    /** Row-sliced JSON string for JSON-lossless cells (fast path). */
+    json?: string;
+    /** Row-sliced cells requiring native Structured Clone (e.g. Date, Map, Set, non-finite numbers). */
+    structuredRows?: Record<string, Record<string, unknown>>;
     cellCount: number;
     /** Reserved for future zero-copy binary codecs (e.g. Transferable ArrayBuffer). */
     transfer?: Transferable[];
@@ -60,26 +63,105 @@ function isNonNegativeIntKey(key: string): boolean {
     return Number.isSafeInteger(num) && num >= 0 && String(num) === key;
 }
 
-function measureRow(rowObj: Record<string, unknown>): { cols: number; approxBytes: number } {
-    let cols = 0;
-    let approxBytes = 16;
-    for (const key in rowObj) {
-        if (!own(rowObj, key)) {
+function isJsonLosslessPrimitive(value: unknown): boolean {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+        return true;
+    }
+    if (typeof value === 'number') {
+        return Number.isFinite(value) && !Object.is(value, -0);
+    }
+    return false;
+}
+
+function isJsonLosslessArray(arr: unknown[], seen: WeakSet<object>): boolean {
+    if (Object.getPrototypeOf(arr) !== Array.prototype || Object.keys(arr).length !== arr.length) {
+        return false;
+    }
+    for (let i = 0; i < arr.length; i++) {
+        if (!isJsonLosslessValue(arr[i], seen)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function isJsonLosslessPlainObject(obj: Record<string, unknown>, seen: WeakSet<object>): boolean {
+    if (Object.getPrototypeOf(obj) !== Object.prototype) {
+        return false;
+    }
+    for (const key in obj) {
+        if (!own(obj, key)) {
             continue;
         }
-        cols++;
-        approxBytes += measureCellBytes(rowObj[key]);
+        if (key === 'toJSON' || key === '__proto__') {
+            return false;
+        }
+        if (!isJsonLosslessValue(obj[key], seen)) {
+            return false;
+        }
     }
-    return { cols, approxBytes };
+    return true;
+}
+
+function isJsonLosslessValue(value: unknown, seen?: WeakSet<object>): boolean {
+    if (isJsonLosslessPrimitive(value)) {
+        return true;
+    }
+    if (typeof value !== 'object' || value === null) {
+        return false;
+    }
+    const visited = seen ?? new WeakSet<object>();
+    if (visited.has(value)) {
+        return false;
+    }
+    visited.add(value);
+    return Array.isArray(value)
+        ? isJsonLosslessArray(value, visited)
+        : isJsonLosslessPlainObject(value as Record<string, unknown>, visited);
+}
+
+function isJsonLosslessCell(rawCell: unknown): boolean {
+    if (rawCell === null) {
+        return true;
+    }
+    if (typeof rawCell !== 'object') {
+        return isJsonLosslessPrimitive(rawCell);
+    }
+    if (Object.getPrototypeOf(rawCell) !== Object.prototype) {
+        return false;
+    }
+    const cell = rawCell as Record<string, unknown>;
+    let visited: WeakSet<object> | undefined;
+    for (const key in cell) {
+        if (!own(cell, key)) {
+            continue;
+        }
+        if (key === 'toJSON' || key === '__proto__') {
+            return false;
+        }
+        const val = cell[key];
+        if (isJsonLosslessPrimitive(val)) {
+            continue;
+        }
+        if (typeof val !== 'object' || val === null) {
+            return false;
+        }
+        visited = visited ?? new WeakSet<object>([cell]);
+        if (!isJsonLosslessValue(val, visited)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 function measureCellBytes(rawCell: unknown): number {
-    let bytes = 16;
+    let bytes = 24;
     const cell = rawCell as {
         v?: unknown;
         f?: unknown;
         s?: unknown;
         p?: { body?: { dataStream?: string } };
+        custom?: unknown;
     } | null | undefined;
     if (!cell || typeof cell !== 'object') {
         return bytes;
@@ -96,15 +178,44 @@ function measureCellBytes(rawCell: unknown): number {
     if (cell.p?.body?.dataStream) {
         bytes += cell.p.body.dataStream.length * 2;
     }
+    if (cell.custom && typeof cell.custom === 'object') {
+        bytes += 128;
+    }
     return bytes;
+}
+
+interface IRowMeasurement {
+    cols: number;
+    approxBytes: number;
+    hasNonJsonCell: boolean;
+}
+
+function measureRow(rowObj: Record<string, unknown>): IRowMeasurement {
+    let cols = 0;
+    let approxBytes = 16;
+    let hasNonJsonCell = false;
+    for (const key in rowObj) {
+        if (!own(rowObj, key)) {
+            continue;
+        }
+        cols++;
+        const cell = rowObj[key];
+        approxBytes += measureCellBytes(cell);
+        if (!hasNonJsonCell && !isJsonLosslessCell(cell)) {
+            hasNonJsonCell = true;
+        }
+    }
+    return { cols, approxBytes, hasNonJsonCell };
 }
 
 /**
  * Default chunk codec for spreadsheets (`UNIVER_SHEET`).
  *
- * Slices `cellData` along row boundaries and serializes each slice with `JSON.stringify`,
- * avoiding browser Structured Clone overhead on large cell matrices while preserving
- * lossless compatibility with all `ICellData` fields (values, styles, formulas, rich text).
+ * Slices `cellData` along row (and column, for wide/byte-heavy rows) boundaries and serializes
+ * JSON-lossless cells via `JSON.stringify`, while routing cells with non-JSON-lossless values
+ * (such as `Date`, `Map`, `Set`, non-finite numbers, `-0`, typed arrays, or `undefined` properties)
+ * through native Structured Clone (`structuredRows`) so every workbook preserves exact
+ * Structured Clone semantics.
  */
 export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookData> {
     readonly codecId = SHEET_ROW_JSON_CODEC_ID;
@@ -161,16 +272,28 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
     }
 
     applyChunk(target: IWorkbookData, payload: ISnapshotChunkPayload): void {
-        const parsedRows = this._parseChunkPayload(target, payload);
+        const { jsonRows, structuredRows } = this._parseChunkPayload(target, payload);
         const sheet = target.sheets[payload.sheetId];
         if (!sheet.cellData) {
             sheet.cellData = Object.create(null);
         }
         const matrix = sheet.cellData as Record<string, Record<string, unknown>>;
-        const rowKeys = Object.keys(parsedRows);
+        const jsonRowKeys = jsonRows ? Object.keys(jsonRows) : [];
+        const structuredRowKeys = structuredRows ? Object.keys(structuredRows) : [];
 
-        this._validateRowsAtomically(matrix, parsedRows, rowKeys);
-        this._attachValidatedRows(matrix, parsedRows, rowKeys);
+        if (jsonRows) {
+            this._validateRowsAtomically(matrix, jsonRows, jsonRowKeys);
+        }
+        if (structuredRows) {
+            this._validateRowsAtomically(matrix, structuredRows, structuredRowKeys, jsonRows);
+        }
+
+        if (jsonRows) {
+            this._attachValidatedRows(matrix, jsonRows, jsonRowKeys);
+        }
+        if (structuredRows) {
+            this._attachValidatedRows(matrix, structuredRows, structuredRowKeys);
+        }
     }
 
     private _countSheetCellsUpTo(cellData: Record<string, Record<string, unknown>>, limit: number): number {
@@ -227,17 +350,17 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 continue;
             }
             const rowObj = cellData[rowKey];
-            const { cols: rowCols, approxBytes: rowBytes } = measureRow(rowObj);
+            const { cols: rowCols, approxBytes: rowBytes, hasNonJsonCell } = measureRow(rowObj);
             if (rowCols === 0) {
                 continue;
             }
 
-            if (rowCols > this._batchCells) {
+            if (hasNonJsonCell || this._exceedsBudget(rowCols, rowBytes)) {
                 const pending = flushSlice();
                 if (pending) {
                     yield pending;
                 }
-                yield* this._splitWideRow(sheetId, rowKey, rowObj);
+                yield* this._splitRow(sheetId, rowKey, rowObj);
                 continue;
             }
 
@@ -266,56 +389,129 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         }
     }
 
-    private* _splitWideRow(
+    private* _splitRow(
         sheetId: string,
         rowKey: string,
         rowObj: Record<string, unknown>
     ): Generator<ISnapshotChunkPayload> {
-        let colSlice: Record<string, unknown> = Object.create(null);
+        let jsonCols: Record<string, unknown> | null = null;
+        let structuredCols: Record<string, Record<string, unknown>> | null = null;
         let colCount = 0;
+        let colApproxBytes = 16;
+
+        const flushCols = (): ISnapshotChunkPayload | null => {
+            if (colCount === 0) {
+                return null;
+            }
+            const payload: ISnapshotChunkPayload = { sheetId, cellCount: colCount };
+            if (jsonCols) {
+                const wrapped: Record<string, unknown> = Object.create(null);
+                wrapped[rowKey] = jsonCols;
+                payload.json = JSON.stringify(wrapped);
+            }
+            if (structuredCols) {
+                payload.structuredRows = structuredCols;
+            }
+            jsonCols = null;
+            structuredCols = null;
+            colCount = 0;
+            colApproxBytes = 16;
+            return payload;
+        };
+
         for (const colKey in rowObj) {
             if (!own(rowObj, colKey)) {
                 continue;
             }
-            colSlice[colKey] = rowObj[colKey];
+            const cell = rowObj[colKey];
+            const cellBytes = measureCellBytes(cell);
+
+            if (colCount > 0 && this._exceedsBudget(colCount + 1, colApproxBytes + cellBytes)) {
+                const pending = flushCols();
+                if (pending) {
+                    yield pending;
+                }
+            }
+
+            if (isJsonLosslessCell(cell)) {
+                if (!jsonCols) {
+                    jsonCols = Object.create(null);
+                }
+                jsonCols![colKey] = cell;
+            } else {
+                if (!structuredCols) {
+                    structuredCols = Object.create(null);
+                    structuredCols![rowKey] = Object.create(null);
+                }
+                structuredCols![rowKey][colKey] = cell;
+            }
+
             colCount++;
-            if (colCount === this._batchCells) {
-                const wrapped: Record<string, unknown> = Object.create(null);
-                wrapped[rowKey] = colSlice;
-                yield { sheetId, json: JSON.stringify(wrapped), cellCount: colCount };
-                colSlice = Object.create(null);
-                colCount = 0;
+            colApproxBytes += cellBytes;
+
+            if (this._reachedBudget(colCount, colApproxBytes)) {
+                const pending = flushCols();
+                if (pending) {
+                    yield pending;
+                }
             }
         }
-        if (colCount > 0) {
-            const wrapped: Record<string, unknown> = Object.create(null);
-            wrapped[rowKey] = colSlice;
-            yield { sheetId, json: JSON.stringify(wrapped), cellCount: colCount };
+
+        const tail = flushCols();
+        if (tail) {
+            yield tail;
         }
     }
 
-    private _parseChunkPayload(target: IWorkbookData, payload: ISnapshotChunkPayload): Record<string, unknown> {
-        const { sheetId, json } = payload;
+    private _parseChunkPayload(
+        target: IWorkbookData,
+        payload: ISnapshotChunkPayload
+    ): {
+        jsonRows: Record<string, unknown> | null;
+        structuredRows: Record<string, unknown> | null;
+    } {
+        const { sheetId, json, structuredRows } = payload;
         const sheets = target?.sheets;
-        if (!sheets || typeof sheetId !== 'string' || !own(sheets, sheetId) || typeof json !== 'string') {
+        if (!sheets || typeof sheetId !== 'string' || !own(sheets, sheetId)) {
             throw new Error('Invalid snapshot chunk payload');
         }
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(json);
-        } catch {
-            throw new Error('Invalid snapshot chunk JSON');
+        if (json === undefined && structuredRows === undefined) {
+            throw new Error('Invalid snapshot chunk payload');
         }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            throw new Error('Invalid snapshot chunk structure');
+
+        let jsonRows: Record<string, unknown> | null = null;
+        if (json !== undefined) {
+            if (typeof json !== 'string') {
+                throw new TypeError('Invalid snapshot chunk payload');
+            }
+            let parsed: unknown;
+            try {
+                parsed = JSON.parse(json);
+            } catch {
+                throw new Error('Invalid snapshot chunk JSON');
+            }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new Error('Invalid snapshot chunk structure');
+            }
+            jsonRows = parsed as Record<string, unknown>;
         }
-        return parsed as Record<string, unknown>;
+
+        let validatedStructured: Record<string, unknown> | null = null;
+        if (structuredRows !== undefined) {
+            if (!structuredRows || typeof structuredRows !== 'object' || Array.isArray(structuredRows)) {
+                throw new Error('Invalid snapshot chunk structure');
+            }
+            validatedStructured = structuredRows;
+        }
+
+        return { jsonRows, structuredRows: validatedStructured };
     }
 
     private _validateRowsAtomically(
         matrix: Record<string, Record<string, unknown>>,
         parsedRows: Record<string, unknown>,
-        rowKeys: string[]
+        rowKeys: string[],
+        peerRows?: Record<string, unknown> | null
     ): void {
         for (let i = 0; i < rowKeys.length; i++) {
             const rowKey = rowKeys[i];
@@ -326,14 +522,16 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             if (!rowObj || typeof rowObj !== 'object' || Array.isArray(rowObj)) {
                 throw new Error('Invalid snapshot row payload');
             }
-            this._validateRowCells(matrix, rowKey, rowObj as Record<string, unknown>);
+            const peerRow = peerRows && own(peerRows, rowKey) ? peerRows[rowKey] as Record<string, unknown> : null;
+            this._validateRowCells(matrix, rowKey, rowObj as Record<string, unknown>, peerRow);
         }
     }
 
     private _validateRowCells(
         matrix: Record<string, Record<string, unknown>>,
         rowKey: string,
-        typedRow: Record<string, unknown>
+        typedRow: Record<string, unknown>,
+        peerRow: Record<string, unknown> | null
     ): void {
         const existingRow = own(matrix, rowKey) ? matrix[rowKey] : null;
         for (const colKey in typedRow) {
@@ -343,7 +541,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             if (!isNonNegativeIntKey(colKey)) {
                 throw new Error('Invalid snapshot column coordinate');
             }
-            if (existingRow && own(existingRow, colKey)) {
+            if ((existingRow && own(existingRow, colKey)) || (peerRow && own(peerRow, colKey))) {
                 throw new Error('Overlapping snapshot cell');
             }
         }

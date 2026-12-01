@@ -401,4 +401,117 @@ describe('snapshot-chunk codec & coordinator', () => {
         await expect(result).resolves.toBe(false);
         sender.dispose();
     });
+
+    it('preserves Structured Clone semantics for Date, Map, Set, typed arrays, non-finite numbers, -0, and undefined properties', async () => {
+        const cellData: Record<number, Record<number, Record<string, unknown>>> = {};
+        for (let r = 0; r < 16384; r++) {
+            cellData[r] = { 0: { v: r } };
+        }
+        cellData[0][0].custom = {
+            when: new Date('2026-01-01T00:00:00Z'),
+            mapping: new Map([['a', 1]]),
+            tags: new Set(['x', 'y']),
+            bytes: new Uint8Array([1, 2, 3]),
+            undefProp: undefined,
+        };
+        cellData[1][0].v = Number.NaN;
+        cellData[2][0].v = Number.POSITIVE_INFINITY;
+        cellData[3][0].v = -0;
+
+        const original: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: cellData as never } },
+        };
+        const baseline = structuredClone(original);
+
+        const created: ICreateInstanceParams[] = [];
+        const receiver = new SnapshotChunkReceiver(async (value) => {
+            created.push(value);
+            return true;
+        });
+        const sender = new SnapshotChunkSender(
+            bridgeReceiver(receiver, async () => {
+                throw new Error('unexpected fallback');
+            }),
+            { yieldTask: () => setImmediate() }
+        );
+
+        await expect(sender.createInstance({
+            unitID: 'book',
+            type: UniverInstanceType.UNIVER_SHEET,
+            snapshot: original,
+        })).resolves.toBe(true);
+        sender.dispose();
+
+        const restored = created[0].snapshot as IWorkbookData;
+        const restoredCustom = restored.sheets.sheet.cellData![0][0].custom as Record<string, unknown>;
+        const baselineCustom = baseline.sheets.sheet.cellData![0][0].custom as Record<string, unknown>;
+
+        expect(restoredCustom.when).toBeInstanceOf(Date);
+        expect((restoredCustom.when as Date).toISOString()).toBe((baselineCustom.when as Date).toISOString());
+        expect(restoredCustom.mapping).toBeInstanceOf(Map);
+        expect(Array.from((restoredCustom.mapping as Map<string, number>).entries())).toEqual([['a', 1]]);
+        expect(restoredCustom.tags).toBeInstanceOf(Set);
+        expect(Array.from((restoredCustom.tags as Set<string>).values())).toEqual(['x', 'y']);
+        expect(ArrayBuffer.isView(restoredCustom.bytes)).toBe(true);
+        expect((restoredCustom.bytes as Uint8Array).constructor.name).toBe('Uint8Array');
+        expect(Array.from(restoredCustom.bytes as Uint8Array)).toEqual([1, 2, 3]);
+        expect('undefProp' in restoredCustom).toBe(true);
+        expect(restoredCustom.undefProp).toBeUndefined();
+        expect(Number.isNaN(restored.sheets.sheet.cellData![1][0].v)).toBe(true);
+        expect(restored.sheets.sheet.cellData![2][0].v).toBe(Number.POSITIVE_INFINITY);
+        expect(Object.is(restored.sheets.sheet.cellData![3][0].v, -0)).toBe(true);
+        expect(restored.sheets.sheet.cellData![16383][0].v).toBe(16383);
+    });
+
+    it('splits byte-heavy wide rows within the UTF-8 byte budget and isolates single oversized cells', () => {
+        const wideRow = Object.fromEntries(
+            Array.from({ length: 8192 }, (_, col) => [col, { v: 'x'.repeat(1024) }])
+        );
+        const wide: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: { 0: wideRow, 1: wideRow } } },
+        };
+        const codec = new SheetRowJsonSnapshotCodec();
+        expect(codec.shouldChunk(wide)).toBe(true);
+
+        const chunks = Array.from(codec.iterateChunks(wide));
+        expect(chunks.length).toBeGreaterThanOrEqual(32);
+
+        const encoder = new TextEncoder();
+        for (const chunk of chunks) {
+            expect(chunk.json).toBeDefined();
+            const byteLen = encoder.encode(chunk.json!).byteLength;
+            expect(byteLen).toBeLessThanOrEqual(550 * 1024);
+        }
+
+        const restored = codec.extractMetadata(wide);
+        for (const chunk of chunks) {
+            codec.applyChunk(restored, chunk);
+        }
+        expect(restored.sheets.sheet.cellData![0][0].v).toBe('x'.repeat(1024));
+        expect(restored.sheets.sheet.cellData![1][8191].v).toBe('x'.repeat(1024));
+
+        // Single unavoidable oversized cell is isolated in its own 1-cell chunk
+        const singleOversized: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    name: 'Sheet1',
+                    cellData: {
+                        0: {
+                            0: { v: 'before' },
+                            1: { v: 'z'.repeat(700 * 1024) },
+                            2: { v: 'after' },
+                        },
+                    },
+                },
+            },
+        };
+        const isolatedChunks = Array.from(codec.iterateChunks(singleOversized));
+        expect(isolatedChunks.map((c) => c.cellCount)).toEqual([1, 1, 1]);
+        expect(encoder.encode(isolatedChunks[0].json!).byteLength).toBeLessThan(1024);
+        expect(encoder.encode(isolatedChunks[2].json!).byteLength).toBeLessThan(1024);
+    });
 });

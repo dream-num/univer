@@ -36,7 +36,7 @@ import {
     Workbook,
 } from '@univerjs/core';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
-import { SetRangeValuesMutation, SheetInterceptorService, SheetSkeletonService, SheetsSelectionsService } from '@univerjs/sheets';
+import { SetRangeValuesMutation, SetWorksheetRowAutoHeightMutation, SheetInterceptorService, SheetSkeletonService, SheetsSelectionsService } from '@univerjs/sheets';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ISelectionFormatInfo } from '../format-painter.service';
 import { IMarkSelectionService, MarkSelectionService } from '../../mark-selection/mark-selection.service';
@@ -84,6 +84,7 @@ function createService() {
         service: injector.get(IFormatPainterService),
         markSelectionService: injector.get(IMarkSelectionService),
         undoRedoService: injector.get(IUndoRedoService),
+        sheetInterceptorService: injector.get(SheetInterceptorService),
         commandService,
         workbook,
         executed,
@@ -130,6 +131,50 @@ describe('FormatPainterService', () => {
         expect(workbook.getActiveSheet()!.getCell(1, 1)?.s).toBeUndefined();
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         expect(workbook.getStyles().getStyleByCell(workbook.getActiveSheet()!.getCell(1, 1))).toMatchObject({ bl: 1 });
+    });
+
+    it('returns false and skips undo history when an automatic row height mutation is rejected', () => {
+        const { service, commandService, sheetInterceptorService, undoRedoService, workbook } = createService();
+        commandService.registerCommand(SetWorksheetRowAutoHeightMutation);
+        const worksheet = workbook.getActiveSheet()!;
+        const originalHeight = worksheet.getRowHeight(1);
+        const originalHistory = undoRedoService.pitchTopUndoElement();
+        const target = { unitId: 'unit-1', subUnitId: 'sheet-1' };
+        service.addHook({
+            id: 'font-size',
+            onApply: () => ({
+                redos: [{
+                    id: SetRangeValuesMutation.id,
+                    params: { ...target, cellValue: { 1: { 1: { s: { fs: 36 } } } } },
+                }],
+                undos: [{
+                    id: SetRangeValuesMutation.id,
+                    params: { ...target, cellValue: { 1: { 1: { s: null } } } },
+                }],
+            }),
+        });
+        sheetInterceptorService.interceptAutoHeight({
+            getMutations: () => ({
+                redos: [-1, 60].map((autoHeight) => ({
+                    id: SetWorksheetRowAutoHeightMutation.id,
+                    params: { ...target, rowsAutoHeightInfo: [{ row: 1, autoHeight }] },
+                })),
+                undos: [{
+                    id: SetWorksheetRowAutoHeightMutation.id,
+                    params: { ...target, rowsAutoHeightInfo: [{ row: 1, autoHeight: originalHeight }] },
+                }],
+            }),
+        });
+
+        expect(service.applyFormatPainter(target.unitId, target.subUnitId, {
+            startRow: 1,
+            endRow: 1,
+            startColumn: 1,
+            endColumn: 1,
+        })).toBe(false);
+        expect(workbook.getStyles().getStyleByCell(worksheet.getCell(1, 1))).toMatchObject({ fs: 36 });
+        expect(worksheet.getRowHeight(1)).toBe(originalHeight);
+        expect(undoRedoService.pitchTopUndoElement()).toBe(originalHistory);
     });
 
     it('stops at a rejected mutation without changing a later target or recording undo history', () => {

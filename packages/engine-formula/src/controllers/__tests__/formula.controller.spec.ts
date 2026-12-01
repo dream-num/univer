@@ -30,6 +30,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IUniverEngineFormulaConfig } from '../../config/config';
 import { OtherFormulaMarkDirty } from '../../commands/mutations/formula.mutation';
 import { SetFormulaCalculationStartMutation, SetTriggerFormulaCalculationStartMutation } from '../../commands/mutations/set-formula-calculation.mutation';
+import { SetFormulaDataMutation } from '../../commands/mutations/set-formula-data.mutation';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { CustomFunction } from '../../functions/custom-function';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from '../../services/active-dirty-manager.service';
@@ -114,6 +115,7 @@ describe('FormulaController', () => {
         expect(commandService.hasCommand(SetTriggerFormulaCalculationStartMutation.id)).toBe(true);
         expect(dataSyncPrimaryController.registerSyncingMutations).not.toHaveBeenCalledWith(SetTriggerFormulaCalculationStartMutation);
         expect(dataSyncPrimaryController.registerSyncingMutations).toHaveBeenCalledWith(SetFormulaCalculationStartMutation);
+        expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetFormulaDataMutation);
         expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetFormulaCalculationStartMutation);
         expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetTriggerFormulaCalculationStartMutation);
 

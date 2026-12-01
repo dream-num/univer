@@ -332,23 +332,27 @@ export class SnapshotChunkSender {
     }
 
     /**
-     * Wait for any pending chunked creation of `unitID` (or all units if omitted)
-     * before applying mutations. Rejects if creation failed after source edits.
+     * Wait for any pending chunked creation of `unitID` (or all in-flight units if omitted)
+     * before applying mutations. Rejects only when a targeted `unitID` failed creation,
+     * so one failed workbook never blocks global or multi-workbook mutations for healthy units.
      */
     async waitForUnit(unitID?: string): Promise<boolean> {
-        const failure = unitID ? this._failures.get(unitID) : this._failures.values().next().value;
-        if (failure) {
-            throw failure;
+        if (unitID) {
+            const failure = this._failures.get(unitID);
+            if (failure) {
+                throw failure;
+            }
+            const state = this._pending.get(unitID);
+            if (!state) {
+                return true;
+            }
+            return Boolean(await state.promise);
         }
         if (this._pending.size === 0) {
             return true;
         }
-        const states = Array.from(this._pending.values()).filter((state) => !unitID || state.params.unitID === unitID);
-        if (states.length === 0) {
-            return true;
-        }
-        const results = await Promise.all(states.map((state) => state.promise));
-        return !results.some((ready) => !ready);
+        await Promise.allSettled(Array.from(this._pending.values(), (state) => state.promise));
+        return true;
     }
 
     cancel(unitID: string): void {

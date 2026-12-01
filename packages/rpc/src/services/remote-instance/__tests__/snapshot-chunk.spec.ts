@@ -355,6 +355,9 @@ describe('snapshot-chunk codec & coordinator', () => {
         rejectCommit(new Error('commit failed'));
         await Promise.all([creationCheck, waitCheck]);
         await expect(sender.waitForUnit('book')).rejects.toThrow(/commit failed/);
+        // Global/multi-workbook mutations (no top-level unitId) and healthy workbooks are not blocked by book's failure
+        await expect(sender.waitForUnit(undefined)).resolves.toBe(true);
+        await expect(sender.waitForUnit('book-b')).resolves.toBe(true);
         expect(legacyCreate).not.toHaveBeenCalled();
         sender.dispose();
     });

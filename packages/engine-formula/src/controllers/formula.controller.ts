@@ -135,11 +135,14 @@ export class FormulaController extends Disposable {
         });
 
         [
+            SetFormulaDataMutation,
+            SetArrayFormulaDataMutation,
+            SetImageFormulaDataMutation,
             SetFormulaCalculationStartMutation,
             SetTriggerFormulaCalculationStartMutation,
             SetFormulaCalculationStopMutation,
             SetFormulaCalculationNotificationMutation,
-            SetArrayFormulaDataMutation,
+            SetFormulaCalculationResultMutation,
         ].forEach((mutation) => {
             this._dataSyncPrimaryController?.registerNonSnapshotMutations?.(mutation);
         });

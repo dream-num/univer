@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICommandService, IConfigService, ILogService, Injector, IUniverInstanceService } from '@univerjs/core';
+import type { ICommandService, ILogService, Injector, IUniverInstanceService } from '@univerjs/core';
 import { CommandType, UniverInstanceType } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -423,7 +423,7 @@ describe('data-sync controllers', () => {
         controller.dispose();
     });
 
-    it('DataSyncPrimaryController uses chunked sync for large sheets, respects chunkedSnapshot=false, and bypasses non-sheet units', async () => {
+    it('DataSyncPrimaryController uses chunked sync for large sheets and bypasses non-sheet units', async () => {
         const added$ = new Subject<{ unit: { getUnitId(): string; getSnapshot(): unknown } }>();
         const disposed$ = new Subject<{ getUnitId(): string }>();
         let beforeCallback: ((commandInfo: unknown, options?: unknown) => void) | undefined;
@@ -485,9 +485,6 @@ describe('data-sync controllers', () => {
                 return null;
             }),
         } as unknown as IUniverInstanceService;
-        const configService = {
-            getConfig: vi.fn(() => ({ chunkedSnapshot: true })),
-        } as unknown as IConfigService;
         const logService = { error: vi.fn() } as unknown as ILogService;
 
         const controller = new DataSyncPrimaryController(
@@ -496,8 +493,7 @@ describe('data-sync controllers', () => {
             univerInstanceService,
             rpcChannelService,
             { syncMutation: vi.fn(async () => true) } as never,
-            logService,
-            configService
+            logService
         );
         controller.registerSyncingMutations({ id: 'sheet.mutation.set-range-values' } as never);
         controller.registerNonSnapshotMutations({ id: 'custom.signal.mutation' } as never);
@@ -550,30 +546,5 @@ describe('data-sync controllers', () => {
         expect(remoteInstanceImpl.createInstance).toHaveBeenCalledTimes(2);
         expect(remoteInstanceImpl.syncMutation).toHaveBeenCalledTimes(1);
         controller.dispose();
-
-        // chunkedSnapshot: false disables chunking completely
-        const disabledConfig = { getConfig: vi.fn(() => ({ chunkedSnapshot: false })) } as unknown as IConfigService;
-        const disabledController = new DataSyncPrimaryController(
-            injector,
-            commandService,
-            univerInstanceService,
-            rpcChannelService,
-            { syncMutation: vi.fn(async () => true) } as never,
-            logService,
-            disabledConfig
-        );
-        added$.next({
-            unit: {
-                getUnitId: () => 'sheet-disabled',
-                getSnapshot: () => ({
-                    id: 'sheet-disabled',
-                    sheetOrder: ['s1'],
-                    sheets: { s1: { id: 's1', cellData: { 0: { 0: { v: 1 } } } } },
-                }),
-            },
-        });
-        await flushPromises();
-        expect(remoteInstanceImpl.createInstance).toHaveBeenCalledTimes(3);
-        disabledController.dispose();
     });
 });

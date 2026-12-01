@@ -18,21 +18,17 @@ import type { BaseDataModel, IDisposable, IMutation, IMutationInfo, Workbook } f
 import {
     CommandType,
     ICommandService,
-    IConfigService,
     ILogService,
     Inject,
     Injector,
     IUniverInstanceService,
-    Optional,
     RxDisposable,
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
 import { takeUntil } from 'rxjs/operators';
-import type { IUniverRPCMainThreadConfig } from '../../config/config';
 import type { IRemoteSyncMutationOptions } from '../../services/remote-instance/remote-instance.service';
 import type { ICreateInstanceParams } from '../../services/remote-instance/snapshot-chunk-coordinator';
-import { PLUGIN_CONFIG_KEY_MAIN_THREAD } from '../../config/config';
 import {
     IRemoteInstanceService,
     IRemoteSyncService,
@@ -70,13 +66,12 @@ export class DataSyncPrimaryController extends RxDisposable {
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @IRPCChannelService private readonly _rpcChannelService: IRPCChannelService,
         @IRemoteSyncService private readonly _remoteSyncService: IRemoteSyncService,
-        @ILogService private readonly _logService: ILogService,
-        @Optional(IConfigService) private readonly _configService?: IConfigService
+        @ILogService private readonly _logService: ILogService
     ) {
         super();
 
         this._initRPCChannels();
-        this._initSnapshotSender();
+        this._snapshotSender = new SnapshotChunkSender(this._remoteInstanceService);
         this._init();
     }
 
@@ -173,15 +168,6 @@ export class DataSyncPrimaryController extends RxDisposable {
         this._remoteInstanceService = this._injector.get(IRemoteInstanceService);
         this._remoteReady = this._remoteInstanceService.whenReady();
         this._handleRemoteRequest(this._remoteReady, 'initialize the remote instance service');
-    }
-
-    private _initSnapshotSender(): void {
-        const pluginConfig = this._configService?.getConfig<IUniverRPCMainThreadConfig>(PLUGIN_CONFIG_KEY_MAIN_THREAD);
-        if (pluginConfig?.chunkedSnapshot === false) {
-            this._snapshotSender = null;
-            return;
-        }
-        this._snapshotSender = new SnapshotChunkSender(this._remoteInstanceService);
     }
 
     private _createRemoteInstance(params: ICreateInstanceParams): Promise<boolean> {

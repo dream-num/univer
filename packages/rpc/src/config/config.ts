@@ -20,16 +20,9 @@ export const configSymbolMainThread = Symbol(PLUGIN_CONFIG_KEY_MAIN_THREAD);
 
 export interface IUniverRPCMainThreadConfig {
     workerURL?: string | URL | Worker;
-    /**
-     * Enable or disable chunked snapshot synchronization for large documents.
-     * Defaults to `true`. Set to `false` to always use single-message `createInstance`.
-     */
-    chunkedSnapshot?: boolean;
 }
 
-export const defaultPluginMainThreadConfig: IUniverRPCMainThreadConfig = {
-    chunkedSnapshot: true,
-};
+export const defaultPluginMainThreadConfig: IUniverRPCMainThreadConfig = {};
 
 export const PLUGIN_CONFIG_KEY_WORKER_THREAD = 'rpc.worker-thread.config';
 

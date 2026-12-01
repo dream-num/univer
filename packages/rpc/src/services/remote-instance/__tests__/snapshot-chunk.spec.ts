@@ -215,7 +215,8 @@ describe('snapshot-chunk codec & coordinator', () => {
         })).toThrow(/invalid/i);
 
         await expect(receiver.commit({ token: 'one', parts: 1 })).resolves.toBe(true);
-        expect((created?.snapshot as IWorkbookData).sheets.sheet.cellData?.[2]).toBeUndefined();
+        expect(created).toBeDefined();
+        expect((created!.snapshot as IWorkbookData).sheets.sheet.cellData?.[2]).toBeUndefined();
     });
 
     it('replaced or disposed receiver session cannot publish stale data', () => {
@@ -303,7 +304,8 @@ describe('snapshot-chunk codec & coordinator', () => {
         (original.snapshot as IWorkbookData).sheets.sheet.cellData![0][0] = { v: 9 };
 
         // Legacy call must have captured pre-mutation value synchronously
-        expect((legacyReplica?.snapshot as IWorkbookData).sheets.sheet.cellData![0][0].v).toBe(1);
+        expect(legacyReplica).toBeDefined();
+        expect((legacyReplica!.snapshot as IWorkbookData).sheets.sheet.cellData![0][0].v).toBe(1);
 
         const waitPromise = sender.waitForUnit('book');
         releaseGate();

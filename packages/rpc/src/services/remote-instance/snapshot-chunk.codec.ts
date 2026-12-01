@@ -56,17 +56,20 @@ export interface ISheetRowJsonCodecOptions {
 interface IValueInspection {
     approxBytes: number;
     jsonLossless: boolean;
+    buffers: Set<ArrayBufferLike> | null;
 }
 
 interface IRowInspection {
     cols: number;
     approxBytes: number;
     hasNonJsonCell: boolean;
+    buffers: Set<ArrayBufferLike> | null;
 }
 
 interface IChunkBatchState {
     jsonRows: Record<string, Record<string, unknown>> | null;
     structuredRows: Record<string, Record<string, unknown>> | null;
+    seenBuffers: WeakSet<ArrayBufferLike> | null;
     cellCount: number;
     approxBytes: number;
 }
@@ -216,10 +219,54 @@ function inspectArrayInto(arr: unknown[], byteCap: number, out: IValueInspection
     }
 }
 
+function isBackingArrayBuffer(value: object): value is ArrayBufferLike {
+    return value instanceof ArrayBuffer ||
+        (typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer);
+}
+
+function recordInspectedBuffer(out: IValueInspection, buffer: ArrayBufferLike): void {
+    if (!out.buffers) {
+        out.buffers = new Set<ArrayBufferLike>();
+    }
+    out.buffers.add(buffer);
+}
+
+function computeNewBufferBytes(
+    buffers: Set<ArrayBufferLike> | null,
+    batchSeen: WeakSet<ArrayBufferLike> | null,
+    byteCap: number
+): number {
+    if (!buffers || buffers.size === 0) {
+        return 0;
+    }
+    let bytes = 0;
+    for (const buffer of buffers) {
+        if (!batchSeen || !batchSeen.has(buffer)) {
+            bytes += buffer.byteLength;
+            if (bytes >= byteCap) {
+                return byteCap;
+            }
+        }
+    }
+    return bytes;
+}
+
+function recordBatchBuffers(batch: IChunkBatchState, buffers: Set<ArrayBufferLike> | null): void {
+    if (!buffers || buffers.size === 0) {
+        return;
+    }
+    const seen = batch.seenBuffers ?? (batch.seenBuffers = new WeakSet<ArrayBufferLike>());
+    for (const buffer of buffers) {
+        seen.add(buffer);
+    }
+}
+
 function inspectSpecialCollectionInto(value: object, byteCap: number, out: IValueInspection, seen: WeakSet<object>): boolean {
-    if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
-        out.approxBytes = Math.min(out.approxBytes + value.byteLength + 16, byteCap);
+    if (ArrayBuffer.isView(value) || isBackingArrayBuffer(value)) {
+        const backingBuffer = ArrayBuffer.isView(value) ? value.buffer : value;
+        out.approxBytes = Math.min(out.approxBytes + 16, byteCap);
         out.jsonLossless = false;
+        recordInspectedBuffer(out, backingBuffer);
         return true;
     }
     if (value instanceof Map) {
@@ -279,6 +326,7 @@ function inspectPlainObjectInto(obj: Record<string, unknown>, byteCap: number, o
 function inspectCellInto(rawCell: unknown, byteCap: number, out: IValueInspection): void {
     out.approxBytes = 20;
     out.jsonLossless = true;
+    out.buffers = null;
     if (rawCell === null || typeof rawCell !== 'object' || Object.getPrototypeOf(rawCell) !== Object.prototype) {
         inspectValueInto(rawCell, byteCap, out);
         if (out.approxBytes > byteCap) {
@@ -329,6 +377,7 @@ function inspectRowInto(rowObj: Record<string, unknown>, byteCap: number, cellSc
     let cols = 0;
     let approxBytes = 16;
     let hasNonJsonCell = false;
+    let rowBuffers: Set<ArrayBufferLike> | null = null;
     for (const key in rowObj) {
         if (!own(rowObj, key)) {
             continue;
@@ -339,14 +388,23 @@ function inspectRowInto(rowObj: Record<string, unknown>, byteCap: number, cellSc
         if (!cellScratch.jsonLossless) {
             hasNonJsonCell = true;
         }
+        if (cellScratch.buffers) {
+            if (!rowBuffers) {
+                rowBuffers = new Set<ArrayBufferLike>();
+            }
+            for (const buffer of cellScratch.buffers) {
+                rowBuffers.add(buffer);
+            }
+        }
     }
     out.cols = cols;
     out.approxBytes = approxBytes;
     out.hasNonJsonCell = hasNonJsonCell;
+    out.buffers = rowBuffers;
 }
 
 function createEmptyBatch(): IChunkBatchState {
-    return { jsonRows: null, structuredRows: null, cellCount: 0, approxBytes: 0 };
+    return { jsonRows: null, structuredRows: null, seenBuffers: null, cellCount: 0, approxBytes: 0 };
 }
 
 function hasBatchRows(batch: IChunkBatchState): boolean {
@@ -366,6 +424,7 @@ function flushBatch(sheetId: string, batch: IChunkBatchState): ISnapshotChunkPay
     }
     batch.jsonRows = null;
     batch.structuredRows = null;
+    batch.seenBuffers = null;
     batch.cellCount = 0;
     batch.approxBytes = 0;
     return payload;
@@ -531,8 +590,8 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
     ): Generator<ISnapshotChunkPayload> {
         const byteCap = this._maxChunkBytes > 0 ? this._maxChunkBytes + 1 : Number.MAX_SAFE_INTEGER;
         const batch = createEmptyBatch();
-        const cellScratch: IValueInspection = { approxBytes: 0, jsonLossless: true };
-        const rowScratch: IRowInspection = { cols: 0, approxBytes: 0, hasNonJsonCell: false };
+        const cellScratch: IValueInspection = { approxBytes: 0, jsonLossless: true, buffers: null };
+        const rowScratch: IRowInspection = { cols: 0, approxBytes: 0, hasNonJsonCell: false, buffers: null };
 
         for (const rowKey in cellData) {
             if (!own(cellData, rowKey) || !cellData[rowKey]) {
@@ -540,9 +599,10 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             }
             const rowObj = cellData[rowKey];
             inspectRowInto(rowObj, byteCap, cellScratch, rowScratch);
-            const { cols: rowCols, approxBytes: rowBytes, hasNonJsonCell } = rowScratch;
+            const { cols: rowCols, approxBytes: rowBaseBytes, hasNonJsonCell, buffers: rowBuffers } = rowScratch;
+            const rowStandaloneBytes = rowBaseBytes + computeNewBufferBytes(rowBuffers, null, byteCap);
 
-            if (rowCols > 0 && this._exceedsBudget(rowCols, rowBytes)) {
+            if (rowCols > 0 && this._exceedsBudget(rowCols, rowStandaloneBytes)) {
                 const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
@@ -551,13 +611,15 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 continue;
             }
 
-            if (hasBatchRows(batch) && this._exceedsBudget(batch.cellCount + rowCols, batch.approxBytes + rowBytes)) {
+            const rowDeltaBytesInBatch = rowBaseBytes + computeNewBufferBytes(rowBuffers, batch.seenBuffers, byteCap);
+            if (hasBatchRows(batch) && this._exceedsBudget(batch.cellCount + rowCols, batch.approxBytes + rowDeltaBytesInBatch)) {
                 const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
                 }
             }
 
+            const effectiveRowBytes = hasBatchRows(batch) ? rowDeltaBytesInBatch : rowStandaloneBytes;
             if (!hasNonJsonCell) {
                 const jsonRows = batch.jsonRows ?? (batch.jsonRows = {});
                 setSafeProperty(jsonRows, rowKey, rowObj);
@@ -565,7 +627,8 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 this._appendMixedRowToBatch(batch, rowKey, rowObj, byteCap, cellScratch);
             }
             batch.cellCount += rowCols;
-            batch.approxBytes += rowBytes;
+            batch.approxBytes += effectiveRowBytes;
+            recordBatchBuffers(batch, rowBuffers);
 
             if (this._reachedBudget(batch.cellCount, batch.approxBytes)) {
                 const pending = flushBatch(sheetId, batch);
@@ -597,8 +660,10 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             }
             const cell = rowObj[colKey];
             inspectCellInto(cell, byteCap, cellScratch);
+            const cellStandaloneBytes = cellScratch.approxBytes + computeNewBufferBytes(cellScratch.buffers, null, byteCap);
+            const cellDeltaBytesInBatch = cellScratch.approxBytes + computeNewBufferBytes(cellScratch.buffers, batch.seenBuffers, byteCap);
 
-            if (batch.cellCount > 0 && this._exceedsBudget(batch.cellCount + 1, batch.approxBytes + cellScratch.approxBytes)) {
+            if (batch.cellCount > 0 && this._exceedsBudget(batch.cellCount + 1, batch.approxBytes + cellDeltaBytesInBatch)) {
                 const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
@@ -606,9 +671,11 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 batch.approxBytes = 16;
             }
 
+            const effectiveCellBytes = batch.cellCount > 0 ? cellDeltaBytesInBatch : cellStandaloneBytes;
             appendCellToBatch(batch, rowKey, colKey, cell, cellScratch.jsonLossless);
             batch.cellCount++;
-            batch.approxBytes += cellScratch.approxBytes;
+            batch.approxBytes += effectiveCellBytes;
+            recordBatchBuffers(batch, cellScratch.buffers);
 
             if (this._reachedBudget(batch.cellCount, batch.approxBytes)) {
                 const pending = flushBatch(sheetId, batch);

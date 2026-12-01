@@ -29,7 +29,11 @@ import { DataSyncPrimaryController } from '@univerjs/rpc';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IUniverEngineFormulaConfig } from '../../config/config';
 import { OtherFormulaMarkDirty } from '../../commands/mutations/formula.mutation';
-import { SetFormulaCalculationStartMutation, SetTriggerFormulaCalculationStartMutation } from '../../commands/mutations/set-formula-calculation.mutation';
+import {
+    SetFormulaCalculationStartMutation,
+    SetQueryFormulaDependencyMutation,
+    SetTriggerFormulaCalculationStartMutation,
+} from '../../commands/mutations/set-formula-calculation.mutation';
 import { SetFormulaDataMutation } from '../../commands/mutations/set-formula-data.mutation';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { CustomFunction } from '../../functions/custom-function';
@@ -117,6 +121,7 @@ describe('FormulaController', () => {
         expect(dataSyncPrimaryController.registerSyncingMutations).toHaveBeenCalledWith(SetFormulaCalculationStartMutation);
         expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetFormulaDataMutation);
         expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetFormulaCalculationStartMutation);
+        expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetQueryFormulaDependencyMutation);
         expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetTriggerFormulaCalculationStartMutation);
 
         registerOtherFormulaService.registerFormulaWithRange('doc-1', 'body-1', '=1');

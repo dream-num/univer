@@ -685,6 +685,66 @@ describe('snapshot-chunk codec & coordinator', () => {
         expect(directChunks[1].structuredRows).toBeDefined();
     });
 
+    it('accounts for TypedArray backing ArrayBuffer sizes and deduplicates shared buffers within a chunk', () => {
+        const codec = new SheetRowJsonSnapshotCodec();
+
+        // 8 cells each holding a 1-byte view over an independent 1 MiB ArrayBuffer must be isolated into 8 chunks
+        const independentRows: Record<number, Record<number, Record<string, unknown>>> = {};
+        for (let r = 0; r < 8; r++) {
+            const backing = new ArrayBuffer(1024 * 1024);
+            independentRows[r] = { 0: { v: r, custom: { slice: new Uint8Array(backing, 0, 1) } } };
+        }
+        const independentBook: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: independentRows as never } },
+        };
+        const independentChunks = Array.from(codec.iterateChunks(independentBook));
+        expect(independentChunks).toHaveLength(8);
+        expect(independentChunks.map((c) => c.cellCount)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+
+        // 8 cells in a single wide row with independent 1 MiB backing buffers also isolate into 8 chunks
+        const wideIndependentRow: Record<number, Record<string, unknown>> = {};
+        for (let c = 0; c < 8; c++) {
+            wideIndependentRow[c] = { v: c, custom: { slice: new Uint8Array(new ArrayBuffer(1024 * 1024), 0, 1) } };
+        }
+        const wideIndependentBook: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: { 0: wideIndependentRow } as never } },
+        };
+        const wideIndependentChunks = Array.from(codec.iterateChunks(wideIndependentBook));
+        expect(wideIndependentChunks).toHaveLength(8);
+        expect(wideIndependentChunks.map((c) => c.cellCount)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+
+        // 8 cells sharing ONE 100 KiB ArrayBuffer count the buffer once and stay in a single chunk
+        const sharedBacking = new ArrayBuffer(100 * 1024);
+        const sharedRows: Record<number, Record<number, Record<string, unknown>>> = {};
+        for (let r = 0; r < 8; r++) {
+            sharedRows[r] = { 0: { v: r, custom: { slice: new Uint8Array(sharedBacking, r, 1) } } };
+        }
+        const sharedBook: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: sharedRows as never } },
+        };
+        const sharedChunks = Array.from(codec.iterateChunks(sharedBook));
+        expect(sharedChunks).toHaveLength(1);
+        expect(sharedChunks[0].cellCount).toBe(8);
+
+        // 16 cells with independent 100 KiB backing buffers split so each chunk's unique backing bytes stay <= 512 KiB
+        const mediumRows: Record<number, Record<number, Record<string, unknown>>> = {};
+        for (let r = 0; r < 16; r++) {
+            mediumRows[r] = { 0: { v: r, custom: { slice: new Uint8Array(new ArrayBuffer(100 * 1024), 0, 1) } } };
+        }
+        const mediumBook: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: mediumRows as never } },
+        };
+        const mediumChunks = Array.from(codec.iterateChunks(mediumBook));
+        expect(mediumChunks.length).toBeGreaterThanOrEqual(4);
+        for (const chunk of mediumChunks) {
+            expect(chunk.cellCount).toBeLessThanOrEqual(5);
+        }
+    });
+
     it('marks superseded chunked commits and fallbacks with makeCurrent: false while honoring makeCurrent: false on newer units', async () => {
         let releaseGate!: () => void;
         const gate = new Promise<void>((resolve) => {

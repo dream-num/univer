@@ -16,9 +16,10 @@
 
 import type { ComponentProps, ReactNode } from 'react';
 import { ErrorIcon, InfoIcon, LoadingMultiIcon, SuccessIcon, WarningIcon } from '@univerjs/icons';
-import { toast, Toaster } from 'sonner';
 import { notificationClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { toast } from '../toaster/toast';
+import { Toaster } from '../toaster/Toaster';
 
 export enum MessageType {
     Success = 'success',

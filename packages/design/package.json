@@ -27,7 +27,8 @@
     "exports": {
         ".": "./src/index.ts",
         "./*": "./src/*",
-        "./locale/*": "./src/locale/*.ts"
+        "./locale/*": "./src/locale/*.ts",
+        "./compat/*": "./compat/*"
     },
     "main": "./src/index.ts",
     "types": "./lib/types/index.d.ts",
@@ -51,6 +52,7 @@
                 "require": "./lib/cjs/locale/*.js",
                 "types": "./lib/types/locale/*.d.ts"
             },
+            "./compat/*": "./compat/*",
             "./lib/*": "./lib/*"
         }
     },
@@ -58,6 +60,7 @@
         "lib": "lib"
     },
     "files": [
+        "compat",
         "lib"
     ],
     "scripts": {
@@ -83,9 +86,7 @@
         "@radix-ui/react-separator": "^1.2.0",
         "@radix-ui/react-slot": "^1.5.0",
         "@univerjs/icons": "1.51.0",
-        "class-variance-authority": "^0.7.1",
-        "cmdk": "1.1.1",
-        "sonner": "^2.0.8"
+        "class-variance-authority": "^0.7.1"
     },
     "devDependencies": {
         "@testing-library/jest-dom": "7.0.1",

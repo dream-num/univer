@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Thông báo',
             clearInput: 'Xóa nội dung nhập',
             closeBadge: 'Đóng huy hiệu',
             close: 'Đóng',

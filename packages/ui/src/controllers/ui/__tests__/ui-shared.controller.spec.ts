@@ -22,6 +22,7 @@ import {
     ILogService,
     Injector,
     IUniverInstanceService,
+    LifecycleService,
     LifecycleStages,
     LifecycleUnreachableError,
     UniverInstanceService,
@@ -38,7 +39,7 @@ class TestSingleUnitUIController extends SingleUnitUIController {
         injector: any,
         instanceService: any,
         layoutService: any,
-        lifecycleService: any,
+        lifecycleService: LifecycleService,
         renderManagerService: any,
         private readonly _contentElement: HTMLElement,
         private readonly _containerElement: HTMLElement
@@ -51,11 +52,19 @@ class TestSingleUnitUIController extends SingleUnitUIController {
     }
 
     override bootstrap(callback: (contentElement: HTMLElement, containerElement: HTMLElement) => void): IDisposable {
+        this._containerElement.appendChild(this._contentElement);
         this.callbackPromise = Promise.resolve(callback(this._contentElement, this._containerElement));
         return {
-            dispose: vi.fn(),
+            dispose: () => this._contentElement.remove(),
         };
     }
+}
+
+function createLifecycleService() {
+    const injector = new Injector([[ILogService, { useClass: DesktopLogService }], [LifecycleService]]);
+    const lifecycle = injector.get(LifecycleService);
+    lifecycle.stage = LifecycleStages.Ready;
+    return lifecycle;
 }
 
 function createRenderer(unitId: string, isMainScene = true) {
@@ -127,11 +136,9 @@ describe('SingleUnitUIController', () => {
             getUnitCreateOptions: vi.fn(() => null),
         };
 
-        const lifecycleService = {
-            onStage: vi.fn().mockResolvedValue(undefined),
-            stage: LifecycleStages.Starting,
-        };
+        const lifecycleService = createLifecycleService();
 
+        const host = document.createElement('div');
         const controller = new TestSingleUnitUIController(
             injector,
             instanceService,
@@ -139,7 +146,7 @@ describe('SingleUnitUIController', () => {
             lifecycleService,
             renderManagerService,
             document.createElement('div'),
-            document.createElement('div')
+            host
         );
 
         controller.runBootstrap();
@@ -178,9 +185,10 @@ describe('SingleUnitUIController', () => {
         vi.advanceTimersByTime(3000);
         expect(lifecycleService.stage).toBe(LifecycleStages.Steady);
 
-        const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+        expect(host.contains(render3.engine.getCanvasElement())).toBe(true);
+        lifecycleService.dispose();
+        expect(host.contains(render3.engine.getCanvasElement())).toBe(false);
         controller.dispose();
-        expect(clearTimeoutSpy).toHaveBeenCalled();
     });
 
     it('preserves a renderer mounted in a product-owned workbench host', async () => {
@@ -209,10 +217,7 @@ describe('SingleUnitUIController', () => {
                 registerRootContainerElement: vi.fn(() => ({ dispose: vi.fn() })),
                 registerContentElement: vi.fn(() => ({ dispose: vi.fn() })),
             },
-            {
-                onStage: vi.fn().mockResolvedValue(undefined),
-                stage: LifecycleStages.Starting,
-            },
+            createLifecycleService(),
             renderManagerService,
             contentElement,
             document.createElement('div')
@@ -259,10 +264,7 @@ describe('SingleUnitUIController', () => {
             getUnitCreateOptions: vi.fn(() => null),
         };
 
-        const lifecycleService = {
-            onStage: vi.fn().mockResolvedValue(undefined),
-            stage: LifecycleStages.Starting,
-        };
+        const lifecycleService = createLifecycleService();
 
         const controller = new TestSingleUnitUIController(
             new Injector(),
@@ -294,6 +296,8 @@ describe('SingleUnitUIController', () => {
     });
 
     it('should ignore LifecycleUnreachableError during bootstrap callback', async () => {
+        const lifecycle = createLifecycleService();
+        vi.spyOn(lifecycle, 'onStage').mockRejectedValue(new LifecycleUnreachableError(LifecycleStages.Ready));
         const layoutService = {
             registerRootContainerElement: vi.fn(() => ({ dispose: vi.fn() })),
             registerContentElement: vi.fn(() => ({ dispose: vi.fn() })),
@@ -307,10 +311,7 @@ describe('SingleUnitUIController', () => {
                 getUnitCreateOptions: vi.fn(() => null),
             },
             layoutService,
-            {
-                onStage: vi.fn().mockRejectedValue(new LifecycleUnreachableError(LifecycleStages.Ready)),
-                stage: LifecycleStages.Starting,
-            },
+            lifecycle,
             {
                 getRenderAll: vi.fn(() => new Map()),
                 getRenderUnitById: vi.fn(() => null),
@@ -327,6 +328,8 @@ describe('SingleUnitUIController', () => {
 
     it('should rethrow non-lifecycle errors from bootstrap callback', async () => {
         const error = new Error('unexpected');
+        const lifecycle = createLifecycleService();
+        vi.spyOn(lifecycle, 'onStage').mockRejectedValue(error);
         const controller = new TestSingleUnitUIController(
             new Injector(),
             {
@@ -337,10 +340,7 @@ describe('SingleUnitUIController', () => {
                 registerRootContainerElement: vi.fn(() => ({ dispose: vi.fn() })),
                 registerContentElement: vi.fn(() => ({ dispose: vi.fn() })),
             },
-            {
-                onStage: vi.fn().mockRejectedValue(error),
-                stage: LifecycleStages.Starting,
-            },
+            lifecycle,
             {
                 getRenderAll: vi.fn(() => new Map()),
                 getRenderUnitById: vi.fn(() => null),

@@ -17,7 +17,8 @@
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { Button, clsx, scrollbarClassName } from '@univerjs/design';
 import { CatalogueIcon, MoreLeftIcon } from '@univerjs/icons';
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useStableId } from '@univerjs/ui';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 export interface ISideMenuItem {
     text: string;
@@ -58,7 +59,7 @@ export const SideMenu = forwardRef<ISideMenuInstance, ISideMenuProps>((props, re
         }
         onOpenChange?.(nextOpen);
     }, [controlledOpen, onOpenChange]);
-    const panelId = useId();
+    const panelId = useStableId();
     const wrapperRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const toggleRef = useRef<HTMLButtonElement>(null);

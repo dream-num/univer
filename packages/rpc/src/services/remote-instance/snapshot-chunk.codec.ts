@@ -81,127 +81,137 @@ function isNonNegativeIntKey(key: string): boolean {
     return Number.isSafeInteger(num) && num >= 0 && String(num) === key;
 }
 
-function inspectPrimitive(value: unknown): IValueInspection | null {
+function inspectValueInto(value: unknown, byteCap: number, out: IValueInspection, seen?: WeakSet<object>): void {
     if (value === null) {
-        return { approxBytes: 6, jsonLossless: true };
+        out.approxBytes += 6;
+        return;
     }
-    if (typeof value === 'string') {
-        return { approxBytes: value.length + 4, jsonLossless: true };
+    const t = typeof value;
+    if (t === 'string') {
+        out.approxBytes += (value as string).length + 4;
+        return;
     }
-    if (typeof value === 'boolean') {
-        return { approxBytes: 6, jsonLossless: true };
+    if (t === 'number') {
+        out.approxBytes += 10;
+        if (!Number.isFinite(value) || Object.is(value, -0)) {
+            out.jsonLossless = false;
+        }
+        return;
     }
-    if (typeof value === 'number') {
-        return { approxBytes: 10, jsonLossless: Number.isFinite(value) && !Object.is(value, -0) };
+    if (t === 'boolean') {
+        out.approxBytes += 6;
+        return;
     }
-    if (typeof value !== 'object') {
-        return { approxBytes: 12, jsonLossless: false };
+    if (t !== 'object') {
+        out.approxBytes += 12;
+        out.jsonLossless = false;
+        return;
     }
-    return null;
+
+    const obj = value as object;
+    const visited = seen ?? new WeakSet<object>();
+    if (visited.has(obj)) {
+        out.approxBytes += 16;
+        out.jsonLossless = false;
+        return;
+    }
+    visited.add(obj);
+
+    if (Array.isArray(obj)) {
+        inspectArrayInto(obj, byteCap, out, visited);
+        return;
+    }
+    if (inspectSpecialCollectionInto(obj, byteCap, out, visited)) {
+        return;
+    }
+    inspectPlainObjectInto(obj as Record<string, unknown>, byteCap, out, visited);
 }
 
-function inspectArrayValue(arr: unknown[], byteCap: number, seen: WeakSet<object>): IValueInspection {
-    let approxBytes = 4;
-    let jsonLossless = Object.getPrototypeOf(arr) === Array.prototype && Object.keys(arr).length === arr.length;
+function inspectArrayInto(arr: unknown[], byteCap: number, out: IValueInspection, seen: WeakSet<object>): void {
+    out.approxBytes += 4;
+    if (Object.getPrototypeOf(arr) !== Array.prototype || Object.keys(arr).length !== arr.length) {
+        out.jsonLossless = false;
+    }
     for (let i = 0; i < arr.length; i++) {
-        const item = inspectValue(arr[i], byteCap - approxBytes, seen);
-        approxBytes += item.approxBytes;
-        if (!item.jsonLossless) {
-            jsonLossless = false;
-        }
-        if (approxBytes >= byteCap && !jsonLossless) {
-            return { approxBytes: byteCap, jsonLossless: false };
+        inspectValueInto(arr[i], byteCap, out, seen);
+        if (out.approxBytes >= byteCap && !out.jsonLossless) {
+            out.approxBytes = byteCap;
+            return;
         }
     }
-    return { approxBytes: Math.min(approxBytes, byteCap), jsonLossless };
 }
 
-function inspectSpecialCollection(value: object, byteCap: number, seen: WeakSet<object>): IValueInspection | null {
-    if (value instanceof ArrayBuffer) {
-        return { approxBytes: Math.min(value.byteLength + 16, byteCap), jsonLossless: false };
-    }
-    if (ArrayBuffer.isView(value)) {
-        return { approxBytes: Math.min(value.byteLength + 16, byteCap), jsonLossless: false };
+function inspectSpecialCollectionInto(value: object, byteCap: number, out: IValueInspection, seen: WeakSet<object>): boolean {
+    if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+        out.approxBytes = Math.min(out.approxBytes + value.byteLength + 16, byteCap);
+        out.jsonLossless = false;
+        return true;
     }
     if (value instanceof Map) {
-        let approxBytes = 16;
+        out.approxBytes += 16;
+        out.jsonLossless = false;
         for (const [k, v] of value.entries()) {
-            approxBytes += inspectValue(k, byteCap - approxBytes, seen).approxBytes;
-            approxBytes += inspectValue(v, byteCap - approxBytes, seen).approxBytes;
-            if (approxBytes >= byteCap) {
-                return { approxBytes: byteCap, jsonLossless: false };
+            inspectValueInto(k, byteCap, out, seen);
+            inspectValueInto(v, byteCap, out, seen);
+            if (out.approxBytes >= byteCap) {
+                out.approxBytes = byteCap;
+                return true;
             }
         }
-        return { approxBytes, jsonLossless: false };
+        return true;
     }
     if (value instanceof Set) {
-        let approxBytes = 16;
+        out.approxBytes += 16;
+        out.jsonLossless = false;
         for (const item of value.values()) {
-            approxBytes += inspectValue(item, byteCap - approxBytes, seen).approxBytes;
-            if (approxBytes >= byteCap) {
-                return { approxBytes: byteCap, jsonLossless: false };
+            inspectValueInto(item, byteCap, out, seen);
+            if (out.approxBytes >= byteCap) {
+                out.approxBytes = byteCap;
+                return true;
             }
         }
-        return { approxBytes, jsonLossless: false };
+        return true;
     }
     if (value instanceof Date || value instanceof RegExp) {
-        return { approxBytes: 32, jsonLossless: false };
+        out.approxBytes += 32;
+        out.jsonLossless = false;
+        return true;
     }
-    return null;
+    return false;
 }
 
-function inspectPlainObjectValue(obj: Record<string, unknown>, byteCap: number, seen: WeakSet<object>): IValueInspection {
-    let approxBytes = 4;
-    let jsonLossless = Object.getPrototypeOf(obj) === Object.prototype;
+function inspectPlainObjectInto(obj: Record<string, unknown>, byteCap: number, out: IValueInspection, seen: WeakSet<object>): void {
+    out.approxBytes += 4;
+    if (Object.getPrototypeOf(obj) !== Object.prototype) {
+        out.jsonLossless = false;
+    }
     for (const key in obj) {
         if (!own(obj, key)) {
             continue;
         }
         if (key === 'toJSON' || key === '__proto__') {
-            jsonLossless = false;
+            out.jsonLossless = false;
         }
-        const entry = inspectValue(obj[key], byteCap - approxBytes, seen);
-        approxBytes += key.length + 4 + entry.approxBytes;
-        if (!entry.jsonLossless) {
-            jsonLossless = false;
-        }
-        if (approxBytes >= byteCap && !jsonLossless) {
-            return { approxBytes: byteCap, jsonLossless: false };
+        out.approxBytes += key.length + 4;
+        inspectValueInto(obj[key], byteCap, out, seen);
+        if (out.approxBytes >= byteCap && !out.jsonLossless) {
+            out.approxBytes = byteCap;
+            return;
         }
     }
-    return { approxBytes: Math.min(approxBytes, byteCap), jsonLossless };
 }
 
-function inspectValue(value: unknown, remainingCap: number, seen?: WeakSet<object>): IValueInspection {
-    const primitive = inspectPrimitive(value);
-    if (primitive) {
-        return primitive;
-    }
-    const byteCap = Math.max(remainingCap, 1);
-    const obj = value as object;
-    const visited = seen ?? new WeakSet<object>();
-    if (visited.has(obj)) {
-        return { approxBytes: 16, jsonLossless: false };
-    }
-    visited.add(obj);
-    if (Array.isArray(obj)) {
-        return inspectArrayValue(obj, byteCap, visited);
-    }
-    const special = inspectSpecialCollection(obj, byteCap, visited);
-    if (special) {
-        return special;
-    }
-    return inspectPlainObjectValue(obj as Record<string, unknown>, byteCap, visited);
-}
-
-function inspectCell(rawCell: unknown, byteCap: number): IValueInspection {
-    const primitive = inspectPrimitive(rawCell);
-    if (primitive) {
-        return { approxBytes: primitive.approxBytes + 16, jsonLossless: primitive.jsonLossless };
+function inspectCellInto(rawCell: unknown, byteCap: number, out: IValueInspection): void {
+    out.approxBytes = 20;
+    out.jsonLossless = true;
+    if (rawCell === null || typeof rawCell !== 'object') {
+        inspectValueInto(rawCell, byteCap, out);
+        return;
     }
     const obj = rawCell as Record<string, unknown>;
-    let approxBytes = 20;
-    let jsonLossless = Object.getPrototypeOf(obj) === Object.prototype;
+    if (Object.getPrototypeOf(obj) !== Object.prototype) {
+        out.jsonLossless = false;
+    }
     let visited: WeakSet<object> | undefined;
 
     for (const key in obj) {
@@ -209,31 +219,38 @@ function inspectCell(rawCell: unknown, byteCap: number): IValueInspection {
             continue;
         }
         if (key === 'toJSON' || key === '__proto__') {
-            jsonLossless = false;
+            out.jsonLossless = false;
         }
         const val = obj[key];
-        const prim = inspectPrimitive(val);
-        if (prim) {
-            approxBytes += key.length + 4 + prim.approxBytes;
-            if (!prim.jsonLossless) {
-                jsonLossless = false;
+        const t = typeof val;
+        if (t === 'string') {
+            out.approxBytes += key.length + 8 + (val as string).length;
+        } else if (t === 'number') {
+            out.approxBytes += key.length + 14;
+            if (!Number.isFinite(val) || Object.is(val, -0)) {
+                out.jsonLossless = false;
             }
+        } else if (val === null || t === 'boolean') {
+            out.approxBytes += key.length + 10;
+        } else if (t !== 'object') {
+            out.approxBytes += key.length + 16;
+            out.jsonLossless = false;
         } else {
+            out.approxBytes += key.length + 4;
             visited = visited ?? new WeakSet<object>([obj]);
-            const nested = inspectValue(val, byteCap - approxBytes, visited);
-            approxBytes += key.length + 4 + nested.approxBytes;
-            if (!nested.jsonLossless) {
-                jsonLossless = false;
-            }
+            inspectValueInto(val, byteCap, out, visited);
         }
-        if (approxBytes >= byteCap && !jsonLossless) {
-            return { approxBytes: byteCap, jsonLossless: false };
+        if (out.approxBytes >= byteCap && !out.jsonLossless) {
+            out.approxBytes = byteCap;
+            return;
         }
     }
-    return { approxBytes: Math.min(approxBytes, byteCap), jsonLossless };
+    if (out.approxBytes > byteCap) {
+        out.approxBytes = byteCap;
+    }
 }
 
-function inspectRow(rowObj: Record<string, unknown>, byteCap: number): IRowInspection {
+function inspectRowInto(rowObj: Record<string, unknown>, byteCap: number, cellScratch: IValueInspection, out: IRowInspection): void {
     let cols = 0;
     let approxBytes = 16;
     let hasNonJsonCell = false;
@@ -242,13 +259,15 @@ function inspectRow(rowObj: Record<string, unknown>, byteCap: number): IRowInspe
             continue;
         }
         cols++;
-        const cellInfo = inspectCell(rowObj[key], byteCap);
-        approxBytes += cellInfo.approxBytes;
-        if (!cellInfo.jsonLossless) {
+        inspectCellInto(rowObj[key], byteCap, cellScratch);
+        approxBytes += cellScratch.approxBytes;
+        if (!cellScratch.jsonLossless) {
             hasNonJsonCell = true;
         }
     }
-    return { cols, approxBytes, hasNonJsonCell };
+    out.cols = cols;
+    out.approxBytes = approxBytes;
+    out.hasNonJsonCell = hasNonJsonCell;
 }
 
 function createEmptyBatch(): IChunkBatchState {
@@ -413,14 +432,20 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         return cells >= this._batchCells || (this._maxChunkBytes > 0 && bytes >= this._maxChunkBytes);
     }
 
-    private _appendMixedRowToBatch(batch: IChunkBatchState, rowKey: string, rowObj: Record<string, unknown>, byteCap: number): void {
+    private _appendMixedRowToBatch(
+        batch: IChunkBatchState,
+        rowKey: string,
+        rowObj: Record<string, unknown>,
+        byteCap: number,
+        cellScratch: IValueInspection
+    ): void {
         for (const colKey in rowObj) {
             if (!own(rowObj, colKey)) {
                 continue;
             }
             const cell = rowObj[colKey];
-            const info = inspectCell(cell, byteCap);
-            appendCellToBatch(batch, rowKey, colKey, cell, info.jsonLossless);
+            inspectCellInto(cell, byteCap, cellScratch);
+            appendCellToBatch(batch, rowKey, colKey, cell, cellScratch.jsonLossless);
         }
     }
 
@@ -430,13 +455,16 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
     ): Generator<ISnapshotChunkPayload> {
         const byteCap = this._maxChunkBytes > 0 ? this._maxChunkBytes + 1 : Number.MAX_SAFE_INTEGER;
         const batch = createEmptyBatch();
+        const cellScratch: IValueInspection = { approxBytes: 0, jsonLossless: true };
+        const rowScratch: IRowInspection = { cols: 0, approxBytes: 0, hasNonJsonCell: false };
 
         for (const rowKey in cellData) {
             if (!own(cellData, rowKey) || !cellData[rowKey]) {
                 continue;
             }
             const rowObj = cellData[rowKey];
-            const { cols: rowCols, approxBytes: rowBytes, hasNonJsonCell } = inspectRow(rowObj, byteCap);
+            inspectRowInto(rowObj, byteCap, cellScratch, rowScratch);
+            const { cols: rowCols, approxBytes: rowBytes, hasNonJsonCell } = rowScratch;
             if (rowCols === 0) {
                 continue;
             }
@@ -446,7 +474,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 if (pending) {
                     yield pending;
                 }
-                yield* this._splitWideRow(sheetId, rowKey, rowObj, byteCap);
+                yield* this._splitWideRow(sheetId, rowKey, rowObj, byteCap, cellScratch);
                 continue;
             }
 
@@ -463,7 +491,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 }
                 batch.jsonRows![rowKey] = rowObj;
             } else {
-                this._appendMixedRowToBatch(batch, rowKey, rowObj, byteCap);
+                this._appendMixedRowToBatch(batch, rowKey, rowObj, byteCap, cellScratch);
             }
             batch.cellCount += rowCols;
             batch.approxBytes += rowBytes;
@@ -486,7 +514,8 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         sheetId: string,
         rowKey: string,
         rowObj: Record<string, unknown>,
-        byteCap: number
+        byteCap: number,
+        cellScratch: IValueInspection
     ): Generator<ISnapshotChunkPayload> {
         const batch = createEmptyBatch();
         batch.approxBytes = 16;
@@ -496,9 +525,9 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 continue;
             }
             const cell = rowObj[colKey];
-            const info = inspectCell(cell, byteCap);
+            inspectCellInto(cell, byteCap, cellScratch);
 
-            if (batch.cellCount > 0 && this._exceedsBudget(batch.cellCount + 1, batch.approxBytes + info.approxBytes)) {
+            if (batch.cellCount > 0 && this._exceedsBudget(batch.cellCount + 1, batch.approxBytes + cellScratch.approxBytes)) {
                 const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
@@ -506,9 +535,9 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 batch.approxBytes = 16;
             }
 
-            appendCellToBatch(batch, rowKey, colKey, cell, info.jsonLossless);
+            appendCellToBatch(batch, rowKey, colKey, cell, cellScratch.jsonLossless);
             batch.cellCount++;
-            batch.approxBytes += info.approxBytes;
+            batch.approxBytes += cellScratch.approxBytes;
 
             if (this._reachedBudget(batch.cellCount, batch.approxBytes)) {
                 const pending = flushBatch(sheetId, batch);

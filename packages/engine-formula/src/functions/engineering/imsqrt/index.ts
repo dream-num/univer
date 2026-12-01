@@ -14,42 +14,13 @@
  * limitations under the License.
  */
 
+import type { Complex } from '../../../basics/complex';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex } from '../../../basics/complex';
-import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ComplexScalarFunction, polarResult } from '../complex-arithmetic';
 
-export class Imsqrt extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [inumberObject] = variants as BaseValueObject[];
-
-        const inumberValue = `${inumberObject.getValue()}`;
-
-        const complex = new Complex(inumberValue, this.getDateSystem());
-
-        if (complex.isError()) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        if (complex.getRealNum() === 0 && complex.getINum() === 0) {
-            return StringValueObject.create('0');
-        }
-
-        const result = complex.Sqrt();
-
-        return StringValueObject.create(result);
+export class Imsqrt extends ComplexScalarFunction {
+    protected override calculateComplex(value: Complex): BaseValueObject {
+        const radius = Math.hypot(value.getRealNum(), value.getINum());
+        return polarResult(Math.sqrt(radius), Math.atan2(value.getINum(), value.getRealNum()) * 0.5, value.getSuffix());
     }
 }

@@ -14,36 +14,36 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { ErrorValueObject, formatValueForFormulaText } from '../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../engine/value-object/primitive-object';
+import { NumberValueObject, StringValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
-import { ExcelChar } from './char';
 import { formatExcelTextNumber } from './format-excel-text-number';
-import { FUNCTION_NAMES_TEXT } from './function-names';
 
 const MAX_INDEX = 0x7FFF_FFFF;
-const MAX_CELL_TEXT_LENGTH = 32767;
-const valueError = () => ErrorValueObject.create(ErrorType.VALUE);
 
-function asText(value: BaseValueObject): string {
+const MAX_CELL_TEXT_LENGTH = 32767;
+
+export const valueError = () => ErrorValueObject.create(ErrorType.VALUE);
+
+export function asText(value: BaseValueObject): string {
     if (value.isNull()) return '';
     if (value.isNumber()) return formatExcelTextNumber(Number(value.getValue()));
     return formatValueForFormulaText(value.getValue());
 }
 
-function readCount(value: BaseValueObject | undefined, fallback: number): number {
+export function readCount(value: BaseValueObject | undefined, fallback: number): number {
     if (value == null) return fallback;
     if (value.isNull()) return 0;
     const number = Math.floor(Number(value.convertToNumberObjectValue().getValue()));
     return Number.isFinite(number) && number >= 0 ? number : NaN;
 }
 
-function sliceEnd([value, countValue]: BaseValueObject[], fromRight: boolean): BaseValueObject {
+export function sliceEnd([value, countValue]: BaseValueObject[], fromRight: boolean): BaseValueObject {
     const count = readCount(countValue, 1);
     if (Number.isNaN(count)) return valueError();
     const text = asText(value);
@@ -54,14 +54,14 @@ function sliceEnd([value, countValue]: BaseValueObject[], fromRight: boolean): B
     return StringValueObject.create(result.join(''));
 }
 
-function midText([value, startValue, countValue]: BaseValueObject[]): BaseValueObject {
+export function midText([value, startValue, countValue]: BaseValueObject[]): BaseValueObject {
     const start = readCount(startValue, NaN);
     const count = readCount(countValue, NaN);
     if (!(start >= 1 && start <= MAX_INDEX && count >= 0 && count <= MAX_INDEX)) return valueError();
     return StringValueObject.create(asText(value).slice(start - 1, start - 1 + count));
 }
 
-function replaceText([value, startValue, countValue, replacement]: BaseValueObject[]): BaseValueObject {
+export function replaceText([value, startValue, countValue, replacement]: BaseValueObject[]): BaseValueObject {
     const start = readCount(startValue, NaN);
     const count = readCount(countValue, NaN);
     if (!(start >= 1 && start + count < MAX_INDEX)) return valueError();
@@ -129,7 +129,7 @@ function findText([needleValue, textValue, startValue]: BaseValueObject[], searc
     return index < 0 ? valueError() : NumberValueObject.create(index + 1);
 }
 
-function byteTextFunction(min: number, max: number, calculate: (args: BaseValueObject[]) => BaseValueObject) {
+export function byteTextFunction(min: number, max: number, calculate: (args: BaseValueObject[]) => BaseValueObject): Ctor<BaseFunction> {
     return class ExcelByteText extends BaseFunction {
         override minParams = min;
 
@@ -141,7 +141,7 @@ function byteTextFunction(min: number, max: number, calculate: (args: BaseValueO
     };
 }
 
-function textSearchFunction(search: boolean) {
+export function textSearchFunction(search: boolean): Ctor<BaseFunction> {
     return class ExcelTextSearch extends BaseFunction {
         override minParams = 2;
 
@@ -159,58 +159,3 @@ function textSearchFunction(search: boolean) {
         }
     };
 }
-
-export const excelTextSearchFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [textSearchFunction(false), FUNCTION_NAMES_TEXT.FIND],
-    [textSearchFunction(true), FUNCTION_NAMES_TEXT.SEARCH],
-];
-
-function unicode([value]: BaseValueObject[]): BaseValueObject {
-    const code = asText(value).codePointAt(0);
-    if (code === undefined || (code >= 0xD800 && code <= 0xDBFF)) return valueError();
-    return NumberValueObject.create(code);
-}
-
-function substituteText([source, search, replacement, occurrence]: BaseValueObject[]): BaseValueObject {
-    const instance = occurrence === undefined ? undefined : readCount(occurrence, NaN);
-    if (occurrence?.isBoolean() || (instance !== undefined && !(instance > 0))) return valueError();
-    const text = asText(source);
-    const needle = asText(search);
-    if (needle === '') return StringValueObject.create(text);
-    const substitute = asText(replacement);
-    if (instance === undefined) {
-        return StringValueObject.create(text.replaceAll(needle, () => substitute));
-    }
-    // Excel counts overlapping occurrences when a specific occurrence is requested.
-    let offset = -1;
-    for (let count = 0; count < instance; count++) {
-        offset = text.indexOf(needle, offset + 1);
-        if (offset < 0) return StringValueObject.create(text);
-    }
-    return StringValueObject.create(text.slice(0, offset) + substitute + text.slice(offset + needle.length));
-}
-
-const ExcelTextLength = byteTextFunction(1, 1, ([value]) => NumberValueObject.create(asText(value).length));
-const ExcelLeft = byteTextFunction(1, 2, (args) => sliceEnd(args, false));
-const ExcelRight = byteTextFunction(1, 2, (args) => sliceEnd(args, true));
-const ExcelMid = byteTextFunction(3, 3, midText);
-const ExcelReplace = byteTextFunction(4, 4, replaceText);
-
-export const excelByteTextFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelChar, FUNCTION_NAMES_TEXT.CHAR],
-    [ExcelTextLength, FUNCTION_NAMES_TEXT.LEN],
-    [ExcelTextLength, FUNCTION_NAMES_TEXT.LENB],
-    [ExcelLeft, FUNCTION_NAMES_TEXT.LEFT],
-    [ExcelLeft, FUNCTION_NAMES_TEXT.LEFTB],
-    [ExcelRight, FUNCTION_NAMES_TEXT.RIGHT],
-    [ExcelRight, FUNCTION_NAMES_TEXT.RIGHTB],
-    [ExcelMid, FUNCTION_NAMES_TEXT.MID],
-    [ExcelMid, FUNCTION_NAMES_TEXT.MIDB],
-    [ExcelReplace, FUNCTION_NAMES_TEXT.REPLACE],
-    [ExcelReplace, FUNCTION_NAMES_TEXT.REPLACEB],
-    [textSearchFunction(false), FUNCTION_NAMES_TEXT.FINDB],
-    [textSearchFunction(true), FUNCTION_NAMES_TEXT.SEARCHB],
-    [byteTextFunction(1, 1, unicode), FUNCTION_NAMES_TEXT.UNICODE],
-    [byteTextFunction(2, 2, ([left, right]) => BooleanValueObject.create(asText(left) === asText(right))), FUNCTION_NAMES_TEXT.EXACT],
-    [byteTextFunction(3, 4, substituteText), FUNCTION_NAMES_TEXT.SUBSTITUTE],
-];

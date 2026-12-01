@@ -21,6 +21,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Daverage extends BaseFunction {
     override minParams = 3;
@@ -73,3 +74,5 @@ export class Daverage extends BaseFunction {
         return NumberValueObject.create(sum / count);
     }
 }
+
+export const DaverageFunction: ReturnType<typeof databaseFunction> = databaseFunction(Daverage);

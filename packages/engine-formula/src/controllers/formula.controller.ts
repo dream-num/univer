@@ -14,17 +14,18 @@
  * limitations under the License.
  */
 
-import type { Ctor } from '@univerjs/core';
+import type { IAccessor } from '@univerjs/core';
 import { Disposable, ICommandService, IConfigService, Inject, Optional } from '@univerjs/core';
 import { DataSyncPrimaryController } from '@univerjs/rpc';
-import type { IFunctionNames } from '../basics/function';
 import type { IUniverEngineFormulaConfig } from '../config/config';
-import type { BaseFunction } from '../functions/base-function';
 import { OtherFormulaMarkDirty } from '../commands/mutations/formula.mutation';
 import { RegisterFunctionMutation } from '../commands/mutations/register-function.mutation';
 import { SetArrayFormulaDataMutation } from '../commands/mutations/set-array-formula-data.mutation';
 import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '../commands/mutations/set-defined-name.mutation';
-import { RemoveFeatureCalculationMutation, SetFeatureCalculationMutation } from '../commands/mutations/set-feature-calculation.mutation';
+import {
+    RemoveFeatureCalculationMutation,
+    SetFeatureCalculationMutation,
+} from '../commands/mutations/set-feature-calculation.mutation';
 import {
     SetCellFormulaDependencyCalculationMutation,
     SetCellFormulaDependencyCalculationResultMutation,
@@ -45,7 +46,11 @@ import {
 import { SetFormulaDataMutation } from '../commands/mutations/set-formula-data.mutation';
 import { SetImageFormulaDataMutation } from '../commands/mutations/set-image-formula-data.mutation';
 import { RemoveOtherFormulaMutation, SetOtherFormulaMutation } from '../commands/mutations/set-other-formula.mutation';
-import { RemoveSuperTableMutation, SetSuperTableMutation, SetSuperTableOptionMutation } from '../commands/mutations/set-super-table.mutation';
+import {
+    RemoveSuperTableMutation,
+    SetSuperTableMutation,
+    SetSuperTableOptionMutation,
+} from '../commands/mutations/set-super-table.mutation';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../config/config';
 import { ALL_IMPLEMENTED_FUNCTIONS } from '../functions';
 import { IFunctionService } from '../services/function.service';
@@ -138,8 +143,13 @@ export class FormulaController extends Disposable {
     private _registerFunctions() {
         const config = this._configService.getConfig<IUniverEngineFormulaConfig>(ENGINE_FORMULA_PLUGIN_CONFIG_KEY);
 
-        const registrations = config?.functionRegistry ?? ALL_IMPLEMENTED_FUNCTIONS.concat(config?.function ?? [])
-            .map(([Func, name]) => ({ name, create: () => new (Func as Ctor<BaseFunction>)(name as IFunctionNames) }));
+        const registrations = config?.functionRegistry ?? [
+            ...ALL_IMPLEMENTED_FUNCTIONS.map(([Func, name]) => ({
+                name,
+                create: (injector: IAccessor) => new Func(name, injector),
+            })),
+            ...(config?.function ?? []).map(([Func, name]) => ({ name, create: () => new Func(name) })),
+        ];
         this.disposeWithMe(this._functionService.registerFunctionFactories(...registrations));
     }
 }

@@ -14,83 +14,51 @@
  * limitations under the License.
  */
 
+import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { compileRegex } from '../excel-regex';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArray } from '../../../engine/utils/check-variant-error';
-import { handleRegExp } from '../../../engine/utils/regexp-check';
-import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { createNewArray } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { StringValueObject } from '../../../engine/value-object/primitive-object';
+import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateRegex, numericRegexOption, regexText } from '../excel-regex';
 
-export class Regexextract extends BaseFunction {
+function extractText([text, pattern, returnMode, caseSensitivity]: BaseValueObject[], getRegex: typeof compileRegex): BaseValueObject {
+    const mode = numericRegexOption(returnMode);
+    if (![0, 1, 2].includes(mode)) {
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+    const regex = getRegex(regexText(pattern), numericRegexOption(caseSensitivity), mode === 1);
+    if (!regex) {
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+    const match = regexText(text).match(regex);
+    if (!match) {
+        return ErrorValueObject.create(ErrorType.NA);
+    }
+    if (mode === 0) {
+        return StringValueObject.create(match[0]);
+    }
+    const matches = mode === 1 ? match : match.slice(1);
+    if (matches.length === 0) {
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+    const cells = matches.map((result) => result === undefined ? ErrorValueObject.create(ErrorType.NA) : StringValueObject.create(result));
+    return createNewArray([cells], 1, cells.length);
+}
+
+export class ExcelRegexextract extends BaseFunction {
     override minParams = 2;
+    override maxParams = 4;
+    override needsReferenceObject = true;
 
-    override maxParams = 2;
-
-    override calculate(text: BaseValueObject, regularExpression: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArray(text, regularExpression);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [textObject, regularExpressionObject] = variants as BaseValueObject[];
-
-        let textValue = textObject.getValue();
-
-        if (textObject.isNull()) {
-            textValue = '';
-        }
-
-        if (textObject.isBoolean()) {
-            textValue = textValue ? 'TRUE' : 'FALSE';
-        }
-
-        textValue = `${textValue}`;
-
-        let regularExpressionValue = regularExpressionObject.getValue();
-
-        if (regularExpressionObject.isNull()) {
-            regularExpressionValue = '';
-        }
-
-        if (regularExpressionObject.isBoolean()) {
-            regularExpressionValue = regularExpressionValue ? 'TRUE' : 'FALSE';
-        }
-
-        regularExpressionValue = `${regularExpressionValue}`;
-
-        const { isError: isError_regExp, regExp } = handleRegExp(regularExpressionValue, false);
-
-        if (isError_regExp) {
-            return ErrorValueObject.create(ErrorType.REF);
-        }
-
-        const result = textValue.match(regExp as RegExp);
-
-        if (result === null) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-
-        if (result.length > 1) {
-            const resultArray = result.slice(1).map((item) => StringValueObject.create(item));
-
-            if (resultArray.length > 1) {
-                return ArrayValueObject.create({
-                    calculateValueList: [resultArray],
-                    rowCount: 1,
-                    columnCount: resultArray.length,
-                    unitId: this.unitId as string,
-                    sheetId: this.subUnitId as string,
-                    row: this.row,
-                    column: this.column,
-                });
-            }
-
-            return resultArray[0];
-        }
-
-        return StringValueObject.create(result[0]);
+    override calculate(
+        text: FunctionVariantType,
+        pattern: FunctionVariantType,
+        returnMode: FunctionVariantType = NumberValueObject.create(0),
+        caseSensitivity: FunctionVariantType = NumberValueObject.create(0)
+    ): BaseValueObject {
+        return calculateRegex([text, pattern, returnMode, caseSensitivity], extractText);
     }
 }

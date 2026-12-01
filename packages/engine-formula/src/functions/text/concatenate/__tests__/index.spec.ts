@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelConcatenate } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Concatenate } from '../index';
 
 describe('Test concatenate function', () => {
-    const testFunction = new Concatenate(FUNCTION_NAMES_TEXT.CONCATENATE);
+    let testFunction: ExcelConcatenate;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.CONCATENATE);
+    });
 
     describe('Concatenate', () => {
         it('Text is single cell', () => {

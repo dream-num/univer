@@ -14,133 +14,87 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { hypergeometricCDF, hypergeometricPDF } from '../../../basics/statistical';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { binomialMass, MIN_NORMAL } from '../excel-hypergeometric';
+
+function probabilityMass(successes: number, sample: number, populationSuccesses: number, population: number): number {
+    // Condition two binomial counts on their sum. Excel rounds the individual
+    // binomial probabilities, including any underflow, before combining them.
+    let probability = Math.max(successes, sample - successes) / population;
+    let denominator = binomialMass(population, probability, sample);
+    if (denominator === 0) {
+        probability = sample / population;
+        denominator = binomialMass(population, probability, sample);
+    }
+    const mass = binomialMass(populationSuccesses, probability, successes) / denominator *
+        binomialMass(population - populationSuccesses, probability, sample - successes);
+    return mass < MIN_NORMAL ? 0 : mass;
+}
+
+function cumulativeProbability(successes: number, sample: number, populationSuccesses: number, population: number): number {
+    // Reflect the upper tail so the recurrence always advances downward.
+    const complement = successes > (sample + 1) * (populationSuccesses + 1) / (population + 2);
+    const k = complement ? population - populationSuccesses : populationSuccesses;
+    const start = complement ? sample - successes - 1 : successes;
+    const lower = Math.max(0, sample + k - population);
+    let term = probabilityMass(start, sample, k, population);
+    if (!Number.isFinite(term)) return term;
+    let total = term;
+    for (let x = start; x > lower; x--) {
+        term *= x * (population - sample - k + x) / ((sample - x + 1) * (k - x + 1));
+        const next = total + term;
+        if (next === total) break;
+        total = next;
+    }
+    return complement ? Math.max(0, 1 - total) : Math.min(1, total);
+}
+
+function hypergeometric(successes: number, sample: number, populationSuccesses: number, population: number, cumulative: boolean): number {
+    const lower = Math.max(0, sample + populationSuccesses - population);
+    const upper = Math.min(sample, populationSuccesses);
+    if (successes < lower) return 0;
+    if (successes > upper || (cumulative && successes === upper)) return Number(cumulative);
+    if (lower === upper) return 1;
+    return cumulative
+        ? cumulativeProbability(successes, sample, populationSuccesses, population)
+        : probabilityMass(successes, sample, populationSuccesses, population);
+}
 
 export class HypgeomDist extends BaseFunction {
     override minParams = 5;
 
     override maxParams = 5;
 
-    override calculate(
-        sampleS: BaseValueObject,
-        numberSample: BaseValueObject,
-        populationS: BaseValueObject,
-        numberPop: BaseValueObject,
-        cumulative: BaseValueObject
-    ): BaseValueObject {
-        const maxRowLength = Math.max(
-            sampleS.isArray() ? (sampleS as ArrayValueObject).getRowCount() : 1,
-            numberSample.isArray() ? (numberSample as ArrayValueObject).getRowCount() : 1,
-            populationS.isArray() ? (populationS as ArrayValueObject).getRowCount() : 1,
-            numberPop.isArray() ? (numberPop as ArrayValueObject).getRowCount() : 1,
-            cumulative.isArray() ? (cumulative as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            sampleS.isArray() ? (sampleS as ArrayValueObject).getColumnCount() : 1,
-            numberSample.isArray() ? (numberSample as ArrayValueObject).getColumnCount() : 1,
-            populationS.isArray() ? (populationS as ArrayValueObject).getColumnCount() : 1,
-            numberPop.isArray() ? (numberPop as ArrayValueObject).getColumnCount() : 1,
-            cumulative.isArray() ? (cumulative as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const sampleSArray = expandArrayValueObject(maxRowLength, maxColumnLength, sampleS, ErrorValueObject.create(ErrorType.NA));
-        const numberSampleArray = expandArrayValueObject(maxRowLength, maxColumnLength, numberSample, ErrorValueObject.create(ErrorType.NA));
-        const populationSArray = expandArrayValueObject(maxRowLength, maxColumnLength, populationS, ErrorValueObject.create(ErrorType.NA));
-        const numberPopArray = expandArrayValueObject(maxRowLength, maxColumnLength, numberPop, ErrorValueObject.create(ErrorType.NA));
-        const cumulativeArray = expandArrayValueObject(maxRowLength, maxColumnLength, cumulative, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = sampleSArray.mapValue((sampleSObject, rowIndex, columnIndex) => {
-            const numberSampleObject = numberSampleArray.get(rowIndex, columnIndex) as BaseValueObject;
-            const populationSObject = populationSArray.get(rowIndex, columnIndex) as BaseValueObject;
-            const numberPopObject = numberPopArray.get(rowIndex, columnIndex) as BaseValueObject;
-            const cumulativeObject = cumulativeArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            if (sampleSObject.isError()) {
-                return sampleSObject;
-            }
-
-            if (numberSampleObject.isError()) {
-                return numberSampleObject;
-            }
-
-            if (populationSObject.isError()) {
-                return populationSObject;
-            }
-
-            if (numberPopObject.isError()) {
-                return numberPopObject;
-            }
-
-            if (cumulativeObject.isError()) {
-                return cumulativeObject;
-            }
-
-            return this._handleSingleObject(sampleSObject, numberSampleObject, populationSObject, numberPopObject, cumulativeObject);
-        });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
+    override calculate(...input: BaseValueObject[]): BaseValueObject {
+        return mapFinancialScalars(input, (args) => this._evaluate(args));
     }
 
-    private _handleSingleObject(
-        sampleSObject: BaseValueObject,
-        numberSampleObject: BaseValueObject,
-        populationSObject: BaseValueObject,
-        numberPopObject: BaseValueObject,
-        cumulativeObject: BaseValueObject
-    ): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(sampleSObject, numberSampleObject, populationSObject, numberPopObject, cumulativeObject);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
+    private _evaluate(args: BaseValueObject[]): BaseValueObject {
+        const counts: number[] = [];
+        for (const arg of args.slice(0, 4)) {
+            const value = arg.isString() ? arg.withDateSystem(this.getDateSystem()).convertToNumberObjectValue() : arg;
+            if (value.isError()) return value;
+            counts.push(Math.floor(value.isNull() ? 0 : Number(value.getValue())));
         }
-
-        const [_sampleSObject, _numberSampleObject, _populationSObject, _numberPopObject, _cumulativeObject] = variants as BaseValueObject[];
-
-        const sampleSValue = Math.floor(+_sampleSObject.getValue());
-        const numberSampleValue = Math.floor(+_numberSampleObject.getValue());
-        const populationSValue = Math.floor(+_populationSObject.getValue());
-        const numberPopValue = Math.floor(+_numberPopObject.getValue());
-        const cumulativeValue = +_cumulativeObject.getValue();
-
-        if (
-            sampleSValue < 0 ||
-            sampleSValue > numberSampleValue ||
-            sampleSValue > populationSValue ||
-            sampleSValue < numberSampleValue - numberPopValue + populationSValue ||
-            numberSampleValue <= 0 ||
-            numberSampleValue > numberPopValue ||
-            populationSValue <= 0 ||
-            populationSValue > numberPopValue ||
-            numberPopValue <= 0
-        ) {
+        const mode = args[4];
+        if (mode?.isError()) return mode;
+        let cumulative = mode && !mode.isNull() ? Boolean(mode.getValue()) : false;
+        if (mode?.isString()) {
+            const text = String(mode.getValue()).toUpperCase();
+            if (text !== 'TRUE' && text !== 'FALSE') return ErrorValueObject.create(ErrorType.VALUE);
+            cumulative = text === 'TRUE';
+        }
+        const [successes, sample, populationSuccesses, population] = counts;
+        if (counts.some((n) => !Number.isFinite(n) || n < 0) ||
+            population >= 0x7FFF_FFFF || sample > population || populationSuccesses > population) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        let result;
-
-        if (cumulativeValue) {
-            result = hypergeometricCDF(sampleSValue, numberSampleValue, populationSValue, numberPopValue);
-        } else {
-            result = hypergeometricPDF(sampleSValue, numberSampleValue, populationSValue, numberPopValue);
-        }
-
-        if (Number.isNaN(result)) {
-            result = 0;
-        }
-
-        return NumberValueObject.create(result);
+        const result = hypergeometric(successes, sample, populationSuccesses, population, cumulative);
+        return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }

@@ -14,12 +14,41 @@
  * limitations under the License.
  */
 
-import { NotImplementedFunction } from '../../not-implemented-function';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { ErrorType } from '../../../basics/error-type';
+import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
+import { BaseFunction } from '../../base-function';
 
-export class Info extends NotImplementedFunction {
+export class Info extends BaseFunction {
     override minParams = 1;
-
     override maxParams = 1;
 
-    // TODO: Implement a host-controlled allowlist of supported environment information.
+    override calculate(value: BaseValueObject): BaseValueObject {
+        const calculate = (item: BaseValueObject): BaseValueObject => {
+            if (item.isError()) {
+                return item;
+            }
+            if (!item.isString()) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
+            switch (String(item.getValue()).toLowerCase()) {
+                case 'memavail':
+                case 'memused':
+                case 'totmem':
+                    return ErrorValueObject.create(ErrorType.NA);
+                case 'directory':
+                case 'numfile':
+                case 'origin':
+                case 'osversion':
+                case 'recalc':
+                case 'release':
+                case 'system':
+                    return ErrorValueObject.create(ErrorType.NAME);
+                default:
+                    return ErrorValueObject.create(ErrorType.VALUE);
+            }
+        };
+        return value instanceof ArrayValueObject ? value.mapValue(calculate) : calculate(value);
+    }
 }

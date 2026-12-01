@@ -14,26 +14,23 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelConcatenate } from '../../../text/concatenate';
+import type { Xlookup } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { Concatenate } from '../../../text/concatenate';
 import { FUNCTION_NAMES_TEXT } from '../../../text/function-names';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Xlookup } from '../index';
 
 describe('XLOOKUP Excel regex and option validation', () => {
-    let injector: Injector;
     let testFunction: Xlookup;
     beforeEach(() => {
-        injector = new Injector([[Xlookup, { useFactory: () => injector.createInstance(Xlookup, FUNCTION_NAMES_LOOKUP.XLOOKUP) }]]);
-        testFunction = injector.get(Xlookup);
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XLOOKUP);
     });
-    afterEach(() => injector.dispose());
 
     it.each([
         { pattern: '^G', match: 3, search: 1, expected: 1 },
@@ -108,7 +105,11 @@ const arrayValueObject5 = ArrayValueObject.create(/*ts*/ `{
 }`);
 
 describe('Test xlookup', () => {
-    const testFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    let testFunction: Xlookup;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    });
 
     describe('Not-found handling', () => {
         it.each([
@@ -579,7 +580,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived lookup array should use legacy implicit intersection', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', 2, 5);
 
             const lookupValue = ArrayValueObject.createByArray([
@@ -616,7 +617,7 @@ describe('Test xlookup', () => {
             ['{1,2;3,4}', 2, 2, 40],
             ['{1,2;3,4}', 3, 3, ErrorType.VALUE],
         ] as const)('uses legacy implicit intersection for a positioned lookup %s at (%i, %i)', (lookup, row, column, expected) => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', row, column);
             const lookupValue = ArrayValueObject.create(lookup);
             lookupValue.setUnitId('unit');
@@ -633,7 +634,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived lookup array should stay an array in a dynamic array formula', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', 2, 5, 3, 1);
 
             const lookupValue = ArrayValueObject.createByArray([
@@ -670,7 +671,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived single-cell lookup value should use the cell value directly', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', 8, 6);
 
             const lookupValue = ArrayValueObject.createByArray([['B']]);
@@ -696,7 +697,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived concatenated lookup array should use legacy implicit intersection', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'scorecard', 1, 3);
 
             const laneIds = ArrayValueObject.createByArray([
@@ -717,7 +718,7 @@ describe('Test xlookup', () => {
             modes.setSheetId('shipments');
             modes.setCurrent(1, 6);
 
-            const concatenateFunction = new Concatenate(FUNCTION_NAMES_TEXT.CONCATENATE);
+            const concatenateFunction = getRegisteredFunction<ExcelConcatenate>(FUNCTION_NAMES_TEXT.CONCATENATE);
             const lookupValue = concatenateFunction.calculate(
                 concatenateFunction.calculate(laneIds, StringValueObject.create('|')),
                 modes

@@ -23,13 +23,13 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
-export class Pduration extends BaseFunction {
+export class ExcelPduration extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 3;
 
     protected _invalidRate(rate: number): boolean {
-        return rate <= -1;
+        return rate <= 0;
     }
 
     override calculate(rate: BaseValueObject, pv: BaseValueObject, fv: BaseValueObject): BaseValueObject {
@@ -83,11 +83,5 @@ export class Pduration extends BaseFunction {
         }
 
         return resultArray;
-    }
-}
-
-export class ExcelPduration extends Pduration {
-    protected override _invalidRate(rate: number): boolean {
-        return rate <= 0;
     }
 }

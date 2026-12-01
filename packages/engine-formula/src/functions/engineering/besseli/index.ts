@@ -21,13 +21,15 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_ENGINEERING } from '../function-names';
 
-export class Besseli extends BaseFunction {
+class BesseliScalar extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
 
-    protected _besseli = BESSEL.besseli;
+    protected _besseli = (x: number, order: number): number => BESSEL.besseli(x, order, true);
 
     override calculate(x: BaseValueObject, n: BaseValueObject): BaseValueObject {
         if (x.isNull() || n.isNull()) {
@@ -63,6 +65,4 @@ export class Besseli extends BaseFunction {
     }
 }
 
-export class ExcelBesseli extends Besseli {
-    protected override _besseli = (x: number, order: number): number => BESSEL.besseli(x, order, true);
-}
+export class ExcelBesseli extends numericArrayFunction(BesseliScalar, FUNCTION_NAMES_ENGINEERING.BESSELI) {}

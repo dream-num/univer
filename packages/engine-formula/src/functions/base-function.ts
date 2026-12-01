@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IRange, Nullable } from '@univerjs/core';
+import type { Ctor, IRange, Nullable } from '@univerjs/core';
 import { DateSystem, normalizeLocaleTag } from '@univerjs/core';
 import type { IFunctionNames } from '../basics/function';
 import type { BaseAstNode } from '../engine/ast-node/base-ast-node';
@@ -43,6 +43,8 @@ import { serializeRangeToRefString } from '../engine/utils/reference';
 import { convertTonNumber } from '../engine/utils/value-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../engine/value-object/primitive-object';
+
+export type FunctionDefinition = [executor: Ctor<BaseFunction>, name: IFunctionNames];
 
 export class BaseFunction {
     private _unitId: Nullable<string>;

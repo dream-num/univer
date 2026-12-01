@@ -14,19 +14,17 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
 import { coerceExcelCumulative, coerceExcelDistributionNumber } from './excel-distribution-arguments';
 import { betaTailProbability } from './excel-f-distribution';
 import { binomialMass } from './excel-hypergeometric';
 import { gammaDensityTerm, gammaProbability } from './excel-incomplete-gamma';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
 const MAX_BINOMIAL_TRIALS = 2_147_483_647;
 
@@ -109,7 +107,7 @@ function poissonDistribution(events: number, mean: number, cumulative: boolean):
 
 type Distribution = 'binomial' | 'binomial-range' | 'binomial-inverse' | 'negative-binomial' | 'negative-binomial-mass' | 'poisson';
 
-function discreteDistributionFunction(kind: Distribution) {
+export function discreteDistributionFunction(kind: Distribution): Ctor<BaseFunction> {
     return class ExcelDiscreteDistribution extends BaseFunction {
         override minParams = kind === 'binomial' || kind === 'negative-binomial' ? 4 : 3;
         override maxParams = kind === 'binomial-range' ? 4 : this.minParams;
@@ -149,19 +147,3 @@ function discreteDistributionFunction(kind: Distribution) {
         }
     };
 }
-
-const ExcelBinomDist = discreteDistributionFunction('binomial');
-const ExcelBinomInv = discreteDistributionFunction('binomial-inverse');
-const ExcelPoisson = discreteDistributionFunction('poisson');
-
-export const excelDiscreteDistributionFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelBinomDist, FUNCTION_NAMES_STATISTICAL.BINOM_DIST],
-    [ExcelBinomDist, FUNCTION_NAMES_COMPATIBILITY.BINOMDIST],
-    [discreteDistributionFunction('binomial-range'), FUNCTION_NAMES_STATISTICAL.BINOM_DIST_RANGE],
-    [ExcelBinomInv, FUNCTION_NAMES_STATISTICAL.BINOM_INV],
-    [ExcelBinomInv, FUNCTION_NAMES_COMPATIBILITY.CRITBINOM],
-    [discreteDistributionFunction('negative-binomial'), FUNCTION_NAMES_STATISTICAL.NEGBINOM_DIST],
-    [discreteDistributionFunction('negative-binomial-mass'), FUNCTION_NAMES_COMPATIBILITY.NEGBINOMDIST],
-    [ExcelPoisson, FUNCTION_NAMES_STATISTICAL.POISSON_DIST],
-    [ExcelPoisson, FUNCTION_NAMES_COMPATIBILITY.POISSON],
-];

@@ -23,8 +23,6 @@ import { NumberValueObject } from '../../../engine/value-object/primitive-object
 import { BaseFunction } from '../../base-function';
 
 export class Pearson extends BaseFunction {
-    protected readonly numbersOnly: boolean = false;
-
     override minParams = 2;
 
     override maxParams = 2;
@@ -56,7 +54,7 @@ export class Pearson extends BaseFunction {
             return _array2;
         }
 
-        const singletonSize = this.numbersOnly ? Math.max : Math.min;
+        const singletonSize = Math.max;
         if (singletonSize(array1RowCount * array1ColumnCount, array2RowCount * array2ColumnCount) === 1) {
             if (_array1.isNull() || _array2.isNull()) {
                 return ErrorValueObject.create(ErrorType.VALUE);
@@ -81,7 +79,7 @@ export class Pearson extends BaseFunction {
             array1RowCount * array1ColumnCount,
             array1ColumnCount,
             array2ColumnCount,
-            this.numbersOnly
+            true
         );
 
         if (isError) {

@@ -14,25 +14,21 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem } from '@univerjs/core';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { calculateCoupnum, calculateCouppcd } from '../../../basics/financial';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { CouponFunction } from '../coupon-function';
+import { getBondPeriod } from '../excel-bonds';
 
 export class Coupnum extends CouponFunction {
     protected override calculateCoupon(settlement: number, maturity: number, frequency: number): BaseValueObject {
-        const coupDateSerialNumber = calculateCouppcd(settlement, maturity, frequency, this.getDateSystem());
-
-        // special handle for excel
-        if (this.getDateSystem() === DateSystem.Date1900 && coupDateSerialNumber < 0) {
+        const dateSystem = this.getDateSystem();
+        const period = getBondPeriod(settlement, maturity, frequency, dateSystem);
+        if (dateSystem === DateSystem.Date1900 && period.previous <= 0) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        const result = calculateCoupnum(settlement, maturity, frequency, this.getDateSystem());
-
-        return NumberValueObject.create(result);
+        return NumberValueObject.create(period.count);
     }
 }

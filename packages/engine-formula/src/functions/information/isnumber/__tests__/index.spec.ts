@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Isnumber } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Isnumber } from '../index';
 
 describe('Test isnumber function', () => {
-    const testFunction = new Isnumber(FUNCTION_NAMES_INFORMATION.ISNUMBER);
+    let testFunction: Isnumber;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISNUMBER);
+    });
 
     describe('Isnumber', () => {
         it('value number', () => {

@@ -14,27 +14,21 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Sort } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Sort } from '../index';
 
 describe('Test sort function', () => {
-    let injector: Injector;
     let testFunction: Sort;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Sort, { useFactory: () => injector.createInstance(Sort, FUNCTION_NAMES_LOOKUP.SORT) }],
-        ]);
-        testFunction = injector.get(Sort);
+        testFunction = getRegisteredFunction<Sort>(FUNCTION_NAMES_LOOKUP.SORT);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Sort', () => {
         it.each([

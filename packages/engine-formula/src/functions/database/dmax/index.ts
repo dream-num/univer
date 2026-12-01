@@ -19,6 +19,7 @@ import type { BaseValueObject, ErrorValueObject } from '../../../engine/value-ob
 import { checkCriteria, checkDatabase, checkField, isCriteriaMatch } from '../../../basics/database';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Dmax extends BaseFunction {
     override minParams = 3;
@@ -71,3 +72,5 @@ export class Dmax extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const DmaxFunction: ReturnType<typeof databaseFunction> = databaseFunction(Dmax);

@@ -15,23 +15,38 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { RegressionArgument } from '../regression';
 import { ErrorType } from '../../../basics/error-type';
-import { checkKnownsArrayDimensions, fitSinglePredictor, getKnownsArrayCoefficients, getKnownsArrayValues, getSerialNumbersByRowsColumns, getSlopeAndIntercept } from '../../../basics/statistical';
+import {
+    checkKnownsArrayDimensions,
+    fitSinglePredictor,
+    getKnownsArrayCoefficients,
+    getKnownsArrayValues,
+    getSerialNumbersByRowsColumns,
+    getSlopeAndIntercept,
+} from '../../../basics/statistical';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateRegression } from '../regression';
 
 export class Logest extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 4;
 
-    protected readonly requirePositiveKnownYs: boolean = false;
-    protected readonly useExcelResidualArithmetic: boolean = false;
+    protected readonly requirePositiveKnownYs: boolean = true;
+    protected readonly useExcelResidualArithmetic: boolean = true;
 
-    override calculate(knownYs: BaseValueObject, knownXs?: BaseValueObject, constb?: BaseValueObject, stats?: BaseValueObject): BaseValueObject {
+    override needsReferenceObject = true;
+
+    override calculate(y: RegressionArgument, x?: RegressionArgument, intercept?: RegressionArgument, stats?: RegressionArgument): BaseValueObject {
+        return calculateRegression(y, x, intercept, stats, (...args) => this._calculateRegression(...args));
+    }
+
+    private _calculateRegression(knownYs: BaseValueObject, knownXs?: BaseValueObject, constb?: BaseValueObject, stats?: BaseValueObject): BaseValueObject {
         const { isError, errorObject } = checkKnownsArrayDimensions(knownYs, knownXs);
 
         if (isError) {

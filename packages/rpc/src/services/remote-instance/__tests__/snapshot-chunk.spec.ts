@@ -514,4 +514,65 @@ describe('snapshot-chunk codec & coordinator', () => {
         expect(encoder.encode(isolatedChunks[0].json!).byteLength).toBeLessThan(1024);
         expect(encoder.encode(isolatedChunks[2].json!).byteLength).toBeLessThan(1024);
     });
+
+    it('batches rows containing undefined properties across rows instead of emitting per-row chunks', () => {
+        const cellData: Record<number, Record<number, Record<string, unknown>>> = {};
+        for (let r = 0; r < 16384; r++) {
+            cellData[r] = {
+                0: { v: r, s: undefined },
+                1: { v: r, s: undefined },
+                2: { v: r, s: undefined },
+                3: { v: r, s: undefined },
+            };
+        }
+        const workbook: IWorkbookData = {
+            ...makeSnapshot(),
+            sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: cellData as never } },
+        };
+        const codec = new SheetRowJsonSnapshotCodec();
+        const chunks = Array.from(codec.iterateChunks(workbook));
+        expect(chunks).toHaveLength(8);
+        for (const chunk of chunks) {
+            expect(chunk.cellCount).toBe(8192);
+            expect(chunk.structuredRows).toBeDefined();
+        }
+        const restored = codec.extractMetadata(workbook);
+        for (const chunk of chunks) {
+            codec.applyChunk(restored, structuredClone(chunk));
+        }
+        const sample = restored.sheets.sheet.cellData![16383][3];
+        expect(sample.v).toBe(16383);
+        expect('s' in sample).toBe(true);
+        expect(sample.s).toBeUndefined();
+    });
+
+    it('accounts for large custom payloads in both JSON and Structured Clone paths and isolates oversized cells', () => {
+        const makeWithCustom = (custom: Record<string, unknown>): IWorkbookData => {
+            const cellData: Record<number, Record<number, Record<string, unknown>>> = {};
+            for (let r = 0; r < 16384; r++) {
+                cellData[r] = { 0: { v: r } };
+            }
+            cellData[0][0].custom = custom;
+            return {
+                ...makeSnapshot(),
+                sheets: { sheet: { id: 'sheet', name: 'Sheet1', cellData: cellData as never } },
+            };
+        };
+
+        const codec = new SheetRowJsonSnapshotCodec();
+
+        // Large JSON custom string blob (700 KiB > 512 KiB budget)
+        const jsonBlobBook = makeWithCustom({ blob: 'x'.repeat(700 * 1024) });
+        const jsonChunks = Array.from(codec.iterateChunks(jsonBlobBook));
+        expect(jsonChunks[0].cellCount).toBe(1);
+        expect(jsonChunks[0].json).toBeDefined();
+        expect(jsonChunks[1].cellCount).toBe(8192);
+
+        // Large binary custom TypedArray (700 KiB > 512 KiB budget)
+        const binaryBlobBook = makeWithCustom({ buf: new Uint8Array(700 * 1024) });
+        const binaryChunks = Array.from(codec.iterateChunks(binaryBlobBook));
+        expect(binaryChunks[0].cellCount).toBe(1);
+        expect(binaryChunks[0].structuredRows).toBeDefined();
+        expect(binaryChunks[1].cellCount).toBe(8192);
+    });
 });

@@ -27,7 +27,7 @@ export interface ISnapshotChunkPayload {
     sheetId: string;
     /** Row-sliced JSON string for JSON-lossless cells (fast path). */
     json?: string;
-    /** Row-sliced cells requiring native Structured Clone (e.g. Date, Map, Set, non-finite numbers). */
+    /** Row-sliced cells requiring native Structured Clone (e.g. Date, Map, Set, non-finite numbers, undefined properties). */
     structuredRows?: Record<string, Record<string, unknown>>;
     cellCount: number;
     /** Reserved for future zero-copy binary codecs (e.g. Transferable ArrayBuffer). */
@@ -53,6 +53,24 @@ export interface ISheetRowJsonCodecOptions {
     maxChunkBytes?: number;
 }
 
+interface IValueInspection {
+    approxBytes: number;
+    jsonLossless: boolean;
+}
+
+interface IRowInspection {
+    cols: number;
+    approxBytes: number;
+    hasNonJsonCell: boolean;
+}
+
+interface IChunkBatchState {
+    jsonRows: Record<string, Record<string, unknown>> | null;
+    structuredRows: Record<string, Record<string, unknown>> | null;
+    cellCount: number;
+    approxBytes: number;
+}
+
 const own = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 
 function isNonNegativeIntKey(key: string): boolean {
@@ -63,134 +81,159 @@ function isNonNegativeIntKey(key: string): boolean {
     return Number.isSafeInteger(num) && num >= 0 && String(num) === key;
 }
 
-function isJsonLosslessPrimitive(value: unknown): boolean {
-    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-        return true;
+function inspectPrimitive(value: unknown): IValueInspection | null {
+    if (value === null) {
+        return { approxBytes: 6, jsonLossless: true };
+    }
+    if (typeof value === 'string') {
+        return { approxBytes: value.length + 4, jsonLossless: true };
+    }
+    if (typeof value === 'boolean') {
+        return { approxBytes: 6, jsonLossless: true };
     }
     if (typeof value === 'number') {
-        return Number.isFinite(value) && !Object.is(value, -0);
+        return { approxBytes: 10, jsonLossless: Number.isFinite(value) && !Object.is(value, -0) };
     }
-    return false;
+    if (typeof value !== 'object') {
+        return { approxBytes: 12, jsonLossless: false };
+    }
+    return null;
 }
 
-function isJsonLosslessArray(arr: unknown[], seen: WeakSet<object>): boolean {
-    if (Object.getPrototypeOf(arr) !== Array.prototype || Object.keys(arr).length !== arr.length) {
-        return false;
-    }
+function inspectArrayValue(arr: unknown[], byteCap: number, seen: WeakSet<object>): IValueInspection {
+    let approxBytes = 4;
+    let jsonLossless = Object.getPrototypeOf(arr) === Array.prototype && Object.keys(arr).length === arr.length;
     for (let i = 0; i < arr.length; i++) {
-        if (!isJsonLosslessValue(arr[i], seen)) {
-            return false;
+        const item = inspectValue(arr[i], byteCap - approxBytes, seen);
+        approxBytes += item.approxBytes;
+        if (!item.jsonLossless) {
+            jsonLossless = false;
+        }
+        if (approxBytes >= byteCap && !jsonLossless) {
+            return { approxBytes: byteCap, jsonLossless: false };
         }
     }
-    return true;
+    return { approxBytes: Math.min(approxBytes, byteCap), jsonLossless };
 }
 
-function isJsonLosslessPlainObject(obj: Record<string, unknown>, seen: WeakSet<object>): boolean {
-    if (Object.getPrototypeOf(obj) !== Object.prototype) {
-        return false;
+function inspectSpecialCollection(value: object, byteCap: number, seen: WeakSet<object>): IValueInspection | null {
+    if (value instanceof ArrayBuffer) {
+        return { approxBytes: Math.min(value.byteLength + 16, byteCap), jsonLossless: false };
     }
+    if (ArrayBuffer.isView(value)) {
+        return { approxBytes: Math.min(value.byteLength + 16, byteCap), jsonLossless: false };
+    }
+    if (value instanceof Map) {
+        let approxBytes = 16;
+        for (const [k, v] of value.entries()) {
+            approxBytes += inspectValue(k, byteCap - approxBytes, seen).approxBytes;
+            approxBytes += inspectValue(v, byteCap - approxBytes, seen).approxBytes;
+            if (approxBytes >= byteCap) {
+                return { approxBytes: byteCap, jsonLossless: false };
+            }
+        }
+        return { approxBytes, jsonLossless: false };
+    }
+    if (value instanceof Set) {
+        let approxBytes = 16;
+        for (const item of value.values()) {
+            approxBytes += inspectValue(item, byteCap - approxBytes, seen).approxBytes;
+            if (approxBytes >= byteCap) {
+                return { approxBytes: byteCap, jsonLossless: false };
+            }
+        }
+        return { approxBytes, jsonLossless: false };
+    }
+    if (value instanceof Date || value instanceof RegExp) {
+        return { approxBytes: 32, jsonLossless: false };
+    }
+    return null;
+}
+
+function inspectPlainObjectValue(obj: Record<string, unknown>, byteCap: number, seen: WeakSet<object>): IValueInspection {
+    let approxBytes = 4;
+    let jsonLossless = Object.getPrototypeOf(obj) === Object.prototype;
     for (const key in obj) {
         if (!own(obj, key)) {
             continue;
         }
         if (key === 'toJSON' || key === '__proto__') {
-            return false;
+            jsonLossless = false;
         }
-        if (!isJsonLosslessValue(obj[key], seen)) {
-            return false;
+        const entry = inspectValue(obj[key], byteCap - approxBytes, seen);
+        approxBytes += key.length + 4 + entry.approxBytes;
+        if (!entry.jsonLossless) {
+            jsonLossless = false;
+        }
+        if (approxBytes >= byteCap && !jsonLossless) {
+            return { approxBytes: byteCap, jsonLossless: false };
         }
     }
-    return true;
+    return { approxBytes: Math.min(approxBytes, byteCap), jsonLossless };
 }
 
-function isJsonLosslessValue(value: unknown, seen?: WeakSet<object>): boolean {
-    if (isJsonLosslessPrimitive(value)) {
-        return true;
+function inspectValue(value: unknown, remainingCap: number, seen?: WeakSet<object>): IValueInspection {
+    const primitive = inspectPrimitive(value);
+    if (primitive) {
+        return primitive;
     }
-    if (typeof value !== 'object' || value === null) {
-        return false;
-    }
+    const byteCap = Math.max(remainingCap, 1);
+    const obj = value as object;
     const visited = seen ?? new WeakSet<object>();
-    if (visited.has(value)) {
-        return false;
+    if (visited.has(obj)) {
+        return { approxBytes: 16, jsonLossless: false };
     }
-    visited.add(value);
-    return Array.isArray(value)
-        ? isJsonLosslessArray(value, visited)
-        : isJsonLosslessPlainObject(value as Record<string, unknown>, visited);
+    visited.add(obj);
+    if (Array.isArray(obj)) {
+        return inspectArrayValue(obj, byteCap, visited);
+    }
+    const special = inspectSpecialCollection(obj, byteCap, visited);
+    if (special) {
+        return special;
+    }
+    return inspectPlainObjectValue(obj as Record<string, unknown>, byteCap, visited);
 }
 
-function isJsonLosslessCell(rawCell: unknown): boolean {
-    if (rawCell === null) {
-        return true;
+function inspectCell(rawCell: unknown, byteCap: number): IValueInspection {
+    const primitive = inspectPrimitive(rawCell);
+    if (primitive) {
+        return { approxBytes: primitive.approxBytes + 16, jsonLossless: primitive.jsonLossless };
     }
-    if (typeof rawCell !== 'object') {
-        return isJsonLosslessPrimitive(rawCell);
-    }
-    if (Object.getPrototypeOf(rawCell) !== Object.prototype) {
-        return false;
-    }
-    const cell = rawCell as Record<string, unknown>;
+    const obj = rawCell as Record<string, unknown>;
+    let approxBytes = 20;
+    let jsonLossless = Object.getPrototypeOf(obj) === Object.prototype;
     let visited: WeakSet<object> | undefined;
-    for (const key in cell) {
-        if (!own(cell, key)) {
+
+    for (const key in obj) {
+        if (!own(obj, key)) {
             continue;
         }
         if (key === 'toJSON' || key === '__proto__') {
-            return false;
+            jsonLossless = false;
         }
-        const val = cell[key];
-        if (isJsonLosslessPrimitive(val)) {
-            continue;
+        const val = obj[key];
+        const prim = inspectPrimitive(val);
+        if (prim) {
+            approxBytes += key.length + 4 + prim.approxBytes;
+            if (!prim.jsonLossless) {
+                jsonLossless = false;
+            }
+        } else {
+            visited = visited ?? new WeakSet<object>([obj]);
+            const nested = inspectValue(val, byteCap - approxBytes, visited);
+            approxBytes += key.length + 4 + nested.approxBytes;
+            if (!nested.jsonLossless) {
+                jsonLossless = false;
+            }
         }
-        if (typeof val !== 'object' || val === null) {
-            return false;
-        }
-        visited = visited ?? new WeakSet<object>([cell]);
-        if (!isJsonLosslessValue(val, visited)) {
-            return false;
+        if (approxBytes >= byteCap && !jsonLossless) {
+            return { approxBytes: byteCap, jsonLossless: false };
         }
     }
-    return true;
+    return { approxBytes: Math.min(approxBytes, byteCap), jsonLossless };
 }
 
-function measureCellBytes(rawCell: unknown): number {
-    let bytes = 24;
-    const cell = rawCell as {
-        v?: unknown;
-        f?: unknown;
-        s?: unknown;
-        p?: { body?: { dataStream?: string } };
-        custom?: unknown;
-    } | null | undefined;
-    if (!cell || typeof cell !== 'object') {
-        return bytes;
-    }
-    if (typeof cell.v === 'string') {
-        bytes += cell.v.length;
-    }
-    if (typeof cell.f === 'string') {
-        bytes += cell.f.length;
-    }
-    if (cell.s && typeof cell.s === 'object') {
-        bytes += 160;
-    }
-    if (cell.p?.body?.dataStream) {
-        bytes += cell.p.body.dataStream.length * 2;
-    }
-    if (cell.custom && typeof cell.custom === 'object') {
-        bytes += 128;
-    }
-    return bytes;
-}
-
-interface IRowMeasurement {
-    cols: number;
-    approxBytes: number;
-    hasNonJsonCell: boolean;
-}
-
-function measureRow(rowObj: Record<string, unknown>): IRowMeasurement {
+function inspectRow(rowObj: Record<string, unknown>, byteCap: number): IRowInspection {
     let cols = 0;
     let approxBytes = 16;
     let hasNonJsonCell = false;
@@ -199,23 +242,67 @@ function measureRow(rowObj: Record<string, unknown>): IRowMeasurement {
             continue;
         }
         cols++;
-        const cell = rowObj[key];
-        approxBytes += measureCellBytes(cell);
-        if (!hasNonJsonCell && !isJsonLosslessCell(cell)) {
+        const cellInfo = inspectCell(rowObj[key], byteCap);
+        approxBytes += cellInfo.approxBytes;
+        if (!cellInfo.jsonLossless) {
             hasNonJsonCell = true;
         }
     }
     return { cols, approxBytes, hasNonJsonCell };
 }
 
+function createEmptyBatch(): IChunkBatchState {
+    return { jsonRows: null, structuredRows: null, cellCount: 0, approxBytes: 0 };
+}
+
+function flushBatch(sheetId: string, batch: IChunkBatchState): ISnapshotChunkPayload | null {
+    if (batch.cellCount === 0) {
+        return null;
+    }
+    const payload: ISnapshotChunkPayload = { sheetId, cellCount: batch.cellCount };
+    if (batch.jsonRows) {
+        payload.json = JSON.stringify(batch.jsonRows);
+    }
+    if (batch.structuredRows) {
+        payload.structuredRows = batch.structuredRows;
+    }
+    batch.jsonRows = null;
+    batch.structuredRows = null;
+    batch.cellCount = 0;
+    batch.approxBytes = 0;
+    return payload;
+}
+
+function appendCellToBatch(
+    batch: IChunkBatchState,
+    rowKey: string,
+    colKey: string,
+    cell: unknown,
+    jsonLossless: boolean
+): void {
+    if (jsonLossless) {
+        if (!batch.jsonRows) {
+            batch.jsonRows = Object.create(null);
+        }
+        const row = batch.jsonRows![rowKey] ?? (batch.jsonRows![rowKey] = Object.create(null));
+        row[colKey] = cell;
+    } else {
+        if (!batch.structuredRows) {
+            batch.structuredRows = Object.create(null);
+        }
+        const row = batch.structuredRows![rowKey] ?? (batch.structuredRows![rowKey] = Object.create(null));
+        row[colKey] = cell;
+    }
+}
+
 /**
  * Default chunk codec for spreadsheets (`UNIVER_SHEET`).
  *
  * Slices `cellData` along row (and column, for wide/byte-heavy rows) boundaries and serializes
- * JSON-lossless cells via `JSON.stringify`, while routing cells with non-JSON-lossless values
+ * JSON-lossless cells via `JSON.stringify`, while batching cells with non-JSON-lossless values
  * (such as `Date`, `Map`, `Set`, non-finite numbers, `-0`, typed arrays, or `undefined` properties)
- * through native Structured Clone (`structuredRows`) so every workbook preserves exact
- * Structured Clone semantics.
+ * across rows through native Structured Clone (`structuredRows`) so every workbook preserves exact
+ * Structured Clone semantics without degenerating into per-row chunks.
  */
 export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookData> {
     readonly codecId = SHEET_ROW_JSON_CODEC_ID;
@@ -326,138 +413,113 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         return cells >= this._batchCells || (this._maxChunkBytes > 0 && bytes >= this._maxChunkBytes);
     }
 
+    private _appendMixedRowToBatch(batch: IChunkBatchState, rowKey: string, rowObj: Record<string, unknown>, byteCap: number): void {
+        for (const colKey in rowObj) {
+            if (!own(rowObj, colKey)) {
+                continue;
+            }
+            const cell = rowObj[colKey];
+            const info = inspectCell(cell, byteCap);
+            appendCellToBatch(batch, rowKey, colKey, cell, info.jsonLossless);
+        }
+    }
+
     private* _iterateSheetChunks(
         sheetId: string,
         cellData: Record<string, Record<string, unknown>>
     ): Generator<ISnapshotChunkPayload> {
-        let slice: Record<string, unknown> = Object.create(null);
-        let sliceCells = 0;
-        let sliceApproxBytes = 0;
-
-        const flushSlice = (): ISnapshotChunkPayload | null => {
-            if (sliceCells === 0) {
-                return null;
-            }
-            const payload: ISnapshotChunkPayload = { sheetId, json: JSON.stringify(slice), cellCount: sliceCells };
-            slice = Object.create(null);
-            sliceCells = 0;
-            sliceApproxBytes = 0;
-            return payload;
-        };
+        const byteCap = this._maxChunkBytes > 0 ? this._maxChunkBytes + 1 : Number.MAX_SAFE_INTEGER;
+        const batch = createEmptyBatch();
 
         for (const rowKey in cellData) {
             if (!own(cellData, rowKey) || !cellData[rowKey]) {
                 continue;
             }
             const rowObj = cellData[rowKey];
-            const { cols: rowCols, approxBytes: rowBytes, hasNonJsonCell } = measureRow(rowObj);
+            const { cols: rowCols, approxBytes: rowBytes, hasNonJsonCell } = inspectRow(rowObj, byteCap);
             if (rowCols === 0) {
                 continue;
             }
 
-            if (hasNonJsonCell || this._exceedsBudget(rowCols, rowBytes)) {
-                const pending = flushSlice();
+            if (this._exceedsBudget(rowCols, rowBytes)) {
+                const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
                 }
-                yield* this._splitRow(sheetId, rowKey, rowObj);
+                yield* this._splitWideRow(sheetId, rowKey, rowObj, byteCap);
                 continue;
             }
 
-            if (sliceCells > 0 && this._exceedsBudget(sliceCells + rowCols, sliceApproxBytes + rowBytes)) {
-                const pending = flushSlice();
+            if (batch.cellCount > 0 && this._exceedsBudget(batch.cellCount + rowCols, batch.approxBytes + rowBytes)) {
+                const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
                 }
             }
 
-            slice[rowKey] = rowObj;
-            sliceCells += rowCols;
-            sliceApproxBytes += rowBytes;
+            if (!hasNonJsonCell) {
+                if (!batch.jsonRows) {
+                    batch.jsonRows = Object.create(null);
+                }
+                batch.jsonRows![rowKey] = rowObj;
+            } else {
+                this._appendMixedRowToBatch(batch, rowKey, rowObj, byteCap);
+            }
+            batch.cellCount += rowCols;
+            batch.approxBytes += rowBytes;
 
-            if (this._reachedBudget(sliceCells, sliceApproxBytes)) {
-                const pending = flushSlice();
+            if (this._reachedBudget(batch.cellCount, batch.approxBytes)) {
+                const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
                 }
             }
         }
 
-        const tail = flushSlice();
+        const tail = flushBatch(sheetId, batch);
         if (tail) {
             yield tail;
         }
     }
 
-    private* _splitRow(
+    private* _splitWideRow(
         sheetId: string,
         rowKey: string,
-        rowObj: Record<string, unknown>
+        rowObj: Record<string, unknown>,
+        byteCap: number
     ): Generator<ISnapshotChunkPayload> {
-        let jsonCols: Record<string, unknown> | null = null;
-        let structuredCols: Record<string, Record<string, unknown>> | null = null;
-        let colCount = 0;
-        let colApproxBytes = 16;
-
-        const flushCols = (): ISnapshotChunkPayload | null => {
-            if (colCount === 0) {
-                return null;
-            }
-            const payload: ISnapshotChunkPayload = { sheetId, cellCount: colCount };
-            if (jsonCols) {
-                const wrapped: Record<string, unknown> = Object.create(null);
-                wrapped[rowKey] = jsonCols;
-                payload.json = JSON.stringify(wrapped);
-            }
-            if (structuredCols) {
-                payload.structuredRows = structuredCols;
-            }
-            jsonCols = null;
-            structuredCols = null;
-            colCount = 0;
-            colApproxBytes = 16;
-            return payload;
-        };
+        const batch = createEmptyBatch();
+        batch.approxBytes = 16;
 
         for (const colKey in rowObj) {
             if (!own(rowObj, colKey)) {
                 continue;
             }
             const cell = rowObj[colKey];
-            const cellBytes = measureCellBytes(cell);
+            const info = inspectCell(cell, byteCap);
 
-            if (colCount > 0 && this._exceedsBudget(colCount + 1, colApproxBytes + cellBytes)) {
-                const pending = flushCols();
+            if (batch.cellCount > 0 && this._exceedsBudget(batch.cellCount + 1, batch.approxBytes + info.approxBytes)) {
+                const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
                 }
+                batch.approxBytes = 16;
             }
 
-            if (isJsonLosslessCell(cell)) {
-                if (!jsonCols) {
-                    jsonCols = Object.create(null);
-                }
-                jsonCols![colKey] = cell;
-            } else {
-                if (!structuredCols) {
-                    structuredCols = Object.create(null);
-                    structuredCols![rowKey] = Object.create(null);
-                }
-                structuredCols![rowKey][colKey] = cell;
-            }
+            appendCellToBatch(batch, rowKey, colKey, cell, info.jsonLossless);
+            batch.cellCount++;
+            batch.approxBytes += info.approxBytes;
 
-            colCount++;
-            colApproxBytes += cellBytes;
-
-            if (this._reachedBudget(colCount, colApproxBytes)) {
-                const pending = flushCols();
+            if (this._reachedBudget(batch.cellCount, batch.approxBytes)) {
+                const pending = flushBatch(sheetId, batch);
                 if (pending) {
                     yield pending;
                 }
+                batch.approxBytes = 16;
             }
         }
 
-        const tail = flushCols();
+        const tail = flushBatch(sheetId, batch);
         if (tail) {
             yield tail;
         }

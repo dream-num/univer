@@ -15,7 +15,7 @@
  */
 
 import type { IBaseSnapshot, IWorkbookData, UniverInstanceType } from '@univerjs/core';
-import type { ISnapshotChunkCodec, ISnapshotChunkLimits, ISnapshotChunkPayload } from './snapshot-chunk.codec';
+import type { ISnapshotChunkCodec, ISnapshotChunkPayload } from './snapshot-chunk.codec';
 import { SheetRowJsonSnapshotCodec } from './snapshot-chunk.codec';
 
 export interface ICreateInstanceParams {
@@ -53,25 +53,12 @@ export interface IChunkedRemoteEndpoint {
     abortCreateInstance?(params: IAbortCreateInstanceParams): Promise<boolean>;
 }
 
-export interface ISnapshotChunkOptions {
-    /** Minimum cells required before enabling chunked transfer. Default: 4096. */
-    minCells?: number;
-    /** Target cells per chunk. Default: 8192. */
-    batchCells?: number;
-    /** Approximate serialized byte/char budget per chunk. Default: 1 MiB. */
-    maxChunkBytes?: number;
-    /** Maximum concurrent in-flight chunk RPCs per session. Default: 4. */
+export interface ISnapshotChunkSenderOptions {
     inFlight?: number;
-    /** Custom macrotask yield hook (defaults to MessageChannel). */
     yieldTask?: () => Promise<void>;
 }
 
-export const DEFAULT_SNAPSHOT_CHUNK_OPTIONS: Required<Omit<ISnapshotChunkOptions, 'yieldTask'>> = {
-    minCells: 4096,
-    batchCells: 8192,
-    maxChunkBytes: 1024 * 1024,
-    inFlight: 4,
-};
+const DEFAULT_IN_FLIGHT = 4;
 
 interface IMacrotaskScheduler {
     yieldTask: () => Promise<void>;
@@ -234,8 +221,6 @@ export class SnapshotChunkSender {
     private readonly _pending = new Map<string, ISenderSessionState>();
     private readonly _failures = new Map<string, unknown>();
     private readonly _scheduler: IMacrotaskScheduler;
-    private readonly _minCells: number;
-    private readonly _limits: ISnapshotChunkLimits;
     private readonly _inFlight: number;
     private _sequence = 0;
     private _disposed = false;
@@ -243,19 +228,15 @@ export class SnapshotChunkSender {
 
     constructor(
         private readonly _remote: IChunkedRemoteEndpoint,
-        options: ISnapshotChunkOptions = {},
+        options: ISnapshotChunkSenderOptions = {},
         codecs: ISnapshotChunkCodec[] = [new SheetRowJsonSnapshotCodec()]
     ) {
-        this._minCells = options.minCells ?? DEFAULT_SNAPSHOT_CHUNK_OPTIONS.minCells;
-        const batchCells = options.batchCells ?? DEFAULT_SNAPSHOT_CHUNK_OPTIONS.batchCells;
-        const maxChunkBytes = options.maxChunkBytes ?? DEFAULT_SNAPSHOT_CHUNK_OPTIONS.maxChunkBytes;
-        const inFlight = options.inFlight ?? DEFAULT_SNAPSHOT_CHUNK_OPTIONS.inFlight;
+        const inFlight = options.inFlight ?? DEFAULT_IN_FLIGHT;
 
-        if (!Number.isInteger(batchCells) || batchCells < 1 || batchCells > 65536 || !Number.isInteger(inFlight) || inFlight < 1 || inFlight > 8) {
+        if (!Number.isInteger(inFlight) || inFlight < 1 || inFlight > 8) {
             throw new Error('Invalid snapshot chunk window configuration');
         }
 
-        this._limits = { batchCells, maxChunkBytes };
         this._inFlight = inFlight;
         this._scheduler = options.yieldTask
             ? { yieldTask: options.yieldTask, close: () => {} }
@@ -289,7 +270,7 @@ export class SnapshotChunkSender {
         if (!codec) {
             return false;
         }
-        return codec.shouldChunk(params.snapshot, this._minCells);
+        return codec.shouldChunk(params.snapshot);
     }
 
     createInstance(params: ICreateInstanceParams): Promise<boolean> {
@@ -465,30 +446,37 @@ export class SnapshotChunkSender {
         }
     }
 
+    private _sendNextWindow(
+        state: ISenderSessionState,
+        iterator: Generator<ISnapshotChunkPayload>
+    ): Array<Promise<boolean>> {
+        const window: Array<Promise<boolean>> = [];
+        for (let index = 0; index < this._inFlight; index++) {
+            if (state.stopped) {
+                break;
+            }
+            const next = iterator.next();
+            if (next.done) {
+                state.allPosted = true;
+                break;
+            }
+            const part = state.parts++;
+            window.push(Promise.resolve(this._remote.putInstanceChunk!({
+                token: state.token,
+                index: part,
+                payload: next.value,
+            })));
+        }
+        return window;
+    }
+
     private async _run(state: ISenderSessionState): Promise<void> {
         try {
             await this._beginRemoteSession(state);
 
-            const iterator = state.codec.iterateChunks(state.params.snapshot, this._limits);
+            const iterator = state.codec.iterateChunks(state.params.snapshot);
             while (!state.stopped && !state.allPosted) {
-                const window: Array<Promise<boolean>> = [];
-                for (let index = 0; index < this._inFlight; index++) {
-                    if (state.stopped) {
-                        break;
-                    }
-                    const next = iterator.next();
-                    if (next.done) {
-                        state.allPosted = true;
-                        break;
-                    }
-                    const part = state.parts++;
-                    window.push(Promise.resolve(this._remote.putInstanceChunk!({
-                        token: state.token,
-                        index: part,
-                        payload: next.value,
-                    })));
-                }
-                await Promise.all(window);
+                await Promise.all(this._sendNextWindow(state, iterator));
                 if (!state.allPosted && !state.stopped) {
                     await this._scheduler.yieldTask();
                 }

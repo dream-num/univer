@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-import type { ISnapshotChunkOptions } from '../services/remote-instance/snapshot-chunk-coordinator';
-
 export const PLUGIN_CONFIG_KEY_MAIN_THREAD = 'rpc.main-thread.config';
 
 export const configSymbolMainThread = Symbol(PLUGIN_CONFIG_KEY_MAIN_THREAD);
@@ -23,11 +21,10 @@ export const configSymbolMainThread = Symbol(PLUGIN_CONFIG_KEY_MAIN_THREAD);
 export interface IUniverRPCMainThreadConfig {
     workerURL?: string | URL | Worker;
     /**
-     * Enable or configure chunked JSON snapshot synchronization for large workbooks.
-     * Enabled by default for spreadsheets exceeding `minCells` (4,096 cells).
-     * Set to `false` to disable chunking and always use legacy single-message `createInstance`.
+     * Enable or disable chunked snapshot synchronization for large documents.
+     * Defaults to `true`. Set to `false` to always use single-message `createInstance`.
      */
-    chunkedSnapshot?: boolean | ISnapshotChunkOptions;
+    chunkedSnapshot?: boolean;
 }
 
 export const defaultPluginMainThreadConfig: IUniverRPCMainThreadConfig = {

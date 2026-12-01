@@ -31,7 +31,7 @@ import {
 import { takeUntil } from 'rxjs/operators';
 import type { IUniverRPCMainThreadConfig } from '../../config/config';
 import type { IRemoteSyncMutationOptions } from '../../services/remote-instance/remote-instance.service';
-import type { ICreateInstanceParams, ISnapshotChunkOptions } from '../../services/remote-instance/snapshot-chunk-coordinator';
+import type { ICreateInstanceParams } from '../../services/remote-instance/snapshot-chunk-coordinator';
 import { PLUGIN_CONFIG_KEY_MAIN_THREAD } from '../../config/config';
 import {
     IRemoteInstanceService,
@@ -179,13 +179,11 @@ export class DataSyncPrimaryController extends RxDisposable {
 
     private _initSnapshotSender(): void {
         const pluginConfig = this._configService?.getConfig<IUniverRPCMainThreadConfig>(PLUGIN_CONFIG_KEY_MAIN_THREAD);
-        const chunkConfig = pluginConfig?.chunkedSnapshot;
-        if (chunkConfig === false) {
+        if (pluginConfig?.chunkedSnapshot === false) {
             this._snapshotSender = null;
             return;
         }
-        const options: ISnapshotChunkOptions = typeof chunkConfig === 'object' && chunkConfig !== null ? chunkConfig : {};
-        this._snapshotSender = new SnapshotChunkSender(this._remoteInstanceService, options);
+        this._snapshotSender = new SnapshotChunkSender(this._remoteInstanceService);
     }
 
     private _createRemoteInstance(params: ICreateInstanceParams): Promise<boolean> {

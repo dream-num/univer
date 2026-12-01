@@ -486,7 +486,7 @@ describe('data-sync controllers', () => {
             }),
         } as unknown as IUniverInstanceService;
         const configService = {
-            getConfig: vi.fn(() => ({ chunkedSnapshot: { minCells: 1, batchCells: 2, inFlight: 2 } })),
+            getConfig: vi.fn(() => ({ chunkedSnapshot: true })),
         } as unknown as IConfigService;
         const logService = { error: vi.fn() } as unknown as ILogService;
 
@@ -508,7 +508,11 @@ describe('data-sync controllers', () => {
         expect(remoteInstanceImpl.beginCreateInstance).not.toHaveBeenCalled();
         docDisposable.dispose();
 
-        // Large sheet uses chunked path; live mutation during transfer triggers synchronous fallback
+        // Large sheet (>= 16,384 cells) uses chunked path; live mutation during transfer triggers synchronous fallback
+        const largeCellData: Record<number, Record<number, { v: number }>> = {};
+        for (let r = 0; r < 4100; r++) {
+            largeCellData[r] = { 0: { v: r }, 1: { v: r }, 2: { v: r }, 3: { v: r } };
+        }
         let resolveBegin!: (value: boolean) => void;
         remoteInstanceImpl.beginCreateInstance.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
             resolveBegin = resolve;
@@ -519,7 +523,7 @@ describe('data-sync controllers', () => {
                 getSnapshot: () => ({
                     id: 'sheet-large',
                     sheetOrder: ['s1'],
-                    sheets: { s1: { id: 's1', cellData: { 0: { 0: { v: 1 }, 1: { v: 2 } } } } },
+                    sheets: { s1: { id: 's1', cellData: largeCellData } },
                 }),
             },
         });

@@ -64,10 +64,9 @@ function bridgeReceiver(receiver: SnapshotChunkReceiver, fallbackCreate: (params
 
 describe('snapshot-chunk codec & coordinator', () => {
     it('SheetRowJsonSnapshotCodec respects minCells threshold, splits ultra-wide rows, and enforces byte budgets', () => {
-        const codec = new SheetRowJsonSnapshotCodec();
         const small = makeSnapshot();
-        expect(codec.shouldChunk(small, 4)).toBe(false);
-        expect(codec.shouldChunk(small, 3)).toBe(true);
+        expect(new SheetRowJsonSnapshotCodec({ minCells: 4 }).shouldChunk(small)).toBe(false);
+        expect(new SheetRowJsonSnapshotCodec({ minCells: 3 }).shouldChunk(small)).toBe(true);
 
         // Split ultra-wide row along columns
         const wide: IWorkbookData = {
@@ -82,16 +81,17 @@ describe('snapshot-chunk codec & coordinator', () => {
                 },
             },
         };
-        const chunks = Array.from(codec.iterateChunks(wide, { batchCells: 2, maxChunkBytes: 1024 * 1024 }));
+        const wideCodec = new SheetRowJsonSnapshotCodec({ batchCells: 2, maxChunkBytes: 1024 * 1024 });
+        const chunks = Array.from(wideCodec.iterateChunks(wide));
         expect(chunks.map((c) => c.cellCount)).toEqual([2, 2, 1]);
 
-        const reconstructed = codec.extractMetadata(wide);
+        const reconstructed = wideCodec.extractMetadata(wide);
         for (const chunk of chunks) {
-            codec.applyChunk(reconstructed, chunk);
+            wideCodec.applyChunk(reconstructed, chunk);
         }
         expect(JSON.parse(JSON.stringify(reconstructed))).toEqual(wide);
 
-        // Enforce byte budget for large rich-text / formula cells
+        // Enforce byte budget for inline styles, formulas, and rich-text cells
         const rich: IWorkbookData = {
             ...makeSnapshot(),
             sheets: {
@@ -99,26 +99,38 @@ describe('snapshot-chunk codec & coordinator', () => {
                     id: 'sheet',
                     name: 'Sheet1',
                     cellData: {
-                        0: { 0: { v: 'a'.repeat(120), f: '=SUM(A1:A10)', p: { id: 'd', body: { dataStream: 'x'.repeat(100) } } as never } },
-                        1: { 0: { v: 'b'.repeat(120) } },
+                        0: {
+                            0: {
+                                v: 'a'.repeat(120),
+                                f: '=SUM(A1:A10)',
+                                s: { ff: 'Arial', fs: 11, bl: 1 } as never,
+                                p: { id: 'd', body: { dataStream: 'x'.repeat(100) } } as never,
+                            },
+                        },
+                        1: { 0: { v: 'b'.repeat(120), s: { ff: 'Arial' } as never } },
                     },
                 },
             },
         };
-        const byteBounded = Array.from(codec.iterateChunks(rich, { batchCells: 100, maxChunkBytes: 200 }));
+        const byteBoundedCodec = new SheetRowJsonSnapshotCodec({ batchCells: 100, maxChunkBytes: 200 });
+        const byteBounded = Array.from(byteBoundedCodec.iterateChunks(rich));
         expect(byteBounded.length).toBeGreaterThanOrEqual(2);
     });
 
     it('sender leaves non-sheet document types (doc, slide, base) on the unchanged legacy path', async () => {
         const legacyCreate = vi.fn(async () => true);
         const beginCreateInstance = vi.fn(async () => true);
-        const sender = new SnapshotChunkSender({
-            createInstance: legacyCreate,
-            beginCreateInstance,
-            putInstanceChunk: async () => true,
-            commitCreateInstance: async () => true,
-            abortCreateInstance: async () => true,
-        }, { minCells: 1 });
+        const sender = new SnapshotChunkSender(
+            {
+                createInstance: legacyCreate,
+                beginCreateInstance,
+                putInstanceChunk: async () => true,
+                commitCreateInstance: async () => true,
+                abortCreateInstance: async () => true,
+            },
+            {},
+            [new SheetRowJsonSnapshotCodec({ minCells: 1 })]
+        );
 
         for (const type of [UniverInstanceType.UNIVER_DOC, UniverInstanceType.UNIVER_SLIDE, UniverInstanceType.UNIVER_BASE]) {
             await expect(sender.createInstance({
@@ -235,7 +247,11 @@ describe('snapshot-chunk codec & coordinator', () => {
             });
         });
 
-        const sender = new SnapshotChunkSender(remote, { minCells: 1, batchCells: 1, inFlight: 2, yieldTask: () => setImmediate() });
+        const sender = new SnapshotChunkSender(
+            remote,
+            { inFlight: 2, yieldTask: () => setImmediate() },
+            [new SheetRowJsonSnapshotCodec({ minCells: 1, batchCells: 1 })]
+        );
         const original = makeParams();
         const result = sender.createInstance(original);
         await setImmediate();
@@ -276,7 +292,11 @@ describe('snapshot-chunk codec & coordinator', () => {
             return gate.then(() => true);
         });
 
-        const sender = new SnapshotChunkSender(remote, { minCells: 1, batchCells: 1, yieldTask: () => gate });
+        const sender = new SnapshotChunkSender(
+            remote,
+            { yieldTask: () => gate },
+            [new SheetRowJsonSnapshotCodec({ minCells: 1, batchCells: 1 })]
+        );
         const original = makeParams();
         const result = sender.createInstance(original);
         sender.beforeMutation('book');
@@ -314,7 +334,11 @@ describe('snapshot-chunk codec & coordinator', () => {
             },
         };
 
-        const sender = new SnapshotChunkSender(remote, { minCells: 1, batchCells: 10 });
+        const sender = new SnapshotChunkSender(
+            remote,
+            {},
+            [new SheetRowJsonSnapshotCodec({ minCells: 1, batchCells: 10 })]
+        );
         const source = makeParams();
         const creation = sender.createInstance(source);
         await started;
@@ -338,13 +362,17 @@ describe('snapshot-chunk codec & coordinator', () => {
         const beginCreateInstance = vi.fn(async () => {
             throw new Error('missing method: beginCreateInstance');
         });
-        const sender = new SnapshotChunkSender({
-            createInstance: legacyCreate,
-            beginCreateInstance,
-            putInstanceChunk: async () => true,
-            commitCreateInstance: async () => true,
-            abortCreateInstance: async () => true,
-        }, { minCells: 1 });
+        const sender = new SnapshotChunkSender(
+            {
+                createInstance: legacyCreate,
+                beginCreateInstance,
+                putInstanceChunk: async () => true,
+                commitCreateInstance: async () => true,
+                abortCreateInstance: async () => true,
+            },
+            {},
+            [new SheetRowJsonSnapshotCodec({ minCells: 1 })]
+        );
 
         await expect(sender.createInstance(makeParams())).resolves.toBe(true);
         expect(beginCreateInstance).toHaveBeenCalledTimes(1);
@@ -363,7 +391,8 @@ describe('snapshot-chunk codec & coordinator', () => {
         });
         const sender = new SnapshotChunkSender(
             bridgeReceiver(receiver, async () => true),
-            { minCells: 1, batchCells: 1, yieldTask: () => setImmediate() }
+            { yieldTask: () => setImmediate() },
+            [new SheetRowJsonSnapshotCodec({ minCells: 1, batchCells: 1 })]
         );
         const result = sender.createInstance(makeParams());
         sender.cancel('book');

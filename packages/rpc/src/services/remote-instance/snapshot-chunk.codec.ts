@@ -19,12 +19,9 @@ import { UniverInstanceType } from '@univerjs/core';
 
 export const SHEET_ROW_JSON_CODEC_ID = 'sheet-row-json-v1';
 
-export interface ISnapshotChunkLimits {
-    /** Maximum number of cells per chunk. */
-    batchCells: number;
-    /** Approximate maximum serialized JSON character/byte length per chunk. */
-    maxChunkBytes: number;
-}
+const DEFAULT_SHEET_MIN_CELLS = 16384;
+const DEFAULT_SHEET_BATCH_CELLS = 8192;
+const DEFAULT_SHEET_MAX_CHUNK_BYTES = 512 * 1024;
 
 export interface ISnapshotChunkPayload {
     sheetId: string;
@@ -37,14 +34,20 @@ export interface ISnapshotChunkPayload {
 export interface ISnapshotChunkCodec<TSnapshot = unknown> {
     readonly codecId: string;
     readonly type: UniverInstanceType;
-    /** Return true when the snapshot is large enough to benefit from chunked transfer. */
-    shouldChunk(snapshot: TSnapshot, minCells: number): boolean;
-    /** Return a shallow metadata snapshot with large cell matrices stripped. */
+    /** Return true when the snapshot should be transferred via chunked sync. */
+    shouldChunk(snapshot: TSnapshot): boolean;
+    /** Return a shallow metadata snapshot with large payload fields stripped. */
     extractMetadata(snapshot: TSnapshot): TSnapshot;
-    /** Lazily yield serialized chunks bounded by cell count and approximate byte size. */
-    iterateChunks(snapshot: TSnapshot, limits: ISnapshotChunkLimits): Generator<ISnapshotChunkPayload>;
+    /** Lazily yield serialized chunks according to this codec's slicing strategy. */
+    iterateChunks(snapshot: TSnapshot): Generator<ISnapshotChunkPayload>;
     /** Atomically validate and merge a chunk payload into the target snapshot. */
     applyChunk(target: TSnapshot, payload: ISnapshotChunkPayload): void;
+}
+
+export interface ISheetRowJsonCodecOptions {
+    minCells?: number;
+    batchCells?: number;
+    maxChunkBytes?: number;
 }
 
 const own = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
@@ -57,19 +60,68 @@ function isNonNegativeIntKey(key: string): boolean {
     return Number.isSafeInteger(num) && num >= 0 && String(num) === key;
 }
 
+function measureRow(rowObj: Record<string, unknown>): { cols: number; approxBytes: number } {
+    let cols = 0;
+    let approxBytes = 16;
+    for (const key in rowObj) {
+        if (!own(rowObj, key)) {
+            continue;
+        }
+        cols++;
+        approxBytes += measureCellBytes(rowObj[key]);
+    }
+    return { cols, approxBytes };
+}
+
+function measureCellBytes(rawCell: unknown): number {
+    let bytes = 16;
+    const cell = rawCell as {
+        v?: unknown;
+        f?: unknown;
+        s?: unknown;
+        p?: { body?: { dataStream?: string } };
+    } | null | undefined;
+    if (!cell || typeof cell !== 'object') {
+        return bytes;
+    }
+    if (typeof cell.v === 'string') {
+        bytes += cell.v.length;
+    }
+    if (typeof cell.f === 'string') {
+        bytes += cell.f.length;
+    }
+    if (cell.s && typeof cell.s === 'object') {
+        bytes += 160;
+    }
+    if (cell.p?.body?.dataStream) {
+        bytes += cell.p.body.dataStream.length * 2;
+    }
+    return bytes;
+}
+
 /**
  * Default chunk codec for spreadsheets (`UNIVER_SHEET`).
  *
  * Slices `cellData` along row boundaries and serializes each slice with `JSON.stringify`,
- * avoiding browser Structured Clone overhead on millions of small cell objects while
- * preserving lossless compatibility with all `ICellData` fields.
+ * avoiding browser Structured Clone overhead on large cell matrices while preserving
+ * lossless compatibility with all `ICellData` fields (values, styles, formulas, rich text).
  */
 export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookData> {
     readonly codecId = SHEET_ROW_JSON_CODEC_ID;
     readonly type = UniverInstanceType.UNIVER_SHEET;
 
-    shouldChunk(snapshot: IWorkbookData, minCells: number): boolean {
-        if (!snapshot?.sheets || minCells <= 0) {
+    private readonly _minCells: number;
+    private readonly _batchCells: number;
+    private readonly _maxChunkBytes: number;
+
+    constructor(options: ISheetRowJsonCodecOptions = {}) {
+        this._minCells = options.minCells ?? DEFAULT_SHEET_MIN_CELLS;
+        this._batchCells = options.batchCells ?? DEFAULT_SHEET_BATCH_CELLS;
+        this._maxChunkBytes = options.maxChunkBytes ?? DEFAULT_SHEET_MAX_CHUNK_BYTES;
+    }
+
+    shouldChunk(snapshot: IWorkbookData): boolean {
+        if (!snapshot?.sheets || this._minCells <= 0) {
             return false;
         }
 
@@ -82,22 +134,9 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             if (!cellData) {
                 continue;
             }
-            for (const rowKey in cellData) {
-                if (!own(cellData, rowKey)) {
-                    continue;
-                }
-                const rowObj = cellData[rowKey];
-                if (!rowObj) {
-                    continue;
-                }
-                for (const colKey in rowObj) {
-                    if (own(rowObj, colKey)) {
-                        count++;
-                        if (count >= minCells) {
-                            return true;
-                        }
-                    }
-                }
+            count += this._countSheetCellsUpTo(cellData as Record<string, Record<string, unknown>>, this._minCells - count);
+            if (count >= this._minCells) {
+                return true;
             }
         }
         return false;
@@ -111,13 +150,13 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         return { ...snapshot, sheets };
     }
 
-    * iterateChunks(snapshot: IWorkbookData, limits: ISnapshotChunkLimits): Generator<ISnapshotChunkPayload> {
+    * iterateChunks(snapshot: IWorkbookData): Generator<ISnapshotChunkPayload> {
         for (const [sheetId, sheet] of Object.entries(snapshot.sheets ?? {})) {
             const cellData = sheet?.cellData;
             if (!cellData) {
                 continue;
             }
-            yield* this._iterateSheetChunks(sheetId, cellData as Record<string, Record<string, unknown>>, limits);
+            yield* this._iterateSheetChunks(sheetId, cellData as Record<string, Record<string, unknown>>);
         }
     }
 
@@ -134,28 +173,8 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         this._attachValidatedRows(matrix, parsedRows, rowKeys);
     }
 
-    private* _iterateSheetChunks(
-        sheetId: string,
-        cellData: Record<string, Record<string, unknown>>,
-        limits: ISnapshotChunkLimits
-    ): Generator<ISnapshotChunkPayload> {
-        const { batchCells, maxChunkBytes } = limits;
-        let slice: Record<string, unknown> = Object.create(null);
-        let sliceCells = 0;
-        let sliceApproxBytes = 0;
-
-        const flushSlice = (): ISnapshotChunkPayload | null => {
-            if (sliceCells === 0) {
-                return null;
-            }
-            const json = JSON.stringify(slice);
-            const cellCount = sliceCells;
-            slice = Object.create(null);
-            sliceCells = 0;
-            sliceApproxBytes = 0;
-            return { sheetId, json, cellCount };
-        };
-
+    private _countSheetCellsUpTo(cellData: Record<string, Record<string, unknown>>, limit: number): number {
+        let count = 0;
         for (const rowKey in cellData) {
             if (!own(cellData, rowKey)) {
                 continue;
@@ -164,23 +183,65 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             if (!rowObj) {
                 continue;
             }
+            for (const colKey in rowObj) {
+                if (own(rowObj, colKey)) {
+                    count++;
+                    if (count >= limit) {
+                        return count;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    private _exceedsBudget(cells: number, bytes: number): boolean {
+        return cells > this._batchCells || (this._maxChunkBytes > 0 && bytes > this._maxChunkBytes);
+    }
+
+    private _reachedBudget(cells: number, bytes: number): boolean {
+        return cells >= this._batchCells || (this._maxChunkBytes > 0 && bytes >= this._maxChunkBytes);
+    }
+
+    private* _iterateSheetChunks(
+        sheetId: string,
+        cellData: Record<string, Record<string, unknown>>
+    ): Generator<ISnapshotChunkPayload> {
+        let slice: Record<string, unknown> = Object.create(null);
+        let sliceCells = 0;
+        let sliceApproxBytes = 0;
+
+        const flushSlice = (): ISnapshotChunkPayload | null => {
+            if (sliceCells === 0) {
+                return null;
+            }
+            const payload: ISnapshotChunkPayload = { sheetId, json: JSON.stringify(slice), cellCount: sliceCells };
+            slice = Object.create(null);
+            sliceCells = 0;
+            sliceApproxBytes = 0;
+            return payload;
+        };
+
+        for (const rowKey in cellData) {
+            if (!own(cellData, rowKey) || !cellData[rowKey]) {
+                continue;
+            }
+            const rowObj = cellData[rowKey];
             const { cols: rowCols, approxBytes: rowBytes } = measureRow(rowObj);
             if (rowCols === 0) {
                 continue;
             }
 
-            if (rowCols > batchCells) {
+            if (rowCols > this._batchCells) {
                 const pending = flushSlice();
                 if (pending) {
                     yield pending;
                 }
-                yield* this._splitWideRow(sheetId, rowKey, rowObj, batchCells);
+                yield* this._splitWideRow(sheetId, rowKey, rowObj);
                 continue;
             }
 
-            const exceedsCells = sliceCells + rowCols > batchCells;
-            const exceedsBytes = maxChunkBytes > 0 && sliceApproxBytes + rowBytes > maxChunkBytes;
-            if ((exceedsCells || exceedsBytes) && sliceCells > 0) {
+            if (sliceCells > 0 && this._exceedsBudget(sliceCells + rowCols, sliceApproxBytes + rowBytes)) {
                 const pending = flushSlice();
                 if (pending) {
                     yield pending;
@@ -191,7 +252,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             sliceCells += rowCols;
             sliceApproxBytes += rowBytes;
 
-            if (sliceCells >= batchCells || (maxChunkBytes > 0 && sliceApproxBytes >= maxChunkBytes)) {
+            if (this._reachedBudget(sliceCells, sliceApproxBytes)) {
                 const pending = flushSlice();
                 if (pending) {
                     yield pending;
@@ -208,8 +269,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
     private* _splitWideRow(
         sheetId: string,
         rowKey: string,
-        rowObj: Record<string, unknown>,
-        batchCells: number
+        rowObj: Record<string, unknown>
     ): Generator<ISnapshotChunkPayload> {
         let colSlice: Record<string, unknown> = Object.create(null);
         let colCount = 0;
@@ -219,7 +279,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             }
             colSlice[colKey] = rowObj[colKey];
             colCount++;
-            if (colCount === batchCells) {
+            if (colCount === this._batchCells) {
                 const wrapped: Record<string, unknown> = Object.create(null);
                 wrapped[rowKey] = colSlice;
                 yield { sheetId, json: JSON.stringify(wrapped), cellCount: colCount };
@@ -309,30 +369,4 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
             }
         }
     }
-}
-
-function measureRow(rowObj: Record<string, unknown>): { cols: number; approxBytes: number } {
-    let cols = 0;
-    let approxBytes = 16;
-    for (const key in rowObj) {
-        if (!own(rowObj, key)) {
-            continue;
-        }
-        cols++;
-        approxBytes += 16;
-        const cell = rowObj[key] as { v?: unknown; f?: unknown; p?: { body?: { dataStream?: string } } } | null | undefined;
-        if (!cell || typeof cell !== 'object') {
-            continue;
-        }
-        if (typeof cell.v === 'string') {
-            approxBytes += cell.v.length;
-        }
-        if (typeof cell.f === 'string') {
-            approxBytes += cell.f.length;
-        }
-        if (cell.p?.body?.dataStream) {
-            approxBytes += cell.p.body.dataStream.length * 2;
-        }
-    }
-    return { cols, approxBytes };
 }

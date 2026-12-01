@@ -314,6 +314,47 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(service.getDrawingByParam(child)).toEqual(child);
     });
 
+    it.each([
+        ['insert cells down', InsertRangeMoveDownCommand.id, { startRow: 0, endRow: 0, startColumn: 0, endColumn: 5 }],
+        ['insert cells right', InsertRangeMoveRightCommand.id, { startRow: 0, endRow: 5, startColumn: 0, endColumn: 0 }],
+        ['delete cells up', DeleteRangeMoveUpCommand.id, { startRow: 0, endRow: 5, startColumn: 0, endColumn: 5 }],
+        ['delete cells left', DeleteRangeMoveLeftCommand.id, { startRow: 0, endRow: 5, startColumn: 0, endColumn: 5 }],
+    ] as const)('preserves grouped children through %s', async (_label, commandId, range) => {
+        const service = await insertDrawing(SheetDrawingAnchorType.Both);
+        const base = Tools.deepClone(getDrawing(service));
+        const parent = {
+            ...base,
+            drawingId: 'group',
+            drawingType: DrawingTypeEnum.DRAWING_GROUP,
+            groupBaseBound: base.transform,
+            axisAlignSheetTransform: {
+                from: { row: 6, column: 6, rowOffset: 0, columnOffset: 0 },
+                to: { row: 8, column: 8, rowOffset: 0, columnOffset: 0 },
+            },
+        };
+        const child = {
+            ...base,
+            drawingId: 'child',
+            groupId: 'group',
+            axisAlignSheetTransform: {
+                from: { row: 1, column: 1, rowOffset: 0, columnOffset: 0 },
+                to: { row: 3, column: 3, rowOffset: 0, columnOffset: 0 },
+            },
+            transform: { left: 8, top: 12, width: 40, height: 20, angle: 90 },
+        };
+        expect(testBed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+            unitId: 'test',
+            drawings: [parent, child],
+        })).toBe(true);
+        const beforeChild = Tools.deepClone(service.getDrawingByParam(child)!);
+
+        expect(await testBed.commandService.executeCommand(commandId, { range })).toBe(true);
+        expect(service.getDrawingByParam(child)).toEqual(beforeChild);
+
+        expect(testBed.commandService.syncExecuteCommand(UndoCommandId)).toBe(true);
+        expect(service.getDrawingByParam(child)).toEqual(beforeChild);
+    });
+
     it('preserves raw imported offsets during a metadata-only drawing edit', async () => {
         const service = await insertDrawing(SheetDrawingAnchorType.Both);
         expect(testBed.commandService.syncExecuteCommand(SetSheetDrawingPlacementCommand.id, {

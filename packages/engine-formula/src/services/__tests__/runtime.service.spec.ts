@@ -15,7 +15,6 @@
  */
 
 import type { ICellData, Nullable } from '@univerjs/core';
-import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import {
     CellValueType,
     ContextService,
@@ -29,6 +28,7 @@ import {
     UniverInstanceService,
 } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
+import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import { ErrorType } from '../../basics/error-type';
 import { LexerTreeBuilder } from '../../engine/analysis/lexer-tree-builder';
 import { createNewArray } from '../../engine/utils/array-object';
@@ -212,18 +212,22 @@ describe('FormulaRuntimeService', () => {
         }
     });
 
-    it('indexes scalar and spilled empty formula results as numeric zero', () => {
+    it.each([
+        { kind: 'blank', omitted: false },
+        { kind: 'omitted', omitted: true },
+    ])('writes and indexes $kind scalar and spilled results as numeric zero', ({ omitted }) => {
         const { injector, runtime } = createRuntimeService();
         const index = runtime.getCalculationCache()!.invertedIndex;
+        const empty = NullValueObject.create(omitted);
         try {
             runtime.setCurrent(2, 3, 20, 20, 'sheet', 'unit');
             runtime.setRuntimeData(NumberValueObject.create(7));
             index.setContinueBuildingCache('unit', 'sheet', 3, 0, 19);
-            runtime.setRuntimeData(NullValueObject.create());
+            runtime.setRuntimeData(empty);
             expect(runtime.getUnitData().unit?.sheet?.getValue(2, 3)?.v).toBe(0);
             expect(index.getCellPositions('unit', 'sheet', 3, 0, [[0, 19]])?.matchingRows).toEqual([2]);
             runtime.setCurrent(4, 3, 20, 20, 'sheet', 'unit');
-            runtime.setRuntimeData(createNewArray([[NullValueObject.create()], [NumberValueObject.create(1)]], 2, 1));
+            runtime.setRuntimeData(createNewArray([[empty], [NumberValueObject.create(1)]], 2, 1));
             expect(index.getCellPositions('unit', 'sheet', 3, 0, [[0, 19]])?.matchingRows).toEqual([2, 4]);
             expect(index.getCellPositions('unit', 'sheet', 3, '', [[0, 19]])?.matchingRows ?? []).toEqual([]);
             expect(runtime.getRuntimeArrayFormulaCellData().unit?.sheet?.getValue(4, 3)?.v).toBe(0);

@@ -28,27 +28,6 @@ export function isNonCharacterCodePoint(codePoint: number) {
     return (codePoint >= 0xFDD0 && codePoint <= 0xFDEF) || (codePoint & 0xFFFF) >= 0xFFFE;
 }
 
-/**
- * Excel logic is confusing, so we use google sheet logic
- *
- * Each UTF-16 code unit above U+00FF counts as two bytes here, so a character outside
- * the BMP counts as four. That length feeds LENB, LEFTB, RIGHTB, MIDB, REPLACEB,
- * SEARCHB and FINDB. Excel 2021 (16.0, zh-CN, DBCS default language, checked 2026-11-18)
- * contradicts itself on the same text: LENB("😊") is 2, but LEFTB("😊ab", 2) is "😊a",
- * as if 😊 were one byte, and LEFTB("😊ab", 1) returns the whole pair; MIDB("😊ab", 1, 1)
- * returns half a surrogate pair, while MIDB("中ab", 2, 1) returns a space standing for
- * the second byte of a double-byte character.
- */
-export function charLenByte(text: string): number {
-    let byteCount = 0;
-
-    for (let i = 0; i < text.length; i++) {
-        byteCount += getCharLenByteInText(text, i);
-    }
-
-    return byteCount;
-}
-
 export function getCharLenByteInText(text: string, charIndex: number, direction: 'ltr' | 'rtl' = 'ltr'): number {
     const codePoint = getCodePoint(text, charIndex, direction);
     return codePoint > 255 ? 2 : 1;

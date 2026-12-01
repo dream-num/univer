@@ -743,10 +743,6 @@ export function setGlyphGroupLeft(glyphGroup: IDocumentSkeletonGlyph[], left: nu
     }
 }
 
-export function setGlyphLeft(glyph: IDocumentSkeletonGlyph, left: number = 0) {
-    glyph.left = left;
-}
-
 export function addGlyphToDivide(
     divide: IDocumentSkeletonDivide,
     glyphGroup: IDocumentSkeletonGlyph[],

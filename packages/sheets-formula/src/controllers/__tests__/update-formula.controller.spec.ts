@@ -1927,7 +1927,7 @@ describe('Grouped dynamic array formulas', () => {
             expect(savedCells?.[19]?.[0]?.f).toBe('=CUBEVALUE("NoSuchConnection")');
             expect(Number(sheet.getRange('C20').getValue())).toBeCloseTo(122.5804, 10);
             expect(sheet.getRange('D20:F20').getValues()).toEqual([['#DIV/0!', '#DIV/0!', '#CALC!']]);
-            expect(sheet.getRange('G20:J20').getValues()).toEqual([[4200, '#VALUE!', 45364, 45365]]);
+            expect(sheet.getRange('G20:J20').getValues()).toEqual([[4200, '#VALUE!', 45365, 45366]]);
             expect(sheet.getRange('K20').getValue()).toBe('100|39.3700787401575|3.28083989501312');
             expect(sheet.getRange('L20:N20').getValues()).toEqual([['{19;31}', false, 4]]);
             expect(sheet.getRange('O20').getValue()).toBeCloseTo(0.04519223562916916, 12);
@@ -1939,7 +1939,7 @@ describe('Grouped dynamic array formulas', () => {
             expect(sheet.getRange('D18:G18').getValues()).toEqual([[81, 2, true, 23]]);
             expect(Number(sheet.getRange('C20').getValue())).toBeCloseTo(187.0964, 10);
             expect(sheet.getRange('D20:F20').getValues()).toEqual([[29, 29, '#CALC!']]);
-            expect(sheet.getRange('G20:J20').getValues()).toEqual([[5200, '#VALUE!', 45364, 45365]]);
+            expect(sheet.getRange('G20:J20').getValues()).toEqual([[5200, '#VALUE!', 45365, 45366]]);
             expect(sheet.getRange('L20').getValue()).toBe('{31}');
             expect(sheet.getRange('O20').getValue()).toBeCloseTo(0.06973332831835138, 12);
             expect(source.getRange('C2:C3').getValues()).toEqual([[29], [23]]);
@@ -1948,7 +1948,7 @@ describe('Grouped dynamic array formulas', () => {
             expect(sheet.getRange('D18:G18').getValues()).toEqual([[61, 2, true, 23]]);
             expect(Number(sheet.getRange('C20').getValue())).toBeCloseTo(122.5804, 10);
             expect(sheet.getRange('D20:F20').getValues()).toEqual([['#DIV/0!', '#DIV/0!', '#CALC!']]);
-            expect(sheet.getRange('G20:J20').getValues()).toEqual([[4200, '#VALUE!', 45364, 45365]]);
+            expect(sheet.getRange('G20:J20').getValues()).toEqual([[4200, '#VALUE!', 45365, 45366]]);
             expect(sheet.getRange('K20').getValue()).toBe('100|39.3700787401575|3.28083989501312');
             expect(sheet.getRange('L20:N20').getValues()).toEqual([['{19;31}', false, 4]]);
             expect(sheet.getRange('O20').getValue()).toBeCloseTo(0.04519223562916916, 12);

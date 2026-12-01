@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, IStyleData } from '@univerjs/core';
+import type { IMutationInfo, IRange, IStyleData, Workbook } from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import {
     createIdentifier,
@@ -23,11 +23,13 @@ import {
     ILogService,
     Inject,
     IUndoRedoService,
+    IUniverInstanceService,
     ObjectMatrix,
+    Range,
     sequenceExecute,
     ThemeService,
 } from '@univerjs/core';
-import { SetRangeValuesMutation, SheetsSelectionsService } from '@univerjs/sheets';
+import { SetRangeValuesMutation, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
 import { BehaviorSubject } from 'rxjs';
 import { IMarkSelectionService } from '../mark-selection/mark-selection.service';
 import { createCopyPasteSelectionStyle } from '../utils/selection-util';
@@ -93,7 +95,9 @@ export class FormatPainterService extends Disposable implements IFormatPainterSe
         @IMarkSelectionService private readonly _markSelectionService: IMarkSelectionService,
         @ILogService private readonly _logService: ILogService,
         @ICommandService private readonly _commandService: ICommandService,
-        @IUndoRedoService private readonly _undoRedoService: IUndoRedoService
+        @IUndoRedoService private readonly _undoRedoService: IUndoRedoService,
+        @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
+        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService
     ) {
         super();
 
@@ -180,17 +184,47 @@ export class FormatPainterService extends Disposable implements IFormatPainterSe
             redoMutationsInfo,
         });
 
+        const autoHeightContext = this._getAutoHeightContext(unitId, subUnitId, range);
         const { result } = sequenceExecute(redoMutationsInfo, this._commandService);
         if (result) {
-            // add to undo redo services
+            // Measure after applying every hook so the target's new styles and merges are available.
+            const { undos: autoHeightUndos, redos: autoHeightRedos } = this._sheetInterceptorService.generateMutationsOfAutoHeight(autoHeightContext);
+            if (!sequenceExecute(autoHeightRedos, this._commandService).result) {
+                return false;
+            }
+
             this._undoRedoService.pushUndoRedo({
                 unitID: unitId,
-                undoMutations: undoMutationsInfo,
-                redoMutations: redoMutationsInfo,
+                undoMutations: [...undoMutationsInfo, ...autoHeightUndos],
+                redoMutations: [...redoMutationsInfo, ...autoHeightRedos],
             });
         }
 
         return result;
+    }
+
+    private _getAutoHeightContext(unitId: string, subUnitId: string, range: IRange) {
+        const sourceRange = this._selectionFormat.styles.getDataRange();
+        const paintedRange = range.startRow === range.endRow && range.startColumn === range.endColumn
+            && sourceRange.endRow >= sourceRange.startRow
+            ? {
+                ...range,
+                endRow: range.startRow + sourceRange.endRow - sourceRange.startRow,
+                endColumn: range.startColumn + sourceRange.endColumn - sourceRange.startColumn,
+            }
+            : range;
+        const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
+        const cellHeights = new ObjectMatrix<number>();
+        if (worksheet) {
+            Range.foreach(Range.transformRange(paintedRange, worksheet), (row, column) => {
+                const height = worksheet.getCellHeight(row, column);
+                if (height) {
+                    cellHeights.setValue(row, column, height);
+                }
+            });
+        }
+
+        return { unitId, subUnitId, ranges: [paintedRange], cellHeights };
     }
 
     private _updateRangeMark(status: FormatPainterStatus): void {

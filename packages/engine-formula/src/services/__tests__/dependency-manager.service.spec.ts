@@ -18,7 +18,11 @@ import type { IUnitRange } from '@univerjs/core';
 import { Injector } from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { FormulaDependencyTree } from '../../engine/dependency/dependency-tree';
-import { DependencyManagerService, IDependencyManagerService } from '../dependency-manager.service';
+import {
+    DependencyManagerBaseService,
+    DependencyManagerService,
+    IDependencyManagerService,
+} from '../dependency-manager.service';
 
 function createService(): IDependencyManagerService {
     const injector = new Injector([
@@ -39,6 +43,18 @@ function createTree(range: IUnitRange): FormulaDependencyTree {
 }
 
 describe('DependencyManagerService', () => {
+    it('preserves the public base-service inheritance contract', () => {
+        const injector = new Injector([
+            [DependencyManagerBaseService, { useClass: DependencyManagerService }],
+        ]);
+        onTestFinished(() => injector.dispose());
+
+        const service = injector.get(DependencyManagerBaseService);
+
+        expect(service).toBeInstanceOf(DependencyManagerBaseService);
+        expect(service).toBeInstanceOf(DependencyManagerService);
+    });
+
     it('tracks and removes a formula through its referenced range', () => {
         const service = createService();
         const source: IUnitRange = {

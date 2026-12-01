@@ -375,7 +375,7 @@ export type {
     IDefinedNamesUpdateEvent,
 } from './services/defined-names.service';
 export { IDependencyManagerService } from './services/dependency-manager.service';
-export { DependencyManagerService as DependencyManagerBaseService } from './services/dependency-manager.service';
+export { DependencyManagerBaseService } from './services/dependency-manager.service';
 export { DependencyManagerService } from './services/dependency-manager.service';
 export { ExternalCacheReferenceDataProvider } from './services/external-cache-reference-data.provider';
 export {

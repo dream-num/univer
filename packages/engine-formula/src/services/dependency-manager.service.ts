@@ -30,7 +30,7 @@ import { CalcNodeType } from '../engine/dependency-engine/types';
 const MAX_SHEET_ROW = 1_048_575;
 const MAX_SHEET_COLUMN = 16_383;
 
-export class DependencyManagerService extends Disposable {
+export class DependencyManagerBaseService extends Disposable {
     private _nextTreeId = 0;
 
     getLastTreeId(): number {
@@ -507,6 +507,8 @@ export class DependencyManagerService extends Disposable {
         return this._dependencyEngineCache.getCalculationOrder(options);
     }
 }
+
+export class DependencyManagerService extends DependencyManagerBaseService {}
 
 export type IDependencyManagerService = Pick<DependencyManagerService, keyof DependencyManagerService>;
 export const IDependencyManagerService = createIdentifier<IDependencyManagerService>(

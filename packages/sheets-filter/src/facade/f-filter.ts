@@ -203,6 +203,7 @@ export class FFilter {
 
     /**
      * Set the filter criteria of a column.
+     * Date groups use the workbook date system.
      * @param {number} column - The absolute, zero-based worksheet column index, not an index relative to the filter range.
      * @param {ISetSheetsFilterCriteriaCommandParams['criteria']} criteria - The new filter criteria.
      * @returns {FFilter} The FFilter instance for chaining.

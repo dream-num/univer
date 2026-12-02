@@ -16,8 +16,8 @@
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import { IUniverInstanceService, LocaleType, UniverInstanceType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { CellValueType, IUniverInstanceService, LocaleService, LocaleType, UniverInstanceType } from '@univerjs/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SheetsFilterService } from '../../services/sheet-filter.service';
 import { createWorksheetTestBed } from './create-worksheet-test-bed';
 
@@ -50,6 +50,45 @@ describe('Test FFilter', () => {
     beforeEach(() => {
         testBed = createWorksheetTestBed();
         univerAPI = testBed.univerAPI;
+    });
+
+    afterEach(() => testBed.univer.dispose());
+
+    it('sets, reads, undoes and clears native date groups using absolute worksheet columns', async () => {
+        testBed.get(LocaleService).setLocale(LocaleType.EN_US);
+        testBed.get(LocaleService).setDirection('ltr');
+        const data = createWorkbookData('date-groups');
+        data.sheets.sheet1.cellData = {
+            0: { 1: { v: 'Date' } },
+            1: { 1: { v: 46023, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            2: { 1: { v: 46054, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+        };
+        testBed.univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, data);
+        testBed.get(IUniverInstanceService).focusUnit('date-groups');
+        const worksheet = univerAPI.getActiveWorkbook()!.getSheetByName('sheet1')!;
+        const filter = worksheet.getRange('B1:B3').createFilter()!;
+        const group = { year: 2026, month: 1, dateTimeGrouping: 'month' as const };
+        filter.setColumnFilterCriteria(1, { colId: 1, filters: { dateGroupItems: [group] } });
+        const model = testBed.get(SheetsFilterService).getFilterModel('date-groups', 'sheet1')!;
+        expect([...model.filteredOutRows]).toEqual([2]);
+        const criteria = filter.getColumnFilterCriteria(1)!;
+        criteria.filters!.dateGroupItems!.push({ year: 2027, dateTimeGrouping: 'year' });
+        expect(filter.getColumnFilterCriteria(1)?.filters?.dateGroupItems).toEqual([group]);
+        await univerAPI.undo();
+        expect(filter.getColumnFilterCriteria(1)).toBeFalsy();
+        expect(model.filteredOutRows.size).toBe(0);
+        await univerAPI.redo();
+        expect(filter.getColumnFilterCriteria(1)?.filters?.dateGroupItems).toEqual([group]);
+        expect([...model.filteredOutRows]).toEqual([2]);
+        filter.setColumnFilterCriteria(1, { colId: 1, filters: { dateGroupItems: [
+            { year: 2026, month: 13, dateTimeGrouping: 'month' },
+        ] } });
+        expect(filter.getColumnFilterCriteria(1)?.filters?.dateGroupItems).toEqual([group]);
+        await univerAPI.undo();
+        expect(filter.getColumnFilterCriteria(1)).toBeFalsy();
+        await univerAPI.redo();
+        filter.removeColumnFilterCriteria(1);
+        expect(model.filteredOutRows.size).toBe(0);
     });
 
     it('removeFilterCriteria clears the filter bound to this FFilter', () => {

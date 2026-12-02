@@ -235,6 +235,7 @@ export const SetSheetsFilterCriteriaCommand: ICommand<ISetSheetsFilterCriteriaCo
         const { col, criteria } = params;
         const filterRange = filterModel.getRange();
         if (!filterRange || col < filterRange.startColumn || col > filterRange.endColumn) return false;
+        if (!filterModel.canSetCriteria(col, criteria)) return false;
 
         const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);

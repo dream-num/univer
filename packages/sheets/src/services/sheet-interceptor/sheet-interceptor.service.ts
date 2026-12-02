@@ -24,7 +24,6 @@ import type {
     IComposeInterceptors,
     IDisposable,
     IInterceptor,
-    IMutationInfo,
     IRange,
     IUndoRedoCommandInfosByInterceptor,
     Nullable,
@@ -56,13 +55,7 @@ export interface IBeforeCommandInterceptor {
 
 export interface ICommandInterceptor {
     priority?: number;
-    getMutations(command: ICommandInfo): ISheetCommandInterceptorMutations;
-}
-
-interface ISheetCommandInterceptorMutations extends IUndoRedoCommandInfosByInterceptor {
-    /** Run directly after the originating row or column mutation, before any dependent cell writes. */
-    afterStructureRedos?: IMutationInfo[];
-    afterStructureUndos?: IMutationInfo[];
+    getMutations(command: ICommandInfo): IUndoRedoCommandInfosByInterceptor;
 }
 
 export interface IRangesInfo {
@@ -213,26 +206,14 @@ export class SheetInterceptorService extends Disposable {
      * @param command
      * @returns
      */
-    onCommandExecute(info: ICommandInfo): ISheetCommandInterceptorMutations {
+    onCommandExecute(info: ICommandInfo): IUndoRedoCommandInfosByInterceptor {
         const infos = this._commandInterceptors.map((i) => i.getMutations(info));
-        let afterStructureRedos: IMutationInfo[] | undefined;
-        let afterStructureUndos: IMutationInfo[] | undefined;
-        for (const mutations of infos) {
-            if (mutations.afterStructureRedos?.length) {
-                (afterStructureRedos ??= []).push(...mutations.afterStructureRedos);
-            }
-            if (mutations.afterStructureUndos?.length) {
-                (afterStructureUndos ??= []).push(...mutations.afterStructureUndos);
-            }
-        }
 
         return {
             preUndos: infos.map((i) => i.preUndos ?? []).flat(),
             undos: infos.map((i) => i.undos).flat(),
             preRedos: infos.map((i) => i.preRedos ?? []).flat(),
             redos: infos.map((i) => i.redos).flat(),
-            ...(afterStructureRedos && { afterStructureRedos }),
-            ...(afterStructureUndos && { afterStructureUndos }),
         };
     }
 

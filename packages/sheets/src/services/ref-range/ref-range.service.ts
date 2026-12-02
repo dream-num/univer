@@ -16,7 +16,6 @@
 
 import type {
     IDisposable,
-    IExecutionOptions,
     IMutationInfo,
     IRange,
     IUndoRedoCommandInfosByInterceptor,
@@ -58,7 +57,6 @@ import { adjustRangeOnMutation, getEffectedRangesOnMutation } from './util';
 type RefRangCallback = (params: EffectRefRangeParams) => IUndoRedoCommandInfosByInterceptor;
 
 export type WatchRangeCallback = (before: IRange, after: Nullable<IRange>) => void;
-type WatchRangeMutationFilter = (mutation: Readonly<IMutationInfo>, options?: IExecutionOptions) => boolean;
 
 const MERGE_REDO = createInterceptorKey<IMutationInfo[], null>('MERGE_REDO');
 const MERGE_UNDO = createInterceptorKey<IMutationInfo[], null>('MERGE_UNDO');
@@ -70,13 +68,12 @@ class WatchRange extends Disposable {
         private readonly _subUnitId: string,
         private _range: Nullable<IRange>,
         private readonly _callback: WatchRangeCallback,
-        private readonly _skipIntersects: boolean = false,
-        private readonly _shouldTrack?: WatchRangeMutationFilter
+        private readonly _skipIntersects: boolean = false
     ) {
         super();
     }
 
-    onMutation(mutation: IMutationInfo<ISheetCommandSharedParams>, options?: IExecutionOptions) {
+    onMutation(mutation: IMutationInfo<ISheetCommandSharedParams>) {
         if (mutation.params?.unitId !== this._unitId) {
             return;
         }
@@ -90,7 +87,7 @@ class WatchRange extends Disposable {
             return;
         }
 
-        if (!this._range || this._shouldTrack?.(mutation, options) === false) {
+        if (!this._range) {
             return;
         }
 
@@ -143,28 +140,21 @@ export class RefRangeService extends Disposable {
         });
     }
 
-    watchRange(
-        unitId: string,
-        subUnitId: string,
-        range: IRange,
-        callback: WatchRangeCallback,
-        skipIntersects?: boolean,
-        shouldTrack?: WatchRangeMutationFilter
-    ): IDisposable {
+    watchRange(unitId: string, subUnitId: string, range: IRange, callback: WatchRangeCallback, skipIntersects?: boolean): IDisposable {
         if (!this._watchRangesListener) {
-            this._watchRangesListener = this.disposeWithMe(this._commandService.onCommandExecuted((command, options) => {
+            this._watchRangesListener = this.disposeWithMe(this._commandService.onCommandExecuted((command) => {
                 if (command.type !== CommandType.MUTATION) return false;
 
                 // A callback may synchronously replace its watcher. The replacement starts with the next mutation.
                 const revision = this._watchRangeRevision;
                 for (const watchRange of this._watchRanges) {
                     if (watchRange.revision > revision) continue;
-                    watchRange.onMutation(command as IMutationInfo<ISheetCommandSharedParams>, options);
+                    watchRange.onMutation(command as IMutationInfo<ISheetCommandSharedParams>);
                 }
             }));
         }
 
-        const watchRange = new WatchRange(++this._watchRangeRevision, unitId, subUnitId, range, callback, skipIntersects, shouldTrack);
+        const watchRange = new WatchRange(++this._watchRangeRevision, unitId, subUnitId, range, callback, skipIntersects);
         this._watchRanges.add(watchRange);
 
         const teardownWatching = toDisposable(() => {

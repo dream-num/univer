@@ -158,8 +158,6 @@ export const InsertRowByRangeCommand: ICommand = {
             params,
         });
 
-        redos.splice(1, 0, ...(intercepted.afterStructureRedos ?? []));
-        undos.splice(1, 0, ...(intercepted.afterStructureUndos ?? []));
         redos.unshift(...(intercepted.preRedos ?? []));
         redos.push(...(intercepted.redos ?? []));
         redos.push(followSelectionOperation(range, workbook, worksheet));
@@ -480,8 +478,6 @@ export const InsertColByRangeCommand: ICommand<IInsertColCommandParams> = {
             params,
         });
 
-        redos.splice(1, 0, ...(intercepted.afterStructureRedos ?? []));
-        undos.splice(1, 0, ...(intercepted.afterStructureUndos ?? []));
         redos.unshift(...(intercepted.preRedos ?? []));
         redos.push(...(intercepted.redos ?? []));
         redos.push(followSelectionOperation(range, workbook, worksheet));

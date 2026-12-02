@@ -104,7 +104,6 @@ export const SplitTextToColumnsCommand = {
             redoMutations.push(
                 ...(intercepted.preRedos ?? []),
                 { id: InsertColMutation.id, params: insertColParams },
-                ...(intercepted.afterStructureRedos ?? []),
                 ...intercepted.redos
             );
 
@@ -116,7 +115,6 @@ export const SplitTextToColumnsCommand = {
             undoMutations.push(
                 ...(intercepted.preUndos ?? []),
                 { id: RemoveColMutation.id, params: undoColInsertionParams },
-                ...(intercepted.afterStructureUndos ?? []),
                 ...intercepted.undos
             );
         }

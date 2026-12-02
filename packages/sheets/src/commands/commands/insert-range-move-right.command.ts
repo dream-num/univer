@@ -118,7 +118,6 @@ export const InsertRangeMoveRightCommand: ICommand = {
             redoMutations.push(
                 ...(intercepted.preRedos ?? []),
                 { id: InsertColMutation.id, params: insertColParams },
-                ...(intercepted.afterStructureRedos ?? []),
                 ...intercepted.redos
             );
 
@@ -130,7 +129,6 @@ export const InsertRangeMoveRightCommand: ICommand = {
             // The enclosing command reverses the undo sequence before storing it.
             undoMutations.push(
                 ...intercepted.undos.slice().reverse(),
-                ...(intercepted.afterStructureUndos ?? []).slice().reverse(),
                 { id: RemoveColMutation.id, params: undoColInsertionParams },
                 ...(intercepted.preUndos ?? []).slice().reverse()
             );

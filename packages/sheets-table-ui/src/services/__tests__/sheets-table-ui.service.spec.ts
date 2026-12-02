@@ -156,6 +156,25 @@ function createTestBed(): ITestBed {
 describe('SheetsTableUiService', () => {
     let testBed: ITestBed | undefined;
 
+    it('projects native date groups and preserves the definition on an unchanged selection', async () => {
+        testBed = createTestBed();
+        const sheet = testBed.workbook.getSheetBySheetId('sheet1')!;
+        sheet.getCellMatrix().setValue(1, 1, { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        sheet.getCellMatrix().setValue(2, 1, { v: 45323, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        const service = testBed.get(SheetsTableUiService);
+        const filter: ITableRecordFilterItem = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        };
+        expect(await service.setTableFilter('test', 'table-orders', 1, filter)).toBe(true);
+        const checked = service.getTableFilterCheckedItems('test', 'table-orders', 1);
+        expect(checked).toEqual([getRecordValueKey({ type: RecordValueType.Date, value: 45292 })]);
+        const items = service.getTableFilterItems('test', 'sheet1', 'table-orders', 1);
+        expect(service.createItemFilter('test', 'table-orders', 1, items, new Set(checked), false)).toEqual(filter);
+    });
+
     afterEach(() => {
         testBed?.univer.dispose();
         testBed = undefined;

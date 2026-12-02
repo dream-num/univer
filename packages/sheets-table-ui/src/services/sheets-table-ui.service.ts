@@ -41,6 +41,7 @@ import {
 import { SetRangeValuesMutation } from '@univerjs/sheets';
 import {
     compileTableRecordFilter,
+    createTableDateGroupReader,
     getTableRecordValue,
     isColorTableFilter,
     isConditionFilter,
@@ -151,10 +152,11 @@ export class SheetsTableUiService extends Disposable {
                     ? this._localeService.t<LocaleKey>('sheets-table-ui.condition.empty')
                     : String(value)));
             } else if (isRecordTableFilter(filter)) {
-                const accepts = compileTableRecordFilter(filter);
+                const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+                const accepts = compileTableRecordFilter(filter, workbook ? { dateSystem: workbook.getDateSystem() } : undefined);
                 const items = this.getTableFilterItems(unitId, table.getSubunitId(), tableId, columnIndex);
                 checkedItems.push(...items.data
-                    .filter((item) => item.recordValue && accepts(item.recordValue))
+                    .filter((item) => item.recordValue && accepts(item.recordValue, item.dateGroupSerial ?? null))
                     .map((item) => item.valueKey!));
             }
         }
@@ -183,10 +185,11 @@ export class SheetsTableUiService extends Disposable {
                 ? undefined
                 : { filterType: TableColumnFilterTypeEnum.manual, values };
         }
-        const accepts = compileTableRecordFilter(currentFilter);
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+        const accepts = compileTableRecordFilter(currentFilter, workbook ? { dateSystem: workbook.getDateSystem() } : undefined);
         const recordItems = items.data.filter((item) => item.valueKey && item.recordValue);
         const unchanged = recordItems.every((item) => (
-            checkedItemSet.has(item.valueKey!) === accepts(item.recordValue!)
+            checkedItemSet.has(item.valueKey!) === accepts(item.recordValue!, item.dateGroupSerial ?? null)
         ));
         if (unchanged) {
             return currentFilter;
@@ -316,6 +319,7 @@ export class SheetsTableUiService extends Disposable {
         );
 
         let allItemsCount = 0;
+        const readSerial = createTableDateGroupReader(worksheet);
         for (let row = startRow; row <= endRow; row++) {
             if (filteredRowsByOtherColumns.has(row)) {
                 continue;
@@ -329,12 +333,14 @@ export class SheetsTableUiService extends Disposable {
             const valueKey = recordValue ? getRecordValueKey(recordValue) : undefined;
             const itemKey = valueKey ?? stringItem;
             if (!map.has(itemKey)) {
+                const dateGroupSerial = readSerial(row, column);
                 data.push({
                     title: stringItem,
                     key: valueKey ?? `${column}_${row}`,
                     leaf: true,
                     valueKey,
                     recordValue,
+                    ...(dateGroupSerial === null ? {} : { dateGroupSerial }),
                 });
             }
             allItemsCount++;
@@ -366,7 +372,8 @@ export class SheetsTableUiService extends Disposable {
         for (let column = tableRange.startColumn; column <= tableRange.endColumn; column++) {
             const currentColumnIndex = column - tableRange.startColumn;
             if (currentColumnIndex !== columnIndex && table.getTableFilterColumn(currentColumnIndex)) {
-                tableFilters.doColumnFilter(worksheet, tableRange, currentColumnIndex, filteredRows);
+                const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+                tableFilters.doColumnFilter(worksheet, tableRange, currentColumnIndex, filteredRows, workbook?.getDateSystem());
             }
         }
         return filteredRows;

@@ -16,12 +16,15 @@
 
 import type { Dependency, IWorkbookData, UnitModel } from '@univerjs/core';
 import {
+    FilterSelectionMode,
     ICommandService,
     ILogService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
     LogLevel,
+    RedoCommand,
+    UndoCommand,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -69,10 +72,11 @@ function createWorkbookData(): IWorkbookData {
                 rowCount: 100,
                 columnCount: 100,
             },
+            sheet2: { id: 'sheet2', name: 'Other', rowCount: 100, columnCount: 100 },
         },
         locale: LocaleType.EN_US,
         name: '',
-        sheetOrder: ['sheet1'],
+        sheetOrder: ['sheet1', 'sheet2'],
         styles: {},
     };
 }
@@ -204,6 +208,54 @@ describe('sheets-table facade', () => {
             },
         })).resolves.toBe(true);
         await expect(worksheet.resetFilter('table-inventory', 1)).resolves.toBe(true);
+    });
+
+    it('reads complete detached date groups and rejects invalid columns or worksheet ownership before history', async () => {
+        const workbook = testBed.univerAPI.getActiveWorkbook()!;
+        const worksheet = workbook.getActiveSheet();
+        testBed.get(SheetTableService).addTable(
+            workbook.getId(),
+            worksheet.getSheetId(),
+            'Dates',
+            worksheet.getRange('C1:D3').getRange(),
+            ['Date', 'Name'],
+            'table-dates'
+        );
+        const filter = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        } as const;
+        await expect(worksheet.setTableFilter('table-dates', 0, filter as never)).resolves.toBe(true);
+        expect(workbook.getTableFilter('table-dates', 0)).toEqual(filter);
+        const read = worksheet.getTableFilter('table-dates', 0)!;
+        expect(read.filterType).toBe(TableColumnFilterTypeEnum.record);
+        if (read.filterType === TableColumnFilterTypeEnum.record) {
+            read.dateGroupItems![0] = { ...read.dateGroupItems![0], month: 2 };
+        }
+        expect(worksheet.getTableFilter('table-dates', 0)).toEqual(filter);
+        expect(workbook.getTableFilter('missing-table', 100)).toBeUndefined();
+        expect(() => worksheet.getTableFilter('table-dates', 2)).toThrow(RangeError);
+        expect(() => workbook.getTableFilter('table-dates', -1)).toThrow(RangeError);
+        await expect(workbook.setTableFilter('table-dates', 0, {
+            ...filter,
+            dateGroupItems: [{ dateTimeGrouping: 'day', year: 2024, month: 2, day: 30 }],
+        } as never)).resolves.toBe(false);
+        await expect(workbook.setTableFilter('table-dates', 2, filter as never)).resolves.toBe(false);
+        const other = workbook.getSheetBySheetId('sheet2')!;
+        expect(other.getTableFilter('table-dates', 0)).toBeUndefined();
+        await expect(other.resetFilter('table-dates', 0)).resolves.toBe(false);
+        await expect(other.setTableFilter('table-dates', 0, filter as never)).resolves.toBe(false);
+        expect(workbook.getTableFilter('table-dates', 0)).toEqual(filter);
+        // The invalid requests above must not append an undo entry.
+        const commands = testBed.get(ICommandService);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(workbook.getTableFilter('table-dates', 0)).toBeUndefined();
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(workbook.getTableFilter('table-dates', 0)).toEqual(filter);
+        await expect(worksheet.resetFilter('table-dates', 0)).resolves.toBe(true);
+        expect(worksheet.getTableFilter('table-dates', 0)).toBeUndefined();
     });
 
     it('adds and resizes tables through workbook and worksheet facades', async () => {

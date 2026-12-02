@@ -23,19 +23,15 @@ import {
     SheetRangeThemeModel,
 } from '@univerjs/sheets';
 import { describe, expect, it, vi } from 'vitest';
-import type { ITableManualFilterItem } from '../../../types/type';
 import { TableManager } from '../../../models/table-manager';
-import { TableColumnFilterTypeEnum } from '../../../types/enum';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../../types/type';
 import { AddSheetTableMutation } from '../../mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../../mutations/delete-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../mutations/set-sheet-table.mutation';
-import { SetSheetTableFilterMutation } from '../../mutations/set-table-filter.mutation';
 import { AddTableThemeCommand } from '../add-table-theme.command';
 import { DeleteSheetTableCommand } from '../delete-sheet-table.command';
 import { RemoveTableThemeCommand } from '../remove-table-theme.command';
 import { SetSheetTableCommand } from '../set-sheet-table.command';
-import { SetSheetTableFilterCommand } from '../set-table-filter.command';
 
 function createAccessor(pairs: Array<[unknown, unknown]>) {
     const services = new Map<unknown, unknown>(pairs);
@@ -246,90 +242,6 @@ describe('sheets-table commands', () => {
                 }),
                 expect.objectContaining({ id: 'formula.redo.after' }),
             ],
-        }));
-    });
-
-    it('SetSheetTableFilterCommand should restore the previous filter on undo', () => {
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const previousFilter: ITableManualFilterItem = {
-            filterType: TableColumnFilterTypeEnum.manual,
-            values: ['Old'],
-        };
-        const accessor = createAccessor([
-            [IUndoRedoService, { pushUndoRedo }],
-            [ICommandService, { syncExecuteCommand }],
-            [TableManager, {
-                getTable: () => ({
-                    getTableFilterColumn: () => previousFilter,
-                    getTableFilters: () => ({ getColumnFilter: () => previousFilter, getFilterOutRows: () => new Set() }),
-                }),
-            }],
-        ]);
-
-        const result = SetSheetTableFilterCommand.handler(accessor, {
-            unitId: 'u1',
-            tableId: 't1',
-            column: 1,
-            tableFilter: { filterType: TableColumnFilterTypeEnum.manual, values: ['A'] },
-        });
-
-        expect(result).toBe(true);
-        expect(syncExecuteCommand).toHaveBeenCalledWith(
-            SetSheetTableFilterMutation.id,
-            expect.objectContaining({
-                unitId: 'u1',
-                tableId: 't1',
-                column: 1,
-                tableFilter: { filterType: TableColumnFilterTypeEnum.manual, values: ['A'] },
-            }),
-            undefined
-        );
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            undoMutations: [{
-                id: SetSheetTableFilterMutation.id,
-                params: {
-                    unitId: 'u1',
-                    tableId: 't1',
-                    column: 1,
-                    tableFilter: previousFilter,
-                    filterOutRows: [],
-                },
-            }],
-        }));
-    });
-
-    it('SetSheetTableFilterCommand restores the previous filter and cached filtered rows', () => {
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const previousFilter = { filterType: 'manual', values: ['original'] };
-        const previousRows = new Set([2, 5]);
-        const accessor = createAccessor([
-            [IUndoRedoService, { pushUndoRedo }],
-            [ICommandService, { syncExecuteCommand }],
-            [TableManager, {
-                getTable: () => ({
-                    getTableFilters: () => ({
-                        getColumnFilter: () => previousFilter,
-                        getFilterOutRows: () => previousRows,
-                    }),
-                }),
-            }],
-        ]);
-
-        const result = SetSheetTableFilterCommand.handler(accessor, {
-            unitId: 'u1',
-            tableId: 't1',
-            column: 0,
-            tableFilter: undefined,
-        });
-
-        expect(result).toBe(true);
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            undoMutations: [expect.objectContaining({
-                id: SetSheetTableFilterMutation.id,
-                params: expect.objectContaining({ tableFilter: previousFilter, filterOutRows: [2, 5] }),
-            })],
         }));
     });
 

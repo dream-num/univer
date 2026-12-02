@@ -15,9 +15,10 @@
  */
 
 import type { KeyboardEvent } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { ConfigContext } from '../config-provider/ConfigProvider';
 import { CHECKERBOARD_BACKGROUND_STYLE, hsvToRgb } from './color-conversion';
 
 interface IAlphaSliderProps {
@@ -28,6 +29,7 @@ interface IAlphaSliderProps {
 }
 
 export function AlphaSlider({ hsv, alpha, onChange, onChanged }: IAlphaSliderProps) {
+    const { locale } = useContext(ConfigContext);
     const [isDragging, setIsDragging] = useState(false);
     const sliderRef = useRef<HTMLDivElement>(null);
     const thumbRef = useRef<HTMLDivElement>(null);
@@ -37,7 +39,7 @@ export function AlphaSlider({ hsv, alpha, onChange, onChanged }: IAlphaSliderPro
         const slider = sliderRef.current;
         if (!slider) return;
 
-        const thumbSize = thumbRef.current?.clientWidth || 16;
+        const thumbSize = thumbRef.current?.offsetWidth ?? 0;
 
         const rect = slider.getBoundingClientRect();
         const maxX = rect.width - thumbSize;
@@ -104,6 +106,7 @@ export function AlphaSlider({ hsv, alpha, onChange, onChanged }: IAlphaSliderPro
     };
 
     const safeAlpha = Math.min(Math.max(alpha, 0), 1);
+    const percent = safeAlpha * 100;
     const color = hsvToRgb(...hsv);
 
     return (
@@ -125,10 +128,10 @@ export function AlphaSlider({ hsv, alpha, onChange, onChanged }: IAlphaSliderPro
                 data-u-comp="color-picker-alpha-slider-track"
                 role="slider"
                 tabIndex={0}
-                aria-label="Alpha"
+                aria-label={locale?.ColorPicker.opacity}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={Math.round(safeAlpha * 100)}
+                aria-valuenow={Math.round(percent)}
                 className={clsx(
                     `
                       univer-relative univer-h-3 univer-w-full univer-cursor-pointer univer-rounded-full univer-ring-1
@@ -163,8 +166,8 @@ export function AlphaSlider({ hsv, alpha, onChange, onChanged }: IAlphaSliderPro
                         !isDragging && 'univer-transition-[left,transform] univer-duration-100'
                     )}
                     style={{
-                        left: `calc(8px + (100% - 16px) * ${safeAlpha})`,
-                        transform: isDragging ? 'translate(-50%, -50%) scale(1.1)' : 'translate(-50%, -50%)',
+                        left: `${percent}%`,
+                        transform: `translate(-${percent}%, -50%) scale(${isDragging ? 1.1 : 1})`,
                         ...CHECKERBOARD_BACKGROUND_STYLE,
                     }}
                 >

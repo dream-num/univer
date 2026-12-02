@@ -15,9 +15,10 @@
  */
 
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { ConfigContext } from '../config-provider/ConfigProvider';
 import { hsvToHex } from './color-conversion';
 
 interface IColorSpectrumProps {
@@ -27,6 +28,7 @@ interface IColorSpectrumProps {
 }
 
 export function ColorSpectrum({ hsv, onChange, onChanged }: IColorSpectrumProps) {
+    const { locale } = useContext(ConfigContext);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const hsvRef = useRef(hsv);
@@ -160,8 +162,9 @@ export function ColorSpectrum({ hsv, onChange, onChanged }: IColorSpectrumProps)
         <div
             data-u-comp="color-picker-spectrum"
             ref={containerRef}
+            role="group"
             tabIndex={0}
-            aria-label="Color spectrum"
+            aria-label={locale?.ColorPicker.spectrum}
             className={clsx(
                 `
                   univer-relative univer-size-full univer-touch-none univer-select-none univer-overflow-hidden

@@ -39,10 +39,10 @@ export function FilterValueSelectionActions({ model, items }: IFilterValueSelect
             "
         >
             <div className="univer-flex univer-flex-wrap univer-items-center univer-gap-x-1">
-                <Button variant="link" size="small" disabled={!items.length} onClick={() => model.onCheckAllToggled(true)}>
+                <Button variant="text" size="small" disabled={!items.length} onClick={() => model.onCheckAllToggled(true)}>
                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.select-all')}
                 </Button>
-                <Button variant="link" size="small" disabled={!items.length} onClick={() => model.onCheckAllToggled(false)}>
+                <Button variant="text" size="small" disabled={!items.length} onClick={() => model.onCheckAllToggled(false)}>
                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.clear-selection')}
                 </Button>
             </div>

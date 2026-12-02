@@ -66,6 +66,9 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Farebný odtieň',
+            opacity: 'Krytie',
+            spectrum: 'Farebné spektrum',
             more: 'Viac farieb',
             cancel: 'zrušiť',
             confirm: 'OK',

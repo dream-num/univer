@@ -66,6 +66,9 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Rona',
+            opacity: 'Opasitas',
+            spectrum: 'Spektrum warna',
             more: 'Warna Lainnya',
             cancel: 'Batal',
             confirm: 'OK',

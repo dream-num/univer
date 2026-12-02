@@ -136,6 +136,17 @@ describe('date group selection drafts', () => {
         expect(getDateGroupSelectionState(changed, 'jan')).toBe('partial');
     });
 
+    it('compares typed literals by semantic identity independent of object property order', () => {
+        const candidate = { type: 'number', value: 1 };
+        const draft = createDateGroupSelectionDraft(
+            { values: [{ value: 1, type: 'number' }] },
+            [{ key: 'n', literal: candidate, hasData: true, count: 1 }],
+            (value) => `${value.type}:${value.value}`
+        );
+        expect(getDateGroupSelectionState(draft, 'n')).toBe('checked');
+        expect(serializeDateGroupSelectionDraft(applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'n' })).values).toEqual([]);
+    });
+
     it('removes only covered group prefixes and keeps typed literal identities distinct', () => {
         const typed = [{ key: 'n', literal: { type: 'number', value: 1 }, hasData: true, count: 1 }, { key: 's', literal: { type: 'string', value: '1' }, hasData: true, count: 1 }];
         let draft = createDateGroupSelectionDraft({ values: [typed[0].literal], dateGroupItems: [january, day1] }, typed);

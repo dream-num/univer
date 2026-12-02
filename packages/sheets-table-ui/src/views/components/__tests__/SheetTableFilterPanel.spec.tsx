@@ -75,6 +75,7 @@ import type { IConditionInfo } from '../type';
 import { SheetsTableMobileComponentController } from '../../../controllers/mobile/sheet-table-component.controller';
 import { SheetsTableComponentController } from '../../../controllers/sheet-table-component.controller';
 import { SheetTableThemeUIController } from '../../../controllers/sheet-table-theme-ui.controller';
+import enUS from '../../../locale/en-US';
 import { SheetsTableUiService } from '../../../services/sheets-table-ui.service';
 import { MobileSheetTableFilterPanel } from '../MobileSheetTableFilterPanel';
 import { SheetTableConditionPanel } from '../SheetTableConditionPanel';
@@ -514,6 +515,7 @@ function createTestBed(): ITestBed {
     univer.registerPlugin(TestPlugin);
 
     const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
     localeService.load({
         [LocaleType.EN_US]: {
             'sheets-table': {
@@ -706,7 +708,8 @@ async function selectRangeThroughDialog(container: HTMLElement, rangeText: strin
 
 function clickCheckboxByText(container: HTMLElement, text: string): void {
     const label = Array.from(container.querySelectorAll('label')).find((item) => item.textContent?.includes(text));
-    const input = label?.querySelector('input');
+    const input = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+        .find((item) => item.getAttribute('aria-label') === text) ?? label?.querySelector('input');
     if (!input) {
         throw new Error(`Checkbox with text "${text}" was not found.`);
     }
@@ -1244,7 +1247,7 @@ describe('sheet table view components', () => {
             throw new Error('Filter search input was not found.');
         }
         changeInput(searchInput, 'bo');
-        clickCheckboxByText(container, 'Select all');
+        clickButtonByText(container, 'Replace with selected results');
         clickButtonByText(container, 'Confirm');
         await flushCommands();
 
@@ -1275,7 +1278,7 @@ describe('sheet table view components', () => {
         root = rendered.root;
         container = rendered.container;
 
-        const selectAllLabel = Array.from(container.querySelectorAll('label'))
+        const selectAllLabel = Array.from(container.querySelectorAll('button'))
             .find((item) => item.textContent?.includes('Select all'));
 
         expect(selectAllLabel?.textContent).toContain('(1/3)');

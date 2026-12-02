@@ -83,6 +83,7 @@
         "@univerjs/icons": "1.52.0",
         "@univerjs/icons-svg": "1.52.0",
         "@univerjs/sheets": "workspace:*",
+        "@univerjs/sheets-filter-ui": "workspace:*",
         "@univerjs/sheets-formula-ui": "workspace:*",
         "@univerjs/sheets-sort": "workspace:*",
         "@univerjs/sheets-table": "workspace:*",

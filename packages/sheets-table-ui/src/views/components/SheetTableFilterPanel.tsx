@@ -28,7 +28,6 @@ import {
 import { WorkbookEditablePermission } from '@univerjs/sheets';
 import { SheetsSortService, SortRangeCommand, SortType } from '@univerjs/sheets-sort';
 import {
-    isManualTableFilter,
     SetSheetTableSortStateCommand,
     SheetsTableSortStateEnum,
     SheetTableInsertColumnAtCommand,
@@ -49,6 +48,7 @@ import { FilterByEnum } from '../../types';
 import { SheetTableColorFilterPanel } from './SheetTableColorFilterPanel';
 import { SheetTableConditionPanel } from './SheetTableConditionPanel';
 import { SheetTableItemsFilterPanel } from './SheetTableItemsFilterPanel';
+import { TableDateGroupFilterPanel } from './TableDateGroupFilterPanel';
 import { getInitConditionInfo } from './util';
 
 const FILTER_BY_OPTIONS: Array<{ label: LocaleKey; value: FilterByEnum }> = [
@@ -89,6 +89,7 @@ export function SheetTableFilterPanel() {
             : data.map((item) => item.valueKey ?? item.title)
     ));
     const [selectAllRequested, setSelectAllRequested] = useState(false);
+    const [dateDraft, setDateDraft] = useState(() => tableUiService.createDateGroupDraft(unitId, subUnitId, tableId, columnIndex));
     const [filterBy, setFilterBy] = useState(currentFilterBy || FilterByEnum.Items);
 
     const [conditionInfo, setConditionInfo] = useState<IConditionInfo>(() => {
@@ -108,7 +109,9 @@ export function SheetTableFilterPanel() {
     const canDeleteColumn = tableRange.endColumn > tableRange.startColumn;
 
     const closeDialog = (): void => {
-        sheetsTableComponentController.closeFilterPanel();
+        if (sheetsTableComponentController.getCurrentTableFilterInfo() === tableFilterPanelInfo) {
+            sheetsTableComponentController.closeFilterPanel();
+        }
     };
     const onCancel = () => {
         closeDialog();
@@ -176,24 +179,22 @@ export function SheetTableFilterPanel() {
     };
 
     const onApply = async () => {
+        if (sheetsTableComponentController.getCurrentTableFilterInfo() !== tableFilterPanelInfo) {
+            return;
+        }
         let filter: ITableFilterItem | undefined;
         if (filterBy === FilterByEnum.Items) {
-            filter = tableUiService.createItemFilter(
-                unitId,
-                tableId,
-                columnIndex,
-                tableUiService.getTableFilterItems(unitId, subUnitId, tableId, columnIndex),
-                checkedItemSet,
-                selectAllRequested
-            );
-            const originFilter = table.getTableFilterColumn(columnIndex);
-            if (isManualTableFilter(originFilter) && isManualTableFilter(filter)) {
-                const originValue = originFilter.values;
-                if (originValue.join(',') === filter.values.join(',')) {
-                    closeDialog();
-                    return;
-                }
-            } else if (!filter && !originFilter) {
+            filter = dateDraft.legacyExclude
+                ? tableUiService.createItemFilter(
+                    unitId,
+                    tableId,
+                    columnIndex,
+                    tableUiService.getTableFilterItems(unitId, subUnitId, tableId, columnIndex),
+                    checkedItemSet,
+                    selectAllRequested
+                )
+                : tableUiService.serializeDateGroupDraft(dateDraft);
+            if (!dateDraft.legacyExclude && !dateDraft.reselected && !dateDraft.selection.dirty && currentFilterBy === FilterByEnum.Items) {
                 closeDialog();
                 return;
             }
@@ -242,6 +243,15 @@ export function SheetTableFilterPanel() {
 
     return (
         <div
+            role="dialog"
+            aria-label={localeService.t<LocaleKey>('sheets-table-ui.filter.title')}
+            onKeyDown={(event) => {
+                if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeDialog();
+                }
+            }}
             className={`
               univer-box-border univer-flex univer-max-h-[calc(100vh-1rem)] univer-w-[400px]
               univer-max-w-[calc(100vw-1rem)] univer-flex-col univer-overflow-auto univer-rounded-md univer-bg-gray-0
@@ -335,17 +345,19 @@ export function SheetTableFilterPanel() {
             <div className="univer-z-10 univer-h-60">
                 <div className="univer-mt-3 univer-size-full">
                     {filterBy === FilterByEnum.Items && (
-                        <SheetTableItemsFilterPanel
-                            tableFilter={tableFilter}
-                            unitId={unitId}
-                            subUnitId={subUnitId}
-                            tableId={tableId}
-                            columnIndex={columnIndex}
-                            checkedItemSet={checkedItemSet}
-                            setCheckedItemSet={setCheckedItemSet}
-                            onSelectAllChange={setSelectAllRequested}
-                            onItemChange={() => setSelectAllRequested(false)}
-                        />
+                        <TableDateGroupFilterPanel draft={dateDraft} onChange={setDateDraft}>
+                            <SheetTableItemsFilterPanel
+                                tableFilter={tableFilter}
+                                unitId={unitId}
+                                subUnitId={subUnitId}
+                                tableId={tableId}
+                                columnIndex={columnIndex}
+                                checkedItemSet={checkedItemSet}
+                                setCheckedItemSet={setCheckedItemSet}
+                                onSelectAllChange={setSelectAllRequested}
+                                onItemChange={() => setSelectAllRequested(false)}
+                            />
+                        </TableDateGroupFilterPanel>
                     )}
                     {filterBy === FilterByEnum.Color && (
                         <SheetTableColorFilterPanel colors={colors} onChange={setColors} />

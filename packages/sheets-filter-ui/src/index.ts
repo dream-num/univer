@@ -40,3 +40,4 @@ export {
 export { ISheetsFilterPanelService, SheetsFilterPanelService } from './services/sheets-filter-panel.service';
 export { FilterPanel } from './views/components/SheetsFilterPanel';
 export { SheetsFilterRenderController } from './views/render-modules/sheets-filter.render-controller';
+export { generateDateGroupFilterCandidates, ISheetsGenerateFilterValuesService } from './worker/generate-filter-values.service';

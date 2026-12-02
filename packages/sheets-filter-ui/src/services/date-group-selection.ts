@@ -88,6 +88,7 @@ export function buildDateGroupCandidates<T>(
     const roots: IMutableDateGroupCandidate<T>[] = [];
     const groups = new Map<string, IMutableDateGroupCandidate<T>>();
     const literals = new Map<string, IMutableDateGroupCandidate<T>>();
+    const literalRoots: IMutableDateGroupCandidate<T>[] = [];
     function addGroup(group: IDateGroupItem, count: number, literal?: T): void {
         let children = roots;
         const depth = GRANULARITIES.indexOf(group.dateTimeGrouping);
@@ -114,7 +115,7 @@ export function buildDateGroupCandidates<T>(
     }
     for (const value of values) {
         const parts = value.serial == null ? null : getDateGroupFilterParts(value.serial, context);
-        if (parts) {
+        if (parts && parts.day > 0) {
             addGroup({ dateTimeGrouping: 'second', year: parts.year, month: parts.month, day: parts.day, hour: parts.hours, minute: parts.minutes, second: parts.seconds }, value.count, value.literal);
         } else {
             const key = `value:${value.key}`;
@@ -123,7 +124,16 @@ export function buildDateGroupCandidates<T>(
                 node.count += value.count;
                 node.hasData = node.count > 0;
             } else {
-                literals.set(key, { key, literal: value.literal, hasData: value.count > 0, count: value.count, complete });
+                const literal = { key, literal: value.literal, hasData: value.count > 0, count: value.count, complete };
+                literals.set(key, literal);
+                if (parts) {
+                    // The 1900 epoch belongs to January, but OOXML cannot represent native day zero.
+                    const month: IDateGroupItem = { dateTimeGrouping: 'month', year: parts.year, month: parts.month };
+                    addGroup(month, value.count);
+                    groups.get(getDateGroupCandidateKey(month))!.children!.push(literal);
+                } else {
+                    literalRoots.push(literal);
+                }
             }
         }
     }
@@ -131,6 +141,9 @@ export function buildDateGroupCandidates<T>(
         addGroup(group, 0);
     }
     const compare = (a: IMutableDateGroupCandidate<T>, b: IMutableDateGroupCandidate<T>) => {
+        if (!a.group || !b.group) {
+            return Number(!!b.group) - Number(!!a.group);
+        }
         const depth = GRANULARITIES.indexOf(a.group!.dateTimeGrouping);
         return a.group![FIELDS[depth]]! - b.group![FIELDS[depth]]!;
     };
@@ -139,7 +152,7 @@ export function buildDateGroupCandidates<T>(
         nodes.forEach((node) => sort(node.children ?? []));
     }
     sort(roots);
-    return [...roots, ...literals.values()];
+    return [...roots, ...literalRoots];
 }
 
 /** Stable identities are independent of locale, captions, and current worksheet membership. */
@@ -197,7 +210,11 @@ export function createDateGroupSelectionDraft<T>(
     }
     visit(candidates);
     const snapshot = Tools.deepClone(original);
-    return updateDraft({ original: snapshot, value: snapshot, candidates, index, parents, literalKey, states: new Map(), dirty: false }, snapshot, false);
+    const editable = { ...snapshot };
+    if (!editable.dateGroupItems?.length) {
+        delete editable.calendarType;
+    }
+    return updateDraft({ original: snapshot, value: editable, candidates, index, parents, literalKey, states: new Map(), dirty: false }, editable, false);
 }
 
 function updateDraft<T>(draft: IDateGroupSelectionDraft<T>, value: IDateGroupDraftValue<T>, dirty = true): IDateGroupSelectionDraft<T> {
@@ -205,15 +222,15 @@ function updateDraft<T>(draft: IDateGroupSelectionDraft<T>, value: IDateGroupDra
     const states = new Map<string, DateGroupSelectionState>();
     const selectedLiterals = new Set(value.values.map(literalKey));
     const groups = new Set((value.dateGroupItems ?? []).map(getDateGroupCandidateKey));
-    function state(node: IDateGroupCandidate<T>): DateGroupSelectionState {
-        const children = (node.children ?? []).map(state);
-        let checked = !!value.all;
+    function state(node: IDateGroupCandidate<T>, inherited = false): DateGroupSelectionState {
+        let checked = inherited || !!value.all;
         if (node.group && !checked) {
             const depth = GRANULARITIES.indexOf(node.group.dateTimeGrouping);
             for (let index = 0; index <= depth && !checked; index++) {
                 checked = groups.has(getDateGroupCandidateKey({ ...node.group, dateTimeGrouping: GRANULARITIES[index] }));
             }
         }
+        const children = (node.children ?? []).map((child) => state(child, checked));
         const literals = node.literalValues ?? (node.literal === undefined ? [] : [node.literal]);
         const literalStates = literals.map((literal) => selectedLiterals.has(literalKey(literal)));
         const allChildren = children.length > 0 && children.every((child) => child === 'checked');
@@ -223,7 +240,7 @@ function updateDraft<T>(draft: IDateGroupSelectionDraft<T>, value: IDateGroupDra
         states.set(node.key, result);
         return result;
     }
-    draft.candidates.forEach(state);
+    draft.candidates.forEach((node) => state(node));
     return { ...draft, value, dirty, states };
 }
 
@@ -278,6 +295,8 @@ function editNodes<T>(
         if (!affected.has(node.key)) {
             if (node.group) {
                 groups.push(node.group);
+            } else if (node.literal !== undefined) {
+                values.push(node.literal);
             }
             return;
         }

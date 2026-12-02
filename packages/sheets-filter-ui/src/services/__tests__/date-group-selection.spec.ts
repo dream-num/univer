@@ -40,6 +40,32 @@ const candidates: IDateGroupCandidate<string>[] = [{
 }, { key: 'text', literal: '2024', hasData: true, count: 1 }];
 
 describe('date group selection drafts', () => {
+    it('preserves an inert legacy calendar on no-op but omits it when first selecting a native group', () => {
+        const original = { values: [], dateGroupItems: [], calendarType: 'japan' };
+        const draft = createDateGroupSelectionDraft<string>(original, candidates);
+        expect(serializeDateGroupSelectionDraft(draft)).toEqual(original);
+        expect(serializeDateGroupSelectionDraft(applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'jan' })))
+            .toEqual({ values: [], dateGroupItems: [january] });
+    });
+
+    it('keeps 1900 serial zero as a literal inside its valid month and splits the selected month accurately', () => {
+        const nodes = buildDateGroupCandidates([
+            { key: 'zero', literal: 'zero', serial: 0, count: 1 },
+            { key: 'one', literal: 'one', serial: 1, count: 1 },
+        ], { dateSystem: DateSystem.Date1900 });
+        const month = nodes[0].children![0];
+        const zero = month.children!.find((node) => node.literal === 'zero')!;
+        const day = month.children!.find((node) => node.group)!;
+        expect(zero).toBeDefined();
+        expect(month.children!.filter((node) => node.group).map((node) => node.group!.day)).toEqual([1]);
+        const draft = createDateGroupSelectionDraft({ values: [], dateGroupItems: [month.group!] }, nodes);
+        expect(getDateGroupSelectionState(draft, zero.key)).toBe('checked');
+        expect(serializeDateGroupSelectionDraft(applyDateGroupSelectionAction(draft, { kind: 'toggle', key: zero.key })))
+            .toEqual({ values: [], dateGroupItems: [day.group!] });
+        expect(serializeDateGroupSelectionDraft(applyDateGroupSelectionAction(draft, { kind: 'toggle', key: day.key })))
+            .toEqual({ values: ['zero'] });
+    });
+
     it('indexes only existing timestamps through six levels and retains selected empty groups', () => {
         const candidates = buildDateGroupCandidates([
             { key: 'zero', literal: 'epoch', serial: 0, count: 2 },

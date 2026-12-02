@@ -548,9 +548,14 @@ describe('Test dependency', () => {
             await formulaDependencyGenerator.generate();
 
             const dependencyManagerService = get(IDependencyManagerService);
-            const rTree = (dependencyManagerService as any)._dependencyRTreeCache;
-            const initialCount = rTree.getTree(testUnitId, testSheetId).all().length;
-            expect(initialCount).toBe(1);
+            const dependencyAt = (row: number, column: number) => dependencyManagerService.searchDependency([{
+                unitId: testUnitId,
+                sheetId: testSheetId,
+                range: { startRow: row, endRow: row, startColumn: column, endColumn: column },
+            }]);
+            const initialDependencies = dependencyAt(9, 1);
+            expect(initialDependencies.size).toBe(1);
+            expect(dependencyAt(10, 1).size).toBe(0);
 
             // Trigger second recalculation
             formulaCurrentConfigService.load({
@@ -583,16 +588,17 @@ describe('Test dependency', () => {
 
             await formulaDependencyGenerator.generate();
 
-            const subsequentCount = rTree.getTree(testUnitId, testSheetId).all().length;
-            expect(subsequentCount).toBe(1);
+            const subsequentDependencies = dependencyAt(9, 1);
+            expect(subsequentDependencies).toEqual(initialDependencies);
+            expect(dependencyAt(10, 1).size).toBe(0);
 
-            // When a formula cell is edited or deleted, removeFormulaDependency clears its cache
+            // When a formula cell is edited or deleted, removeFormulaDependency clears its index.
             dependencyManagerService.removeFormulaDependency(testUnitId, testSheetId, 0, 2);
-            expect(rTree.getTree(testUnitId, testSheetId).all().length).toBe(0);
+            expect(dependencyAt(9, 1).size).toBe(0);
 
-            // Subsequent recalculation re-registers and inserts it once
+            // Subsequent recalculation re-registers the dependency exactly once.
             await formulaDependencyGenerator.generate();
-            expect(rTree.getTree(testUnitId, testSheetId).all().length).toBe(1);
+            expect(dependencyAt(9, 1)).toEqual(initialDependencies);
         });
     });
 

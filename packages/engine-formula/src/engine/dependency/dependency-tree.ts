@@ -192,6 +192,11 @@ export class FormulaDependencyTreeVirtual extends FormulaDependencyTreeCalculato
     }
 
     toRTreeItem(): IUnitRange[] {
+        // Other formulas consume cell values but publish separate results, not cell values.
+        if (this.type === FormulaDependencyTreeType.OTHER_FORMULA) {
+            return [];
+        }
+
         const currentRow = this.row;
         const currentColumn = this.column;
 
@@ -464,6 +469,11 @@ export class FormulaDependencyTree extends FormulaDependencyTreeCalculator {
     // }
 
     toRTreeItem(): IUnitRange[] {
+        // Other formulas consume cell values but publish separate results, not cell values.
+        if (this.type === FormulaDependencyTreeType.OTHER_FORMULA) {
+            return [];
+        }
+
         if (this.featureId != null) {
             return this.featureDirtyRanges;
         }

@@ -103,6 +103,13 @@ describe('FormulaDependencyTree', () => {
         expect(tree.toRTreeItem()).toEqual(tree.featureDirtyRanges);
     });
 
+    it('should not publish a cell output range for other formulas', () => {
+        const tree = createTree(15);
+        tree.type = FormulaDependencyTreeType.OTHER_FORMULA;
+
+        expect(tree.toRTreeItem()).toEqual([]);
+    });
+
     it('should detect excluded range with finite and NaN boundaries', () => {
         const tree = createTree(13);
         tree.rangeList = [
@@ -193,6 +200,16 @@ describe('FormulaDependencyTreeVirtual', () => {
 
         virtualTree.dispose();
         expect(virtualTree.refTree).toBeNull();
+    });
+
+    it('should not publish a cell output range for other formulas', () => {
+        const refTree = createTree(32);
+        const virtualTree = new FormulaDependencyTreeVirtual();
+        virtualTree.treeId = 33;
+        virtualTree.refTree = refTree;
+        virtualTree.type = FormulaDependencyTreeType.OTHER_FORMULA;
+
+        expect(virtualTree.toRTreeItem()).toEqual([]);
     });
 });
 

@@ -22,6 +22,21 @@ export type { IUniverSheetsFilterUIConfig } from './config/config';
 export { menuSchema as SheetsFilterUIMenuSchema } from './menu/schema';
 export { UniverSheetsFilterMobileUIPlugin } from './mobile-plugin';
 export { UniverSheetsFilterUIPlugin } from './plugin';
+export type {
+    DateGroupSelectionState,
+    IDateGroupCandidate,
+    IDateGroupCandidateValue,
+    IDateGroupDraftValue,
+    IDateGroupSelectionAction,
+    IDateGroupSelectionDraft,
+} from './services/date-group-selection';
+export {
+    applyDateGroupSelectionAction,
+    buildDateGroupCandidates,
+    createDateGroupSelectionDraft,
+    getDateGroupSelectionState,
+    serializeDateGroupSelectionDraft,
+} from './services/date-group-selection';
 export { ISheetsFilterPanelService, SheetsFilterPanelService } from './services/sheets-filter-panel.service';
 export { FilterPanel } from './views/components/SheetsFilterPanel';
 export { SheetsFilterRenderController } from './views/render-modules/sheets-filter.render-controller';

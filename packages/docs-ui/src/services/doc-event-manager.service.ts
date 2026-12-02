@@ -37,7 +37,9 @@ import {
     getDocsTableRenderViewport,
     getTableIdAndSliceIndex,
     getTopmostDocsTableHit,
+    PageLayoutType,
     TRANSFORM_CHANGE_OBSERVABLE_TYPE,
+    Vector2,
 } from '@univerjs/engine-render';
 import { BehaviorSubject, distinctUntilChanged, filter, map, Subject, switchMap, take, tap, throttleTime } from 'rxjs';
 import type { IDocHoverRangeGeometry } from './doc-hover-range-geometry';
@@ -803,10 +805,12 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         return cache.allBounds.bounds;
     }
 
-    private _buildStoryCustomRangeBounds(): ICustomRangeBound[] {
+    private _buildStoryCustomRangeBounds(firstPage = 0, lastPage = Infinity): ICustomRangeBound[] {
         const { unit } = this._context;
         const bounds: ICustomRangeBound[] = [];
-        this._skeleton.getSkeletonData()?.pages.forEach((page, pageIndex) => {
+        const pages = this._skeleton.getSkeletonData()?.pages ?? [];
+        for (let pageIndex = firstPage; pageIndex < pages.length && pageIndex <= lastPage; pageIndex++) {
+            const page = pages[pageIndex];
             for (const segmentId of [page.headerId, page.footerId]) {
                 if (!segmentId) {
                     continue;
@@ -819,18 +823,39 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
                     }
                 }
             }
-        });
+        }
         return bounds;
     }
 
     private _calcActiveRanges(point: { x: number; y: number }): ICustomRangeActive[] {
         const { scene, unit } = this._context;
         const viewport = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
-        if (unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.MODERN || viewport?.isActive !== true) {
+        const flavor = unit.getSnapshot().documentStyle.documentFlavor;
+        const pages = this._skeleton.getSkeletonData()?.pages ?? [];
+        if (flavor === DocumentFlavor.TRADITIONAL && pages.length > 1) {
+            const { docsLeft, docsTop, pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop } = this._documents.getOffsetConfig();
+            const { page, pageNumber } = this._skeleton.findEditAreaByCoord(
+                Vector2.create(point.x - docsLeft, point.y - docsTop),
+                pageLayoutType,
+                pageMarginLeft,
+                pageMarginTop
+            );
+            if (page && page.st >= 0 && page.ed >= page.st) {
+                // Include neighbors for selection padding at page edges. Preserve model order for nested fields.
+                const first = Math.max(0, pageNumber - 1);
+                const last = Math.min(pages.length - 1, pageNumber + 1);
+                const nearby = pages.slice(first, last + 1);
+                const ranges = (unit.getBody()?.customRanges ?? []).filter((range) =>
+                    !Number.isSafeInteger(range.startIndex) || !Number.isSafeInteger(range.endIndex) || range.endIndex < range.startIndex ||
+                    nearby.some((p) => p.st >= 0 && range.startIndex <= p.ed && range.endIndex >= p.st));
+                const body = this._getBodyCustomRangeBounds(ranges, this._getCustomRangeBoundsCache(), new Map());
+                return this._hitCustomRangeBounds(point, [...body.bounds, ...this._buildStoryCustomRangeBounds(first, last)]);
+            }
+        }
+        if (flavor !== DocumentFlavor.MODERN || viewport?.isActive !== true) {
             return this._hitCustomRangeBounds(point, this._getAllCustomRangeBounds());
         }
 
-        const pages = this._skeleton.getSkeletonData()?.pages ?? [];
         if (pages.length === 0) {
             return [];
         }
@@ -1129,8 +1154,11 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
                 bottom: bound.rect.bottom,
             },
         }));
+        this._segmentParagraphBounds.clear();
         const handleSegment = (segmentId: string) => {
-            this._segmentParagraphBounds.set(segmentId, this._buildParagraphBoundsBySegment(segmentId) ?? new Map());
+            if (!this._segmentParagraphBounds.has(segmentId)) {
+                this._segmentParagraphBounds.set(segmentId, this._buildParagraphBoundsBySegment(segmentId) ?? new Map());
+            }
         };
 
         this._skeleton.getSkeletonData()?.pages.forEach((page) => {

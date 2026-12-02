@@ -65,6 +65,7 @@ import type {
     IDocumentSkeletonDivide,
     IDocumentSkeletonFontStyle,
     IDocumentSkeletonGlyph,
+    IDocumentSkeletonHeaderFooter,
     IDocumentSkeletonLine,
     IDocumentSkeletonPage,
     IDocumentSkeletonParagraphBorders,
@@ -1450,7 +1451,8 @@ function collectPageTables(options: ICollectPageTablesOptions): void {
 
         table.rows.forEach((row, rowIndex) => {
             row.cells.forEach((cell, columnIndex) => {
-                if ((cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
+                if ((!includeCells && !cell.skeTables?.size) ||
+                    (cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
                     return;
                 }
 
@@ -1865,10 +1867,6 @@ export function getFontCreateConfig(
         renderConfig = {},
     } = sectionBreakConfig;
     const snapshot = viewModel.getSnapshot?.();
-    const bullet = resolveDocumentParagraphBullet(snapshot ?? {}, paragraph);
-    const paragraphStyle = snapshot
-        ? resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, { styles: snapshot.styles, paragraphStyleId: paragraph.styleId })
-        : paragraph.paragraphStyle ?? {};
     const { isRenderStyle } = renderConfig;
     const startIndex = paragraphNode.contentStartIndex;
     const originTextRun = viewModel.getTextRun(index + startIndex);
@@ -1886,7 +1884,7 @@ export function getFontCreateConfig(
     const isNoteReference = customRange?.rangeType === CustomRangeType.FOOTNOTE || customRange?.rangeType === CustomRangeType.ENDNOTE;
     const characterStyle = characterStyleId == null ? undefined : snapshot?.styles?.[characterStyleId];
     const ignoreCharacterStyle = isTocHyperlinkCharacterStyle(index + startIndex, viewModel, characterStyle);
-    const canCache = originTextRun != null && !showCustomRange && !showCustomDecoration &&
+    const canCache = !showCustomRange && !showCustomDecoration &&
         !ignoreCharacterStyle && index + startIndex !== paragraph.startIndex;
     const { st, ed } = textRun;
     let textStyle: IDocumentLayoutTextStyle = textRun.ts ?? {};
@@ -1902,6 +1900,10 @@ export function getFontCreateConfig(
         return cache;
     }
 
+    const bullet = resolveDocumentParagraphBullet(snapshot ?? {}, paragraph);
+    const paragraphStyle = snapshot
+        ? resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, { styles: snapshot.styles, paragraphStyleId: paragraph.styleId })
+        : paragraph.paragraphStyle ?? {};
     const { snapToGrid = BooleanNumber.TRUE, namedStyleType, textStyle: paragraphTextStyle } = paragraphStyle;
     const bulletTextStyle = bullet ? getBulletParagraphTextStyle(bullet, viewModel) : null;
     // Apply named style if it exists
@@ -2111,6 +2113,7 @@ export interface ILayoutContext {
     fieldCountCandidates?: Set<number>;
     fieldCountCycle?: boolean;
     headerFooterMinimumMargins?: Map<string, number>;
+    pageFieldConfigs?: WeakMap<IDocumentSkeletonHeaderFooter, ISectionBreakConfig>;
     noteReferences?: ReadonlyMap<number, INoteReferenceLayout>;
     footnoteLayout?: DocumentFootnoteLayout;
     endnoteLayout?: DocumentEndnoteLayout;

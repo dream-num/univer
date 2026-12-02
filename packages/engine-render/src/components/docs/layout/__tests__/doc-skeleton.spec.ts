@@ -62,6 +62,7 @@ import { registerDocumentLayoutPresentation } from '../../document-layout-presen
 import { registerDocumentReferenceLayoutResolver } from '../../document-reference-layout';
 import { setDocsTableRenderViewportProvider } from '../../table-render-viewport';
 import { DocumentViewModel } from '../../view-model/document-view-model';
+import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
 import { serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
 import { Hyphen } from '../hyphenation/hyphen';
@@ -4875,6 +4876,61 @@ describe('doc skeleton', () => {
 
         skeleton.dispose();
         univer.dispose();
+    });
+
+    it.each(['x', '你'])('rebuilds a continued paragraph from its first page for an inline edit (%s)', (replacement) => {
+        const metrics = mockCanvasTextMetrics();
+        const paragraph = 'alpha beta '.repeat(10);
+        const count = 12;
+        const createBed = (text: string) => createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: Array.from(text.matchAll(/\r|$/g), ({ index }) => ({ startIndex: index })),
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 240 },
+            },
+        });
+        const content = Array.from({ length: count }, () => paragraph).join('\r');
+        const before = createBed(content);
+        const skeleton = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const pages = skeleton.getSkeletonData()!.pages;
+            const pageIndex = pages.findIndex((page, index) => index > 0 &&
+                page.sections[0].columns[0].lines[0].paragraphIndex === pages[index - 1].sections[0].columns[0].lines.at(-1)?.paragraphIndex &&
+                page.sections[0].columns[0].lines[0].paragraphIndex < page.ed);
+            expect(pageIndex).toBeGreaterThan(0);
+            const offset = pages[pageIndex].sections[0].columns[0].lines[0].st + 1;
+            const removed = replacement === '你' ? 2 : 0;
+            const after = createBed(content.slice(0, offset) + replacement + content.slice(offset + removed));
+            before.viewModel.reset(after.dataModel);
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: offset,
+                priorityAnchor: offset + 1,
+                reuseUnaffectedTail: false,
+                invalidation: { oldStart: offset, oldEnd: offset + removed, newEnd: offset + 1 },
+            });
+            let progress = skeleton.stepIncrementalLayout(generation, 0);
+            for (let i = 0; i < count && !progress.anchorReady; i++) {
+                progress = skeleton.stepIncrementalLayout(generation, 0);
+            }
+            expect(progress.anchorReady).toBe(true);
+            const canonical = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+            try {
+                canonical.calculate();
+                for (const index of [pageIndex - 1, pageIndex]) {
+                    expect(normalizeSkeleton(skeleton.getSkeletonData()!.pages[index]))
+                        .toEqual(normalizeSkeleton(canonical.getSkeletonData()!.pages[index]));
+                }
+            } finally {
+                canonical.dispose();
+            }
+        } finally {
+            skeleton.dispose();
+            metrics.mockRestore();
+        }
     });
 
     it.each([

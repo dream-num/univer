@@ -25,6 +25,7 @@ import {
     Injector,
     JSONX,
     PresetListType,
+    SpacingRule,
     TextX,
     TextXActionType,
     Univer,
@@ -285,8 +286,9 @@ describe('custom-range hit testing with real document layout', () => {
         }
     });
 
-    it('keeps hover rectangles while scrolling within the buffer and rebuilds after a jump or layout change', () => {
+    it.each([DocumentFlavor.MODERN, DocumentFlavor.TRADITIONAL])('reuses nearby hover rectangles and updates after a scroll or edit in %s documents', (flavor) => {
         vi.useFakeTimers();
+        const paragraphStyle = flavor === DocumentFlavor.TRADITIONAL ? { lineSpacing: 20, spacingRule: SpacingRule.EXACT } : undefined;
         const paragraphs = Array.from({ length: 24 }, (_, index) => `Link ${index} example text\r`);
         const dataStream = `${paragraphs.join('')}\n`;
         const customRanges: ICustomRange[] = [];
@@ -299,13 +301,18 @@ describe('custom-range hit testing with real document layout', () => {
             id: 'hover-scroll-window',
             body: {
                 dataStream,
-                paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({ startIndex: match.index, paragraphId: `p-${index}` })),
+                paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({
+                    startIndex: match.index,
+                    paragraphId: `p-${index}`,
+                    paragraphStyle,
+                })),
                 sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'body' }],
                 customRanges,
             },
             documentStyle: {
-                documentFlavor: DocumentFlavor.MODERN,
-                pageSize: { width: 320, height: Number.POSITIVE_INFINITY },
+                documentFlavor: flavor,
+                pageSize: { width: 320, height: flavor === DocumentFlavor.TRADITIONAL ? 120 : Number.POSITIVE_INFINITY },
+                marginBottom: 8,
                 marginTop: 8,
                 marginLeft: 12,
             },
@@ -366,7 +373,7 @@ describe('custom-range hit testing with real document layout', () => {
             edit.push({
                 t: TextXActionType.INSERT,
                 len: inserted.length,
-                body: { dataStream: inserted, paragraphs: [{ startIndex: inserted.length - 1, paragraphId: 'inserted' }] },
+                body: { dataStream: inserted, paragraphs: [{ startIndex: inserted.length - 1, paragraphId: 'inserted', paragraphStyle }] },
             });
             model.apply(JSONX.getInstance().editOp(edit.serialize(), ['body']));
             manager.getViewModel().reset(model);
@@ -379,7 +386,7 @@ describe('custom-range hit testing with real document layout', () => {
             expect(clicks).toEqual(['link-20']);
             expect(lookup).not.toHaveBeenCalled();
 
-            model.updateDocumentDataPageSize(170, Number.POSITIVE_INFINITY);
+            model.updateDocumentDataPageSize(170, flavor === DocumentFlavor.TRADITIONAL ? 60 : Number.POSITIVE_INFINITY);
             manager.getViewModel().reset(model);
             skeleton.makeDirty(true);
             manager.recalculate();

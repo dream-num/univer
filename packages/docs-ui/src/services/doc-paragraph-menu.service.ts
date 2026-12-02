@@ -496,12 +496,12 @@ export class DocParagraphMenuService extends Disposable implements IRenderModule
     private _shouldOpenSlashMenuFromInput(config: IEditorInputConfig): boolean {
         const event = config.event as InputEvent;
         const content = config.content ?? event.data ?? '';
-        const range = this._getCollapsedTextRange(config);
-        if (!range || !this._canEditDocument(range, range.segmentId) || content !== '/') {
+        if (content !== '/') {
             return false;
         }
 
-        return true;
+        const range = this._getCollapsedTextRange(config);
+        return range != null && this._canEditDocument(range, range.segmentId);
     }
 
     private _getCollapsedTextRange(config: IEditorInputConfig): ITextRangeWithStyle | null {
@@ -857,7 +857,7 @@ export class DocParagraphMenuService extends Disposable implements IRenderModule
         return canEditDocumentTargets(
             this._permissionService,
             this._context.unitId,
-            range ? getDocumentEditTargetObjectIds(this._context.unit, segmentId, range) : []
+            () => range ? getDocumentEditTargetObjectIds(this._context.unit, segmentId, range) : []
         );
     }
 

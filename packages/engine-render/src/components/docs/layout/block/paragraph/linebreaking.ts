@@ -335,6 +335,26 @@ function _getListLevelAncestors(
     return listLevelAncestors;
 }
 
+// A parent restarts its child counters. Keep the displaced branch with the entry
+// that closed it so a local pagination checkpoint can restore the earlier counters.
+const closedListLevels = new WeakMap<IParagraphList, IParagraphList[][]>();
+
+export function getListLevelsBefore(levels: IParagraphList[][], offset: number): IParagraphList[][] {
+    const retained: IParagraphList[][] = [];
+    let remaining = levels;
+    for (let level = 0; level < remaining.length; level++) {
+        const entries = remaining[level] ?? [];
+        const firstChanged = entries.findIndex(({ paragraph }) => paragraph.startIndex >= offset);
+        if (firstChanged < 0) {
+            retained.push(entries.slice());
+            continue;
+        }
+        retained.push(entries.slice(0, firstChanged));
+        remaining = [...remaining.slice(0, level + 1), ...(closedListLevels.get(entries[firstChanged]) ?? [])];
+    }
+    return retained;
+}
+
 function _updateListLevelAncestors(
     paragraph: IParagraph,
     bullet?: IBullet,
@@ -372,12 +392,11 @@ function _updateListLevelAncestors(
     while (cacheItem.length <= nestingLevel) {
         cacheItem.push([]);
     }
-    cacheItem[nestingLevel].push({
-        bullet: bulletSkeleton,
-        paragraph,
-    });
-
-    cacheItem.splice(nestingLevel + 1); // Document renders from top to bottom, if a level is updated, the startIndex of data below it needs to be reset
+    const entry = { bullet: bulletSkeleton, paragraph };
+    cacheItem[nestingLevel].push(entry);
+    if (cacheItem.length > nestingLevel + 1) {
+        closedListLevels.set(entry, cacheItem.splice(nestingLevel + 1));
+    }
 
     listLevel?.set(listId, cacheItem);
 }
@@ -1136,7 +1155,7 @@ function _getParagraphBorderSpacing(
     };
 }
 
-function _prepareLineBreaking(
+export function prepareParagraphLineBreaking(
     ctx: ILayoutContext,
     viewModel: DocumentViewModel,
     curPage: IDocumentSkeletonPage,
@@ -1685,7 +1704,7 @@ export function lineBreaking(
         paragraphInlineSkeDrawingsByBlockId,
         resolvedParagraphStyle,
         segmentParagraphCache,
-    } = _prepareLineBreaking(
+    } = prepareParagraphLineBreaking(
         ctx,
         viewModel,
         curPage,

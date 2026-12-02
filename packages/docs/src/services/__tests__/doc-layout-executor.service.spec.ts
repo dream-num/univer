@@ -199,6 +199,7 @@ describe('DocLayoutExecutorService', () => {
         }));
         expect(executor.startLayout).toHaveBeenCalledWith({
             unitId: 'traditional-doc',
+            supportsAppliedLayoutVersion: true,
             mountId: 'mount-1',
             mountEpoch: 1,
             viewportEpoch: 1,
@@ -559,6 +560,7 @@ describe('DocLayoutExecutorService', () => {
 
         expect(executor.startLayout).toHaveBeenLastCalledWith({
             unitId: 'traditional-doc',
+            supportsAppliedLayoutVersion: true,
             mountId: 'mount-1',
             mountEpoch: 1,
             viewportEpoch: 1,
@@ -996,6 +998,26 @@ describe('DocLayoutExecutorService', () => {
         await expect(latestStart).resolves.toEqual(createStartResult(0, 3, createMountIdentity('mount-1', 3)));
         expect(executor.startLayout).toHaveBeenCalledTimes(2);
         expect(executor.startLayout).toHaveBeenLastCalledWith(expect.objectContaining({ anchor: 7 }));
+    });
+
+    it('keeps the synchronized document session when zoom changes between layout requests', async () => {
+        const service = univer.__getInjector().get(DocLayoutExecutorService);
+        const executor = createExecutor();
+        service.register(executor);
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            createDocumentData('traditional-doc', DocumentFlavor.TRADITIONAL)
+        );
+        await service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
+
+        const revision = model.getMutationRevision();
+        model.setZoomRatio(0.7);
+        const started = service.startLayout(createMountIdentity('mount-1', 2), { reason: 'edit' }, 32);
+        model.setZoomRatio(1.25);
+
+        expect(model.getMutationRevision()).toBeGreaterThan(revision);
+        expect((await started)?.status).toBe(DocLayoutSessionStatus.ACCEPTED);
+        expect(executor.createSession).toHaveBeenCalledTimes(1);
     });
 
     it('keeps queued starts for different document mounts independent', async () => {

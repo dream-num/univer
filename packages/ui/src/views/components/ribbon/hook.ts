@@ -16,7 +16,7 @@
 
 import type { Observable } from 'rxjs';
 import { useMemo } from 'react';
-import { EMPTY, map, merge, of, startWith } from 'rxjs';
+import { distinctUntilChanged, EMPTY, map, merge, of, startWith } from 'rxjs';
 import type { IDisplayMenuItem, IMenuItem } from '../../../services/menu/menu';
 import { isMenuButtonSelectorItem } from '../../../services/menu/menu';
 import { IShortcutService } from '../../../services/shortcut/shortcut.service';
@@ -48,17 +48,24 @@ export function useToolbarItemStatus(menuItem: IDisplayMenuItem<IMenuItem>): ITo
         }
     }
 
-    const disabled = useObservable(disabled$ ?? null, false);
-    const activated = useObservable(activated$ ?? null, false);
-    const hidden = useObservable(hidden$ ?? null, false);
+    // Selection events can repeat the same scalar menu state on every keystroke.
+    // Subscribe once per source and wake the button only for a visible change.
+    const disabled = useDistinctMenuValue(disabled$, false);
+    const activated = useDistinctMenuValue(activated$, false);
+    const hidden = useDistinctMenuValue(hidden$, false);
     const valueObservable = useMemo(
         () => merge(value$ ?? EMPTY, selectionsValue$ ?? EMPTY),
         [selectionsValue$, value$]
     );
-    const value = useObservable(valueObservable);
-    const selectionsValue = useObservable(selectionsValue$ ?? null);
+    const value = useDistinctMenuValue(valueObservable, undefined);
+    const selectionsValue = useDistinctMenuValue(selectionsValue$, undefined);
 
     return { disabled, value, activated, hidden, selectionsValue };
+}
+
+function useDistinctMenuValue<T>(source: Observable<T> | undefined, initial: T): T {
+    const distinctSource = useMemo(() => source?.pipe(distinctUntilChanged()) ?? null, [source]);
+    return useObservable(distinctSource, initial);
 }
 
 export function useToolbarShortcutDisplay({

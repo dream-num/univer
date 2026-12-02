@@ -1,0 +1,764 @@
+[
+    {
+        "id": "07-second-boundary/sheet4/row2",
+        "serial": "46023.500011562501",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "07-second-boundary/sheet4/row3",
+        "serial": "46023.500011574077",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "07-second-boundary/sheet4/row4",
+        "serial": "46023.500011575234",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "07-second-boundary/sheet4/row5",
+        "serial": "46023.500017359955",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "07-second-boundary/sheet4/row6",
+        "serial": "46023.500023136578",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "07-second-boundary/sheet4/row7",
+        "serial": "46023.500023146989",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "07-second-boundary/sheet4/row8",
+        "serial": "46023.500023148146",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "07-second-boundary/sheet4/row9",
+        "serial": "46023.500023149303",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet1/row2",
+        "serial": "46023.500005785878",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet1/row3",
+        "serial": "46023.500005787035",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet1/row4",
+        "serial": "46023.500005788192",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "13-subsecond-carries/sheet1/row5",
+        "serial": "46023.500017359955",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "13-subsecond-carries/sheet1/row6",
+        "serial": "46023.500017361112",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": true
+    },
+    {
+        "id": "13-subsecond-carries/sheet1/row7",
+        "serial": "46023.500017362268",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "second": 1,
+            "dateTimeGrouping": "second"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet2/row2",
+        "serial": "46023.500688645836",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "dateTimeGrouping": "minute"
+        },
+        "matches": true
+    },
+    {
+        "id": "13-subsecond-carries/sheet2/row3",
+        "serial": "46023.500688657405",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "dateTimeGrouping": "minute"
+        },
+        "matches": true
+    },
+    {
+        "id": "13-subsecond-carries/sheet2/row4",
+        "serial": "46023.500688668981",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "dateTimeGrouping": "minute"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet2/row5",
+        "serial": "46023.500694432871",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "dateTimeGrouping": "minute"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet2/row6",
+        "serial": "46023.500694444447",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "hour": 12,
+            "minute": 0,
+            "dateTimeGrouping": "minute"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet3/row2",
+        "serial": "46023.999994201389",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": true
+    },
+    {
+        "id": "13-subsecond-carries/sheet3/row3",
+        "serial": "46023.999994212965",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet3/row4",
+        "serial": "46023.999994224534",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet3/row5",
+        "serial": "46023.999999988424",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "13-subsecond-carries/sheet3/row6",
+        "serial": "46024",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 2026,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row2",
+        "serial": "-1",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row3",
+        "serial": "0",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": true
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row4",
+        "serial": "0.5",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": true
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row5",
+        "serial": "1",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": true
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row6",
+        "serial": "59",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row7",
+        "serial": "60",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row8",
+        "serial": "60.5",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row9",
+        "serial": "61",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row10",
+        "serial": "2958465",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet5/row11",
+        "serial": "2958466",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 1,
+            "dateTimeGrouping": "month"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row2",
+        "serial": "-1",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row3",
+        "serial": "0",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row4",
+        "serial": "0.5",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row5",
+        "serial": "1",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row6",
+        "serial": "59",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row7",
+        "serial": "60",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": true
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row8",
+        "serial": "60.5",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": true
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row9",
+        "serial": "61",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row10",
+        "serial": "2958465",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet6/row11",
+        "serial": "2958466",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 2,
+            "day": 29,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row2",
+        "serial": "-1",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row3",
+        "serial": "0",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row4",
+        "serial": "0.5",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row5",
+        "serial": "1",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row6",
+        "serial": "59",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row7",
+        "serial": "60",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row8",
+        "serial": "60.5",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row9",
+        "serial": "61",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": true
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row10",
+        "serial": "2958465",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "08-epochs-calendars/sheet7/row11",
+        "serial": "2958466",
+        "dateSystem": "date1900",
+        "group": {
+            "year": 1900,
+            "month": 3,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "12-epoch1904/sheet1/row2",
+        "serial": "-1",
+        "dateSystem": "date1904",
+        "group": {
+            "year": 1904,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "12-epoch1904/sheet1/row3",
+        "serial": "0",
+        "dateSystem": "date1904",
+        "group": {
+            "year": 1904,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": true
+    },
+    {
+        "id": "12-epoch1904/sheet1/row4",
+        "serial": "0.5",
+        "dateSystem": "date1904",
+        "group": {
+            "year": 1904,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": true
+    },
+    {
+        "id": "12-epoch1904/sheet1/row5",
+        "serial": "1",
+        "dateSystem": "date1904",
+        "group": {
+            "year": 1904,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "12-epoch1904/sheet1/row6",
+        "serial": "59",
+        "dateSystem": "date1904",
+        "group": {
+            "year": 1904,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    },
+    {
+        "id": "12-epoch1904/sheet1/row7",
+        "serial": "60",
+        "dateSystem": "date1904",
+        "group": {
+            "year": 1904,
+            "month": 1,
+            "day": 1,
+            "dateTimeGrouping": "day"
+        },
+        "matches": false
+    }
+]

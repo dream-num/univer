@@ -40,12 +40,11 @@ describe('SheetsGenerateFilterValuesService', () => {
             unitId: 'missing-book',
             subUnitId: 'sheet-1',
             filteredOutRowsByOtherColumns: [],
-            filterColumn: null,
-            filters: false,
-            blankChecked: true,
+
             iterateRange: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 0 },
-            alreadyChecked: [],
-        })).resolves.toMatchObject({ filterTreeItems: [], dateGroupCandidates: [] });
+            dateSystem: DateSystem.Date1900,
+            sourceVersion: 1,
+        })).resolves.toMatchObject({ dateGroupCandidates: [] });
     });
 
     it('counts matching values while excluding rows filtered by another column', async () => {
@@ -72,14 +71,13 @@ describe('SheetsGenerateFilterValuesService', () => {
             unitId: 'workbook',
             subUnitId: 'sheet',
             filteredOutRowsByOtherColumns: [2],
-            filterColumn: null,
-            filters: false,
-            blankChecked: true,
+
             iterateRange: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 0 },
-            alreadyChecked: [],
+            dateSystem: DateSystem.Date1900,
+            sourceVersion: 1,
         });
 
-        expect(result).toMatchObject({ filterTreeItems: [{ title: 'A', count: 2 }] });
+        expect(result.dateGroupCandidates).toMatchObject([{ literal: 'A', count: 2 }, { literal: 'B', count: 0, hasData: false }]);
     });
 
     it('returns serializable six-level candidates using the workbook date system and current format eligibility', async () => {
@@ -99,11 +97,9 @@ describe('SheetsGenerateFilterValuesService', () => {
             unitId: 'dates',
             subUnitId: 'sheet',
             filteredOutRowsByOtherColumns: [4],
-            filterColumn: null,
-            filters: false,
-            blankChecked: true,
+
             iterateRange: { startRow: 1, endRow: 4, startColumn: 0, endColumn: 0 },
-            alreadyChecked: [],
+
             dateSystem: DateSystem.Date1904,
             sourceVersion: 7,
         };

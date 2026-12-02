@@ -59,6 +59,7 @@ export interface IDateGroupSelectionDraft<T> {
 
 export type IDateGroupSelectionAction =
     | { kind: 'toggle'; key: string; allowPromotion?: boolean }
+    | { kind: 'set'; keys: readonly string[]; checked: boolean }
     | { kind: 'clear' | 'all' }
     | { kind: 'replaceSearch' | 'appendSearch'; keys: readonly string[] };
 
@@ -146,12 +147,6 @@ export function getDateGroupCandidateKey(group: IDateGroupItem): string {
     return `date:${group.dateTimeGrouping}:${FIELDS.slice(0, depth + 1).map((field) => group[field]).join('-')}`;
 }
 
-function covers(parent: IDateGroupItem, child: IDateGroupItem): boolean {
-    const depth = GRANULARITIES.indexOf(parent.dateTimeGrouping);
-    return depth <= GRANULARITIES.indexOf(child.dateTimeGrouping) &&
-        FIELDS.slice(0, depth + 1).every((field) => parent[field] === child[field]);
-}
-
 function literalKey(value: unknown): string {
     return JSON.stringify(value);
 }
@@ -233,53 +228,75 @@ export function getDateGroupSelectionState<T>(draft: IDateGroupSelectionDraft<T>
     return draft.states.get(key) ?? 'unchecked';
 }
 
-function descendants<T>(node: IDateGroupCandidate<T>): IDateGroupCandidate<T>[] {
-    return [node, ...(node.children ?? []).flatMap(descendants)];
-}
-
-function editNode<T>(
+function editNodes<T>(
     draft: IDateGroupSelectionDraft<T>,
     value: IDateGroupDraftValue<T>,
-    node: IDateGroupCandidate<T>,
+    keys: readonly string[],
     selected: boolean
 ): IDateGroupDraftValue<T> {
-    const valuesToRemove = new Set(descendants(node).flatMap((item) => (
-        item.literalValues ?? (item.literal === undefined ? [] : [item.literal])
-    )).map(literalKey));
-    const values = value.values.filter((literal) => !valuesToRemove.has(literalKey(literal)));
-    if (!node.group) {
-        if (selected && node.literal !== undefined) {
-            values.push(node.literal);
+    const requested = new Set(keys.filter((key) => draft.index.has(key)));
+    const affected = new Set<string>();
+    for (const key of requested) {
+        let current: string | undefined = key;
+        while (current !== undefined) {
+            affected.add(current);
+            current = draft.parents.get(current);
         }
-        return normalize({ ...value, values });
     }
-    const groups: IDateGroupItem[] = [];
-    for (const group of value.dateGroupItems ?? []) {
-        if (!covers(group, node.group) && !covers(node.group, group)) {
-            groups.push(group);
-            continue;
+    function withinRequest(key: string): boolean {
+        let current: string | undefined = key;
+        while (current !== undefined) {
+            if (requested.has(current)) {
+                return true;
+            }
+            current = draft.parents.get(current);
         }
-        if (!selected && covers(group, node.group) && !covers(node.group, group)) {
-            // Split only along the existing candidate path; do not enumerate absent calendar dates.
-            let current = node;
-            let parentKey = draft.parents.get(current.key);
-            while (parentKey !== undefined) {
-                const parent = draft.index.get(parentKey)!;
-                for (const sibling of parent.children ?? []) {
-                    if (sibling.key !== current.key && sibling.group && covers(group, sibling.group)) {
-                        groups.push(sibling.group);
-                    }
-                }
-                if (parent.group && covers(parent.group, group)) {
-                    break;
-                }
-                current = parent;
-                parentKey = draft.parents.get(current.key);
+        return false;
+    }
+    const valuesToRemove = new Set<string>();
+    const groupNodes = new Map<string, IDateGroupCandidate<T>>();
+    for (const node of draft.index.values()) {
+        if (node.group) {
+            groupNodes.set(getDateGroupCandidateKey(node.group), node);
+        }
+        if (withinRequest(node.key)) {
+            for (const literal of node.literalValues ?? (node.literal === undefined ? [] : [node.literal])) {
+                valuesToRemove.add(literalKey(literal));
             }
         }
     }
+    const values = value.values.filter((literal) => !valuesToRemove.has(literalKey(literal)));
+    const groups: IDateGroupItem[] = [];
+    function retain(node: IDateGroupCandidate<T>): void {
+        if (requested.has(node.key)) {
+            return;
+        }
+        if (!affected.has(node.key)) {
+            if (node.group) {
+                groups.push(node.group);
+            }
+            return;
+        }
+        // Descend only through actual candidates; never synthesize absent calendar dates.
+        node.children?.forEach(retain);
+    }
+    for (const group of normalize(value).dateGroupItems ?? []) {
+        const node = groupNodes.get(getDateGroupCandidateKey(group));
+        if (selected || !node) {
+            groups.push(group);
+        } else if (!withinRequest(node.key)) {
+            retain(node);
+        }
+    }
     if (selected) {
-        groups.push(node.group);
+        for (const key of requested) {
+            const node = draft.index.get(key)!;
+            if (node.group) {
+                groups.push(node.group);
+            } else if (node.literal !== undefined) {
+                values.push(node.literal);
+            }
+        }
     }
     return normalize({ ...value, values, dateGroupItems: groups });
 }
@@ -303,13 +320,14 @@ export function applyDateGroupSelectionAction<T>(
         if (action.kind === 'replaceSearch') {
             value = { values: [] };
         }
-        for (const key of action.keys) {
-            const node = draft.index.get(key);
-            if (node) {
-                value = editNode(draft, value, node, true);
-            }
-        }
-        return updateDraft(draft, value);
+        return updateDraft(draft, editNodes(draft, value, action.keys, true));
+    }
+    if (action.kind === 'set') {
+        const keys = action.keys.filter((key) => {
+            const state = getDateGroupSelectionState(draft, key);
+            return action.checked ? state !== 'checked' : state !== 'unchecked';
+        });
+        return keys.length ? updateDraft(draft, editNodes(draft, value, keys, action.checked)) : draft;
     }
     if (action.kind !== 'toggle') {
         return draft;
@@ -319,7 +337,7 @@ export function applyDateGroupSelectionAction<T>(
         return draft;
     }
     const selected = getDateGroupSelectionState(draft, node.key) !== 'checked';
-    let result = updateDraft(draft, editNode(draft, value, node, selected));
+    let result = updateDraft(draft, editNodes(draft, value, [node.key], selected));
     if (selected && action.allowPromotion !== false) {
         let parentKey = draft.parents.get(node.key);
         while (parentKey !== undefined) {
@@ -330,7 +348,7 @@ export function applyDateGroupSelectionAction<T>(
                 !children.every((child) => getDateGroupSelectionState(result, child.key) === 'checked')) {
                 break;
             }
-            result = updateDraft(result, editNode(result, result.value, parent, true));
+            result = updateDraft(result, editNodes(result, result.value, [parent.key], true));
             parentKey = draft.parents.get(parent.key);
         }
     }

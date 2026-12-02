@@ -35,6 +35,7 @@ import {
     DeleteSheetTableCommand,
     SetSheetTableFilterCommand,
     SheetTableService,
+    TableManager,
 } from '@univerjs/sheets-table';
 import { FWorkbook } from '@univerjs/sheets/facade';
 
@@ -188,6 +189,14 @@ export interface IFWorkbookSheetsTableMixin {
     setTableFilter(tableId: string, column: number, filter: ITableFilterItem | undefined): Promise<boolean>;
 
     /**
+     * Read a detached column filter. Column is relative to the table and starts at zero.
+     * @param {string} tableId Table id in this workbook.
+     * @param {number} column Relative column index; throws RangeError when out of bounds on an existing table.
+     * @returns {ITableFilterItem | undefined} The complete filter, or undefined for a missing table or filter.
+     */
+    getTableFilter(tableId: string, column: number): ITableFilterItem | undefined;
+
+    /**
      * Remove table
      * @param {string} tableId The table id
      * @returns {Promise<boolean>} A promise resolving to whether the table was removed; `false` if the table is not found.
@@ -282,6 +291,17 @@ export class FWorkbookSheetsTableMixin extends FWorkbook implements IFWorkbookSh
             tableFilter: filter,
         };
         return this._commandService.executeCommand(SetSheetTableFilterCommand.id, setTableFilterParams);
+    }
+
+    override getTableFilter(tableId: string, column: number): ITableFilterItem | undefined {
+        const table = this._injector.get(TableManager).getTable(this.getId(), tableId);
+        if (!table) {
+            return undefined;
+        }
+        if (!Number.isInteger(column) || column < 0 || column >= table.getColumnsCount()) {
+            throw new RangeError('Table filter column is out of bounds.');
+        }
+        return table.getTableFilters().getColumnFilter(column);
     }
 }
 

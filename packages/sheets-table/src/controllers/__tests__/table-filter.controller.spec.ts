@@ -17,7 +17,10 @@
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import {
     BooleanNumber,
+    CellValueType,
+    FilterSelectionMode,
     ICommandService,
+    IPermissionService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -31,6 +34,7 @@ import {
     INTERCEPTOR_POINT,
     SheetInterceptorService,
     SheetRangeThemeModel,
+    WorkbookEditablePermission,
     ZebraCrossingCacheController,
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -179,5 +183,81 @@ describe('TableFilterController', () => {
         expect(workbook.getSheetBySheetId('sheet2')!.isRowFiltered(1)).toBe(false);
         expect(injector.get(ISheetRowFilteredService).getRowFiltered(unitId, 'sheet1', 1)).toBe(true);
         intercept.dispose();
+    });
+
+    it('restores unsupported date groups and cached visibility on undo without a partial recalculation', async () => {
+        const injector = univer.__getInjector();
+        const manager = injector.get(TableManager);
+        const sheet = workbook.getSheetBySheetId('sheet1')!;
+        sheet.getCellMatrix().setValue(1, 0, { v: 45292, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        const tableId = manager.addTable('test', 'sheet1', 'Dates', {
+            startRow: 0,
+            endRow: 3,
+            startColumn: 0,
+            endColumn: 0,
+        });
+        const tableFilters = manager.getTable('test', tableId)!.getTableFilters();
+        const original = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+            calendarType: 'japan',
+        } as const;
+        tableFilters.fromJSON({ tableColumnFilterList: [original as never] });
+        tableFilters.setFilterOutRows([2, 3]);
+        const commands = injector.get(ICommandService);
+        expect(await commands.executeCommand(SetSheetTableFilterCommand.id, {
+            unitId: 'test',
+            tableId,
+            column: 0,
+            tableFilter: undefined,
+        })).toBe(true);
+        expect(sheet.isRowFiltered(3)).toBe(false);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(tableFilters.getColumnFilter(0)).toEqual(original);
+        expect(sheet.isRowFiltered(3)).toBe(true);
+        expect(sheet.isRowFiltered(1)).toBe(false);
+        expect(manager.toJSON('test').sheet1.tableFilteredOutRows).toEqual([2, 3]);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(tableFilters.getColumnFilter(0)).toBeUndefined();
+        expect(sheet.isRowFiltered(3)).toBe(false);
+    });
+
+    it('rejects malformed replay and denied facade-equivalent writes before changing visibility', async () => {
+        const injector = univer.__getInjector();
+        const manager = injector.get(TableManager);
+        const tableId = manager.addTable('test', 'sheet1', 'Dates', {
+            startRow: 0,
+            endRow: 3,
+            startColumn: 0,
+            endColumn: 0,
+        });
+        const commands = injector.get(ICommandService);
+        const filter = { filterType: TableColumnFilterTypeEnum.manual, values: ['A'] };
+        expect(await commands.executeCommand(SetSheetTableFilterCommand.id, {
+            unitId: 'test',
+            tableId,
+            column: 0,
+            tableFilter: filter,
+        })).toBe(true);
+        expect(commands.syncExecuteCommand(SetSheetTableFilterMutation.id, {
+            unitId: 'test',
+            tableId,
+            column: 0,
+            filterOutRows: [],
+            tableFilter: { ...filter, dateGroupItems: [{ dateTimeGrouping: 'day', year: 2024, month: 2, day: 30 }] },
+        })).toBe(false);
+        const permission = injector.get(IPermissionService);
+        permission.addPermissionPoint(new WorkbookEditablePermission('test'));
+        permission.updatePermissionPoint(new WorkbookEditablePermission('test').id, false);
+        expect(await commands.executeCommand(SetSheetTableFilterCommand.id, {
+            unitId: 'test',
+            tableId,
+            column: 0,
+            tableFilter: undefined,
+        })).toBe(false);
+        expect(manager.getTable('test', tableId)!.getTableFilterColumn(0)).toEqual(filter);
+        expect(workbook.getSheetBySheetId('sheet1')!.isRowFiltered(3)).toBe(true);
     });
 });

@@ -218,19 +218,23 @@ export function createDateGroupSelectionDraft<T>(
 }
 
 function updateDraft<T>(draft: IDateGroupSelectionDraft<T>, value: IDateGroupDraftValue<T>, dirty = true): IDateGroupSelectionDraft<T> {
+    if (value === draft.value && dirty) {
+        return draft;
+    }
     const literalKey = draft.literalKey;
     const states = new Map<string, DateGroupSelectionState>();
     const selectedLiterals = new Set(value.values.map(literalKey));
     const groups = new Set((value.dateGroupItems ?? []).map(getDateGroupCandidateKey));
-    function state(node: IDateGroupCandidate<T>, inherited = false): DateGroupSelectionState {
+    function state(node: IDateGroupCandidate<T>, inherited = false, ancestorDepth = -1): DateGroupSelectionState {
         let checked = inherited || !!value.all;
+        const depth = node.group ? GRANULARITIES.indexOf(node.group.dateTimeGrouping) : ancestorDepth;
         if (node.group && !checked) {
-            const depth = GRANULARITIES.indexOf(node.group.dateTimeGrouping);
-            for (let index = 0; index <= depth && !checked; index++) {
+            // Ancestors were checked on the path here; only inspect intervening prefixes.
+            for (let index = ancestorDepth + 1; index <= depth && !checked; index++) {
                 checked = groups.has(getDateGroupCandidateKey({ ...node.group, dateTimeGrouping: GRANULARITIES[index] }));
             }
         }
-        const children = (node.children ?? []).map((child) => state(child, checked));
+        const children = (node.children ?? []).map((child) => state(child, checked, depth));
         const literals = node.literalValues ?? (node.literal === undefined ? [] : [node.literal]);
         const literalStates = literals.map((literal) => selectedLiterals.has(literalKey(literal)));
         const allChildren = children.length > 0 && children.every((child) => child === 'checked');
@@ -288,6 +292,26 @@ function editNodes<T>(
     }
     const values = value.values.filter((literal) => !valuesToRemove.has(literalKey(literal)));
     const groups: IDateGroupItem[] = [];
+    const removedSelections = new Set(value.values.map(literalKey).filter((key) => valuesToRemove.has(key)));
+    for (const node of draft.index.values()) {
+        if (withinRequest(node.key)) {
+            continue;
+        }
+        const aliases = (node.literalValues ?? (node.literal === undefined ? [] : [node.literal]))
+            .filter((literal) => removedSelections.has(literalKey(literal)));
+        if (!aliases.length) {
+            continue;
+        }
+        if (node.group) {
+            groups.push(node.group);
+        } else if (selected) {
+            values.push(...aliases);
+        } else {
+            // A remaining raw literal would also reselect the requested date. Preserve the
+            // original selection rather than silently dropping an unrepresentable sibling.
+            return draft.value;
+        }
+    }
     function retain(node: IDateGroupCandidate<T>): void {
         if (requested.has(node.key)) {
             return;

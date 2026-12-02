@@ -40,6 +40,39 @@ const candidates: IDateGroupCandidate<string>[] = [{
 }, { key: 'text', literal: '2024', hasData: true, count: 1 }];
 
 describe('date group selection drafts', () => {
+    it('keeps other timestamps selected when removing a shared legacy display literal', () => {
+        const nodes = buildDateGroupCandidates([
+            { key: 'morning', literal: '2024-01-01', serial: 45292 + 8 / 24, count: 1 },
+            { key: 'hidden-evening', literal: '2024-01-01', serial: 45292 + 9 / 24, count: 0 },
+        ], { dateSystem: DateSystem.Date1900 });
+        const leaves: IDateGroupCandidate<string>[] = [];
+        const visit = (node: IDateGroupCandidate<string>) => {
+            if (!node.children?.length) {
+                leaves.push(node);
+            } else {
+                node.children.forEach(visit);
+            }
+        };
+        nodes.forEach(visit);
+        const draft = createDateGroupSelectionDraft({ values: ['2024-01-01'] }, nodes);
+        const changed = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: leaves[0].key });
+        expect(getDateGroupSelectionState(changed, leaves[0].key)).toBe('unchecked');
+        expect(getDateGroupSelectionState(changed, leaves[1].key)).toBe('checked');
+        expect(serializeDateGroupSelectionDraft(changed)).toEqual({ values: [], dateGroupItems: [leaves[1].group] });
+    });
+
+    it('preserves the original selection when a shared unqualified literal prevents exact subtraction', () => {
+        const nodes: IDateGroupCandidate<string>[] = [
+            { key: 'date', group: day1, literalValues: ['same'], count: 1, hasData: true },
+            { key: 'text', literal: 'same', count: 1, hasData: true },
+        ];
+        const original = { values: ['same'] };
+        const draft = createDateGroupSelectionDraft(original, nodes);
+        const changed = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'date' });
+        expect(serializeDateGroupSelectionDraft(changed)).toEqual(original);
+        expect(getDateGroupSelectionState(changed, 'text')).toBe('checked');
+    });
+
     it('preserves an inert legacy calendar on no-op but omits it when first selecting a native group', () => {
         const original = { values: [], dateGroupItems: [], calendarType: 'japan' };
         const draft = createDateGroupSelectionDraft<string>(original, candidates);

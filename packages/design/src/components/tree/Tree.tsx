@@ -211,7 +211,6 @@ export function Tree(props: ITreeProps) {
         const expended = isExpanded(key);
         const selected = selectedNodeKeySet.has(key);
         const intermediated = isIntermediated(selectedNodeKeySet, treeItem);
-        const indent = Math.max(0, level - 1) * 20;
 
         return (
             <div
@@ -229,7 +228,7 @@ export function Tree(props: ITreeProps) {
                   motion-reduce:univer-transition-none
                   dark:hover:!univer-bg-gray-600
                 `, focusClassName, 'focus-visible:-univer-outline-offset-2', treeNodeClassName)}
-                style={{ paddingInlineStart: `${indent}px` }}
+                style={{ paddingInlineStart: `calc(${level - 1} * var(--univer-tree-indent))` }}
                 onFocus={() => setFocusedKey(key)}
                 onKeyDown={(e) => handleItemKeyDown(e, treeItem, index)}
             >
@@ -316,7 +315,7 @@ export function Tree(props: ITreeProps) {
             data-u-comp="tree"
             dir={direction}
             className="
-              univer-relative univer-select-none univer-text-gray-900
+              univer-relative univer-select-none univer-text-gray-900 [--univer-tree-indent:theme(spacing.5)]
               dark:!univer-text-gray-0
             "
         >

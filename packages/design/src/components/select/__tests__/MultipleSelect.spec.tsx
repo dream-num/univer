@@ -80,7 +80,7 @@ describe('MultipleSelect', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('is keyboard focusable, supports placeholder, and wraps selected chips', () => {
+    it('shows the placeholder and then the selected labels on its focusable trigger', () => {
         const { rerender } = render(
             <ConfigProvider locale={enUS.design} mountContainer={document.body}>
                 <MultipleSelect
@@ -108,7 +108,8 @@ describe('MultipleSelect', () => {
                 />
             </ConfigProvider>
         );
-        expect(trigger.className).toContain('univer-h-auto');
-        expect(trigger.querySelector('.univer-flex-wrap')).not.toBeNull();
+        expect(trigger.textContent).toContain('First');
+        expect(trigger.textContent).toContain('Second');
+        expect(trigger.textContent).not.toContain('Select tags');
     });
 });

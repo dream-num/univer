@@ -66,6 +66,9 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Tono',
+            opacity: 'Opacidad',
+            spectrum: 'Espectro de colores',
             more: 'Más colores',
             cancel: 'Cancelar',
             confirm: 'Aceptar',

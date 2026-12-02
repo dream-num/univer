@@ -18,6 +18,9 @@ import { describe, expect, it } from 'vitest';
 import {
     createCacheWithFindNodePathFromTree,
     filterLeafNode,
+    findNodeFromPath,
+    findNodePathFromTree,
+    findSubTreeFromPath,
     isIntermediated,
     mergeTreeSelected,
 } from '../util';
@@ -46,7 +49,20 @@ const treeData = [
     },
 ];
 
-describe('tree util extra', () => {
+describe('tree selection and lookup', () => {
+    it('finds a node and its children by path', () => {
+        expect(findNodePathFromTree(treeData, 'a-2')).toEqual(['root', 'a', 'a-2']);
+        expect(findNodePathFromTree(treeData, 'missing')).toEqual([]);
+        expect(findSubTreeFromPath(treeData, ['root', 'a'])).toEqual(treeData[0].children[0].children);
+        expect(findSubTreeFromPath(treeData, [])).toEqual(treeData);
+        expect(findNodeFromPath(treeData, ['root', 'a'])).toBe(treeData[0].children[0]);
+        expect(findNodeFromPath(treeData, [])).toBeUndefined();
+    });
+
+    it('includes the leaf and its ancestors when selecting a branch', () => {
+        expect(mergeTreeSelected(treeData, [], ['root', 'b'])).toEqual(['root', 'b', 'b-1']);
+    });
+
     it('should cache paths and support reset with new tree', () => {
         const find = createCacheWithFindNodePathFromTree(treeData);
 

@@ -17,6 +17,8 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import zhCN from '../../../locale/zh-CN';
+import { ConfigProvider } from '../../config-provider/ConfigProvider';
 import { AlphaSlider } from '../AlphaSlider';
 import '@testing-library/jest-dom/vitest';
 
@@ -39,7 +41,7 @@ describe('AlphaSlider', () => {
         expect(slider).toBeInTheDocument();
         expect(thumb).toBeInTheDocument();
 
-        Object.defineProperty(thumb, 'clientWidth', { value: 10, configurable: true });
+        Object.defineProperty(thumb, 'offsetWidth', { value: 10, configurable: true });
         vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
             x: 0,
             y: 0,
@@ -83,7 +85,7 @@ describe('AlphaSlider', () => {
         const slider = container.querySelector('[data-u-comp="color-picker-alpha-slider-track"]') as HTMLDivElement;
         const thumb = container.querySelector('[data-u-comp="color-picker-alpha-slider-thumb"]') as HTMLDivElement;
 
-        Object.defineProperty(thumb, 'clientWidth', { value: 10, configurable: true });
+        Object.defineProperty(thumb, 'offsetWidth', { value: 10, configurable: true });
         vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
             x: 0,
             y: 0,
@@ -109,8 +111,12 @@ describe('AlphaSlider', () => {
     it('supports keyboard navigation with arrows, Shift, Home and End', () => {
         const onChange = vi.fn();
         const onChanged = vi.fn();
-        const { getByRole } = render(<AlphaSlider hsv={[0, 100, 100]} alpha={0.5} onChange={onChange} onChanged={onChanged} />);
-        const slider = getByRole('slider', { name: 'Alpha' });
+        const { getByRole } = render(
+            <ConfigProvider mountContainer={document.body} locale={zhCN.design}>
+                <AlphaSlider hsv={[0, 100, 100]} alpha={0.5} onChange={onChange} onChanged={onChanged} />
+            </ConfigProvider>
+        );
+        const slider = getByRole('slider', { name: zhCN.design.ColorPicker.opacity });
 
         fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
         expect(onChange).toHaveBeenLastCalledWith(0.6);

@@ -30,6 +30,7 @@ import {
 import type { IToast, IToastOptions, ToastPosition, ToastType } from './toast';
 import { notificationClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { Button } from '../button/Button';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 import { closeToast, subscribeToasts, toast } from './toast';
 
@@ -69,8 +70,8 @@ const icons: Partial<Record<ToastType, ReactNode>> = {
 };
 const defaultHotkey = ['altKey', 'KeyT'];
 
-function offsetFor(offset: Offset | undefined, edge: Edge, fallback: number) {
-    const value = (typeof offset === 'object' ? offset[edge] : offset) ?? fallback;
+function offsetFor(offset: Offset | undefined, edge: Edge) {
+    const value = typeof offset === 'object' ? offset[edge] : offset;
     return typeof value === 'number' ? `${value}px` : value;
 }
 
@@ -122,20 +123,27 @@ function ToastItem({ item, options, paused, index, expanded, position, restoreFo
         const action = item[kind];
         if (!action || typeof action !== 'object' || !('label' in action) || isValidElement(action)) return action as ReactNode;
         const key = kind === 'action' ? 'actionButton' : 'cancelButton';
+        const styleKey = `${key}Style` as const;
+        const style = action.actionButtonStyle ?? item[styleKey] ?? toastOptions[styleKey];
+        const variant = kind === 'action' ? 'primary' : 'default';
+        // The default Button's dark colors take precedence over inline cancel styles.
+        const customCancel = kind === 'cancel' && !!style;
         return (
-            <button
+            <Button
                 type="button"
+                size="small"
+                variant={customCancel ? null : variant}
                 data-button=""
                 data-cancel={kind === 'cancel' || undefined}
-                className={classNames[key]}
-                style={action.actionButtonStyle ?? item[`${key}Style`] ?? toastOptions[`${key}Style`]}
+                className={clsx(customCancel && 'univer-border-transparent univer-bg-gray-100 univer-text-gray-900', classNames[key])}
+                style={style}
                 onClick={(event) => {
                     action.onClick(event);
                     if (!event.defaultPrevented) closeToast(item.id);
                 }}
             >
                 {action.label}
-            </button>
+            </Button>
         );
     }
     const closeButton = item.closeButton ?? toastOptions.closeButton ?? options.closeButton;
@@ -180,15 +188,21 @@ function ToastItem({ item, options, paused, index, expanded, position, restoreFo
                     {actionButton('cancel')}
                     {actionButton('action')}
                     {closeButton && item.dismissible !== false && (
-                        <button
+                        <Button
                             type="button"
+                            size="small"
+                            variant={null}
                             data-close-button=""
                             aria-label={toastOptions.closeButtonAriaLabel ?? locale?.Accessibility?.close}
-                            className={classNames.closeButton}
+                            className={clsx(`
+                              univer-size-6 univer-border-transparent univer-bg-transparent univer-p-1
+                              univer-text-inherit
+                              hover:univer-opacity-80
+                            `, classNames.closeButton)}
                             onClick={() => closeToast(item.id)}
                         >
                             {options.icons?.close ?? <CloseIcon />}
-                        </button>
+                        </Button>
                     )}
                 </>
             )}
@@ -216,7 +230,7 @@ export const Toaster = forwardRef<HTMLElement, IToasterProps>(function Toaster(o
         update();
         return unsubscribe;
     }, []);
-    const { id, position = 'bottom-right', gap = 14, hotkey = defaultHotkey, theme = 'light' } = options;
+    const { id, position = 'bottom-right', gap, hotkey = defaultHotkey, theme = 'light' } = options;
     useEffect(() => {
         const doc = regionRef.current!.ownerDocument;
         const visibility = () => setHidden(doc.hidden);
@@ -269,9 +283,9 @@ export const Toaster = forwardRef<HTMLElement, IToasterProps>(function Toaster(o
             {Array.from(groups, ([at, group]) => {
                 const [vertical, horizontal] = at.split('-') as ['top' | 'bottom', 'left' | 'right' | 'center'];
                 const interacting = hovered === at || focused === at;
-                const style = { '--toast-gap': `${gap}px`, ...options.style } as CSSProperties;
+                const style = { '--toast-gap': gap === undefined ? undefined : `${gap}px` } as CSSProperties;
                 for (const edge of ['top', 'right', 'bottom', 'left'] as const) {
-                    Object.assign(style, { [`--toast-${edge}`]: offsetFor(options.offset, edge, 24), [`--toast-mobile-${edge}`]: offsetFor(options.mobileOffset, edge, 16) });
+                    Object.assign(style, { [`--toast-${edge}`]: offsetFor(options.offset, edge), [`--toast-mobile-${edge}`]: offsetFor(options.mobileOffset, edge) });
                 }
                 return (
                     <ol
@@ -283,7 +297,7 @@ export const Toaster = forwardRef<HTMLElement, IToasterProps>(function Toaster(o
                         data-theme={(theme === 'system' ? systemDark : theme === 'dark') ? 'dark' : 'light'}
                         data-expanded={!!options.expand || interacting}
                         className={clsx(notificationClassName, options.className)}
-                        style={style}
+                        style={{ ...style, ...options.style }}
                         onMouseEnter={() => setHovered(at)}
                         onMouseLeave={() => setHovered(undefined)}
                         onFocus={(event) => {

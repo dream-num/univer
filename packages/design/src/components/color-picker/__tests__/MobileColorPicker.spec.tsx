@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import { ConfigProvider } from '../../config-provider/ConfigProvider';
 import { MobileDropdown } from '../../dropdown/MobileDropdown';
@@ -71,36 +71,51 @@ describe('MobileColorPicker', () => {
         expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument();
     });
 
-    it('closes both color dialogs after confirming a custom color', () => {
-        render(
+    it('applies the custom color and opacity and closes both dialogs on confirmation', () => {
+        const onChange = vi.fn();
+        const { getByRole, getByDisplayValue } = render(
             <ConfigProvider locale={enUS.design} mountContainer={document.body}>
-                <MobileDropdown overlay={<MobileColorPicker value="#FFFFFF" />}>
+                <MobileDropdown overlay={<MobileColorPicker format="rgba" value="rgba(0, 0, 0, 1)" onChange={onChange} />}>
                     <button type="button">Color</button>
                 </MobileDropdown>
             </ConfigProvider>
         );
 
-        fireEvent.click(document.querySelector('button')!);
-        fireEvent.click(getMoreColorButton(document.body));
-        fireEvent.click(document.querySelector<HTMLButtonElement>('[data-u-comp="mobile-color-picker-custom"] button:last-child')!);
+        fireEvent.click(getByRole('button', { name: 'Color' }));
+        fireEvent.click(getByRole('button', { name: enUS.design.ColorPicker.more }));
+        fireEvent.change(getByDisplayValue('000000'), { target: { value: '123456' } });
+        fireEvent.change(getByDisplayValue('1'), { target: { value: '0.5' } });
+        fireEvent.click(getByRole('button', { name: enUS.design.ColorPicker.confirm }));
 
+        expect(onChange).toHaveBeenCalledExactlyOnceWith('rgba(18, 52, 86, 0.5)');
         expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument();
     });
 
-    it('keeps the containing mobile dropdown open after cancelling a custom color', () => {
-        render(
+    it.each(['Cancel', 'Escape'])('discards a custom color and restores palette focus on %s', async (dismiss) => {
+        const onChange = vi.fn();
+        const { getByRole, getByDisplayValue } = render(
             <ConfigProvider locale={enUS.design} mountContainer={document.body}>
-                <MobileDropdown overlay={<MobileColorPicker value="#FFFFFF" />}>
+                <MobileDropdown overlay={<MobileColorPicker value="#000000" onChange={onChange} />}>
                     <button type="button">Color</button>
                 </MobileDropdown>
             </ConfigProvider>
         );
 
-        fireEvent.click(document.querySelector('button')!);
-        fireEvent.click(getMoreColorButton(document.body));
-        fireEvent.click(document.querySelector<HTMLButtonElement>('[data-u-comp="mobile-color-picker-custom"] button')!);
+        fireEvent.click(getByRole('button', { name: 'Color' }));
+        const more = getByRole('button', { name: enUS.design.ColorPicker.more });
+        fireEvent.click(more);
+        const input = getByDisplayValue('000000');
+        fireEvent.change(input, { target: { value: '123456' } });
+        if (dismiss === 'Escape') {
+            fireEvent.keyDown(input, { key: 'Escape' });
+        } else {
+            fireEvent.click(getByRole('button', { name: enUS.design.ColorPicker.cancel }));
+        }
 
-        expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-        expect(document.querySelector('[data-u-comp="color-picker"]')).toBeInTheDocument();
+        await waitFor(() => expect(more).toHaveFocus());
+        expect(getByRole('button', { name: '#000000' })).toHaveAttribute('aria-pressed', 'true');
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.click(more);
+        expect(getByDisplayValue('000000')).toBeVisible();
     });
 });

@@ -15,9 +15,10 @@
  */
 
 import type { KeyboardEvent } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { ConfigContext } from '../config-provider/ConfigProvider';
 
 interface IHueSliderProps {
     hsv: [number, number, number];
@@ -26,6 +27,7 @@ interface IHueSliderProps {
 }
 
 export function HueSlider({ hsv, onChange, onChanged }: IHueSliderProps) {
+    const { locale } = useContext(ConfigContext);
     const [isDragging, setIsDragging] = useState(false);
     const sliderRef = useRef<HTMLDivElement>(null);
     const thumbRef = useRef<HTMLDivElement>(null);
@@ -35,7 +37,7 @@ export function HueSlider({ hsv, onChange, onChanged }: IHueSliderProps) {
         const slider = sliderRef.current;
         if (!slider) return;
 
-        const thumbSize = thumbRef.current?.clientWidth || 16;
+        const thumbSize = thumbRef.current?.offsetWidth ?? 0;
 
         const rect = slider.getBoundingClientRect();
         const maxX = rect.width - thumbSize;
@@ -104,7 +106,7 @@ export function HueSlider({ hsv, onChange, onChanged }: IHueSliderProps) {
     };
 
     const safeHue = Math.min(Math.max(hsv[0], 0), 360);
-    const ratio = safeHue / 360;
+    const percent = safeHue / 360 * 100;
 
     return (
         <div
@@ -115,7 +117,7 @@ export function HueSlider({ hsv, onChange, onChanged }: IHueSliderProps) {
                 ref={sliderRef}
                 role="slider"
                 tabIndex={0}
-                aria-label="Hue"
+                aria-label={locale?.ColorPicker.hue}
                 aria-valuemin={0}
                 aria-valuemax={360}
                 aria-valuenow={Math.round(safeHue)}
@@ -158,9 +160,9 @@ export function HueSlider({ hsv, onChange, onChanged }: IHueSliderProps) {
                         !isDragging && 'univer-transition-[left,transform] univer-duration-100'
                     )}
                     style={{
-                        left: `calc(8px + (100% - 16px) * ${ratio})`,
+                        left: `${percent}%`,
                         backgroundColor: `hsl(${safeHue}, 100%, 50%)`,
-                        transform: isDragging ? 'translate(-50%, -50%) scale(1.1)' : 'translate(-50%, -50%)',
+                        transform: `translate(-${percent}%, -50%) scale(${isDragging ? 1.1 : 1})`,
                     }}
                 />
             </div>

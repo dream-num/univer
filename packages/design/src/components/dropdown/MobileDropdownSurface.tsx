@@ -34,7 +34,7 @@ export function MobileDropdownSurface(props: {
     onOpenChange: (open: boolean) => void;
 }) {
     const { children, content, open, disabled, onOpenChange } = props;
-    const { locale, mountContainer } = useContext(ConfigContext);
+    const { direction, locale, mountContainer } = useContext(ConfigContext);
     const mobileOverlay = useContext(MobileOverlayContext);
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
     const modal = mobileOverlay?.modal ?? true;
@@ -52,14 +52,15 @@ export function MobileDropdownSurface(props: {
             </DialogTrigger>
             <DialogContent
                 ref={setSurface}
+                dir={direction}
                 mountContainer={mountContainer}
                 overlayClassName="!univer-z-[1390]"
                 className="
                   !univer-left-0 !univer-right-0 !univer-top-auto !univer-z-[1400] !univer-block !univer-w-full
                   !univer-max-w-none !univer-translate-x-0 !univer-translate-y-0 !univer-overflow-y-auto
-                  !univer-rounded-t-2xl !univer-border-0 !univer-bg-gray-50 !univer-p-4 !univer-pt-14
+                  !univer-rounded-b-none !univer-rounded-t-2xl !univer-border-0 !univer-bg-gray-50 !univer-p-4
+                  !univer-pt-14
                   dark:!univer-bg-gray-900
-                  [&_button[data-slot='close']]:!univer-right-3 [&_button[data-slot='close']]:!univer-top-3
                   [&_button[data-slot='close']]:!univer-size-10
                 "
                 style={{

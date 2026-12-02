@@ -14,9 +14,19 @@
  * limitations under the License.
  */
 
-import type { IRange, Nullable, Styles, Workbook, Worksheet } from '@univerjs/core';
-import type { FilterColumn } from '@univerjs/sheets-filter';
+import type {
+    DateSystem,
+    ICellInterceptor,
+    IDateGroupContext,
+    IDateGroupItem,
+    IRange,
+    Nullable,
+    Styles,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
 import {
+    CellValueType,
     createIdentifier,
     Disposable,
     extractPureTextFromCell,
@@ -26,25 +36,42 @@ import {
     IUniverInstanceService,
     LocaleService,
     numfmt,
+    prepareDateGroupFilterFormat,
 } from '@univerjs/core';
 import { FilterBy } from '@univerjs/sheets-filter';
 import type { LocaleKey } from '../locale/types';
+import type { IDateGroupCandidate, IDateGroupCandidateValue } from '../services/date-group-selection';
 import type { IFilterByValueWithTreeItem } from '../services/sheets-filter-panel.service';
+import { buildDateGroupCandidates } from '../services/date-group-selection';
+
+export interface IFilterValueColumnState {
+    filterBy: FilterBy;
+    filteredOutRowCount: number;
+}
+
+export interface IGenerateFilterValuesParams {
+    unitId: string;
+    subUnitId: string;
+    filteredOutRowsByOtherColumns: number[];
+    filterColumn: Nullable<IFilterValueColumnState>;
+    filters: boolean;
+    blankChecked: boolean;
+    iterateRange: IRange;
+    alreadyChecked: string[];
+    dateSystem?: DateSystem;
+    dateGroupItems?: IDateGroupItem[];
+    sourceVersion?: number;
+}
+
+export interface IGeneratedFilterValues {
+    filterTreeItems: IFilterByValueWithTreeItem[];
+    filterTreeMapCache: Map<string, string[]>;
+    dateGroupCandidates: IDateGroupCandidate<string>[];
+    sourceVersion?: number;
+}
 
 export interface ISheetsGenerateFilterValuesService {
-    getFilterValues(params: {
-        unitId: string;
-        subUnitId: string;
-        filteredOutRowsByOtherColumns: number[];
-        filterColumn: Nullable<FilterColumn>;
-        filters: boolean;
-        blankChecked: boolean;
-        iterateRange: IRange;
-        alreadyChecked: string[];
-    }): Promise<{
-        filterTreeItems: IFilterByValueWithTreeItem[];
-        filterTreeMapCache: Map<string, string[]>;
-    }>;
+    getFilterValues(params: IGenerateFilterValuesParams): Promise<IGeneratedFilterValues>;
 }
 export const SHEETS_GENERATE_FILTER_VALUES_SERVICE_NAME = 'sheets-filter.generate-filter-values.service';
 export const ISheetsGenerateFilterValuesService = createIdentifier<ISheetsGenerateFilterValuesService>(SHEETS_GENERATE_FILTER_VALUES_SERVICE_NAME);
@@ -58,25 +85,18 @@ export class SheetsGenerateFilterValuesService extends Disposable {
         super();
     }
 
-    async getFilterValues(params: {
-        unitId: string;
-        subUnitId: string;
-        filteredOutRowsByOtherColumns: number[];
-        filterColumn: Nullable<FilterColumn>;
-        filters: boolean;
-        blankChecked: boolean;
-        iterateRange: IRange;
-        alreadyChecked: string[];
-    }) {
+    async getFilterValues(params: IGenerateFilterValuesParams): Promise<IGeneratedFilterValues> {
         const { unitId, subUnitId, filteredOutRowsByOtherColumns, filterColumn, filters, blankChecked, iterateRange, alreadyChecked } = params;
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
         const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
 
-        if (!workbook || !worksheet) return [];
+        if (!workbook || !worksheet || (params.dateSystem !== undefined && params.dateSystem !== workbook.getDateSystem())) {
+            return { filterTreeItems: [], filterTreeMapCache: new Map(), dateGroupCandidates: [], sourceVersion: params.sourceVersion };
+        }
 
         this._logService.debug('[SheetsGenerateFilterValuesService]', 'getFilterValues for', { unitId, subUnitId });
 
-        return getFilterTreeByValueItems(
+        return { ...getFilterTreeByValueItems(
             filters,
             this._localeService,
             iterateRange,
@@ -85,8 +105,10 @@ export class SheetsGenerateFilterValuesService extends Disposable {
             filterColumn,
             new Set(alreadyChecked.map(String)),
             blankChecked,
-            workbook.getStyles()
-        );
+            workbook.getStyles(),
+            { dateSystem: workbook.getDateSystem() },
+            params.dateGroupItems
+        ), sourceVersion: params.sourceVersion };
     }
 }
 
@@ -97,16 +119,17 @@ export function getFilterTreeByValueItems(
     iterateRange: IRange,
     worksheet: Worksheet,
     filteredOutRowsByOtherColumns: Set<number>,
-    filterColumn: Nullable<FilterColumn>,
+    filterColumn: Nullable<IFilterValueColumnState>,
     alreadyChecked: Set<string>,
     blankChecked: boolean,
-    styles: Styles
-): {
-    filterTreeItems: IFilterByValueWithTreeItem[];
-    filterTreeMapCache: Map<string, string[]>;
-} {
+    styles: Styles,
+    context: IDateGroupContext,
+    selectedGroups: readonly IDateGroupItem[] = []
+): IGeneratedFilterValues {
     const items: Map<string, IFilterByValueWithTreeItem> = new Map();
     const treeMap: Map<string, string[]> = new Map();
+    const candidateValues = new Map<string, IDateGroupCandidateValue<string>>();
+    const readSerial = createDateGroupSerialReader(worksheet);
 
     const DefaultPattern = 'yyyy-mm-dd';
     const EmptyKey = 'empty';
@@ -115,7 +138,7 @@ export function getFilterTreeByValueItems(
     // so if the filter column has filtered out rows, we need clear all values checked status, refer to excel and wps.
     const isNeedClearCheckedStatus = !filters
         && (filterColumn?.filterBy === FilterBy.COLORS || filterColumn?.filterBy === FilterBy.CONDITIONS)
-        && filterColumn.filteredOutRows?.size;
+        && filterColumn.filteredOutRowCount;
 
     let emptyCount = 0;
     for (const cell of worksheet.iterateByColumn(iterateRange, false, false)) { // iterate and do not skip empty cells
@@ -125,12 +148,15 @@ export function getFilterTreeByValueItems(
         while (rowIndex < rowSpan) {
             const targetRow = row + rowIndex;
 
+            const value = cell?.value ? extractPureTextFromCell(cell.value) : '';
+            const serial = readSerial(targetRow, cell.col);
+            const candidateKey = JSON.stringify([serial, value]);
+            const previous = candidateValues.get(candidateKey);
+            candidateValues.set(candidateKey, { key: value ? JSON.stringify(value) : 'empty', literal: value, serial, count: (previous?.count ?? 0) + (filteredOutRowsByOtherColumns.has(targetRow) ? 0 : 1) });
             if (filteredOutRowsByOtherColumns.has(targetRow)) {
                 rowIndex++;
                 continue;
             }
-
-            const value = cell?.value ? extractPureTextFromCell(cell.value) : '';
             if (!value) {
                 emptyCount += 1;
                 rowIndex += rowSpan;
@@ -249,6 +275,37 @@ export function getFilterTreeByValueItems(
     return {
         filterTreeItems: generateFilterTreeBySort(Array.from(items.values())),
         filterTreeMapCache: treeMap,
+        dateGroupCandidates: buildDateGroupCandidates([...candidateValues.values()], context, selectedGroups, filteredOutRowsByOtherColumns.size === 0),
+    };
+}
+
+const DATE_GROUP_VALUE_KEY = 'sheets-filter-ui.date-group-value';
+const includeValueInterceptor = (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly;
+
+function createDateGroupSerialReader(worksheet: Worksheet): (row: number, col: number) => number | null {
+    const formats = new Map<string, (serial: number) => boolean>();
+    return (row, col) => {
+        const cell = worksheet.getCellWithFilteredInterceptors(row, col, DATE_GROUP_VALUE_KEY, includeValueInterceptor);
+        if (!cell || cell.p || cell.v == null || cell.v === '' || cell.t === CellValueType.STRING ||
+            cell.t === CellValueType.FORCE_STRING || cell.t === CellValueType.BOOLEAN) {
+            return null;
+        }
+        const serial = typeof cell.v === 'number' || (cell.t === CellValueType.NUMBER && typeof cell.v === 'string' && cell.v.trim())
+            ? Number(cell.v)
+            : Number.NaN;
+        if (!Number.isFinite(serial)) {
+            return null;
+        }
+        const pattern = worksheet.getComposedCellStyleByCellData(row, col, cell).n?.pattern;
+        if (!pattern) {
+            return null;
+        }
+        let accepts = formats.get(pattern);
+        if (!accepts) {
+            accepts = prepareDateGroupFilterFormat(pattern);
+            formats.set(pattern, accepts);
+        }
+        return accepts(serial) ? serial : null;
     };
 }
 

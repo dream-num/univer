@@ -548,6 +548,7 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
         const column = col;
         const filterColumn = filterModel.getFilterColumn(col);
         const filters = filterColumn?.getColumnData().filters;
+        const columnState = filterColumn ? { filterBy: filterColumn.filterBy, filteredOutRowCount: filterColumn.filteredOutRows?.size ?? 0 } : null;
         const alreadyChecked = new Set(filters?.filters);
         const blankChecked = !!(filters && filters.blank);
         const filteredOutRowsByOtherColumns = filterModel.getFilteredOutRowsExceptCol(col, cachedRows);
@@ -560,11 +561,13 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
                 unitId,
                 subUnitId,
                 filteredOutRowsByOtherColumns: Array.from(filteredOutRowsByOtherColumns),
-                filterColumn,
+                filterColumn: columnState,
                 filters: !!filters,
                 blankChecked,
                 iterateRange,
                 alreadyChecked: Array.from(alreadyChecked),
+                dateSystem: workbook.getDateSystem(),
+                dateGroupItems: filters?.dateGroupItems,
             });
             items = res.filterTreeItems;
             cache = res.filterTreeMapCache;
@@ -576,10 +579,12 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
                 iterateRange,
                 worksheet,
                 filteredOutRowsByOtherColumns,
-                filterColumn,
+                columnState,
                 alreadyChecked,
                 blankChecked,
-                workbook.getStyles()
+                workbook.getStyles(),
+                { dateSystem: workbook.getDateSystem() },
+                filters?.dateGroupItems
             );
             items = res.filterTreeItems;
             cache = res.filterTreeMapCache;

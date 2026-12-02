@@ -1,0 +1,124 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { DateSystem } from '@univerjs/core';
+import { describe, expect, it } from 'vitest';
+import type { IDateGroupCandidate, IDateGroupDraftValue } from '../date-group-selection';
+import {
+    applyDateGroupSelectionAction,
+    buildDateGroupCandidates,
+    createDateGroupSelectionDraft,
+    getDateGroupSelectionState,
+    serializeDateGroupSelectionDraft,
+} from '../date-group-selection';
+
+const january = { dateTimeGrouping: 'month', year: 2024, month: 1 } as const;
+const day1 = { dateTimeGrouping: 'day', year: 2024, month: 1, day: 1 } as const;
+const day2 = { ...day1, day: 2 } as const;
+const candidates: IDateGroupCandidate<string>[] = [{
+    key: 'jan',
+    group: january,
+    hasData: true,
+    count: 2,
+    children: [
+        { key: 'd1', group: day1, literalValues: ['one'], hasData: true, count: 1 },
+        { key: 'd2', group: day2, literalValues: ['two'], hasData: true, count: 1 },
+    ],
+}, { key: 'text', literal: '2024', hasData: true, count: 1 }];
+
+describe('date group selection drafts', () => {
+    it('indexes only existing timestamps through six levels and retains selected empty groups', () => {
+        const candidates = buildDateGroupCandidates([
+            { key: 'zero', literal: 'epoch', serial: 0, count: 2 },
+            { key: 'text', literal: '1904', serial: null, count: 1 },
+        ], { dateSystem: DateSystem.Date1904 }, [
+            { dateTimeGrouping: 'month', year: 2030, month: 3 },
+        ]);
+        let node = candidates[0];
+        const levels = [node.group!.dateTimeGrouping];
+        while (node.children?.length) {
+            node = node.children[0];
+            levels.push(node.group!.dateTimeGrouping);
+        }
+        expect(levels).toEqual(['year', 'month', 'day', 'hour', 'minute', 'second']);
+        expect(node.literalValues).toEqual(['epoch']);
+        expect(node.count).toBe(2);
+        expect(candidates[1].children![0]).toMatchObject({ hasData: false, count: 0, group: { year: 2030, month: 3 } });
+        expect(candidates[2]).toMatchObject({ literal: '1904', key: 'value:text' });
+    });
+    it('preserves unedited hidden and zero-member groups without inferring all', () => {
+        const values = ['hidden'];
+        const original: IDateGroupDraftValue<string> = {
+            values,
+            dateGroupItems: [january, { dateTimeGrouping: 'month', year: 2030, month: 3 }],
+            calendarType: 'gregorian',
+        };
+        const draft = createDateGroupSelectionDraft(original, candidates);
+        expect(serializeDateGroupSelectionDraft(draft)).toEqual(original);
+        expect(getDateGroupSelectionState(draft, 'jan')).toBe('checked');
+        expect(serializeDateGroupSelectionDraft(createDateGroupSelectionDraft(original, []))).toEqual(original);
+        values.push('later');
+        expect(serializeDateGroupSelectionDraft(draft).values).toEqual(['hidden']);
+    });
+
+    it('splits parents using existing candidates instead of a calendar complement', () => {
+        const draft = createDateGroupSelectionDraft({ values: [], dateGroupItems: [january] }, candidates);
+        const changed = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'd2' });
+        expect(serializeDateGroupSelectionDraft(changed)).toEqual({ values: [], dateGroupItems: [day1] });
+        expect(getDateGroupSelectionState(changed, 'jan')).toBe('partial');
+        const restored = applyDateGroupSelectionAction(changed, { kind: 'toggle', key: 'd2' });
+        expect(serializeDateGroupSelectionDraft(restored)).toEqual({ values: [], dateGroupItems: [january] });
+    });
+
+    it('does not promote constrained or search selections and distinguishes parent clicks from all', () => {
+        let draft = createDateGroupSelectionDraft<string>({ values: [] }, candidates);
+        draft = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'd1', allowPromotion: false });
+        draft = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'd2', allowPromotion: false });
+        expect(serializeDateGroupSelectionDraft(draft).dateGroupItems).toEqual([day1, day2]);
+        draft = applyDateGroupSelectionAction(draft, { kind: 'clear' });
+        draft = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'jan' });
+        expect(serializeDateGroupSelectionDraft(draft)).toEqual({ values: [], dateGroupItems: [january] });
+        expect(serializeDateGroupSelectionDraft(applyDateGroupSelectionAction(draft, { kind: 'all' }))).toEqual({ values: [], all: true });
+    });
+
+    it('replaces or appends search explicitly while preserving hidden choices on append', () => {
+        const original = { values: ['hidden'], dateGroupItems: [january] };
+        const draft = createDateGroupSelectionDraft(original, candidates);
+        const appended = applyDateGroupSelectionAction(draft, { kind: 'appendSearch', keys: ['text'] });
+        expect(serializeDateGroupSelectionDraft(appended)).toEqual({ values: ['hidden', '2024'], dateGroupItems: [january] });
+        const replaced = applyDateGroupSelectionAction(draft, { kind: 'replaceSearch', keys: ['d1'] });
+        expect(serializeDateGroupSelectionDraft(replaced)).toEqual({ values: [], dateGroupItems: [day1] });
+        expect(serializeDateGroupSelectionDraft(applyDateGroupSelectionAction(draft, { kind: 'replaceSearch', keys: [] })))
+            .toEqual({ values: [] });
+    });
+
+    it('keeps legacy literals until a group is edited and removes covered literals on deselection', () => {
+        const original = { values: ['one', 'two', 'hidden'] };
+        const draft = createDateGroupSelectionDraft(original, candidates);
+        expect(serializeDateGroupSelectionDraft(draft)).toEqual(original);
+        expect(getDateGroupSelectionState(draft, 'jan')).toBe('checked');
+        const changed = applyDateGroupSelectionAction(draft, { kind: 'toggle', key: 'd1' });
+        expect(serializeDateGroupSelectionDraft(changed)).toEqual({ values: ['two', 'hidden'] });
+        expect(getDateGroupSelectionState(changed, 'jan')).toBe('partial');
+    });
+
+    it('removes only covered group prefixes and keeps typed literal identities distinct', () => {
+        const typed = [{ key: 'n', literal: { type: 'number', value: 1 }, hasData: true, count: 1 }, { key: 's', literal: { type: 'string', value: '1' }, hasData: true, count: 1 }];
+        let draft = createDateGroupSelectionDraft({ values: [typed[0].literal], dateGroupItems: [january, day1] }, typed);
+        draft = applyDateGroupSelectionAction(draft, { kind: 'appendSearch', keys: ['s'] });
+        expect(serializeDateGroupSelectionDraft(draft)).toEqual({ values: [typed[0].literal, typed[1].literal], dateGroupItems: [january] });
+    });
+});

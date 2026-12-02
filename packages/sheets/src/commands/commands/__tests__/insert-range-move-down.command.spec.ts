@@ -28,6 +28,7 @@ import { RemoveWorksheetMergeMutation } from '../../mutations/remove-worksheet-m
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
 import { SetSelectionsOperation } from '../../operations/selection.operation';
 import { InsertRangeMoveDownCommand } from '../insert-range-move-down.command';
+import { InsertRowCommand } from '../insert-row-col.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
 describe('InsertRangeMoveDownCommand', () => {
@@ -55,6 +56,20 @@ describe('InsertRangeMoveDownCommand', () => {
         bed.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
             handler: (value, { row }, next) => next(value || row === 2),
         });
+        const mutation = (value: string | null) => ({
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'test', subUnitId: 'sheet', cellValue: { 0: { 1: { v: value } } } },
+        });
+        const dispose = bed.get(SheetInterceptorService).interceptCommand({
+            getMutations: ({ id, params }) => {
+                if (id !== InsertRowCommand.id) {
+                    return { redos: [], undos: [] };
+                }
+                expect(params).toMatchObject({ unitId: 'test', subUnitId: 'sheet', range: { startRow: 4, endRow: 4 } });
+                return { redos: [mutation('row inserted')], undos: [mutation(null)] };
+            },
+        });
+        onTestFinished(() => dispose.dispose());
         bed.get(SheetsSelectionsService).setSelections('test', 'sheet', [{
             range: { startRow: 3, endRow: 3, startColumn: 0, endColumn: 0 },
             primary: null,
@@ -65,11 +80,14 @@ describe('InsertRangeMoveDownCommand', () => {
         expect(await commands.executeCommand(InsertRangeMoveDownCommand.id)).toBe(true);
         expect(worksheet.getCellRaw(4, 0)?.v).toBe('tail');
         expect(worksheet.getRowManager().getRowHeight(4)).toBe(37);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('row inserted');
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         expect(worksheet.getRowCount()).toBe(4);
         expect(worksheet.getCellRaw(3, 0)?.v).toBe('tail');
+        expect(worksheet.getCellRaw(0, 1)?.v ?? null).toBeNull();
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         expect(worksheet.getCellRaw(4, 0)?.v).toBe('tail');
         expect(worksheet.getRowManager().getRowHeight(4)).toBe(37);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('row inserted');
     });
 });

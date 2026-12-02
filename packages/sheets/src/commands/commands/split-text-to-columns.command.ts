@@ -15,7 +15,17 @@
  */
 
 import type { IAccessor, ICellData, IRange, Nullable } from '@univerjs/core';
-import { CommandType, ICommandService, IPermissionService, IUndoRedoService, IUniverInstanceService, ObjectMatrix, Range, sequenceExecute } from '@univerjs/core';
+import {
+    CommandType,
+    Direction,
+    ICommandService,
+    IPermissionService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    ObjectMatrix,
+    Range,
+    sequenceExecute,
+} from '@univerjs/core';
 import type { IInsertColMutationParams, IRemoveColMutationParams } from '../../basics';
 import type { SplitDelimiterEnum } from '../../basics/split-range-text';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
@@ -23,9 +33,11 @@ import { splitRangeText } from '../../basics/split-range-text';
 import { WorkbookEditablePermission } from '../../services/permission/permission-point/workbook/editable';
 import { WorkbookInsertColumnPermission } from '../../services/permission/permission-point/workbook/insert-column';
 import { WorksheetInsertColumnPermission } from '../../services/permission/permission-point/worksheet/insert-column';
+import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation, InsertColMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../mutations/remove-row-col.mutation';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
+import { InsertColCommand } from './insert-row-col.command';
 import { getSheetCommandTarget } from './utils/target-util';
 
 export interface ISplitTextToColumnsCommandParams {
@@ -85,17 +97,28 @@ export const SplitTextToColumnsCommand = {
 
             };
 
-            redoMutations.push({
-                id: InsertColMutation.id,
-                params: insertColParams,
+            const intercepted = accessor.get(SheetInterceptorService).onCommandExecute({
+                id: InsertColCommand.id,
+                params: { unitId, subUnitId, range: insertColParams.range, direction: Direction.RIGHT },
             });
+            redoMutations.push(
+                ...(intercepted.preRedos ?? []),
+                { id: InsertColMutation.id, params: insertColParams },
+                ...(intercepted.afterStructureRedos ?? []),
+                ...intercepted.redos
+            );
 
             const undoColInsertionParams: IRemoveColMutationParams = InsertColMutationUndoFactory(
                 accessor,
                 insertColParams
             );
 
-            undoMutations.push({ id: RemoveColMutation.id, params: undoColInsertionParams });
+            undoMutations.push(
+                ...(intercepted.preUndos ?? []),
+                { id: RemoveColMutation.id, params: undoColInsertionParams },
+                ...(intercepted.afterStructureUndos ?? []),
+                ...intercepted.undos
+            );
         }
 
         // set values

@@ -15,17 +15,11 @@
  */
 
 import type { IAccessor, ICellData, ICommand, IMutationInfo, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import type {
-    IInsertColMutationParams,
-    IInsertRangeMutationParams,
-    IRemoveColMutationParams,
-} from '../../basics/interfaces/mutation-interface';
-import type { LocaleKey } from '../../locale/types';
-
 import {
     BooleanNumber,
     CommandType,
     Dimension,
+    Direction,
     ErrorService,
     ICommandService,
     IUndoRedoService,
@@ -34,12 +28,19 @@ import {
     Range,
     sequenceExecute,
 } from '@univerjs/core';
+import type {
+    IInsertColMutationParams,
+    IInsertRangeMutationParams,
+    IRemoveColMutationParams,
+} from '../../basics/interfaces/mutation-interface';
+import type { LocaleKey } from '../../locale/types';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation, InsertColMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../mutations/remove-row-col.mutation';
 import { getInsertRangeMutations } from '../utils/handle-range.mutation';
 import { hasOverlappingRanges } from '../utils/selection-command-util';
+import { InsertColCommand } from './insert-row-col.command';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -99,7 +100,7 @@ export const InsertRangeMoveRightCommand: ICommand = {
                 unitId,
                 subUnitId,
                 range: {
-                    startRow: dataRange.startRow + 1,
+                    startRow: Math.min(dataRange.startRow + 1, dataRange.endRow),
                     endRow: dataRange.endRow,
                     startColumn: dataRange.endColumn + 1,
                     endColumn: dataRange.endColumn + insertColCount,
@@ -110,17 +111,29 @@ export const InsertRangeMoveRightCommand: ICommand = {
                 })),
             };
 
-            redoMutations.push({
-                id: InsertColMutation.id,
-                params: insertColParams,
+            const intercepted = sheetInterceptorService.onCommandExecute({
+                id: InsertColCommand.id,
+                params: { unitId, subUnitId, range: insertColParams.range, direction: Direction.RIGHT },
             });
+            redoMutations.push(
+                ...(intercepted.preRedos ?? []),
+                { id: InsertColMutation.id, params: insertColParams },
+                ...(intercepted.afterStructureRedos ?? []),
+                ...intercepted.redos
+            );
 
             const undoColInsertionParams: IRemoveColMutationParams = InsertColMutationUndoFactory(
                 accessor,
                 insertColParams
             );
 
-            undoMutations.push({ id: RemoveColMutation.id, params: undoColInsertionParams });
+            // The enclosing command reverses the undo sequence before storing it.
+            undoMutations.push(
+                ...intercepted.undos.slice().reverse(),
+                ...(intercepted.afterStructureUndos ?? []).slice().reverse(),
+                { id: RemoveColMutation.id, params: undoColInsertionParams },
+                ...(intercepted.preUndos ?? []).slice().reverse()
+            );
         }
 
         // to keep style.

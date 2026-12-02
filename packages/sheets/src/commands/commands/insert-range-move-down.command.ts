@@ -19,6 +19,7 @@ import {
     BooleanNumber,
     CommandType,
     Dimension,
+    Direction,
     ErrorService,
     ICommandService,
     IUndoRedoService,
@@ -39,6 +40,7 @@ import { InsertRowMutation, InsertRowMutationUndoFactory } from '../mutations/in
 import { RemoveRowMutation } from '../mutations/remove-row-col.mutation';
 import { getInsertRangeMutations } from '../utils/handle-range.mutation';
 import { hasOverlappingRanges } from '../utils/selection-command-util';
+import { InsertRowCommand } from './insert-row-col.command';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -108,17 +110,29 @@ export const InsertRangeMoveDownCommand: ICommand = {
                 })),
             };
 
-            redoMutations.push({
-                id: InsertRowMutation.id,
-                params: insertRowParams,
+            const intercepted = sheetInterceptorService.onCommandExecute({
+                id: InsertRowCommand.id,
+                params: { unitId, subUnitId, range: insertRowParams.range, direction: Direction.DOWN },
             });
+            redoMutations.push(
+                ...(intercepted.preRedos ?? []),
+                { id: InsertRowMutation.id, params: insertRowParams },
+                ...(intercepted.afterStructureRedos ?? []),
+                ...intercepted.redos
+            );
 
             const undoRowInsertionParams: IRemoveRowsMutationParams = InsertRowMutationUndoFactory(
                 accessor,
                 insertRowParams
             );
 
-            undoMutations.push({ id: RemoveRowMutation.id, params: undoRowInsertionParams });
+            // The enclosing command reverses the undo sequence before storing it.
+            undoMutations.push(
+                ...intercepted.undos.slice().reverse(),
+                ...(intercepted.afterStructureUndos ?? []).slice().reverse(),
+                { id: RemoveRowMutation.id, params: undoRowInsertionParams },
+                ...(intercepted.preUndos ?? []).slice().reverse()
+            );
         }
 
         // to keep style.

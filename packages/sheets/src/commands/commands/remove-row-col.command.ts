@@ -122,8 +122,6 @@ export const RemoveRowByRangeCommand: ICommand<IRemoveRowByRangeCommandParams> =
         // Each span must update dependent models before the next span is prepared. Their
         // interceptors describe contiguous deletions, so an envelope would include kept rows.
         for (const visibleRange of visibleRanges) {
-            const undos: IMutationInfo[] = [];
-            const redos: IMutationInfo[] = [];
             const removeRowsParams: IRemoveRowsMutationParams = {
                 unitId,
                 subUnitId,
@@ -141,10 +139,6 @@ export const RemoveRowByRangeCommand: ICommand<IRemoveRowByRangeCommandParams> =
                 cellValue: removedRows.getMatrix(),
             };
 
-            redos.push({ id: RemoveRowMutation.id, params: removeRowsParams });
-            undos.push({ id: InsertRowMutation.id, params: undoRemoveRowsParams });
-            undos.push({ id: SetRangeValuesMutation.id, params: undoSetRangeValuesParams });
-
             const interceptorParams: IRemoveRowColCommandInterceptParams = {
                 ...params,
                 range: visibleRange,
@@ -156,7 +150,8 @@ export const RemoveRowByRangeCommand: ICommand<IRemoveRowByRangeCommandParams> =
             });
             const spanRedos = [
                 ...(intercepted.preRedos ?? []),
-                ...redos,
+                { id: RemoveRowMutation.id, params: removeRowsParams },
+                ...(intercepted.afterStructureRedos ?? []),
                 ...intercepted.redos,
             ];
             const result = sequenceExecute(spanRedos, commandService);
@@ -172,7 +167,9 @@ export const RemoveRowByRangeCommand: ICommand<IRemoveRowByRangeCommandParams> =
 
             undoMutations.unshift(
                 ...(intercepted.preUndos ?? []),
-                ...undos,
+                { id: InsertRowMutation.id, params: undoRemoveRowsParams },
+                ...(intercepted.afterStructureUndos ?? []),
+                { id: SetRangeValuesMutation.id, params: undoSetRangeValuesParams },
                 ...intercepted.undos
             );
             // After hooks describe the sheet after the structural change, so their inverses run once the
@@ -279,6 +276,7 @@ export const RemoveColByRangeCommand: ICommand<IRemoveColByRangeCommandParams> =
             [
                 ...(intercepted.preRedos ?? []),
                 { id: RemoveColMutation.id, params: removeColParams },
+                ...(intercepted.afterStructureRedos ?? []),
                 ...intercepted.redos,
             ],
             commandService
@@ -299,6 +297,7 @@ export const RemoveColByRangeCommand: ICommand<IRemoveColByRangeCommandParams> =
                 undoMutations: [
                     ...(intercepted.preUndos ?? []),
                     { id: InsertColMutation.id, params: undoRemoveColParams },
+                    ...(intercepted.afterStructureUndos ?? []),
                     { id: SetRangeValuesMutation.id, params: undoSetRangeValuesParams },
                     ...intercepted.undos,
                     ...afterInterceptors.undos,
@@ -306,6 +305,7 @@ export const RemoveColByRangeCommand: ICommand<IRemoveColByRangeCommandParams> =
                 redoMutations: [
                     ...(intercepted.preRedos ?? []),
                     { id: RemoveColMutation.id, params: removeColParams },
+                    ...(intercepted.afterStructureRedos ?? []),
                     ...intercepted.redos,
                     ...afterInterceptors.redos,
                 ],

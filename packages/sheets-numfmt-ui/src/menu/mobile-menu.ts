@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { Observable } from 'rxjs';
 import type { IAccessor } from '@univerjs/core';
 import type { IMenuSelectorItem } from '@univerjs/ui';
+import type { Observable } from 'rxjs';
 import {
     DEFAULT_TEXT_FORMAT_EXCEL,
     getCurrencySymbolByLocale,
@@ -52,7 +52,6 @@ export const MOBILE_CUSTOM_NUMFMT_COMPONENT = 'sheets-numfmt-ui.mobile.custom-fo
 
 export interface IMobileNumberFormatMenuConfig {
     kind: 'number-format';
-    title: LocaleKey;
     commandId: string;
     detailTitle: LocaleKey;
     customTitle: LocaleKey;
@@ -85,7 +84,6 @@ export function createMobileNumberFormatMenuConfig(currencySymbol: string, regio
 
     return {
         kind: 'number-format',
-        title: 'sheets-numfmt-ui.title',
         commandId: SetMobileNumfmtCommand.id,
         detailTitle: 'sheets-numfmt-ui.moreFmt',
         customTitle: 'sheets-numfmt-ui.customFormat',

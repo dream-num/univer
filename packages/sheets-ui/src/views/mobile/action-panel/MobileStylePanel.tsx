@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { Observable } from 'rxjs';
 import type { IBorderInfo } from '@univerjs/sheets';
 import type {
     IDisplayMenuItem,
@@ -25,6 +24,7 @@ import type {
     IValueOption,
     MenuItemDefaultValueType,
 } from '@univerjs/ui';
+import type { Observable } from 'rxjs';
 import { BorderStyleTypes, BorderType, LocaleService, ThemeService } from '@univerjs/core';
 import {
     borderBottomClassName,
@@ -106,7 +106,6 @@ interface IMobileNumberFormatOption {
 
 interface IMobileNumberFormatMenuConfig {
     kind: 'number-format';
-    title: string;
     commandId: string;
     detailTitle: string;
     customTitle: string;
@@ -576,15 +575,7 @@ function MobileNumberFormatGroup(props: {
     }
 
     return (
-        <section className="univer-grid univer-gap-2">
-            <div
-                className="
-                  univer-px-1 univer-text-xs univer-font-medium univer-text-gray-500
-                  dark:!univer-text-gray-400
-                "
-            >
-                {localeService.t(config.title)}
-            </div>
+        <>
             <MobileNumberFormatTabs
                 options={config.quickOptions}
                 schemas={schemas}
@@ -619,7 +610,7 @@ function MobileNumberFormatGroup(props: {
                     })}
                 />
             </div>
-        </section>
+        </>
     );
 }
 
@@ -1480,8 +1471,6 @@ function isMobileNumberFormatSchema(
 
     return 'kind' in config
         && config.kind === 'number-format'
-        && 'title' in config
-        && typeof config.title === 'string'
         && 'commandId' in config
         && typeof config.commandId === 'string'
         && 'detailTitle' in config

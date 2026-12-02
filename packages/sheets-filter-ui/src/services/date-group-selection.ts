@@ -55,6 +55,7 @@ export interface IDateGroupSelectionDraft<T> {
     readonly index: ReadonlyMap<string, IDateGroupCandidate<T>>;
     readonly parents: ReadonlyMap<string, string>;
     readonly states: ReadonlyMap<string, DateGroupSelectionState>;
+    readonly literalKey: (value: T) => string;
 }
 
 export type IDateGroupSelectionAction =
@@ -147,11 +148,11 @@ export function getDateGroupCandidateKey(group: IDateGroupItem): string {
     return `date:${group.dateTimeGrouping}:${FIELDS.slice(0, depth + 1).map((field) => group[field]).join('-')}`;
 }
 
-function literalKey(value: unknown): string {
+function defaultLiteralKey(value: unknown): string {
     return JSON.stringify(value);
 }
 
-function normalize<T>(value: IDateGroupDraftValue<T>): IDateGroupDraftValue<T> {
+function normalize<T>(value: IDateGroupDraftValue<T>, literalKey: (value: T) => string): IDateGroupDraftValue<T> {
     if (value.all) {
         return { values: [], all: true };
     }
@@ -177,7 +178,8 @@ function normalize<T>(value: IDateGroupDraftValue<T>): IDateGroupDraftValue<T> {
 
 export function createDateGroupSelectionDraft<T>(
     original: IDateGroupDraftValue<T>,
-    candidates: readonly IDateGroupCandidate<T>[]
+    candidates: readonly IDateGroupCandidate<T>[],
+    literalKey: (value: T) => string = defaultLiteralKey
 ): IDateGroupSelectionDraft<T> {
     const index = new Map<string, IDateGroupCandidate<T>>();
     const parents = new Map<string, string>();
@@ -195,10 +197,11 @@ export function createDateGroupSelectionDraft<T>(
     }
     visit(candidates);
     const snapshot = Tools.deepClone(original);
-    return updateDraft({ original: snapshot, value: snapshot, candidates, index, parents, states: new Map(), dirty: false }, snapshot, false);
+    return updateDraft({ original: snapshot, value: snapshot, candidates, index, parents, literalKey, states: new Map(), dirty: false }, snapshot, false);
 }
 
 function updateDraft<T>(draft: IDateGroupSelectionDraft<T>, value: IDateGroupDraftValue<T>, dirty = true): IDateGroupSelectionDraft<T> {
+    const literalKey = draft.literalKey;
     const states = new Map<string, DateGroupSelectionState>();
     const selectedLiterals = new Set(value.values.map(literalKey));
     const groups = new Set((value.dateGroupItems ?? []).map(getDateGroupCandidateKey));
@@ -234,6 +237,7 @@ function editNodes<T>(
     keys: readonly string[],
     selected: boolean
 ): IDateGroupDraftValue<T> {
+    const literalKey = draft.literalKey;
     const requested = new Set(keys.filter((key) => draft.index.has(key)));
     const affected = new Set<string>();
     for (const key of requested) {
@@ -280,7 +284,7 @@ function editNodes<T>(
         // Descend only through actual candidates; never synthesize absent calendar dates.
         node.children?.forEach(retain);
     }
-    for (const group of normalize(value).dateGroupItems ?? []) {
+    for (const group of normalize(value, literalKey).dateGroupItems ?? []) {
         const node = groupNodes.get(getDateGroupCandidateKey(group));
         if (selected || !node) {
             groups.push(group);
@@ -298,14 +302,14 @@ function editNodes<T>(
             }
         }
     }
-    return normalize({ ...value, values, dateGroupItems: groups });
+    return normalize({ ...value, values, dateGroupItems: groups }, literalKey);
 }
 
 function materializeAll<T>(draft: IDateGroupSelectionDraft<T>): IDateGroupDraftValue<T> {
     return normalize({
         values: draft.candidates.flatMap((node) => node.literal === undefined ? [] : [node.literal]),
         dateGroupItems: draft.candidates.flatMap((node) => node.group ? [node.group] : []),
-    });
+    }, draft.literalKey);
 }
 
 export function applyDateGroupSelectionAction<T>(

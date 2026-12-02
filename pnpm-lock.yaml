@@ -2310,6 +2310,9 @@ importers:
       '@univerjs/sheets':
         specifier: workspace:*
         version: link:../sheets
+      '@univerjs/sheets-filter-ui':
+        specifier: workspace:*
+        version: link:../sheets-filter-ui
       '@univerjs/sheets-formula-ui':
         specifier: workspace:*
         version: link:../sheets-formula-ui

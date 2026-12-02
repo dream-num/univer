@@ -80,10 +80,9 @@ const DialogContent = forwardRef<
                       data-[state=closed]:univer-slide-out-to-top-1/2
                       univer-fixed univer-left-1/2 univer-top-1/2 univer-z-[1080] univer-box-border univer-grid
                       univer-max-h-full univer-w-full univer-max-w-lg -univer-translate-x-1/2 -univer-translate-y-1/2
-                      univer-grid-cols-1 univer-gap-4 univer-overflow-auto univer-bg-gray-0 univer-p-3
+                      univer-grid-cols-1 univer-gap-4 univer-overflow-auto univer-rounded-lg univer-bg-gray-0 univer-p-3
                       univer-text-gray-900 univer-shadow-md univer-duration-200
                       motion-reduce:univer-animate-none motion-reduce:univer-transition-none
-                      sm:univer-rounded-lg
                       dark:!univer-bg-gray-700 dark:!univer-text-gray-0
                     `,
                     borderClassName,

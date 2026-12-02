@@ -105,6 +105,27 @@ describe('date group selection drafts', () => {
             .toEqual({ values: [] });
     });
 
+    it('does not narrow a selected ancestor when appending a searched child', () => {
+        const draft = createDateGroupSelectionDraft({ values: [], dateGroupItems: [january] }, candidates);
+        const appended = applyDateGroupSelectionAction(draft, { kind: 'appendSearch', keys: ['d1'] });
+        expect(serializeDateGroupSelectionDraft(appended)).toEqual({ values: [], dateGroupItems: [january] });
+    });
+
+    it('applies multiple search checkboxes as one edit while preserving a hidden sibling', () => {
+        const draft = createDateGroupSelectionDraft({ values: ['hidden'], dateGroupItems: [january] }, candidates);
+        const changed = applyDateGroupSelectionAction(draft, { kind: 'set', keys: ['d1'], checked: false });
+        expect(serializeDateGroupSelectionDraft(changed)).toEqual({ values: ['hidden'], dateGroupItems: [day2] });
+        const checked = applyDateGroupSelectionAction(changed, { kind: 'set', keys: ['d1', 'text'], checked: true });
+        expect(serializeDateGroupSelectionDraft(checked)).toEqual({ values: ['hidden', '2024'], dateGroupItems: [day2, day1] });
+    });
+
+    it('clears a partial searched parent as a single selection domain', () => {
+        const draft = createDateGroupSelectionDraft({ values: ['one', 'hidden'] }, candidates);
+        expect(getDateGroupSelectionState(draft, 'jan')).toBe('partial');
+        const changed = applyDateGroupSelectionAction(draft, { kind: 'set', keys: ['jan'], checked: false });
+        expect(serializeDateGroupSelectionDraft(changed)).toEqual({ values: ['hidden'] });
+    });
+
     it('keeps legacy literals until a group is edited and removes covered literals on deselection', () => {
         const original = { values: ['one', 'two', 'hidden'] };
         const draft = createDateGroupSelectionDraft(original, candidates);

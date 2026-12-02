@@ -275,12 +275,11 @@ function getColorSwatch(container: HTMLElement, color: string): HTMLElement {
     const button = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
         .find((button) => button.style.backgroundColor === color);
 
-    const swatch = button?.parentElement;
-    if (!swatch) {
+    if (!button) {
         throw new Error(`Color swatch "${color}" was not rendered.`);
     }
 
-    return swatch;
+    return button;
 }
 
 function WithColorOptionsFilterModelFactory(): IWorkbookData {

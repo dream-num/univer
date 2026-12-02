@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Wybierz zakres danych',
+            removeRange: 'Usuń zakres {0}',
             addAnotherRange: 'Dodaj zakres',
             buttonTooltip: 'Wybierz zakres danych',
             placeHolder: 'Wybierz zakres lub wpisz.',

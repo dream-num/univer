@@ -64,6 +64,9 @@ const locale = {
             },
         },
         ColorPicker: {
+            hue: 'Hue',
+            opacity: 'Opacity',
+            spectrum: 'Color spectrum',
             more: 'More Colors',
             cancel: 'cancel',
             confirm: 'ok',

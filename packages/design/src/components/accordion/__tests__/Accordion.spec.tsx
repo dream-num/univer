@@ -27,32 +27,18 @@ describe('Accordion', () => {
             { label: 'Item 2', children: <div>Content 2</div> },
             { label: 'Item 3', children: <div>Content 3</div> },
         ];
-        const { getByText, queryByText } = render(<Accordion items={items} />);
-        const firstTrigger = getByText('Item 1').closest('button');
-        const firstArrow = firstTrigger?.querySelector('[aria-hidden="true"]');
+        const { getByRole, queryAllByRole } = render(<Accordion items={items} />);
+        expect(queryAllByRole('region')).toHaveLength(0);
 
-        // Should be hidden by default
-        expect(firstArrow?.getAttribute('class')).toContain('rtl:univer-rotate-90');
-        expect(queryByText('Content 1')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
-        expect(queryByText('Content 2')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
-        expect(queryByText('Content 3')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
+        fireEvent.click(getByRole('button', { name: 'Item 1' }));
+        expect(getByRole('region').textContent).toBe('Content 1');
 
-        // Should expand the first item
-        fireEvent.click(getByText('Item 1'));
-        expect(firstArrow?.getAttribute('class')).not.toContain('rtl:univer-rotate-90');
-        expect(getByText('Content 1').parentElement?.parentElement?.className).toContain('univer-max-h-screen');
-        expect(queryByText('Content 2')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
-        expect(queryByText('Content 3')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
+        const second = getByRole('button', { name: 'Item 2' });
+        fireEvent.click(second);
+        expect(getByRole('region').textContent).toBe('Content 2');
 
-        // Should expand the second item
-        fireEvent.click(getByText('Item 2'));
-        expect(getByText('Content 2').parentElement?.parentElement?.className).toContain('univer-max-h-screen');
-        expect(queryByText('Content 1')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
-        expect(queryByText('Content 3')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
-
-        // Should collapse the second item
-        fireEvent.click(getByText('Item 2'));
-        expect(queryByText('Content 2')?.parentElement?.parentElement?.className).toContain('univer-max-h-0');
+        fireEvent.click(second);
+        expect(queryAllByRole('region')).toHaveLength(0);
     });
 
     it('exposes WAI-ARIA trigger/region relationships and honors controlled openIndex including null', () => {

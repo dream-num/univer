@@ -66,6 +66,9 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Sắc độ',
+            opacity: 'Độ đục',
+            spectrum: 'Phổ màu',
             more: 'Màu sắc khác',
             cancel: 'Hủy bỏ',
             confirm: 'Xác nhận',

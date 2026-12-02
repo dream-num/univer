@@ -616,8 +616,10 @@ export const InputNumber = forwardRef<HTMLInputElement, IInputNumberProps>(
                                   univer-outline-none univer-transition-colors univer-duration-200
                                   hover:univer-bg-gray-100 hover:univer-text-gray-600
                                   focus-visible:univer-ring-2 focus-visible:univer-ring-primary-600
+                                  motion-reduce:univer-transition-none
                                   dark:!univer-text-gray-400
                                   dark:hover:!univer-bg-gray-600 dark:hover:!univer-text-gray-100
+                                  dark:focus-visible:!univer-ring-primary-300
                                 `,
                                 controls ? sizeStyle.clearPositionWithControls : sizeStyle.clearPositionOnly
                             )}
@@ -632,6 +634,7 @@ export const InputNumber = forwardRef<HTMLInputElement, IInputNumberProps>(
                                 `
                                   univer-absolute univer-flex univer-flex-col univer-overflow-hidden univer-rounded
                                   univer-transition-colors univer-duration-200
+                                  motion-reduce:univer-transition-none
                                 `,
                                 disabled
                                     ? 'univer-bg-transparent univer-opacity-50'

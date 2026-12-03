@@ -149,6 +149,7 @@ export {
     TreeSelectionMode,
 } from './components/tree';
 export type { ITreeNodeProps, ITreeProps } from './components/tree';
+export { VirtualList } from './components/virtual-list/VirtualList';
 export {
     borderBottomClassName,
     borderClassName,

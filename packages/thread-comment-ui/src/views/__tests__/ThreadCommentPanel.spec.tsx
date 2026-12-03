@@ -62,8 +62,9 @@ import { ComponentManager, IShortcutService, ISidebarService, RediContext } from
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
+import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { MobileThreadCommentPanel } from '../mobile/MobileThreadCommentPanel';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
@@ -362,14 +363,14 @@ function createComment(overrides: Partial<IThreadComment>): IThreadComment {
     };
 }
 
-function createPanelTestBed() {
+function createPanelTestBed(realLocale = false) {
     const injector = new Injector();
     const dependencies: Dependency[] = [
         [ICommandService, { useClass: CommandService }],
         [ILogService, { useClass: DesktopLogService }],
         [IContextService, { useClass: ContextService }],
         [IConfigService, { useClass: ConfigService }],
-        [LocaleService, { useClass: TestLocaleService as never }],
+        realLocale ? [LocaleService] : [LocaleService, { useClass: TestLocaleService as never }],
         [RegionService],
         [IEditorService, { useClass: TestEditorService as never }],
         [IRenderManagerService, { useClass: TestRenderManagerService as never }],
@@ -386,6 +387,12 @@ function createPanelTestBed() {
     ];
 
     dependencies.forEach((dependency) => injector.add(dependency));
+    if (realLocale) {
+        const locales = injector.get(LocaleService);
+        locales.load({ [LocaleType.EN_US]: enUS });
+        locales.setLocale(LocaleType.EN_US);
+        locales.setDirection('ltr');
+    }
     injector.get(ILogService).setLogLevel(LogLevel.SILENT);
     injector.get(LifecycleService).stage = LifecycleStages.Rendered;
     injector.get(UserManagerService).setCurrentUser({ userID: 'owner', name: 'Owner', avatar: 'owner.png' });
@@ -468,6 +475,37 @@ describe('ThreadCommentPanel', () => {
         container?.remove();
         root = undefined;
         container = undefined;
+    });
+
+    it.each([
+        { name: 'desktop', Panel: ThreadCommentPanel },
+        { name: 'mobile', Panel: MobileThreadCommentPanel },
+    ])('lets the $name host hide filters while retaining threads and external selection', ({ Panel }) => {
+        const testBed = createPanelTestBed(true);
+        onTestFinished(() => testBed.injector.dispose());
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'open-thread', text: transformTextNodes2Document([{ type: 'text', content: 'Open discussion' }]) }));
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'resolved-thread', resolved: true, text: transformTextNodes2Document([{ type: 'text', content: 'Resolved discussion' }]) }));
+        const props = {
+            unitId: UNIT_ID,
+            subUnitId$: new BehaviorSubject<string | undefined>(SHEET_ID),
+            type: UniverInstanceType.UNIVER_SHEET,
+            onAdd: () => undefined,
+            getSubUnitName: (subUnitId: string) => subUnitId,
+        };
+        ({ container, root } = renderPanel(testBed.injector, <Panel {...props} />));
+        expect(container.textContent).toContain('All sheet');
+        expect(container.textContent).toContain('All comments');
+
+        act(() => root!.render(<RediContext.Provider value={{ injector: testBed.injector }}><Panel {...props} hideFilters /></RediContext.Provider>));
+        expect(container.textContent).not.toContain('All sheet');
+        expect(container.textContent).not.toContain('All comments');
+        expect(container.textContent).toContain('Open discussion');
+        expect(container.textContent).toContain('Resolved discussion');
+
+        act(() => testBed.panelService.setActiveComment({ unitId: UNIT_ID, subUnitId: SHEET_ID, commentId: 'resolved-thread' }));
+        expect(getPanelItem(container, 'resolved-thread')).toBeTruthy();
+        expect(container.textContent).toContain('Resolved discussion');
+        expect(container.textContent).not.toContain('All comments');
     });
 
     it('keeps unresolved comments before resolved comments after applying caller sorting', () => {

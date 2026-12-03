@@ -15,11 +15,12 @@
  */
 
 import type { ICommand } from '@univerjs/core';
+import { CommandType, ICommandService, IUniverInstanceService, UserManagerService } from '@univerjs/core';
 import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
 import type { IUpdateCommentPayload } from '../mutations/comment.mutation';
-import { CommandType, ICommandService } from '@univerjs/core';
 import { ThreadCommentModel } from '../../models/thread-comment.model';
 import { IThreadCommentDataSourceService } from '../../services/tc-datasource.service';
+import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../../types/comment-anchor';
 import {
     AddCommentMutation,
     DeleteCommentMutation,
@@ -60,21 +61,32 @@ export const AddCommentCommand: ICommand<IAddCommentCommandParams> = {
         const threadCommentModel = accessor.get(ThreadCommentModel);
         const { comment: originComment } = params;
         const isRoot = !originComment.parentId;
+        const sourceRoot = isRoot ? originComment : threadCommentModel.getRootComment(params.unitId, params.subUnitId, originComment.threadId);
+        const pdfSource = deserializeThreadCommentAnchor(sourceRoot?.ref ?? '')?.kind === ThreadCommentAnchorKind.PDF_TARGET;
+        const instances = pdfSource ? accessor.get(IUniverInstanceService) : undefined;
+        const owner = instances?.getUnit(params.unitId);
+        const users = pdfSource ? accessor.get(UserManagerService) : undefined;
+        const userId = users?.getCurrentUser().userID;
         if (!isRoot && threadCommentModel.getRootComment(params.unitId, params.subUnitId, originComment.threadId)?.id !== originComment.parentId) {
             return false;
         }
         const savedComment = await dataSourceService.addComment(originComment);
+        if (pdfSource && (instances?.getUnit(params.unitId) !== owner || users?.getCurrentUser().userID !== userId)) {
+            return false;
+        }
+        const canonicalRoot = !isRoot && pdfSource ? threadCommentModel.getRootComment(params.unitId, params.subUnitId, savedComment.threadId) : undefined;
+        const canonicalPdfParent = !!canonicalRoot && canonicalRoot.id === savedComment.parentId && canonicalRoot.ref === sourceRoot?.ref;
         const comment = {
             ...savedComment,
             unitId: params.unitId,
             subUnitId: params.subUnitId,
             ref: originComment.ref,
-            parentId: originComment.parentId,
-            ...(!isRoot ? { threadId: originComment.threadId } : {}),
+            parentId: canonicalPdfParent ? savedComment.parentId : originComment.parentId,
+            ...(!isRoot ? { threadId: canonicalPdfParent ? savedComment.threadId : originComment.threadId } : {}),
         };
-        const syncUpdateMutationToColla = dataSourceService.syncUpdateMutationToColla;
+        const syncUpdateMutationToColla = dataSourceService.shouldSyncUpdateMutation(params.unitId);
 
-        if (!isRoot && threadCommentModel.getRootComment(params.unitId, params.subUnitId, originComment.threadId)?.id !== originComment.parentId) {
+        if (!isRoot && threadCommentModel.getRootComment(params.unitId, params.subUnitId, comment.threadId)?.id !== comment.parentId) {
             try {
                 await dataSourceService.deleteComment(params.unitId, params.subUnitId, comment.threadId, comment.id);
             } catch {
@@ -91,8 +103,12 @@ export const AddCommentCommand: ICommand<IAddCommentCommandParams> = {
             },
         };
 
+        if (pdfSource) {
+            return commandService.syncExecuteCommand(redo.id, redo.params, { onlyLocal: !syncUpdateMutationToColla });
+        }
+
         if (isRoot) {
-            const res = await commandService.executeCommand(redo.id, redo.params);
+            const res = await commandService.executeCommand(redo.id, redo.params, { onlyLocal: !syncUpdateMutationToColla });
             return res;
         }
 
@@ -119,7 +135,7 @@ export const UpdateCommentCommand: ICommand<IUpdateCommentCommandParams> = {
         const commandService = accessor.get(ICommandService);
         const threadCommentModel = accessor.get(ThreadCommentModel);
         const dataSourceService = accessor.get(IThreadCommentDataSourceService);
-        const syncUpdateMutationToColla = dataSourceService.syncUpdateMutationToColla;
+        const syncUpdateMutationToColla = dataSourceService.shouldSyncUpdateMutation(params.unitId);
         const current = threadCommentModel.getComment(
             unitId,
             subUnitId,
@@ -171,8 +187,11 @@ export const ResolveCommentCommand: ICommand<IResolveCommentCommandParams> = {
         const { unitId, subUnitId, resolved, commentId } = params;
         const dataSourceService = accessor.get(IThreadCommentDataSourceService);
         const threadCommentModel = accessor.get(ThreadCommentModel);
-        const currentComment = threadCommentModel.getComment(unitId, subUnitId, commentId);
-        const syncUpdateMutationToColla = dataSourceService.syncUpdateMutationToColla;
+        const requestedComment = threadCommentModel.getComment(unitId, subUnitId, commentId);
+        const currentComment = requestedComment?.parentId
+            ? threadCommentModel.getRootComment(unitId, subUnitId, requestedComment.threadId)
+            : requestedComment;
+        const syncUpdateMutationToColla = dataSourceService.shouldSyncUpdateMutation(params.unitId);
         if (!currentComment) {
             return false;
         }
@@ -185,7 +204,7 @@ export const ResolveCommentCommand: ICommand<IResolveCommentCommandParams> = {
 
         if (
             !success
-            || threadCommentModel.getComment(unitId, subUnitId, commentId) !== currentComment
+            || threadCommentModel.getComment(unitId, subUnitId, currentComment.id) !== currentComment
             || !isLatestCommentWrite(currentComment, 'resolve', writeVersion)
         ) {
             return false;
@@ -195,7 +214,7 @@ export const ResolveCommentCommand: ICommand<IResolveCommentCommandParams> = {
 
         return commandService.executeCommand(
             ResolveCommentMutation.id,
-            params,
+            { ...params, commentId: currentComment.id },
             { onlyLocal: !syncUpdateMutationToColla }
         );
     },
@@ -221,7 +240,7 @@ export const DeleteCommentCommand: ICommand<IDeleteCommentCommandParams> = {
         const dataSourceService = accessor.get(IThreadCommentDataSourceService);
         const commandService = accessor.get(ICommandService);
         const { unitId, subUnitId, commentId } = params;
-        const syncUpdateMutationToColla = dataSourceService.syncUpdateMutationToColla;
+        const syncUpdateMutationToColla = dataSourceService.shouldSyncUpdateMutation(params.unitId);
 
         const comment = threadCommentModel.getComment(unitId, subUnitId, commentId);
         if (!comment) {
@@ -280,6 +299,6 @@ export const DeleteCommentTreeCommand: ICommand<IDeleteCommentCommandParams> = {
             unitId,
             subUnitId,
             commentId: commentWithChildren.root.id,
-        });
+        }, { onlyLocal: !dataSourceService.shouldSyncUpdateMutation(unitId) });
     },
 };

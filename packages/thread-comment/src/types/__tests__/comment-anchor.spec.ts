@@ -31,6 +31,7 @@ describe('thread comment anchor', () => {
             { kind: ThreadCommentAnchorKind.BOARD_ELEMENT, elementId: 'shape-2' },
             { kind: ThreadCommentAnchorKind.BOARD_POSITION, x: 120, y: -30 },
             { kind: ThreadCommentAnchorKind.BASE_RECORD, tableId: 'table-1', recordId: 'record-1' },
+            { kind: ThreadCommentAnchorKind.PDF_TARGET, pageId: 'page-1000', targetId: 'annotation-1' },
         ] as const;
 
         anchors.forEach((anchor) => {
@@ -42,5 +43,7 @@ describe('thread comment anchor', () => {
         expect(deserializeThreadCommentAnchor('A1')).toBeNull();
         expect(deserializeThreadCommentAnchor('univer-comment-anchor:{bad')).toBeNull();
         expect(deserializeThreadCommentAnchor('univer-comment-anchor:{"v":1,"anchor":{"kind":"base-record"}}')).toBeNull();
+        expect(deserializeThreadCommentAnchor('univer-comment-anchor:{"v":1,"anchor":{"kind":"pdf-target","pageId":"p"}}')).toBeNull();
+        expect(deserializeThreadCommentAnchor('univer-comment-anchor:{"v":1,"anchor":{"kind":"pdf-target","pageId":"","targetId":"t"}}')).toBeNull();
     });
 });

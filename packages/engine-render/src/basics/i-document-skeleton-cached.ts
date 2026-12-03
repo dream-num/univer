@@ -338,6 +338,8 @@ export interface IDocumentSkeletonGlyph {
     fieldLayoutContent?: string;
     /** Painted reference expansion that does not advance the original source offset. */
     referenceSourceBoundary?: boolean;
+    /** A Word manual line break that preserves the preceding text's natural spacing. */
+    suppressLineExpansion?: boolean;
     raw: string;
     adjustability: IAdjustability; // The adjustability of the glyph.
     isJustifiable: boolean; // Whether this glyph is justifiable for CJK scripts.

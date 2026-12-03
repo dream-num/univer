@@ -317,6 +317,7 @@ function createWhitespaceGlyph(
         viewModel.getCustomRange(paragraphNode.contentStartIndex + i)?.properties?.breakType !== DocxBreakType.COLUMN) {
         // DOCX soft breaks are widthless, but an authored blank line still has font height.
         newGlyph.bBox = { ...createSkeletonLetterGlyph(' ', config, 0).bBox, width: 0 };
+        newGlyph.suppressLineExpansion = viewModel.getSnapshot().documentStyle.compatibilityFlags?.doNotExpandShiftReturn === BooleanNumber.TRUE;
     }
 
     if (char === DataStreamTreeTokenType.PARAGRAPH &&

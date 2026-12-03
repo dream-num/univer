@@ -604,21 +604,16 @@ describe('layout-ruler', () => {
             useWordStyleLineHeight: true,
         } as IParagraphConfig;
 
-        try {
-            let pages = [bed.curPage];
-            for (const [index, glyph] of [text, continuation, picture, paragraph].entries()) {
-                pages = layoutParagraph(bed.ctx, [glyph], pages, bed.sectionBreakConfig, config, index === 0);
-            }
-            const lines = pages[0].sections[0].columns[0].lines;
-            expect(pages).toHaveLength(1);
-            expect(lines).toHaveLength(1);
-            expect(lines[0].divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toBe('ABC\r');
-            expect(lines[0].borderBottomSpace).toBeCloseTo(2 / 3);
-            expect(lines[0].lineHeight).toBeGreaterThan(lines[0].contentHeight + (lines[0].borderBottomSpace ?? 0));
-        } finally {
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
+        let pages = [bed.curPage];
+        for (const [index, glyph] of [text, continuation, picture, paragraph].entries()) {
+            pages = layoutParagraph(bed.ctx, [glyph], pages, bed.sectionBreakConfig, config, index === 0);
         }
+        const lines = pages[0].sections[0].columns[0].lines;
+        expect(pages).toHaveLength(1);
+        expect(lines).toHaveLength(1);
+        expect(lines[0].divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toBe('ABC\r');
+        expect(lines[0].borderBottomSpace).toBeCloseTo(2 / 3);
+        expect(lines[0].lineHeight).toBeGreaterThan(lines[0].contentHeight + (lines[0].borderBottomSpace ?? 0));
     });
 
     it.each([BooleanNumber.FALSE, BooleanNumber.TRUE])('preserves mixed-font reflow metrics after a zero-height page hint (grid: %s)', (snapToGrid) => {

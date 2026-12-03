@@ -15,40 +15,27 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getDateSerialNumberByObject, getIsoWeekNumber } from '../../../basics/date';
+import { getIsoWeekNumber } from '../../../basics/date';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
+import { calendarDay, calendarNumber } from '../date-time';
 
 export class Isoweeknum extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
 
-    override calculate(date: BaseValueObject) {
-        if (date.isError()) {
-            return date;
-        }
-
-        if (date.isArray()) {
-            return date.map((dateObject) => {
-                if (dateObject.isError()) {
-                    return dateObject;
-                }
-
-                return this._handleSingleObject(dateObject);
-            });
-        }
-
-        return this._handleSingleObject(date);
-    }
-
-    private _handleSingleObject(date: BaseValueObject) {
-        const dateSerialNumber = getDateSerialNumberByObject(date, this.getDateSystem());
-
-        if (typeof dateSerialNumber !== 'number') {
-            return dateSerialNumber;
-        }
-
-        return NumberValueObject.create(getIsoWeekNumber(dateSerialNumber, this.getDateSystem()));
+    override calculate(date: BaseValueObject): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const options = { dateSystem, locale: this.getLocale() };
+        return calculateScalarArray([date], ([input]) => {
+            const serial = calendarNumber(input, options);
+            if (typeof serial !== 'number') {
+                return serial;
+            }
+            const day = calendarDay(serial, dateSystem);
+            return typeof day === 'number' ? NumberValueObject.create(getIsoWeekNumber(day, dateSystem)) : day;
+        });
     }
 }

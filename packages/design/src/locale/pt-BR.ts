@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Notificações',
             clearInput: 'Limpar entrada',
             closeBadge: 'Fechar selo',
             close: 'Fechar',
@@ -65,6 +66,9 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Matiz',
+            opacity: 'Opacidade',
+            spectrum: 'Espectro de cores',
             more: 'Mais Cores',
             cancel: 'cancelar',
             confirm: 'OK',

@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Ipmt } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Ipmt } from '../index';
 
 describe('Test ipmt function', () => {
-    const testFunction = new Ipmt(FUNCTION_NAMES_FINANCIAL.IPMT);
+    let testFunction: Ipmt;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.IPMT);
+    });
 
     describe('Ipmt', () => {
         it('Value is normal', () => {
@@ -72,7 +77,7 @@ describe('Test ipmt function', () => {
             const fv = NumberValueObject.create(0);
             const type = NumberValueObject.create(0);
             const result = testFunction.calculate(rate, per, nper, pv, fv, type);
-            expect(getObjectValue(result)).toBe(-0);
+            expect(getObjectValue(result)).toBe(0);
         });
 
         it('Value is normal string', () => {
@@ -131,7 +136,7 @@ describe('Test ipmt function', () => {
             const result = testFunction.calculate(rate, per, nper, pv, fv, type);
             expect(getObjectValue(result)).toStrictEqual([
                 [ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM, ErrorType.NA],
-                [-80000, -0, ErrorType.NAME, ErrorType.NA],
+                [-80000, 0, ErrorType.NAME, ErrorType.NA],
                 [ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.NA],
                 [ErrorType.NA, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);

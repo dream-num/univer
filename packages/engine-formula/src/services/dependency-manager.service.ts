@@ -14,664 +14,503 @@
  * limitations under the License.
  */
 
-import type { IRange, IRTreeItem, IUnitRange, Nullable } from '@univerjs/core';
-import { createIdentifier, Disposable, ObjectMatrix, RTree } from '@univerjs/core';
-import type { AstRootNode } from '../engine/ast-node';
+import type { IUnitRange } from '@univerjs/core';
+import { createIdentifier, Disposable, ObjectMatrix } from '@univerjs/core';
+import type { IDirtyUnitFeatureMap, IDirtyUnitOtherFormulaMap, IDirtyUnitSheetNameMap } from '../basics/common';
+import type {
+    ICalcNodeDeps,
+    ICalcNodeRef,
+    ICompressedSharedFormulaGroup,
+    IDynamicResolver,
+} from '../engine/dependency-engine/types';
 import type { FormulaDependencyTree, IFormulaDependencyTree } from '../engine/dependency/dependency-tree';
+import { DependencyEngine } from '../engine/dependency-engine/dependency-engine';
+import { CalcNodeType } from '../engine/dependency-engine/types';
 
-export interface IDependencyManagerService {
-    dispose(): void;
+const MAX_SHEET_ROW = 1_048_575;
+const MAX_SHEET_COLUMN = 16_383;
 
-    reset(): void;
+export class DependencyManagerBaseService extends Disposable {
+    private _nextTreeId = 0;
 
-    addOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string, dependencyTree: IFormulaDependencyTree): void;
-    addOtherFormulaDependencyMainData(formulaId: string): void;
-    removeOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string[]): void;
-    hasOtherFormulaDataMainData(formulaId: string): boolean;
-    clearOtherFormulaDependency(unitId: string, sheetId?: string): void;
-    getOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string): Nullable<ObjectMatrix<number>>;
-
-    addFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string, dependencyTree: FormulaDependencyTree): void;
-    removeFeatureFormulaDependency(unitId: string, sheetId: string, featureIds: string[]): void;
-    getFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string): Nullable<number>;
-    clearFeatureFormulaDependency(unitId: string, sheetId?: string): void;
-
-    addFormulaDependency(unitId: string, sheetId: string, row: number, column: number, dependencyTree: IFormulaDependencyTree): void;
-    removeFormulaDependency(unitId: string, sheetId: string, row: number, column: number): void;
-    getFormulaDependency(unitId: string, sheetId: string, row: number, column: number): Nullable<number>;
-    clearFormulaDependency(unitId: string, sheetId?: string): void;
-
-    removeFormulaDependencyByDefinedName(unitId: string, definedName: string): void;
-    addFormulaDependencyByDefinedName(tree: IFormulaDependencyTree, node: Nullable<AstRootNode>): void;
-
-    addDependencyRTreeCache(tree: IFormulaDependencyTree): void;
-    hasDependencyRTreeCache(treeId: number): boolean;
-    searchDependency(search: IUnitRange[], exceptTreeIds?: Set<number>): Set<number>;
-
-    getLastTreeId(): number;
-
-    getTreeById(treeId: number): Nullable<IFormulaDependencyTree>;
-
-    getAllTree(): IFormulaDependencyTree[];
-
-    buildDependencyTree(shouldBeBuildTrees: IFormulaDependencyTree[], dependencyTrees?: IFormulaDependencyTree[]): IFormulaDependencyTree[];
-
-    updateDependencyTreeDirtyState(treeId: number, isDirty: boolean): void;
-
-    openKdTree(): void;
-    closeKdTree(): void;
-}
-
-export class DependencyManagerBaseService extends Disposable implements IDependencyManagerService {
-    buildDependencyTree(shouldBeBuildTrees: IFormulaDependencyTree[], dependencyTrees?: IFormulaDependencyTree[]): IFormulaDependencyTree[] {
-        throw new Error('Method not implemented.');
+    getLastTreeId(): number {
+        return this._nextTreeId++;
     }
 
-    getTreeById(treeId: number): Nullable<IFormulaDependencyTree> {
-        throw new Error('Method not implemented.');
-    }
-
-    getAllTree(): IFormulaDependencyTree[] {
-        throw new Error('Method not implemented.');
-    }
-
-    protected _otherFormulaData: Map<string, Map<string, Map<string, ObjectMatrix<number>>>> = new Map(); //  [unitId: string]: Nullable<{ [sheetId: string]: { [formulaId: string]: Set<number> } }>;
-
-    protected _featureFormulaData: Map<string, Map<string, Map<string, Nullable<number>>>> = new Map(); // [unitId: string]: Nullable<{ [sheetId: string]: { [featureId: string]: Nullable<number> } }>;
-
-    protected _formulaData: Map<string, Map<string, ObjectMatrix<number>>> = new Map(); // [unitId: string]: Nullable<{ [sheetId: string]: ObjectMatrix<number> }>;
-
-    protected _definedNameMap: Map<string, Map<string, Set<number>>> = new Map(); // unitId -> definedName -> treeId
-
-    protected _otherFormulaDataMainData: Set<string> = new Set();
-
-    protected _dependencyRTreeCache: RTree = new RTree();
-
-    private _dependencyTreeIdLast: number = 0;
-
-    reset(): void {
-        throw new Error('Method not implemented.');
-    }
-
-    addOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string, dependencyTree: IFormulaDependencyTree): void {
-        throw new Error('Method not implemented.');
-    }
-
-    removeOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string[]): void {
-        throw new Error('Method not implemented.');
-    }
-
-    clearOtherFormulaDependency(unitId: string, sheetId?: string): void {
-        throw new Error('Method not implemented.');
-    }
-
-    addFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string, dependencyTree: FormulaDependencyTree): void {
-        throw new Error('Method not implemented.');
-    }
-
-    removeFeatureFormulaDependency(unitId: string, sheetId: string, featureIds: string[]): void {
-        throw new Error('Method not implemented.');
-    }
-
-    clearFeatureFormulaDependency(unitId: string, sheetId?: string): void {
-        throw new Error('Method not implemented.');
-    }
-
-    addFormulaDependency(unitId: string, sheetId: string, row: number, column: number, dependencyTree: IFormulaDependencyTree): void {
-        throw new Error('Method not implemented.');
-    }
-
-    removeFormulaDependency(unitId: string, sheetId: string, row: number, column: number): void {
-        throw new Error('Method not implemented.');
-    }
-
-    clearFormulaDependency(unitId: string, sheetId?: string): void {
-        throw new Error('Method not implemented.');
-    }
-
-    removeFormulaDependencyByDefinedName(unitId: string, definedName: string): void {
-    }
-
-    searchDependency(search: IUnitRange[], exceptTreeIds?: Set<number>): Set<number> {
-        return this._dependencyRTreeCache.bulkSearch(search, exceptTreeIds) as Set<number>;
-    }
-
-    protected _restDependencyTreeId() {
-        this._dependencyTreeIdLast = 0;
-    }
-
-    getOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string) {
-        return this._otherFormulaData.get(unitId)?.get(sheetId)?.get(formulaId);
-    }
-
-    addOtherFormulaDependencyMainData(formulaId: string) {
-        this._otherFormulaDataMainData.add(formulaId);
-    }
-
-    hasOtherFormulaDataMainData(formulaId: string) {
-        return this._otherFormulaDataMainData.has(formulaId);
-    }
-
-    protected _removeDependencyRTreeCacheById(unitId: string, sheetId: string) {
-        this._dependencyRTreeCache.removeById(unitId, sheetId);
-    }
-
-    getFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string) {
-        return this._featureFormulaData.get(unitId)?.get(sheetId)?.get(featureId);
-    }
-
-    getFormulaDependency(unitId: string, sheetId: string, row: number, column: number) {
-        return this._formulaData.get(unitId)?.get(sheetId)?.getValue(row, column);
-    }
-
-    addDependencyRTreeCache(tree: IFormulaDependencyTree) {
-        const searchRanges: IRTreeItem[] = [];
-        for (let i = 0; i < tree.rangeList.length; i++) {
-            const unitRangeWithNum = tree.rangeList[i];
-            const { unitId, sheetId, range } = unitRangeWithNum;
-
-            searchRanges.push({
-                unitId,
-                sheetId,
-                range,
-                id: tree.treeId,
+    searchDependency(ranges: IUnitRange[], exceptTreeIds?: Set<number>): Set<number> {
+        const found = new Set<number>();
+        for (const range of ranges) {
+            this.forEachRangeDependent(range, (id) => {
+                if (!exceptTreeIds?.has(id)) {
+                    found.add(id);
+                }
             });
         }
-
-        this._dependencyRTreeCache.bulkInsert(searchRanges);
-
-        this._addAllTreeMap(tree);
-    }
-
-    /**
-     * Whether this tree is currently present in the dependency index. A recalculation that
-     * reuses the ranges of an unchanged formula may skip the index write only while the entry
-     * it relies on still exists; a forced calculation resets the index and clears this state.
-     */
-    hasDependencyRTreeCache(treeId: number): boolean {
-        throw new Error('Method not implemented.');
-    }
-
-    getLastTreeId() {
-        const id = this._dependencyTreeIdLast;
-        this._dependencyTreeIdLast++;
-        return id;
-    }
-
-    protected _addAllTreeMap(tree: IFormulaDependencyTree) {
-        throw new Error('Method not implemented.');
-    }
-
-    protected _addDefinedName(unitId: string, definedName: string, treeId: number) {
-        if (!this._definedNameMap.has(unitId)) {
-            this._definedNameMap.set(unitId, new Map<string, Set<number>>());
-        }
-
-        const unitMap = this._definedNameMap.get(unitId)!;
-
-        if (!unitMap.has(definedName)) {
-            unitMap.set(definedName, new Set<number>());
-        }
-
-        const treeSet = unitMap.get(definedName)!;
-        treeSet.add(treeId);
-    }
-
-    addFormulaDependencyByDefinedName(tree: IFormulaDependencyTree, node: Nullable<AstRootNode>) {
-        const treeId = tree.treeId;
-        // const node = tree.node;
-
-        const definedNames = node?.getDefinedNames() || [];
-
-        for (const definedName of definedNames) {
-            this._addDefinedName(tree.unitId, definedName, treeId);
-        }
-    }
-
-    updateDependencyTreeDirtyState(treeId: number, isDirty: boolean): void {
-        throw new Error('Method not implemented.');
-    }
-
-    openKdTree(): void {}
-
-    closeKdTree(): void {}
-}
-
-/**
- * Passively marked as dirty, register the reference and execution actions of the feature plugin.
- * After execution, a dirty area and calculated data will be returned,
- * causing the formula to be marked dirty again,
- * thereby completing the calculation of the entire dependency tree.
- */
-export class DependencyManagerService extends DependencyManagerBaseService implements IDependencyManagerService {
-    protected _allTreeMap: Map<number, Map<string, Map<string, IRange>>> = new Map();
-
-    protected override _dependencyRTreeCache: RTree = new RTree(true); // true: open kd-tree search state
-
-    override hasDependencyRTreeCache(treeId: number) {
-        return this._allTreeMap.has(treeId);
-    }
-
-    override addDependencyRTreeCache(tree: IFormulaDependencyTree) {
-        // Replacement must use the old bounds; a new tree has no entries to remove.
-        this._removeDependencyRTreeCache(tree.treeId);
-        this._removeAllTreeMap(tree.treeId);
-        super.addDependencyRTreeCache(tree);
-    }
-
-    override reset() {
-        this._otherFormulaData.clear();
-        this._featureFormulaData.clear();
-        this._formulaData.clear();
-        this._dependencyRTreeCache.clear();
-        this._allTreeMap.clear();
-        this._restDependencyTreeId();
-
-        this._otherFormulaDataMainData.clear();
-    }
-
-    override addOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string, dependencyTree: IFormulaDependencyTree) {
-        if (!this._otherFormulaData.has(unitId)) {
-            this._otherFormulaData.set(unitId, new Map<string, Map<string, ObjectMatrix<number>>>());
-        }
-
-        const unitMap = this._otherFormulaData.get(unitId)!;
-
-        if (!unitMap.has(sheetId)) {
-            unitMap.set(sheetId, new Map<string, ObjectMatrix<number>>());
-        }
-
-        const sheetMap = unitMap.get(sheetId)!;
-
-        if (!sheetMap.has(formulaId)) {
-            sheetMap.set(formulaId, new ObjectMatrix<number>());
-        }
-
-        const formulaMatrix = sheetMap.get(formulaId)!;
-
-        formulaMatrix.setValue(dependencyTree.refOffsetX, dependencyTree.refOffsetY, dependencyTree.treeId);
-
-        // this._addAllTreeMap(dependencyTree);
-    }
-
-    override removeOtherFormulaDependency(unitId: string, sheetId: string, formulaIds: string[]) {
-        const unitMap = this._otherFormulaData.get(unitId);
-        if (unitMap && unitMap.has(sheetId)) {
-            const sheetMap = unitMap.get(sheetId)!;
-
-            formulaIds.forEach((formulaId) => {
-                const treeSet = sheetMap.get(formulaId);
-                if (treeSet == null) {
-                    return;
-                }
-
-                treeSet.forValue((row, column, treeId) => {
-                    this._removeDependencyRTreeCache(treeId);
-                    this._removeAllTreeMap(treeId);
-                });
-
-                sheetMap.delete(formulaId);
-                this._otherFormulaDataMainData.delete(formulaId);
-            });
-
-            if (sheetMap.size === 0) {
-                unitMap.delete(sheetId);
-            }
-
-            if (unitMap.size === 0) {
-                this._otherFormulaData.delete(unitId);
-            }
-        }
-    }
-
-    override clearOtherFormulaDependency(unitId: string, sheetId?: string) {
-        const treeIds: number[] = [];
-        const unitMap = this._otherFormulaData.get(unitId);
-        if (sheetId && !unitMap?.has(sheetId)) {
-            return;
-        }
-
-        if (sheetId && unitMap && unitMap.has(sheetId)) {
-            const sheetMap = unitMap.get(sheetId)!;
-
-            for (const formulaId of sheetMap.keys()) {
-                const formulaTreeSet = sheetMap.get(formulaId);
-                if (formulaTreeSet == null) {
-                    continue;
-                }
-
-                formulaTreeSet.forValue((row, column, treeId) => {
-                    const tree = this._allTreeMap.get(treeId);
-                    if (tree) {
-                        treeIds.push(treeId);
-                    }
-                });
-
-                this._otherFormulaDataMainData.delete(formulaId);
-            }
-
-            sheetMap.clear(); // Clear the formula dependent data corresponding to the sheetId
-        } else if (unitMap) {
-            for (const sheetId of unitMap.keys()) {
-                const sheetMap = unitMap.get(sheetId)!;
-                for (const formulaId of sheetMap.keys()) {
-                    const formulaTreeSet = sheetMap.get(formulaId);
-                    if (formulaTreeSet == null) {
-                        continue;
-                    }
-
-                    formulaTreeSet.forValue((row, column, treeId) => {
-                        const tree = this._allTreeMap.get(treeId);
-                        if (tree) {
-                            treeIds.push(treeId);
-                        }
-                    });
-
-                    this._otherFormulaDataMainData.delete(formulaId);
-                }
-            }
-
-            this._otherFormulaData.delete(unitId); // Delete the data corresponding to the entire unitId
-        }
-        this._removeDependencyRTreeCaches(treeIds);
-    }
-
-    override addFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string, dependencyTree: FormulaDependencyTree) {
-        if (!this._featureFormulaData.has(unitId)) {
-            this._featureFormulaData.set(unitId, new Map<string, Map<string, number>>());
-        }
-
-        const unitMap = this._featureFormulaData.get(unitId)!;
-
-        if (!unitMap.has(sheetId)) {
-            unitMap.set(sheetId, new Map<string, number>());
-        }
-
-        const sheetMap = unitMap.get(sheetId)!;
-        sheetMap.set(featureId, dependencyTree.treeId);
-        // this._allTreeMap.set(dependencyTree.treeId, dependencyTree);
-        // this._addAllTreeMap(dependencyTree);
-    }
-
-    override removeFeatureFormulaDependency(unitId: string, sheetId: string, featureIds: string[]) {
-        const unitMap = this._featureFormulaData.get(unitId);
-        if (unitMap && unitMap.has(sheetId)) {
-            const sheetMap = unitMap.get(sheetId)!;
-            featureIds.forEach((featureId) => {
-                const deleteTreeId = sheetMap.get(featureId);
-                if (deleteTreeId == null) {
-                    return;
-                }
-
-                this._removeDependencyRTreeCache(deleteTreeId);
-
-                sheetMap.delete(featureId);
-                this._removeAllTreeMap(deleteTreeId);
-            });
-        }
-    }
-
-    override clearFeatureFormulaDependency(unitId: string, sheetId?: string) {
-        const treeIds: number[] = [];
-        const unitMap = this._featureFormulaData.get(unitId);
-        if (sheetId && !unitMap?.has(sheetId)) {
-            return;
-        }
-
-        if (sheetId && unitMap && unitMap.has(sheetId)) {
-            const sheetMap = unitMap.get(sheetId)!;
-            sheetMap.forEach((featureTreeId) => {
-                if (featureTreeId == null) {
-                    return;
-                }
-                treeIds.push(featureTreeId);
-            });
-
-            sheetMap.clear(); // Clear the formula dependent data corresponding to the sheetId
-        } else if (unitMap) {
-            unitMap.forEach((sheetMap, sheetId) => {
-                sheetMap.forEach((featureTreeId) => {
-                    if (featureTreeId == null) {
-                        return;
-                    }
-                    treeIds.push(featureTreeId);
-                });
-            });
-
-            this._featureFormulaData.delete(unitId); // Delete the data corresponding to the entire unitId
-        }
-        this._removeDependencyRTreeCaches(treeIds);
-    }
-
-    override addFormulaDependency(unitId: string, sheetId: string, row: number, column: number, dependencyTree: IFormulaDependencyTree) {
-        if (!this._formulaData.has(unitId)) {
-            this._formulaData.set(unitId, new Map<string, ObjectMatrix<number>>());
-        }
-        const unitMap = this._formulaData.get(unitId)!;
-
-        if (!unitMap.has(sheetId)) {
-            unitMap.set(sheetId, new ObjectMatrix<number>());
-        }
-        const sheetMatrix = unitMap.get(sheetId)!;
-
-        sheetMatrix.setValue(row, column, dependencyTree.treeId);
-        // this._allTreeMap.set(dependencyTree.treeId, dependencyTree);
-        // this._addAllTreeMap(dependencyTree);
-    }
-
-    override removeFormulaDependency(unitId: string, sheetId: string, row: number, column: number) {
-        const unitMap = this._formulaData.get(unitId);
-        if (unitMap && unitMap.has(sheetId)) {
-            const sheetMatrix = unitMap.get(sheetId)!;
-            const deleteTreeId = sheetMatrix.getValue(row, column);
-            if (deleteTreeId == null) {
-                return;
-            }
-
-            this._removeDependencyRTreeCache(deleteTreeId);
-
-            sheetMatrix.realDeleteValue(row, column);
-            this._removeAllTreeMap(deleteTreeId);
-        }
-    }
-
-    override clearFormulaDependency(unitId: string, sheetId?: string) {
-        const treeIds: number[] = [];
-        const unitMap = this._formulaData.get(unitId);
-        if (sheetId && !unitMap?.has(sheetId)) {
-            return;
-        }
-
-        if (sheetId && unitMap && unitMap.has(sheetId)) {
-            const sheetMatrix = unitMap.get(sheetId)!;
-            sheetMatrix.forValue((row, column, treeId) => {
-                if (treeId == null) {
-                    return true;
-                }
-
-                treeIds.push(treeId);
-            });
-
-            sheetMatrix.reset();
-        } else if (unitMap) {
-            unitMap.forEach((sheetMatrix, sheetId) => {
-                sheetMatrix.forValue((row, column, treeId) => {
-                    if (treeId == null) {
-                        return true;
-                    }
-
-                    treeIds.push(treeId);
-                });
-            });
-
-            this._formulaData.delete(unitId); // Delete the data of the entire unitId
-        }
-        this._removeDependencyRTreeCaches(treeIds);
-    }
-
-    private _removeDependencyRTreeCache(treeId: Nullable<number>) {
-        if (treeId != null) {
-            this._removeDependencyRTreeCaches([treeId]);
-        }
-    }
-
-    private _removeDependencyRTreeCaches(treeIds: number[]) {
-        const searchRanges: IRTreeItem[] = [];
-        for (const treeId of treeIds) {
-            const treeRangeMap = this._allTreeMap.get(treeId);
-            if (!treeRangeMap) {
-                continue;
-            }
-            for (const [unitId, sheetMap] of treeRangeMap) {
-                for (const [sheetId, range] of sheetMap) {
-                    searchRanges.push({ unitId, sheetId, range, id: treeId });
-                }
-            }
-            this._allTreeMap.delete(treeId);
-        }
-        this._dependencyRTreeCache.bulkRemove(searchRanges);
-    }
-
-    override removeFormulaDependencyByDefinedName(unitId: string, definedName: string) {
-        const unitMap = this._definedNameMap.get(unitId);
-
-        if (unitMap) {
-            const treeSet = unitMap.get(definedName);
-            if (treeSet) {
-                for (const treeId of treeSet) {
-                    this._removeDependencyRTreeCache(treeId);
-                    this._removeAllTreeMap(treeId);
-                }
-                treeSet.clear();
-            }
-        }
-    }
-
-    override openKdTree() {
-        this._dependencyRTreeCache.openKdTree();
-    }
-
-    override closeKdTree() {
-        this._dependencyRTreeCache.closeKdTree();
-    }
-
-    protected _removeAllTreeMap(treeId: Nullable<number>) {
-        if (treeId == null) {
-            return;
-        }
-        this._allTreeMap.delete(treeId);
-    }
-
-    protected override _addAllTreeMap(tree: IFormulaDependencyTree) {
-        const rangeList = tree.rangeList;
-        let oldTreeMap = this._allTreeMap.get(tree.treeId);
-        for (let i = 0; i < rangeList.length; i++) {
-            const unitRangeWithNum = rangeList[i];
-            let { unitId, sheetId, range } = unitRangeWithNum;
-            if (!oldTreeMap) {
-                oldTreeMap = new Map<string, Map<string, IRange>>();
-                this._allTreeMap.set(tree.treeId, oldTreeMap);
-            }
-
-            if (!oldTreeMap.has(unitId)) {
-                oldTreeMap.set(unitId, new Map<string, IRange>());
-            }
-
-            const oldRange = oldTreeMap?.get(unitId)?.get(sheetId);
-            if (oldRange) {
-                range = {
-                    startRow: Math.min(range.startRow, oldRange.startRow),
-                    startColumn: Math.min(range.startColumn, oldRange.startColumn),
-                    endRow: Math.max(range.endRow, oldRange.endRow),
-                    endColumn: Math.max(range.endColumn, oldRange.endColumn),
-                };
-            }
-
-            oldTreeMap.get(unitId)?.set(sheetId, range);
-        }
+        return found;
     }
 
     override dispose(): void {
-        super.dispose();
         this.reset();
+        super.dispose();
     }
 
-    override buildDependencyTree(shouldBeBuildTrees: IFormulaDependencyTree[], dependencyTrees: IFormulaDependencyTree[] = []): IFormulaDependencyTree[] {
-        const allTrees = this.getAllTree();
-        if (shouldBeBuildTrees.length === 0) {
-            this._buildReverseDependency(allTrees, dependencyTrees);
-            return allTrees;
-        }
+    private _dependencyEngineCache: DependencyEngine = new DependencyEngine({
+        maxRows: 1_048_576,
+        maxCols: 16_384,
+    });
 
-        this._buildDependencyTree(allTrees, shouldBeBuildTrees);
-        this._buildReverseDependency(allTrees, shouldBeBuildTrees);
-        return allTrees;
+    reset() {
+        this._nextTreeId = 0;
+        this._dependencyEngineCache.reset();
     }
 
-    /**
-     * Build the dependency relationship between the trees.
-     * @param allTrees  all FormulaDependencyTree
-     * @param shouldBeBuildTrees  FormulaDependencyTree[] | FormulaDependencyTreeCache
-     */
-    private _buildDependencyTree(allTrees: IFormulaDependencyTree[], shouldBeBuildTrees: IFormulaDependencyTree[]) {
-        const shouldBeBuildTreeMap = new Map<number, IFormulaDependencyTree>();
-        for (let i = 0; i < shouldBeBuildTrees.length; i++) {
-            const tree = shouldBeBuildTrees[i];
-            shouldBeBuildTreeMap.set(tree.treeId, tree);
-        }
+    private _getCellIdsAndRanges(dependencyTree: IFormulaDependencyTree) {
+        const cellIds: number[] = [];
+        const ranges: IUnitRange[] = [];
+        for (let i = 0; i < dependencyTree.rangeList.length; i++) {
+            const unitRangeWithNum = dependencyTree.rangeList[i];
+            const { unitId, sheetId, range } = unitRangeWithNum;
 
-        for (let i = 0; i < allTrees.length; i++) {
-            const tree = allTrees[i];
-            const RTreeItem = tree.toRTreeItem();
-
-            const searchResults = this._dependencyRTreeCache.bulkSearch(RTreeItem);
-
-            for (const id of searchResults) {
-                const shouldBeBuildTree = shouldBeBuildTreeMap.get(id as number);
-
-                if (shouldBeBuildTree && tree !== shouldBeBuildTree && !shouldBeBuildTree.hasChildren(tree.treeId)) {
-                    shouldBeBuildTree.pushChildren(tree);
-                }
+            if (range.startRow === range.endRow && range.startColumn === range.endColumn) {
+                const cellId = this._dependencyEngineCache.encodeCell(unitId, sheetId, range.startRow, range.startColumn);
+                cellIds.push(cellId);
+            } else {
+                ranges.push({
+                    unitId,
+                    sheetId,
+                    range,
+                });
             }
         }
 
-        // console.log('searchResultsCount:', count);
-
-        shouldBeBuildTreeMap.clear();
+        return {
+            cellIds,
+            ranges,
+        };
     }
 
-    /**
-     * Build the reverse dependency relationship between the trees.
-     * @param allTrees
-     * @param dependencyTrees
-     */
-    private _buildReverseDependency(allTrees: IFormulaDependencyTree[], dependencyTrees: IFormulaDependencyTree[]) {
-        const allTreeMap = new Map<number, IFormulaDependencyTree>();
-
-        for (let i = 0; i < allTrees.length; i++) {
-            const tree = allTrees[i];
-            allTreeMap.set(tree.treeId, tree);
+    private _getDynamicDeps(
+        dependencyTree: IFormulaDependencyTree,
+        cellIds: number[],
+        ranges: IUnitRange[],
+        featureNodes?: ICalcNodeRef[]
+    ): ICalcNodeDeps['dynamics'] {
+        if (!dependencyTree.addressFunctionNodes || dependencyTree.addressFunctionNodes.length === 0) {
+            return undefined;
         }
 
-        for (let i = 0; i < dependencyTrees.length; i++) {
-            const tree = dependencyTrees[i];
-            const RTreeItem = tree.toRTreeItem();
+        return [
+            {
+                id: 'address-functions',
+                paramDeps: {
+                    cells: cellIds,
+                    ranges,
+                    nodes: featureNodes,
+                },
+            },
+        ];
+    }
 
-            const searchResults = this._dependencyRTreeCache.bulkSearch(RTreeItem);
+    addOtherFormulaDependency(
+        unitId: string,
+        sheetId: string,
+        formulaId: string,
+        dependencyTree: IFormulaDependencyTree,
+        featureNodes?: ICalcNodeRef[],
+        mode: 'replace' | 'merge' = 'replace'
+    ) {
+        const { cellIds, ranges } = this._getCellIdsAndRanges(dependencyTree);
+        const dynamics = this._getDynamicDeps(dependencyTree, cellIds, ranges, featureNodes);
+        const refOffsetX = dependencyTree.refOffsetX || 0;
+        const refOffsetY = dependencyTree.refOffsetY || 0;
 
-            for (const id of searchResults) {
-                const allTree = allTreeMap.get(id as number);
+        const key = this._dependencyEngineCache.encodeOtherFormulaId(unitId, sheetId, formulaId, refOffsetX, refOffsetY);
 
-                if (allTree && tree !== allTree && !allTree.hasChildren(tree.treeId)) {
-                    allTree.pushChildren(tree);
-                }
+        const result = this._dependencyEngineCache.setOtherFormulaDeps(
+            key,
+            {
+                cells: cellIds,
+                ranges,
+                nodes: featureNodes,
+                dynamics,
+            },
+            {
+                checkCycle: false,
+                markDirty: false,
+                mode,
             }
+        );
+
+        return result.nodeIndex;
+    }
+
+    removeOtherFormulaDependency(unitId: string, sheetId: string, formulaIds: string[]) {
+        this._dependencyEngineCache.clearOtherFormulas(unitId, sheetId, formulaIds, undefined, undefined, {
+            markDependentsDirty: true,
+        });
+    }
+
+    clearOtherFormulaDependency(unitId: string, sheetId?: string) {
+        if (sheetId) {
+            this._dependencyEngineCache.clearOtherFormulas(unitId, sheetId, undefined, undefined, undefined, {
+                markDependentsDirty: true,
+            });
+        } else {
+            this._dependencyEngineCache.clearOtherFormulas(unitId, undefined, undefined, undefined, undefined, {
+                markDependentsDirty: true,
+            });
+        }
+    }
+
+    getOtherFormulaDependency(unitId: string, sheetId: string, formulaId: string): ObjectMatrix<number> | undefined {
+        let offsets: ObjectMatrix<number> | undefined;
+        this._dependencyEngineCache.forEachOtherFormula(unitId, sheetId, new Set([formulaId]), (id, x, y) => {
+            offsets ??= new ObjectMatrix<number>();
+            offsets.setValue(x, y, id);
+        });
+        return offsets;
+    }
+
+    getOtherFormulaDependencyAtOffset(unitId: string, sheetId: string, formulaId: string, refOffsetX: number, refOffsetY: number) {
+        const key = this._dependencyEngineCache.encodeOtherFormulaId(unitId, sheetId, formulaId, refOffsetX, refOffsetY);
+
+        if (!this._dependencyEngineCache.hasOtherFormula(key)) {
+            return undefined;
         }
 
-        allTreeMap.clear();
+        return this._dependencyEngineCache.getNodeIndex({
+            type: CalcNodeType.OtherFormula,
+            id: key,
+        });
+    }
+
+    addFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string, dependencyTree: FormulaDependencyTree) {
+        const { cellIds, ranges } = this._getCellIdsAndRanges(dependencyTree);
+
+        const key = this._dependencyEngineCache.encodeFeatureCalculationId(unitId, sheetId, featureId);
+
+        const result = this._dependencyEngineCache.setFeatureCalculationDeps(
+            key,
+            {
+                cells: cellIds,
+                ranges,
+            },
+            {
+                checkCycle: false,
+                markDirty: false,
+            }
+        );
+
+        return result.nodeIndex;
+    }
+
+    removeFeatureFormulaDependency(unitId: string, sheetId: string, featureIds: string[]) {
+        const keys = featureIds.map((featureId) => this._dependencyEngineCache.encodeFeatureCalculationId(unitId, sheetId, featureId));
+        this._dependencyEngineCache.removeFeatureCalculations(keys, {
+            markDependentsDirty: true,
+            detachDependents: true,
+        });
+    }
+
+    clearFeatureFormulaDependency(unitId: string, sheetId?: string) {
+        if (sheetId) {
+            this._dependencyEngineCache.clearFeatureCalculations(unitId, sheetId, {
+                markDependentsDirty: true,
+                detachDependents: true,
+            });
+        } else {
+            this._dependencyEngineCache.clearFeatureCalculations(unitId, undefined, {
+                markDependentsDirty: true,
+                detachDependents: true,
+            });
+        }
+    }
+
+    getFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string) {
+        const key = this._dependencyEngineCache.encodeFeatureCalculationId(unitId, sheetId, featureId);
+
+        if (!this._dependencyEngineCache.hasFeatureCalculation(key)) {
+            return undefined;
+        }
+
+        return this._dependencyEngineCache.getNodeIndex({
+            type: CalcNodeType.FeatureCalculation,
+            id: key,
+        });
+    }
+
+    getFeatureFormulaDependencyNodePro(unitId: string, sheetId: string, featureId: string): ICalcNodeRef {
+        return {
+            type: CalcNodeType.FeatureCalculation,
+            id: this._dependencyEngineCache.encodeFeatureCalculationId(unitId, sheetId, featureId),
+        };
+    }
+
+    reserveFormulaDependencyCapacity(minNodeCapacity: number, minRangeCapacity = minNodeCapacity) {
+        this._dependencyEngineCache.reserveDependencyCapacity(minNodeCapacity, minRangeCapacity);
+    }
+
+    addFormulaDependency(
+        unitId: string,
+        sheetId: string,
+        row: number,
+        column: number,
+        dependencyTree: IFormulaDependencyTree,
+        featureNodes?: ICalcNodeRef[],
+        mode: 'replace' | 'merge' = 'replace'
+    ) {
+        const cellId = this._dependencyEngineCache.encodeCell(unitId, sheetId, row, column);
+        const { cellIds, ranges } = this._getCellIdsAndRanges(dependencyTree);
+        const dynamics = this._getDynamicDeps(dependencyTree, cellIds, ranges, featureNodes);
+        const deps = {
+            cells: cellIds,
+            ranges,
+            nodes: featureNodes,
+            dynamics,
+        };
+        const result = mode === 'replace'
+            ? this._dependencyEngineCache.setNewCellFormulaDeps(cellId, deps)
+            : this._dependencyEngineCache.setCellFormulaDeps(
+                cellId,
+                deps,
+                {
+                    checkCycle: false,
+                    markDirty: false,
+                    mode,
+                }
+            );
+
+        return result.nodeIndex;
+    }
+
+    addFormulaDependencyNodeOnlyPro(unitId: string, sheetId: string, row: number, column: number) {
+        const cellId = this._dependencyEngineCache.encodeCell(unitId, sheetId, row, column);
+        const result = this._dependencyEngineCache.setNewCellFormulaNodeOnly(cellId);
+
+        return result.nodeIndex;
+    }
+
+    addFormulaDependencyNodeOnlyRangePro(
+        unitId: string,
+        sheetId: string,
+        range: IUnitRange['range'],
+        skip?: { row: number; col: number }
+    ) {
+        return this._dependencyEngineCache.setNewCellFormulaNodeOnlyRange(unitId, sheetId, range, skip);
+    }
+
+    registerCompressedSharedFormulaGroup(group: ICompressedSharedFormulaGroup) {
+        this._dependencyEngineCache.registerCompressedSharedFormulaGroup(group);
+    }
+
+    clearCompressedSharedFormulaGroups(unitId?: string, sheetId?: string) {
+        this._dependencyEngineCache.clearCompressedSharedFormulaGroups(unitId, sheetId);
+    }
+
+    removeFormulaDependency(unitId: string, sheetId: string, row: number, column: number) {
+        const cellId = this._dependencyEngineCache.encodeCell(unitId, sheetId, row, column);
+        this._dependencyEngineCache.removeCellFormula(cellId, {
+            markDependentsDirty: true,
+        });
+    }
+
+    clearFormulaDependency(unitId: string, sheetId?: string) {
+        this._dependencyEngineCache.clearCompressedSharedFormulaGroups(unitId, sheetId);
+
+        if (sheetId) {
+            this._dependencyEngineCache.clearCellFormulas(unitId, sheetId, {
+                markDependentsDirty: true,
+            });
+        } else {
+            this._dependencyEngineCache.clearCellFormulas(unitId, undefined, {
+                markDependentsDirty: true,
+            });
+        }
+    }
+
+    getFormulaDependency(unitId: string, sheetId: string, row: number, column: number) {
+        const cellId = this._dependencyEngineCache.encodeCell(unitId, sheetId, row, column);
+
+        if (!this._dependencyEngineCache.hasCellFormula(cellId)) {
+            return undefined;
+        }
+
+        return this._dependencyEngineCache.getNodeIndex({
+            type: CalcNodeType.CellFormula,
+            id: cellId,
+        });
+    }
+
+    markIndicesChanged(indices: number[], options?: { onlySelf?: boolean }) {
+        this._dependencyEngineCache.markCalcNodeIndicesChanged(indices, options);
+    }
+
+    recordCalculationRegionRead(index: number, read: boolean): void {
+        this._dependencyEngineCache.recordCalculationRegionRead(index, read);
+    }
+
+    getCalculationRegionRead(index: number): boolean | undefined {
+        return this._dependencyEngineCache.getCalculationRegionRead(index);
+    }
+
+    markIterationSettingsChanged(unitIds: string[]): void {
+        this._dependencyEngineCache.markIterationSettingsChanged(unitIds);
+    }
+
+    markRangesChanged(
+        ranges: IUnitRange[],
+        options?: {
+            includeFormulaCells?: boolean;
+            coalesce?: boolean;
+        }
+    ) {
+        this._dependencyEngineCache.markRangesChanged(ranges, options);
+    }
+
+    markDirtyFeatureCalculations(dirtyFeatureMap: IDirtyUnitFeatureMap) {
+        const nodes: ICalcNodeRef[] = [];
+
+        Object.keys(dirtyFeatureMap).forEach((unitId) => {
+            const sheetMap = dirtyFeatureMap[unitId];
+            if (sheetMap == null) return;
+
+            Object.keys(sheetMap).forEach((sheetId) => {
+                const featureMap = sheetMap[sheetId];
+                if (featureMap == null) return;
+
+                Object.keys(featureMap).forEach((featureId) => {
+                    nodes.push(this.getFeatureFormulaDependencyNodePro(unitId, sheetId, featureId));
+                });
+            });
+        });
+
+        this._dependencyEngineCache.markCalcNodesChanged(nodes);
+    }
+
+    markDirtyOtherFormulas(dirtyOtherFormulaMap: IDirtyUnitOtherFormulaMap) {
+        Object.keys(dirtyOtherFormulaMap).forEach((unitId) => {
+            const sheetMap = dirtyOtherFormulaMap[unitId];
+            if (sheetMap == null) return;
+
+            Object.keys(sheetMap).forEach((sheetId) => {
+                const formulaMap = sheetMap[sheetId];
+                if (formulaMap == null) return;
+
+                this._dependencyEngineCache.markOtherFormulasChanged(unitId, sheetId, Object.keys(formulaMap));
+            });
+        });
+    }
+
+    markDirtySheetNames(dirtyNameMap: IDirtyUnitSheetNameMap) {
+        const ranges: IUnitRange[] = [];
+
+        Object.keys(dirtyNameMap).forEach((unitId) => {
+            const sheetMap = dirtyNameMap[unitId];
+            if (sheetMap == null) return;
+
+            Object.keys(sheetMap).forEach((sheetId) => {
+                ranges.push({
+                    unitId,
+                    sheetId,
+                    range: {
+                        startRow: 0,
+                        endRow: MAX_SHEET_ROW,
+                        startColumn: 0,
+                        endColumn: MAX_SHEET_COLUMN,
+                    },
+                });
+            });
+        });
+
+        this._dependencyEngineCache.markRangesChanged(ranges, {
+            includeFormulaCells: false,
+        });
+    }
+
+    markAllDirty() {
+        this._dependencyEngineCache.markAllDirty();
+    }
+
+    clearCalculatedDirty(indices: number[]) {
+        this._dependencyEngineCache.clearCalculatedDirty(indices);
+    }
+
+    clearAllDirty(): void {
+        this._dependencyEngineCache.clearAllDirty();
+    }
+
+    invalidateFormulaCell(unitId: string, sheetId: string, row: number, column: number): void {
+        this._dependencyEngineCache.removeCellFormula(
+            this._dependencyEngineCache.encodeCell(unitId, sheetId, row, column),
+            { markDependentsDirty: true }
+        );
+    }
+
+    hasDynamicDeps(node: ICalcNodeRef) {
+        return this._dependencyEngineCache.hasDynamicDeps(node);
+    }
+
+    hasDynamicDepsByIndex(nodeIndex: number) {
+        return this._dependencyEngineCache.hasDynamicDeps(this._dependencyEngineCache.getNodeRefByIndex(nodeIndex));
+    }
+
+    refreshDynamicDeps(node: ICalcNodeRef, resolver: IDynamicResolver) {
+        return this._dependencyEngineCache.refreshDynamicDeps(node, resolver);
+    }
+
+    refreshDynamicDepsByIndex(nodeIndex: number, resolver: IDynamicResolver, markDirty = true) {
+        return this._dependencyEngineCache.refreshDynamicDeps(
+            this._dependencyEngineCache.getNodeRefByIndex(nodeIndex),
+            resolver,
+            markDirty
+        );
+    }
+
+    hasUncalculatedDirtyPrecedentByIndex(
+        nodeIndex: number,
+        calculatedNodeIndices: ReadonlySet<number>
+    ) {
+        return this._dependencyEngineCache.hasUncalculatedDirtyPrecedentByIndex(
+            nodeIndex,
+            calculatedNodeIndices
+        );
+    }
+
+    forEachRangeDependent(range: IUnitRange, visit: (index: number) => void) {
+        this._dependencyEngineCache.forEachDependentByRange(range, (_node, index) => visit(index));
+    }
+
+    forEachFormulaInRange(range: IUnitRange, visit: (index: number) => void) {
+        this._dependencyEngineCache.forEachFormulaInRange(range, visit);
+    }
+
+    forEachPrecedentNodeByIndex(nodeIndex: number, cb: (precedentNodeIndex: number) => void) {
+        this._dependencyEngineCache.forEachPrecedentNodeByIndex(nodeIndex, (_node, precedentNodeIndex) => {
+            cb(precedentNodeIndex);
+        });
+    }
+
+    forEachDependentNodeByIndex(nodeIndex: number, cb: (dependentNodeIndex: number) => void) {
+        this._dependencyEngineCache.forEachDependentByIndex(nodeIndex, (_node, dependentNodeIndex) => {
+            cb(dependentNodeIndex);
+        });
+    }
+
+    prepareDynamicDependencies(resolver: IDynamicResolver) {
+        return this._dependencyEngineCache.prepareDynamicDependencies(resolver);
+    }
+
+    getCalculationOrder(options?: {
+        detectCycles?: boolean;
+        circularOnly?: boolean;
+    }) {
+        return this._dependencyEngineCache.getCalculationOrder(options);
     }
 }
 
+export class DependencyManagerService extends DependencyManagerBaseService {}
+
+export type IDependencyManagerService = Pick<DependencyManagerService, keyof DependencyManagerService>;
 export const IDependencyManagerService = createIdentifier<IDependencyManagerService>(
     'univer.formula.dependency-manager.service'
 );

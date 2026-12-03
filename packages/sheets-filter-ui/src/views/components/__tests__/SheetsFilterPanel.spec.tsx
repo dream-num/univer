@@ -26,6 +26,7 @@ import {
     ILogService,
     Inject,
     Injector,
+    IPermissionService,
     LocaleService,
     LocaleType,
     LogLevel,
@@ -34,6 +35,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { WorkbookEditablePermission } from '@univerjs/sheets';
 import { FilterBy, SheetsFilterService, SheetsFilterSyncController, UniverSheetsFilterPlugin } from '@univerjs/sheets-filter';
 import { ILayoutService, IMessageService, IUIPartsService, RediContext, UIPartsService } from '@univerjs/ui';
 import { act } from 'react';
@@ -142,8 +144,10 @@ function createFilterPanelViewTestBed(workbookData: IWorkbookData, filterConfig?
         }
     }
 
-    injector.get(LocaleService).load({ [LocaleType.EN_US]: enUS });
-    injector.get(LocaleService).setLocale(LocaleType.EN_US);
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     if (filterConfig) {
         univer.registerPlugin(UniverSheetsFilterPlugin, filterConfig);
@@ -271,12 +275,11 @@ function getColorSwatch(container: HTMLElement, color: string): HTMLElement {
     const button = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
         .find((button) => button.style.backgroundColor === color);
 
-    const swatch = button?.parentElement;
-    if (!swatch) {
+    if (!button) {
         throw new Error(`Color swatch "${color}" was not rendered.`);
     }
 
-    return swatch;
+    return button;
 }
 
 function WithColorOptionsFilterModelFactory(): IWorkbookData {
@@ -432,6 +435,31 @@ describe('FilterPanel', () => {
         expect(currentTestBed.contextService.getContextValue(FILTER_PANEL_OPENED_KEY)).toBe(false);
     });
 
+    it('clears and selects the search results before applying the filter', async () => {
+        currentTestBed = createFilterPanelViewTestBed(WithValuesFilterModelFactory());
+        await openPanel(currentTestBed);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await renderPanel(root, currentTestBed);
+
+        const search = container.querySelector<HTMLInputElement>('input[placeholder]')!;
+        await act(async () => {
+            changeInput(search, 'Michael');
+            await awaitTime(550);
+        });
+
+        const confirm = getButton(container, 'Confirm');
+        await act(async () => clickElement(getButton(container!, 'Clear Selection')));
+        expect(confirm.hasAttribute('disabled')).toBe(true);
+        expect(getValueItemCheckbox(container, 'Michael').checked).toBe(false);
+
+        await act(async () => clickElement(getButton(container!, 'Select All')));
+        await act(async () => clickElement(confirm));
+        const filters = currentTestBed.filterService.activeFilterModel?.getFilterColumn(0)?.getColumnData().filters?.filters;
+        expect(new Set(filters)).toEqual(new Set(['Michael', 'Michael Jackson King of Pop']));
+    });
+
     it('keeps value criteria unchanged when a changed candidate is cancelled', async () => {
         currentTestBed = createFilterPanelViewTestBed(WithValuesAndEmptyFilterModelFactory());
         await openPanel(currentTestBed);
@@ -544,6 +572,26 @@ describe('FilterPanel', () => {
             cellFillColors: ['rgb(255,0,0)'],
         });
         expect(currentTestBed.contextService.getContextValue(FILTER_PANEL_OPENED_KEY)).toBe(false);
+    });
+
+    it('hides the sync switch when the workbook is not editable', async () => {
+        currentTestBed = createFilterPanelViewTestBed(WithValuesFilterModelFactory(), {
+            enableSyncSwitch: { defaultValue: true },
+        });
+        const permissionId = new WorkbookEditablePermission(UNIT_ID).id;
+        const permissionService = currentTestBed.injector.get(IPermissionService);
+        if (!permissionService.getPermissionPoint(permissionId)) {
+            permissionService.addPermissionPoint(new WorkbookEditablePermission(UNIT_ID));
+        }
+        permissionService.updatePermissionPoint(permissionId, false);
+        await openPanel(currentTestBed);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        await renderPanel(root, currentTestBed);
+
+        expect(container.querySelector('input[aria-label="Filter is visible to everyone"]')).toBeNull();
     });
 
     it('turns sync off through the switch and reports the change', async () => {

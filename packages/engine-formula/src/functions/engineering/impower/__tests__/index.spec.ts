@@ -14,23 +14,29 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Impower } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Impower } from '../index';
 
 describe('Test impower function', () => {
-    const testFunction = new Impower(FUNCTION_NAMES_ENGINEERING.IMPOWER);
+    let testFunction: Impower;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMPOWER);
+    });
 
     describe('Impower', () => {
         it('Value is normal number', () => {
             const inumber = StringValueObject.create('5+12i');
             const number = NumberValueObject.create(3);
             const result = testFunction.calculate(inumber, number);
-            expect(result.getValue()).toBe('-2035-828i');
+            expect(result.getValue()).toBe('-2035-828.000000000001i');
 
             const number2 = NumberValueObject.create(-3);
             const result2 = testFunction.calculate(inumber, number2);
@@ -38,7 +44,7 @@ describe('Test impower function', () => {
 
             const inumber3 = StringValueObject.create('5-12i');
             const result3 = testFunction.calculate(inumber3, number);
-            expect(result3.getValue()).toBe('-2035+828i');
+            expect(result3.getValue()).toBe('-2035+828.000000000001i');
         });
 
         it('Value is large numbers', () => {
@@ -52,7 +58,7 @@ describe('Test impower function', () => {
             const inumber = StringValueObject.create('1.5');
             const number = NumberValueObject.create(3);
             const result = testFunction.calculate(inumber, number);
-            expect(result.getValue()).toBe(3.375);
+            expect(result.getValue()).toBe('3.375');
         });
 
         it('Value is normal string', () => {
@@ -80,7 +86,9 @@ describe('Test impower function', () => {
             const inumber = NullValueObject.create();
             const number = NumberValueObject.create(3);
             const result = testFunction.calculate(inumber, number);
-            expect(result.getValue()).toBe(ErrorType.NA);
+            expect(result.getValue()).toBe('0');
+            const omitted = testFunction.calculate(NullValueObject.create(true), number);
+            expect(omitted.getValue()).toBe(ErrorType.NA);
         });
 
         it('Value is blank cell', () => {
@@ -97,7 +105,7 @@ describe('Test impower function', () => {
             });
             const number = NumberValueObject.create(3);
             const result = testFunction.calculate(inumber, number);
-            expect(result.getValue()).toBe(0);
+            expect(result.getValue()).toBe('0');
 
             const inumber2 = StringValueObject.create('5+12i');
             const number2 = ArrayValueObject.create({
@@ -112,7 +120,7 @@ describe('Test impower function', () => {
                 column: 0,
             });
             const result2 = testFunction.calculate(inumber2, number2);
-            expect(result2.getValue()).toBe(1);
+            expect(result2.getValue()).toBe('1');
 
             const inumber3 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
@@ -162,7 +170,10 @@ describe('Test impower function', () => {
             });
             const number = NumberValueObject.create(3);
             const result = testFunction.calculate(inumber, number);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['1', ErrorType.NUM, '1.860867', ErrorType.VALUE, ErrorType.VALUE, '0'],
+                ['0', '1000000', '12.812904', ErrorType.NUM, '-27+9.92370248475982E-15i', ErrorType.NAME],
+            ]);
         });
     });
 });

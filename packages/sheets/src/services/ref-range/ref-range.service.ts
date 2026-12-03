@@ -14,19 +14,14 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IMutationInfo, IRange, Nullable, Workbook } from '@univerjs/core';
-import type { IDeleteRangeMoveLeftCommandParams } from '../../commands/commands/delete-range-move-left.command';
-import type { IDeleteRangeMoveUpCommandParams } from '../../commands/commands/delete-range-move-up.command';
-import type { IInsertRangeMoveDownCommandParams } from '../../commands/commands/insert-range-move-down.command';
-import type { IInsertRangeMoveRightCommandParams } from '../../commands/commands/insert-range-move-right.command';
-import type { IInsertColCommandParams, IInsertRowCommandParams } from '../../commands/commands/insert-row-col.command';
-import type { IMoveRangeCommandParams } from '../../commands/commands/move-range.command';
-import type { IMoveColsCommandParams, IMoveRowsCommandParams } from '../../commands/commands/move-rows-cols.command';
-import type { IRemoveRowColCommandInterceptParams } from '../../commands/commands/remove-row-col.command';
-import type { IReorderRangeCommandParams } from '../../commands/commands/reorder-range.command';
-import type { IMoveRangeMutationParams } from '../../commands/mutations/move-range.mutation';
-import type { ISheetCommandSharedParams } from '../../commands/utils/interface';
-import type { EffectRefRangeParams } from './type';
+import type {
+    IDisposable,
+    IMutationInfo,
+    IRange,
+    IUndoRedoCommandInfosByInterceptor,
+    Nullable,
+    Workbook,
+} from '@univerjs/core';
 import {
     CommandType,
     createInterceptorKey,
@@ -40,6 +35,17 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IDeleteRangeMoveLeftCommandParams } from '../../commands/commands/delete-range-move-left.command';
+import type { IDeleteRangeMoveUpCommandParams } from '../../commands/commands/delete-range-move-up.command';
+import type { IInsertRangeMoveDownCommandParams } from '../../commands/commands/insert-range-move-down.command';
+import type { IInsertRangeMoveRightCommandParams } from '../../commands/commands/insert-range-move-right.command';
+import type { IInsertColCommandParams, IInsertRowCommandParams } from '../../commands/commands/insert-row-col.command';
+import type { IMoveRangeCommandParams } from '../../commands/commands/move-range.command';
+import type { IRemoveRowColCommandInterceptParams } from '../../commands/commands/remove-row-col.command';
+import type { IReorderRangeCommandParams } from '../../commands/commands/reorder-range.command';
+import type { IMoveRangeMutationParams } from '../../commands/mutations/move-range.mutation';
+import type { ISheetCommandSharedParams } from '../../commands/utils/interface';
+import type { EffectRefRangeParams } from './type';
 import { getSheetCommandTarget } from '../../commands/commands/utils/target-util';
 import { MoveRangeMutation } from '../../commands/mutations/move-range.mutation';
 import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
@@ -48,12 +54,7 @@ import { SheetInterceptorService } from '../sheet-interceptor/sheet-interceptor.
 import { EffectRefRangId } from './type';
 import { adjustRangeOnMutation, getEffectedRangesOnMutation } from './util';
 
-type RefRangCallback = (params: EffectRefRangeParams) => {
-    redos: IMutationInfo[];
-    undos: IMutationInfo[];
-    preRedos?: IMutationInfo[];
-    preUndos?: IMutationInfo[];
-};
+type RefRangCallback = (params: EffectRefRangeParams) => IUndoRedoCommandInfosByInterceptor;
 
 export type WatchRangeCallback = (before: IRange, after: Nullable<IRange>) => void;
 
@@ -186,29 +187,45 @@ export class RefRangeService extends Disposable {
                 const getEffectsCbList = () => {
                     switch (command.id) {
                         case EffectRefRangId.MoveColsCommandId: {
-                            const params = command.params as IMoveColsCommandParams;
-                            const target = getSheetCommandTarget(this._univerInstanceService, params);
+                            const params = command.params!;
+                            const target = getSheetCommandTarget(this._univerInstanceService, params.resolvedMove ?? params);
                             if (!target) return [];
 
                             const { worksheet, unitId, subUnitId } = target;
-                            const startColumn = Math.min(params.fromRange.startColumn, params.toRange.startColumn);
+                            const fromRange = params.resolvedMove?.sourceRange ?? params.fromRange;
+                            const toRange = params.resolvedMove?.targetRange ?? params.toRange;
+                            const startColumn = Math.min(fromRange.startColumn, toRange.startColumn);
 
                             return this._checkRange(
-                                [{ ...params.fromRange, startColumn, endColumn: worksheet.getColumnCount() - 1 }],
+                                [{
+                                    ...fromRange,
+                                    startRow: 0,
+                                    endRow: worksheet.getRowCount() - 1,
+                                    startColumn,
+                                    endColumn: worksheet.getColumnCount() - 1,
+                                }],
                                 unitId,
                                 subUnitId
                             );
                         }
                         case EffectRefRangId.MoveRowsCommandId: {
-                            const params = command.params as IMoveRowsCommandParams;
-                            const target = getSheetCommandTarget(this._univerInstanceService, params);
+                            const params = command.params!;
+                            const target = getSheetCommandTarget(this._univerInstanceService, params.resolvedMove ?? params);
                             if (!target) return [];
 
                             const { worksheet, unitId, subUnitId } = target;
-                            const startRow = Math.min(params.fromRange.startRow, params.toRange.startRow);
+                            const fromRange = params.resolvedMove?.sourceRange ?? params.fromRange;
+                            const toRange = params.resolvedMove?.targetRange ?? params.toRange;
+                            const startRow = Math.min(fromRange.startRow, toRange.startRow);
 
                             return this._checkRange(
-                                [{ ...params.fromRange, startRow, endRow: worksheet.getRowCount() - 1 }],
+                                [{
+                                    ...fromRange,
+                                    startRow,
+                                    endRow: worksheet.getRowCount() - 1,
+                                    startColumn: 0,
+                                    endColumn: worksheet.getColumnCount() - 1,
+                                }],
                                 unitId,
                                 subUnitId
                             );
@@ -257,7 +274,8 @@ export class RefRangeService extends Disposable {
                                     )
                                 );
                             }
-                            return effects;
+                            // One callback can observe both sheets of a cut. Its function identity is the registration key.
+                            return [...new Set(effects)];
                         }
                         case EffectRefRangId.InsertRowCommandId: {
                             const params = command.params as IInsertRowCommandParams;
@@ -353,7 +371,7 @@ export class RefRangeService extends Disposable {
                         }
                         case EffectRefRangId.ReorderRangeCommandId: {
                             const params = command.params as IReorderRangeCommandParams;
-                            const target = getSheetCommandTarget(this._univerInstanceService);
+                            const target = getSheetCommandTarget(this._univerInstanceService, params);
                             if (!target) return [];
 
                             const { unitId, subUnitId } = target;
@@ -381,25 +399,17 @@ export class RefRangeService extends Disposable {
                     return { redos: [], undos: [], preRedos: [], preUndos: [] };
                 }
 
-                const result = cbList
-                    .reduce(
-                        (result, currentFn) => {
-                            const v = currentFn(command);
-                            result.push(v);
-                            return result;
-                        },
-                        [] as Array<{ redos: IMutationInfo[]; undos: IMutationInfo[]; preUndos?: IMutationInfo[]; preRedos?: IMutationInfo[] }>
-                    )
-                    .reduce(
-                        (result, currentValue) => {
-                            result.redos.push(...currentValue.redos);
-                            result.undos.push(...currentValue.undos);
-                            result.preRedos!.push(...(currentValue.preRedos ?? []));
-                            result.preUndos!.push(...(currentValue.preUndos ?? []));
-                            return result;
-                        },
-                        { redos: [], undos: [], preUndos: [], preRedos: [] }
-                    );
+                const results = cbList.map((callback) => callback(command));
+                const result = results.reduce(
+                    (result, currentValue) => {
+                        result.redos.push(...currentValue.redos);
+                        result.undos.push(...currentValue.undos);
+                        result.preRedos!.push(...(currentValue.preRedos ?? []));
+                        result.preUndos!.push(...(currentValue.preUndos ?? []));
+                        return result;
+                    },
+                    { redos: [], undos: [], preUndos: [], preRedos: [] }
+                );
 
                 const preRedos = this.interceptor.fetchThroughInterceptors(this.interceptor.getInterceptPoints().MERGE_REDO)(
                     result.preRedos,

@@ -104,6 +104,7 @@ const locale = {
 
         rangeSelector: {
             title: 'Select a data range',
+            removeRange: 'Remove range {0}',
             addAnotherRange: 'Add range',
             buttonTooltip: 'Select data range',
             placeHolder: 'Select range or enter.',

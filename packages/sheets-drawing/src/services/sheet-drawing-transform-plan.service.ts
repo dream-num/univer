@@ -16,8 +16,8 @@
 
 import type { ICommandInfo, IDisposable, IMutationInfo } from '@univerjs/core';
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
-import type { ISheetDrawing } from './sheet-drawing.service';
 import { toDisposable } from '@univerjs/core';
+import type { ISheetDrawing } from './sheet-drawing.service';
 
 export interface ISheetDrawingTransformPlan {
     command: ICommandInfo;

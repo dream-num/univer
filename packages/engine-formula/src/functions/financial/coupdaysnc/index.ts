@@ -14,68 +14,41 @@
  * limitations under the License.
  */
 
+import { DateSystem } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getDateSerialNumberByObject, getTwoDateDaysByBasis } from '../../../basics/date';
-import { ErrorType } from '../../../basics/error-type';
+import { getTwoDateDaysByBasis } from '../../../basics/date';
 import { calculateCoupncd } from '../../../basics/financial';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { CouponFunction } from '../coupon-function';
+import { couponBasis, elapsedCouponDays, getBondPeriod } from '../excel-bonds';
 
-export class Coupdaysnc extends BaseFunction {
-    override minParams = 3;
-
-    override maxParams = 4;
-
-    override calculate(settlement: BaseValueObject, maturity: BaseValueObject, frequency: BaseValueObject, basis?: BaseValueObject): BaseValueObject {
-        const _basis = basis ?? NumberValueObject.create(0);
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(settlement, maturity, frequency, _basis);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [settlementObject, maturityObject, frequencyObject, basisObject] = variants as BaseValueObject[];
-
-        const settlementSerialNumber = getDateSerialNumberByObject(settlementObject, this.getDateSystem());
-
-        if (typeof settlementSerialNumber !== 'number') {
-            return settlementSerialNumber;
-        }
-
-        const maturitySerialNumber = getDateSerialNumberByObject(maturityObject, this.getDateSystem());
-
-        if (typeof maturitySerialNumber !== 'number') {
-            return maturitySerialNumber;
-        }
-
-        const frequencyValue = Math.floor(+frequencyObject.getValue());
-        const basisValue = Math.floor(+basisObject.getValue());
-
-        if (Number.isNaN(frequencyValue) || Number.isNaN(basisValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        if (
-            ![1, 2, 4].includes(frequencyValue) ||
-            basisValue < 0 ||
-            basisValue > 4 ||
-            Math.floor(settlementSerialNumber) >= Math.floor(maturitySerialNumber)
-        ) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
+export class Coupdaysnc extends CouponFunction {
+    protected override calculateCoupon(settlement: number, maturity: number, frequency: number, basis: number): BaseValueObject {
         const coupDateSerialNumber = calculateCoupncd(
-            settlementSerialNumber,
-            maturitySerialNumber,
-            frequencyValue,
+            settlement,
+            maturity,
+            frequency,
             this.getDateSystem()
         );
 
-        const { days } = getTwoDateDaysByBasis(settlementSerialNumber, coupDateSerialNumber, basisValue, this.getDateSystem());
+        const { days } = getTwoDateDaysByBasis(settlement, coupDateSerialNumber, basis, this.getDateSystem());
 
         return NumberValueObject.create(days);
+    }
+}
+
+export class ExcelCoupdaysnc extends Coupdaysnc {
+    protected override calculateCoupon(settlement: number, maturity: number, frequency: number, basis: number): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const period = getBondPeriod(settlement, maturity, frequency, dateSystem);
+        if (basis >= 1 && basis <= 3) {
+            return NumberValueObject.create(period.next - settlement);
+        }
+        if (couponBasis(basis, dateSystem) === 0) {
+            if (period.previous >= 0 || dateSystem === DateSystem.Date1904) {
+                return NumberValueObject.create(360 / frequency - elapsedCouponDays(period, settlement, 0, dateSystem));
+            }
+        }
+        return super.calculateCoupon(settlement, maturity, frequency, basis);
     }
 }

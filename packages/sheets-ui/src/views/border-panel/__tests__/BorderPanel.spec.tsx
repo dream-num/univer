@@ -24,6 +24,7 @@ import { IconManager, RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import type { LocaleKey } from '../../../locale/types';
 import arSA from '../../../locale/ar-SA';
 import enUS from '../../../locale/en-US';
 import { BorderPanel } from '../BorderPanel';
@@ -69,7 +70,16 @@ function renderPanel(value: IBorderInfo, direction: 'ltr' | 'rtl' = 'ltr', local
         univer.dispose();
     });
 
-    return { container, changes };
+    function getButton(key: LocaleKey) {
+        const name = localeService.t(key);
+        const button = Array.from(document.querySelectorAll('button')).find((item) => item.getAttribute('aria-label') === name);
+        if (!button) {
+            throw new Error(`Missing button: ${name}`);
+        }
+        return button;
+    }
+
+    return { container, changes, getButton };
 }
 
 describe('BorderPanel', () => {
@@ -81,9 +91,9 @@ describe('BorderPanel', () => {
             activeBorderType: true,
         });
 
-        const borderTypeItems = rendered.container.querySelectorAll('a');
+        const borderTop = rendered.getButton('sheets-ui.borderLine.borderTop');
         act(() => {
-            (borderTypeItems[0] as HTMLElement).click();
+            borderTop.click();
         });
 
         expect(rendered.changes).toEqual([
@@ -108,17 +118,18 @@ describe('BorderPanel', () => {
         }, direction, locale);
 
         expect(rendered.container.querySelector('section')?.getAttribute('dir')).toBe(direction);
-        const trigger = rendered.container.querySelectorAll('button')[1];
+        const trigger = rendered.getButton('sheets-ui.mobile.borderStyle');
         await act(async () => trigger.click());
 
-        const options = document.body.querySelectorAll('li');
-        const dottedPreview = options[2].querySelector('svg')!;
+        const dotted = rendered.getButton('sheets-ui.borderStyle.dotted');
+        const dashed = rendered.getButton('sheets-ui.borderStyle.dashed');
+        const dottedPreview = dotted.querySelector('svg')!;
         expect(trigger.querySelector('svg')?.innerHTML).toBe(dottedPreview.innerHTML);
-        expect(options[2].querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
+        expect(dotted.getAttribute('aria-pressed')).toBe('true');
 
-        const dashedPreview = options[3].querySelector('svg')!;
+        const dashedPreview = dashed.querySelector('svg')!;
         await act(async () => {
-            dashedPreview.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            dashed.click();
         });
 
         expect(rendered.changes).toEqual([{
@@ -128,7 +139,7 @@ describe('BorderPanel', () => {
             activeBorderType: true,
         }]);
         expect(trigger.querySelector('svg')?.innerHTML).toBe(dashedPreview.innerHTML);
-        expect(options[3].querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
-        expect(options[2].querySelector('button')?.getAttribute('aria-pressed')).toBe('false');
+        expect(dashed.getAttribute('aria-pressed')).toBe('true');
+        expect(dotted.getAttribute('aria-pressed')).toBe('false');
     });
 });

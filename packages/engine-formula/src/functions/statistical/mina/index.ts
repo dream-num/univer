@@ -14,78 +14,8 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject, ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { Min } from '../min';
 
-export class Mina extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 255;
-
-    override calculate(...variants: BaseValueObject[]) {
-        let accumulatorAll: BaseValueObject = NumberValueObject.create(Number.POSITIVE_INFINITY);
-        for (let i = 0; i < variants.length; i++) {
-            let variant = variants[i];
-
-            if (variant.isNull()) {
-                continue;
-            }
-
-            if (variant.isString() || variant.isBoolean()) {
-                variant = variant.convertToNumberObjectValue();
-            }
-
-            if (variant.isError()) {
-                return variant as ErrorValueObject;
-            }
-
-            if (variant.isArray()) {
-                (variant as ArrayValueObject).iterator((valueObject) => {
-                    let _valueObject = valueObject;
-
-                    // Empty cells and text values in the array or reference are ignored.
-                    if (_valueObject == null || _valueObject.isNull() || _valueObject.isString()) {
-                        _valueObject = NumberValueObject.create(0);
-                    }
-
-                    if (_valueObject.isBoolean()) {
-                        _valueObject = _valueObject.convertToNumberObjectValue();
-                    }
-
-                    if (_valueObject.isError()) {
-                        accumulatorAll = _valueObject;
-                        return false; // break
-                    }
-
-                    accumulatorAll = this._validator(accumulatorAll, _valueObject as BaseValueObject);
-                });
-            }
-
-            if (accumulatorAll.isError()) {
-                return accumulatorAll;
-            }
-
-            accumulatorAll = this._validator(accumulatorAll, variant as BaseValueObject);
-        }
-
-        if (accumulatorAll.getValue() === Number.POSITIVE_INFINITY) {
-            return NumberValueObject.create(0);
-        }
-
-        return accumulatorAll;
-    }
-
-    private _validator(accumulatorAll: BaseValueObject, valueObject: BaseValueObject) {
-        const validator = accumulatorAll.isGreaterThan(valueObject);
-
-        let _accumulatorAll = accumulatorAll;
-
-        if (validator.getValue()) {
-            _accumulatorAll = valueObject;
-        }
-
-        return _accumulatorAll;
-    }
+export class Mina extends Min {
+    protected override readonly _includeReferenceValues = true;
 }

@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ImageFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { ImageFunction } from '../index';
 
 describe('ImageFunction', () => {
-    const fn = new ImageFunction(FUNCTION_NAMES_LOOKUP.IMAGE);
+    let fn: ImageFunction;
+
+    beforeEach(() => {
+        fn = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.IMAGE);
+    });
 
     it('should return #VALUE! when source is not string', () => {
         const source = ArrayValueObject.createByArray([[1]]);

@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imsum } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imsum } from '../index';
 
 describe('Test imsum function', () => {
-    const testFunction = new Imsum(FUNCTION_NAMES_ENGINEERING.IMSUM);
+    let testFunction: Imsum;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMSUM);
+    });
 
     describe('Imsum', () => {
         it('Value is normal number', () => {
@@ -35,7 +40,7 @@ describe('Test imsum function', () => {
             const inumber3 = NumberValueObject.create(5);
             const inumber4 = NumberValueObject.create(12);
             const result2 = testFunction.calculate(inumber3, inumber4);
-            expect(result2.getValue()).toBe(17);
+            expect(result2.getValue()).toBe('17');
         });
 
         it('Value is large numbers', () => {

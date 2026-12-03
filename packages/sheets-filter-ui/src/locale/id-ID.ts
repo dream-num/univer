@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'Aktifkan/Nonaktifkan Filter',
         },
         permission: {
-            filterErr: 'Anda tidak memiliki izin untuk menggunakan filter.',
+            filterErr: 'Rentang dilindungi, dan Anda tidak memiliki izin untuk memfilter. Untuk memfilter, hubungi pembuat.',
         },
         panel: {
             'clear-filter': 'Hapus Filter',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Hanya Filter',
             'search-placeholder': 'Gunakan spasi untuk memisahkan kata kunci',
             'select-all': 'Pilih Semua',
+            'clear-selection': 'Hapus pilihan',
+            'selection-count': '{0} dari {1} dipilih',
             'input-values-placeholder': 'Masukkan Nilai',
             and: 'DAN',
             or: 'ATAU',

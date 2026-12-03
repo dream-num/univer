@@ -15,9 +15,14 @@
  */
 
 import type { ICellData, IWorkbookData } from '@univerjs/core';
-import { CellValueType, IConfigService, Inject, Injector, LocaleType, ObjectMatrix } from '@univerjs/core';
+import { BooleanNumber, CellValueType, IConfigService, Inject, Injector, LocaleType, ObjectMatrix } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { IFormulaDatasetConfig } from '../../basics/common';
+import type { CalcNodeIndex } from '../../engine/dependency-engine/types';
+import type {
+    IFormulaCalculationNodeData,
+    IFormulaCalculationTree,
+} from '../../engine/dependency/formula-dependency';
 import type { IAllRuntimeData } from '../runtime.service';
 import { ErrorType } from '../../basics/error-type';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
@@ -29,7 +34,10 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { AsyncCustomFunction } from '../../functions/custom-function';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
+import { Subtotal } from '../../functions/math/subtotal';
+import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
+import { FormulaDataModel } from '../../models/formula-data.model';
 import { CalculateFormulaService, ICalculateFormulaService } from '../calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../current-data.service';
 import { DependencyManagerService, IDependencyManagerService } from '../dependency-manager.service';
@@ -38,6 +46,11 @@ import { FormulaCacheService } from '../formula-cache.service';
 import { FormulaResultService } from '../formula-result.service';
 import { IFunctionService } from '../function.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from '../runtime.service';
+import { ISheetRowFilteredService } from '../sheet-row-filtered.service';
+
+interface ITestFormulaCalculationTree extends IFormulaCalculationTree {
+    nodeData: IFormulaCalculationNodeData | null;
+}
 
 function createService() {
     const configService = {
@@ -104,14 +117,37 @@ function createService() {
         markedAsSuccessfullyExecuted: vi.fn(),
         markedAsNoFunctionsExecuted: vi.fn(),
         markedAsStopFunctionsExecuted: vi.fn(),
+        clearArrayObjectCache: vi.fn(),
+        setFunctionRefInfoOverride: vi.fn(() => () => {}),
     };
+    const generate = vi.fn(async () => [] as ITestFormulaCalculationTree[]);
+    let calculationNodeData = new Map<CalcNodeIndex, IFormulaCalculationNodeData | null>();
     const formulaDependencyGenerator = {
-        generate: vi.fn(async () => []),
+        generate,
+        generatePro: vi.fn(async () => {
+            const trees = await generate();
+            const dependencyTree = new Map(trees.map((tree, index) => [index, tree]));
+            calculationNodeData = new Map(trees.map((tree, index) => [index, tree.nodeData]));
+            return {
+                calculationOrderResult: {
+                    hasCycle: false,
+                    calculationForest: trees.length > 0
+                        ? [{ hasCycle: false, plan: [{ type: 'nodes' as const, nodeIndices: [...dependencyTree.keys()] }] }]
+                        : [],
+                },
+                dependencyTree,
+            };
+        }),
         getAllDependencyJson: vi.fn(async () => [{ treeId: 1 }]),
         getCellDependencyJson: vi.fn(async () => ({ treeId: 2 })),
         getRangeDependents: vi.fn(async () => [{ treeId: 3 }]),
         getInRangeFormulas: vi.fn(async () => [{ treeId: 4 }]),
         getRangeDependentsAndInRangeFormulas: vi.fn(async () => ({ dependents: [], inRanges: [] })),
+        clearCachedCalculationNodeData: vi.fn(),
+        clearCachedCalculationTree: vi.fn(),
+        clearCalculatedDirty: vi.fn(),
+        getCachedCalculationNodeData: vi.fn((nodeIndex: number) => calculationNodeData.get(nodeIndex)),
+        hasDynamicDepsByIndex: vi.fn(() => false),
     };
     const interpreter = {
         checkAsyncNode: vi.fn(() => false),
@@ -170,15 +206,23 @@ function createService() {
         markedAsSuccessfullyExecuted = runtimeService.markedAsSuccessfullyExecuted;
         markedAsNoFunctionsExecuted = runtimeService.markedAsNoFunctionsExecuted;
         markedAsStopFunctionsExecuted = runtimeService.markedAsStopFunctionsExecuted;
+        clearArrayObjectCache = runtimeService.clearArrayObjectCache;
+        setFunctionRefInfoOverride = runtimeService.setFunctionRefInfoOverride;
     }
 
     class TestFormulaDependencyGenerator {
         generate = formulaDependencyGenerator.generate;
+        generatePro = formulaDependencyGenerator.generatePro;
         getAllDependencyJson = formulaDependencyGenerator.getAllDependencyJson;
         getCellDependencyJson = formulaDependencyGenerator.getCellDependencyJson;
         getRangeDependents = formulaDependencyGenerator.getRangeDependents;
         getInRangeFormulas = formulaDependencyGenerator.getInRangeFormulas;
         getRangeDependentsAndInRangeFormulas = formulaDependencyGenerator.getRangeDependentsAndInRangeFormulas;
+        clearCachedCalculationNodeData = formulaDependencyGenerator.clearCachedCalculationNodeData;
+        clearCachedCalculationTree = formulaDependencyGenerator.clearCachedCalculationTree;
+        clearCalculatedDirty = formulaDependencyGenerator.clearCalculatedDirty;
+        getCachedCalculationNodeData = formulaDependencyGenerator.getCachedCalculationNodeData;
+        hasDynamicDepsByIndex = formulaDependencyGenerator.hasDynamicDepsByIndex;
     }
 
     class TestInterpreter {
@@ -205,13 +249,6 @@ function createService() {
     injector.add([AstTreeBuilder, { useClass: TestAstTreeBuilder as never }]);
     injector.add([ICalculateFormulaService, { useClass: CalculateFormulaService }]);
     const service = injector.get(ICalculateFormulaService) as CalculateFormulaService;
-
-    // Make execution deterministic in tests.
-    (service as any)._executeLock = {
-        acquire: vi.fn(async (_key: string, callback: () => Promise<void>) => {
-            await callback();
-        }),
-    };
 
     return {
         service,
@@ -255,6 +292,95 @@ describe('CalculateFormulaService', () => {
         expect(mocks.formulaResultService.applyTreeResult).toHaveBeenCalledExactlyOnceWith(data);
     });
 
+    it('replaces filter exclusions for only the requested sheet, including an empty override', async () => {
+        const testBed = createFunctionTestBed({
+            id: 'test',
+            appVersion: '',
+            name: 'Book',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['orders', 'summary'],
+            sheets: {
+                orders: {
+                    id: 'orders',
+                    name: 'Orders',
+                    rowCount: 10,
+                    columnCount: 5,
+                    rowData: { 4: { hd: BooleanNumber.TRUE } },
+                    cellData: {
+                        1: { 1: { v: 30 }, 4: { f: '=SUBTOTAL(109,B2:B5)' } },
+                        2: { 1: { v: 60 }, 4: { f: '=SUM(B2:B4)' } },
+                        3: { 1: { v: 90 } },
+                        4: { 1: { v: 5 } },
+                    },
+                },
+                summary: {
+                    id: 'summary',
+                    name: 'Summary',
+                    rowCount: 10,
+                    columnCount: 5,
+                    cellData: {
+                        0: { 0: { f: '=Orders!E2' }, 1: { f: '=SUBTOTAL(109,C2:C3)' } },
+                        1: { 2: { v: 10 } },
+                        2: { 2: { v: 20 } },
+                    },
+                },
+            },
+        }, [
+            [IFeatureCalculationManagerService, { useClass: FeatureCalculationManagerService }],
+            [IDependencyManagerService, { useClass: DependencyManagerService }],
+        ]);
+        const injector = testBed.univer.__getInjector();
+        testBed.get(IFunctionService).registerExecutors(
+            injector.createInstance(Subtotal, FUNCTION_NAMES_MATH.SUBTOTAL),
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM)
+        );
+        const filter = testBed.get(ISheetRowFilteredService).register(
+            (_unitId, sheetId, row) => sheetId === 'orders' && row === 2
+        );
+        const config: IFormulaDatasetConfig = {
+            formulaData: testBed.get(FormulaDataModel).getFormulaData(),
+            arrayFormulaCellData: {},
+            arrayFormulaRange: {},
+            forceCalculate: true,
+            dirtyRanges: [],
+            dirtyNameMap: {},
+            dirtyDefinedNameMap: {},
+            dirtyUnitFeatureMap: {},
+            dirtyUnitOtherFormulaMap: {},
+            rowData: { test: { orders: { 4: { hd: BooleanNumber.TRUE } }, summary: { 1: { filtered: true } } } },
+        };
+        const calculator = testBed.get(ICalculateFormulaService);
+        const values: unknown[][] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe(({ unitData }) => {
+            const { orders, summary } = unitData.test ?? {};
+            values.push([
+                orders?.getValue(1, 4)?.v,
+                orders?.getValue(2, 4)?.v,
+                summary?.getValue(0, 0)?.v,
+                summary?.getValue(0, 1)?.v,
+            ]);
+        });
+        try {
+            const viewConfig = { ...config, filteredOutRows: { test: { orders: [1] } } };
+            await calculator.execute(config);
+            await calculator.execute(viewConfig);
+            await calculator.execute({ ...viewConfig, filteredOutRows: { test: { orders: [] } } });
+            await calculator.execute(config);
+
+            expect(values).toEqual([
+                [120, 180, 120, 20],
+                [150, 180, 150, 20],
+                [180, 180, 180, 20],
+                [120, 180, 120, 20],
+            ]);
+        } finally {
+            subscription.unsubscribe();
+            filter.dispose();
+            testBed.univer.dispose();
+        }
+    });
+
     it('retains a queued scalar source when a preceding asynchronous dependency allows its cell to be cleared', async () => {
         const testBed = createFunctionTestBed(undefined, [
             [IFeatureCalculationManagerService, { useClass: FeatureCalculationManagerService }],
@@ -270,7 +396,7 @@ describe('CalculateFormulaService', () => {
         const started = new Promise<void>((resolve) => {
             markStarted = resolve;
         });
-        const executor = new AsyncCustomFunction('WAITFORVALUE');
+        const executor = testBed.univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
         executor.calculateCustom = () => {
             markStarted();
             return delayedValue;
@@ -330,7 +456,7 @@ describe('CalculateFormulaService', () => {
         const started = new Promise<void>((resolve) => {
             markStarted = resolve;
         });
-        const executor = new AsyncCustomFunction('WAITFORVALUE');
+        const executor = testBed.univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
         executor.calculateCustom = () => {
             markStarted();
             return delayedValue;
@@ -555,6 +681,7 @@ describe('CalculateFormulaService', () => {
                 columnCount: 10,
                 subUnitId: 'sheet',
                 unitId: 'unit',
+                formula: '=1',
                 nodeData: {
                     node: resetNode,
                     refOffsetX: 0,
@@ -573,6 +700,7 @@ describe('CalculateFormulaService', () => {
                 columnCount: 10,
                 subUnitId: 'sheet',
                 unitId: 'unit',
+                formula: '=1',
                 nodeData: {
                     node: resetNode,
                     refOffsetX: 0,
@@ -627,6 +755,7 @@ describe('CalculateFormulaService', () => {
                 columnCount: 10,
                 subUnitId: 's',
                 unitId: 'u',
+                formula: '=1',
                 nodeData: {
                     node: resetNode,
                     refOffsetX: 0,
@@ -842,7 +971,9 @@ describe('executeFormulas conditional aggregate criteria', () => {
         };
 
         const testBed = createCommandTestBed(workbook);
-        testBed.get(IFunctionService).registerExecutors(new Sumifs(FUNCTION_NAMES_MATH.SUMIFS));
+        testBed.get(IFunctionService).registerExecutors(
+            testBed.univer.__getInjector().createInstance(Sumifs, FUNCTION_NAMES_MATH.SUMIFS)
+        );
         const service = testBed.get(ICalculateFormulaService);
 
         const result = await service.executeFormulas({
@@ -891,7 +1022,9 @@ describe('executeFormulas conditional aggregate criteria', () => {
         };
 
         const testBed = createCommandTestBed(workbook);
-        testBed.get(IFunctionService).registerExecutors(new Sumifs(FUNCTION_NAMES_MATH.SUMIFS));
+        testBed.get(IFunctionService).registerExecutors(
+            testBed.univer.__getInjector().createInstance(Sumifs, FUNCTION_NAMES_MATH.SUMIFS)
+        );
         const service = testBed.get(ICalculateFormulaService);
 
         const result = await service.executeFormulas({

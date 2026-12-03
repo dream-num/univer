@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Upper } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Upper } from '../index';
 
 describe('Test upper function', () => {
-    const testFunction = new Upper(FUNCTION_NAMES_TEXT.UPPER);
+    let testFunction: Upper;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.UPPER);
+    });
 
     describe('Upper', () => {
         it('Value is normal', () => {
@@ -74,6 +79,16 @@ describe('Test upper function', () => {
             const text2 = StringValueObject.create('Hello中文o😊Wo😊rld');
             const result2 = testFunction.calculate(text2);
             expect(getObjectValue(result2)).toStrictEqual('HELLO中文O😊WO😊RLD');
+        });
+
+        it('Preserves the sharp S when converting to uppercase', () => {
+            // Google Sheets (executed 2026-11-17): UPPER("ß") is SS and LEN("ß") is 1.
+            // SEARCH returns a position, so it keeps text length; see the search specs.
+            const result = testFunction.calculate(StringValueObject.create('ß'));
+            expect(getObjectValue(result)).toStrictEqual('ß');
+
+            const result2 = testFunction.calculate(StringValueObject.create('straße'));
+            expect(getObjectValue(result2)).toStrictEqual('STRAßE');
         });
     });
 });

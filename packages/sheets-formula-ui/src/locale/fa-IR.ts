@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'انتخاب محدوده داده',
+            removeRange: 'حذف محدودهٔ {0}',
             addAnotherRange: 'افزودن محدوده',
             buttonTooltip: 'انتخاب محدوده داده',
             placeHolder: 'انتخاب محدوده یا وارد کردن.',

@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Accrintm } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Accrintm } from '../index';
 
 describe('Test accrintm function', () => {
-    const testFunction = new Accrintm(FUNCTION_NAMES_FINANCIAL.ACCRINTM);
+    let testFunction: Accrintm;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction<Accrintm>(FUNCTION_NAMES_FINANCIAL.ACCRINTM);
+    });
 
     describe('Accrintm', () => {
         it('value is normal', () => {
@@ -137,7 +142,10 @@ describe('Test accrintm function', () => {
             const rate = NumberValueObject.create(0.1);
             const par = NumberValueObject.create(1000);
             const result = testFunction.calculate(issue, settlement, rate, par);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            // Excel COM Formula2 preserves each array element and its error.
+            const values = getObjectValue(result) as (number | string)[][];
+            expect(values[0][0]).toBeCloseTo(975.5555555555557, 12);
+            expect(values[0].slice(1)).toEqual([ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME]);
         });
         it('checks the serial-zero boundary in both date systems', () => {
             const args = [

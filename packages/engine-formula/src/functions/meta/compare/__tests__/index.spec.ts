@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Compare } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { compareToken } from '../../../../basics/token';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_META } from '../../function-names';
-import { Compare } from '../index';
 
 describe('Test compare function', () => {
-    const testFunction = new Compare(FUNCTION_NAMES_META.COMPARE);
+    let testFunction: Compare;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_META.COMPARE);
+    });
 
     describe('Compare', () => {
         it('Comparing Boolean and number', () => {

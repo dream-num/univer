@@ -34,6 +34,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import { writeImageSourceToClipboard } from '@univerjs/drawing-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
     attachRangeWithCoord,
@@ -52,7 +53,6 @@ import {
     SheetDrawingAnchorType,
     transformDrawingsToChartSheet,
     transformToAxisAlignPosition,
-    transformToDrawingPosition,
 } from '@univerjs/sheets-drawing';
 import {
     COPY_TYPE,
@@ -65,28 +65,6 @@ import {
 import { IClipboardInterfaceService } from '@univerjs/ui';
 import { takeUntil, timer } from 'rxjs';
 import { InsertFloatImageCommand } from '../commands/commands/insert-image.command';
-
-const IMAGE_PNG_MIME_TYPE = 'image/png';
-
-function base64ToBlob(base64: string) {
-    const arr = base64.split(',');
-    const binStr = atob(arr[1]);
-    const len = binStr.length;
-    const bytes = new Uint8Array(len);
-
-    for (let i = 0; i < len; i++) {
-        bytes[i] = binStr.charCodeAt(i);
-    }
-
-    return new Blob([bytes], { type: IMAGE_PNG_MIME_TYPE });
-}
-
-function copyBase64ToClipboard(base64: string) {
-    const item = new ClipboardItem({ [IMAGE_PNG_MIME_TYPE]: base64ToBlob(base64) });
-    navigator.clipboard.write([item]).catch((err) => {
-        console.error('Could not copy image using clipboard API: ', err);
-    });
-}
 
 function focusDocument() {
     function createInputElement() {
@@ -184,7 +162,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
                     const dispose = focusDocument();
                     if (drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE
                         && (drawing as ISheetImage).imageSourceType === ImageSourceType.BASE64) {
-                        copyBase64ToClipboard((drawing as ISheetImage).source);
+                        void writeImageSourceToClipboard((drawing as ISheetImage).source);
                     } else {
                         this._clipboardInterfaceService.writeText('');
                     }
@@ -355,7 +333,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
             unitId,
             subUnitId,
             isCut: copyType === COPY_TYPE.CUT,
-            getTransform: (transform, sheetTransform) => {
+            getTransform: (transform, axisAlignSheetTransform) => {
                 const pasteRect = attachRangeWithCoord(pasteToSkeleton, {
                     startRow: pasteRange.startRow,
                     endRow: pasteRange.endRow,
@@ -375,8 +353,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
 
                 return {
                     transform: newTransform,
-                    sheetTransform: transformToDrawingPosition(newTransform, pasteToSkeleton) ?? sheetTransform,
-                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, pasteToSkeleton) ?? sheetTransform,
+                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, pasteToSkeleton) ?? axisAlignSheetTransform,
                 };
             },
         });
@@ -415,9 +392,9 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
             unitId,
             subUnitId,
             isCut: false,
-            getTransform: (_transform, _sheetTransform, drawing) => {
+            getTransform: (_transform, _axisAlignSheetTransform, drawing) => {
                 const copy = copies.get(drawing.drawingId)!;
-                return { anchorType: copy.anchorType, transform: copy.transform, sheetTransform: copy.sheetTransform, axisAlignSheetTransform: copy.axisAlignSheetTransform };
+                return { anchorType: copy.anchorType, transform: copy.transform, axisAlignSheetTransform: copy.axisAlignSheetTransform };
             },
         });
     }
@@ -425,11 +402,10 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
     private _generateMutations(drawings: ISheetDrawing[], payload: {
         unitId: string;
         subUnitId: string;
-        getTransform: (transform: ISheetDrawing['transform'], sheetTransform: ISheetDrawing['sheetTransform'], drawing: ISheetDrawing) => {
+        getTransform: (transform: ISheetDrawing['transform'], axisAlignSheetTransform: ISheetDrawing['axisAlignSheetTransform'], drawing: ISheetDrawing) => {
             anchorType?: SheetDrawingAnchorType;
             transform: ISheetDrawing['transform'];
-            sheetTransform: ISheetDrawing['sheetTransform'];
-            axisAlignSheetTransform: ISheetDrawing['sheetTransform'];
+            axisAlignSheetTransform: ISheetDrawing['axisAlignSheetTransform'];
         };
         isCut: boolean;
     }) {
@@ -446,11 +422,11 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         const { _drawingService } = this;
 
         drawings.forEach((drawing) => {
-            const { transform, sheetTransform } = drawing;
+            const { transform, axisAlignSheetTransform } = drawing;
             if (!transform) {
                 return;
             }
-            const transformContext = getTransform(transform, sheetTransform, drawing);
+            const transformContext = getTransform(transform, axisAlignSheetTransform, drawing);
             const drawingObject: Partial<ISheetDrawing> = {
                 ...drawing,
                 ...transformContext,
@@ -558,13 +534,11 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
 
         const leftOffset = pasteRect.startX - copyRect.startX;
         const topOffset = pasteRect.startY - copyRect.startY;
-        const rowOffset = pasteRow - copyRow;
-        const columnOffset = pasteCol - copyCol;
 
         return this._generateMutations(drawings, {
             unitId: toUnitId,
             subUnitId: toSubUnitId,
-            getTransform: (transform, sheetTransform) => {
+            getTransform: (transform, axisAlignSheetTransform) => {
                 const newTransform = {
                     ...transform,
                     left: (transform?.left ?? 0) + leftOffset,
@@ -573,20 +547,18 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
 
                 return {
                     transform: newTransform,
-                    sheetTransform: {
-                        ...sheetTransform,
-                        to: {
-                            ...sheetTransform.to,
-                            row: sheetTransform.to.row + rowOffset,
-                            column: sheetTransform.to.column + columnOffset,
-                        },
+                    axisAlignSheetTransform: axisAlignSheetTransform && {
                         from: {
-                            ...sheetTransform.from,
-                            row: sheetTransform.from.row + rowOffset,
-                            column: sheetTransform.from.column + columnOffset,
+                            ...axisAlignSheetTransform.from,
+                            row: axisAlignSheetTransform.from.row + pasteRow - copyRow,
+                            column: axisAlignSheetTransform.from.column + pasteCol - copyCol,
+                        },
+                        to: {
+                            ...axisAlignSheetTransform.to,
+                            row: axisAlignSheetTransform.to.row + pasteRow - copyRow,
+                            column: axisAlignSheetTransform.to.column + pasteCol - copyCol,
                         },
                     },
-                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, toSkeleton) ?? sheetTransform,
                 };
             },
             isCut: copyType === COPY_TYPE.CUT,

@@ -21,7 +21,7 @@ import { betaCDF, betaPDF } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
+import { BooleanValueObject, NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
 export class BetaDist extends BaseFunction {
@@ -37,16 +37,8 @@ export class BetaDist extends BaseFunction {
         A?: BaseValueObject,
         B?: BaseValueObject
     ): BaseValueObject {
-        let _A = A ?? NumberValueObject.create(0);
-        let _B = B ?? NumberValueObject.create(1);
-
-        if (_A.isNull()) {
-            _A = NumberValueObject.create(0);
-        }
-
-        if (_B.isNull()) {
-            _B = NumberValueObject.create(1);
-        }
+        const _A = resolveBetaBound(A, 0);
+        const _B = resolveBetaBound(B, 1);
 
         const maxRowLength = Math.max(
             x.isArray() ? (x as ArrayValueObject).getRowCount() : 1,
@@ -98,31 +90,12 @@ export class BetaDist extends BaseFunction {
         AObject: BaseValueObject,
         BObject: BaseValueObject
     ): BaseValueObject {
-        if (xObject.isError()) {
-            return xObject;
-        }
+        const cumulative = cumulativeObject.isString()
+            ? parseCumulative(cumulativeObject)
+            : cumulativeObject;
+        const argumentsInOrder = [xObject, alphaObject, betaObject, cumulative, AObject, BObject];
 
-        if (alphaObject.isError()) {
-            return alphaObject;
-        }
-
-        if (betaObject.isError()) {
-            return betaObject;
-        }
-
-        if (cumulativeObject.isError()) {
-            return cumulativeObject;
-        }
-
-        if (AObject.isError()) {
-            return AObject;
-        }
-
-        if (BObject.isError()) {
-            return BObject;
-        }
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(xObject, alphaObject, betaObject, cumulativeObject, AObject, BObject);
+        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(...argumentsInOrder);
 
         if (isError) {
             return errorObject as ErrorValueObject;
@@ -141,6 +114,10 @@ export class BetaDist extends BaseFunction {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
+        if (!cumulativeValue && (xValue === AValue || xValue === BValue)) {
+            return ErrorValueObject.create(ErrorType.NUM);
+        }
+
         let result;
 
         if (cumulativeValue) {
@@ -151,4 +128,19 @@ export class BetaDist extends BaseFunction {
 
         return NumberValueObject.create(result);
     }
+}
+
+export function resolveBetaBound(value: BaseValueObject | undefined, fallback: number): BaseValueObject {
+    if (!value || (value.isNull() && value instanceof NullValueObject && value.isOmitted())) {
+        return NumberValueObject.create(fallback);
+    }
+    return value;
+}
+
+function parseCumulative(value: BaseValueObject): BaseValueObject {
+    const text = String(value.getValue()).toUpperCase();
+    if (text === 'TRUE' || text === 'FALSE') {
+        return BooleanValueObject.create(text === 'TRUE');
+    }
+    return ErrorValueObject.create(ErrorType.VALUE);
 }

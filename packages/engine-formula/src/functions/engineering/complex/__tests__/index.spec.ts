@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ComplexFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Complex } from '../index';
 
 describe('Test complex function', () => {
-    const testFunction = new Complex(FUNCTION_NAMES_ENGINEERING.COMPLEX);
+    let testFunction: ComplexFunction;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.COMPLEX);
+    });
 
     describe('Complex', () => {
         it('Value is normal number', () => {
@@ -35,7 +41,7 @@ describe('Test complex function', () => {
 
             const iNum2 = NumberValueObject.create(0);
             const result2 = testFunction.calculate(realNum, iNum2, suffix);
-            expect(result2.getValue()).toBe(3);
+            expect(result2.getValue()).toBe('3');
         });
 
         it('Formats a tiny real part like Excel', () => {
@@ -110,7 +116,10 @@ describe('Test complex function', () => {
             const iNum = NumberValueObject.create(4);
             const suffix = StringValueObject.create('i');
             const result = testFunction.calculate(realNum, iNum, suffix);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['1+4i', ErrorType.VALUE, '1.23+4i', ErrorType.VALUE, ErrorType.VALUE, '4i'],
+                ['4i', '100+4i', '2.34+4i', ErrorType.VALUE, '-3+4i', ErrorType.NAME],
+            ]);
         });
     });
 });

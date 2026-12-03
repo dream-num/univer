@@ -162,6 +162,17 @@ export type {
     ISolvedCommentResponse,
     IThread,
 } from './ts/universer/v1/comment';
+export type {
+    IReviewCommentFreezeRequest,
+    IReviewCommentFreezeResponse,
+    IReviewCommentOperationRequest,
+    IReviewCommentOperationResponse,
+    IReviewCommentPendingOperation,
+    IReviewCommentQueryRequest,
+    IReviewCommentQueryResponse,
+    IReviewCommentSelection,
+    IReviewCommentSummary,
+} from './ts/universer/v1/comment-review';
 export { FileSource } from './ts/universer/v1/file';
 export type { IFileService, IFileUploadRequest } from './ts/universer/v1/file';
 export type {
@@ -175,6 +186,7 @@ export type {
     IGetUserLicenseResponse,
     ILicenseService,
 } from './ts/universer/v1/license';
+export type { IPdfReviewExportVersion } from './ts/universer/v1/pdf-review-export';
 export {
     type ICopyFileMetaRequest,
     type ICopyFileMetaResponse,

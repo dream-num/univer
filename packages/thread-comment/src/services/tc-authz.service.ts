@@ -39,6 +39,8 @@ export type ThreadCommentWriteAction = 'add' | 'reply' | 'update' | 'resolve' | 
 export interface IThreadCommentAuthz {
     canRead(target: IThreadCommentAuthzTarget): boolean;
     canWrite(action: ThreadCommentWriteAction, target: IThreadCommentAuthzTarget): boolean;
+    /** Explicit host authorization for deleting others' comments; never permits editing their text. */
+    canDeleteOthers?(target: IThreadCommentAuthzTarget): boolean;
 }
 
 export interface IThreadCommentAuthzService {
@@ -79,8 +81,12 @@ export class ThreadCommentAuthzService extends Disposable implements IThreadComm
             return false;
         }
 
-        // Editing and deleting are author-only. Resolving and replying stay open to
-        // everyone allowed to write comments, which matches common comment products.
+        if (action === 'delete' && this._userManagerService.getCurrentUser()?.userID
+            && authz?.canDeleteOthers?.(target)) {
+            return true;
+        }
+
+        // Text edits remain author-only even for users allowed to manage others' comments.
         if (action === 'update' || action === 'delete') {
             return this._isAuthor(target);
         }

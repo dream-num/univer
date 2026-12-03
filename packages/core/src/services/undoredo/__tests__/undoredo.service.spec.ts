@@ -37,6 +37,48 @@ import {
 
 const MUTATION_ID = 'test.mutation';
 
+describe('asynchronous history items', () => {
+    it('waits for marked history and keeps ordinary undo synchronous', async () => {
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        const instances = injector.get(IUniverInstanceService);
+        const commands = injector.get(ICommandService);
+        const history = injector.get(IUndoRedoService);
+        const unit = injector.createInstance(DocumentDataModel, { id: 'async-history' });
+        instances.__addUnit(unit);
+        instances.focusUnit(unit.getUnitId());
+        let finish: (() => void) | undefined;
+        let applied = false;
+        const registration = commands.registerCommand({
+            id: 'test.async-history',
+            type: CommandType.COMMAND,
+            handler: async () => {
+                await new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+                applied = true;
+                return true;
+            },
+        });
+        try {
+            history.pushUndoRedo({ unitID: unit.getUnitId(), requiresAsync: true, undoMutations: [{ id: 'test.async-history', params: {} }], redoMutations: [{ id: 'test.async-history', params: {} }] });
+            expect(commands.syncExecuteCommand(UndoCommandId)).toBe(false);
+            expect(finish).toBeUndefined();
+            const pending = commands.executeCommand(UndoCommandId);
+            await Promise.resolve();
+            expect(applied).toBe(false);
+            expect(history.getUndoRedoStatus(unit.getUnitId())).toEqual({ undos: 1, redos: 0 });
+            finish?.();
+            expect(await pending).toBe(true);
+            expect(applied).toBe(true);
+            expect(history.getUndoRedoStatus(unit.getUnitId())).toEqual({ undos: 0, redos: 1 });
+        } finally {
+            registration.dispose();
+            univer.dispose();
+        }
+    });
+});
+
 describe('unit-specific undo redo status', () => {
     it('tracks an unfocused unit without changing focus or consuming either history', () => {
         const univer = new Univer();

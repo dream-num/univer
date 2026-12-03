@@ -63,6 +63,8 @@ export enum CommandType {
  * should be registered in the {@link ICommandService}.
  */
 export interface ICommand<P extends object = object, R = boolean> {
+    /** Reject synchronous invocation before starting asynchronous side effects. */
+    canExecuteSync?(accessor: IAccessor, params?: P, options?: IExecutionOptions): boolean;
     /**
      * Identifier of the command. It should be unique in the application unless it is a {@link IMultiCommand}.
      * Its pattern should be like `<namespace>.<type>.<command-name>`.
@@ -635,6 +637,10 @@ export class CommandService extends Disposable implements ICommandService {
          // If syncOnly is true, skip execution but return true to indicate success for sync purposes
         if (options?.syncOnly) {
             return true as R;
+        }
+
+        if (command.canExecuteSync && !this._injector.invoke(command.canExecuteSync, params, options)) {
+            return false as R;
         }
 
         if (this._configService.getConfig<boolean>(COMMAND_LOG_EXECUTION_CONFIG_KEY) !== false) {

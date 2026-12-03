@@ -15,10 +15,10 @@
  */
 
 import type { IDocumentBody } from '@univerjs/core';
-import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
-import type { IThreadCommentDataSource } from '../tc-datasource.service';
 import { Injector } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
+import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
+import type { IThreadCommentDataSource } from '../tc-datasource.service';
 import { IThreadCommentDataSourceService, ThreadCommentDataSourceService } from '../tc-datasource.service';
 
 function createBody(text: string): IDocumentBody {
@@ -56,6 +56,31 @@ function createService(): IThreadCommentDataSourceService {
 }
 
 describe('ThreadCommentDataSourceService', () => {
+    it('routes a unit to its own source and snapshot policy without changing other units', async () => {
+        const service = createService();
+        const source = (prefix: string, retainBody: boolean): IThreadCommentDataSource => ({
+            async addComment(comment) { return { ...comment, threadId: `${prefix}-thread` }; },
+            async updateComment() { return true; },
+            async resolveComment() { return true; },
+            async deleteComment() { return true; },
+            async listComments() { return []; },
+            saveCommentToSnapshot(comment) {
+                return retainBody ? comment : { id: comment.id, threadId: comment.threadId, ref: comment.ref };
+            },
+        });
+        service.dataSource = source('global', false);
+        const registration = service.registerDataSource('pdf-unit', source('pdf', true), false);
+        const pdfComment = createComment({ unitId: 'pdf-unit' });
+        await expect(service.addComment(pdfComment)).resolves.toMatchObject({ threadId: 'pdf-thread' });
+        await expect(service.addComment(createComment())).resolves.toMatchObject({ threadId: 'global-thread' });
+        expect(service.saveToSnapshot({ page: [pdfComment] }, 'pdf-unit').page[0].text).toEqual(pdfComment.text);
+        expect(service.saveToSnapshot({ sheet: [createComment()] }, 'unit-1').sheet[0].text).toBeUndefined();
+        expect(service.shouldSyncUpdateMutation('pdf-unit')).toBe(false);
+        expect(service.shouldSyncUpdateMutation('unit-1')).toBe(true);
+        registration.dispose();
+        await expect(service.addComment(pdfComment)).resolves.toMatchObject({ threadId: 'global-thread' });
+    });
+
     it('falls back to local defaults when no external data source is configured', async () => {
         const service = createService();
         const comment = createComment({ threadId: undefined });

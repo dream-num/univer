@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Sélectionner une plage de données',
+            removeRange: 'Supprimer la plage {0}',
             addAnotherRange: 'Ajouter une plage',
             buttonTooltip: 'Sélectionner une plage de données',
             placeHolder: 'Sélectionner une plage ou entrer.',

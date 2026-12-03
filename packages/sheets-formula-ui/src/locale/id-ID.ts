@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Pilih rentang data',
+            removeRange: 'Hapus rentang {0}',
             addAnotherRange: 'Tambah rentang',
             buttonTooltip: 'Pilih rentang data',
             placeHolder: 'Pilih rentang atau ketik.',

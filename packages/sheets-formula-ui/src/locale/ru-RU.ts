@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Выберите диапазон данных',
+            removeRange: 'Удалить диапазон {0}',
             addAnotherRange: 'Добавить диапазон',
             buttonTooltip: 'Выбрать диапазон данных',
             placeHolder: 'Выберите диапазон или введите.',

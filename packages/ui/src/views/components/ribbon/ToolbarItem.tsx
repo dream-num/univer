@@ -209,7 +209,9 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
 
     const executeCommand = (commandId: string, params?: Record<string, unknown>) => {
         props.onMobileMenuSelect?.();
-        layoutService.focus();
+        if (!props.keepFocusOnTrigger) {
+            layoutService.focus();
+        }
         return commandService.executeCommand(commandId, params);
     };
 

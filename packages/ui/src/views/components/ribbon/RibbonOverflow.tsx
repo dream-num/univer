@@ -127,6 +127,7 @@ export function RibbonOverflow({ groups, grid = false }: IRibbonOverflowProps) {
             <button
                 type="button"
                 aria-label={label}
+                data-u-comp="ribbon-overflow-trigger"
                 onPointerDown={() => { keyboardRef.current = false; }}
                 onKeyDown={() => { keyboardRef.current = true; }}
                 className={clsx(toolbarButtonClassName, `

@@ -945,6 +945,11 @@ export class SheetPermissionCheckController extends Disposable {
                         break;
                     }
                     const { worksheet } = target;
+                    const { startRow, startColumn, endColumn } = Range.transformRange(params.range, worksheet);
+                    if (startColumn !== endColumn) {
+                        // Let the command reject the invalid range before parsing.
+                        return;
+                    }
                     const { lastRow, maxLength } = splitRangeText(
                         worksheet,
                         params.range,
@@ -952,8 +957,7 @@ export class SheetPermissionCheckController extends Disposable {
                         params.customDelimiter,
                         params.treatMultipleDelimitersAsOne
                     );
-                    const { startColumn } = Range.transformRange(params.range, worksheet);
-                    const insertColCount = startColumn + maxLength + 1 - worksheet.getColumnCount();
+                    const insertColCount = maxLength > 0 ? startColumn + maxLength - worksheet.getColumnCount() : 0;
                     const workbookTypes: IPermissionTypes['workbookTypes'] = [WorkbookEditablePermission];
                     if (insertColCount > 0) {
                         workbookTypes.push(WorkbookInsertColumnPermission);
@@ -971,10 +975,10 @@ export class SheetPermissionCheckController extends Disposable {
                             rangeTypes: [RangeProtectionPermissionEditPoint],
                         },
                         [{
-                            startRow: params.range.startRow,
-                            endRow: lastRow,
+                            startRow,
+                            endRow: startRow + lastRow,
                             startColumn,
-                            endColumn: startColumn + maxLength,
+                            endColumn: startColumn + Math.max(maxLength - 1, 0),
                         }],
                         params.unitId,
                         params.subUnitId

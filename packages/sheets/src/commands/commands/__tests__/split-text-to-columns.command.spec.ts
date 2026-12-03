@@ -14,69 +14,91 @@
  * limitations under the License.
  */
 
-import { ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import type { ICellData, IObjectMatrixPrimitiveType } from '@univerjs/core';
+import { BooleanNumber, ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { SplitDelimiterEnum } from '../../../basics/split-range-text';
-import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation } from '../../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../../mutations/remove-row-col.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
-import { InsertColCommand } from '../insert-row-col.command';
 import { SplitTextToColumnsCommand } from '../split-text-to-columns.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
-describe('SplitTextToColumnsCommand', () => {
-    it('applies column insertion interceptors only when splitting grows the sheet and replays them through undo and redo', () => {
-        const unitId = 'test';
-        const subUnitId = 'sheet';
-        const bed = createCommandTestBed({
-            id: unitId,
-            name: 'Test',
-            appVersion: '',
-            locale: LocaleType.EN_US,
-            styles: {},
-            sheetOrder: [subUnitId],
-            sheets: {
-                [subUnitId]: { id: subUnitId, rowCount: 4, columnCount: 3, cellData: { 0: { 1: { v: 'North,West,East' } }, 1: { 0: { v: 'A,B' } } } },
-            },
-        });
-        onTestFinished(() => bed.univer.dispose());
-        const locale = bed.get(LocaleService);
-        locale.setLocale(LocaleType.EN_US);
-        locale.setDirection('ltr');
-        const commands = bed.get(ICommandService);
-        for (const command of [SplitTextToColumnsCommand, InsertColMutation, RemoveColMutation, SetRangeValuesMutation]) {
-            commands.registerCommand(command);
-        }
-        const markInsertion = (value: string | null) => ({
-            id: SetRangeValuesMutation.id,
-            params: { unitId, subUnitId, cellValue: { 3: { 0: { v: value } } } },
-        });
-        const registration = bed.get(SheetInterceptorService).interceptCommand({
-            getMutations: (command) => command.id === InsertColCommand.id
-                ? { redos: [markInsertion('added columns')], undos: [markInsertion(null)] }
-                : { redos: [], undos: [] },
-        });
-        onTestFinished(() => registration.dispose());
-        const worksheet = bed.sheet.getActiveSheet()!;
-        const split = (row: number, column: number) => commands.syncExecuteCommand(SplitTextToColumnsCommand.id, {
-            unitId,
-            subUnitId,
-            delimiter: SplitDelimiterEnum.Comma,
-            range: { startRow: row, endRow: row, startColumn: column, endColumn: column },
-        });
-        expect(split(1, 0)).toBe(true);
-        expect(worksheet.getCellRaw(3, 0)?.v).toBeUndefined();
+function createSheet(columnCount: number, cellData: IObjectMatrixPrimitiveType<ICellData>) {
+    const unitId = 'test';
+    const subUnitId = 'sheet';
+    const bed = createCommandTestBed({
+        id: unitId,
+        name: 'Test',
+        appVersion: '',
+        locale: LocaleType.EN_US,
+        styles: {},
+        sheetOrder: [subUnitId],
+        sheets: { [subUnitId]: { id: subUnitId, rowCount: 8, columnCount, cellData } },
+    });
+    onTestFinished(() => bed.univer.dispose());
+    const locale = bed.get(LocaleService);
+    locale.setLocale(LocaleType.EN_US);
+    locale.setDirection('ltr');
+    const commands = bed.get(ICommandService);
+    for (const command of [SplitTextToColumnsCommand, InsertColMutation, RemoveColMutation, SetRangeValuesMutation]) {
+        commands.registerCommand(command);
+    }
+    const split = (startRow: number, endRow: number, column: number) => commands.syncExecuteCommand(SplitTextToColumnsCommand.id, {
+        unitId,
+        subUnitId,
+        delimiter: SplitDelimiterEnum.Comma,
+        range: { startRow, endRow, startColumn: column, endColumn: column },
+    });
+    return { bed, commands, split, worksheet: bed.sheet.getActiveSheet()! };
+}
 
-        expect(split(0, 1)).toBe(true);
-        expect(worksheet.getCellRaw(0, 3)?.v).toBe('East');
-        expect(worksheet.getCellRaw(3, 0)?.v).toBe('added columns');
+describe('SplitTextToColumnsCommand', () => {
+    it('writes the exact output columns on a nonfirst row and skips rows without text', () => {
+        const { split, worksheet } = createSheet(6, {
+            4: { 1: { v: 'North,West,East' }, 4: { v: 'stay' } },
+            5: { 1: { v: 123 }, 2: { v: 'also stays' } },
+            6: { 1: { v: 'A,B,C' } },
+        });
+        expect(split(4, 6, 1)).toBe(true);
+        expect([1, 2, 3, 4].map((column) => worksheet.getCellRaw(4, column)?.v)).toEqual(['North', 'West', 'East', 'stay']);
+        expect([1, 2].map((column) => worksheet.getCellRaw(5, column)?.v)).toEqual([123, 'also stays']);
+        expect([1, 2, 3].map((column) => worksheet.getCellRaw(6, column)?.v)).toEqual(['A', 'B', 'C']);
+    });
+
+    it('preserves a numeric cell and history when there is no text to split', () => {
+        const { bed, split, worksheet } = createSheet(3, { 4: { 1: { v: 123 } } });
+        expect(split(4, 4, 1)).toBe(false);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe(123);
+        expect(bed.get(IUndoRedoService).pitchTopUndoElement()).toBeNull();
+    });
+
+    it('preserves an unsplit rich-text cell outside column A', () => {
+        const richText = {
+            id: 'rich',
+            body: { dataStream: 'North\r\n', textRuns: [{ st: 0, ed: 5, ts: { bl: BooleanNumber.TRUE } }] },
+            documentStyle: {},
+        };
+        const { split, worksheet } = createSheet(3, { 4: { 1: { p: richText } }, 5: { 1: { v: 'A,B' } } });
+        expect(split(4, 5, 1)).toBe(true);
+        expect(worksheet.getCellRaw(4, 1)?.p).toEqual(richText);
+        expect(worksheet.getCellRaw(5, 2)?.v).toBe('B');
+    });
+
+    it('appends exactly the missing columns and restores the original last column on undo', () => {
+        const { commands, split, worksheet } = createSheet(3, { 0: { 2: { v: 'North,West,East' } }, 1: { 2: { v: 'stay' } } });
+        const assertSplit = () => {
+            expect(worksheet.getColumnCount()).toBe(5);
+            expect([2, 3, 4].map((column) => worksheet.getCellRaw(0, column)?.v)).toEqual(['North', 'West', 'East']);
+            expect(worksheet.getCellRaw(1, 2)?.v).toBe('stay');
+        };
+        expect(split(0, 0, 2)).toBe(true);
+        assertSplit();
         expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
         expect(worksheet.getColumnCount()).toBe(3);
-        expect(worksheet.getCellRaw(0, 1)?.v).toBe('North,West,East');
-        expect(worksheet.getCellRaw(3, 0)?.v ?? null).toBeNull();
+        expect(worksheet.getCellRaw(0, 2)?.v).toBe('North,West,East');
+        expect(worksheet.getCellRaw(1, 2)?.v).toBe('stay');
         expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
-        expect(worksheet.getCellRaw(0, 3)?.v).toBe('East');
-        expect(worksheet.getCellRaw(3, 0)?.v).toBe('added columns');
+        assertSplit();
     });
 });

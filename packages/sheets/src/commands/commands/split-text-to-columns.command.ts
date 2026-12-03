@@ -14,10 +14,9 @@
  * limitations under the License.
  */
 
-import type { IAccessor, ICellData, IRange, Nullable } from '@univerjs/core';
+import type { IAccessor, ICellData, IMutationInfo, IRange, Nullable } from '@univerjs/core';
 import {
     CommandType,
-    Direction,
     ICommandService,
     IPermissionService,
     IUndoRedoService,
@@ -26,18 +25,16 @@ import {
     Range,
     sequenceExecute,
 } from '@univerjs/core';
-import type { IInsertColMutationParams, IRemoveColMutationParams } from '../../basics';
+import type { IInsertColMutationParams } from '../../basics';
 import type { SplitDelimiterEnum } from '../../basics/split-range-text';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import { splitRangeText } from '../../basics/split-range-text';
 import { WorkbookEditablePermission } from '../../services/permission/permission-point/workbook/editable';
 import { WorkbookInsertColumnPermission } from '../../services/permission/permission-point/workbook/insert-column';
 import { WorksheetInsertColumnPermission } from '../../services/permission/permission-point/worksheet/insert-column';
-import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation, InsertColMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../mutations/remove-row-col.mutation';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
-import { InsertColCommand } from './insert-row-col.command';
 import { getSheetCommandTarget } from './utils/target-util';
 
 export interface ISplitTextToColumnsCommandParams {
@@ -59,21 +56,23 @@ export const SplitTextToColumnsCommand = {
 
         const { unitId, subUnitId, worksheet } = target;
         const { range, delimiter, customDelimiter, treatMultipleDelimitersAsOne } = params;
-        const { lastRow, rs, maxLength } = splitRangeText(worksheet, range, delimiter, customDelimiter, treatMultipleDelimitersAsOne);
-        const maxColumn = worksheet.getColumnCount();
-        const { startColumn } = Range.transformRange(range, worksheet);
+        const { startRow, startColumn, endColumn } = Range.transformRange(range, worksheet);
+        if (startColumn !== endColumn) {
+            return false;
+        }
 
-        if (range.startColumn !== range.endColumn) {
+        const { lastRow, rs, maxLength } = splitRangeText(worksheet, range, delimiter, customDelimiter, treatMultipleDelimitersAsOne);
+        if (maxLength === 0) {
             return false;
         }
 
         const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);
-        const redoMutations = [];
-        const undoMutations = [];
+        const redoMutations: IMutationInfo[] = [];
+        const undoMutations: IMutationInfo[] = [];
 
-        // insert columns if needed
-        const insertColCount = startColumn + maxLength + 1 - maxColumn;
+        const columnCount = worksheet.getColumnCount();
+        const insertColCount = startColumn + maxLength - columnCount;
         if (insertColCount > 0) {
             const permissionService = accessor.get(IPermissionService);
             const canInsertColumn = [
@@ -91,50 +90,30 @@ export const SplitTextToColumnsCommand = {
                 range: {
                     startRow: 0,
                     endRow: worksheet.getRowCount() - 1,
-                    startColumn: maxColumn - 1,
-                    endColumn: maxColumn - 1 + insertColCount,
+                    startColumn: columnCount,
+                    endColumn: columnCount + insertColCount - 1,
                 },
-
             };
 
-            const intercepted = accessor.get(SheetInterceptorService).onCommandExecute({
-                id: InsertColCommand.id,
-                params: { unitId, subUnitId, range: insertColParams.range, direction: Direction.RIGHT },
-            });
-            redoMutations.push(
-                ...(intercepted.preRedos ?? []),
-                { id: InsertColMutation.id, params: insertColParams },
-                ...intercepted.redos
-            );
-
-            const undoColInsertionParams: IRemoveColMutationParams = InsertColMutationUndoFactory(
-                accessor,
-                insertColParams
-            );
-
-            undoMutations.push(
-                ...(intercepted.preUndos ?? []),
-                { id: RemoveColMutation.id, params: undoColInsertionParams },
-                ...intercepted.undos
-            );
+            redoMutations.push({ id: InsertColMutation.id, params: insertColParams });
+            undoMutations.push({ id: RemoveColMutation.id, params: InsertColMutationUndoFactory(accessor, insertColParams) });
         }
 
-        // set values
-        const destRange = {
-            startRow: range.startRow,
-            endRow: lastRow,
-            startColumn,
-            endColumn: startColumn + maxLength,
-        };
+        // lastRow is relative to the selection; maxLength counts fields, including the source column.
+        const lastOutputRow = startRow + lastRow;
+        const lastOutputColumn = startColumn + maxLength - 1;
         const cellValue = new ObjectMatrix<Nullable<ICellData>>();
-        for (let i = destRange.startRow; i <= destRange.endRow; i++) {
-            for (let j = destRange.startColumn; j <= destRange.endColumn; j++) {
-                const values = rs[i - destRange.startRow];
-                if (j === 0 && values?.length === 1) {
-                    cellValue.setValue(i, j, worksheet.getCell(i, j));
+        for (let row = startRow; row <= lastOutputRow; row++) {
+            const values = rs[row - startRow];
+            if (!values) {
+                continue;
+            }
+            for (let column = startColumn; column <= lastOutputColumn; column++) {
+                if (column === startColumn && values.length === 1) {
+                    cellValue.setValue(row, column, worksheet.getCell(row, column));
                 } else {
-                    cellValue.setValue(i, j, {
-                        v: values?.[j - destRange.startColumn] || null,
+                    cellValue.setValue(row, column, {
+                        v: values[column - startColumn] || null,
                         p: null,
                         f: null,
                         si: null,

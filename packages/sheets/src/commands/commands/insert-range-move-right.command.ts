@@ -19,28 +19,26 @@ import {
     BooleanNumber,
     CommandType,
     Dimension,
-    Direction,
     ErrorService,
     ICommandService,
     IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     Range,
+    Rectangle,
     sequenceExecute,
 } from '@univerjs/core';
 import type {
     IInsertColMutationParams,
     IInsertRangeMutationParams,
-    IRemoveColMutationParams,
 } from '../../basics/interfaces/mutation-interface';
 import type { LocaleKey } from '../../locale/types';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation, InsertColMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../mutations/remove-row-col.mutation';
-import { getInsertRangeMutations } from '../utils/handle-range.mutation';
+import { buildInsertRangeMutations } from '../utils/handle-range.mutation';
 import { hasOverlappingRanges } from '../utils/selection-command-util';
-import { InsertColCommand } from './insert-row-col.command';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -84,56 +82,6 @@ export const InsertRangeMoveRightCommand: ICommand = {
         const redoMutations: IMutationInfo[] = [];
         const undoMutations: IMutationInfo[] = [];
 
-        const cellMatrix = worksheet.getCellMatrix();
-        const dataRange = cellMatrix.getDataRange();
-        const moveSlice = cellMatrix.getSlice(range.startRow, range.endRow, dataRange.startColumn, dataRange.endColumn);
-        const sliceMaxCol = moveSlice.getDataRange().endColumn;
-        const insertColCount = Math.max(
-            sliceMaxCol + (range.endColumn - range.startColumn + 1) - dataRange.endColumn,
-            0
-        );
-        if (insertColCount > 0) {
-            const anchorCol = range.startColumn - 1;
-            const width = worksheet.getColumnWidth(anchorCol);
-
-            const insertColParams: IInsertColMutationParams = {
-                unitId,
-                subUnitId,
-                range: {
-                    startRow: Math.min(dataRange.startRow + 1, dataRange.endRow),
-                    endRow: dataRange.endRow,
-                    startColumn: dataRange.endColumn + 1,
-                    endColumn: dataRange.endColumn + insertColCount,
-                },
-                colInfo: new Array(insertColCount).fill(undefined).map(() => ({
-                    w: width,
-                    hd: BooleanNumber.FALSE,
-                })),
-            };
-
-            const intercepted = sheetInterceptorService.onCommandExecute({
-                id: InsertColCommand.id,
-                params: { unitId, subUnitId, range: insertColParams.range, direction: Direction.RIGHT },
-            });
-            redoMutations.push(
-                ...(intercepted.preRedos ?? []),
-                { id: InsertColMutation.id, params: insertColParams },
-                ...intercepted.redos
-            );
-
-            const undoColInsertionParams: IRemoveColMutationParams = InsertColMutationUndoFactory(
-                accessor,
-                insertColParams
-            );
-
-            // The enclosing command reverses the undo sequence before storing it.
-            undoMutations.push(
-                ...intercepted.undos.slice().reverse(),
-                { id: RemoveColMutation.id, params: undoColInsertionParams },
-                ...(intercepted.preUndos ?? []).slice().reverse()
-            );
-        }
-
         // to keep style.
         const cellValue: IObjectMatrixPrimitiveType<ICellData> = {};
         Range.foreach(range, (row, col) => {
@@ -154,10 +102,39 @@ export const InsertRangeMoveRightCommand: ICommand = {
             cellValue,
         };
 
-        const { redo: insertRangeRedo, undo: insertRangeUndo } = getInsertRangeMutations(
+        const { redo: insertRangeRedo, undo: insertRangeUndo, moveBounds } = buildInsertRangeMutations(
             accessor,
             insertRangeMutationParams
         );
+
+        const columnCount = worksheet.getColumnCount();
+        const shift = range.endColumn - range.startColumn + 1;
+        const shiftBand = { ...range, endColumn: columnCount - 1 };
+        let lastDestination = moveBounds?.moveToRange.endColumn ?? -1;
+        // The outer merge interceptor moves only merges entirely inside the shift band.
+        for (const merge of worksheet.getMergeData()) {
+            if (Rectangle.contains(shiftBand, merge)) {
+                lastDestination = Math.max(lastDestination, merge.endColumn + shift);
+            }
+        }
+        const insertCount = lastDestination - columnCount + 1;
+        if (insertCount > 0) {
+            const width = worksheet.getColumnWidth(range.startColumn - 1);
+            const insertParams: IInsertColMutationParams = {
+                unitId,
+                subUnitId,
+                range: {
+                    startRow: 0,
+                    endRow: worksheet.getRowCount() - 1,
+                    startColumn: columnCount,
+                    endColumn: columnCount + insertCount - 1,
+                },
+                colInfo: Array.from({ length: insertCount }, () => ({ w: width, hd: BooleanNumber.FALSE })),
+            };
+            // Appending preserves existing coordinates. The outer command handles the cell shift interceptors.
+            redoMutations.push({ id: InsertColMutation.id, params: insertParams });
+            undoMutations.push({ id: RemoveColMutation.id, params: InsertColMutationUndoFactory(accessor, insertParams) });
+        }
 
         redoMutations.push(...insertRangeRedo);
         undoMutations.push(...insertRangeUndo);

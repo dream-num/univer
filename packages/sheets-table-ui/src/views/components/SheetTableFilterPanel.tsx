@@ -243,8 +243,9 @@ export function SheetTableFilterPanel() {
     return (
         <div
             className={`
-              univer-box-border univer-flex univer-w-[400px] univer-flex-col univer-rounded-[10px] univer-bg-gray-0
-              univer-p-4 univer-shadow-lg
+              univer-box-border univer-flex univer-max-h-[calc(100vh-1rem)] univer-w-[400px]
+              univer-max-w-[calc(100vw-1rem)] univer-flex-col univer-overflow-auto univer-rounded-md univer-bg-gray-0
+              univer-p-4 univer-shadow-md
               dark:!univer-border-gray-600 dark:!univer-bg-gray-700
             `}
         >
@@ -265,7 +266,7 @@ export function SheetTableFilterPanel() {
                             className={`
                               univer-box-border univer-flex univer-h-10 univer-w-full univer-cursor-pointer
                               univer-items-center univer-gap-3 univer-border-none univer-bg-transparent univer-px-4
-                              univer-text-left univer-text-sm univer-text-gray-900
+                              univer-text-start univer-text-sm univer-text-gray-900
                               hover:univer-bg-gray-100
                               disabled:univer-cursor-not-allowed disabled:univer-text-gray-400
                               dark:!univer-text-gray-0
@@ -281,7 +282,7 @@ export function SheetTableFilterPanel() {
                             className={`
                               univer-box-border univer-flex univer-h-10 univer-w-full univer-cursor-pointer
                               univer-items-center univer-gap-3 univer-border-none univer-bg-transparent univer-px-4
-                              univer-text-left univer-text-sm univer-text-gray-900
+                              univer-text-start univer-text-sm univer-text-gray-900
                               hover:univer-bg-gray-100
                               disabled:univer-cursor-not-allowed disabled:univer-text-gray-400
                               dark:!univer-text-gray-0
@@ -297,7 +298,7 @@ export function SheetTableFilterPanel() {
                             className={`
                               univer-box-border univer-flex univer-h-10 univer-w-full univer-cursor-pointer
                               univer-items-center univer-gap-3 univer-border-none univer-bg-transparent univer-px-4
-                              univer-text-left univer-text-sm univer-text-gray-900
+                              univer-text-start univer-text-sm univer-text-gray-900
                               hover:univer-bg-gray-100
                               disabled:univer-cursor-not-allowed disabled:univer-text-gray-400
                               dark:!univer-text-gray-0

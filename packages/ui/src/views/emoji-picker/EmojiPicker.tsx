@@ -285,8 +285,8 @@ export function EmojiPicker(props: IEmojiPickerProps) {
                 props.embedded
                     ? 'univer-w-[min(420px,calc(100vw-2px))]'
                     : `
-                      univer-w-[min(420px,calc(100vw-16px))] univer-rounded-[10px] univer-border univer-border-solid
-                      univer-border-gray-200 univer-bg-gray-0 univer-shadow-lg
+                      univer-w-[min(420px,calc(100vw-16px))] univer-rounded-md univer-border univer-border-solid
+                      univer-border-gray-200 univer-bg-gray-0 univer-shadow-md
                       dark:!univer-border-gray-600 dark:!univer-bg-gray-900
                     `
             )}

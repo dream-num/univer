@@ -85,13 +85,14 @@ export function MobileDialog(props: IMobileDialogProps) {
     return (
         <DialogProvider open={open} onOpenChange={handleOpenChange} modal={mask !== false}>
             <DialogContent
+                aria-modal={mask || undefined}
                 className={clsx(`
                   !univer-left-0 !univer-right-0 !univer-top-auto !univer-flex !univer-max-w-none !univer-translate-x-0
                   !univer-translate-y-0 !univer-flex-col !univer-gap-4 !univer-overflow-hidden !univer-rounded-b-none
                   !univer-rounded-t-2xl
                   [&_[data-slot='dialog-footer']]:!univer-flex-row [&_[data-slot='dialog-footer']]:!univer-gap-3
                   [&_[data-slot='dialog-footer']_button]:!univer-flex-1
-                  [&_button[data-slot='close']]:!univer-size-10
+                  [&_button[data-slot='close']]:!univer-size-11
                 `, className)}
                 ref={contentRef}
                 onOpenAutoFocus={(event) => {
@@ -111,6 +112,7 @@ export function MobileDialog(props: IMobileDialogProps) {
                     margin: 0,
                     transform: 'none',
                 }}
+                restoreOpenerFocus={mask}
                 closable={closable}
                 mountContainer={mountContainer}
                 overlayClassName={overlayClassName}
@@ -132,7 +134,11 @@ export function MobileDialog(props: IMobileDialogProps) {
                     event.preventDefault();
                 }}
             >
-                <DialogHeader className={title ? 'univer-shrink-0 univer-px-10' : '!univer-hidden'}>
+                <DialogHeader
+                    className={title
+                        ? 'univer-min-h-11 univer-shrink-0 univer-justify-center univer-px-11'
+                        : '!univer-hidden'}
+                >
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription className="univer-hidden" />
                 </DialogHeader>

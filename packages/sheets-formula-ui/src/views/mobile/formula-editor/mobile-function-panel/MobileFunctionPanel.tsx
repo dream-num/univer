@@ -16,10 +16,10 @@
 
 import type { IFunctionInfo, ISearchItem } from '@univerjs/engine-formula';
 import { LocaleService } from '@univerjs/core';
-import { clsx, Input, scrollbarClassName } from '@univerjs/design';
+import { Button, clsx, Input, MobileDialog, scrollbarClassName } from '@univerjs/design';
 import { FunctionType, IDescriptionService } from '@univerjs/engine-formula';
 import { useDependency } from '@univerjs/ui';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { LocaleKey } from '../../../../locale/types';
 import { getFunctionTypeValues } from '../../../../services/utils';
 
@@ -63,28 +63,17 @@ export function MobileFunctionPanel(props: {
         insert: localeService.t<LocaleKey>('sheets-formula-ui.mobileFunction.insert'),
         empty: localeService.t<LocaleKey>('sheets-formula-ui.mobileFunction.empty'),
         syntax: localeService.t<LocaleKey>('sheets-formula-ui.moreFunctions.syntax'),
-        close: localeService.t<LocaleKey>('sheets-formula-ui.mobileFunction.close'),
     };
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState<MobileFunctionCategory>('recommended');
     const [details, setDetails] = useState<IFunctionInfo | null>(null);
     const [recentVersion, setRecentVersion] = useState(0);
-    const panelRef = useRef<HTMLElement>(null);
 
     useEffect(() => {
         if (!open) return;
         setQuery('');
         setCategory('recommended');
         setDetails(null);
-    }, [open]);
-
-    useLayoutEffect(() => {
-        if (!open) return undefined;
-
-        const focusPanel = () => panelRef.current?.focus({ preventScroll: true });
-        focusPanel();
-        const focusFrame = requestAnimationFrame(focusPanel);
-        return () => cancelAnimationFrame(focusFrame);
     }, [open]);
 
     const categories = useMemo(() => {
@@ -132,68 +121,22 @@ export function MobileFunctionPanel(props: {
     if (!open) return null;
 
     return (
-        <div
-            data-u-comp="mobile-formula-function-panel"
-            className="univer-fixed univer-inset-0 univer-z-[1200] univer-bg-black/20"
-            onPointerDown={(event) => event.stopPropagation()}
+        <MobileDialog
+            open={open}
+            title={details?.functionName ?? copy.title}
+            onClose={onClose}
+            maskClosable={false}
         >
-            <section
-                ref={panelRef}
-                role="dialog"
-                aria-label={copy.title}
-                tabIndex={-1}
-                className="
-                  univer-absolute univer-inset-x-0 univer-bottom-0 univer-flex univer-h-[80vh] univer-flex-col
-                  univer-overflow-hidden univer-rounded-t-2xl univer-bg-gray-0 univer-shadow-lg
-                  dark:!univer-bg-gray-900
-                "
+            <div
+                data-u-comp="mobile-formula-function-panel"
+                className="univer-flex univer-h-[60vh] univer-min-h-0 univer-flex-col"
+                onPointerDown={(event) => event.stopPropagation()}
             >
-                <div className="univer-flex univer-justify-center univer-pb-2 univer-pt-3">
-                    <div
-                        className="
-                          univer-h-1 univer-w-10 univer-rounded-full univer-bg-gray-300
-                          dark:!univer-bg-gray-600
-                        "
-                    />
-                </div>
-                <header className="univer-flex univer-h-12 univer-items-center univer-gap-2 univer-px-4">
-                    {details && (
-                        <button
-                            type="button"
-                            className="
-                              univer-h-10 univer-appearance-none univer-rounded-lg univer-border-0 univer-bg-transparent
-                              univer-px-3 univer-text-sm univer-text-primary-600 univer-outline-none
-                              active:univer-bg-primary-50
-                            "
-                            onClick={() => setDetails(null)}
-                        >
-                            {copy.back}
-                        </button>
-                    )}
-                    <h2
-                        className="
-                          univer-m-0 univer-flex-1 univer-text-base univer-font-semibold univer-text-gray-900
-                          dark:!univer-text-gray-0
-                        "
-                    >
-                        {details?.functionName ?? copy.title}
-                    </h2>
-                    <button
-                        type="button"
-                        aria-label={copy.close}
-                        className="
-                          univer-size-10 univer-appearance-none univer-rounded-lg univer-border-0 univer-bg-transparent
-                          univer-text-xl univer-text-gray-600 univer-outline-none
-                          active:univer-bg-gray-100
-                          dark:!univer-text-gray-200
-                          dark:active:!univer-bg-gray-700
-                        "
-                        onClick={onClose}
-                    >
-                        ×
-                    </button>
-                </header>
-
+                {details && (
+                    <Button variant="text" size="extra-large" className="univer-self-start" onClick={() => setDetails(null)}>
+                        {copy.back}
+                    </Button>
+                )}
                 {details
                     ? (
                         <div className={clsx('univer-flex-1 univer-overflow-y-auto univer-px-4 univer-pb-4', scrollbarClassName)}>
@@ -229,19 +172,15 @@ export function MobileFunctionPanel(props: {
                                     {`${details.functionName}(${details.functionParameter.map((item) => item.name).join(', ')})`}
                                 </code>
                             </div>
-                            <button
-                                type="button"
+                            <Button
+                                variant="primary"
+                                size="extra-large"
                                 data-u-comp="mobile-formula-insert"
-                                className="
-                                  univer-mt-4 univer-h-12 univer-w-full univer-appearance-none univer-rounded-xl
-                                  univer-border-0 univer-bg-primary-600 univer-text-sm univer-font-medium
-                                  univer-text-white univer-outline-none
-                                  active:univer-bg-primary-700
-                                "
+                                className="univer-mt-4 univer-w-full"
                                 onClick={() => handleInsert(details.functionName)}
                             >
                                 {copy.insert}
-                            </button>
+                            </Button>
                         </div>
                     )
                     : (
@@ -252,7 +191,7 @@ export function MobileFunctionPanel(props: {
                                     aria-label={copy.search}
                                     placeholder={copy.search}
                                     onChange={setQuery}
-                                    size="small"
+                                    size="middle"
                                 />
                             </div>
                             {!query && (
@@ -264,28 +203,30 @@ export function MobileFunctionPanel(props: {
                                     style={{ scrollbarWidth: 'none' }}
                                 >
                                     {categories.map((item) => (
-                                        <button
+                                        <Button
+                                            variant="text"
+                                            size="extra-large"
+                                            aria-pressed={category === item.value}
                                             key={String(item.value)}
                                             type="button"
-                                            className={clsx(`
-                                              univer-h-10 univer-shrink-0 univer-appearance-none univer-rounded-xl
-                                              univer-border-0 univer-px-4 univer-text-sm univer-outline-none
-                                              active:univer-scale-[0.98]
-                                            `, {
+                                            className={clsx('univer-shrink-0 univer-px-4 univer-text-sm', {
                                                 'univer-bg-primary-100 univer-text-primary-700 dark:!univer-bg-primary-900 dark:!univer-text-primary-200': category === item.value,
                                                 'univer-bg-gray-100 univer-text-gray-700 dark:!univer-bg-gray-800 dark:!univer-text-gray-200': category !== item.value,
                                             })}
                                             onClick={() => setCategory(item.value)}
                                         >
                                             {item.label}
-                                        </button>
+                                        </Button>
                                     ))}
                                 </div>
                             )}
                             <div className={clsx('univer-flex-1 univer-overflow-y-auto univer-px-4 univer-pb-4', scrollbarClassName)}>
                                 {functions.length === 0 && (
                                     <div
-                                        className="univer-py-12 univer-text-center univer-text-sm univer-text-gray-400"
+                                        className="
+                                          univer-py-12 univer-text-center univer-text-sm univer-text-gray-500
+                                          dark:!univer-text-gray-300
+                                        "
                                     >
                                         {copy.empty}
                                     </div>
@@ -295,7 +236,7 @@ export function MobileFunctionPanel(props: {
                                         key={item.name}
                                         className="
                                           univer-mb-2 univer-flex univer-min-h-14 univer-items-center univer-rounded-xl
-                                          univer-bg-gray-50 univer-pl-4
+                                          univer-bg-gray-50 univer-ps-4
                                           dark:!univer-bg-gray-800
                                         "
                                     >
@@ -303,8 +244,11 @@ export function MobileFunctionPanel(props: {
                                             type="button"
                                             className="
                                               univer-min-w-0 univer-flex-1 univer-appearance-none univer-border-0
-                                              univer-bg-transparent univer-py-3 univer-text-left univer-outline-none
+                                              univer-bg-transparent univer-py-3 univer-text-start
+                                              focus-visible:univer-outline focus-visible:univer-outline-2
+                                              focus-visible:univer-outline-primary-600
                                               active:univer-opacity-60
+                                              dark:focus-visible:!univer-outline-primary-300
                                             "
                                             onClick={() => handleInsert(item.name)}
                                         >
@@ -326,24 +270,20 @@ export function MobileFunctionPanel(props: {
                                                 {item.desc}
                                             </span>
                                         </button>
-                                        <button
-                                            type="button"
-                                            className="
-                                              univer-h-12 univer-shrink-0 univer-appearance-none univer-border-0
-                                              univer-bg-transparent univer-px-4 univer-text-sm univer-text-primary-600
-                                              univer-outline-none
-                                              active:univer-bg-primary-50
-                                            "
+                                        <Button
+                                            variant="text"
+                                            size="extra-large"
+                                            className="univer-shrink-0 univer-text-sm"
                                             onClick={() => setDetails(descriptionService.getFunctionInfo(item.name) ?? null)}
                                         >
                                             {copy.details}
-                                        </button>
+                                        </Button>
                                     </div>
                                 ))}
                             </div>
                         </>
                     )}
-            </section>
-        </div>
+            </div>
+        </MobileDialog>
     );
 }

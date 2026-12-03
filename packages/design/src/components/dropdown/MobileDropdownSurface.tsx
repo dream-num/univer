@@ -15,7 +15,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { useContext, useLayoutEffect, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useState } from 'react';
+import { useMobileKeyboardViewportLayout } from '../../hooks/use-mobile-keyboard-viewport';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 import {
     Dialog,
@@ -37,6 +38,9 @@ export function MobileDropdownSurface(props: {
     const { direction, locale, mountContainer } = useContext(ConfigContext);
     const mobileOverlay = useContext(MobileOverlayContext);
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+    const surfaceRef = useMemo(() => ({ current: surface }), [surface]);
+    const viewportLayout = useMobileKeyboardViewportLayout(surfaceRef);
+    const keyboardLayout = mobileOverlay?.modal === false ? null : viewportLayout;
     const modal = mobileOverlay?.modal ?? true;
     useLayoutEffect(() => {
         if (open && surface) {
@@ -51,6 +55,7 @@ export function MobileDropdownSurface(props: {
                 {children}
             </DialogTrigger>
             <DialogContent
+                aria-modal={modal || undefined}
                 ref={setSurface}
                 dir={direction}
                 mountContainer={mountContainer}
@@ -61,14 +66,14 @@ export function MobileDropdownSurface(props: {
                   !univer-rounded-b-none !univer-rounded-t-2xl !univer-border-0 !univer-bg-gray-50 !univer-p-4
                   !univer-pt-14
                   dark:!univer-bg-gray-900
-                  [&_button[data-slot='close']]:!univer-size-10
+                  [&_button[data-slot='close']]:!univer-size-11
                 "
                 style={{
                     position: 'fixed',
                     insetInline: 0,
                     top: 'auto',
-                    bottom: 0,
-                    maxHeight: `80${viewportHeightUnit}`,
+                    bottom: keyboardLayout?.bottom ?? 0,
+                    maxHeight: keyboardLayout ? `min(80${viewportHeightUnit}, ${keyboardLayout.availableHeight}px)` : `80${viewportHeightUnit}`,
                     width: '100%',
                     maxWidth: 'none',
                     transform: 'none',

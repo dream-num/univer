@@ -328,6 +328,12 @@ export class ShortcutService extends Disposable implements IShortcutService {
             return;
         }
 
+        // A dialog handles dismissal and focus traversal before returning control to the editor.
+        if ((e.keyCode === KeyCode.ESC || e.keyCode === KeyCode.TAB) && e.target instanceof Element &&
+            e.target.closest('[role="dialog"]')) {
+            return;
+        }
+
         // Toolbar fields own their native editing and history before component key handlers run.
         if (e.target instanceof HTMLInputElement && e.target.closest('[data-u-command]')) {
             return;

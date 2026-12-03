@@ -156,7 +156,7 @@ export function DocStatistics() {
     return (
         <Dropdown
             align="start"
-            className="univer-w-80 univer-shadow-xl"
+            className="univer-w-80 univer-shadow-md"
             side="top"
             open={open}
             aria-busy={loading}

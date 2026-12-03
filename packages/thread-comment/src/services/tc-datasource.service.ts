@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '@univerjs/core';
+import type { IDisposable, Nullable } from '@univerjs/core';
+import { createIdentifier, Disposable, toDisposable } from '@univerjs/core';
 import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
-import { createIdentifier, Disposable } from '@univerjs/core';
 
 export type ThreadCommentJSON = {
     id: string;
@@ -55,6 +55,9 @@ export interface IThreadCommentDataSource {
 
 export interface IThreadCommentDataSourceService {
     dataSource: Nullable<IThreadCommentDataSource>;
+    /** A null source explicitly keeps this Unit local even when the host has an online default. */
+    registerDataSource(unitId: string, dataSource: Nullable<IThreadCommentDataSource>, syncUpdateMutationToColla?: boolean): IDisposable;
+    shouldSyncUpdateMutation(unitId: string): boolean;
 
     /**
      * should sync update mutations to collaboration-server
@@ -89,6 +92,11 @@ export interface IThreadCommentDataSourceService {
 export class ThreadCommentDataSourceService extends Disposable implements IThreadCommentDataSourceService {
     private _dataSource: Nullable<IThreadCommentDataSource> = null;
     private readonly _pendingAdds = new Map<string, Promise<IThreadComment>>();
+    private readonly _unitDataSources = new Map<string, {
+        source: Nullable<IThreadCommentDataSource>;
+        sync: boolean;
+    }>();
+
     syncUpdateMutationToColla = true;
 
     set dataSource(dataSource: Nullable<IThreadCommentDataSource>) {
@@ -101,11 +109,35 @@ export class ThreadCommentDataSourceService extends Disposable implements IThrea
 
     constructor() {
         super();
+        this.disposeWithMe(() => {
+            this._unitDataSources.clear();
+            this._pendingAdds.clear();
+        });
+    }
+
+    registerDataSource(unitId: string, source: Nullable<IThreadCommentDataSource>, sync = true): IDisposable {
+        const entry = { source, sync };
+        this._unitDataSources.set(unitId, entry);
+        return toDisposable(() => {
+            if (this._unitDataSources.get(unitId) === entry) {
+                this._unitDataSources.delete(unitId);
+            }
+        });
+    }
+
+    shouldSyncUpdateMutation(unitId: string): boolean {
+        return this._unitDataSources.get(unitId)?.sync ?? this.syncUpdateMutationToColla;
+    }
+
+    private _getDataSource(unitId: string): Nullable<IThreadCommentDataSource> {
+        const entry = this._unitDataSources.get(unitId);
+        return entry ? entry.source : this._dataSource;
     }
 
     async getThreadComment(unitId: string, subUnitId: string, threadId: string): Promise<Nullable<IBaseComment>> {
-        if (this._dataSource) {
-            const comments = await this._dataSource.listComments(unitId, subUnitId, [threadId]);
+        const dataSource = this._getDataSource(unitId);
+        if (dataSource) {
+            const comments = await dataSource.listComments(unitId, subUnitId, [threadId]);
             return comments[0];
         }
 
@@ -120,8 +152,9 @@ export class ThreadCommentDataSourceService extends Disposable implements IThrea
         }
 
         const request = (async () => {
-            const savedComment = this._dataSource
-                ? await this._dataSource.addComment(comment)
+            const dataSource = this._getDataSource(comment.unitId);
+            const savedComment = dataSource
+                ? await dataSource.addComment(comment)
                 : comment;
             return { ...savedComment, threadId: savedComment.threadId || savedComment.id };
         })();
@@ -135,47 +168,53 @@ export class ThreadCommentDataSourceService extends Disposable implements IThrea
     }
 
     async updateComment(comment: IThreadComment) {
-        if (this._dataSource) {
-            return this._dataSource.updateComment(comment);
+        const dataSource = this._getDataSource(comment.unitId);
+        if (dataSource) {
+            return dataSource.updateComment(comment);
         }
         return true;
     }
 
     async resolveComment(comment: IThreadComment) {
-        if (this._dataSource) {
-            return this._dataSource.resolveComment(comment);
+        const dataSource = this._getDataSource(comment.unitId);
+        if (dataSource) {
+            return dataSource.resolveComment(comment);
         }
         return true;
     }
 
     async deleteComment(unitId: string, subUnitId: string, threadId: string, commentId: string) {
-        if (this._dataSource) {
-            return this._dataSource.deleteComment(unitId, subUnitId, threadId, commentId);
+        const dataSource = this._getDataSource(unitId);
+        if (dataSource) {
+            return dataSource.deleteComment(unitId, subUnitId, threadId, commentId);
         }
         return true;
     }
 
     async deleteThread(unitId: string, subUnitId: string, threadId: string) {
-        if (this._dataSource?.deleteThread) {
-            return this._dataSource.deleteThread(unitId, subUnitId, threadId);
+        const dataSource = this._getDataSource(unitId);
+        if (dataSource?.deleteThread) {
+            return dataSource.deleteThread(unitId, subUnitId, threadId);
         }
         return this.deleteComment(unitId, subUnitId, threadId, threadId);
     }
 
     async listThreadComments(unitId: string, subUnitId: string, threadIds: string[]) {
-        if (this.dataSource) {
-            return this.dataSource.listComments(unitId, subUnitId, threadIds);
+        const dataSource = this._getDataSource(unitId);
+        if (dataSource) {
+            return dataSource.listComments(unitId, subUnitId, threadIds);
         }
 
         return false;
     }
 
-    saveToSnapshot(unitComments: Record<string, IThreadComment[]>, _unitId: string) {
-        if (this._dataSource) {
+    saveToSnapshot(unitComments: Record<string, IThreadComment[]>, unitId: string) {
+        const dataSource = this._getDataSource(unitId);
+        if (dataSource) {
             const map: Record<string, ThreadCommentJSON[]> = {};
             Object.keys(unitComments).forEach((subUnitId) => {
                 const comments = unitComments[subUnitId];
-                map[subUnitId] = comments.map(this.dataSource!.saveCommentToSnapshot);
+                map[subUnitId] = comments.map((comment) => dataSource.saveCommentToSnapshot(comment));
             });
             return map;
         }

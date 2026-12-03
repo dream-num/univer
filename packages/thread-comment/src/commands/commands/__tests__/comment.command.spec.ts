@@ -15,8 +15,6 @@
  */
 
 import type { IDocumentBody, Injector, IWorkbookData } from '@univerjs/core';
-import type { CommentUpdate } from '../../../models/thread-comment.model';
-import type { IThreadComment } from '../../../types/interfaces/i-thread-comment';
 import {
     ICommandService,
     IUniverInstanceService,
@@ -27,6 +25,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CommentUpdate } from '../../../models/thread-comment.model';
+import type { IThreadComment } from '../../../types/interfaces/i-thread-comment';
 import { ThreadCommentModel } from '../../../models/thread-comment.model';
 import { UniverThreadCommentPlugin } from '../../../plugin';
 import { IThreadCommentDataSourceService } from '../../../services/tc-datasource.service';
@@ -651,6 +651,19 @@ describe('Thread comment commands', () => {
         finishUpdates[0](true);
         await expect(older).resolves.toBe(false);
         expect(threadCommentModel.getComment(root.unitId, root.subUnitId, root.id)?.text).toEqual(createBody('newer edit'));
+    });
+
+    it('resolves the canonical root when the Facade receives a reply ID', async () => {
+        const root = createComment({ id: 'resolve-root' });
+        const reply = createComment({ id: 'resolve-reply', parentId: root.id, threadId: root.threadId });
+        threadCommentModel.addComment(root.unitId, root.subUnitId, root);
+        threadCommentModel.addComment(root.unitId, root.subUnitId, reply);
+        const facade = get(ThreadCommentFacadeService);
+        for (const resolved of [true, false]) {
+            expect(await facade.resolveCommentAsync({ unitId: root.unitId, subUnitId: root.subUnitId, commentId: reply.id, resolved })).toBe(true);
+            expect(threadCommentModel.getRootComment(root.unitId, root.subUnitId, root.threadId)?.resolved).toBe(resolved);
+            expect(threadCommentModel.getComment(root.unitId, root.subUnitId, reply.id)?.resolved).toBeUndefined();
+        }
     });
 
     it('keeps the latest resolve intent when responses finish out of order', async () => {

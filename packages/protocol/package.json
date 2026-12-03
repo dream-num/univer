@@ -55,6 +55,7 @@
         "lib"
     ],
     "scripts": {
+        "generate:pdf-review": "node scripts/generate-pdf-review.mjs",
         "test": "vitest run",
         "test:watch": "vitest",
         "coverage": "vitest run --coverage",

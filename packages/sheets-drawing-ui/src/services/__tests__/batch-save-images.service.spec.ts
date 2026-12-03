@@ -16,9 +16,9 @@
 
 import type { ICellData, IWorkbookData } from '@univerjs/core';
 import type { ISelectionWithStyle } from '@univerjs/sheets';
-import { BooleanNumber, ImageSourceType, LocaleType } from '@univerjs/core';
+import { BooleanNumber, IImageIoService, ImageSourceType, LocaleType } from '@univerjs/core';
 import { SheetsSelectionsService } from '@univerjs/sheets';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSheetsDrawingUiTestBed } from '../../__tests__/create-sheets-drawing-ui-test-bed';
 import { BatchSaveImagesService, FileNamePart, IBatchSaveImagesService } from '../batch-save-images.service';
 
@@ -193,8 +193,10 @@ describe('BatchSaveImagesService', () => {
     });
 
     it('keeps every image when batch saving would otherwise produce duplicate file names', async () => {
-        const { service, univer } = setup();
+        const { service, univer, get } = setup();
         const savedFiles: string[] = [];
+        const webp = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA';
+        vi.spyOn(get(IImageIoService), 'getImage').mockResolvedValue(`data:application/octet-stream;base64,${webp}`);
         window.showDirectoryPicker = async () => ({
             getFileHandle: async (name: string) => {
                 savedFiles.push(name);
@@ -224,11 +226,19 @@ describe('BatchSaveImagesService', () => {
                 imageSourceType: ImageSourceType.BASE64,
                 imageId: 'img-a1-copy',
             },
+            {
+                row: 0,
+                col: 1,
+                cellAddress: 'B1',
+                source: 'file-id',
+                imageSourceType: ImageSourceType.UUID,
+                imageId: 'img-b1',
+            },
         ], {
             fileNameParts: [FileNamePart.CELL_ADDRESS],
         });
 
-        expect(savedFiles).toEqual(['A1.png', 'A1_1.png']);
+        expect(savedFiles).toEqual(['A1.png', 'A1_1.png', 'B1.webp']);
 
         univer.dispose();
     });

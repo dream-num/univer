@@ -159,6 +159,153 @@ export function irisanImplisit(teks: string): string | null {
     return POLA_RENTANG_POLOS.test(t) ? `@${t}` : null;
 }
 
+const KOLOM_MAKS = 16384; // XFD
+const BARIS_MAKS = 1048576;
+const POLA_ALAMAT_SEL = /^(\$?)([A-Z]{1,3})(\$?)(\d+)$/i;
+const POLA_KOLOM_SAJA = /^(\$?)([A-Z]{1,3})$/i;
+const POLA_BARIS_SAJA = /^(\$?)(\d+)$/;
+/** Karakter "kata" rumus: alamat sel, nama fungsi, nama terdefinisi, nama lembar polos, angka. */
+const KARAKTER_KATA = /[\w.$\\?]/;
+
+function hurufKolom(nomor: number): string {
+    let s = '';
+    for (let n = nomor; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+    return s;
+}
+
+/** Nomor kolom 1-based dari huruf; null bila melewati XFD (berarti nama, bukan kolom). */
+function nomorKolom(huruf: string): number | null {
+    const n = colToIndex(huruf) + 1;
+    return n >= 1 && n <= KOLOM_MAKS ? n : null;
+}
+
+/** Akhir token yang diapit `buka`/`tutup`; `tutup` ganda di dalamnya adalah karakter itu sendiri (`""`, `''`). */
+function akhirKutip(teks: string, mulai: number, kutip: string): number {
+    let j = mulai + 1;
+    while (j < teks.length) {
+        if (teks[j] === kutip) {
+            if (teks[j + 1] === kutip) {
+                j += 2;
+                continue;
+            }
+            return j + 1;
+        }
+        j++;
+    }
+    return teks.length;
+}
+
+/** Akhir `[...]` (buku kerja luar `[1]` atau rujukan terstruktur `Tabel[[#This Row],[Kolom]]`), boleh bersarang. */
+function akhirKurung(teks: string, mulai: number): number {
+    let dalam = 0;
+    for (let j = mulai; j < teks.length; j++) {
+        if (teks[j] === '[') dalam++;
+        else if (teks[j] === ']' && --dalam === 0) return j + 1;
+    }
+    return teks.length;
+}
+
+/**
+ * Terjemahkan rumus master rumus bersama ke sel anaknya: hanya token rujukan sel/rentang yang digeser sejauh jarak
+ * `dari` -> `ke`; bagian `$` tetap. Teks dalam tanda kutip ganda, nama lembar, nama fungsi, nama terdefinisi,
+ * `[N]` dan rujukan terstruktur tidak disentuh. ExcelJS (slideFormula) juga menggeser teks dalam kutip, sehingga
+ * `$E$5="F1"` di anak satu baris di bawah menjadi `$E$5="F2"`; fungsi ini menggantikannya.
+ * `dari`/`ke` alamat polos (mis. `AA33`). Rujukan yang tergeser keluar lembar menjadi `#REF!`, seperti di Excel.
+ */
+export function geserRumusBersama(rumus: string, dari: string, ke: string): string {
+    const a = POLA_ALAMAT_SEL.exec(dari);
+    const b = POLA_ALAMAT_SEL.exec(ke);
+    if (!a || !b) throw new Error(`alamat tidak valid: ${dari} -> ${ke}`);
+    const dKolom = colToIndex(b[2]) - colToIndex(a[2]);
+    const dBaris = Number(b[4]) - Number(a[4]);
+    if (dKolom === 0 && dBaris === 0) return rumus;
+
+    const geserKolom = (dolar: string, huruf: string): string | null => {
+        const n = (nomorKolom(huruf) ?? 0) + (dolar ? 0 : dKolom);
+        return n >= 1 && n <= KOLOM_MAKS ? dolar + hurufKolom(n) : null;
+    };
+    const geserBaris = (dolar: string, angka: string): string | null => {
+        const n = Number(angka) + (dolar ? 0 : dBaris);
+        return n >= 1 && n <= BARIS_MAKS ? dolar + String(n) : null;
+    };
+    const akhirKata = (mulai: number): number => {
+        let j = mulai;
+        while (j < rumus.length && KARAKTER_KATA.test(rumus[j])) j++;
+        return j;
+    };
+
+    let hasil = '';
+    let i = 0;
+    while (i < rumus.length) {
+        const c = rumus[i];
+        if (c === '"' || c === '\'') {
+            const j = akhirKutip(rumus, i, c);
+            hasil += rumus.slice(i, j);
+            i = j;
+            continue;
+        }
+        if (c === '[') {
+            const j = akhirKurung(rumus, i);
+            hasil += rumus.slice(i, j);
+            i = j;
+            continue;
+        }
+        if (!KARAKTER_KATA.test(c)) {
+            hasil += c;
+            i++;
+            continue;
+        }
+
+        const j = akhirKata(i);
+        const kata = rumus.slice(i, j);
+        const berikut = rumus[j];
+        // nama lembar (`Lembar!`), fungsi (`LOG10(`), tabel (`T1[`): bukan rujukan sel
+        if (berikut === '!' || berikut === '(' || berikut === '[') {
+            hasil += kata;
+            i = j;
+            continue;
+        }
+        if (berikut === ':') {
+            const k = akhirKata(j + 1);
+            const kata2 = rumus.slice(j + 1, k);
+            if (rumus[k] === '!') {
+                // rujukan 3D `Lembar1:Lembar3!A1`: dua-duanya nama lembar
+                hasil += `${kata}:${kata2}`;
+                i = k;
+                continue;
+            }
+            const k1 = POLA_KOLOM_SAJA.exec(kata);
+            const k2 = POLA_KOLOM_SAJA.exec(kata2);
+            if (k1 && k2 && nomorKolom(k1[2]) && nomorKolom(k2[2])) {
+                const x = geserKolom(k1[1], k1[2]);
+                const y = geserKolom(k2[1], k2[2]);
+                hasil += x && y ? `${x}:${y}` : '#REF!';
+                i = k;
+                continue;
+            }
+            const b1 = POLA_BARIS_SAJA.exec(kata);
+            const b2 = POLA_BARIS_SAJA.exec(kata2);
+            if (b1 && b2) {
+                const x = geserBaris(b1[1], b1[2]);
+                const y = geserBaris(b2[1], b2[2]);
+                hasil += x && y ? `${x}:${y}` : '#REF!';
+                i = k;
+                continue;
+            }
+        }
+        const sel = POLA_ALAMAT_SEL.exec(kata);
+        if (sel && nomorKolom(sel[2]) && Number(sel[4]) >= 1 && Number(sel[4]) <= BARIS_MAKS) {
+            const x = geserKolom(sel[1], sel[2]);
+            const y = geserBaris(sel[3], sel[4]);
+            hasil += x && y ? x + y : '#REF!';
+        } else {
+            hasil += kata;
+        }
+        i = j;
+    }
+    return hasil;
+}
+
 interface NilaiSederhana { v?: string | number; t?: CellValueType }
 
 function nilaiDariJs(x: unknown, date1904: boolean): NilaiSederhana | null {
@@ -510,6 +657,18 @@ function konversiLembar(
     };
 }
 
+/**
+ * Rumus anak rumus bersama (`<f t="shared" si="N"/>` tanpa teks). ExcelJS menyimpan alamat master di `sharedFormula`;
+ * teks yang ia hasilkan sendiri (`cell.formula`) tidak dipakai karena ikut menggeser isi tanda kutip.
+ */
+function rumusAnakBersama(cell: Cell, alamatMaster: string): string | undefined {
+    const ws = cell.worksheet as unknown as { findCell: (alamat: string) => Cell | undefined };
+    const master = ws.findCell(alamatMaster);
+    const teks = master?.formula;
+    if (!master || typeof teks !== 'string' || teks.length === 0) return undefined;
+    return geserRumusBersama(teks, master.address, cell.address);
+}
+
 function petakanSel(
     cell: Cell,
     k: KonteksGaya,
@@ -555,8 +714,8 @@ function petakanSel(
             break;
         }
         case VT.Formula: {
-            const nilai = cell.value as { shareType?: string; sharedFormula?: string; ref?: string };
-            const rumus = cell.formula;
+            const nilai = cell.value as { formula?: string; shareType?: string; sharedFormula?: string; ref?: string };
+            const rumus = nilai.sharedFormula !== undefined && !nilai.formula ? rumusAnakBersama(cell, nilai.sharedFormula) : cell.formula;
             terisi = true;
             hitungan.rumus++;
             if (typeof rumus === 'string' && rumus.length > 0) {

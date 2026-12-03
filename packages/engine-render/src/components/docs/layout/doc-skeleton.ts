@@ -25,6 +25,7 @@ import {
     DocumentDataModel,
     DocumentFlavor,
     DrawingTypeEnum,
+    ObjectRelativeFromV,
     PositionedObjectLayoutType,
     PRESET_LIST_TYPE,
     resolveDocumentParagraphBullet,
@@ -474,6 +475,28 @@ function getDrawingVerticalBounds(
     return Number.isFinite(top) && Number.isFinite(bottom) ? { top, bottom } : null;
 }
 
+// The bounded preview stops before paragraphs containing a drawing anchor. A square
+// wrap below its own body paragraph cannot reach earlier lines when that paragraph moves.
+function getDeferredWrapTop(
+    drawing: IDocumentSkeletonDrawing,
+    page: IDocumentSkeletonPage,
+    anchor: number,
+    endOffset: number,
+    body: IDocumentBody
+): number | null {
+    const { layoutType, docTransform } = drawing.drawingOrigin;
+    const position = docTransform?.positionV;
+    if (layoutType !== PositionedObjectLayoutType.WRAP_SQUARE || anchor <= endOffset || !drawing.initialState ||
+        drawing.isPageBreak || position?.relativeFrom !== ObjectRelativeFromV.PARAGRAPH || position.align != null ||
+        position.posOffset == null || !Number.isFinite(position.posOffset) ||
+        body.tables?.some((table) => table.startIndex <= anchor && anchor < table.endIndex)) {
+        return null;
+    }
+    const bounds = getDrawingVerticalBounds(drawing, page);
+    // Convert the paragraph origin to the merged continuous page's coordinates.
+    return bounds != null && bounds.top >= drawing.aTop - position.posOffset ? bounds.top : null;
+}
+
 function mergeForegroundObjects<T>(
     foreground: Map<string, T>,
     worker: ReadonlyMap<string, T>,
@@ -840,6 +863,7 @@ interface IDocumentSkeletonOptions {
 }
 
 interface IContinuousInteraction {
+    deferredWrapTop: number;
     source: IDocumentSkeletonCached;
     sectionIndex: number;
     firstLine: number;
@@ -2872,7 +2896,7 @@ export class DocumentSkeleton extends Skeleton {
         const page = previous.pages[0];
         const body = ctx.viewModel.getBody();
         const previousText = this._continuousBodyText.get(previous);
-        if (!previousText || !page || previous.pages.length !== 1 || page.notes?.length || ctx.noteReferences?.size ||
+        if (!previousText || !body || !page || previous.pages.length !== 1 || page.notes?.length || ctx.noteReferences?.size ||
             page.skeColumnGroups.size) {
             return null;
         }
@@ -2911,11 +2935,21 @@ export class DocumentSkeleton extends Skeleton {
             return null;
         }
         const anchors = indexDrawingAnchorOffsets(body);
+        let deferredWrapTop = Infinity;
         for (const [id, drawing] of page.skeDrawings) {
-            if (anchors.get(id) == null || (drawing.drawingOrigin.layoutType !== PositionedObjectLayoutType.INLINE &&
-                drawing.drawingOrigin.layoutType !== PositionedObjectLayoutType.WRAP_NONE)) {
+            const offset = anchors.get(id);
+            if (offset == null) {
                 return null;
             }
+            const { layoutType } = drawing.drawingOrigin;
+            if (layoutType === PositionedObjectLayoutType.INLINE || layoutType === PositionedObjectLayoutType.WRAP_NONE) {
+                continue;
+            }
+            const top = getDeferredWrapTop(drawing, page, offset, endOffset, body);
+            if (top == null || top <= section.top + first.top + first.lineHeight) {
+                return null;
+            }
+            deferredWrapTop = Math.min(deferredWrapTop, top);
         }
         if ([...page.skeTables.values()].some((table) => table.st < start &&
             (table.ed >= start || (table.tableSource.textWrap === TableTextWrapType.WRAP &&
@@ -2947,6 +2981,7 @@ export class DocumentSkeleton extends Skeleton {
         return {
             ctx,
             continuousInteraction: {
+                deferredWrapTop,
                 source: previous,
                 sectionIndex,
                 firstLine: cut,
@@ -3004,6 +3039,9 @@ export class DocumentSkeleton extends Skeleton {
             const bottom = sectionTop + line.top + line.lineHeight;
             if (line.ed + delta < endOffset || bottom + topShift < minimumHeight) {
                 continue;
+            }
+            if (bottom + Math.max(0, topShift) >= interaction.deferredWrapTop) {
+                return;
             }
             // A positioned table can change line breaks on either side of a vertical
             // shift, even when its anchor lies outside the visible text interval.
@@ -6368,6 +6406,14 @@ export class DocumentSkeleton extends Skeleton {
             state.processedBlockCount++;
         }
 
+        const interaction = state.continuousInteraction;
+        if (interaction && interaction.deferredWrapTop !== Infinity) {
+            const last = curSkeletonPage.sections[0].columns[0].lines.at(-1);
+            if (last && interaction.sectionTop + last.top + last.lineHeight >= interaction.deferredWrapTop) {
+                this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
+                return;
+            }
+        }
         if (state.continuousInteraction && !ctx.isDirty && !result.complete && paragraphNode &&
             ctx.skeleton.pages.length === 1 && !curSkeletonPage.skeTables.size && !curSkeletonPage.skeDrawings.size) {
             this._reuseContinuousViewport(state, state.continuousInteraction);

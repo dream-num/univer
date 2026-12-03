@@ -719,14 +719,31 @@ describe('worker document layout session', () => {
         }
     });
 
-    it.each(['x', '宽'.repeat(70)])('publishes a continuous edit through the viewport from the edited paragraph (case %#)', (insert) => {
+    it.each([
+        { name: 'one character', insert: 'x' },
+        { name: 'multiple lines', insert: '宽'.repeat(70) },
+        { name: 'later square wrap', insert: '宽'.repeat(70), picture: 26 },
+        { name: 'edited paragraph growing into the old wrap bounds', insert: '宽'.repeat(1_200), picture: 26, crossesWrap: true },
+        { name: 'scroll into the anchor paragraph', insert: 'x', picture: 26, scrollToAnchor: true },
+        { name: 'anchor in the current viewport', insert: 'x', picture: 15, fallback: true },
+        { name: 'anchor in the retained prefix', insert: 'x', picture: 4, fallback: true },
+        { name: 'wrap distance reaching above the anchor', insert: 'x', picture: 26, distT: 400, fallback: true },
+        { name: 'moved anchor', insert: 'x', picture: 26, editedPicture: 15, fallback: true },
+        { name: 'deleted anchor', insert: 'x', picture: 26, editedPicture: null, fallback: true },
+        { name: 'page-relative position', insert: 'x', picture: 26, pageRelative: true, fallback: true },
+    ])('publishes a continuous edit with $name', ({ insert, picture, editedPicture, distT, pageRelative, fallback, scrollToAnchor, crossesWrap }) => {
         mockWorkerCanvas();
-        const makeDocument = (word: string) => {
+        const makeDocument = (word: string, pictureIndex: number | null | undefined = picture) => {
             const paragraphs = ['Cover', '\f', ...Array.from({ length: 28 }, (_, i) => i === 12 ? word : `Body paragraph ${i}`)];
+            if (pictureIndex != null) {
+                paragraphs[pictureIndex + 2] += DataStreamTreeTokenType.CUSTOM_BLOCK;
+            }
+            const dataStream = `${paragraphs.join('\r')}\r\n`;
             let end = -1;
             return createParagraphLayoutTestBed('', {
                 body: {
-                    dataStream: `${paragraphs.join('\r')}\r\n`,
+                    dataStream,
+                    customBlocks: pictureIndex == null ? [] : [{ blockId: 'pic', startIndex: dataStream.indexOf(DataStreamTreeTokenType.CUSTOM_BLOCK) }],
                     paragraphs: paragraphs.map((text, i) => ({
                         startIndex: end += text.length + 1,
                         paragraphId: `p${i}`,
@@ -734,11 +751,27 @@ describe('worker document layout session', () => {
                     })),
                     sectionBreaks: [{ startIndex: end + 1, sectionId: 'body' }],
                 },
+                drawings: pictureIndex == null
+                    ? {}
+                    : { pic: {
+                        drawingId: 'pic',
+                        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                        unitId: 'test-doc',
+                        subUnitId: 'test-doc',
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        distT,
+                        docTransform: {
+                            angle: 0,
+                            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 30 },
+                            positionV: { relativeFrom: pageRelative ? ObjectRelativeFromV.PAGE : ObjectRelativeFromV.PARAGRAPH, posOffset: 4 },
+                            size: { width: 80, height: 32 },
+                        },
+                    } },
                 documentStyle: { documentFlavor: DocumentFlavor.MODERN },
             });
         };
         const before = makeDocument('middle');
-        const after = makeDocument(`mid${insert}dle`);
+        const after = makeDocument(`mid${insert}dle`, editedPicture);
         const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
         const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
         const drain = (skeleton: DocumentSkeleton) => {
@@ -767,6 +800,23 @@ describe('worker document layout session', () => {
                 reuseUnaffectedTail: false,
                 foregroundEndOffset: endOffset,
             });
+            if (picture != null) {
+                expect(baseline.skeDrawings.has('pic')).toBe(true);
+            }
+            if (fallback || crossesWrap) {
+                expect(warm.getLayoutProgress()?.processedBlockCount).toBe(crossesWrap ? 14 : 0);
+                if (crossesWrap) {
+                    const restart = warm.stepIncrementalLayout(gen, 0, 1);
+                    expect(restart.processedBlockCount).toBe(0);
+                }
+                let step = warm.stepIncrementalLayout(gen, 100, 8);
+                for (let i = 0; !step.complete && i < 100; i++) {
+                    step = warm.stepIncrementalLayout(gen, 100, 8);
+                }
+                expect(step.complete).toBe(true);
+                expect(normalizeSkeleton(warm.getSkeletonData()!.pages[0])).toEqual(normalizeSkeleton(canonical));
+                return;
+            }
             let step = warm.stepIncrementalLayout(gen, 0, 1);
             expect(step.processedBlockCount).toBeGreaterThan(12);
             for (let i = 0; !step.didPublishAnchor && i < 12; i++) {
@@ -783,6 +833,11 @@ describe('worker document layout session', () => {
             const last = actual.at(-1)!;
             const nextScreen = last.parent!.parent!.top + last.top + last.lineHeight + 48;
             expect(warm.extendContinuousInteraction(gen - 1, nextScreen)).toBeUndefined();
+            if (scrollToAnchor) {
+                expect(warm.extendContinuousInteraction(gen, canonical.skeDrawings.get('pic')!.aTop + 100)).toBeUndefined();
+                expect(normalizeSkeleton(lines(warm.getSkeletonData()!.pages[0]))).toEqual(normalizeSkeleton(actual));
+                return;
+            }
             const end = warm.extendContinuousInteraction(gen, nextScreen);
             expect(end).toBeGreaterThan(step.stableLaidOutThrough);
             const buffered = lines(warm.getSkeletonData()!.pages[0]);

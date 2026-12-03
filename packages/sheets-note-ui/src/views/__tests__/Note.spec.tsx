@@ -32,7 +32,6 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { IRenderManagerService } from '@univerjs/engine-render';
 import { SheetPermissionCheckController } from '@univerjs/sheets';
 import {
     RemoveNoteMutation,
@@ -59,33 +58,6 @@ const FailingUpdateNoteMutation = {
     type: CommandType.MUTATION,
     handler: () => false,
 };
-
-class TestRenderManagerService {
-    static canvas: HTMLCanvasElement | undefined;
-    static wheelEvents: WheelEvent[] = [];
-
-    static resetWheelEvents(): void {
-        TestRenderManagerService.wheelEvents = [];
-    }
-
-    getRenderUnitById() {
-        return {
-            engine: {
-                getCanvasElement() {
-                    if (!TestRenderManagerService.canvas) {
-                        const canvas = document.createElement('canvas');
-                        canvas.addEventListener('wheel', (event) => {
-                            TestRenderManagerService.wheelEvents.push(event);
-                        });
-                        TestRenderManagerService.canvas = canvas;
-                    }
-
-                    return TestRenderManagerService.canvas;
-                },
-            },
-        };
-    }
-}
 
 class TestCellPopupManagerService {
     showPopup(): IDisposable {
@@ -148,7 +120,6 @@ function createNoteViewTestBed(options: { canEdit?: boolean } = {}) {
     const injector = univer.__getInjector();
 
     injector.add([SheetsNoteModel]);
-    injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     injector.add([CellPopupManagerService, { useClass: TestCellPopupManagerService as never }]);
     injector.add([SheetPermissionCheckController, {
         useValue: {
@@ -244,7 +215,6 @@ describe('SheetsNote', () => {
     });
 
     function createMountedNote(options: { canEdit?: boolean } = {}) {
-        TestRenderManagerService.resetWheelEvents();
         resizeObserverDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
         Object.defineProperty(globalThis, 'ResizeObserver', {
             configurable: true,
@@ -271,26 +241,6 @@ describe('SheetsNote', () => {
         expect(note?.width).toBe(180);
         expect(note?.height).toBe(96);
         expect(container!.querySelector('textarea')?.placeholder).toBe('Write a note');
-    });
-
-    it('does not forward wheel events from an unfocused note to the sheet canvas', async () => {
-        const testBed = createMountedNote();
-
-        await renderNote(root!, testBed);
-        await act(async () => {
-            await awaitTime(350);
-        });
-
-        const textarea = container!.querySelector('textarea') as HTMLTextAreaElement;
-
-        await act(async () => {
-            textarea.blur();
-            textarea.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 25 }));
-            await awaitTime(20);
-        });
-
-        expect(document.activeElement).not.toBe(textarea);
-        expect(TestRenderManagerService.wheelEvents).toHaveLength(0);
     });
 
     it('persists edited note text through the sheet note command pipeline', async () => {

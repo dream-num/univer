@@ -75,7 +75,7 @@ export { getDocumentReferenceLayoutResolver, hasDocumentReferenceLayout, registe
 export type { DocumentHeaderFooterReferenceResolver, IDocumentHeaderFooterReferencePage } from './components/docs/header-footer-reference';
 export { getDocumentHeaderFooterReferenceResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
 export { resolveDocumentParagraphNumbering } from './components/docs/layout/block/paragraph/linebreaking';
-export { getTableIdAndSliceIndex } from './components/docs/layout/block/table';
+export { getTableIdAndSliceIndex, getTableRowMinimumHeightForResize } from './components/docs/layout/block/table';
 export {
     measureDocumentNoWrapTextRangeWidth,
     measureDocumentNoWrapTextWidth,

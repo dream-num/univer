@@ -34,6 +34,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import { writeImageSourceToClipboard } from '@univerjs/drawing-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
     attachRangeWithCoord,
@@ -64,28 +65,6 @@ import {
 import { IClipboardInterfaceService } from '@univerjs/ui';
 import { takeUntil, timer } from 'rxjs';
 import { InsertFloatImageCommand } from '../commands/commands/insert-image.command';
-
-const IMAGE_PNG_MIME_TYPE = 'image/png';
-
-function base64ToBlob(base64: string) {
-    const arr = base64.split(',');
-    const binStr = atob(arr[1]);
-    const len = binStr.length;
-    const bytes = new Uint8Array(len);
-
-    for (let i = 0; i < len; i++) {
-        bytes[i] = binStr.charCodeAt(i);
-    }
-
-    return new Blob([bytes], { type: IMAGE_PNG_MIME_TYPE });
-}
-
-function copyBase64ToClipboard(base64: string) {
-    const item = new ClipboardItem({ [IMAGE_PNG_MIME_TYPE]: base64ToBlob(base64) });
-    navigator.clipboard.write([item]).catch((err) => {
-        console.error('Could not copy image using clipboard API: ', err);
-    });
-}
 
 function focusDocument() {
     function createInputElement() {
@@ -183,7 +162,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
                     const dispose = focusDocument();
                     if (drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE
                         && (drawing as ISheetImage).imageSourceType === ImageSourceType.BASE64) {
-                        copyBase64ToClipboard((drawing as ISheetImage).source);
+                        void writeImageSourceToClipboard((drawing as ISheetImage).source);
                     } else {
                         this._clipboardInterfaceService.writeText('');
                     }

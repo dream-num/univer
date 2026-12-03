@@ -2958,7 +2958,7 @@ describe('worker document layout session', () => {
         }
     });
 
-    it.each([
+    const protectedFlowCases = [
         { embedded: 'prefix drawing', drawing: 'inline', publishesTail: true },
         { embedded: 'prefix polygon ending before the Worker tail', drawing: 'polygon', polygonBottom: 22, publishesTail: true },
         { embedded: 'rotated prefix polygon ending before the Worker tail', drawing: 'polygon', polygonBottom: 22, polygonAngle: 15, publishesTail: true },
@@ -2983,9 +2983,9 @@ describe('worker document layout session', () => {
         { embedded: 'unclipped prefix column group with ordinary text', columns: 'unclipped', publishesTail: true },
         { embedded: 'unclipped prefix column group followed by a new group in the Worker tail', columns: 'two', publishesTail: true },
         { embedded: 'unclipped prefix column group with a shadow reaching the tail', columns: 'shadow', publishesTail: false },
-    ])('handles protected foreground progress with a $embedded', ({ drawing, columns, publishesTail, interrupt, wrap, wrapLayout, deferOnce, polygonBottom, polygonAngle, polygonSection }) => {
-        mockWorkerCanvas();
-        const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    ];
+
+    function createProtectedFlowTestBed({ drawing, columns, wrap, wrapLayout, polygonBottom, polygonAngle, polygonSection }: (typeof protectedFlowCases)[number]) {
         const T = DataStreamTreeTokenType;
         const afterPageBreak = drawing === 'prefix' || drawing === 'suffix' || drawing === 'polygon';
         const columnStream = (left: string, right: string) =>
@@ -3085,15 +3085,18 @@ describe('worker document layout session', () => {
                 },
             };
         }
-        const workerModel = new DocumentDataModel(snapshot);
+        const { injector, dataModel: workerModel } = createParagraphLayoutTestBed('', {
+            ...snapshot,
+            body: { ...snapshot.body },
+            documentStyle: { ...snapshot.documentStyle },
+        });
         workerModel.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
         workerModel.updateDocumentDataPageSize(450, Number.POSITIVE_INFINITY);
-        const mainModel = new DocumentDataModel(structuredClone(workerModel.getSnapshot()));
-        const univer = new Univer({ locale: LocaleType.EN_US });
-        const locale = univer.__getInjector().get(LocaleService);
+        const mainModel = injector.createInstance(DocumentDataModel, structuredClone(workerModel.getSnapshot()));
+        const locale = injector.get(LocaleService);
         locale.setDirection('ltr');
-        const worker = new DocumentLayoutSession(workerModel, locale);
-        const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), locale);
+        const worker = injector.createInstance(DocumentLayoutSession, workerModel, locale);
+        const main = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, mainModel), locale);
         const visiblePage = () => main.getSkeletonData()!.pages[0];
         const visibleLines = () => visiblePage().sections.flatMap((section) => section.columns.flatMap((column) => column.lines));
         const visibleElement = () => columns != null
@@ -3103,7 +3106,7 @@ describe('worker document layout session', () => {
         const laterTailOffset = content.indexOf('Paragraph 72') + 1;
         const isOffsetVisible = (offset: number) => visibleLines().some((line) => line.st <= offset && offset <= line.ed);
         const insertText = (offset: number, text: string) => {
-            const edit = new TextX();
+            const edit = injector.createInstance(TextX);
             edit.push({ t: TextXActionType.RETAIN, len: offset });
             edit.push({ t: TextXActionType.INSERT, len: text.length, body: { dataStream: text } });
             const actions = JSONX.getInstance().editOp(edit.serialize(), ['body']);
@@ -3113,6 +3116,108 @@ describe('worker document layout session', () => {
             main.getViewModel().reset(mainModel);
             return { oldStart: offset, oldEnd: offset, newEnd: offset + text.length };
         };
+        return {
+            content,
+            drawingId,
+            laterGroupId,
+            laterColumns,
+            snapshot,
+            workerModel,
+            worker,
+            main,
+            visiblePage,
+            visibleLines,
+            visibleElement,
+            tailOffset,
+            laterTailOffset,
+            isOffsetVisible,
+            insertText,
+            dispose() {
+                main.dispose();
+                worker.dispose();
+                mainModel.dispose();
+                seedModel.dispose();
+            },
+        };
+    }
+
+    function resumeAfterRemoteEdit(
+        { main, worker, tailOffset, insertText }: ReturnType<typeof createProtectedFlowTestBed>,
+        generation: number,
+        anchor: number,
+        baseline: string | undefined
+    ): void {
+        const discarded = worker.step(generation, Number.POSITIVE_INFINITY, 24);
+        expect(discarded.publication?.kind).toBe('block');
+        expect(discarded.progress.complete).toBe(false);
+        worker.cancel(generation);
+        main.cancelExternalLayout();
+        expect(main.getAppliedContinuousLayoutVersion()).toBe(baseline);
+
+        // The remote edit changes a line in the now-visible Worker tail
+        // while another serialized publication is still in flight.
+        const remoteAnchor = tailOffset + 'Paragraph '.length;
+        const remoteInvalidation = insertText(remoteAnchor, 'remote ');
+        const localWindow = main.startIncrementalLayout({
+            reason: 'edit',
+            anchor,
+            priorityAnchor: anchor,
+            invalidation: remoteInvalidation,
+            preserveInteractionWindow: true,
+            reuseUnaffectedTail: false,
+        });
+        let localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
+        for (let step = 0; step < 350 && !localProgress.didPublishAnchor; step++) {
+            localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
+        }
+        expect(localProgress.didPublishAnchor).toBe(true);
+        main.beginExternalLayout({
+            reason: 'edit',
+            protectedRange: { mode: 'continuous', startOffset: anchor, endOffset: localProgress.stableLaidOutThrough },
+        });
+        const resumed = worker.start({
+            reason: 'edit',
+            anchor: remoteAnchor,
+            priorityAnchor: anchor,
+            invalidation: remoteInvalidation,
+            appliedLayoutVersion: baseline,
+            continuousLayoutVersion: 'v3',
+        });
+        let result = worker.step(resumed, 0, 1);
+        for (let step = 0; step < 180; step++) {
+            if (result.publication != null) {
+                expect(main.applyLayoutPublication(structuredClone(result.publication), result.progress).requiresFullPublication).toBeFalsy();
+            }
+            if (result.progress.complete) {
+                break;
+            }
+            result = worker.step(resumed, 0, 1);
+        }
+        expect(result.progress.complete).toBe(true);
+    }
+
+    it.each(protectedFlowCases)('handles protected foreground progress with a $embedded', (scenario) => {
+        mockWorkerCanvas();
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+        const bed = createProtectedFlowTestBed(scenario);
+        const { drawing, publishesTail, interrupt, wrap, deferOnce } = scenario;
+        const {
+            content,
+            drawingId,
+            laterGroupId,
+            laterColumns,
+            snapshot,
+            workerModel,
+            worker,
+            main,
+            visiblePage,
+            visibleLines,
+            visibleElement,
+            tailOffset,
+            laterTailOffset,
+            isOffsetVisible,
+            insertText,
+        } = bed;
         try {
             const initial = worker.step(worker.start({ reason: 'initial', continuousLayoutVersion: 'v1' }), Number.POSITIVE_INFINITY);
             main.beginExternalLayout({ reason: 'initial' });
@@ -3122,7 +3227,7 @@ describe('worker document layout session', () => {
 
             const anchor = content.indexOf('Paragraph 15') + 'Paragraph '.length;
             const invalidation = insertText(anchor, 'X');
-            const drawingOffset = content.indexOf(T.CUSTOM_BLOCK) + 1; // The edit inserts one character before the suffix anchor.
+            const drawingOffset = content.indexOf(DataStreamTreeTokenType.CUSTOM_BLOCK) + 1; // The edit inserts one character before the suffix anchor.
             const foregroundGeneration = main.startIncrementalLayout({
                 reason: 'edit',
                 anchor,
@@ -3246,53 +3351,7 @@ describe('worker document layout session', () => {
             }
             if (interrupt) {
                 expect(stoppedBeforeCompletion).toBe(true);
-                const discarded = worker.step(generation, Number.POSITIVE_INFINITY, 24);
-                expect(discarded.publication?.kind).toBe('block');
-                expect(discarded.progress.complete).toBe(false);
-                worker.cancel(generation);
-                main.cancelExternalLayout();
-                expect(main.getAppliedContinuousLayoutVersion()).toBe(baseline);
-
-                // The remote edit changes a line in the now-visible Worker tail
-                // while another serialized publication is still in flight.
-                const remoteAnchor = tailOffset + 'Paragraph '.length;
-                const remoteInvalidation = insertText(remoteAnchor, 'remote ');
-                const localWindow = main.startIncrementalLayout({
-                    reason: 'edit',
-                    anchor,
-                    priorityAnchor: anchor,
-                    invalidation: remoteInvalidation,
-                    preserveInteractionWindow: true,
-                    reuseUnaffectedTail: false,
-                });
-                let localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
-                for (let step = 0; step < 350 && !localProgress.didPublishAnchor; step++) {
-                    localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
-                }
-                expect(localProgress.didPublishAnchor).toBe(true);
-                main.beginExternalLayout({
-                    reason: 'edit',
-                    protectedRange: { mode: 'continuous', startOffset: anchor, endOffset: localProgress.stableLaidOutThrough },
-                });
-                const resumed = worker.start({
-                    reason: 'edit',
-                    anchor: remoteAnchor,
-                    priorityAnchor: anchor,
-                    invalidation: remoteInvalidation,
-                    appliedLayoutVersion: baseline,
-                    continuousLayoutVersion: 'v3',
-                });
-                let result = worker.step(resumed, 0, 1);
-                for (let step = 0; step < 180; step++) {
-                    if (result.publication != null) {
-                        expect(main.applyLayoutPublication(structuredClone(result.publication), result.progress).requiresFullPublication).toBeFalsy();
-                    }
-                    if (result.progress.complete) {
-                        break;
-                    }
-                    result = worker.step(resumed, 0, 1);
-                }
-                expect(result.progress.complete).toBe(true);
+                resumeAfterRemoteEdit(bed, generation, anchor, baseline);
             }
             expect(isOffsetVisible(tailOffset)).toBe(true);
             expect(visibleElement()).toBeDefined();
@@ -3307,12 +3366,7 @@ describe('worker document layout session', () => {
             }
         } finally {
             clock.mockRestore();
-            main.dispose();
-            worker.dispose();
-            mainModel.dispose();
-            workerModel.dispose();
-            seedModel.dispose();
-            univer.dispose();
+            bed.dispose();
         }
     });
 

@@ -4156,86 +4156,10 @@ export class DocumentSkeleton extends Skeleton {
             }
         } else {
             this._applyExternalLayoutResources(skeletonData, publication.resources);
-            for (const pagePublication of pageUpdates!) {
-                const protectedPages = this._externalProtectedPages;
-                const protectedPage = protectedPages?.pages.get(pagePublication.pageIndex);
-                protectedPages?.publishedPageIndexes.add(pagePublication.pageIndex);
-                // Reuse the Main page object only when the complete page geometry is
-                // continuation-compatible. A divergent page inside the interaction
-                // window stays behind the presentation barrier, while canonical pages
-                // beyond that window remain independent and can publish progressively.
-                // Completion replaces only the protected divergent pages atomically.
-                if (protectedPage != null && protectedPages != null) {
-                    skeletonData.pages[pagePublication.pageIndex] = protectedPage.page;
-                    if (
-                        (this._referenceLayoutSnapshot != null && (progress.paginationRevision ?? 0) > 0) ||
-                        protectedPage.checkpoint !==
-                        serializePaginatedContinuationCheckpoint(pagePublication.page)
-                    ) {
-                        const hydratedPage = hydrateDocumentSkeletonPage(
-                            pagePublication.page,
-                            skeletonData,
-                            this.getLayoutSnapshot()
-                        );
-                        protectedPages.divergenceStartPageIndex = Math.min(
-                            protectedPages.divergenceStartPageIndex ?? pagePublication.pageIndex,
-                            pagePublication.pageIndex
-                        );
-                        protectedPages.pendingPages.set(pagePublication.pageIndex, hydratedPage);
-                    }
-                } else if (
-                    materializedPageRange == null ||
-                    (
-                        pagePublication.pageIndex >= materializedPageRange.startPageIndex &&
-                        pagePublication.pageIndex <= materializedPageRange.endPageIndex
-                    )
-                ) {
-                    skeletonData.pages[pagePublication.pageIndex] = hydrateDocumentSkeletonPage(
-                        pagePublication.page,
-                        skeletonData,
-                        this.getLayoutSnapshot()
-                    );
-                } else {
-                    skeletonData.pages[pagePublication.pageIndex] = hydrateDocumentSkeletonPageMaterializationPlaceholder(
-                        pagePublication.page,
-                        skeletonData
-                    );
-                }
-            }
-            if (materializedPageRange != null) {
-                this._compactMaterializedPages(skeletonData, materializedPageRange);
-            }
+            this._applyPublishedPages(skeletonData, pageUpdates!, progress, materializedPageRange);
         }
         if (publication.kind === 'page' && progress.didPublishAnchor && !progress.complete) {
-            const placeholderPages: IDocumentSkeletonPage[] = [];
-            for (let pageIndex = progress.publishedPageCount; pageIndex < skeletonData.pages.length; pageIndex++) {
-                const currentPage = skeletonData.pages[pageIndex];
-                if (currentPage == null || currentPage.isLayoutPlaceholder) {
-                    continue;
-                }
-                const protectedRange = this._externalProtectedPages?.range;
-                if (
-                    protectedRange != null &&
-                    pageIndex >= protectedRange.startPageIndex &&
-                    pageIndex <= protectedRange.endPageIndex
-                ) {
-                    continue;
-                }
-
-                // Keep visible edit previews non-interactive until the Worker publishes each page.
-                const keepPreview = progress.reason === 'edit' &&
-                    materializedPageRange != null &&
-                    pageIndex >= materializedPageRange.startPageIndex &&
-                    pageIndex <= materializedPageRange.endPageIndex &&
-                    !currentPage.isMaterializationPlaceholder &&
-                    currentPage.sections.length > 0;
-                const placeholderPage = keepPreview
-                    ? clonePageLayoutPreviewForPublish(currentPage, 0)
-                    : clonePageLayoutPlaceholderForPublish(currentPage);
-                skeletonData.pages[pageIndex] = placeholderPage;
-                placeholderPages.push(placeholderPage);
-            }
-            setPageParent(placeholderPages, skeletonData);
+            this._markUnpublishedPages(skeletonData, progress, materializedPageRange);
         }
         const protectedPages = this._externalProtectedPages;
         const didReplaceProtectedPages = progress.complete && (
@@ -4243,65 +4167,7 @@ export class DocumentSkeleton extends Skeleton {
             stagedWorkerLayout != null
         );
         if (progress.complete) {
-            if (protectedPages?.divergenceStartPageIndex != null) {
-                for (
-                    let pageIndex = protectedPages.divergenceStartPageIndex;
-                    pageIndex < progress.pageCount;
-                    pageIndex++
-                ) {
-                    const pendingPage = protectedPages.pendingPages.get(pageIndex);
-                    if (pendingPage == null) {
-                        if (!protectedPages.publishedPageIndexes.has(pageIndex)) {
-                            throw new Error(
-                                `Paginated layout Worker completed without publishing page ${pageIndex} after a divergent Main boundary.`
-                            );
-                        }
-                        continue;
-                    }
-                    skeletonData.pages[pageIndex] = pendingPage;
-                }
-            }
-            skeletonData.pages.length = progress.pageCount;
-            if (publication.resources.skeListLevel != null) {
-                skeletonData.skeListLevel = new Map(
-                    publication.resources.skeListLevel.map(([listId, levels]) => [
-                        listId,
-                        Array.from(
-                            levels,
-                            (level) => (level ?? []).map(({ bullet, paragraph }) => ({ bullet, paragraph }))
-                        ),
-                    ])
-                );
-            }
-            if (publication.resources.drawingAnchor != null) {
-                skeletonData.drawingAnchor = hydrateDrawingAnchors(
-                    publication.resources.drawingAnchor
-                );
-            }
-            setPageParent(skeletonData.pages, skeletonData);
-            const draft = this._paginatedDraft?.pages;
-            if (draft) draft.length = progress.pageCount;
-            this._appliedPaginatedLayout = publication.kind === 'page' && publication.completedLayoutVersion && draft &&
-                Array.from(draft).every((page) => page != null)
-                ? { version: publication.completedLayoutVersion, pages: draft }
-                : undefined;
-            this._paginatedDraft = undefined;
-            const completedVersion = publication.kind === 'block' ? publication.block.completedLayoutVersion : undefined;
-            this._appliedContinuousWorkerLayout = completedVersion == null
-                ? null
-                : { version: completedVersion, skeleton: skeletonData };
-            if (publication.kind === 'block') {
-                this._continuousBodyText.set(skeletonData, this._docViewModel.getBody()?.dataStream ?? '');
-            }
-            this._continuousViewportState = undefined;
-            this._continuousPreview = undefined;
-            this._lastCompleteSkeletonData = skeletonData;
-            this._completedHeadingCollapseSignature = this._getHeadingCollapseSignature();
-            this._completedPageCount = skeletonData?.pages.length;
-            this._pendingInvalidationAnchor = null;
-            this._externalProtectedPages = null;
-            this._externalProtectedContinuousLayout = null;
-            this._externalContinuousTablePatches = undefined;
+            this._completeExternalLayout(skeletonData, publication, progress.pageCount);
         }
 
         this._skeletonData = skeletonData;
@@ -4310,6 +4176,166 @@ export class DocumentSkeleton extends Skeleton {
         this._dirty$.next(true);
         this._layoutProgress$.next(progress);
         return { didReplaceProtectedPages };
+    }
+
+    private _applyPublishedPages(
+        skeletonData: IDocumentSkeletonCached,
+        pageUpdates: IDocumentLayoutPagePublication[],
+        progress: IDocumentLayoutProgress,
+        materializedPageRange?: IDocumentLayoutPageRange
+    ): void {
+        for (const pagePublication of pageUpdates) {
+            const protectedPages = this._externalProtectedPages;
+            const protectedPage = protectedPages?.pages.get(pagePublication.pageIndex);
+            protectedPages?.publishedPageIndexes.add(pagePublication.pageIndex);
+            // Reuse the Main page object only when the complete page geometry is
+            // continuation-compatible. A divergent page inside the interaction
+            // window stays behind the presentation barrier, while canonical pages
+            // beyond that window remain independent and can publish progressively.
+            // Completion replaces only the protected divergent pages atomically.
+            if (protectedPage != null && protectedPages != null) {
+                skeletonData.pages[pagePublication.pageIndex] = protectedPage.page;
+                if (
+                    (this._referenceLayoutSnapshot != null && (progress.paginationRevision ?? 0) > 0) ||
+                    protectedPage.checkpoint !==
+                    serializePaginatedContinuationCheckpoint(pagePublication.page)
+                ) {
+                    const hydratedPage = hydrateDocumentSkeletonPage(
+                        pagePublication.page,
+                        skeletonData,
+                        this.getLayoutSnapshot()
+                    );
+                    protectedPages.divergenceStartPageIndex = Math.min(
+                        protectedPages.divergenceStartPageIndex ?? pagePublication.pageIndex,
+                        pagePublication.pageIndex
+                    );
+                    protectedPages.pendingPages.set(pagePublication.pageIndex, hydratedPage);
+                }
+            } else if (
+                materializedPageRange == null ||
+                (
+                    pagePublication.pageIndex >= materializedPageRange.startPageIndex &&
+                    pagePublication.pageIndex <= materializedPageRange.endPageIndex
+                )
+            ) {
+                skeletonData.pages[pagePublication.pageIndex] = hydrateDocumentSkeletonPage(
+                    pagePublication.page,
+                    skeletonData,
+                    this.getLayoutSnapshot()
+                );
+            } else {
+                skeletonData.pages[pagePublication.pageIndex] = hydrateDocumentSkeletonPageMaterializationPlaceholder(
+                    pagePublication.page,
+                    skeletonData
+                );
+            }
+        }
+        if (materializedPageRange != null) {
+            this._compactMaterializedPages(skeletonData, materializedPageRange);
+        }
+    }
+
+    private _markUnpublishedPages(
+        skeletonData: IDocumentSkeletonCached,
+        progress: IDocumentLayoutProgress,
+        materializedPageRange?: IDocumentLayoutPageRange
+    ): void {
+        const placeholderPages: IDocumentSkeletonPage[] = [];
+        for (let pageIndex = progress.publishedPageCount; pageIndex < skeletonData.pages.length; pageIndex++) {
+            const currentPage = skeletonData.pages[pageIndex];
+            if (currentPage == null || currentPage.isLayoutPlaceholder) {
+                continue;
+            }
+            const protectedRange = this._externalProtectedPages?.range;
+            if (
+                protectedRange != null &&
+                pageIndex >= protectedRange.startPageIndex &&
+                pageIndex <= protectedRange.endPageIndex
+            ) {
+                continue;
+            }
+
+            // Keep visible edit previews non-interactive until the Worker publishes each page.
+            const keepPreview = progress.reason === 'edit' &&
+                materializedPageRange != null &&
+                pageIndex >= materializedPageRange.startPageIndex &&
+                pageIndex <= materializedPageRange.endPageIndex &&
+                !currentPage.isMaterializationPlaceholder &&
+                currentPage.sections.length > 0;
+            const placeholderPage = keepPreview
+                ? clonePageLayoutPreviewForPublish(currentPage, 0)
+                : clonePageLayoutPlaceholderForPublish(currentPage);
+            skeletonData.pages[pageIndex] = placeholderPage;
+            placeholderPages.push(placeholderPage);
+        }
+        setPageParent(placeholderPages, skeletonData);
+    }
+
+    private _completeExternalLayout(
+        skeletonData: IDocumentSkeletonCached,
+        publication: IDocumentLayoutGeometryPublication,
+        pageCount: number
+    ): void {
+        const protectedPages = this._externalProtectedPages;
+        if (protectedPages?.divergenceStartPageIndex != null) {
+            for (
+                let pageIndex = protectedPages.divergenceStartPageIndex;
+                pageIndex < pageCount;
+                pageIndex++
+            ) {
+                const pendingPage = protectedPages.pendingPages.get(pageIndex);
+                if (pendingPage == null) {
+                    if (!protectedPages.publishedPageIndexes.has(pageIndex)) {
+                        throw new Error(
+                            `Paginated layout Worker completed without publishing page ${pageIndex} after a divergent Main boundary.`
+                        );
+                    }
+                    continue;
+                }
+                skeletonData.pages[pageIndex] = pendingPage;
+            }
+        }
+        skeletonData.pages.length = pageCount;
+        if (publication.resources.skeListLevel != null) {
+            skeletonData.skeListLevel = new Map(
+                publication.resources.skeListLevel.map(([listId, levels]) => [
+                    listId,
+                    Array.from(
+                        levels,
+                        (level) => (level ?? []).map(({ bullet, paragraph }) => ({ bullet, paragraph }))
+                    ),
+                ])
+            );
+        }
+        if (publication.resources.drawingAnchor != null) {
+            skeletonData.drawingAnchor = hydrateDrawingAnchors(
+                publication.resources.drawingAnchor
+            );
+        }
+        setPageParent(skeletonData.pages, skeletonData);
+        const draft = this._paginatedDraft?.pages;
+        if (draft) draft.length = pageCount;
+        this._appliedPaginatedLayout = publication.kind === 'page' && publication.completedLayoutVersion && draft &&
+            Array.from(draft).every((page) => page != null)
+            ? { version: publication.completedLayoutVersion, pages: draft }
+            : undefined;
+        this._paginatedDraft = undefined;
+        const completedVersion = publication.kind === 'block' ? publication.block.completedLayoutVersion : undefined;
+        this._appliedContinuousWorkerLayout = completedVersion == null
+            ? null
+            : { version: completedVersion, skeleton: skeletonData };
+        if (publication.kind === 'block') {
+            this._continuousBodyText.set(skeletonData, this._docViewModel.getBody()?.dataStream ?? '');
+        }
+        this._continuousViewportState = undefined;
+        this._continuousPreview = undefined;
+        this._lastCompleteSkeletonData = skeletonData;
+        this._completedHeadingCollapseSignature = this._getHeadingCollapseSignature();
+        this._completedPageCount = skeletonData.pages.length;
+        this._pendingInvalidationAnchor = null;
+        this._externalProtectedPages = null;
+        this._externalProtectedContinuousLayout = null;
+        this._externalContinuousTablePatches = undefined;
     }
 
     private _resolvePaginatedPages(

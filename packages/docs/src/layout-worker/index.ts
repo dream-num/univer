@@ -57,10 +57,31 @@ export class DocsLayoutWorkerCapabilityError extends Error {
     }
 }
 
+function createWorkerFailureError(event: ErrorEvent): Error {
+    const message = event.message?.trim();
+    const location = event.filename
+        ? ` at ${event.filename}:${event.lineno ?? 0}:${event.colno ?? 0}`
+        : '';
+    // Module Worker load failures often carry an empty message, so name the failure itself.
+    return new Error(
+        message
+            ? `Document layout Worker error${location}: ${message}`
+            : `Document layout Worker failed to load${location}.`
+    );
+}
+
 function createDocsLayoutWorkerMessageProtocol(
     worker: Worker,
-    performanceTracker: DocsLayoutWorkerPerformanceTracker
+    performanceTracker: DocsLayoutWorkerPerformanceTracker,
+    onFailure: (error: Error) => void
 ): IMessageProtocol {
+    // A Worker whose script or module graph fails to load never answers the RPC handshake. Without
+    // these listeners such a failure only surfaces as an unrelated request timeout much later.
+    worker.addEventListener('error', (event) => onFailure(createWorkerFailureError(event)));
+    worker.addEventListener('messageerror', () => {
+        onFailure(new Error('Document layout Worker sent a message that could not be deserialized.'));
+    });
+
     return {
         send(message: unknown): void {
             const startedAt = Tools.now();
@@ -80,6 +101,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     private _worker: Worker | null = null;
     private _channelService: ChannelService | null = null;
     private _runtime: IDocsLayoutWorkerRuntime | null = null;
+    private _workerFailure: Promise<never> | null = null;
     private _initialization: Promise<void>;
     private _initialized = false;
     private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker();
@@ -106,7 +128,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
 
     async getCapabilities(): Promise<IDocsLayoutWorkerCapabilities> {
         await this._initialization;
-        return this._getRuntime().getCapabilities();
+        return this._withTimeout(this._getRuntime().getCapabilities(), 'read capabilities');
     }
 
     async recover(): Promise<void> {
@@ -208,7 +230,12 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         await this._withTimeout(this._fontLoader.load(this._fontFaces), 'load rendering fonts');
         this.ensureNotDisposed();
         const worker = this._workerFactory();
-        const channelService = new ChannelService(createDocsLayoutWorkerMessageProtocol(worker, this._performanceTracker));
+        // The Worker only reports load failures in a later task, so the listeners can still be
+        // attached after construction — and a throwing factory leaves no dangling signal behind.
+        const failWorker = this._createWorkerFailureSignal();
+        const channelService = new ChannelService(
+            createDocsLayoutWorkerMessageProtocol(worker, this._performanceTracker, failWorker)
+        );
         this._worker = worker;
         this._channelService = channelService;
         this._runtime = toModule<IDocsLayoutWorkerRuntime>(
@@ -227,9 +254,30 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         }
     }
 
+    /**
+     * A Worker whose script or module graph fails to load never answers the RPC handshake, so its
+     * pending calls would hang until the request timeout. This signal lets `_withTimeout` settle them
+     * as soon as the Worker reports the failure.
+     *
+     * The returned callback is bound to this runtime: a late `error` from a Worker that has already
+     * been replaced must not reject the next runtime's signal.
+     */
+    private _createWorkerFailureSignal(): (error: Error) => void {
+        let reject: (error: Error) => void = () => {};
+        const failure = new Promise<never>((_resolve, rejectFailure) => {
+            reject = rejectFailure;
+        });
+        // Rejections are only observed while a request races this signal; keep an idle worker
+        // failure from becoming an unhandled rejection.
+        failure.catch(() => {});
+        this._workerFailure = failure;
+        return reject;
+    }
+
     private _disposeRuntime(): void {
         this._fontFamilies.clear();
         this._initialized = false;
+        this._workerFailure = null;
         this._channelService?.dispose();
         this._channelService = null;
         this._runtime = null;
@@ -252,7 +300,8 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
                 reject(new Error(`Document layout Worker timed out while attempting to ${operation}.`));
             }, this._requestTimeoutMs);
         });
-        return Promise.race([task, timeout]).finally(() => {
+        const racers: Promise<T>[] = this._workerFailure == null ? [task, timeout] : [task, timeout, this._workerFailure];
+        return Promise.race(racers).finally(() => {
             if (timeoutId != null) {
                 clearTimeout(timeoutId);
             }

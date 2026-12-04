@@ -241,6 +241,7 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
         commands,
         input,
         model,
+        registration,
         render,
         selection,
         selectionManager,
@@ -610,6 +611,42 @@ describe('DocRenderController bounded input publication', () => {
             await vi.advanceTimersByTimeAsync(1_000);
             expect(error).toHaveBeenCalledTimes(errorsBeforeRejection);
             expect(startMain).toHaveBeenCalledTimes(layoutsBeforeRejection);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it('falls back to Main without attempting recovery once the Worker executor is gone', async () => {
+        let rejectStart!: (error: Error) => void;
+        const recover = vi.fn(async () => {});
+        const editor = createEditor(500, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
+            initialize: async () => {},
+            createSession: async () => {},
+            startLayout: () => new Promise((_resolve, reject) => {
+                rejectStart = reject;
+            }),
+            disposeLayoutMount: async () => {},
+            recover,
+        });
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const startMain = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
+        try {
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(editor.startWorkerLayout).toHaveBeenCalled();
+
+            // An initialization failure unregisters the executor; the in-flight Worker slice then
+            // fails with nothing left to recover.
+            editor.registration?.dispose();
+            rejectStart(new Error('Worker failed'));
+            await vi.advanceTimersByTimeAsync(1_000);
+
+            expect(recover).not.toHaveBeenCalled();
+            expect(startMain).toHaveBeenCalled();
+            const messages = error.mock.calls.map(([message]) => String(message));
+            expect(messages.some((message) => message.includes(
+                '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
+            ))).toBe(true);
+            expect(messages.some((message) => message.includes('recovery failed'))).toBe(false);
         } finally {
             editor.dispose();
         }

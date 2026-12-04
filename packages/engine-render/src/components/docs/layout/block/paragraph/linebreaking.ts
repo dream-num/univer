@@ -173,6 +173,8 @@ function _mergeAdjacentCustomBlockShapedTexts(
                 lastShapedText &&
                 _hasOnlyCustomBlockGlyphs(lastShapedText.glyphs) &&
                 _hasOnlyCustomBlockGlyphs(shapedText.glyphs) &&
+                // Keep adjacent anchors with the picture, while leaving a break between inline pictures.
+                (lastShapedText.glyphs.every((glyph) => glyph.width === 0) || shapedText.glyphs.every((glyph) => glyph.width === 0)) &&
                 !_hasTopBottomCustomBlockGlyph(lastShapedText.glyphs, customBlockDrawings) &&
                 !_hasTopBottomCustomBlockGlyph(shapedText.glyphs, customBlockDrawings)
             ) {

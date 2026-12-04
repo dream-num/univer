@@ -2810,6 +2810,30 @@ describe('linebreaking', () => {
         expect(drawing?.height).toBe(120);
     });
 
+    it.each([
+        { width: 140, expectedLines: [['first', 'second']] },
+        { width: 240, expectedLines: [['first'], ['second']] },
+    ])('wraps adjacent inline pictures independently at width $width', ({ width, expectedLines }) => {
+        const ids = ['first', 'second'];
+        const { viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(
+            DataStreamTreeTokenType.CUSTOM_BLOCK.repeat(ids.length),
+            {
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+                body: { customBlocks: ids.map((blockId, startIndex) => ({ blockId, startIndex })) },
+                drawings: Object.fromEntries(ids.map((drawingId) => [drawingId, {
+                    drawingId,
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: { size: { width, height: 80 }, positionH: {}, positionV: {}, angle: 0 },
+                }])),
+            }
+        );
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => paragraphLines(page, paragraphNode.endIndex));
+        expect(lines.map((line) => line.divides.flatMap((divide) =>
+            divide.glyphGroup.flatMap((glyph) => glyph.drawingId ? [glyph.drawingId] : [])))).toEqual(expectedLines);
+    });
+
     it('does not multiply an inline drawing height when it follows text', () => {
         const content = `Before${DataStreamTreeTokenType.CUSTOM_BLOCK}after`;
         const { viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {

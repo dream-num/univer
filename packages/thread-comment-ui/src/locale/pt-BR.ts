@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         panel: {
             title: 'Gerenciamento de Comentários',
             empty: 'Nenhum comentário ainda',
-            reset: 'Redefinir Filtro',
+            reset: 'Redefinir filtro',
             addComment: 'Adicionar comentário',
             solved: 'Resolvido',
         },

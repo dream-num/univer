@@ -30,7 +30,7 @@ const locale: typeof enUS = {
             },
         },
         panel: {
-            title: 'Edit Gambar',
+            title: 'Edit gambar',
         },
         'image-popup': {
             delete: 'Hapus',
@@ -40,7 +40,7 @@ const locale: typeof enUS = {
         },
         'image-text-wrap': {
             title: 'Pembungkus teks',
-            wrappingStyle: 'Gaya Pembungkus',
+            wrappingStyle: 'Gaya pembungkus',
             square: 'Kotak',
             topAndBottom: 'Atas dan bawah',
             inline: 'Sejajar dengan teks',
@@ -60,7 +60,7 @@ const locale: typeof enUS = {
             title: 'Posisi',
             horizontal: 'Horizontal',
             vertical: 'Vertikal',
-            absolutePosition: 'Posisi Absolut(px)',
+            absolutePosition: 'Posisi absolut(px)',
             toTheRightOf: 'di sebelah kanan',
             bellow: 'di bawah',
             options: 'Opsi',
@@ -78,12 +78,12 @@ const locale: typeof enUS = {
             invalidImage: 'Gambar tidak valid',
         },
         shortcut: {
-            'drawing-view': 'Tampilan Gambar',
-            'drawing-move-down': 'Pindahkan Gambar ke Bawah',
-            'drawing-move-up': 'Pindahkan Gambar ke Atas',
-            'drawing-move-left': 'Pindahkan Gambar ke Kiri',
-            'drawing-move-right': 'Pindahkan Gambar ke Kanan',
-            'drawing-delete': 'Hapus Gambar',
+            'drawing-view': 'Tampilan gambar',
+            'drawing-move-down': 'Pindahkan gambar ke bawah',
+            'drawing-move-up': 'Pindahkan gambar ke atas',
+            'drawing-move-left': 'Pindahkan gambar ke kiri',
+            'drawing-move-right': 'Pindahkan gambar ke kanan',
+            'drawing-delete': 'Hapus gambar',
         },
     },
 };

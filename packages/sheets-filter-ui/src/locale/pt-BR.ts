@@ -24,13 +24,13 @@ const locale: typeof enUS = {
             're-calc-filter-conditions': 'Recalcular condições de filtro',
         },
         shortcut: {
-            'smart-toggle-filter': 'Alternar Filtro',
+            'smart-toggle-filter': 'Alternar filtro',
         },
         permission: {
             filterErr: 'O intervalo está protegido e você não tem permissão para filtrar. Para filtrar, entre em contato com o criador.',
         },
         panel: {
-            'clear-filter': 'Limpar Filtro',
+            'clear-filter': 'Limpar filtro',
             cancel: 'Cancelar',
             confirm: 'Confirmar',
             mobile: {

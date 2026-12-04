@@ -163,7 +163,7 @@ const locale: typeof enUS = {
             'filter-by-cell-fill-color': 'Cor de preenchimento da célula',
             'filter-by-cell-text-color': 'Cor do texto da célula',
             'filter-by-color-none': 'Esta coluna contém apenas uma cor',
-            'clear-filter': 'Limpar Filtro',
+            'clear-filter': 'Limpar filtro',
             cancel: 'Cancelar',
             confirm: 'Confirmar',
             'search-placeholder': 'Use espaço para separar palavras-chave',

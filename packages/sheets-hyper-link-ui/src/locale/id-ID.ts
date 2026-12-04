@@ -26,7 +26,7 @@ const locale: typeof enUS = {
             link: 'Tautan',
             linkPlaceholder: 'Masukkan tautan',
             range: 'Rentang',
-            worksheet: 'Lembar Kerja',
+            worksheet: 'Lembar kerja',
             definedName: 'Nama yang Ditentukan',
             ok: 'Konfirmasi',
             cancel: 'Batal',
@@ -49,10 +49,10 @@ const locale: typeof enUS = {
         },
         popup: {
             title: 'Tautan',
-            open: 'Buka Tautan',
-            copy: 'Salin Tautan',
-            edit: 'Edit Tautan',
-            cancel: 'Batalkan Tautan',
+            open: 'Buka tautan',
+            copy: 'Salin tautan',
+            edit: 'Edit tautan',
+            cancel: 'Batalkan tautan',
         },
     },
 };

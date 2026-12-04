@@ -163,7 +163,7 @@ const locale: typeof enUS = {
             'filter-by-cell-fill-color': 'Warna isian sel',
             'filter-by-cell-text-color': 'Warna teks sel',
             'filter-by-color-none': 'Kolom ini hanya berisi satu warna',
-            'clear-filter': 'Hapus Filter',
+            'clear-filter': 'Hapus filter',
             cancel: 'Batal',
             confirm: 'Konfirmasi',
             'search-placeholder': 'Gunakan spasi untuk memisahkan kata kunci',

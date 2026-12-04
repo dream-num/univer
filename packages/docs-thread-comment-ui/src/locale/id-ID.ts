@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
         panel: {
-            title: 'Manajemen Komentar',
+            title: 'Manajemen komentar',
             addComment: 'Tambah komentar',
             openComments: 'Buka komentar',
         },

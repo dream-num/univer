@@ -34,7 +34,7 @@ const locale: typeof enUS = {
         thousandthPercentile: 'Pemisah ribuan',
         dateTime: 'Tanggal dan waktu',
         decimalLength: 'Tempat desimal',
-        currencyType: 'Simbol Mata Uang',
+        currencyType: 'Simbol mata uang',
         moreFmt: 'Format',
         financialValue: 'Nilai keuangan',
         roundingCurrency: 'Pembulatan mata uang',

@@ -15,7 +15,7 @@
  */
 
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
-import { JSON1 } from '@univerjs/core';
+import { JSON1, Tools } from '@univerjs/core';
 import type { ISetDrawingApplyMutationParams } from '../commands/mutations/set-drawing-apply.mutation';
 import type { ISheetDrawing } from './sheet-drawing.service';
 import { getLegacySheetDrawingPosition, normalizeSheetDrawing, refreshSheetDrawingPlacement } from './sheet-drawing-placement';
@@ -66,18 +66,86 @@ const isWholeField = (path: JSON1.Path, field: string) => path.length === 1 && p
 /** `field.angle`, `field.flipX`, ... */
 const isOrientationOn = (path: JSON1.Path, field: string) =>
     path.length === 2 && path[0] === field && ORIENTATION_FIELDS.has(path[1] as string);
-const isPositionField = (path: JSON1.Path) => path[0] === 'sheetTransform' || path[0] === 'axisAlignSheetTransform';
 const editsField = (edit: DrawingEdit, field: string) => edit.some(([path]) => path[0] === field);
+const isGroupingDrawingEdit = (edit: DrawingEdit) =>
+    edit.some(([path, component]) => path[0] === 'groupId' && component.i !== undefined);
 
-/** Whether an edit involves any field whose format changed since older clients. */
-function touchesLegacyFields(edit: DrawingEdit): boolean {
-    return edit.some(([path]) => isPositionField(path) || isOrientationOn(path, 'transform'));
+type ReconcileAction = 'keep' | 'replace' | 'drop';
+
+/**
+ * Shared keep/replace/drop decision for values snapshot loading fills in
+ * (`reconcileWithLoadedValues`), reused by the fast-path scan so both paths
+ * cannot drift.
+ */
+function getReconcileAction(
+    path: JSON1.Path,
+    component: JSON1.JSONOpComponent,
+    getCurrent: () => ISheetDrawing | undefined,
+    preserveWholeAxisRemoval = false
+): ReconcileAction {
+    const wholeAxisAlign = isWholeField(path, 'axisAlignSheetTransform');
+    if (!wholeAxisAlign && !isOrientationOn(path, 'transform')) return 'keep';
+    if (isInsertOnly(component)) return valueAt(getCurrent(), path) !== undefined ? 'replace' : 'keep';
+    if (isRemoveOnly(component)) {
+        return (!preserveWholeAxisRemoval && wholeAxisAlign) || valueAt(getCurrent(), path) === undefined ? 'drop' : 'keep';
+    }
+    return 'keep';
 }
 
 /**
- * Translate drawing edits in persisted history written by older clients.
- * Edits that pass `touchesLegacyFields` for no drawing are returned
- * unchanged; see `translateHistoricalDrawingEdit` for the rest.
+ * Exact predicate matching every edit component that `translateHistoricalDrawingEdit`
+ * would drop, rewrite, or reject. Modern edits (leaf anchor updates, orientation
+ * replacements, inserts/removes, order moves) return false so the caller skips
+ * allocating cursors and rebuilding the JSON1 tree.
+ */
+function entryNeedsHistoricalNormalization(
+    path: JSON1.Path,
+    component: JSON1.JSONOpComponent,
+    unitId: string,
+    subUnitId: string,
+    getDrawing: (drawingId: string) => ISheetDrawing | undefined
+): boolean {
+    if (path.length <= 4) {
+        return component.i !== undefined && hasLegacyDrawingInInsert(component.i, path);
+    }
+
+    const drawingId = getDrawingId(path, unitId, subUnitId);
+    if (drawingId === undefined) return false;
+
+    const field = path[4];
+    if (field === 'sheetTransform') return true;
+    if (field === 'axisAlignSheetTransform' && path.length === 6 && ORIENTATION_FIELDS.has(path[5] as string)) return true;
+    if (field !== 'axisAlignSheetTransform' && field !== 'transform') return false;
+    if (path.length > 6 || (!isInsertOnly(component) && !isRemoveOnly(component))) return false;
+
+    return getReconcileAction(path.slice(4), component, () => getDrawing(drawingId)) !== 'keep';
+}
+
+function hasComponentNeedingNormalization(
+    cursor: JSON1.ReadCursor,
+    unitId: string,
+    subUnitId: string,
+    getDrawing: (drawingId: string) => ISheetDrawing | undefined
+): boolean {
+    const component = cursor.getComponent();
+    if (component && entryNeedsHistoricalNormalization(cursor.getPath(), component, unitId, subUnitId, getDrawing)) {
+        return true;
+    }
+    if (!cursor.descendFirst()) return false;
+    do {
+        if (hasComponentNeedingNormalization(cursor, unitId, subUnitId, getDrawing)) {
+            cursor.ascend();
+            return true;
+        }
+    } while (cursor.nextSibling());
+    cursor.ascend();
+    return false;
+}
+
+/**
+ * Translate drawing edits in persisted history or legacy live mutations written by older clients.
+ * Ops where no component matches `entryNeedsHistoricalNormalization` are returned
+ * unchanged without rebuilding the op tree; see `translateHistoricalDrawingEdit` for the rest.
  */
 export function normalizeHistoricalSheetDrawingEdit(
     op: JSON1.JSONOp,
@@ -86,22 +154,28 @@ export function normalizeHistoricalSheetDrawingEdit(
     getDrawing: (drawingId: string) => ISheetDrawing | undefined,
     getSkeleton: () => SpreadsheetSkeleton | undefined
 ): JSON1.JSONOp {
+    if (op === null) return op;
     JSON1.type.checkValidOp(op);
+
+    if (!hasComponentNeedingNormalization(JSON1.type.readCursor(op), unitId, subUnitId, getDrawing)) return op;
+
     const result = JSON1.type.writeCursor();
     const edits = new Map<string, DrawingEdit>();
     const cursor = JSON1.type.readCursor(op);
     cursor.traverse(null, (component) => {
         const path = cursor.getPath();
+        const nextComponent = path.length <= 4 && component.i !== undefined && hasLegacyDrawingInInsert(component.i, path)
+            ? { ...component, i: Tools.deepClone(component.i) }
+            : component;
         const drawingId = getDrawingId(path, unitId, subUnitId);
         if (drawingId === undefined) {
-            result.mergeTree([...path, component]);
+            result.mergeTree([...path, nextComponent]);
             return;
         }
         const edit = edits.get(drawingId) ?? [];
-        edit.push([path.slice(4), component]);
+        edit.push([path.slice(4), nextComponent]);
         edits.set(drawingId, edit);
     });
-    if (![...edits.values()].some(touchesLegacyFields)) return op;
 
     for (const [drawingId, edit] of edits) {
         for (const [path, component] of translateHistoricalDrawingEdit(edit, getDrawing(drawingId), getSkeleton)) {
@@ -126,9 +200,10 @@ function translateHistoricalDrawingEdit(
     current: ISheetDrawing | undefined,
     getSkeleton: () => SpreadsheetSkeleton | undefined
 ): DrawingEdit {
+    const preserveWholeAxisRemoval = isGroupingDrawingEdit(edit);
     const cleaned = edit
         .filter(([path]) => !isOrientationOn(path, 'sheetTransform') && !isOrientationOn(path, 'axisAlignSheetTransform'))
-        .flatMap((entry) => reconcileWithLoadedValues(entry, current));
+        .flatMap((entry) => reconcileWithLoadedValues(entry, current, preserveWholeAxisRemoval));
 
     if (editsField(cleaned, 'axisAlignSheetTransform')) {
         return cleaned.filter(([path]) => path[0] !== 'sheetTransform');
@@ -158,14 +233,15 @@ function translateHistoricalDrawingEdit(
  * `axisAlignSheetTransform`, and its undo from `invertWithDoc` removes it while
  * restoring `sheetTransform`, from which the anchor is derived again.
  */
-function reconcileWithLoadedValues(entry: DrawingEditEntry, current: ISheetDrawing | undefined): DrawingEdit {
+function reconcileWithLoadedValues(
+    entry: DrawingEditEntry,
+    current: ISheetDrawing | undefined,
+    preserveWholeAxisRemoval: boolean
+): DrawingEdit {
     const [path, component] = entry;
-    const wholeAxisAlign = isWholeField(path, 'axisAlignSheetTransform');
-    if (!wholeAxisAlign && !isOrientationOn(path, 'transform')) return [entry];
-
-    const loaded = valueAt(current, path);
-    if (isInsertOnly(component) && loaded !== undefined) return [[path, asReplace(component)]];
-    if (isRemoveOnly(component) && (wholeAxisAlign || loaded === undefined)) return [];
+    const action = getReconcileAction(path, component, () => current, preserveWholeAxisRemoval);
+    if (action === 'replace') return [[path, asReplace(component)]];
+    if (action === 'drop') return [];
     return [entry];
 }
 

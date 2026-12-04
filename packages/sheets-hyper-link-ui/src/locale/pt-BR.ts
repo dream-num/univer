@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             linkPlaceholder: 'Digite o link',
             range: 'Intervalo',
             worksheet: 'Planilha',
-            definedName: 'Nome Definido',
+            definedName: 'Nome definido',
             ok: 'Confirmar',
             cancel: 'Cancelar',
             labelPlaceholder: 'Digite o rótulo',
@@ -49,10 +49,10 @@ const locale: typeof enUS = {
         },
         popup: {
             title: 'Hiperlink',
-            open: 'Abrir Link',
-            copy: 'Copiar Link',
-            edit: 'Editar Link',
-            cancel: 'Cancelar Link',
+            open: 'Abrir link',
+            copy: 'Copiar link',
+            edit: 'Editar link',
+            cancel: 'Cancelar link',
         },
     },
 };

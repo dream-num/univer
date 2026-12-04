@@ -168,9 +168,9 @@ const locale: typeof enUS = {
             cut: 'Taglia',
             copy: 'Copia',
             paste: 'Incolla',
-            'shortcut-panel': 'Attiva/Disattiva Pannello Scorciatoie',
+            'shortcut-panel': 'Attiva/Disattiva pannello scorciatoie',
         },
-        'common-edit': 'Scorciatoie di Modifica Comuni',
+        'common-edit': 'Scorciatoie di modifica comuni',
         'toggle-shortcut-panel': 'Attiva/Disattiva pannello scorciatoie',
         navigation: {
             back: 'Indietro',
@@ -187,14 +187,14 @@ const locale: typeof enUS = {
         },
         clipboard: {
             authentication: {
-                title: 'Autorizzazione Negata',
+                title: 'Autorizzazione negata',
                 content: 'Consenti a Univer di accedere alla tua clipboard.',
             },
         },
         rangeSelector: {
             cancel: 'Annulla',
         },
-        'global-shortcut': 'Scorciatoia Globale',
+        'global-shortcut': 'Scorciatoia globale',
         row: 'Riga',
         column: 'Colonna',
     },

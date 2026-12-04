@@ -85,7 +85,7 @@ const locale: typeof enUS = {
             alignLeft: 'تراز چپ',
             alignCenter: 'تراز وسط',
             alignRight: 'تراز راست',
-            alignJustify: 'توجیه',
+            alignJustify: 'تراز دوطرفه',
             horizontalLine: 'خط افقی',
             headerFooter: 'هدر و فوتر',
             pageSetup: 'تنظیمات صفحه',

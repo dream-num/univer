@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         panel: {
             title: 'Manajemen Komentar',
             empty: 'Belum ada komentar',
-            reset: 'Atur Ulang Filter',
+            reset: 'Atur ulang filter',
             addComment: 'Tambah komentar',
             solved: 'Terselesaikan',
         },

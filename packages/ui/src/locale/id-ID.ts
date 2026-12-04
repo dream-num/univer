@@ -168,9 +168,9 @@ const locale: typeof enUS = {
             cut: 'Potong',
             copy: 'Salin',
             paste: 'Tempel',
-            'shortcut-panel': 'Alihkan Panel Pintasan',
+            'shortcut-panel': 'Alihkan panel pintasan',
         },
-        'common-edit': 'Pintasan Edit Umum',
+        'common-edit': 'Pintasan edit umum',
         'toggle-shortcut-panel': 'Alihkan panel pintasan',
         navigation: {
             back: 'Kembali',
@@ -187,14 +187,14 @@ const locale: typeof enUS = {
         },
         clipboard: {
             authentication: {
-                title: 'Izin Ditolak',
+                title: 'Izin ditolak',
                 content: 'Izinkan Univer untuk mengakses clipboard Anda.',
             },
         },
         rangeSelector: {
             cancel: 'Batal',
         },
-        'global-shortcut': 'Pintasan Global',
+        'global-shortcut': 'Pintasan global',
         row: 'Baris',
         column: 'Kolom',
     },

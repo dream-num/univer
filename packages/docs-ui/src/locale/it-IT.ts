@@ -136,7 +136,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Collega al precedente',
             header: 'Intestazione',
             footer: 'Piè di pagina',
-            panel: 'Impostazioni Intestazione e Piè di Pagina',
+            panel: 'Impostazioni intestazione e piè di pagina',
             firstPageCheckBox: 'Prima pagina diversa',
             oddEvenCheckBox: 'Pagine pari e dispari diverse',
             headerTopMargin: 'Margine superiore intestazione (px)',

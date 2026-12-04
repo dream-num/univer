@@ -78,8 +78,8 @@
         "@univerjs/design": "workspace:*",
         "@univerjs/drawing": "workspace:*",
         "@univerjs/engine-render": "workspace:*",
-        "@univerjs/icons": "1.51.0",
-        "@univerjs/icons-svg": "1.51.0",
+        "@univerjs/icons": "1.52.0",
+        "@univerjs/icons-svg": "1.52.0",
         "@univerjs/ui": "workspace:*"
     },
     "devDependencies": {

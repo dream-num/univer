@@ -62,6 +62,8 @@ const locale: typeof enUS = {
             left: 'يسار',
             center: 'وسط',
             right: 'يمين',
+            justified: 'ضبط',
+            distributed: 'موزع',
             top: 'أعلى',
             middle: 'منتصف',
             bottom: 'أسفل',

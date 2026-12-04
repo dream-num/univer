@@ -16,15 +16,39 @@
 
 import type { ICellData, IRange, IWorkbookData, Workbook } from '@univerjs/core';
 import type { IFindQuery, IFindReplaceProvider } from '@univerjs/find-replace';
-import type { ISheetCellMatch } from '../sheet-find-replace.controller';
-import { ICommandService, IContextService, Injector, IUniverInstanceService, ThemeService, Univer, UniverInstanceType } from '@univerjs/core';
-import { IRenderManagerService, RENDER_RAW_FORMULA_KEY } from '@univerjs/engine-render';
+import {
+    CellValueType,
+    DateSystem,
+    ICommandService,
+    IContextService,
+    Injector,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    RedoCommand,
+    Styles,
+    ThemeService,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { CanvasColorService, ICanvasColorService, IRenderManagerService, RENDER_RAW_FORMULA_KEY, RenderManagerService } from '@univerjs/engine-render';
 import { CloseFindDialogOperation, FindBy, FindDirection, FindScope, IFindReplaceService } from '@univerjs/find-replace';
-import { SelectRangeCommand, SetRangeValuesCommand, SetWorksheetActivateCommand, SheetsSelectionsService } from '@univerjs/sheets';
-import { ScrollToCellCommand } from '@univerjs/sheets-ui';
+import {
+    INTERCEPTOR_POINT,
+    SelectRangeCommand,
+    SetRangeValuesCommand,
+    SetWorksheetActivateCommand,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+    UniverSheetsPlugin,
+} from '@univerjs/sheets';
+import { UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
+import { ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
+import enUS from '@univerjs/sheets/locale/en-US';
 import { Subject } from 'rxjs';
-
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { ISheetCellMatch } from '../sheet-find-replace.controller';
 import { SheetReplaceCommand } from '../../commands/commands/sheet-replace.command';
 import { hitCell, SheetFindModel, SheetsFindReplaceController } from '../sheet-find-replace.controller';
 
@@ -53,8 +77,13 @@ const baseQuery: IFindQuery = {
     findBy: FindBy.VALUE,
 };
 
-function createWorksheet(sheetId: string, cells: Record<string, ICellData>, options?: { hidden?: boolean; filteredRows?: number[] }) {
+function createWorksheet(
+    sheetId: string,
+    cells: Record<string, ICellData>,
+    options?: { hidden?: boolean; filteredRows?: number[]; displayedCells?: Record<string, ICellData> }
+) {
     const getCellData = (row: number, col: number) => cells[`${row},${col}`];
+    const getDisplayedCellData = (row: number, col: number) => options?.displayedCells?.[`${row},${col}`] ?? getCellData(row, col);
 
     return {
         getSheetId: () => sheetId,
@@ -65,11 +94,12 @@ function createWorksheet(sheetId: string, cells: Record<string, ICellData>, opti
         getRowFiltered: (row: number) => options?.filteredRows?.includes(row) ?? false,
         getRowRawVisible: () => true,
         getColVisible: () => true,
+        getCell: vi.fn((row: number, col: number) => getDisplayedCellData(row, col) ?? null),
         getCellRaw: vi.fn((row: number, col: number) => getCellData(row, col) ?? null),
         * iterateByRow(range: IRange) {
             for (let row = range.startRow; row <= range.endRow; row++) {
                 for (let col = range.startColumn; col <= range.endColumn; col++) {
-                    const value = getCellData(row, col);
+                    const value = getDisplayedCellData(row, col);
                     if (value) {
                         yield { row, col, value };
                     }
@@ -79,7 +109,7 @@ function createWorksheet(sheetId: string, cells: Record<string, ICellData>, opti
         * iterateByColumn(range: IRange) {
             for (let col = range.startColumn; col <= range.endColumn; col++) {
                 for (let row = range.startRow; row <= range.endRow; row++) {
-                    const value = getCellData(row, col);
+                    const value = getDisplayedCellData(row, col);
                     if (value) {
                         yield { row, col, value };
                     }
@@ -90,7 +120,9 @@ function createWorksheet(sheetId: string, cells: Record<string, ICellData>, opti
 }
 
 function createWorkbook(activeSheet: any, sheets = [activeSheet]) {
+    const styles = new Styles({});
     return {
+        getStyles: () => styles,
         getUnitId: () => 'unit-1',
         type: UniverInstanceType.UNIVER_SHEET,
         getActiveSheet: vi.fn(() => activeSheet),
@@ -566,6 +598,48 @@ describe('SheetFindModel search and replace', () => {
         model.dispose();
     });
 
+    it('replaces the formatted text that was matched instead of the raw date serial', async () => {
+        const activeSheet = createWorksheet('sheet-1', {
+            '0,0': { v: 45482, t: 2, s: 'date-style' },
+        }, {
+            displayedCells: {
+                '0,0': { v: '2024-07-09' },
+            },
+        });
+        const workbook = createWorkbook(activeSheet);
+        const { model, commandService } = createModel(workbook);
+
+        model.start({ ...baseQuery, findString: '2024' });
+        model.moveToNextMatch({ noFocus: true, ignoreSelection: true });
+
+        await expect(model.replace('2025')).resolves.toBe(true);
+        expect(commandService.executeCommand).toHaveBeenLastCalledWith(SetRangeValuesCommand.id, {
+            unitId: 'unit-1',
+            subUnitId: 'sheet-1',
+            value: {
+                0: {
+                    0: { v: '2025-07-09' },
+                },
+            },
+        });
+
+        await expect(model.replaceAll('2025')).resolves.toBe(true);
+        expect(commandService.executeCommand).toHaveBeenLastCalledWith(SheetReplaceCommand.id, {
+            unitId: 'unit-1',
+            replacements: [{
+                count: 1,
+                subUnitId: 'sheet-1',
+                value: {
+                    0: {
+                        0: { v: '2025-07-09' },
+                    },
+                },
+            }],
+        });
+
+        model.dispose();
+    });
+
     it('returns empty replacement results when nothing is searchable', async () => {
         const activeSheet = createWorksheet('sheet-1', {});
         const workbook = createWorkbook(activeSheet);
@@ -577,6 +651,116 @@ describe('SheetFindModel search and replace', () => {
         expect(commandService.executeCommand).not.toHaveBeenCalled();
 
         model.dispose();
+    });
+});
+
+describe('SheetFindModel workbook replacement', () => {
+    function createWorkbookModel(cells: Record<number, ICellData>, dateSystem = DateSystem.Date1900) {
+        const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+            return {
+                canvas: this,
+                setTransform: vi.fn(),
+                clearRect: vi.fn(),
+                measureText: (text: string) => ({ width: text.length * 7, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 }),
+            } as unknown as CanvasRenderingContext2D;
+        });
+        const univer = new Univer();
+        let model: SheetFindModel | undefined;
+        onTestFinished(() => {
+            model?.dispose();
+            univer.dispose();
+            canvas.mockRestore();
+        });
+        const injector = univer.__getInjector();
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        univer.registerPlugin(UniverSheetsPlugin);
+        univer.registerPlugin(UniverSheetsNumfmtPlugin);
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'year-replace-workbook',
+            locale: LocaleType.EN_US,
+            dateSystem,
+            sheetOrder: ['sheet-1'],
+            styles: { year: { n: { pattern: 'yyyy' } } },
+            sheets: { 'sheet-1': { id: 'sheet-1', rowCount: 1, columnCount: 2, cellData: { 0: cells } } },
+        });
+        injector.get(IUniverInstanceService).focusUnit(workbook.getUnitId());
+        const worksheet = workbook.getActiveSheet()!;
+        injector.get(SheetsSelectionsService).setSelections(workbook.getUnitId(), worksheet.getSheetId(), [{
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            primary: null,
+            style: null,
+        }]);
+        const commandService = injector.get(ICommandService);
+        commandService.registerCommand(SheetReplaceCommand);
+        const renderManager = injector.get(IRenderManagerService);
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_SHEET, [SheetSkeletonManagerService]);
+        const render = renderManager.createRender(workbook.getUnitId());
+        model = injector.createInstance(SheetFindModel, workbook, render.with(SheetSkeletonManagerService));
+        return { model, worksheet, commandService, interceptor: injector.get(SheetInterceptorService) };
+    }
+
+    it.each([
+        { dateSystem: DateSystem.Date1900, before: 45482.5, after: 45847.5 },
+        { dateSystem: DateSystem.Date1904, before: 44020, after: 44385 },
+    ])('replaces the displayed year while retaining the date and history in the $dateSystem system', async ({ dateSystem, before, after }) => {
+        const { model, worksheet, commandService } = createWorkbookModel({ 0: { v: before, t: CellValueType.NUMBER, s: 'year' } }, dateSystem);
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        model.start({ ...baseQuery, findString: '24' });
+        model.moveToNextMatch({ noFocus: true, ignoreSelection: true });
+
+        await expect(model.replace('25')).resolves.toBe(true);
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: after, t: CellValueType.NUMBER, s: 'year' });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(before);
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+    });
+
+    it('keeps the replacement visible when the target year has no matching leap day', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 45351, t: CellValueType.NUMBER, s: 'year' },
+            1: { v: 2024, t: CellValueType.NUMBER },
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        model.start({ ...baseQuery, findString: '24' });
+
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '2025', t: CellValueType.FORCE_STRING, s: 'year' });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 2025, t: CellValueType.NUMBER });
+    });
+
+    it('keeps the original cell when a match no longer has a displayed value', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({ 0: { v: 'alpha' } });
+        model.start(baseQuery);
+        model.moveToNextMatch({ noFocus: true, ignoreSelection: true });
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            handler: (cell, _location, next) => next({ ...cell, v: null }),
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBeNull();
+
+        await expect(model.replace('omega')).resolves.toBe(false);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe('alpha');
+    });
+
+    it('counts only cells written by replace all when some matches no longer have a displayed value', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({ 0: { v: 'alpha' }, 1: { v: 'alpha' } });
+        model.start(baseQuery);
+        expect(model.matchesCount).toBe(2);
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            handler: (cell, location, next) => next(location.col === 0 ? { ...cell, v: null } : cell),
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBeNull();
+
+        await expect(model.replaceAll('omega')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe('alpha');
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('omega');
     });
 });
 

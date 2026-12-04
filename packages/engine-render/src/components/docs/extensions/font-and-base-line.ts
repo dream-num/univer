@@ -133,6 +133,12 @@ export class FontAndBaseLine extends docExtension {
             return;
         }
 
+        if (!textFill && !glow && !outerShadow) {
+            ctx.fillStyle = fontColor;
+            this._fillText(ctx, glyph, spanPointWithFont);
+            return;
+        }
+
         const drawText = () => {
             if (this._fillTextWithTextFill(ctx, glyph, spanPointWithFont, textFill, fontColor)) {
                 return;

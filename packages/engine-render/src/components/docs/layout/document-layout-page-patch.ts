@@ -133,6 +133,7 @@ export interface IDocumentSkeletonContinuousSnapshot {
     height: number;
     lineCount: number;
     tables?: Map<string, IDocumentSkeletonTable>;
+    stableTables?: Map<string, Omit<IDocumentSkeletonTable, 'parent'>>;
     baselineSections?: IDocumentSkeletonSectionPatch[];
 }
 
@@ -144,6 +145,8 @@ export interface IDocumentSkeletonContinuousBaseline {
 }
 
 interface IContinuousBlockOptions {
+    /** Within one Worker generation, published rows before this boundary are reusable. */
+    stableThrough?: number;
     base?: IDocumentSkeletonContinuousBaseline;
     invalidatedOffset?: number;
     trackBaseline?: boolean;
@@ -289,6 +292,67 @@ export function serializeDocumentSkeletonPage(
             serializeColumnGroup(group, omitResourceSources),
         ]),
     };
+}
+
+export function shiftPageCharacterOffsets(page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch, delta: number): void {
+    for (const note of page.notes ?? []) {
+        note.referenceIndex += delta;
+    }
+    if (delta === 0) {
+        return;
+    }
+    const shiftRange = (value: { st: number; ed: number }) => {
+        value.st += delta;
+        value.ed += delta;
+    };
+    const shiftFlow = (flowPage: IDocumentSkeletonPage | IDocumentSkeletonPagePatch) => {
+        shiftRange(flowPage);
+        for (const section of flowPage.sections) {
+            shiftRange(section);
+            for (const column of section.columns) {
+                shiftRange(column);
+                for (const line of column.lines) {
+                    shiftRange(line);
+                    line.paragraphIndex += delta;
+                    if (line.bullet != null) {
+                        line.bullet.startIndexItem += delta;
+                    }
+                    for (const divide of line.divides) {
+                        shiftRange(divide);
+                    }
+                }
+            }
+        }
+    };
+    const shiftEmbeddedStructures = (flowPage: IDocumentSkeletonPage | IDocumentSkeletonPagePatch) => {
+        for (const [, table] of flowPage.skeTables) {
+            shiftRange(table);
+            for (const row of table.rows) {
+                shiftRange(row);
+                for (const cell of row.cells) {
+                    // Empty cells use the zero range as a sentinel. Populated cells
+                    // retain body-absolute ranges and therefore follow the edit delta.
+                    if (cell.st !== 0 || cell.ed !== 0) {
+                        shiftFlow(cell);
+                        shiftEmbeddedStructures(cell);
+                    }
+                }
+            }
+        }
+        for (const [, group] of flowPage.skeColumnGroups) {
+            shiftRange(group);
+            for (const column of group.columns) {
+                shiftRange(column);
+                if (column.page.st !== 0 || column.page.ed !== 0) {
+                    shiftFlow(column.page);
+                    shiftEmbeddedStructures(column.page);
+                }
+            }
+        }
+    };
+
+    shiftFlow(page);
+    shiftEmbeddedStructures(page);
 }
 
 function hydrateDivide(source: IDocumentSkeletonDividePatch, parent: IDocumentSkeletonLine): IDocumentSkeletonDivide {
@@ -767,17 +831,28 @@ function collectContinuousTables(
     page: IDocumentSkeletonPage,
     previous: Map<string, IDocumentSkeletonTable> | undefined,
     omitResourceSources: boolean,
-    usesTableDelta: boolean
+    usesTableDelta: boolean,
+    stableThrough: number | undefined,
+    previousStable: IDocumentSkeletonContinuousSnapshot['stableTables']
 ): {
     tables: Map<string, IDocumentSkeletonTable> | undefined;
+    stableTables: IDocumentSkeletonContinuousSnapshot['stableTables'];
     patches: IDocumentSkeletonContinuousBlockPatch['skeTables'];
 } {
     const tables = new Map<string, IDocumentSkeletonTable>();
+    const stableTables = stableThrough == null ? undefined : new Map<string, Omit<IDocumentSkeletonTable, 'parent'>>();
     const patches: IDocumentSkeletonContinuousBlockPatch['skeTables'] = [];
     let canTrackTables = true;
     for (const [key, table] of page.skeTables) {
         const prior = previous?.get(key);
-        const unchanged = prior != null && compareLayoutGeometry(prior, table, prior.parent, page);
+        const retained = previousStable?.get(key);
+        const geometry = stableThrough != null && table.st >= 0 && table.ed <= stableThrough ? withoutParent(table) : undefined;
+        if (geometry != null) {
+            stableTables?.set(key, geometry);
+        }
+        const reusedRows = retained != null && geometry != null && retained.rows === geometry.rows &&
+            compareLayoutGeometry(retained, geometry);
+        const unchanged = prior != null && (reusedRows || compareLayoutGeometry(prior, table, prior.parent, page));
         if (unchanged) {
             tables.set(key, prior);
         } else if (canTrackTables) {
@@ -793,7 +868,7 @@ function collectContinuousTables(
             patches.push([key, serializeTable(table, omitResourceSources)]);
         }
     }
-    return { tables: canTrackTables ? tables : undefined, patches };
+    return { tables: canTrackTables ? tables : undefined, stableTables, patches };
 }
 
 export function serializeContinuousFlow(
@@ -860,7 +935,14 @@ export function serializeDocumentSkeletonContinuousBlock(
     // start from an acknowledged layout. Later packets can use the same delta.
     const usesTableDelta = previousTables != null && (baseline != null || previousSnapshot?.tables != null);
     const tableHistory = wantsBaseline || usesTableDelta
-        ? collectContinuousTables(currentPage, previousTables, omitResourceSources, usesTableDelta)
+        ? collectContinuousTables(
+            currentPage,
+            previousTables,
+            omitResourceSources,
+            usesTableDelta,
+            options.stableThrough,
+            options.invalidatedOffset == null ? previousSnapshot?.stableTables : undefined
+        )
         : undefined;
     let baselineSections: IDocumentSkeletonSectionPatch[] | undefined;
     if (wantsBaseline && tableHistory?.tables != null) {
@@ -874,6 +956,7 @@ export function serializeDocumentSkeletonContinuousBlock(
         height: currentPage.height,
         lineCount,
         tables: tableHistory?.tables,
+        stableTables: tableHistory?.stableTables,
         baselineSections,
     };
 

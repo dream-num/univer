@@ -20,10 +20,12 @@ import {
     ColumnResponsiveType,
     createDocumentModelWithStyle,
     CustomRangeType,
+    DashStyleType,
     DataStreamTreeTokenType,
     DocumentDataModel,
     DocumentFlavor,
     DrawingTypeEnum,
+    Injector,
     JSONX,
     LocaleService,
     LocaleType,
@@ -33,6 +35,7 @@ import {
     PositionedObjectLayoutType,
     PresetListType,
     SectionType,
+    SpacingRule,
     TableAlignmentType,
     TableRowHeightRule,
     TableSizeType,
@@ -46,6 +49,8 @@ import { memoryUsage, stdout } from 'node:process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IDocumentSkeletonPage, IDocumentSkeletonTable } from '../basics/i-document-skeleton-cached';
 import type { IDocumentLayoutProgress } from '../components/docs/layout/document-layout-types';
+import { registerDocumentReferenceLayoutResolver } from '../components/docs/document-reference-layout';
+import { registerDocumentHeaderFooterReferenceResolver } from '../components/docs/header-footer-reference';
 import { createParagraphLayoutTestBed } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
@@ -175,6 +180,380 @@ describe('worker document layout session', () => {
         FontCache.invalidateMetrics(() => true);
     });
 
+    it.each(['x', 'long '.repeat(40)])('keeps projected field text around a local paragraph edit and converges after a wrap', (insert) => {
+        mockWorkerCanvas();
+        const createStory = (middle: string) => {
+            const body = (value: string) => {
+                const lines = ['First', 'Second', `\u001F${value}\u001E`, middle, 'Last'];
+                const dataStream = `${lines.join('\r')}\r\n`;
+                let offset = -1;
+                const field = dataStream.indexOf('\u001F');
+                return {
+                    dataStream,
+                    paragraphs: lines.map((line, i) => ({
+                        paragraphId: `p${i}`,
+                        startIndex: (offset += line.length + 1),
+                        paragraphStyle: { pageBreakBefore: i === 1 || i === 2 || i === 4 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
+                    customRanges: [{ rangeId: 'ref', rangeType: CustomRangeType.FIELD, startIndex: field, endIndex: field + value.length + 1 }],
+                };
+            };
+            const bed = createParagraphLayoutTestBed('', {
+                body: body('9'),
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 260, height: 600 } },
+            });
+            const registration = registerDocumentReferenceLayoutResolver(bed.dataModel, {
+                hasReferences: () => true,
+                project: (document) => document.body!.dataStream.includes('\u001F9\u001E')
+                    ? { ...document, body: body('123') }
+                    : undefined,
+            });
+            return { ...bed, registration };
+        };
+        const before = createStory('middle');
+        const after = createStory(`mid${insert}dle`);
+        const foreground = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        try {
+            foreground.calculate();
+            cold.calculate();
+            const offset = before.dataModel.getBody()!.dataStream.indexOf('middle') + 3;
+            foreground.getViewModel().reset(after.dataModel);
+            const generation = foreground.startIncrementalLayout({
+                reason: 'edit',
+                anchor: offset,
+                priorityAnchor: offset + insert.length,
+                invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset + insert.length },
+                reuseUnaffectedTail: false,
+            });
+            let progress = foreground.stepIncrementalLayout(generation, 100, 1);
+            if (insert === 'x') {
+                expect(progress.didPublishAnchor).toBe(true);
+                expect(progress.interactionWindowComplete).toBe(true);
+                expect(normalizeSkeleton(foreground.getSkeletonData()!.pages[2])).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages[2]));
+            }
+            for (let i = 0; i < 500 && !progress.complete; i++) progress = foreground.stepIncrementalLayout(generation, 100, 4);
+            expect(progress.complete).toBe(true);
+            expect(normalizeSkeleton(foreground.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+        } finally {
+            foreground.dispose();
+            cold.dispose();
+            before.registration.dispose();
+            after.registration.dispose();
+        }
+    });
+
+    it('replays a page-top keep-next move when resuming a body edit', () => {
+        mockWorkerCanvas();
+        const createStory = (word: string) => {
+            const contents = ['Prefix', 'Heading', word];
+            const dataStream = `${contents.join('\r')}\r\n`;
+            let offset = -1;
+            return createParagraphLayoutTestBed('', {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 120, height: 120 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+                body: {
+                    dataStream,
+                    paragraphs: contents.map((text, i) => ({
+                        startIndex: (offset += text.length + 1),
+                        paragraphStyle: [
+                            { lineSpacing: 50, spacingRule: SpacingRule.EXACT },
+                            { keepNext: BooleanNumber.TRUE },
+                            { spaceAbove: { v: 8 } },
+                        ][i],
+                    })),
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
+                },
+            });
+        };
+        const before = createStory('Following paragraph words');
+        const after = createStory('Following paragraph wordsx');
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        try {
+            warm.calculate();
+            cold.calculate();
+            const page = warm.getSkeletonData()!.pages[1];
+            expect(page.sections[0].columns[0].lines[0].st).toBe('Prefix\r'.length);
+            const anchor = before.dataModel.getBody()!.dataStream.lastIndexOf('\r');
+            warm.getViewModel().reset(after.dataModel);
+            const generation = warm.startIncrementalLayout({
+                reason: 'edit',
+                anchor,
+                releaseProjectedBaseline: true,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + 1 },
+            });
+            let complete = false;
+            for (let i = 0; i < 100 && !complete; i++) {
+                complete = warm.stepIncrementalLayout(generation, 100, 4).complete;
+            }
+            expect(complete).toBe(true);
+            expect(normalizeSkeleton(warm.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+        } finally {
+            warm.dispose();
+            cold.dispose();
+        }
+    });
+
+    it('rechecks source header references against projected text before accepting their heights', () => {
+        mockWorkerCanvas();
+        const field = (value: string, type: string) => ({
+            dataStream: `\u001F${value}\u001E\r\n`,
+            paragraphs: [{ paragraphId: 'p', startIndex: value.length + 2 }],
+            sectionBreaks: [{ startIndex: value.length + 3, sectionId: 'reference-section' }],
+            customRanges: [{ rangeId: 'r', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: value.length + 1, properties: { fieldType: type } }],
+        });
+        const bed = createParagraphLayoutTestBed('', {
+            body: field('9', 'REF'),
+            headers: { h: { headerId: 'h', body: field('x', 'STYLEREF') } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultHeaderId: 'h', marginTop: 0, marginHeader: 0 },
+        });
+        const bodyRef = registerDocumentReferenceLayoutResolver(bed.dataModel, {
+            hasReferences: () => true,
+            project: (doc) => doc.body!.dataStream.includes('9') ? { ...doc, body: field('10', 'REF') } : undefined,
+        });
+        const headerRef = registerDocumentHeaderFooterReferenceResolver(bed.dataModel, (doc) =>
+            field(doc.body!.dataStream.includes('9') ? 'short' : 'long header '.repeat(14), 'STYLEREF'));
+        const warm = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(bed.injector.createInstance(DocumentViewModel, bed.dataModel), bed.injector.get(LocaleService));
+        try {
+            cold.calculate();
+            const gen = warm.startIncrementalLayout({ reason: 'initial', releaseProjectedBaseline: true });
+            let result = warm.stepIncrementalLayout(gen, 100, 4);
+            for (let i = 0; !result.complete && i < 200; i++) result = warm.stepIncrementalLayout(gen, 100, 4);
+            expect(result.complete).toBe(true);
+            const actual = warm.getSkeletonData()!;
+            expect(warm.getLayoutSnapshot().body?.dataStream).toContain('10');
+            const header = [...actual.skeHeaders.get('h')!.values()][0];
+            const text = header.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) =>
+                line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content))))).join('');
+            expect(text).toContain('long header');
+            expect(normalizeSkeleton(actual.skeHeaders)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.skeHeaders));
+            expect(normalizeSkeleton(actual.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+        } finally {
+            headerRef.dispose();
+            bodyRef.dispose();
+            cold.dispose();
+            warm.dispose();
+        }
+    });
+
+    it('replaces a resumed header reference when the edited body changes its value', () => {
+        mockWorkerCanvas();
+        const createStory = (heading: string) => {
+            const body = (number: string) => {
+                const cache = `\u001F${number}\u001E`;
+                const dataStream = `${cache}\r${heading}\r\n`;
+                return {
+                    dataStream,
+                    paragraphs: [
+                        { paragraphId: 'page-one', startIndex: cache.length },
+                        { paragraphId: 'heading', startIndex: dataStream.length - 2, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    ],
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'test-section' }],
+                    customRanges: [{ rangeType: CustomRangeType.FIELD, rangeId: 'ref', startIndex: 0, endIndex: cache.length - 1 }],
+                };
+            };
+            const header = (value: string) => ({
+                dataStream: `\u001F${value}\u001E\r\n`,
+                paragraphs: [{ paragraphId: 'header', startIndex: value.length + 2 }],
+                customRanges: [{ rangeId: 'h', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: value.length + 1, properties: { fieldType: 'STYLEREF' } }],
+            });
+            const bed = createParagraphLayoutTestBed('', {
+                body: body('9'),
+                headers: { h: { headerId: 'h', body: header('a') } },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultHeaderId: 'h', marginTop: 0, marginHeader: 0 },
+            });
+            const fieldRef = registerDocumentReferenceLayoutResolver(bed.dataModel, {
+                hasReferences: () => true,
+                project: (doc) => doc.body!.dataStream.startsWith('\u001F9') ? { ...doc, body: body('10') } : undefined,
+            });
+            const headerRef = registerDocumentHeaderFooterReferenceResolver(bed.dataModel, (doc) => header(doc.body!.dataStream.split('\r')[1]));
+            return { ...bed, fieldRef, headerRef };
+        };
+        const title = 'a new heading '.repeat(12);
+        const before = createStory('a');
+        const after = createStory(title);
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        const settle = (generation: number) => {
+            for (let i = 0; i < 250; i++) {
+                if (warm.stepIncrementalLayout(generation, 100, 4).complete) return;
+            }
+            throw new Error('Header did not converge');
+        };
+        try {
+            settle(warm.startIncrementalLayout({ reason: 'initial', releaseProjectedBaseline: true }));
+            const oldHeight = warm.getSkeletonData()!.pages[1].marginTop;
+            const anchor = before.dataModel.getBody()!.dataStream.indexOf('a') + 1;
+            before.viewModel.reset(after.dataModel);
+            settle(warm.startIncrementalLayout({
+                reason: 'edit',
+                anchor,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + title.length - 1 },
+                releaseProjectedBaseline: true,
+            }));
+            cold.calculate();
+            const result = warm.getSkeletonData()!;
+            expect(result.pages[1].marginTop).toBeGreaterThan(oldHeight);
+            expect(normalizeSkeleton(result.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+            expect(normalizeSkeleton(result.skeHeaders)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.skeHeaders));
+        } finally {
+            before.fieldRef.dispose();
+            before.headerRef.dispose();
+            after.fieldRef.dispose();
+            after.headerRef.dispose();
+            warm.dispose();
+            cold.dispose();
+        }
+    });
+
+    it('resumes the editable and projected stories at a late edit and matches cold pagination', () => {
+        mockWorkerCanvas();
+        const createBody = (label: string, word: string) => {
+            const paragraphs = Array.from({ length: 9 }, (_, i) => i === 0 ? `\u001F${label}\u001E` : i === 6 ? word : `Page ${i + 1}`);
+            const dataStream = `${paragraphs.join('\r')}\r\n`;
+            let index = -1;
+            return {
+                dataStream,
+                paragraphs: paragraphs.map((text, i) => {
+                    index += text.length + 1;
+                    return { paragraphId: `p${i}`, startIndex: index, paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE } };
+                }),
+                sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
+                customRanges: [{ rangeId: 'ref', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: label.length + 1, wholeEntity: false }],
+            };
+        };
+        const createStory = (word: string) => {
+            const body = createBody('9', word);
+            const bed = createParagraphLayoutTestBed('', { body, documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL } });
+            const registration = registerDocumentReferenceLayoutResolver(bed.dataModel, {
+                hasReferences: () => true,
+                project: (document) => document.body!.dataStream.startsWith('\u001F9\u001E')
+                    ? { ...document, body: createBody('10', word) }
+                    : undefined,
+            });
+            return { ...bed, registration };
+        };
+        const before = createStory('middle');
+        const after = createStory('midxdle');
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        const foregroundView = before.injector.createInstance(DocumentViewModel, before.dataModel);
+        const foreground = DocumentSkeleton.create(foregroundView, before.injector.get(LocaleService));
+        const settle = (skeleton: DocumentSkeleton, generation: number) => {
+            for (let step = 0; step < 500; step++) {
+                if (skeleton.stepIncrementalLayout(generation, 100, 4).complete) return;
+            }
+            throw new Error('Reference pagination did not converge');
+        };
+        try {
+            settle(warm, warm.startIncrementalLayout({ reason: 'initial', releaseProjectedBaseline: true }));
+            const offset = before.dataModel.getBody()!.dataStream.indexOf('middle') + 3;
+            foreground.calculate();
+            foregroundView.reset(after.dataModel);
+            const preview = foreground.startIncrementalLayout({
+                reason: 'edit',
+                anchor: offset,
+                invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset + 1 },
+                reuseUnaffectedTail: false,
+            });
+            expect(foreground.getLayoutProgress()!.publishedPageCount).toBeGreaterThan(1);
+            foreground.cancelIncrementalLayout(preview);
+            before.viewModel.reset(after.dataModel);
+            const start = vi.spyOn(DocumentSkeleton.prototype, 'startIncrementalLayout');
+            try {
+                const edit = warm.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: offset,
+                    invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset + 1 },
+                    releaseProjectedBaseline: true,
+                });
+                expect(warm.getLayoutProgress()!.publishedPageCount).toBeGreaterThan(1);
+                settle(warm, edit);
+                expect(start.mock.calls.some(([options]) => options?.reason === 'edit' && options.anchor === offset + 1)).toBe(true);
+            } finally {
+                start.mockRestore();
+            }
+            cold.calculate();
+            expect(warm.getLayoutSnapshot().body?.dataStream).toEqual(cold.getLayoutSnapshot().body?.dataStream);
+            expect(normalizeSkeleton(warm.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+            const next = { reason: 'edit' as const, anchor: offset, releaseProjectedBaseline: true };
+            const localized = { ...next, invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset } };
+            warm.cancelIncrementalLayout(warm.startIncrementalLayout(localized));
+            const resumed = warm.startIncrementalLayout(localized);
+            expect(warm.getLayoutProgress()!.publishedPageCount).toBeGreaterThan(1);
+            settle(warm, resumed);
+            expect(normalizeSkeleton(warm.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+            warm.cancelIncrementalLayout(warm.startIncrementalLayout(next));
+            const replacement = warm.startIncrementalLayout(next);
+            expect(warm.getLayoutProgress()!.publishedPageCount).toBe(0);
+            settle(warm, replacement);
+            expect(summarizePages(warm.getSkeletonData())).toEqual(summarizePages(cold.getSkeletonData()));
+        } finally {
+            foreground.dispose();
+            foregroundView.dispose();
+            warm.dispose();
+            cold.dispose();
+            before.registration.dispose();
+            after.registration.dispose();
+        }
+    });
+
+    it.each([
+        { cached: '9', retried: false },
+        { cached: '99 99 99 99 99 99 99 99 99 99 99 99', retried: true },
+    ])('retains body flow only while the corrected page-count field fits its reservation ($retried)', ({ cached, retried }) => {
+        mockWorkerCanvas();
+        const header = `\u001F${cached}\u001E\r\n`;
+        const create = () => createParagraphLayoutTestBed('A\rB', {
+            body: { paragraphs: [
+                { startIndex: 1, paragraphId: 'a' },
+                { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+            ] },
+            headers: { header: { headerId: 'header', body: {
+                dataStream: header,
+                paragraphs: [{ startIndex: header.length - 2, paragraphId: 'hp' }],
+                customRanges: [{ rangeId: 'count', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: cached.length + 1, properties: { fieldType: 'NUMPAGES' } }],
+            } } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultHeaderId: 'header', pageSize: { width: 100, height: 300 }, marginTop: 0, marginHeader: 5 },
+        });
+        const layout = (reuse: boolean) => {
+            const { viewModel, injector } = create();
+            const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
+            try {
+                const generation = skeleton.startIncrementalLayout({ reason: 'initial', anchor: 0, releaseProjectedBaseline: reuse });
+                let blocks = 0;
+                let restarted = false;
+                for (let step = 0; step < 300; step++) {
+                    const progress = skeleton.stepIncrementalLayout(generation, 0);
+                    restarted ||= blocks > progress.processedBlockCount;
+                    blocks = progress.processedBlockCount;
+                    if (progress.complete) {
+                        const result = skeleton.getSkeletonData()!;
+                        return { pages: normalizeSkeleton(result.pages), headers: normalizeSkeleton(result.skeHeaders), restarted };
+                    }
+                }
+                throw new Error('Page count correction did not finish');
+            } finally {
+                skeleton.dispose();
+            }
+        };
+        const control = layout(false);
+        const candidate = layout(true);
+        expect(control.restarted).toBe(true);
+        expect(candidate.restarted).toBe(retried);
+        expect(candidate.pages).toEqual(control.pages);
+        expect(candidate.headers).toEqual(control.headers);
+    });
+
     it.each([0, 10_000])('publishes per-page field geometry and the converged total through the Worker protocol (budget=%s)', (budgetMs) => {
         mockWorkerCanvas();
         const univer = new Univer();
@@ -266,6 +645,314 @@ describe('worker document layout session', () => {
             expected.dispose();
             model.dispose();
             univer.dispose();
+        }
+    });
+
+    it('reuses acknowledged paginated geometry, rebases offsets and recovers from a missing base', () => {
+        mockWorkerCanvas();
+        const story = (insertion = '') => {
+            const lines = Array.from({ length: 18 }, (_, i) => i === 7 ? `changed${insertion}` : 'stable');
+            let offset = -1;
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream: `${lines.join('\r')}\r\n`,
+                    paragraphs: lines.map((line, i) => ({
+                        paragraphId: `p${i}`,
+                        startIndex: offset += line.length + 1,
+                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                    sectionBreaks: [{ sectionId: 's', startIndex: offset + 1 }],
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+        };
+        const initial = story();
+        const edited = story('x');
+        const locale = initial.injector.get(LocaleService);
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, locale);
+        const main = DocumentSkeleton.create(initial.viewModel, locale);
+        const anchor = initial.dataModel.getBody()!.dataStream.indexOf('changed') + 7;
+        const drain = (generation: number) => {
+            const reused: number[] = [];
+            for (let i = 0; i < 300; i++) {
+                const { progress, publication } = worker.step(generation, 0);
+                if (publication?.kind === 'page') {
+                    if (publication.reusedPages?.length) {
+                        expect(main.applyLayoutPublication({ ...publication, baseLayoutVersion: 'stale' }, progress).requiresFullPublication).toBe(true);
+                        const missingPacket = { ...publication, reusedPages: publication.reusedPages.map((range) => ({ ...range, publicationRevision: -1 })) };
+                        expect(main.applyLayoutPublication(missingPacket, progress).requiresFullPublication).toBe(true);
+                        for (const range of publication.reusedPages) {
+                            for (let index = range.start; index < range.end; index++) reused.push(index);
+                        }
+                    }
+                    expect(main.applyLayoutPublication(structuredClone(publication), progress).requiresFullPublication).toBeFalsy();
+                }
+                if (progress.complete) return reused;
+            }
+            throw new Error('Unfinished paginated publication');
+        };
+        try {
+            main.beginExternalLayout({ reason: 'initial' });
+            drain(worker.start({ reason: 'initial', layoutVersion: 'initial' }));
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('initial');
+            worker.resetDataModel(edited.dataModel);
+            main.getViewModel().reset(edited.dataModel);
+            main.beginExternalLayout({ reason: 'edit' });
+            const reused = drain(worker.start({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + 1,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + 1 },
+                appliedLayoutVersion: 'initial',
+                layoutVersion: 'edit',
+            }));
+            expect(reused).toContain(17);
+            expect(reused).not.toContain(7);
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('edit');
+            const pages = main.getSkeletonData()!.pages;
+            for (const [index, page] of pages.entries()) {
+                expect(normalizeSkeleton(page)).toEqual(normalizeSkeleton(DocumentLayoutSession.hydratePage(worker.getPage(index)!)));
+            }
+        } finally {
+            worker.dispose();
+            main.dispose();
+        }
+    });
+
+    it.each([
+        { name: 'one character', insert: 'x' },
+        { name: 'multiple lines', insert: '宽'.repeat(70) },
+        { name: 'later square wrap', insert: '宽'.repeat(70), picture: 26 },
+        { name: 'edited paragraph growing into the old wrap bounds', insert: '宽'.repeat(1_200), picture: 26, crossesWrap: true },
+        { name: 'scroll into the anchor paragraph', insert: 'x', picture: 26, scrollToAnchor: true },
+        { name: 'anchor in the current viewport', insert: 'x', picture: 15, fallback: true },
+        { name: 'anchor in the retained prefix', insert: 'x', picture: 4, fallback: true },
+        { name: 'wrap distance reaching above the anchor', insert: 'x', picture: 26, distT: 400, fallback: true },
+        { name: 'moved anchor', insert: 'x', picture: 26, editedPicture: 15, fallback: true },
+        { name: 'deleted anchor', insert: 'x', picture: 26, editedPicture: null, fallback: true },
+        { name: 'page-relative position', insert: 'x', picture: 26, pageRelative: true, fallback: true },
+    ])('publishes a continuous edit with $name', ({ insert, picture, editedPicture, distT, pageRelative, fallback, scrollToAnchor, crossesWrap }) => {
+        mockWorkerCanvas();
+        const makeDocument = (word: string, pictureIndex: number | null | undefined = picture) => {
+            const paragraphs = ['Cover', '\f', ...Array.from({ length: 28 }, (_, i) => i === 12 ? word : `Body paragraph ${i}`)];
+            if (pictureIndex != null) {
+                paragraphs[pictureIndex + 2] += DataStreamTreeTokenType.CUSTOM_BLOCK;
+            }
+            const dataStream = `${paragraphs.join('\r')}\r\n`;
+            let end = -1;
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    customBlocks: pictureIndex == null ? [] : [{ blockId: 'pic', startIndex: dataStream.indexOf(DataStreamTreeTokenType.CUSTOM_BLOCK) }],
+                    paragraphs: paragraphs.map((text, i) => ({
+                        startIndex: end += text.length + 1,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { borderBottom: { color: { rgb: '#445566' }, width: 1, dashStyle: DashStyleType.SOLID } },
+                    })),
+                    sectionBreaks: [{ startIndex: end + 1, sectionId: 'body' }],
+                },
+                drawings: pictureIndex == null
+                    ? {}
+                    : { pic: {
+                        drawingId: 'pic',
+                        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                        unitId: 'test-doc',
+                        subUnitId: 'test-doc',
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        distT,
+                        docTransform: {
+                            angle: 0,
+                            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 30 },
+                            positionV: { relativeFrom: pageRelative ? ObjectRelativeFromV.PAGE : ObjectRelativeFromV.PARAGRAPH, posOffset: 4 },
+                            size: { width: 80, height: 32 },
+                        },
+                    } },
+                documentStyle: { documentFlavor: DocumentFlavor.MODERN },
+            });
+        };
+        const before = makeDocument('middle');
+        const after = makeDocument(`mid${insert}dle`, editedPicture);
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        const drain = (skeleton: DocumentSkeleton) => {
+            const gen = skeleton.startIncrementalLayout({ reason: 'initial', modernPageWidth: 320 });
+            let step = skeleton.stepIncrementalLayout(gen, 100, 8);
+            for (let i = 0; !step.complete && i < 100; i++) {
+                step = skeleton.stepIncrementalLayout(gen, 100, 8);
+            }
+            expect(step.complete).toBe(true);
+            return skeleton.getSkeletonData()!.pages[0];
+        };
+        try {
+            const baseline = drain(warm);
+            const original = normalizeSkeleton(baseline);
+            const canonical = drain(cold);
+            const text = after.dataModel.getBody()!.dataStream;
+            const anchor = text.indexOf('mid') + 3;
+            const endOffset = text.indexOf('Body paragraph 18');
+            warm.getViewModel().reset(after.dataModel);
+            const gen = warm.startIncrementalLayout({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + insert.length,
+                modernPageWidth: 320,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + insert.length },
+                reuseUnaffectedTail: false,
+                foregroundEndOffset: endOffset,
+            });
+            if (picture != null) {
+                expect(baseline.skeDrawings.has('pic')).toBe(true);
+            }
+            if (fallback || crossesWrap) {
+                expect(warm.getLayoutProgress()?.processedBlockCount).toBe(crossesWrap ? 14 : 0);
+                if (crossesWrap) {
+                    const restart = warm.stepIncrementalLayout(gen, 0, 1);
+                    expect(restart.processedBlockCount).toBe(0);
+                }
+                let step = warm.stepIncrementalLayout(gen, 100, 8);
+                for (let i = 0; !step.complete && i < 100; i++) {
+                    step = warm.stepIncrementalLayout(gen, 100, 8);
+                }
+                expect(step.complete).toBe(true);
+                expect(normalizeSkeleton(warm.getSkeletonData()!.pages[0])).toEqual(normalizeSkeleton(canonical));
+                return;
+            }
+            let step = warm.stepIncrementalLayout(gen, 0, 1);
+            expect(step.processedBlockCount).toBeGreaterThan(12);
+            for (let i = 0; !step.didPublishAnchor && i < 12; i++) {
+                step = warm.stepIncrementalLayout(gen, 0, 1);
+            }
+            expect(step.didPublishAnchor).toBe(true);
+            expect(step.stableLaidOutThrough).toBeGreaterThanOrEqual(endOffset);
+            const published = warm.getSkeletonData()!.pages[0];
+            const lines = (page: IDocumentSkeletonPage) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines));
+            const actual = lines(published);
+            expect(normalizeSkeleton(actual)).toEqual(normalizeSkeleton(lines(canonical).slice(0, actual.length)));
+            expect(actual.at(-1)!.parent!.parent!.parent).toBe(published);
+            warm.cancelIncrementalLayout(gen);
+            const last = actual.at(-1)!;
+            const nextScreen = last.parent!.parent!.top + last.top + last.lineHeight + 48;
+            expect(warm.extendContinuousInteraction(gen - 1, nextScreen)).toBeUndefined();
+            if (scrollToAnchor) {
+                expect(warm.extendContinuousInteraction(gen, canonical.skeDrawings.get('pic')!.aTop + 100)).toBeUndefined();
+                expect(normalizeSkeleton(lines(warm.getSkeletonData()!.pages[0]))).toEqual(normalizeSkeleton(actual));
+                return;
+            }
+            const end = warm.extendContinuousInteraction(gen, nextScreen);
+            expect(end).toBeGreaterThan(step.stableLaidOutThrough);
+            const buffered = lines(warm.getSkeletonData()!.pages[0]);
+            expect(normalizeSkeleton(buffered)).toEqual(normalizeSkeleton(lines(canonical).slice(0, buffered.length)));
+            expect(warm.extendContinuousInteraction(gen, nextScreen)).toBeUndefined();
+            expect(normalizeSkeleton(baseline)).toEqual(original);
+        } finally {
+            warm.dispose();
+            cold.dispose();
+        }
+    });
+
+    it.each(['测', '测'.repeat(210)])('resumes after a hard break with a single-page footer field (case %#)', (insert) => {
+        mockWorkerCanvas();
+        const makeDocument = (insert = '') => {
+            const paragraphs = ['Cover', '\f', 'First', `Mid${insert}dle`, 'Third', 'Fourth', 'Fifth'];
+            let offset = -1;
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream: `${paragraphs.join('\r')}\r\n`,
+                    paragraphs: paragraphs.map((text, i) => ({
+                        startIndex: offset += text.length + 1,
+                        paragraphId: `p${i}`,
+                        ...(text === '\f' && { paragraphStyle: {
+                            shading: { backgroundColor: { rgb: '#eeeeee' } },
+                            borderTop: { color: { rgb: '#111111' }, width: 1, padding: 1, dashStyle: DashStyleType.SOLID },
+                        } }),
+                    })),
+                    sectionBreaks: [{ startIndex: offset + 1, sectionId: 'body' }],
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.MODERN, defaultFooterId: 'footer' },
+                footers: { footer: { footerId: 'footer', body: {
+                    dataStream: '\u001F9\u001E\r\n',
+                    paragraphs: [{ startIndex: 3, paragraphId: 'footer-p' }],
+                    customRanges: [{ rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 2, properties: { fieldType: 'PAGE' } }],
+                } } },
+            });
+        };
+        const initial = makeDocument();
+        const edited = makeDocument(insert);
+        const locale = initial.injector.get(LocaleService);
+        const session = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, locale);
+        const cold = DocumentSkeleton.create(edited.viewModel, locale);
+        const drain = (generation: number) => {
+            let firstBlockLine: number | undefined;
+            let result = session.step(generation, 0);
+            for (let i = 0; i < 100; i++) {
+                if (result.publication?.kind === 'block') firstBlockLine ??= result.publication.block.flow.lineIndex;
+                if (result.progress.complete) break;
+                result = session.step(generation, 0);
+            }
+            expect(result.progress.complete).toBe(true);
+            return { progress: result.progress, firstBlockLine };
+        };
+        try {
+            const first = drain(session.start({ reason: 'initial', continuousLayoutVersion: 'v1' }));
+            expect(first.progress.paginationRevision).toBe(0);
+            session.resetDataModel(edited.dataModel);
+            const anchor = initial.dataModel.getBody()!.dataStream.indexOf('Middle') + 3;
+            const generation = session.start({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + insert.length,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + insert.length },
+                appliedLayoutVersion: 'v1',
+                continuousLayoutVersion: 'v2',
+            });
+            expect(session.getProgress()!.processedBlockCount).toBeGreaterThanOrEqual(2);
+            expect(drain(generation).firstBlockLine).toBeGreaterThan(0);
+            cold.calculate();
+            expect(normalizeSkeleton(DocumentLayoutSession.hydratePage(session.getPage(0)!))).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()!.pages[0])
+            );
+        } finally {
+            session.dispose();
+            cold.dispose();
+        }
+    });
+
+    it('keeps the edit anchor pending during a provisional page-field retry', () => {
+        mockWorkerCanvas();
+        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
+            body: { paragraphs: [
+                { paragraphId: 'a', startIndex: 1 },
+                { paragraphId: 'b', startIndex: 3, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                { paragraphId: 'c', startIndex: 5, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+            ] },
+            footers: { footer: { footerId: 'footer', body: {
+                dataStream: '\u001F9\u001E\r\n',
+                paragraphs: [{ paragraphId: 'footer-p', startIndex: 3 }],
+                customRanges: [{ rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 2, wholeEntity: false, properties: { fieldType: 'PAGE' } }],
+            } } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultFooterId: 'footer' },
+        });
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, injector.get(LocaleService));
+        try {
+            const generation = session.start({ reason: 'edit', anchor: 0, priorityAnchor: 1 });
+            let observedRetry = false;
+            for (let step = 0; step < 100; step++) {
+                const { progress, publication } = session.step(generation, 0, 1);
+                if (progress.paginationRevision === 1 && progress.pageCount === 2) {
+                    observedRetry = true;
+                    expect(progress.anchorReady).toBe(false);
+                    expect(publication).toBeNull();
+                }
+                if (progress.complete) {
+                    expect(observedRetry).toBe(true);
+                    expect(progress.anchorReady).toBe(true);
+                    expect(progress.pageCount).toBe(3);
+                    return;
+                }
+            }
+            throw new Error('Page-field retry did not complete');
+        } finally {
+            session.dispose();
         }
     });
 
@@ -1216,6 +1903,63 @@ describe('worker document layout session', () => {
         localeService.dispose();
     });
 
+    it('keeps adjacent materialized pages visible until their own Worker edit publication', () => {
+        mockWorkerCanvas();
+        const model = createDocumentModelWithStyle(`${'Adjacent page content '.repeat(240)}\r`, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+        model.updateDocumentDataPageSize(240, 180);
+        const injector = new Injector([
+            [LocaleService],
+            [DocumentViewModel, {
+                useFactory: function createViewModel(di: Injector) {
+                    return di.createInstance(DocumentViewModel, model);
+                },
+                deps: [Injector],
+            }],
+            [DocumentSkeleton, { useFactory: DocumentSkeleton.create, deps: [DocumentViewModel, LocaleService] }],
+            [DocumentLayoutSession, {
+                useFactory: function createWorkerSession(di: Injector) {
+                    return di.createInstance(DocumentLayoutSession, model, di.get(LocaleService));
+                },
+                deps: [Injector],
+            }],
+        ]);
+        try {
+            const main = injector.get(DocumentSkeleton);
+            const worker = injector.get(DocumentLayoutSession);
+            main.calculate();
+            const pages = main.getSkeletonData()!.pages;
+            expect(pages.length).toBeGreaterThan(5);
+            const anchorPage = pages[0];
+            main.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0 },
+            });
+            const generation = worker.start({ reason: 'edit', anchor: 0 });
+            const pageRange = { startPageIndex: 0, endPageIndex: 4 };
+            let nextPageIndex = 0;
+            for (let step = 0; step < 2_000 && nextPageIndex < 5; step++) {
+                const { publication, progress } = worker.step(generation, 0);
+                if (publication?.kind !== 'page' || !publication.pages.length) {
+                    continue;
+                }
+                main.applyLayoutPublication(publication, progress, pageRange);
+                nextPageIndex = progress.publishedPageCount;
+                expect(progress.complete).toBe(false);
+                expect(pages[0]).toBe(anchorPage);
+                for (let i = 1; i <= pageRange.endPageIndex; i++) {
+                    expect(pages[i].sections.length).toBeGreaterThan(0);
+                    expect(Boolean(pages[i].isLayoutPlaceholder)).toBe(i >= nextPageIndex);
+                }
+                expect(pages[5].sections).toHaveLength(0);
+            }
+            expect(nextPageIndex).toBeGreaterThanOrEqual(5);
+        } finally {
+            injector.dispose();
+            model.dispose();
+        }
+    });
+
     it('keeps a divergent Main interaction boundary stable while publishing the Worker tail progressively', () => {
         vi.stubGlobal('document', undefined);
         vi.stubGlobal('OffscreenCanvas', class {
@@ -1564,8 +2308,9 @@ describe('worker document layout session', () => {
             `${T.TABLE_ROW_START}${T.TABLE_CELL_START}${content}${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`
         ).join('') + T.TABLE_END;
         const tableEnd = prefix.length + tableStream.length;
-        const dataStream = `${prefix}${tableStream}${T.PARAGRAPH}After the table${T.PARAGRAPH}${T.SECTION_BREAK}`;
-        const model = new DocumentDataModel({
+        const suffix = `After the table${T.PARAGRAPH}`.repeat(8);
+        const dataStream = `${prefix}${tableStream}${T.PARAGRAPH}${suffix}${T.SECTION_BREAK}`;
+        const { injector, dataModel: model } = createParagraphLayoutTestBed('', {
             id: 'worker-continuous-table',
             body: {
                 dataStream,
@@ -1600,21 +2345,32 @@ describe('worker document layout session', () => {
                 },
             },
         });
-        const targetModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
-        const locale = new LocaleService();
-        const target = DocumentSkeleton.create(new DocumentViewModel(targetModel), locale);
-        const session = new DocumentLayoutSession(model, locale);
+        const targetModel = injector.createInstance(DocumentDataModel, structuredClone(model.getSnapshot()));
+        const locale = injector.get(LocaleService);
+        const target = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, targetModel), locale);
+        const session = injector.createInstance(DocumentLayoutSession, model, locale);
         let now = 0;
         const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
         try {
             target.beginExternalLayout({ reason: 'initial' });
-            const generation = session.start({ reason: 'initial' });
+            const generation = session.start({ reason: 'initial', continuousLayoutVersion: 'opening' });
+            let retainedTablePackets = 0;
+            const apply = (result: ReturnType<DocumentLayoutSession['step']>) => {
+                const { publication, progress } = result;
+                if (publication?.kind === 'block') {
+                    if (!progress.complete && publication.block.tableOrder?.includes(tableId) && !publication.block.skeTables.length) {
+                        retainedTablePackets++;
+                    }
+                    target.applyLayoutPublication(structuredClone(publication), progress);
+                }
+            };
             let previousBlockCount = 0;
             let sawTableInProgress = false;
             let firstVisibleTable: IDocumentSkeletonTable | undefined;
             let complete = false;
             for (let step = 0; step < 100 && !complete; step++) {
-                const { progress, publication } = session.step(generation, 0, 1);
+                const result = session.step(generation, 0, 1);
+                const { progress, publication } = result;
                 if (
                     !progress.complete &&
                     firstVisibleTable == null &&
@@ -1624,16 +2380,11 @@ describe('worker document layout session', () => {
                     sawTableInProgress = true;
                     expect(publication?.kind).toBeUndefined();
                 }
-                if (publication != null) {
-                    target.applyLayoutPublication(structuredClone(publication), progress);
-                }
+                apply(result);
                 if (!progress.complete) {
                     // Drain any stable output before the next slice enters or advances the table.
                     now += 250;
-                    const backlog = session.publishBacklog(generation);
-                    if (backlog.publication != null) {
-                        target.applyLayoutPublication(structuredClone(backlog.publication), backlog.progress);
-                    }
+                    apply(session.publishBacklog(generation));
                 }
                 if (!progress.complete && firstVisibleTable == null && progress.laidOutThrough >= tableEnd) {
                     firstVisibleTable = target.getSkeletonData()?.pages[0].skeTables.get(tableId);
@@ -1644,6 +2395,7 @@ describe('worker document layout session', () => {
             }
 
             expect(sawTableInProgress).toBe(true);
+            expect(retainedTablePackets).toBeGreaterThan(1);
             expect(firstVisibleTable).toBeDefined();
             expect(complete).toBe(true);
             const published = target.getSkeletonData();
@@ -1657,8 +2409,6 @@ describe('worker document layout session', () => {
             session.dispose();
             target.dispose();
             targetModel.dispose();
-            model.dispose();
-            locale.dispose();
         }
     });
 
@@ -2263,7 +3013,7 @@ describe('worker document layout session', () => {
         }
     });
 
-    it.each([
+    const protectedFlowCases = [
         { embedded: 'prefix drawing', drawing: 'inline', publishesTail: true },
         { embedded: 'prefix polygon ending before the Worker tail', drawing: 'polygon', polygonBottom: 22, publishesTail: true },
         { embedded: 'rotated prefix polygon ending before the Worker tail', drawing: 'polygon', polygonBottom: 22, polygonAngle: 15, publishesTail: true },
@@ -2288,9 +3038,9 @@ describe('worker document layout session', () => {
         { embedded: 'unclipped prefix column group with ordinary text', columns: 'unclipped', publishesTail: true },
         { embedded: 'unclipped prefix column group followed by a new group in the Worker tail', columns: 'two', publishesTail: true },
         { embedded: 'unclipped prefix column group with a shadow reaching the tail', columns: 'shadow', publishesTail: false },
-    ])('handles protected foreground progress with a $embedded', ({ drawing, columns, publishesTail, interrupt, wrap, wrapLayout, deferOnce, polygonBottom, polygonAngle, polygonSection }) => {
-        mockWorkerCanvas();
-        const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    ];
+
+    function createProtectedFlowTestBed({ drawing, columns, wrap, wrapLayout, polygonBottom, polygonAngle, polygonSection }: (typeof protectedFlowCases)[number]) {
         const T = DataStreamTreeTokenType;
         const afterPageBreak = drawing === 'prefix' || drawing === 'suffix' || drawing === 'polygon';
         const columnStream = (left: string, right: string) =>
@@ -2390,15 +3140,18 @@ describe('worker document layout session', () => {
                 },
             };
         }
-        const workerModel = new DocumentDataModel(snapshot);
+        const { injector, dataModel: workerModel } = createParagraphLayoutTestBed('', {
+            ...snapshot,
+            body: { ...snapshot.body },
+            documentStyle: { ...snapshot.documentStyle },
+        });
         workerModel.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
         workerModel.updateDocumentDataPageSize(450, Number.POSITIVE_INFINITY);
-        const mainModel = new DocumentDataModel(structuredClone(workerModel.getSnapshot()));
-        const univer = new Univer({ locale: LocaleType.EN_US });
-        const locale = univer.__getInjector().get(LocaleService);
+        const mainModel = injector.createInstance(DocumentDataModel, structuredClone(workerModel.getSnapshot()));
+        const locale = injector.get(LocaleService);
         locale.setDirection('ltr');
-        const worker = new DocumentLayoutSession(workerModel, locale);
-        const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), locale);
+        const worker = injector.createInstance(DocumentLayoutSession, workerModel, locale);
+        const main = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, mainModel), locale);
         const visiblePage = () => main.getSkeletonData()!.pages[0];
         const visibleLines = () => visiblePage().sections.flatMap((section) => section.columns.flatMap((column) => column.lines));
         const visibleElement = () => columns != null
@@ -2408,7 +3161,7 @@ describe('worker document layout session', () => {
         const laterTailOffset = content.indexOf('Paragraph 72') + 1;
         const isOffsetVisible = (offset: number) => visibleLines().some((line) => line.st <= offset && offset <= line.ed);
         const insertText = (offset: number, text: string) => {
-            const edit = new TextX();
+            const edit = injector.createInstance(TextX);
             edit.push({ t: TextXActionType.RETAIN, len: offset });
             edit.push({ t: TextXActionType.INSERT, len: text.length, body: { dataStream: text } });
             const actions = JSONX.getInstance().editOp(edit.serialize(), ['body']);
@@ -2418,6 +3171,108 @@ describe('worker document layout session', () => {
             main.getViewModel().reset(mainModel);
             return { oldStart: offset, oldEnd: offset, newEnd: offset + text.length };
         };
+        return {
+            content,
+            drawingId,
+            laterGroupId,
+            laterColumns,
+            snapshot,
+            workerModel,
+            worker,
+            main,
+            visiblePage,
+            visibleLines,
+            visibleElement,
+            tailOffset,
+            laterTailOffset,
+            isOffsetVisible,
+            insertText,
+            dispose() {
+                main.dispose();
+                worker.dispose();
+                mainModel.dispose();
+                seedModel.dispose();
+            },
+        };
+    }
+
+    function resumeAfterRemoteEdit(
+        { main, worker, tailOffset, insertText }: ReturnType<typeof createProtectedFlowTestBed>,
+        generation: number,
+        anchor: number,
+        baseline: string | undefined
+    ): void {
+        const discarded = worker.step(generation, Number.POSITIVE_INFINITY, 24);
+        expect(discarded.publication?.kind).toBe('block');
+        expect(discarded.progress.complete).toBe(false);
+        worker.cancel(generation);
+        main.cancelExternalLayout();
+        expect(main.getAppliedContinuousLayoutVersion()).toBe(baseline);
+
+        // The remote edit changes a line in the now-visible Worker tail
+        // while another serialized publication is still in flight.
+        const remoteAnchor = tailOffset + 'Paragraph '.length;
+        const remoteInvalidation = insertText(remoteAnchor, 'remote ');
+        const localWindow = main.startIncrementalLayout({
+            reason: 'edit',
+            anchor,
+            priorityAnchor: anchor,
+            invalidation: remoteInvalidation,
+            preserveInteractionWindow: true,
+            reuseUnaffectedTail: false,
+        });
+        let localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
+        for (let step = 0; step < 350 && !localProgress.didPublishAnchor; step++) {
+            localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
+        }
+        expect(localProgress.didPublishAnchor).toBe(true);
+        main.beginExternalLayout({
+            reason: 'edit',
+            protectedRange: { mode: 'continuous', startOffset: anchor, endOffset: localProgress.stableLaidOutThrough },
+        });
+        const resumed = worker.start({
+            reason: 'edit',
+            anchor: remoteAnchor,
+            priorityAnchor: anchor,
+            invalidation: remoteInvalidation,
+            appliedLayoutVersion: baseline,
+            continuousLayoutVersion: 'v3',
+        });
+        let result = worker.step(resumed, 0, 1);
+        for (let step = 0; step < 180; step++) {
+            if (result.publication != null) {
+                expect(main.applyLayoutPublication(structuredClone(result.publication), result.progress).requiresFullPublication).toBeFalsy();
+            }
+            if (result.progress.complete) {
+                break;
+            }
+            result = worker.step(resumed, 0, 1);
+        }
+        expect(result.progress.complete).toBe(true);
+    }
+
+    it.each(protectedFlowCases)('handles protected foreground progress with a $embedded', (scenario) => {
+        mockWorkerCanvas();
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+        const bed = createProtectedFlowTestBed(scenario);
+        const { drawing, publishesTail, interrupt, wrap, deferOnce } = scenario;
+        const {
+            content,
+            drawingId,
+            laterGroupId,
+            laterColumns,
+            snapshot,
+            workerModel,
+            worker,
+            main,
+            visiblePage,
+            visibleLines,
+            visibleElement,
+            tailOffset,
+            laterTailOffset,
+            isOffsetVisible,
+            insertText,
+        } = bed;
         try {
             const initial = worker.step(worker.start({ reason: 'initial', continuousLayoutVersion: 'v1' }), Number.POSITIVE_INFINITY);
             main.beginExternalLayout({ reason: 'initial' });
@@ -2427,7 +3282,7 @@ describe('worker document layout session', () => {
 
             const anchor = content.indexOf('Paragraph 15') + 'Paragraph '.length;
             const invalidation = insertText(anchor, 'X');
-            const drawingOffset = content.indexOf(T.CUSTOM_BLOCK) + 1; // The edit inserts one character before the suffix anchor.
+            const drawingOffset = content.indexOf(DataStreamTreeTokenType.CUSTOM_BLOCK) + 1; // The edit inserts one character before the suffix anchor.
             const foregroundGeneration = main.startIncrementalLayout({
                 reason: 'edit',
                 anchor,
@@ -2551,53 +3406,7 @@ describe('worker document layout session', () => {
             }
             if (interrupt) {
                 expect(stoppedBeforeCompletion).toBe(true);
-                const discarded = worker.step(generation, Number.POSITIVE_INFINITY, 24);
-                expect(discarded.publication?.kind).toBe('block');
-                expect(discarded.progress.complete).toBe(false);
-                worker.cancel(generation);
-                main.cancelExternalLayout();
-                expect(main.getAppliedContinuousLayoutVersion()).toBe(baseline);
-
-                // The remote edit changes a line in the now-visible Worker tail
-                // while another serialized publication is still in flight.
-                const remoteAnchor = tailOffset + 'Paragraph '.length;
-                const remoteInvalidation = insertText(remoteAnchor, 'remote ');
-                const localWindow = main.startIncrementalLayout({
-                    reason: 'edit',
-                    anchor,
-                    priorityAnchor: anchor,
-                    invalidation: remoteInvalidation,
-                    preserveInteractionWindow: true,
-                    reuseUnaffectedTail: false,
-                });
-                let localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
-                for (let step = 0; step < 350 && !localProgress.didPublishAnchor; step++) {
-                    localProgress = main.stepIncrementalLayout(localWindow, 0, 1);
-                }
-                expect(localProgress.didPublishAnchor).toBe(true);
-                main.beginExternalLayout({
-                    reason: 'edit',
-                    protectedRange: { mode: 'continuous', startOffset: anchor, endOffset: localProgress.stableLaidOutThrough },
-                });
-                const resumed = worker.start({
-                    reason: 'edit',
-                    anchor: remoteAnchor,
-                    priorityAnchor: anchor,
-                    invalidation: remoteInvalidation,
-                    appliedLayoutVersion: baseline,
-                    continuousLayoutVersion: 'v3',
-                });
-                let result = worker.step(resumed, 0, 1);
-                for (let step = 0; step < 180; step++) {
-                    if (result.publication != null) {
-                        expect(main.applyLayoutPublication(structuredClone(result.publication), result.progress).requiresFullPublication).toBeFalsy();
-                    }
-                    if (result.progress.complete) {
-                        break;
-                    }
-                    result = worker.step(resumed, 0, 1);
-                }
-                expect(result.progress.complete).toBe(true);
+                resumeAfterRemoteEdit(bed, generation, anchor, baseline);
             }
             expect(isOffsetVisible(tailOffset)).toBe(true);
             expect(visibleElement()).toBeDefined();
@@ -2612,12 +3421,7 @@ describe('worker document layout session', () => {
             }
         } finally {
             clock.mockRestore();
-            main.dispose();
-            worker.dispose();
-            mainModel.dispose();
-            workerModel.dispose();
-            seedModel.dispose();
-            univer.dispose();
+            bed.dispose();
         }
     });
 

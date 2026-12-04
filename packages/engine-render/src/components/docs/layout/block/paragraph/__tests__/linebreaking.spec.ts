@@ -57,7 +57,7 @@ import { DocumentViewModel } from '../../../../view-model/document-view-model';
 import { DocumentSkeleton } from '../../../doc-skeleton';
 import { FontCache } from '../../../shaping-engine/font-cache';
 import { updateInlineDrawingCoordsAndBorder } from '../../../tools';
-import { lineBreaking, resolveDocumentParagraphNumbering } from '../linebreaking';
+import { getListLevelsBefore, lineBreaking, resolveDocumentParagraphNumbering } from '../linebreaking';
 import { shaping } from '../shaping';
 import { createParagraphLayoutTestBed, createSectionLayoutTestBed } from './create-paragraph-layout-test-bed';
 import wordParagraphSeparators from './fixtures/word-paragraph-separator-spacing.json';
@@ -5333,6 +5333,35 @@ describe('document paragraph numbering', () => {
         data.body!.dataStream = 'A\r\n';
         data.body!.paragraphs = [{ paragraphId: 'first-child', startIndex: 1, bullet: { listId: '2', listType: 'decimal', nestingLevel: 1 } }];
         expect([...resolveDocumentParagraphNumbering(data).values()].map((number) => number.label)).toEqual(['1.4.']);
+    });
+
+    it('restores child numbering before a later parent reset without changing the completed list', () => {
+        const sequence = [0, 1, 2, 2, 1, 0, 1];
+        const content = sequence.map(() => 'A').join('\r');
+        const bed = createParagraphLayoutTestBed(content, {
+            body: { paragraphs: sequence.map((nestingLevel, i) => ({
+                startIndex: 2 * i + 1,
+                paragraphId: `p-${i}`,
+                bullet: { listId: 'outline', listType: 'decimal', nestingLevel },
+            })) },
+            lists: { decimal: { listType: 'decimal', nestingLevel: [0, 1, 2].map((i) => ({
+                bulletAlignment: BulletAlignment.START,
+                glyphFormat: `%${i + 1}.`,
+                glyphType: ListGlyphType.DECIMAL,
+                startNumber: 0,
+            })) } },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const levels = skeleton.getSkeletonData()!.skeListLevel!.get('outline')!;
+            const offsets = (items: typeof levels) => items.map((level) => level.map(({ paragraph }) => paragraph.startIndex));
+            expect(offsets(getListLevelsBefore(levels, 8))).toEqual([[1], [3], [5, 7]]);
+            expect(offsets(getListLevelsBefore(levels, 10))).toEqual([[1], [3, 9]]);
+            expect(offsets(levels)).toEqual([[1, 11], [13]]);
+        } finally {
+            skeleton.dispose();
+        }
     });
 
     it('distinguishes implicit numbering ancestors after a skipped level and a counter reset', () => {

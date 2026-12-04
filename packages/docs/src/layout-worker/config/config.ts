@@ -28,6 +28,7 @@ export interface IDocsLayoutFontFace {
 }
 
 export interface IUniverDocsLayoutWorkerConfig {
+    referenceLayoutId?: string;
     workerFactory?: () => Worker;
     /** Licensed web fonts to load in both the rendering context and the layout Worker before layout. */
     fontFaces?: IDocsLayoutFontFace[];

@@ -122,6 +122,8 @@ interface IDocumentTablePaintExtension {
     uKey: string;
     /** Inclusive body offsets whose table glyphs must be dispatched even offscreen. */
     getOffscreenTablePaintRanges?(): readonly (readonly [number, number])[] | undefined;
+    /** Without a declaration, every body custom range can require offscreen glyph dispatch. */
+    needsOffscreenTableCustomRange?(range: ICustomRange): boolean;
 }
 
 function canCullWithCanvasState(ctx: UniverRenderingContext): boolean {
@@ -440,6 +442,7 @@ export class Documents extends DocComponent {
         revision: number;
         ranges: readonly ICustomRange[];
         intervals: [number, number][] | null;
+        extensions: readonly IDocumentTablePaintExtension[];
     };
 
     private readonly _tablePaintExtents = new WeakMap<IDocumentSkeletonCached, WeakMap<IDocumentSkeletonTable, ITablePaintExtent | null>>();
@@ -647,6 +650,19 @@ export class Documents extends DocComponent {
             const page = pages[i];
             const firstPageInSection = !renderedSections.has(page.sectionId);
             renderedSections.add(page.sectionId);
+            if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
+                const { x, y } = this._drawLiquid.translatePage(
+                    page,
+                    this.pageLayoutType,
+                    this.pageMarginLeft,
+                    this.pageMarginTop
+                );
+                pageLeft += x;
+                pageTop += y;
+
+                continue;
+            }
+
             const pageBorders = (page.sectionId == null ? undefined : sectionBorders.get(page.sectionId)) ?? dataModel?.documentStyle.pageBorders;
             const {
                 marginTop: pagePaddingTop = 0,
@@ -690,19 +706,6 @@ export class Documents extends DocComponent {
             const vertexAngle = degToRad(vertexAngleDeg);
             const finalAngle = vertexAngle - centerAngle;
 
-            if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
-                const { x, y } = this._drawLiquid.translatePage(
-                    page,
-                    this.pageLayoutType,
-                    this.pageMarginLeft,
-                    this.pageMarginTop
-                );
-                pageLeft += x;
-                pageTop += y;
-
-                continue;
-            }
-
             const clipsToPhysicalPage = isTraditionalLayout && Number.isFinite(pageWidth) && Number.isFinite(page.pageHeight);
             if (clipsToPhysicalPage) {
                 ctx.save();
@@ -723,7 +726,7 @@ export class Documents extends DocComponent {
                         extensionTablePaintRanges = getExtensionTablePaintRanges(extensions) ?? null;
                     }
                     if (extensionTablePaintRanges != null) {
-                        tables = this._getTablesInViewport(ctx, page, skeletonData, dataModel, extensionTablePaintRanges);
+                        tables = this._getTablesInViewport(ctx, page, skeletonData, dataModel, extensionTablePaintRanges, extensions);
                     }
                 }
                 ctx.save();
@@ -891,7 +894,10 @@ export class Documents extends DocComponent {
         this._glyphPaintSink?.(this._glyphPaints);
     }
 
-    private _getTablePaintRanges(model: DocumentDataModel | undefined): readonly [number, number][] | null {
+    private _getTablePaintRanges(
+        model: DocumentDataModel | undefined,
+        extensions: readonly IDocumentTablePaintExtension[]
+    ): readonly [number, number][] | null {
         const ranges = model?.getBody?.()?.customRanges;
         if (ranges != null && !Array.isArray(ranges)) {
             this._tablePaintRanges = undefined;
@@ -904,7 +910,10 @@ export class Documents extends DocComponent {
 
         const revision = model.getMutationRevision();
         let index = this._tablePaintRanges;
-        if (index?.model !== model || index.revision !== revision || index.ranges !== ranges) {
+        if (index?.model !== model || index.revision !== revision || index.ranges !== ranges ||
+            index.extensions.length !== extensions.length || extensions.some((extension, i) => extension !== index!.extensions[i])) {
+            const consumers = extensions.filter((extension) => !isBuiltInDocumentExtension(extension));
+            const declared = consumers.length > 0 && consumers.every((extension) => typeof extension.needsOffscreenTableCustomRange === 'function');
             let intervals: [number, number][] | null = [];
             for (const range of ranges) {
                 if (range == null || !hasValidTablePaintOffsets(range.startIndex, range.endIndex)) {
@@ -912,9 +921,11 @@ export class Documents extends DocComponent {
                     intervals = null;
                     break;
                 }
-                intervals.push([range.startIndex, range.endIndex]);
+                if (!declared || consumers.some((extension) => extension.needsOffscreenTableCustomRange!(range))) {
+                    intervals.push([range.startIndex, range.endIndex]);
+                }
             }
-            index = { model, revision, ranges, intervals: intervals && mergeIntervals(intervals) };
+            index = { model, revision, ranges, extensions, intervals: intervals && mergeIntervals(intervals) };
             this._tablePaintRanges = index;
         }
         return index.intervals;
@@ -925,7 +936,8 @@ export class Documents extends DocComponent {
         page: IDocumentSkeletonPage,
         skeletonData: IDocumentSkeletonCached,
         dataModel: DocumentDataModel | undefined,
-        extensionRanges: readonly [number, number][]
+        extensionRanges: readonly [number, number][],
+        extensions: readonly IDocumentTablePaintExtension[]
     ): Iterable<[string, IDocumentSkeletonTable]> {
         const tables = page.skeTables;
         const clip = viewportRenderClips.get(ctx);
@@ -983,7 +995,7 @@ export class Documents extends DocComponent {
             }
 
             // Custom ranges can trigger render work such as formula preparation even outside the viewport.
-            paintRanges ??= this._getTablePaintRanges(dataModel);
+            paintRanges ??= this._getTablePaintRanges(dataModel, extensions);
             if (paintRanges == null) {
                 return tables;
             }
@@ -1273,6 +1285,7 @@ export class Documents extends DocComponent {
         const maxLineAscSin = asc * Math.sin(centerAngle);
         const maxLineAscCos = asc * Math.cos(centerAngle);
 
+        const horizontal = centerAngle === 0 && vertexAngle === 0;
         for (const glyph of glyphGroup) {
             if (!glyph.content) {
                 continue;
@@ -1281,25 +1294,27 @@ export class Documents extends DocComponent {
             const { x, y } = this._drawLiquid;
             const originTranslate = Vector2.create(x, y);
             const centerPoint = Vector2.create(spanWidth / 2, lineHeight / 2);
-            const spanStartPoint = calculateRectRotate(
-                originTranslate.addByPoint(spanLeft + xOffset, 0),
-                centerPoint,
-                centerAngle,
-                vertexAngle,
-                alignOffset
-            );
-            const spanPointWithFont = renderConfig.stackedText
-                ? Vector2.create(
+            const left = spanLeft + xOffset;
+            const spanStartPoint = horizontal
+                ? Vector2.create(x + left + alignOffset.x, y + alignOffset.y)
+                : calculateRectRotate(originTranslate.addByPoint(left, 0), centerPoint, centerAngle, vertexAngle, alignOffset);
+            let spanPointWithFont: Vector2;
+            if (renderConfig.stackedText) {
+                spanPointWithFont = Vector2.create(
                     spanStartPoint.x + centerPoint.x - glyph.bBox.width / 2,
                     spanStartPoint.y + centerPoint.y + (glyph.bBox.aba - glyph.bBox.abd) / 2
-                )
-                : calculateRectRotate(
+                );
+            } else if (horizontal) {
+                spanPointWithFont = Vector2.create(spanStartPoint.x, y + asc + alignOffset.y);
+            } else {
+                spanPointWithFont = calculateRectRotate(
                     originTranslate.addByPoint(spanLeft + maxLineAscSin + xOffset, maxLineAscCos),
                     centerPoint,
                     centerAngle,
                     vertexAngle,
                     alignOffset
                 );
+            }
             const extensionOffset: IExtensionConfig = {
                 originTranslate,
                 spanStartPoint,

@@ -474,6 +474,30 @@ describe('DocRenderController bounded input publication', () => {
         }
     });
 
+    it('retains the displayed caret page while the Worker paginates a later edit', async () => {
+        vi.useFakeTimers();
+        const editor = createEditor(80, false);
+        try {
+            const page = editor.skeleton.getSkeletonData()!.pages[0];
+            const change = page.ed + 5;
+            expect(editor.skeleton.getSkeletonData()!.pages.length).toBeGreaterThan(1);
+            vi.spyOn(editor.skeleton, 'getAppliedPaginatedLayoutVersion').mockReturnValue('acknowledged');
+            const prepare = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
+            editor.render.with(DocRenderController).reRender(editor.unitId, change, {
+                oldStart: change,
+                oldEnd: change + 1,
+                newEnd: change + 1,
+            }, 5);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(prepare).not.toHaveBeenCalled();
+            expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
+            expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
+        } finally {
+            editor.dispose();
+            vi.useRealTimers();
+        }
+    });
+
     it('retries a rejected Worker baseline with a full publication of the same edit', async () => {
         let worker: { model: DocumentDataModel; session: DocumentLayoutSession } | undefined;
         const locale = new LocaleService();

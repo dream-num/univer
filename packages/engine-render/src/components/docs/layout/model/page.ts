@@ -235,6 +235,11 @@ export function createSkeletonPage(
         }
     }
 
+    if (page.type === DocumentSkeletonPageType.BODY && ctx.pageFieldConfigs) {
+        if (header && page.headerLayoutKey != null) ctx.pageFieldConfigs.set(header, sectionBreakConfig);
+        if (footer && page.footerLayoutKey != null) ctx.pageFieldConfigs.set(footer, sectionBreakConfig);
+    }
+
     const sections = page.sections;
     const lastSection = sections[sections.length - 1];
     const { marginTop: curPageMT, marginBottom: curPageMB, marginLeft: curPageML, marginRight: curPageMR } = page;
@@ -257,6 +262,69 @@ export function createSkeletonPage(
     sections.push(newSection);
 
     return page;
+}
+
+/**
+ * A page field can change the story's glyphs without changing the box available
+ * to the body. Stage the new stories before replacing any published page keys.
+ */
+export function* refreshPageFields(ctx: ILayoutContext, retry: ILayoutContext): Generator<void, boolean> {
+    const replacements: Array<[IDocumentSkeletonPage, IDocumentSkeletonPage]> = [];
+    retry.headerFooterMinimumMargins = new Map(ctx.headerFooterMinimumMargins);
+    for (const page of ctx.skeleton.pages) {
+        const header = page.headerLayoutKey != null;
+        const footer = page.footerLayoutKey != null;
+        if (!header && !footer) continue;
+        const story = header
+            ? ctx.skeleton.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey!)
+            : ctx.skeleton.skeFooters.get(page.footerId)?.get(page.footerLayoutKey!);
+        const config = story && ctx.pageFieldConfigs?.get(story);
+        if (!config) return false;
+        // Drawings can wrap body text even when the story height is unchanged.
+        const stories = [
+            header && config.headerTreeMap?.get(page.headerId)?.getBody(),
+            footer && config.footerTreeMap?.get(page.footerId)?.getBody(),
+        ];
+        if (stories.some((body) => body && (body.customBlocks?.length || body.tables?.length ||
+            body.paragraphs?.some((paragraph) => paragraph.bullet)))) {
+            return false;
+        }
+
+        const measured = createSkeletonPage(retry, {
+            ...config,
+            headerIds: header ? config.headerIds : {},
+            footerIds: footer ? config.footerIds : {},
+        }, retry.skeletonResourceReference, page.pageNumber, page.breakType);
+        if ((header && (measured.headerId !== page.headerId || measured.marginTop !== page.marginTop)) ||
+            (footer && (measured.footerId !== page.footerId || measured.marginBottom !== page.marginBottom))) {
+            return false;
+        }
+        replacements.push([page, measured]);
+        yield;
+    }
+
+    for (const [page, measured] of replacements) {
+        if (page.headerLayoutKey != null) {
+            ctx.skeleton.skeHeaders.get(page.headerId)?.delete(page.headerLayoutKey);
+            page.headerLayoutKey = measured.headerLayoutKey;
+        }
+        if (page.footerLayoutKey != null) {
+            ctx.skeleton.skeFooters.get(page.footerId)?.delete(page.footerLayoutKey);
+            page.footerLayoutKey = measured.footerLayoutKey;
+        }
+    }
+    for (const [id, stories] of retry.skeleton.skeHeaders) {
+        const headers = ctx.skeleton.skeHeaders.get(id)!;
+        for (const [key, story] of stories) headers.set(key, story);
+    }
+    for (const [id, stories] of retry.skeleton.skeFooters) {
+        const footers = ctx.skeleton.skeFooters.get(id)!;
+        for (const [key, story] of stories) footers.set(key, story);
+    }
+    ctx.fieldPageCount = retry.fieldPageCount;
+    ctx.headerFooterFieldPageNumbers = retry.headerFooterFieldPageNumbers;
+    ctx.fieldCountCandidates = retry.fieldCountCandidates;
+    return true;
 }
 
 function _getNullPage(

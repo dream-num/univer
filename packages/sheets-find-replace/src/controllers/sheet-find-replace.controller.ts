@@ -16,8 +16,8 @@
 
 import type {
     ICellData,
+    ICellDataForSheetInterceptor,
     IDisposable,
-    IObjectMatrixPrimitiveType,
     IRange,
     Nullable,
     UnitModel,
@@ -42,20 +42,25 @@ import type {
     WorkbookSelectionModel,
 } from '@univerjs/sheets';
 import type { IScrollToCellCommandParams } from '@univerjs/sheets-ui';
-import type { ISheetReplaceCommandParams, ISheetReplacement } from '../commands/commands/sheet-replace.command';
-import type { ISheetFindReplaceHighlightShapeProps } from '../views/shapes/find-replace-highlight.shape';
 import {
+    CellValueType,
     ColorKit,
     CommandType,
     Disposable,
     EDITOR_ACTIVATED,
+    excelDateTimePartsToSerial,
+    excelSerialToDateTimeParts,
     fromCallback,
+    getNumfmtLocaleTag,
     groupBy,
     ICommandService,
     IContextService,
     Inject,
     Injector,
+    isBooleanString,
+    isRealNum,
     IUniverInstanceService,
+    numfmt,
     ObjectMatrix,
     regexp,
     replaceInDocumentBody,
@@ -81,9 +86,10 @@ import {
     SetWorksheetActiveOperation,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
-
 import { getCoordByCell, getSheetObject, ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { debounceTime, filter, merge, skip, Subject, throttleTime } from 'rxjs';
+import type { ISheetReplaceCommandParams, ISheetReplacement } from '../commands/commands/sheet-replace.command';
+import type { ISheetFindReplaceHighlightShapeProps } from '../views/shapes/find-replace-highlight.shape';
 import { SheetReplaceCommand } from '../commands/commands/sheet-replace.command';
 import { SheetFindReplaceHighlightShape } from '../views/shapes/find-replace-highlight.shape';
 import {
@@ -138,6 +144,8 @@ export class SheetsFindReplaceController extends Disposable implements IDisposab
 
 const SHEETS_FIND_REPLACE_PROVIDER_NAME = 'sheets-find-replace-provider';
 const FIND_REPLACE_Z_INDEX = 10000;
+const YEAR_ONLY_NUMBER_FORMAT = 'yyyy';
+const FOUR_DIGIT_YEAR = /^\d{4}$/;
 
 export interface ISheetCellMatch extends IFindMatch {
     isFormula: boolean;
@@ -887,30 +895,35 @@ export class SheetFindModel extends FindModel {
     }
 
     async replace(replaceString: string): Promise<boolean> {
-        if (this._matchesCount === 0 || !this.currentMatch || !this._query || !this.currentMatch.replaceable) {
+        const match = this.currentMatch;
+        const query = this._query;
+        if (!match?.replaceable || !query) {
             return false;
         }
 
-        const range = this.currentMatch.range;
-        const targetWorksheet = this._workbook.getSheetBySheetId(this.currentMatch.range.subUnitId)!;
+        const { range, subUnitId } = match.range;
+        const worksheet = this._workbook.getSheetBySheetId(subUnitId);
+        if (!worksheet) {
+            return false;
+        }
         const newContent = this._getReplacedCellData(
-            this.currentMatch,
-            targetWorksheet,
-            this._query.findBy === FindBy.FORMULA,
-            this._query.findString,
+            match,
+            worksheet,
+            query.findBy === FindBy.FORMULA,
+            query.findString,
             replaceString,
-            this._query.caseSensitive ? 'g' : 'ig'
+            query.caseSensitive ? 'g' : 'ig'
         );
+        if (!newContent) {
+            return false;
+        }
 
-        // for single cell replace we just use SetRangeValuesCommand directly for simplicity
         const params: ISetRangeValuesCommandParams = {
-            unitId: this.currentMatch.unitId,
-            subUnitId: range.subUnitId,
+            unitId: match.unitId,
+            subUnitId,
             value: {
-                [range.range.startRow]: {
-                    [range.range.startColumn]: newContent,
-                },
-            } as IObjectMatrixPrimitiveType<ICellData>,
+                [range.startRow]: { [range.startColumn]: newContent },
+            },
         };
 
         return this._commandService.executeCommand(SetRangeValuesCommand.id, params);
@@ -930,25 +943,26 @@ export class SheetFindModel extends FindModel {
         const replacements: ISheetReplacement[] = [];
         const matchesByWorksheet = groupBy(this._matches.filter((m) => m.replaceable), (match) => match.range.subUnitId);
         matchesByWorksheet.forEach((matches, subUnitId) => {
+            const worksheet = this._workbook.getSheetBySheetId(subUnitId);
+            if (!worksheet) {
+                return;
+            }
             const matrix = new ObjectMatrix<ICellData>();
-            const worksheet = this._workbook.getSheetBySheetId(subUnitId)!;
-
-            matches.forEach((match) => {
+            let count = 0;
+            for (const match of matches) {
                 const { startColumn, startRow } = match.range.range;
-                const newCellData = this._getReplacedCellData(match, worksheet, shouldReplaceFormula, findString, replaceString!, replaceFlag);
-                if (newCellData) {
+                const newCellData = this._getReplacedCellData(match, worksheet, shouldReplaceFormula, findString, replaceString, replaceFlag);
+                if (newCellData && !matrix.getValue(startRow, startColumn)) {
                     matrix.setValue(startRow, startColumn, newCellData);
+                    count++;
                 }
-            });
-
-            replacements.push({
-                count: matches.length,
-                subUnitId,
-                value: matrix.getMatrix(),
-            });
+            }
+            if (count) {
+                replacements.push({ count, subUnitId, value: matrix.getMatrix() });
+            }
         });
 
-        if (!replacements) {
+        if (!replacements.length) {
             return { success: 0, failure: 0 };
         }
 
@@ -976,11 +990,11 @@ export class SheetFindModel extends FindModel {
 
         // replace formula
         if (match.isFormula) {
-            if (!shouldReplaceFormula) {
+            if (!shouldReplaceFormula || !currentContent.f) {
                 return null;
             }
 
-            const newContent = currentContent.f!.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
+            const newContent = currentContent.f.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
             return { f: newContent, v: null };
         }
 
@@ -993,14 +1007,52 @@ export class SheetFindModel extends FindModel {
         }
 
         // replace plain text string
-        const displayedContent = worksheet.getCell(startRow, startColumn) ?? currentContent;
-        const displayedValue = extractPureValue(displayedContent);
+        const displayedContent = worksheet.getCell(startRow, startColumn);
+        const displayedValue = extractPureValue(displayedContent ?? currentContent);
         if (displayedValue == null) {
             return null;
         }
 
         const newContent = displayedValue.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
-        return { v: newContent };
+        return this._getYearReplacement(currentContent, displayedContent, displayedValue, newContent) ?? { v: newContent };
+    }
+
+    private _getYearReplacement(
+        currentContent: ICellData,
+        displayedContent: Nullable<ICellDataForSheetInterceptor>,
+        displayedYear: string,
+        replacement: string
+    ): ICellData | undefined {
+        const serial = currentContent.v;
+        if (typeof serial !== 'number' || !FOUR_DIGIT_YEAR.test(displayedYear)) {
+            return;
+        }
+
+        const styles = this._workbook.getStyles();
+        const numberFormat = styles.get(displayedContent?.s)?.n ?? styles.get(currentContent.s)?.n ?? displayedContent?.themeStyle?.n;
+        if (numberFormat?.pattern?.toLowerCase() !== YEAR_ONLY_NUMBER_FORMAT) {
+            return;
+        }
+
+        const dateSystem = this._workbook.getDateSystem();
+        const locale = getNumfmtLocaleTag(this._workbook.getSnapshot().locale);
+        const formatYear = (value: number) => numfmt.format(YEAR_ONLY_NUMBER_FORMAT, value, { dateSystem, locale, throws: false });
+        if (formatYear(serial) !== displayedYear) {
+            return;
+        }
+
+        const parts = excelSerialToDateTimeParts(serial, { dateSystem });
+        if (parts && FOUR_DIGIT_YEAR.test(replacement)) {
+            const updated = excelDateTimePartsToSerial({ ...parts, year: Number(replacement) }, { dateSystem });
+            if (updated != null && formatYear(updated) === replacement) {
+                return { v: updated, t: CellValueType.NUMBER };
+            }
+        }
+
+        // When the changed year cannot keep the original date, retain the requested text.
+        return isRealNum(replacement) || isBooleanString(replacement)
+            ? { v: replacement, t: CellValueType.FORCE_STRING }
+            : { v: replacement };
     }
 }
 

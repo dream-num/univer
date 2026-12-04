@@ -43,6 +43,7 @@ import type {
 } from '@univerjs/sheets';
 import { Disposable, ICommandService, ILogService, Inject, IUniverInstanceService, JSON1, Rectangle } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import { getTransformBoundingBox } from '@univerjs/engine-render';
 import {
     attachRangeWithCoord,
     DeleteRangeMoveLeftCommand,
@@ -107,6 +108,9 @@ enum RangeMoveUndoType {
     insertDown,
     insertRight,
 }
+
+// Match the subpixel precision used when projecting a sheet drawing anchor.
+const SORT_BOUNDARY_TOLERANCE = 1e-6;
 
 const UPDATE_COMMANDS = [
     InsertRowCommand.id,
@@ -637,6 +641,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         }
 
         const { skeleton } = sheetSkeletonParam;
+        const { startX, startY, endX, endY } = attachRangeWithCoord(skeleton, range);
         const destinationRowBySourceRow = new Map<number, number>();
         Object.entries(order).forEach(([destinationRow, sourceRow]) => {
             destinationRowBySourceRow.set(sourceRow, Number(destinationRow));
@@ -651,13 +656,18 @@ export class SheetDrawingTransformAffectedController extends Disposable {
             const field = getSheetDrawingPositionAnchorField(drawing);
             const position = drawing[field];
             const from = position?.from;
-            if (!from || from.row < range.startRow || from.row > range.endRow ||
-                from.column < range.startColumn || from.column > range.endColumn) {
+            if (!from) {
                 continue;
             }
 
             const destinationRow = destinationRowBySourceRow.get(from.row);
             if (destinationRow == null || destinationRow === from.row) {
+                continue;
+            }
+
+            const { left, top, width, height } = getTransformBoundingBox(drawing.transform);
+            const overflow = Math.max(startX - left, startY - top, left + width - endX, top + height - endY);
+            if (!(overflow <= SORT_BOUNDARY_TOLERANCE)) {
                 continue;
             }
 

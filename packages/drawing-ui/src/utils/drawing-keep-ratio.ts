@@ -16,17 +16,44 @@
 
 import type { IDrawingParam } from '@univerjs/core';
 import type { BaseObject } from '@univerjs/engine-render';
+import { DEFAULT_TRANSFORMER_CONFIG } from '@univerjs/engine-render';
 
-// Historical drawings omit this field, matching the Transformer default that preserves the aspect ratio.
-const DEFAULT_DRAWING_KEEP_RATIO = true;
-
-export function getDrawingKeepRatio(drawing: IDrawingParam): boolean {
-    return drawing.locks?.noChangeAspect ?? DEFAULT_DRAWING_KEEP_RATIO;
+interface IKeepRatioOverride {
+    ownerKeepRatio: boolean | undefined;
+    appliedKeepRatio: boolean;
 }
 
-export function syncDrawingKeepRatio(drawingObject: BaseObject, drawing: IDrawingParam): void {
-    drawingObject.transformerConfig = {
-        ...drawingObject.transformerConfig,
-        keepRatio: getDrawingKeepRatio(drawing),
-    };
+const keepRatioOverrides = new WeakMap<BaseObject, IKeepRatioOverride>();
+
+export function getDrawingKeepRatio(drawing: IDrawingParam): boolean {
+    return drawing.locks?.noChangeAspect ?? DEFAULT_TRANSFORMER_CONFIG.keepRatio;
+}
+
+export function syncDrawingKeepRatio(drawingObject: BaseObject, drawing: IDrawingParam, defaultKeepRatio?: boolean): void {
+    const lock = drawing.locks?.noChangeAspect;
+    const config = drawingObject.transformerConfig;
+    const previous = keepRatioOverrides.get(drawingObject);
+    // Keep the owner's setting available when undo removes an explicit lock. The
+    // owner may have updated the setting since the last model notification.
+    const ownerKeepRatio = previous && config?.keepRatio === previous.appliedKeepRatio
+        ? previous.ownerKeepRatio
+        : config?.keepRatio ?? defaultKeepRatio;
+
+    if (lock == null) {
+        keepRatioOverrides.delete(drawingObject);
+    } else {
+        keepRatioOverrides.set(drawingObject, { ownerKeepRatio, appliedKeepRatio: lock });
+    }
+
+    const keepRatio = lock ?? ownerKeepRatio;
+    if (config?.keepRatio === keepRatio) {
+        return;
+    }
+    const nextConfig = { ...config };
+    if (keepRatio === undefined) {
+        delete nextConfig.keepRatio;
+    } else {
+        nextConfig.keepRatio = keepRatio;
+    }
+    drawingObject.transformerConfig = nextConfig;
 }

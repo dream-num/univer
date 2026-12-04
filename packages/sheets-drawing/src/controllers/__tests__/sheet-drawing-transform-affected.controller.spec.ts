@@ -162,10 +162,10 @@ describe('sheet drawing transforms without UI plugins', () => {
 
     afterEach(() => testBed.univer.dispose());
 
-    async function insertDrawing(anchorType: SheetDrawingAnchorType | undefined, drawingId = 'drawing-1', startColumn = 1) {
+    async function insertDrawing(anchorType: SheetDrawingAnchorType | undefined, drawingId = 'drawing-1', startColumn = 1, endRow = 4) {
         const sheetTransform = {
             from: { row: 1, column: startColumn, rowOffset: 0, columnOffset: 0 },
-            to: { row: 4, column: startColumn + 2, rowOffset: 0, columnOffset: 0 },
+            to: { row: endRow, column: startColumn + 2, rowOffset: 0, columnOffset: 0 },
         };
         const skeleton = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1');
         const drawing: ISheetDrawing = {
@@ -435,9 +435,15 @@ describe('sheet drawing transforms without UI plugins', () => {
         const service = await insertDrawing(anchorType);
         await insertDrawing(SheetDrawingAnchorType.None, 'absolute');
         await insertDrawing(anchorType, 'outside-columns', 4);
+        await insertDrawing(anchorType, 'touches-column-edge', 2);
+        await insertDrawing(anchorType, 'crosses-column-edge', 3);
+        await insertDrawing(anchorType, 'touches-row-edge', 1, 5);
+        await insertDrawing(anchorType, 'crosses-row-edge', 1, 6);
         const before = Tools.deepClone(getDrawing(service));
         const absolute = Tools.deepClone(getDrawing(service, 'absolute'));
         const outside = Tools.deepClone(getDrawing(service, 'outside-columns'));
+        const crossesColumnEdge = Tools.deepClone(getDrawing(service, 'crosses-column-edge'));
+        const crossesRowEdge = Tools.deepClone(getDrawing(service, 'crosses-row-edge'));
 
         expect(await commandService.executeCommand(ReorderRangeCommand.id, {
             unitId: 'test',
@@ -451,6 +457,10 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(after.anchorType).toBe(anchorType);
         expect(getDrawing(service, 'absolute')).toEqual(absolute);
         expect(getDrawing(service, 'outside-columns')).toEqual(outside);
+        expect(getDrawing(service, 'touches-column-edge').axisAlignSheetTransform.from.row).toBe(2);
+        expect(getDrawing(service, 'crosses-column-edge')).toEqual(crossesColumnEdge);
+        expect(getDrawing(service, 'touches-row-edge').axisAlignSheetTransform.from.row).toBe(2);
+        expect(getDrawing(service, 'crosses-row-edge')).toEqual(crossesRowEdge);
         expect(after.transform?.width).toBe(before.transform?.width);
         expect(after.transform?.height).toBe(before.transform?.height);
         expect(await commandService.executeCommand(UndoCommandId)).toBe(true);

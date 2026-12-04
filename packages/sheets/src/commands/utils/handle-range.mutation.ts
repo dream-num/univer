@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { IAccessor, ICellData, IMutationInfo, IObjectMatrixPrimitiveType, IRange, Nullable, Workbook } from '@univerjs/core';
+import type { IAccessor, ICellData, IMutationInfo, IObjectMatrixPrimitiveType, IRange, Nullable, Workbook, Worksheet } from '@univerjs/core';
+import { Dimension, getArrayLength, IUniverInstanceService, ObjectMatrix, Tools, UniverInstanceType } from '@univerjs/core';
 import type { IDeleteRangeMutationParams, IInsertRangeMutationParams } from '../../basics/interfaces/mutation-interface';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
-import { Dimension, getArrayLength, IUniverInstanceService, ObjectMatrix, Tools, UniverInstanceType } from '@univerjs/core';
 import { generateNullCell } from '../../basics/utils';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { getMoveRangeUndoRedoMutations } from '../commands/move-range.command';
@@ -71,6 +71,49 @@ export const InsertRangeUndoMutationFactory = (
  */
 
 export function getInsertRangeMutations(accessor: IAccessor, params: IInsertRangeMutationParams) {
+    const { redo, undo } = buildInsertRangeMutations(accessor, params);
+    return { redo, undo };
+}
+
+function getInsertRangeMoveBounds(worksheet: Worksheet, range: IRange, shiftDimension: Dimension) {
+    const cellMatrix = worksheet.getCellMatrix();
+    const dataRange = cellMatrix.getDataRange();
+    if (range.startRow > dataRange.endRow || range.startColumn > dataRange.endColumn) {
+        return null;
+    }
+
+    const moveColumns = shiftDimension === Dimension.COLUMNS;
+    const sliceRange = cellMatrix.getSlice(
+        range.startRow,
+        moveColumns ? Math.min(range.endRow, dataRange.endRow) : dataRange.endRow,
+        range.startColumn,
+        moveColumns ? dataRange.endColumn : Math.min(range.endColumn, dataRange.endColumn)
+    ).getDataRange();
+
+    // An empty slice has endRow -1, even though endColumn defaults to 0.
+    if (sliceRange.endRow < 0) {
+        return null;
+    }
+
+    const moveFromRange: IRange = {
+        ...sliceRange,
+        startRow: moveColumns ? sliceRange.startRow : range.startRow,
+        startColumn: moveColumns ? range.startColumn : sliceRange.startColumn,
+    };
+    const rowShift = moveColumns ? 0 : range.endRow - range.startRow + 1;
+    const columnShift = moveColumns ? range.endColumn - range.startColumn + 1 : 0;
+    return {
+        moveFromRange,
+        moveToRange: {
+            startRow: moveFromRange.startRow + rowShift,
+            endRow: moveFromRange.endRow + rowShift,
+            startColumn: moveFromRange.startColumn + columnShift,
+            endColumn: moveFromRange.endColumn + columnShift,
+        },
+    };
+}
+
+export function buildInsertRangeMutations(accessor: IAccessor, params: IInsertRangeMutationParams) {
     const redo: IMutationInfo[] = [];
     const undo: IMutationInfo[] = [];
     const { unitId, subUnitId, range, shiftDimension, cellValue = {} } = params;
@@ -79,53 +122,10 @@ export function getInsertRangeMutations(accessor: IAccessor, params: IInsertRang
 
     const workbook = instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
     const worksheet = workbook?.getSheetBySheetId(subUnitId);
+    const moveBounds = worksheet ? getInsertRangeMoveBounds(worksheet, range, shiftDimension) : null;
     if (worksheet) {
-        const cellMatrix = worksheet.getCellMatrix();
-        const dataRange = cellMatrix.getDataRange();
-
-        if (range.startColumn <= dataRange.endColumn || range.startRow <= dataRange.endRow) {
-            let moveFromRange: IRange;
-            let moveToRange: IRange;
-            if (shiftDimension === Dimension.COLUMNS) {
-                const endRow = Math.min(range.endRow, dataRange.endRow);
-                let endColumn = 0;
-                for (let row = range.startRow; row <= endRow; row++) {
-                    const rowData = cellMatrix.getRow(row);
-                    const rowLength = rowData ? getArrayLength(rowData) - 1 : 0;
-                    endColumn = Math.max(endColumn, rowLength);
-                }
-
-                moveFromRange = {
-                    startRow: range.startRow,
-                    startColumn: range.startColumn,
-                    endRow,
-                    endColumn,
-                };
-                const shift = range.endColumn - range.startColumn + 1;
-                moveToRange = {
-                    startRow: range.startRow,
-                    startColumn: moveFromRange.startColumn + shift,
-                    endRow,
-                    endColumn: moveFromRange.endColumn + shift,
-                };
-            } else {
-                const endColumn = Math.min(range.endColumn, dataRange.endColumn);
-                const endRow = dataRange.endRow;
-                moveFromRange = {
-                    startRow: range.startRow,
-                    startColumn: range.startColumn,
-                    endRow,
-                    endColumn,
-                };
-                const shift = range.endRow - range.startRow + 1;
-                moveToRange = {
-                    startRow: moveFromRange.startRow + shift,
-                    startColumn: range.startColumn,
-                    endRow: moveFromRange.endRow + shift,
-                    endColumn,
-                };
-            }
-
+        if (moveBounds) {
+            const { moveFromRange, moveToRange } = moveBounds;
             const moveRangeMutations = getMoveRangeUndoRedoMutations(
                 accessor,
                 { unitId, subUnitId, range: moveFromRange },
@@ -169,6 +169,7 @@ export function getInsertRangeMutations(accessor: IAccessor, params: IInsertRang
     return {
         redo,
         undo,
+        moveBounds,
     };
 }
 

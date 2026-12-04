@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
-import { ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { MergeCellController } from '../../../controllers/merge-cell.controller';
 import enUS from '../../../locale/en-US';
+import { RefRangeService } from '../../../services/ref-range/ref-range.service';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
 import { INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
@@ -71,5 +73,115 @@ describe('InsertRangeMoveDownCommand', () => {
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         expect(worksheet.getCellRaw(4, 0)?.v).toBe('tail');
         expect(worksheet.getRowManager().getRowHeight(4)).toBe(37);
+    });
+
+    it('does not send a move past the grid when only another column has bottom-row data', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount: 4, columnCount: 2, cellData: { 1: { 0: { v: 'move' } }, 3: { 1: { v: 'stay' } } } } },
+        });
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        for (const command of [InsertRangeMoveDownCommand, MoveRangeMutation, SetRangeValuesMutation, SetSelectionsOperation]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = bed.sheet.getActiveSheet()!;
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(4);
+        expect(worksheet.getCellRaw(2, 0)?.v).toBe('move');
+        expect(worksheet.getCellRaw(3, 1)?.v).toBe('stay');
+        const move = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations.find(({ id }) => id === MoveRangeMutation.id);
+        expect(move?.params).toMatchObject({ toRange: { endRow: 2 } });
+    });
+
+    it.each([
+        { rowCount: 6, expectedRowCount: 6 },
+        { rowCount: 3, expectedRowCount: 4 },
+    ])('moves one merged range through undo and redo with $rowCount rows', async ({ rowCount, expectedRowCount }) => {
+        const merge = { startRow: 1, endRow: 2, startColumn: 0, endColumn: 0 };
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount, columnCount: 2, mergeData: [merge], cellData: { 1: { 0: { v: 'move' } } } } },
+        }, [[MergeCellController], [RefRangeService]]);
+        onTestFinished(() => bed.univer.dispose());
+        bed.get(MergeCellController);
+        const commands = bed.get(ICommandService);
+        for (const command of [
+            InsertRangeMoveDownCommand,
+            InsertRowMutation,
+            RemoveRowMutation,
+            AddWorksheetMergeMutation,
+            RemoveWorksheetMergeMutation,
+            MoveRangeMutation,
+            SetRangeValuesMutation,
+            SetSelectionsOperation,
+        ]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = bed.sheet.getActiveSheet()!;
+        const assertShifted = () => {
+            expect(worksheet.getRowCount()).toBe(expectedRowCount);
+            expect(worksheet.getCellRaw(2, 0)?.v).toBe('move');
+            expect(worksheet.getMergeData()).toEqual([{ ...merge, startRow: 2, endRow: 3 }]);
+        };
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        assertShifted();
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getRowCount()).toBe(rowCount);
+        expect(worksheet.getMergeData()).toEqual([merge]);
+        expect(worksheet.getCellRaw(1, 0)?.v).toBe('move');
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        assertShifted();
+    });
+
+    it('unmerges a partially shifted range without expanding for its stationary anchor', async () => {
+        const merge = { startRow: 2, endRow: 2, startColumn: 0, endColumn: 1 };
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount: 3, columnCount: 2, mergeData: [merge], cellData: { 1: { 1: { v: 'move' } }, 2: { 0: { v: 'stay' } } } } },
+        }, [[MergeCellController], [RefRangeService]]);
+        onTestFinished(() => bed.univer.dispose());
+        bed.get(MergeCellController);
+        const commands = bed.get(ICommandService);
+        for (const command of [
+            InsertRangeMoveDownCommand,
+            InsertRowMutation,
+            AddWorksheetMergeMutation,
+            RemoveWorksheetMergeMutation,
+            MoveRangeMutation,
+            SetRangeValuesMutation,
+            SetSelectionsOperation,
+        ]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = bed.sheet.getActiveSheet()!;
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(3);
+        expect(worksheet.getMergeData()).toEqual([]);
+        expect(worksheet.getCellRaw(2, 0)?.v).toBe('stay');
+        expect(worksheet.getCellRaw(2, 1)?.v).toBe('move');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getMergeData()).toEqual([merge]);
     });
 });

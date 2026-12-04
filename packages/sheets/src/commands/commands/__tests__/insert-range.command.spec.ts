@@ -500,7 +500,7 @@ describe('Test insert range commands', () => {
                 expect(await commandService.executeCommand(UndoCommand.id)).toBeTruthy();
             });
 
-            it('will append rows with anchor height when moving data below the current data range', async () => {
+            it('keeps the sheet size and existing row heights when data moves within the grid', async () => {
                 const localTestBed = createCommandTestBed({
                     id: 'test',
                     appVersion: '3.0.0-alpha',
@@ -514,6 +514,7 @@ describe('Test insert range commands', () => {
                             },
                             rowData: {
                                 0: { h: 40 },
+                                2: { h: 31 },
                             },
                             rowCount: 10,
                             columnCount: 10,
@@ -545,8 +546,8 @@ describe('Test insert range commands', () => {
                 })).resolves.toBe(true);
 
                 const worksheet = localGet(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId('sheet1')!;
-                expect(worksheet.getRowCount()).toBe(13);
-                expect(worksheet.getRowHeight(2)).toBe(40);
+                expect(worksheet.getRowCount()).toBe(10);
+                expect(worksheet.getRowHeight(2)).toBe(31);
                 expect(worksheet.getCell(4, 0)?.v).toBe('A2');
 
                 localTestBed.univer.dispose();

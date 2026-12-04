@@ -90,7 +90,10 @@ it.each([
         objects: [draft],
         type: DrawingApplyType.INSERT,
     };
+    const insertOpBefore = Tools.deepClone(insert.op);
     expect(bed.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, insert, options)).toBe(true);
+    expect(insert.op).toEqual(insertOpBefore);
+    expect(draft.sheetTransform).toEqual(legacy);
     const inserted = service.getDrawingByParam({ unitId, subUnitId, drawingId: legacyId })!;
     expect(inserted).not.toHaveProperty('sheetTransform');
     expect(bed.get(IDrawingManagerService).getDrawingByParam({ unitId, subUnitId, drawingId: legacyId })).toEqual(inserted);

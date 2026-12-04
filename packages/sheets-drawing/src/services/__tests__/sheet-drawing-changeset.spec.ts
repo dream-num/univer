@@ -170,4 +170,32 @@ describe('normalizeHistoricalSheetDrawingEdit', () => {
         expect(() => normalizeHistoricalSheetDrawingEdit(legacyOnly, unitId, subUnitId, () => undefined, () => undefined))
             .toThrow('Missing drawing for legacy placement edit.');
     });
+
+    it('detaches legacy drawing insert payloads so store hydration does not mutate params.op', () => {
+        const legacyDraft = { ...current, drawingId: 'legacy', sheetTransform: position(3) };
+        const directInsert = JSON1.insertOp([unitId, subUnitId, 'data', 'legacy'], legacyDraft as unknown as JSON1.Doc);
+        const normalizedDirect = normalize(directInsert);
+        expect(normalizedDirect).not.toBe(directInsert);
+        expect(normalizedDirect).toEqual(directInsert);
+
+        const applied = JSON1.type.apply(
+            { [unitId]: { [subUnitId]: { data: {}, order: [] } } } as unknown as JSON1.Doc,
+            normalizedDirect
+        ) as unknown as Record<string, Record<string, { data: Record<string, ISheetDrawing> }>>;
+        delete applied[unitId][subUnitId].data.legacy.sheetTransform;
+        expect(legacyDraft.sheetTransform).toEqual(position(3));
+
+        const containerDraft = { ...current, drawingId: 'nested', sheetTransform: position(4) };
+        const sheetInsert = JSON1.insertOp([unitId, subUnitId], { data: { nested: containerDraft }, order: ['nested'] } as unknown as JSON1.Doc);
+        const normalizedSheet = normalize(sheetInsert);
+        expect(normalizedSheet).not.toBe(sheetInsert);
+        expect(normalizedSheet).toEqual(sheetInsert);
+
+        const appliedSheet = JSON1.type.apply(
+            { [unitId]: {} } as unknown as JSON1.Doc,
+            normalizedSheet
+        ) as unknown as Record<string, Record<string, { data: Record<string, ISheetDrawing> }>>;
+        delete appliedSheet[unitId][subUnitId].data.nested.sheetTransform;
+        expect(containerDraft.sheetTransform).toEqual(position(4));
+    });
 });

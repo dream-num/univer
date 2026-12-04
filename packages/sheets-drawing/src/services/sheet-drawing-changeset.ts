@@ -15,7 +15,7 @@
  */
 
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
-import { JSON1 } from '@univerjs/core';
+import { JSON1, Tools } from '@univerjs/core';
 import type { ISetDrawingApplyMutationParams } from '../commands/mutations/set-drawing-apply.mutation';
 import type { ISheetDrawing } from './sheet-drawing.service';
 import {
@@ -104,8 +104,12 @@ function entryNeedsHistoricalNormalization(
     subUnitId: string,
     getDrawing: (drawingId: string) => ISheetDrawing | undefined
 ): boolean {
+    if (path.length <= 4) {
+        return component.i !== undefined && hasLegacyDrawingInInsert(component.i, path);
+    }
+
     const drawingId = getDrawingId(path, unitId, subUnitId);
-    if (drawingId === undefined || path.length < 5) return false;
+    if (drawingId === undefined) return false;
 
     const field = path[4];
     if (field === 'sheetTransform') return true;
@@ -159,13 +163,16 @@ export function normalizeHistoricalSheetDrawingEdit(
     const cursor = JSON1.type.readCursor(op);
     cursor.traverse(null, (component) => {
         const path = cursor.getPath();
+        const nextComponent = path.length <= 4 && component.i !== undefined && hasLegacyDrawingInInsert(component.i, path)
+            ? { ...component, i: Tools.deepClone(component.i) }
+            : component;
         const drawingId = getDrawingId(path, unitId, subUnitId);
         if (drawingId === undefined) {
-            result.mergeTree([...path, component]);
+            result.mergeTree([...path, nextComponent]);
             return;
         }
         const edit = edits.get(drawingId) ?? [];
-        edit.push([path.slice(4), component]);
+        edit.push([path.slice(4), nextComponent]);
         edits.set(drawingId, edit);
     });
 

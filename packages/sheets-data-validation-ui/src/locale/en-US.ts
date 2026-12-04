@@ -35,7 +35,7 @@ const locale = {
             },
         },
         operators: {
-            legal: 'is legal type',
+            legal: 'Is valid for this type',
         },
         validFail: {
             formulaError: 'The reference range contains invisible data, please readjust the range',

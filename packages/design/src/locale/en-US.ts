@@ -68,8 +68,8 @@ const locale = {
             opacity: 'Opacity',
             spectrum: 'Color spectrum',
             more: 'More Colors',
-            cancel: 'cancel',
-            confirm: 'ok',
+            cancel: 'Cancel',
+            confirm: 'OK',
         },
         GradientColorPicker: {
             add: 'Add gradient stop',

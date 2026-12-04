@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-data-validation': {
         operators: {
-            between: 'medzi',
-            greaterThan: 'väčšie ako',
-            greaterThanOrEqual: 'väčšie alebo rovné',
-            lessThan: 'menšie ako',
-            lessThanOrEqual: 'menšie alebo rovné',
-            equal: 'rovné',
-            notEqual: 'nerovné',
-            notBetween: 'nie medzi',
+            between: 'Medzi',
+            greaterThan: 'Väčšie ako',
+            greaterThanOrEqual: 'Väčšie alebo rovné',
+            lessThan: 'Menšie ako',
+            lessThanOrEqual: 'Menšie alebo rovné',
+            equal: 'Rovné',
+            notEqual: 'Nerovné',
+            notBetween: 'Nie medzi',
         },
         ruleName: {
             between: 'Je medzi {FORMULA1} a {FORMULA2}',
@@ -52,14 +52,14 @@ const locale: typeof enUS = {
         },
         date: {
             operators: {
-                between: 'medzi',
-                greaterThan: 'po',
-                greaterThanOrEqual: 'v alebo po',
-                lessThan: 'pred',
-                lessThanOrEqual: 'v alebo pred',
-                equal: 'rovné',
-                notEqual: 'nerovné',
-                notBetween: 'nie medzi',
+                between: 'Medzi',
+                greaterThan: 'Po',
+                greaterThanOrEqual: 'V alebo po',
+                lessThan: 'Pred',
+                lessThanOrEqual: 'V alebo pred',
+                equal: 'Rovné',
+                notEqual: 'Nerovné',
+                notBetween: 'Nie medzi',
             },
             ruleName: {
                 between: 'je medzi {FORMULA1} a {FORMULA2}',

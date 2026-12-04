@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'tipe yang sah',
+            legal: 'Tipe yang sah',
         },
         validFail: {
             formulaError: 'Rentang referensi berisi data yang tidak terlihat, harap sesuaikan rentangnya',

@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'là kiểu hợp lệ',
+            legal: 'Là kiểu hợp lệ',
         },
         validFail: {
             formulaError: 'Phạm vi tham chiếu chứa dữ liệu không hiển thị, vui lòng điều chỉnh lại phạm vi',

@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-data-validation': {
         operators: {
-            between: 'между',
-            greaterThan: 'больше чем',
-            greaterThanOrEqual: 'больше или равно',
-            lessThan: 'меньше чем',
-            lessThanOrEqual: 'меньше или равно',
-            equal: 'равно',
-            notEqual: 'не равно',
-            notBetween: 'не между',
+            between: 'Между',
+            greaterThan: 'Больше чем',
+            greaterThanOrEqual: 'Больше или равно',
+            lessThan: 'Меньше чем',
+            lessThanOrEqual: 'Меньше или равно',
+            equal: 'Равно',
+            notEqual: 'Не равно',
+            notBetween: 'Не между',
         },
         ruleName: {
             between: 'между {FORMULA1} и {FORMULA2}',
@@ -52,14 +52,14 @@ const locale: typeof enUS = {
         },
         date: {
             operators: {
-                between: 'между',
-                greaterThan: 'после',
-                greaterThanOrEqual: 'в или после',
-                lessThan: 'до',
-                lessThanOrEqual: 'в или до',
-                equal: 'равно',
-                notEqual: 'не равно',
-                notBetween: 'не между',
+                between: 'Между',
+                greaterThan: 'После',
+                greaterThanOrEqual: 'В или после',
+                lessThan: 'До',
+                lessThanOrEqual: 'В или до',
+                equal: 'Равно',
+                notEqual: 'Не равно',
+                notBetween: 'Не между',
             },
             ruleName: {
                 between: 'между {FORMULA1} и {FORMULA2}',

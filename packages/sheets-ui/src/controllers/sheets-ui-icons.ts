@@ -42,6 +42,7 @@ import {
     DeleteColumnDoubleIcon,
     DeleteIcon,
     DeleteRowDoubleIcon,
+    DistributedAlignIcon,
     DocPasteOptionsIcon,
     DownBorderDoubleIcon,
     DownloadImageIcon,
@@ -103,7 +104,6 @@ import {
     WriteIcon,
     ZoomInIcon,
 } from '@univerjs/icons';
-import { DistributedAlignIcon } from '../views/DistributedAlignIcon';
 
 export const sheetsUIIcons: IconMap = {
     AddImageIcon,

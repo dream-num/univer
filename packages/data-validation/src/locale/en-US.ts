@@ -17,14 +17,14 @@
 const locale = {
     'data-validation': {
         operators: {
-            between: 'between',
-            greaterThan: 'greater than',
-            greaterThanOrEqual: 'greater than or equal',
-            lessThan: 'less than',
-            lessThanOrEqual: 'less than or equal',
-            equal: 'equal',
-            notEqual: 'not equal',
-            notBetween: 'not between',
+            between: 'Between',
+            greaterThan: 'Greater than',
+            greaterThanOrEqual: 'Greater than or equal',
+            lessThan: 'Less than',
+            lessThanOrEqual: 'Less than or equal',
+            equal: 'Equal',
+            notEqual: 'Not equal',
+            notBetween: 'Not between',
         },
         ruleName: {
             between: 'Is between {FORMULA1} and {FORMULA2}',

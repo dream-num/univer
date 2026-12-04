@@ -65,10 +65,10 @@ const locale: typeof enUS = {
 
         functionType: {
             financial: 'Financier',
-            date: 'Date & Heure',
-            math: 'Math & Trigo',
+            date: 'Date & heure',
+            math: 'Math & trigo',
             statistical: 'Statistique',
-            lookup: 'Recherche & Référence',
+            lookup: 'Recherche & référence',
             database: 'Base de données',
             text: 'Texte',
             logical: 'Logique',

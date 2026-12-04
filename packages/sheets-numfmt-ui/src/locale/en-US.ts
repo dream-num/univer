@@ -36,7 +36,7 @@ const locale = {
         moreFmt: 'Formats',
         financialValue: 'Financial value',
         roundingCurrency: 'Rounding up the currency',
-        timeDuration: 'Duration Time',
+        timeDuration: 'Duration time',
         currencyDes: 'The currency format is used to represent general currency values. The accounting format aligns a column of values with decimal points',
         accountingDes: 'The accounting number format aligns a column of values with currency symbols and decimal points',
         dateType: 'Date Type',
@@ -46,7 +46,7 @@ const locale = {
         thousandthPercentileDes: 'The percentile format is used for the representation of ordinary numbers. Monetary and accounting formats provide a specialized format for monetary value calculations.',
         addDecimal: 'Increase decimal places',
         subtractDecimal: 'Decreasing decimal places',
-        customFormat: 'Custom Format',
+        customFormat: 'Custom format',
         customFormatDes: 'Generate custom number formats based on existing formats.',
         info: {
             error: 'Error',

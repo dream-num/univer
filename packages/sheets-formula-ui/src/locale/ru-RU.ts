@@ -101,7 +101,7 @@ const locale: typeof enUS = {
         },
         operation: {
             copyFormulaOnly: 'Копировать только формулу',
-            pasteFormula: 'Вставить Формулу',
+            pasteFormula: 'Вставить формулу',
         },
 
         rangeSelector: {

@@ -18,13 +18,13 @@ const locale = {
     'docs-drawing-ui': {
         title: 'Image',
         upload: {
-            float: 'Insert Image',
+            float: 'Insert image',
         },
         shape: {
             insert: {
-                title: 'Insert Shape',
-                rectangle: 'Insert Rectangle',
-                ellipse: 'Insert Ellipse',
+                title: 'Insert shape',
+                rectangle: 'Insert rectangle',
+                ellipse: 'Insert ellipse',
             },
         },
         panel: {
@@ -34,13 +34,13 @@ const locale = {
             delete: 'Delete',
             edit: 'Edit',
             crop: 'Crop',
-            reset: 'Reset Size',
+            reset: 'Reset size',
         },
         'image-text-wrap': {
-            title: 'Text Wrapping',
+            title: 'Text wrapping',
             wrappingStyle: 'Wrapping Style',
             square: 'Square',
-            topAndBottom: 'Top and Bottom',
+            topAndBottom: 'Top and bottom',
             inline: 'In line with text',
             behindText: 'Behind text',
             inFrontText: 'In front of text',

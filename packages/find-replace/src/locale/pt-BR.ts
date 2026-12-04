@@ -18,7 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'find-replace': {
-        toolbar: 'Localizar e Substituir',
+        toolbar: 'Localizar e substituir',
         mobile: {
             settings: 'Configurações de localizar e substituir',
             'settings-title': 'Configurações de Localizar e Substituir',
@@ -47,18 +47,18 @@ const locale: typeof enUS = {
             'match-the-whole-word': 'Corresponder palavra inteira',
             'find-direction': {
                 title: 'Direção da Pesquisa',
-                row: 'Pesquisar por Linha',
-                column: 'Pesquisar por Coluna',
+                row: 'Pesquisar por linha',
+                column: 'Pesquisar por coluna',
             },
             'find-scope': {
                 title: 'Intervalo da Pesquisa',
-                'current-sheet': 'Planilha Atual',
-                workbook: 'Pasta de Trabalho',
+                'current-sheet': 'Planilha atual',
+                workbook: 'Pasta de trabalho',
             },
             'find-by': {
                 title: 'Pesquisar Por',
-                value: 'Pesquisar por Valor',
-                formula: 'Localizar Fórmula',
+                value: 'Pesquisar por valor',
+                formula: 'Localizar fórmula',
             },
             'no-match': 'Pesquisa concluída, mas nenhuma correspondência foi encontrada.',
             'no-result': 'Nenhum Resultado',

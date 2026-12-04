@@ -70,7 +70,7 @@ const locale: typeof enUS = {
             opacity: 'Opacidade',
             spectrum: 'Espectro de cores',
             more: 'Mais Cores',
-            cancel: 'cancelar',
+            cancel: 'Cancelar',
             confirm: 'OK',
         },
         GradientColorPicker: {

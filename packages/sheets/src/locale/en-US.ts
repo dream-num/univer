@@ -53,10 +53,10 @@ const locale = {
             },
         },
         autoFill: {
-            copy: 'Copy Cell',
-            series: 'Fill Series',
-            formatOnly: 'Format Only',
-            noFormat: 'No Format',
+            copy: 'Copy cell',
+            series: 'Fill series',
+            formatOnly: 'Format only',
+            noFormat: 'No format',
         },
         merge: {
             confirm: {

@@ -844,6 +844,21 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
     }
 
+    private _isPaginatedCaretBeforeEdit(
+        skeleton: DocumentSkeleton,
+        caret: number | undefined,
+        invalidation: IDocumentLayoutInvalidation | undefined
+    ): boolean {
+        if (caret == null || !invalidation || caret >= invalidation.oldStart ||
+            skeleton.getAppliedPaginatedLayoutVersion() == null || skeleton.getLayoutProgress() != null) {
+            return false;
+        }
+        const position = skeleton.findNodePositionByCharIndex(caret);
+        const page = position && skeleton.getSkeletonData()?.pages[position.page];
+        return page != null && !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder &&
+            page.st <= caret && caret <= page.ed && page.ed < invalidation.oldStart;
+    }
+
     private _scheduleMainInteractionWindow(
         layoutRequestId: number,
         unitId: string,
@@ -854,6 +869,26 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         refreshMainSelection: boolean,
         preserveInactiveViewportAnchor: boolean
     ): void {
+        const handoff = (protectedRange?: IDocumentLayoutProtectedRange, preserveCompletedLayout = false) => {
+            this._queueWorkerHandoff(layoutRequestId, () => this._scheduleWorkerLayout(
+                layoutRequestId,
+                unitId,
+                skeleton,
+                options,
+                workerOptions,
+                protectedRange,
+                mainThreadCallbacks,
+                preserveInactiveViewportAnchor,
+                true,
+                preserveCompletedLayout
+            ));
+        };
+        if (this._isPaginatedCaretBeforeEdit(skeleton, options.priorityAnchor, workerOptions.invalidation)) {
+            // This page still has valid editable offsets and projected field text.
+            // Rebuilding it from the editable stream would paint the imported field result.
+            handoff();
+            return;
+        }
         // A local post-edit caret stays inside the mutation's new range, so Main
         // must rebuild from the mutation start (notably when Enter splits a
         // paragraph). A transformed local caret outside that range identifies a
@@ -931,20 +966,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     };
                     this._queueContinuousIdle(viewport);
                 }
-                this._queueWorkerHandoff(layoutRequestId, () => {
-                    this._scheduleWorkerLayout(
-                        layoutRequestId,
-                        unitId,
-                        skeleton,
-                        options,
-                        workerOptions,
-                        protectedRange,
-                        mainThreadCallbacks,
-                        preserveInactiveViewportAnchor,
-                        true,
-                        progress.mode === 'continuous' && progress.complete
-                    );
-                });
+                handoff(protectedRange, progress.mode === 'continuous' && progress.complete);
             },
         });
     }

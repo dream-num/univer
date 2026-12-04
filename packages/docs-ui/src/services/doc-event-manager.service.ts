@@ -703,6 +703,13 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         return [...this._getAllCustomRangeBounds()];
     }
 
+    getCustomRangeBound(range: ICustomRange, segmentId?: string, segmentPage = -1): ICustomRangeBound | undefined {
+        if (segmentId) {
+            return this._buildCustomRangeBound(range, segmentId, segmentPage) ?? undefined;
+        }
+        return this._getBodyCustomRangeBounds([range], this._getCustomRangeBoundsCache(), new Map()).bounds[0];
+    }
+
     getListContextMenuBulletByOffset(offsetX: number, offsetY: number): Nullable<IBulletBound> {
         const point = transformOffset2Bound(offsetX, offsetY, this._context.scene);
 

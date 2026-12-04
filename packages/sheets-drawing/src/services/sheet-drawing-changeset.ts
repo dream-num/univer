@@ -71,6 +71,8 @@ const isWholeField = (path: JSON1.Path, field: string) => path.length === 1 && p
 const isOrientationOn = (path: JSON1.Path, field: string) =>
     path.length === 2 && path[0] === field && ORIENTATION_FIELDS.has(path[1] as string);
 const editsField = (edit: DrawingEdit, field: string) => edit.some(([path]) => path[0] === field);
+const isGroupingDrawingEdit = (edit: DrawingEdit) =>
+    edit.some(([path, component]) => path[0] === 'groupId' && component.i !== undefined);
 
 type ReconcileAction = 'keep' | 'replace' | 'drop';
 
@@ -82,12 +84,15 @@ type ReconcileAction = 'keep' | 'replace' | 'drop';
 function getReconcileAction(
     path: JSON1.Path,
     component: JSON1.JSONOpComponent,
-    getCurrent: () => ISheetDrawing | undefined
+    getCurrent: () => ISheetDrawing | undefined,
+    preserveWholeAxisRemoval = false
 ): ReconcileAction {
     const wholeAxisAlign = isWholeField(path, 'axisAlignSheetTransform');
     if (!wholeAxisAlign && !isOrientationOn(path, 'transform')) return 'keep';
     if (isInsertOnly(component)) return valueAt(getCurrent(), path) !== undefined ? 'replace' : 'keep';
-    if (isRemoveOnly(component)) return wholeAxisAlign || valueAt(getCurrent(), path) === undefined ? 'drop' : 'keep';
+    if (isRemoveOnly(component)) {
+        return (!preserveWholeAxisRemoval && wholeAxisAlign) || valueAt(getCurrent(), path) === undefined ? 'drop' : 'keep';
+    }
     return 'keep';
 }
 
@@ -199,9 +204,10 @@ function translateHistoricalDrawingEdit(
     current: ISheetDrawing | undefined,
     getSkeleton: () => SpreadsheetSkeleton | undefined
 ): DrawingEdit {
+    const preserveWholeAxisRemoval = isGroupingDrawingEdit(edit);
     const cleaned = edit
         .filter(([path]) => !isOrientationOn(path, 'sheetTransform') && !isOrientationOn(path, 'axisAlignSheetTransform'))
-        .flatMap((entry) => reconcileWithLoadedValues(entry, current));
+        .flatMap((entry) => reconcileWithLoadedValues(entry, current, preserveWholeAxisRemoval));
 
     if (editsField(cleaned, 'axisAlignSheetTransform')) {
         return cleaned.filter(([path]) => path[0] !== 'sheetTransform');
@@ -231,9 +237,13 @@ function translateHistoricalDrawingEdit(
  * `axisAlignSheetTransform`, and its undo from `invertWithDoc` removes it while
  * restoring `sheetTransform`, from which the anchor is derived again.
  */
-function reconcileWithLoadedValues(entry: DrawingEditEntry, current: ISheetDrawing | undefined): DrawingEdit {
+function reconcileWithLoadedValues(
+    entry: DrawingEditEntry,
+    current: ISheetDrawing | undefined,
+    preserveWholeAxisRemoval: boolean
+): DrawingEdit {
     const [path, component] = entry;
-    const action = getReconcileAction(path, component, () => current);
+    const action = getReconcileAction(path, component, () => current, preserveWholeAxisRemoval);
     if (action === 'replace') return [[path, asReplace(component)]];
     if (action === 'drop') return [];
     return [entry];

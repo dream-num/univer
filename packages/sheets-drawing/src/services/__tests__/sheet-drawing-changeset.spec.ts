@@ -79,6 +79,14 @@ describe('normalizeHistoricalSheetDrawingEdit', () => {
         expect(normalize(op)).toEqual(top);
     });
 
+    it('preserves whole axisAlignSheetTransform removal when the same edit assigns groupId', () => {
+        const op = compose(
+            JSON1.removeOp(path('axisAlignSheetTransform'), true),
+            JSON1.insertOp(path('groupId'), 'group-1')
+        );
+        expect(normalize(op)).toEqual(op);
+    });
+
     it('turns an insert of angle/flipX/flipY/skewX/skewY on transform into a replace of the value loading filled in', () => {
         // XLSX imports keep the angle on sheetTransform only; loading copies it
         // into transform, while v1.5.2 clients inserted their own value.

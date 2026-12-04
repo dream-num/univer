@@ -853,10 +853,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             skeleton.getAppliedPaginatedLayoutVersion() == null) {
             return undefined;
         }
-        const position = skeleton.findNodePositionByCharIndex(caret);
-        const page = position && skeleton.getSkeletonData()?.pages[position.page];
+        const pageIndex = skeleton.findNodePositionByCharIndex(caret)?.page;
+        const page = pageIndex == null ? undefined : skeleton.getSkeletonData()?.pages[pageIndex];
         return page != null && !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder &&
-            page.st <= caret && caret <= page.ed && page.ed < invalidation.oldStart ? position.page : undefined;
+            page.st <= caret && caret <= page.ed && page.ed < invalidation.oldStart ? pageIndex : undefined;
     }
 
     private _scheduleMainInteractionWindow(

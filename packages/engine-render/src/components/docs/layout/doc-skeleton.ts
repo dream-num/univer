@@ -2174,26 +2174,24 @@ export class DocumentSkeleton extends Skeleton {
         const invalidationAnchor = layoutAnchor == null
             ? this._pendingInvalidationAnchor ?? undefined
             : Math.min(layoutAnchor, this._pendingInvalidationAnchor ?? layoutAnchor);
-        // A cancelled typing generation leaves the last complete skeleton in the
-        // coordinate space that existed before the first uncommitted edit. Map the
-        // replacement physical page from that stable dirty anchor, not from the
-        // latest logical caret, which may already have crossed the stale page end.
         const mutationDelta = invalidation == null ? 0 : invalidation.newEnd - invalidation.oldEnd;
-        let priorityPageAnchor = priorityAnchor;
-        if (priorityPageAnchor != null && invalidation != null) {
-            if (priorityPageAnchor >= invalidation.newEnd) {
-                priorityPageAnchor -= mutationDelta;
-            } else if (priorityPageAnchor >= invalidation.oldStart) {
-                priorityPageAnchor = invalidation.oldStart;
-            }
-        }
-        priorityPageAnchor ??= invalidationAnchor;
-        const priorityPageIndex = priorityPageAnchor == null || previousSkeleton == null
+        const priorityPageAnchor = priorityAnchor == null
+            ? invalidationAnchor
+            : mapCurrentOffsetToPrevious(priorityAnchor, invalidation);
+        // A foreground edit is relative to the most recently displayed page. Repeated
+        // typing can extend that page beyond its boundary in the last complete layout.
+        const prioritySkeleton = mode === 'paginated' && invalidation != null && layoutOptions?.reuseUnaffectedTail === false
+            ? this._skeletonData ?? previousSkeleton
+            : previousSkeleton;
+        let priorityPageIndex = priorityPageAnchor == null || prioritySkeleton == null
             ? -1
-            : this._findBodyPageIndex(previousSkeleton.pages, priorityPageAnchor);
-        const previousPriorityPage = priorityPageIndex < 0
-            ? null
-            : previousSkeleton?.pages[priorityPageIndex] ?? null;
+            : this._findBodyPageIndex(prioritySkeleton.pages, priorityPageAnchor);
+        let previousPriorityPage = prioritySkeleton?.pages[priorityPageIndex];
+        if (priorityPageIndex < 0 && priorityPageAnchor != null && previousSkeleton && previousSkeleton !== prioritySkeleton) {
+            // The foreground window can still contain placeholders outside the current page.
+            priorityPageIndex = this._findBodyPageIndex(previousSkeleton.pages, priorityPageAnchor);
+            previousPriorityPage = previousSkeleton.pages[priorityPageIndex];
+        }
         const previousPriorityPageEnd = previousPriorityPage == null
             ? null
             : getLastBodyFlowCharIndex(previousPriorityPage);

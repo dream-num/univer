@@ -4911,6 +4911,51 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
+    it('keeps successive foreground edits on the displayed page while pagination is pending', () => {
+        const metrics = mockCanvasTextMetrics();
+        const nextPages = Array.from({ length: 8 }, (_, i) => `Following page ${i}`);
+        const createBed = (text: string) => {
+            const content = ['Heading', text, ...nextPages].join('\r');
+            return createParagraphLayoutTestBed(content, {
+                body: {
+                    paragraphs: Array.from(content.matchAll(/\r|$/g), ({ index }, i) => ({
+                        startIndex: index,
+                        paragraphStyle: { pageBreakBefore: i >= 2 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 260, height: 260 } },
+            });
+        };
+        let text = 'Edit here';
+        const bed = createBed(text);
+        bed.injector.add([DocumentSkeleton, { useFactory: DocumentSkeleton.create, deps: [DocumentViewModel, LocaleService] }]);
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const oldPageEnd = skeleton.getSkeletonData()!.pages[0].ed;
+            let caret = 'Heading\r'.length + text.length;
+            for (const phrase of ['第一段输入的文字', '继续输入并换行']) {
+                const start = caret;
+                text += phrase;
+                caret += phrase.length;
+                bed.viewModel.reset(createBed(text).dataModel);
+                const generation = skeleton.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: start,
+                    priorityAnchor: caret,
+                    invalidation: { oldStart: start, oldEnd: start, newEnd: caret },
+                    reuseUnaffectedTail: false,
+                });
+                const progress = skeleton.stepIncrementalLayout(generation, 0);
+                expect(progress).toMatchObject({ anchorReady: true, complete: false });
+                expect(caret).toBeGreaterThan(oldPageEnd);
+                expect(skeleton.findNodePositionByCharIndex(caret, true)?.page).toBe(0);
+            }
+        } finally {
+            metrics.mockRestore();
+        }
+    });
+
     it.each(['x', '你'])('rebuilds a continued paragraph from its first page for an inline edit (%s)', (replacement) => {
         const metrics = mockCanvasTextMetrics();
         const paragraph = 'alpha beta '.repeat(10);

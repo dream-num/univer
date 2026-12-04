@@ -60,6 +60,7 @@ const locale = {
             left: 'left',
             center: 'center',
             right: 'right',
+            distributed: 'distributed',
             top: 'top',
             middle: 'middle',
             bottom: 'bottom',

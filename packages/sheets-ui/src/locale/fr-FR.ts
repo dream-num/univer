@@ -62,6 +62,7 @@ const locale: typeof enUS = {
             left: 'gauche',
             center: 'centre',
             right: 'droite',
+            distributed: 'distribué',
             top: 'haut',
             middle: 'milieu',
             bottom: 'bas',

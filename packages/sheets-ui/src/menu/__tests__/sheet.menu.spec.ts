@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import { ICommandService, IPermissionService, RedoCommand, UndoCommand } from '@univerjs/core';
+import { HorizontalAlign, ICommandService, IPermissionService, RedoCommand, UndoCommand } from '@univerjs/core';
 import {
+    SetHorizontalTextAlignCommand,
     SetTabColorCommand,
     SetTabColorMutation,
     SetWorksheetActiveOperation,
@@ -24,7 +25,25 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
+import { HorizontalAlignMenuItemFactory } from '../menu';
 import { ChangeColorSheetMenuItemFactory } from '../sheet.menu';
+
+describe('horizontal alignment menu', () => {
+    it('offers distributed alignment through the horizontal text alignment command', () => {
+        const testBed = createCommandTestBed();
+        try {
+            const menu = HorizontalAlignMenuItemFactory(testBed.univer.__getInjector());
+            expect(menu.id).toBe(SetHorizontalTextAlignCommand.id);
+            expect(menu.selections).toContainEqual({
+                label: 'sheets-ui.align.distributed',
+                icon: 'AlignTextBothIcon',
+                value: HorizontalAlign.DISTRIBUTED,
+            });
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+});
 
 describe('sheet tab color menu', () => {
     it('reads current tab colors and resets through the undoable tab color command', async () => {

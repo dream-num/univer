@@ -62,6 +62,7 @@ const locale: typeof enUS = {
             left: '왼쪽',
             center: '가운데',
             right: '오른쪽',
+            distributed: '균등 분할',
             top: '위쪽',
             middle: '가운데',
             bottom: '아래쪽',

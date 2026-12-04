@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../../locale/types';
-import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
-import type { MobileDrawerSnap } from '../mobile-drawer/MobileDrawer';
-import type { IRenderedSidebarOptions, ISidebarMethodOptions } from './Sidebar';
 import { LocaleService } from '@univerjs/core';
 import { MobileActionRowGroup } from '@univerjs/design';
 import { CloseIcon } from '@univerjs/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { LocaleKey } from '../../../locale/types';
+import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
+import type { MobileDrawerSnap } from '../mobile-drawer/MobileDrawer';
+import type { IRenderedSidebarOptions, ISidebarMethodOptions } from './Sidebar';
 import { ISidebarService } from '../../../services/sidebar/sidebar.service';
 import { useDependency, useObservable } from '../../../utils/di';
 import { MobileDrawer } from '../mobile-drawer/MobileDrawer';
@@ -78,7 +78,7 @@ export function MobileSidebar() {
                     aria-label={localeService.t<LocaleKey>('ui.sidebar.close')}
                     className="
                       univer-pointer-events-auto univer-absolute univer-inset-0 univer-m-0 univer-appearance-none
-                      univer-rounded-none univer-border-0 univer-bg-black/35 univer-p-0
+                      univer-rounded-none univer-border-0 univer-bg-gray-1000 univer-p-0 univer-opacity-[0.35]
                     "
                     onClick={close}
                 />
@@ -99,11 +99,11 @@ export function MobileSidebar() {
                   univer-bg-gray-0 univer-text-gray-900
                   dark:!univer-bg-gray-900 dark:!univer-text-gray-0
                 "
-                contentClassName="univer-min-h-0 univer-px-4 univer-pb-4"
+                contentClassName="univer-min-h-0"
                 header={(
                     <header
                         className="
-                          univer-flex univer-h-12 univer-flex-1 univer-items-center univer-justify-between univer-px-4
+                          univer-flex univer-h-12 univer-flex-1 univer-items-center univer-justify-between univer-px-3
                         "
                     >
                         <div className="univer-min-w-0 univer-truncate univer-text-base univer-font-semibold">{options.header}</div>
@@ -111,7 +111,7 @@ export function MobileSidebar() {
                             ref={closeButtonRef}
                             type="button"
                             className="
-                              univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center
+                              univer-flex univer-size-11 univer-shrink-0 univer-items-center univer-justify-center
                               univer-rounded-full univer-border-0 univer-bg-transparent univer-text-xl
                               univer-text-gray-600 univer-outline-none
                               active:univer-bg-gray-100
@@ -130,7 +130,7 @@ export function MobileSidebar() {
                         <footer
                             className="
                               univer-shrink-0 univer-border-0 univer-border-t univer-border-solid univer-border-gray-200
-                              univer-p-4
+                              univer-p-3
                               dark:!univer-border-gray-700
                             "
                         >

@@ -16,8 +16,10 @@
 
 import type { ICellData, IObjectMatrixPrimitiveType, Nullable } from '@univerjs/core';
 import { CellValueType, ObjectMatrix } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { IRuntimeUnitDataType } from '../../../../basics/common';
+import type { Isblank } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { CellReferenceObject } from '../../../../engine/reference-object/cell-reference-object';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
@@ -29,10 +31,13 @@ import {
     StringValueObject,
 } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Isblank } from '../index';
 
 describe('Test isblank function', () => {
-    const testFunction = new Isblank(FUNCTION_NAMES_INFORMATION.ISBLANK);
+    let testFunction: Isblank;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISBLANK);
+    });
 
     function createReference(cells: IObjectMatrixPrimitiveType<ICellData>, token = 'A1') {
         const reference = new CellReferenceObject(token);

@@ -14,56 +14,8 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { numericAggregate } from '../excel-powers';
 
-export class Sumsq extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 255;
-
-    override calculate(...variants: BaseValueObject[]) {
-        let accumulatorAll: BaseValueObject = NumberValueObject.create(0);
-        const exponent = NumberValueObject.create(2);
-
-        for (let i = 0; i < variants.length; i++) {
-            let variant = variants[i];
-
-            if (variant.isString()) {
-                variant = variant.convertToNumberObjectValue();
-            }
-
-            if (variant.isError()) {
-                return variant;
-            }
-
-            if (variant.isArray()) {
-                (variant as ArrayValueObject).iterator((valueObject) => {
-                    // 'test', ' ',  blank cell, TRUE and FALSE are ignored
-                    if (valueObject == null || valueObject.isString() || valueObject.isBoolean() || valueObject.isNull()) {
-                        return true; // continue
-                    }
-
-                    if (valueObject.isError()) {
-                        accumulatorAll = valueObject;
-                        return false; // break
-                    }
-
-                    accumulatorAll = (accumulatorAll as NumberValueObject).plus(
-                        (valueObject as BaseValueObject).pow(exponent)
-                    ) as BaseValueObject;
-                });
-            } else {
-                accumulatorAll = accumulatorAll.plus(variant.pow(exponent));
-            }
-
-            if (accumulatorAll.isError()) {
-                return accumulatorAll;
-            }
-        }
-
-        return accumulatorAll;
-    }
-}
+export const Sumsq: Ctor<BaseFunction> = numericAggregate(false);

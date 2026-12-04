@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Code } from '../../code';
+import type { ExcelChar } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
-import { Code } from '../../code';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Char } from '../index';
 
 describe('Test char function', () => {
-    const testFunction = new Char(FUNCTION_NAMES_TEXT.CHAR);
+    let testFunction: ExcelChar;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.CHAR);
+    });
 
     describe('Char', () => {
         it('Value is normal', () => {
@@ -40,9 +45,8 @@ describe('Test char function', () => {
         });
 
         it('Number is a code point above U+FFFF', () => {
-            // Google Sheets' CHAR accepts full code points; CHAR and UNICHAR behave the same there.
-            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(128512)))).toStrictEqual('\u{1F600}');
-            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(65601)))).toStrictEqual('\u{10041}');
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(128512)))).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(65601)))).toStrictEqual(ErrorType.VALUE);
         });
 
         it('Number is between 128 and 159', () => {
@@ -53,7 +57,7 @@ describe('Test char function', () => {
 
         it('Number is a surrogate or non-character code point', () => {
             for (const codePoint of [55296, 57343, 64976, 65535, 1114111]) {
-                expect(getObjectValue(testFunction.calculate(NumberValueObject.create(codePoint)))).toStrictEqual(ErrorType.NA);
+                expect(getObjectValue(testFunction.calculate(NumberValueObject.create(codePoint)))).toStrictEqual(ErrorType.VALUE);
             }
         });
 
@@ -63,11 +67,11 @@ describe('Test char function', () => {
         });
 
         it('Round trips with CODE', () => {
-            const code = new Code(FUNCTION_NAMES_TEXT.CODE);
+            const code = getRegisteredFunction<Code>(FUNCTION_NAMES_TEXT.CODE);
 
             for (const codePoint of [65, 256, 8364, 65601, 128512]) {
                 const character = testFunction.calculate(NumberValueObject.create(codePoint));
-                expect(getObjectValue(code.calculate(character))).toStrictEqual(codePoint);
+                expect(getObjectValue(code.calculate(character))).toStrictEqual(codePoint <= 255 ? codePoint : ErrorType.VALUE);
             }
         });
 

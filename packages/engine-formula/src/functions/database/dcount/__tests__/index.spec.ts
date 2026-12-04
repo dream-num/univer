@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DcountFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_DATABASE } from '../../function-names';
-import { Dcount } from '../index';
 
 describe('Test dcount function', () => {
-    const testFunction = new Dcount(FUNCTION_NAMES_DATABASE.DCOUNT);
+    let testFunction: InstanceType<typeof DcountFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATABASE.DCOUNT);
+    });
 
     describe('Dcount', () => {
         it('Value is normal', () => {
@@ -187,7 +192,7 @@ describe('Test dcount function', () => {
 
             const field2 = NullValueObject.create();
             const result2 = testFunction.calculate(database, field2, criteria);
-            expect(getObjectValue(result2)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result2)).toStrictEqual(2);
 
             const field3 = BooleanValueObject.create(true);
             const result3 = testFunction.calculate(database, field3, criteria);

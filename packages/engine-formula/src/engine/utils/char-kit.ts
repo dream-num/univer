@@ -28,22 +28,6 @@ export function isNonCharacterCodePoint(codePoint: number) {
     return (codePoint >= 0xFDD0 && codePoint <= 0xFDEF) || (codePoint & 0xFFFF) >= 0xFFFE;
 }
 
-/**
- * excel logic is cofusing, so we use google sheet logic
- *
- * @param text
- * @returns number
- */
-export function charLenByte(text: string): number {
-    let byteCount = 0;
-
-    for (let i = 0; i < text.length; i++) {
-        byteCount += getCharLenByteInText(text, i);
-    }
-
-    return byteCount;
-}
-
 export function getCharLenByteInText(text: string, charIndex: number, direction: 'ltr' | 'rtl' = 'ltr'): number {
     const codePoint = getCodePoint(text, charIndex, direction);
     return codePoint > 255 ? 2 : 1;

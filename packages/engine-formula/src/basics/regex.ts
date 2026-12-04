@@ -131,11 +131,6 @@ export function regexTestSingleColumn(token: string): boolean {
     return REFERENCE_REGEX_SINGLE_COLUMN_PRECOMPILING.test(token);
 }
 
-export function regexTestSuperTableColumn(token: string): boolean {
-    SUPER_TABLE_COLUMN_REGEX_PRECOMPILING.lastIndex = 0;
-    return SUPER_TABLE_COLUMN_REGEX_PRECOMPILING.test(token);
-}
-
 export function regexTestReferenceTableAllColumn(token: string): boolean {
     REFERENCE_TABLE_ALL_COLUMN_REGEX_PRECOMPILING.lastIndex = 0;
     return REFERENCE_TABLE_ALL_COLUMN_REGEX_PRECOMPILING.test(token);

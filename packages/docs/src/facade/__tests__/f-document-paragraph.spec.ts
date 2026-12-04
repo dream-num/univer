@@ -15,9 +15,9 @@
  */
 
 import type { IDocumentData, Univer } from '@univerjs/core';
-import type { FDocument } from '../f-document';
-import { BooleanNumber, DataStreamTreeTokenType, DocumentBlockRangeType, ICommandService, IUndoRedoService, PresetListType } from '@univerjs/core';
+import { BooleanNumber, DataStreamTreeTokenType, DocStyleType, DocumentBlockRangeType, DocumentFlavor, ICommandService, IUndoRedoService, NumberUnitType, PresetListType, resolveDocumentParagraphBullet, resolveDocumentParagraphStyle } from '@univerjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { FDocument } from '../f-document';
 import { UpdateDocumentParagraphStyleCommand } from '../../commands/commands/update-document-paragraph-style.command';
 import {
     createBulletDocument,
@@ -42,6 +42,195 @@ describe('FDocumentParagraph', () => {
     afterEach(() => {
         univer?.dispose();
         univer = null;
+    });
+
+    it('replaces a formatted match, preserving its neighbors and undo history', () => {
+        const emphasis = { bl: BooleanNumber.TRUE, cl: { rgb: '#C00000' } };
+        createDocumentFacade(createDocumentData('doc', {
+            dataStream: 'Rate 9% today\r\n',
+            paragraphs: [{ startIndex: 13, paragraphId: 'rate' }],
+            textRuns: [{ st: 5, ed: 7, ts: emphasis }, { st: 8, ed: 13, ts: { it: BooleanNumber.TRUE } }],
+        }));
+        const p = document.getParagraphs()[0];
+        const before = p.getTextRange().getExplicitTextStyleRuns();
+        expect(p.findText('9%')!.replaceText('32%')).toBe(true);
+        expect(p.getText()).toBe('Rate 32% today');
+        expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual([
+            { startOffset: 5, endOffset: 8, textStyle: emphasis },
+            { startOffset: 9, endOffset: 14, textStyle: { it: BooleanNumber.TRUE } },
+        ]);
+        expect(p.getTextRange().replaceText(p.getText())).toBe(true);
+        expect(document.undo()).toBe(true);
+        expect(p.getText()).toBe('Rate 9% today');
+        expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual(before);
+        expect(document.redo()).toBe(true);
+        expect(p.getText()).toBe('Rate 32% today');
+        expect(p.setText(p.getText())).toBe(true);
+        expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual([]);
+    });
+
+    it('uses the first selected style on replacement and preserves formatting outside local edits', () => {
+        createDocumentFacade(createDocumentData('doc', {
+            dataStream: '张三负责上海\r\n',
+            paragraphs: [{ startIndex: 6, paragraphId: 'assignment' }],
+            textRuns: [{ st: 2, ed: 4, ts: { bl: BooleanNumber.TRUE } }],
+        }));
+        const p = document.getParagraphs()[0];
+        expect(p.getTextRange().replaceText('张三和李四负责北京')).toBe(true);
+        expect(p.getText()).toBe('张三和李四负责北京');
+        expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual([]);
+        expect(document.undo()).toBe(true);
+        expect(p.findText('张三')!.replaceText('张三和李四')).toBe(true);
+        expect(p.findText('上海')!.replaceText('北京')).toBe(true);
+        expect(p.getText()).toBe('张三和李四负责北京');
+        expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual([
+            { startOffset: 5, endOffset: 7, textStyle: { bl: BooleanNumber.TRUE } },
+        ]);
+        expect(p.findText('李四负责')!.replaceText('')).toBe(true);
+        expect(p.getText()).toBe('张三和北京');
+    });
+
+    it('inherits the adjacent character style at a caret within the same paragraph', () => {
+        createDocumentFacade(createDocumentData('doc', {
+            dataStream: 'A😀B\rC\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'one' }, { startIndex: 6, paragraphId: 'two' }],
+            textRuns: [{ st: 1, ed: 3, ts: { bl: BooleanNumber.TRUE } }, { st: 5, ed: 6, ts: { it: BooleanNumber.TRUE } }],
+        }));
+        expect(document.getTextRange(5, 5).replaceText('新')).toBe(true);
+        expect(document.getTextRange(5, 7).getCommonExplicitTextStyle()).toEqual({ it: BooleanNumber.TRUE });
+        expect(document.getTextRange(3, 3).replaceText('!')).toBe(true);
+        expect(document.getTextRange(1, 4).getCommonExplicitTextStyle()).toEqual({ bl: BooleanNumber.TRUE });
+        expect(document.getTextRange(0, 0).replaceText('x')).toBe(true);
+        expect(document.getParagraphs().map((p) => p.getText())).toEqual(['xA😀!B', '新C']);
+    });
+
+    it('inherits the first named style of a mixed match and preserves the trailing style', () => {
+        createDocumentFacade(createDocumentData('doc', {
+            dataStream: 'ABCD\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'styles' }],
+            textRuns: [{ st: 0, ed: 2, sId: 'first' }, { st: 2, ed: 4, sId: 'second' }],
+        }));
+        const p = document.getParagraphs()[0];
+        expect(p.findText('BC')!.replaceText('😀!')).toBe(true);
+        expect(p.getText()).toBe('A😀!D');
+        expect(document.getBody().textRuns).toMatchObject([
+            { st: 0, ed: 4, sId: 'first' },
+            { st: 4, ed: 5, sId: 'second' },
+        ]);
+    });
+
+    it.each([
+        ['XYZ123', { bl: BooleanNumber.TRUE }, { it: BooleanNumber.TRUE }],
+        ['UVW', { it: BooleanNumber.TRUE }, { bl: BooleanNumber.TRUE }],
+        ['A78D', { bl: BooleanNumber.TRUE }, { it: BooleanNumber.TRUE }],
+    ] as const)('applies the first character style to the entire replacement %s', (replacement, first, last) => {
+        createDocumentFacade(createDocumentData('doc', {
+            dataStream: '[ABCD]\r\n',
+            paragraphs: [{ startIndex: 6, paragraphId: 'mixed' }],
+            textRuns: [{ st: 1, ed: 3, ts: first }, { st: 3, ed: 5, ts: last }],
+        }));
+        const p = document.getParagraphs()[0];
+        expect(p.findText('ABCD')!.replaceText(replacement)).toBe(true);
+        expect(p.getText()).toBe(`[${replacement}]`);
+        expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual([
+            { startOffset: 1, endOffset: 1 + replacement.length, textStyle: first },
+        ]);
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('edits inherited character indents through save, undo and redo (%s)', (documentFlavor) => {
+        const data = createSimpleDocument();
+        data.documentStyle = { ...data.documentStyle, documentFlavor };
+        data.styles = {
+            base: { name: 'Base', type: DocStyleType.paragraph, paragraphStyle: {
+                indentStart: { v: 2, u: NumberUnitType.CHARACTER, fallback: 12 },
+                hanging: { v: 2, u: NumberUnitType.CHARACTER, fallback: 12 },
+            } },
+        };
+        data.body!.paragraphs![0].styleId = 'base';
+        createDocumentFacade(data);
+        const paragraph = document.getParagraphs()[0];
+        const update = { indentStart: { v: 24 }, indentFirstLine: { v: 16 } };
+        expect(paragraph.setStyle(update)).toBe(true);
+        const expected = documentFlavor === DocumentFlavor.TRADITIONAL
+            ? {
+                indentStart: { v: 0, u: NumberUnitType.CHARACTER, fallback: 24 },
+                indentFirstLine: { v: 0, u: NumberUnitType.CHARACTER, fallback: 16 },
+            }
+            : update;
+        expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(expected);
+        const saved = document.save();
+        expect(resolveDocumentParagraphStyle(saved.documentStyle, expected, {
+            styles: saved.styles,
+            paragraphStyleId: 'base',
+        }).hanging?.fallback).toBeUndefined();
+        expect(document.undo()).toBe(true);
+        expect(paragraph.getInfo().paragraph.paragraphStyle).toBeUndefined();
+        expect(document.redo()).toBe(true);
+        expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(expected);
+        createDocumentFacade(saved);
+        expect(document.getParagraphs()[0].getInfo().paragraph.paragraphStyle).toEqual(expected);
+        expect(update).toEqual({ indentStart: { v: 24 }, indentFirstLine: { v: 16 } });
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN].flatMap((documentFlavor) =>
+        ['named', 'direct', 'default'].map((owner) => ({ documentFlavor, owner }))))('edits line-unit paragraph spacing through save, undo and redo ($documentFlavor, $owner)', ({ documentFlavor, owner }) => {
+        for (const value of [0, 24]) {
+            const data = createSimpleDocument();
+            const original = {
+                spaceAbove: { v: 2, u: NumberUnitType.LINE, fallback: 12 },
+                spaceBelow: { v: 3, u: NumberUnitType.LINE, fallback: 12 },
+            };
+            data.documentStyle = { ...data.documentStyle, documentFlavor };
+            if (owner === 'named') {
+                data.styles = { base: { name: 'Base', type: DocStyleType.paragraph, paragraphStyle: original } };
+                data.body!.paragraphs![0].styleId = 'base';
+            } else if (owner === 'direct') {
+                data.body!.paragraphs![0].paragraphStyle = original;
+            } else {
+                data.documentStyle.defaultParagraphStyle = original;
+            }
+            createDocumentFacade(data);
+            const paragraph = document.getParagraphs()[0];
+            const before = paragraph.getInfo().paragraph.paragraphStyle;
+            const update = { spaceAbove: { v: value }, spaceBelow: { v: 16 } };
+            expect(paragraph.setStyle(update)).toBe(true);
+            const expected = documentFlavor === DocumentFlavor.TRADITIONAL
+                ? { spaceAbove: { v: 0, u: NumberUnitType.LINE, fallback: value }, spaceBelow: { v: 0, u: NumberUnitType.LINE, fallback: 16 } }
+                : update;
+            expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(expected);
+            const saved = document.save();
+            expect(document.undo()).toBe(true);
+            expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(before);
+            expect(document.redo()).toBe(true);
+            expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(expected);
+            createDocumentFacade(saved);
+            expect(document.getParagraphs()[0].getInfo().paragraph.paragraphStyle).toEqual(expected);
+            expect(update).toEqual({ spaceAbove: { v: value }, spaceBelow: { v: 16 } });
+            expect(original).toEqual({ spaceAbove: { v: 2, u: NumberUnitType.LINE, fallback: 12 }, spaceBelow: { v: 3, u: NumberUnitType.LINE, fallback: 12 } });
+        }
+    });
+
+    it.each(['indentFirstLine', 'hanging'] as const)('replaces a direct character indent when editing %s with an absolute value', (key) => {
+        const opposite = key === 'hanging' ? 'indentFirstLine' : 'hanging';
+        const data = createSimpleDocument();
+        data.documentStyle = { ...data.documentStyle, documentFlavor: DocumentFlavor.TRADITIONAL };
+        const original = { [opposite]: { v: 2, u: NumberUnitType.CHARACTER, fallback: 12 } };
+        data.body!.paragraphs![0].paragraphStyle = original;
+        createDocumentFacade(data);
+        const paragraph = document.getParagraphs()[0];
+        expect(paragraph.setStyle({ [key]: { v: 16 } })).toBe(true);
+        const saved = document.save();
+        const style = saved.body!.paragraphs![0].paragraphStyle!;
+        const resolved = resolveDocumentParagraphStyle(saved.documentStyle, style);
+        expect(resolved[key]).toEqual({ v: 0, u: NumberUnitType.CHARACTER, fallback: 16 });
+        expect(resolved[opposite]?.v ?? 0).toBe(0);
+        expect(resolved[opposite]?.fallback).toBeUndefined();
+        expect(document.undo()).toBe(true);
+        expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(original);
+        expect(document.redo()).toBe(true);
+        expect(paragraph.getInfo().paragraph.paragraphStyle).toEqual(style);
+        createDocumentFacade(saved);
+        expect(document.getParagraphs()[0].getInfo().paragraph.paragraphStyle).toEqual(style);
     });
 
     it('keeps paragraph handles stable when text is duplicated or inserted before them', () => {
@@ -85,6 +274,29 @@ describe('FDocumentParagraph', () => {
         expect(document.save().body?.paragraphs?.[0].bullet?.listType).toBe(PresetListType.CHECK_LIST_CHECKED);
         expect(task.setTaskChecked(false)).toBe(true);
         expect(document.save().body?.paragraphs?.[0].bullet?.listType).toBe(PresetListType.CHECK_LIST);
+    });
+
+    it('reads inherited checklists and keeps their parent counter live after checking', () => {
+        const data = createSimpleDocument();
+        data.styles = {
+            base: { name: 'Base', type: DocStyleType.paragraph, bullet: { listId: 'original', listType: PresetListType.CHECK_LIST } },
+            child: { name: 'Child', type: DocStyleType.paragraph, basedOn: 'base', bullet: { nestingLevel: 1 } },
+        };
+        data.body!.paragraphs![0].styleId = 'child';
+        data.body!.paragraphs![1].styleId = 'child';
+        data.body!.paragraphs![1].bullet = null;
+        createDocumentFacade(data);
+        const [task, disabled] = document.getParagraphs();
+        expect(task.isListItem()).toBe(true);
+        expect(task.isTask()).toBe(true);
+        expect(disabled.isListItem()).toBe(false);
+        expect(disabled.setTaskChecked(true)).toBe(false);
+        expect(task.setTaskChecked(true)).toBe(true);
+        const snapshot = document.getDocumentDataModel().getSnapshot();
+        expect(snapshot.body!.paragraphs![0].bullet).toEqual({ listType: PresetListType.CHECK_LIST_CHECKED });
+        snapshot.styles!.base.bullet!.listId = 'changed-parent';
+        expect(resolveDocumentParagraphBullet(snapshot, snapshot.body!.paragraphs![0])).toMatchObject({ listId: 'changed-parent', nestingLevel: 1, listType: PresetListType.CHECK_LIST_CHECKED });
+        expect(task.setTaskChecked(false)).toBe(true);
     });
 
     it('applies paragraph text style to the paragraph text range', () => {

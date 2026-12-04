@@ -167,7 +167,7 @@ class TestSidebarService extends Disposable {
     }
 }
 
-class TestSheetClipboardService extends Disposable {
+export class TestSheetClipboardService extends Disposable {
     private _clipboardHooks: any[] = [];
     private readonly _showMenu$ = new BehaviorSubject(false);
     readonly showMenu$ = this._showMenu$.asObservable();

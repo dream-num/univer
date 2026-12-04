@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import type { IWorkbookData } from '@univerjs/core';
-import type { ISelectionWithStyle } from '@univerjs/sheets';
+import type { IWorkbookData, Workbook } from '@univerjs/core';
 import { ICommandService, IUniverInstanceService, LocaleType, toDisposable, Univer, UniverInstanceType } from '@univerjs/core';
 import { SheetsSelectionsService } from '@univerjs/sheets';
 import { CellPopupManagerService } from '@univerjs/sheets-ui';
@@ -35,6 +34,7 @@ const workbookData: IWorkbookData = {
             id: 'sheet-1',
             name: 'Sheet 1',
             cellData: {},
+            mergeData: [{ startRow: 2, startColumn: 3, endRow: 7, endColumn: 8 }],
         },
     },
 };
@@ -45,33 +45,10 @@ class TestCellPopupManagerService {
     }
 }
 
-function createSelection(row: number, col: number): ISelectionWithStyle {
-    return {
-        range: {
-            startRow: row,
-            endRow: row,
-            startColumn: col,
-            endColumn: col,
-        },
-        primary: {
-            startRow: row,
-            endRow: row,
-            startColumn: col,
-            endColumn: col,
-            actualRow: row,
-            actualColumn: col,
-            isMerged: false,
-            isMergedMainCell: false,
-        },
-        style: null,
-    };
-}
-
 describe('AddNotePopupOperation', () => {
     let univer: Univer;
     let commandService: ICommandService;
-    let selectionsService: SheetsSelectionsService;
-    let notePopupService: SheetsNotePopupService;
+    let workbook: Workbook;
 
     beforeEach(() => {
         univer = new Univer();
@@ -80,20 +57,24 @@ describe('AddNotePopupOperation', () => {
         injector.add([CellPopupManagerService, { useClass: TestCellPopupManagerService as never }]);
         injector.add([SheetsNotePopupService]);
 
-        univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData);
+        workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, workbookData);
         injector.get(IUniverInstanceService).focusUnit('note-workbook');
         commandService = injector.get(ICommandService);
         commandService.registerCommand(AddNotePopupOperation);
-        selectionsService = injector.get(SheetsSelectionsService);
-        notePopupService = injector.get(SheetsNotePopupService);
     });
 
     afterEach(() => {
         univer.dispose();
     });
 
-    it('opens a note popup at the active cell in the current worksheet', async () => {
-        selectionsService.setSelections('note-workbook', 'sheet-1', [createSelection(2, 3)]);
+    it.each([
+        { clickedRow: 1, clickedCol: 0, row: 1, col: 0 },
+        { clickedRow: 6, clickedCol: 7, row: 2, col: 3 },
+    ])('opens the note at ($row, $col) when ($clickedRow, $clickedCol) is selected', async ({ clickedRow, clickedCol, row, col }) => {
+        const injector = univer.__getInjector();
+        const primary = workbook.getActiveSheet().getCellInfoInMergeData(clickedRow, clickedCol);
+        injector.get(SheetsSelectionsService).setSelections('note-workbook', 'sheet-1', [{ range: primary, primary, style: null }]);
+        const notePopupService = injector.get(SheetsNotePopupService);
 
         const result = await commandService.executeCommand(AddNotePopupOperation.id, { trigger: 'context-menu' });
 
@@ -101,8 +82,8 @@ describe('AddNotePopupOperation', () => {
         expect(notePopupService.activePopup).toEqual({
             unitId: 'note-workbook',
             subUnitId: 'sheet-1',
-            row: 2,
-            col: 3,
+            row,
+            col,
             temp: false,
             trigger: 'context-menu',
         });
@@ -112,6 +93,6 @@ describe('AddNotePopupOperation', () => {
         const result = await commandService.executeCommand(AddNotePopupOperation.id);
 
         expect(result).toBe(false);
-        expect(notePopupService.activePopup).toBeUndefined();
+        expect(univer.__getInjector().get(SheetsNotePopupService).activePopup).toBeUndefined();
     });
 });

@@ -20,6 +20,8 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_ENGINEERING } from '../function-names';
 
 export class Delta extends BaseFunction {
     override minParams = 1;
@@ -49,3 +51,5 @@ export class Delta extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const DeltaFunction: ReturnType<typeof numericArrayFunction> = numericArrayFunction(Delta, FUNCTION_NAMES_ENGINEERING.DELTA);

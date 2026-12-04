@@ -20,7 +20,7 @@ import emojiLocale from './emoji-locale/pt-BR.generated';
 const locale: typeof enUS = {
     ui: {
         clearFormatting: 'Limpar formatação',
-        formatPainter: 'Pincel de Formatação',
+        formatPainter: 'Pincel de formatação',
         accessibility: {
             menu: 'Menu',
             zoom: 'Zoom',
@@ -151,6 +151,7 @@ const locale: typeof enUS = {
                 formulas: 'Fórmulas',
                 rules: 'Regras',
                 organization: 'Organização de dados',
+                analysis: 'Análise de dados',
                 display: 'Exibição',
                 visibility: 'Visibilidade',
             },
@@ -170,7 +171,7 @@ const locale: typeof enUS = {
             'shortcut-panel': 'Alternar Painel de Atalhos',
         },
         'common-edit': 'Atalhos Comuns de Edição',
-        'toggle-shortcut-panel': 'Alternar Painel de Atalhos',
+        'toggle-shortcut-panel': 'Alternar painel de atalhos',
         navigation: {
             back: 'Voltar',
             previous: 'Anterior',

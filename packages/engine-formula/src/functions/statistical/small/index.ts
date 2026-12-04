@@ -21,6 +21,8 @@ import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-
 import { BaseFunction } from '../../base-function';
 
 export class Small extends BaseFunction {
+    override evaluatesIfArgumentsAsArrays = true;
+
     override minParams = 2;
 
     override maxParams = 2;

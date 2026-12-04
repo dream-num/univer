@@ -30,4 +30,4 @@ export function getDrawingImageAllowSize(): number {
     return DRAWING_IMAGE_ALLOW_SIZE;
 }
 
-export const DRAWING_IMAGE_ALLOW_IMAGE_LIST = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/bmp'];
+export const DRAWING_IMAGE_ALLOW_IMAGE_LIST = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/bmp', 'image/webp'];

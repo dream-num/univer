@@ -42,7 +42,6 @@ import {
     DrawingGroupObject,
     Group,
     IRenderManagerService,
-    RENDER_CLASS_TYPE,
 } from '@univerjs/engine-render';
 import type { ISetDrawingAlignOperationParams } from '../commands/operations/drawing-align.operation';
 import { AlignType, SetDrawingAlignOperation } from '../commands/operations/drawing-align.operation';
@@ -295,18 +294,7 @@ export class DrawingUpdateController extends Disposable {
                 return;
             }
 
-            if (object.classType === RENDER_CLASS_TYPE.GROUP) {
-                object.transformByState({ left: transform.left, top: transform.top });
-            } else {
-                object.transformByState(transform);
-            }
-
-            // const group = object?.ancestorGroup;
-            // if (group != null && objects.includes(group) === false) {
-            //     objects.push(group);
-            // } else if (object != null && objects.includes(object) === false) {
-            //     objects.push(object);
-            // }
+            object.transformByState(transform);
         });
 
         if (objects.length === 0) {
@@ -334,7 +322,17 @@ export class DrawingUpdateController extends Disposable {
             );
         }
         // group.reCalculateObjects();
-        parent.transform && group.transformByState({ left: parent.transform.left, top: parent.transform.top, width: parent.transform.width, height: parent.transform.height, angle: parent.transform.angle });
+        parent.transform && group.transformByState({
+            left: parent.transform.left,
+            top: parent.transform.top,
+            width: parent.transform.width,
+            height: parent.transform.height,
+            angle: parent.transform.angle ?? 0,
+            flipX: parent.transform.flipX ?? false,
+            flipY: parent.transform.flipY ?? false,
+            skewX: parent.transform.skewX ?? 0,
+            skewY: parent.transform.skewY ?? 0,
+        });
 
         transformer.clearSelectedObjects();
         transformer.setSelectedControl(group);
@@ -428,11 +426,7 @@ export class DrawingUpdateController extends Disposable {
                 return;
             }
 
-            if (object.classType === RENDER_CLASS_TYPE.GROUP) {
-                object.transformByState({ left: transform.left, top: transform.top });
-            } else {
-                object.transformByState(transform);
-            }
+            object.transformByState(transform);
 
             // transform && object.transformByState(transform);
 

@@ -15,6 +15,7 @@
  */
 
 import type { IRange, Nullable } from '@univerjs/core';
+import type { IDiscreteRange } from '@univerjs/sheets';
 import type {
     IAddConditionalRuleMutationParams,
     IConditionFormattingRule,
@@ -29,6 +30,7 @@ import {
     IUniverInstanceService,
     Rectangle,
 } from '@univerjs/core';
+import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
     getSheetCommandTarget,
     rangeToDiscreteRange,
@@ -45,13 +47,14 @@ import {
     SHEET_CONDITIONAL_FORMATTING_PLUGIN,
 } from '@univerjs/sheets-conditional-formatting';
 import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE, virtualizeDiscreteRanges } from '@univerjs/sheets-ui';
+import { getRuleFormulas, updateRuleFormulas } from '../utils/rule-formulas';
 
 interface ICopyInfoType {
     rules: Map<string, IRange[]>;
     info: {
         unitId: string;
         subUnitId: string;
-        cfMap: Record<string, Pick<IConditionFormattingRule, 'rule' | 'stopIfTrue'>>;
+        cfMap: Record<string, IConditionFormattingRule>;
     };
 }
 
@@ -79,7 +82,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
         this.disposeWithMe(
             this._sheetClipboardService.addClipboardHook({
                 id: SHEET_CONDITIONAL_FORMATTING_PLUGIN,
-                onBeforeCopy: (unitId, subUnitId, range) => this._collectConditionalRule(unitId, subUnitId, range),
+                onBeforeCopy: (unitId, subUnitId, range, _copyType, discreteRange) => this._collectConditionalRule(unitId, subUnitId, range, discreteRange),
                 onPasteCells: (pasteFrom, pasteTo, _data, payload) => {
                     // If pasteFrom or copyInfo is null, it means the copy from outside of Univer, so not need to handle the conditional formatting, just return empty mutations.
                     if (!pasteFrom || !this._copyInfo || !specialPastes.includes(payload.pasteType)) {
@@ -91,9 +94,9 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
         );
     }
 
-    private _collectConditionalRule(unitId: string, subUnitId: string, range: IRange) {
+    private _collectConditionalRule(unitId: string, subUnitId: string, range: IRange, sourceRange?: IDiscreteRange) {
         const rules = new Map<string, IRange[]>();
-        const cfMap: Record<string, Pick<IConditionFormattingRule, 'rule' | 'stopIfTrue'>> = {};
+        const cfMap: Record<string, IConditionFormattingRule> = {};
         this._copyInfo = {
             rules,
             info: {
@@ -103,21 +106,22 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
             },
         };
 
-        const discreteRange = this._injector.invoke((accessor) => {
+        const discreteRange = sourceRange ?? this._injector.invoke((accessor) => {
             return rangeToDiscreteRange(range, accessor, unitId, subUnitId);
         });
         if (!discreteRange) {
             return;
         }
-        const { projectRange } = virtualizeDiscreteRanges([discreteRange]);
+        const worksheet = getSheetCommandTarget(this._univerInstanceService, { unitId, subUnitId })?.worksheet;
+        const { projectRange } = virtualizeDiscreteRanges([discreteRange], worksheet);
         this._conditionalFormattingRuleModel.getSubunitRules(unitId, subUnitId)?.forEach((rule) => {
             const projectedRanges = rule.ranges.flatMap((ruleRange) => {
                 const projected = projectRange(ruleRange);
                 return projected ? [projected] : [];
             });
             if (projectedRanges.length) {
-                rules.set(rule.cfId, projectedRanges.length > 1 ? Rectangle.mergeRanges(projectedRanges) : projectedRanges);
-                cfMap[rule.cfId] = { rule: rule.rule, stopIfTrue: rule.stopIfTrue };
+                rules.set(rule.cfId, projectedRanges);
+                cfMap[rule.cfId] = { ...rule };
             }
         });
     }
@@ -145,7 +149,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
 
         const sourceVirtualization = virtualizeDiscreteRanges([copyRange]);
         const sourceVirtualRange = sourceVirtualization.ranges[0];
-        const targetVirtualization = virtualizeDiscreteRanges([pastedRange]);
+        const targetVirtualization = virtualizeDiscreteRanges([pastedRange], target.worksheet);
         const targetVirtualRange = targetVirtualization.ranges[0];
         const repeatRange = getRepeatRange(sourceVirtualRange, targetVirtualRange, true);
         const targetRanges = targetVirtualization.mapRange(targetVirtualRange);
@@ -162,7 +166,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
 
         // 1. delete the conditional formatting rules in the pasted range.
         this._conditionalFormattingRuleModel.getSubunitRules(pastedUnitId, pastedSubUnitId)?.forEach((rule) => {
-            if (!Rectangle.doAnyRangesIntersect(rule.ranges, targetRanges)) {
+            if (payload.movesCells || !Rectangle.doAnyRangesIntersect(rule.ranges, targetRanges)) {
                 return;
             }
             effectedConditionalFormattingRuleRanges.set(getEffectKey(pastedUnitId, pastedSubUnitId, rule.cfId), {
@@ -176,7 +180,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
         });
 
         // 2. if it is cut from another worksheet, need to delete the conditional formatting rules in the copy range.
-        if (copyType === COPY_TYPE.CUT && (pastedUnitId !== copyUnitId || pastedSubUnitId !== copySubUnitId)) {
+        if (copyType === COPY_TYPE.CUT && !payload.movesCells && !isSameSheet) {
             const sourceRanges = sourceVirtualization.mapRange(sourceVirtualRange);
             copyInfo.rules.forEach((_ranges, cfId) => {
                 const rule = this._conditionalFormattingRuleModel.getRule(copyUnitId, copySubUnitId, cfId);
@@ -196,15 +200,18 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
 
         const { rules, info } = copyInfo;
         const waitAddRule = new Map<string, IConditionFormattingRule>();
-        const cacheCfIdMap: Record<string, IConditionFormattingRule> = {};
+        const sourceRuleEntries = Array.from(rules.entries());
+        // Cloned formulas must retain their priority relative to overlapping static rules.
+        // Clone the whole copied stack together when any rule needs an independent formula.
+        const cloneRules = !isSameSheet || sourceRuleEntries.some(([id]) => getRuleFormulas(info.cfMap[id]).length);
 
         // 3. generate the new conditional formatting rules based on the copy range's conditional formatting rules and the paste position.
         const getCurrentSheetCfRule = (copyRangeCfId: string) => {
             const oldRule = info?.cfMap[copyRangeCfId];
-            if (isSameSheet) {
+            // Excel creates an independently editable conditional formula at the copy destination.
+            if (!cloneRules) {
                 const rule = this._conditionalFormattingRuleModel.getRule(pastedUnitId, pastedSubUnitId, copyRangeCfId);
                 if (rule) {
-                    cacheCfIdMap[copyRangeCfId] = rule;
                     return rule;
                 }
             }
@@ -215,18 +222,16 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
                 ranges: [],
                 stopIfTrue: oldRule.stopIfTrue,
             };
-            cacheCfIdMap[copyRangeCfId] = rule;
-            waitAddRule.set(rule.cfId, rule);
+            waitAddRule.set(rule.cfId, { ...rule, ranges: oldRule.ranges });
             return rule;
         };
 
-        const sourceRuleEntries = Array.from(rules.entries());
-        if (!isSameSheet) {
-            // AddRule prepends, so emit lower-priority cross-sheet clones first.
+        if (cloneRules) {
+            // AddRule prepends, so emit lower-priority clones first.
             sourceRuleEntries.reverse();
         }
         sourceRuleEntries.forEach(([cfId, sourceRanges]) => {
-            const rule = cacheCfIdMap[cfId] || getCurrentSheetCfRule(cfId);
+            const rule = getCurrentSheetCfRule(cfId);
             const effectKey = getEffectKey(pastedUnitId, pastedSubUnitId, rule.cfId);
             if (!effectedConditionalFormattingRuleRanges.has(effectKey)) {
                 effectedConditionalFormattingRuleRanges.set(effectKey, {
@@ -240,7 +245,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
             }
             const current = effectedConditionalFormattingRuleRanges.get(effectKey)!;
             current.add.push(...repeatRange.flatMap((item) => sourceRanges.flatMap((sourceRange) => (
-                targetVirtualization.mapRange(Rectangle.getPositionRange(sourceRange, item.startRange))
+                targetVirtualization.mapRange(Rectangle.moveOffset(sourceRange, item.startRange.startColumn, item.startRange.startRow))
             ))));
         });
 
@@ -249,7 +254,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
 
         for (const effect of effectedConditionalFormattingRuleRanges.values()) {
             const { cfId, unitId, subUnitId, ranges: sourceRanges, add, remove } = effect;
-            const ranges = this._conditionalFormattingRangeTransformService.applyRangeDelta(sourceRanges, remove, add);
+            const ranges = Rectangle.sort([...this._conditionalFormattingRangeTransformService.applyRangeDelta(sourceRanges, remove, add)]);
 
             if (!ranges.length) {
                 const deleteParams: IDeleteConditionalRuleMutationParams = {
@@ -267,7 +272,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
                 const addParams: IAddConditionalRuleMutationParams = {
                     unitId: pastedUnitId,
                     subUnitId: pastedSubUnitId,
-                    rule: { ...waitAdd, ranges },
+                    rule: this._rebaseRule(waitAdd, ranges),
                 };
                 redos.push({ id: AddConditionalRuleMutation.id, params: addParams });
                 undos.push(AddConditionalRuleMutationUndoFactory(this._injector, addParams));
@@ -279,7 +284,7 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
                 const setParams: ISetConditionalRuleMutationParams = {
                     unitId,
                     subUnitId,
-                    rule: { ...rule, ranges },
+                    rule: this._rebaseRule(rule, ranges),
                 };
                 redos.push({ id: SetConditionalRuleMutation.id, params: setParams });
                 undos.push(...setConditionalRuleMutationUndoFactory(this._injector, setParams));
@@ -290,5 +295,19 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
             redos,
             undos,
         };
+    }
+
+    private _rebaseRule(rule: IConditionFormattingRule, ranges: IRange[]) {
+        // The CF engine anchors a formula at the top-left area, including after an overwrite
+        // removes that area from an existing rule. Saved range order need not be canonical.
+        const anchor = Rectangle.sort([...rule.ranges])[0];
+        const x = ranges[0].startColumn - anchor.startColumn;
+        const y = ranges[0].startRow - anchor.startRow;
+        const formulas = getRuleFormulas(rule);
+        if ((!x && !y) || !formulas.length) {
+            return { ...rule, ranges };
+        }
+        const lexer = this._injector.get(LexerTreeBuilder);
+        return { ...updateRuleFormulas(rule, formulas.map((f) => lexer.moveFormulaRefOffset(f, x, y))), ranges };
     }
 }

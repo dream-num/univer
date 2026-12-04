@@ -15,8 +15,20 @@
  */
 
 import type { IRange, ISheetDataValidationRule, Nullable } from '@univerjs/core';
+import type { IDiscreteRange } from '@univerjs/sheets';
 import type { ICopyPastePayload, IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
-import { Disposable, Inject, Injector, IUniverInstanceService, Rectangle } from '@univerjs/core';
+import {
+    DataValidationType,
+    Disposable,
+    generateRandomId,
+    Inject,
+    Injector,
+    isFormulaString,
+    IUniverInstanceService,
+    Rectangle,
+} from '@univerjs/core';
+import { DataValidatorRegistryService } from '@univerjs/data-validation';
+import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import { getSheetCommandTarget, rangeToDiscreteRange } from '@univerjs/sheets';
 import { DATA_VALIDATION_PLUGIN_NAME, getDataValidationDiffMutations, SheetDataValidationModel } from '@univerjs/sheets-data-validation';
 import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE, virtualizeDiscreteRanges } from '@univerjs/sheets-ui';
@@ -50,7 +62,7 @@ export class DataValidationCopyPasteController extends Disposable {
     private _initCopyPaste() {
         this._sheetClipboardService.addClipboardHook({
             id: DATA_VALIDATION_PLUGIN_NAME,
-            onBeforeCopy: (unitId, subUnitId, range) => this._collect(unitId, subUnitId, range),
+            onBeforeCopy: (unitId, subUnitId, range, _copyType, discreteRange) => this._collect(unitId, subUnitId, range, discreteRange),
             onPasteCells: (pasteFrom, pasteTo, data, payload) => {
                 if (!pasteFrom || !this._copyInfo || specialPastes.includes(payload.pasteType)) {
                     return { redos: [], undos: [] };
@@ -60,7 +72,7 @@ export class DataValidationCopyPasteController extends Disposable {
         });
     }
 
-    private _collect(unitId: string, subUnitId: string, range: IRange) {
+    private _collect(unitId: string, subUnitId: string, range: IRange, sourceRange?: IDiscreteRange) {
         const rules = new Map<string, IRange[]>();
         this._copyInfo = {
             unitId,
@@ -68,20 +80,21 @@ export class DataValidationCopyPasteController extends Disposable {
             rules,
         };
 
-        const discreteRange = this._injector.invoke((accessor) => {
+        const discreteRange = sourceRange ?? this._injector.invoke((accessor) => {
             return rangeToDiscreteRange(range, accessor, unitId, subUnitId);
         });
         if (!discreteRange) {
             return;
         }
-        const { projectRange } = virtualizeDiscreteRanges([discreteRange]);
+        const worksheet = getSheetCommandTarget(this._univerInstanceService, { unitId, subUnitId })?.worksheet;
+        const { projectRange } = virtualizeDiscreteRanges([discreteRange], worksheet);
         this._sheetDataValidationModel.getRules(unitId, subUnitId).forEach((rule) => {
             const projectedRanges = rule.ranges.flatMap((ruleRange) => {
                 const projected = projectRange(ruleRange);
                 return projected ? [projected] : [];
             });
             if (projectedRanges.length) {
-                rules.set(rule.uid, projectedRanges.length > 1 ? Rectangle.mergeRanges(projectedRanges) : projectedRanges);
+                rules.set(rule.uid, projectedRanges);
             }
         });
     }
@@ -108,7 +121,7 @@ export class DataValidationCopyPasteController extends Disposable {
         }
 
         const sourceVirtualRange = virtualizeDiscreteRanges([copyRange]).ranges[0];
-        const targetVirtualization = virtualizeDiscreteRanges([pastedRange]);
+        const targetVirtualization = virtualizeDiscreteRanges([pastedRange], target.worksheet);
         const targetVirtualRange = targetVirtualization.ranges[0];
         const repeatRange = getRepeatRange(sourceVirtualRange, targetVirtualRange, true);
         const clearTargetRanges = targetVirtualization.mapRange(targetVirtualRange);
@@ -116,76 +129,77 @@ export class DataValidationCopyPasteController extends Disposable {
             targetVirtualization.mapRange(Rectangle.moveOffset(sourceRange, startRange.startColumn, startRange.startRow))
         )));
 
-        if (pastedUnitId !== copyUnitId || pastedSubUnitId !== copySubUnitId) {
-            const ruleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(pastedUnitId, pastedSubUnitId).clone();
-            const additionRules: Map<string, ISheetDataValidationRule> = new Map();
-            const additions = [{ id: '', ranges: clearTargetRanges }];
+        const sameSheet = pastedUnitId === copyUnitId && pastedSubUnitId === copySubUnitId;
+        const ruleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(pastedUnitId, pastedSubUnitId).clone();
+        const additionRules = new Map<string, ISheetDataValidationRule>();
+        const additions = [{ id: '', ranges: clearTargetRanges }];
+        const lexer = this._injector.get(LexerTreeBuilder);
+        const registry = this._injector.get(DataValidatorRegistryService);
 
-            copyInfo.rules.forEach((ranges, ruleId) => {
-                const transformedRuleId = `${copySubUnitId}-${ruleId}`;
-                const oldRule = this._sheetDataValidationModel.getRuleById(copyUnitId, copySubUnitId, ruleId);
-                if (!this._sheetDataValidationModel.getRuleById(pastedUnitId, pastedSubUnitId, transformedRuleId) && oldRule) {
-                    additionRules.set(transformedRuleId, { ...oldRule, uid: transformedRuleId });
-                }
-                additions.push({ id: transformedRuleId, ranges: getTargetRanges(ranges) });
-            });
-
-            ruleMatrix.addRangeRules(additions);
-
-            const { redoMutations, undoMutations } = getDataValidationDiffMutations(
-                pastedUnitId,
-                pastedSubUnitId,
-                ruleMatrix.diffWithAddition(this._sheetDataValidationModel.getRules(pastedUnitId, pastedSubUnitId), additionRules.values()),
-                this._injector,
-                'patched',
-                false
-            );
-
-            if (copyType === COPY_TYPE.CUT) {
-                // Delete rules in copy range
-                const copySheetRuleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(copyUnitId, copySubUnitId).clone();
-                copySheetRuleMatrix.addRangeRules([
-                    {
-                        id: '',
-                        ranges: virtualizeDiscreteRanges([copyRange]).mapRange(sourceVirtualRange),
-                    },
-                ]);
-                const { redoMutations: cutRedos, undoMutations: cutUndos } = getDataValidationDiffMutations(
-                    copyUnitId,
-                    copySubUnitId,
-                    copySheetRuleMatrix.diff(this._sheetDataValidationModel.getRules(copyUnitId, copySubUnitId)),
-                    this._injector,
-                    'patched',
-                    false
-                );
-                redoMutations.push(...cutRedos);
-                undoMutations.push(...cutUndos);
+        copyInfo.rules.forEach((ranges, ruleId) => {
+            const source = this._sheetDataValidationModel.getRuleById(copyUnitId, copySubUnitId, ruleId);
+            const targetRanges = Rectangle.sort(getTargetRanges(ranges));
+            if (!source || !targetRanges.length) {
+                return;
             }
+            const list = source.type === DataValidationType.LIST || source.type === DataValidationType.LIST_MULTIPLE;
+            const x = targetRanges[0].startColumn - source.ranges[0].startColumn;
+            const y = targetRanges[0].startRow - source.ranges[0].startRow;
+            const offset = (formula: string | undefined) => formula && isFormulaString(formula)
+                ? lexer.moveFormulaRefOffset(formula, x, y)
+                : formula;
+            const translate = list || registry.getValidatorItem(source.type)?.offsetFormulaByRange;
+            const formula1 = translate ? offset(source.formula1) : source.formula1;
+            const formula2 = translate ? offset(source.formula2) : source.formula2;
+            // Copying a dropdown can shift its relative source once. All destination cells
+            // share that source, so give them a separate rule if it differs from the original.
+            if (sameSheet && !(list && formula1 !== source.formula1)) {
+                additions.push({ id: ruleId, ranges: targetRanges });
+                return;
+            }
+            let id = `${copySubUnitId}-${ruleId}`;
+            const existing = this._sheetDataValidationModel.getRuleById(pastedUnitId, pastedSubUnitId, id);
+            if (existing) {
+                id = generateRandomId();
+            }
+            additionRules.set(id, { ...source, uid: id, ranges: targetRanges, formula1, formula2 });
+            additions.push({ id, ranges: targetRanges });
+        });
+        ruleMatrix.addRangeRules(additions);
+        const { redoMutations, undoMutations } = getDataValidationDiffMutations(
+            pastedUnitId,
+            pastedSubUnitId,
+            ruleMatrix.diffWithAddition(this._sheetDataValidationModel.getRules(pastedUnitId, pastedSubUnitId), additionRules.values())
+                .filter((diff) => !payload.movesCells || diff.type === 'add'),
+            this._injector,
+            'patched',
+            false
+        );
 
-            return {
-                redos: redoMutations,
-                undos: undoMutations,
-            };
-        } else {
-            const ruleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(copyUnitId, copySubUnitId).clone();
-            const additions = [
-                { id: '', ranges: clearTargetRanges },
-                ...Array.from(copyInfo.rules, ([id, ranges]) => ({ id, ranges: getTargetRanges(ranges) })),
-            ];
-            ruleMatrix.addRangeRules(additions);
-            const { redoMutations, undoMutations } = getDataValidationDiffMutations(
-                pastedUnitId,
-                pastedSubUnitId,
-                ruleMatrix.diff(this._sheetDataValidationModel.getRules(copyUnitId, copySubUnitId)),
+        if (copyType === COPY_TYPE.CUT && !payload.movesCells) {
+            // Delete rules in copy range
+            const copySheetRuleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(copyUnitId, copySubUnitId).clone();
+            copySheetRuleMatrix.addRangeRules([
+                {
+                    id: '',
+                    ranges: virtualizeDiscreteRanges([copyRange]).mapRange(sourceVirtualRange),
+                },
+            ]);
+            const { redoMutations: cutRedos, undoMutations: cutUndos } = getDataValidationDiffMutations(
+                copyUnitId,
+                copySubUnitId,
+                copySheetRuleMatrix.diff(this._sheetDataValidationModel.getRules(copyUnitId, copySubUnitId)),
                 this._injector,
                 'patched',
                 false
             );
-
-            return {
-                redos: redoMutations,
-                undos: undoMutations,
-            };
+            redoMutations.push(...cutRedos);
+            undoMutations.push(...cutUndos);
         }
+
+        return {
+            redos: redoMutations,
+            undos: undoMutations,
+        };
     }
 }

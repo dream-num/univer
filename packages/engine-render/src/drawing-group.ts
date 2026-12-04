@@ -142,41 +142,12 @@ export class DrawingGroupObject extends Group {
     }
 
     override isHit(coord: Vector2): boolean {
-        // Build the same render transform used in render():
-        // [m[0], m[1], m[2], m[3], centerX, centerY]
-        const realBound = this.getRealBound();
-        const { left: realLeft, top: realTop, width: realWidth, height: realHeight } = realBound;
-        const m = this.transform.getMatrix();
-        const centerX = realLeft + realWidth / 2;
-        const centerY = realTop + realHeight / 2;
-        const renderTransform = new Transform([m[0], m[1], m[2], m[3], centerX, centerY]);
-
-        // Account for parent group transforms if applicable
-        const parent = this.getParent();
-        const effectiveTransform = this.isInGroup && parent?.classType === RENDER_CLASS_TYPE.GROUP
-            ? parent.ancestorTransform.multiply(renderTransform)
-            : renderTransform;
-
-        // Transform world coord to group's local space (center-based)
-        const oCoord = effectiveTransform.invert().applyPoint(coord);
-        const halfWidth = realWidth / 2;
-        const halfHeight = realHeight / 2;
-
-        // Check group bounding box first
-        if (
-            oCoord.x < -halfWidth ||
-            oCoord.x > halfWidth ||
-            oCoord.y < -halfHeight ||
-            oCoord.y > halfHeight
-        ) {
-            return false;
-        }
-
-        // Check children - pass world coord since children compose with parent.ancestorTransform
-        const objects = this.getObjectsByOrder();
-        for (let i = 0; i < objects.length; i++) {
-            const object = objects[i];
-            if (object.isHit(coord)) {
+        // A group's Excel-style selection frame uses major-axis switching, so rotated
+        // children (e.g. at 45°) can visibly extend beyond the group frame. Delegate hit
+        // testing directly to visible children without sorting or allocating via getObjectsByOrder().
+        const objects = this.getObjects();
+        for (const object of objects) {
+            if (object.visible && object.isHit(coord)) {
                 return true;
             }
         }

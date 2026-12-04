@@ -16,7 +16,8 @@
 
 import type { Nullable } from '@univerjs/core';
 import type { ISheetNote } from '@univerjs/sheets-note';
-import { RemoveNoteMutation, SheetsNoteModel, UpdateNoteMutation } from '@univerjs/sheets-note';
+import { generateRandomId } from '@univerjs/core';
+import { SheetDeleteNoteCommand, SheetsNoteModel, SheetUpdateNoteCommand } from '@univerjs/sheets-note';
 import { FRange } from '@univerjs/sheets/facade';
 
 export interface ICreateOrUpdateNoteOptions {
@@ -32,8 +33,8 @@ export interface ICreateOrUpdateNoteOptions {
  */
 export interface IFRangeSheetsNoteMixin {
     /**
-     * Get the annotation of the top-left cell in the range
-     * @returns {Nullable<ISheetNote>} The annotation of the top-left cell in the range
+     * Get the annotation of the top-left cell in the range. A merged cell owns its note at its upper-left corner.
+     * @returns {Nullable<ISheetNote>} The annotation of the top-left cell in the range. A merged cell owns its note at its upper-left corner.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -46,7 +47,7 @@ export interface IFRangeSheetsNoteMixin {
      */
     getNote(): Nullable<ISheetNote>;
     /**
-     * Create or update the annotation of the top-left cell in the range
+     * Create or update the annotation of the top-left cell in the range. A merged cell owns its note at its upper-left corner.
      * @param {ICreateOrUpdateNoteOptions} note The annotation to create or update
      * @returns {FRange} This range for method chaining
      * @example
@@ -87,14 +88,27 @@ export interface IFRangeSheetsNoteMixin {
 
 export class FRangeSheetsNoteMixin extends FRange implements IFRangeSheetsNoteMixin {
     override createOrUpdateNote(note: ICreateOrUpdateNoteOptions): FRange {
+        const unitId = this.getUnitId();
+        const sheetId = this.getSheetId();
+        const { startRow: row, startColumn: col } = this._worksheet.getCellInfoInMergeData(this.getRow(), this.getColumn());
+        const oldNote = this._injector.get(SheetsNoteModel).getNote(unitId, sheetId, { row, col });
+
         this._commandService.syncExecuteCommand(
-            UpdateNoteMutation.id,
+            SheetUpdateNoteCommand.id,
             {
-                unitId: this.getUnitId(),
-                sheetId: this.getSheetId(),
-                row: this.getRow(),
-                col: this.getColumn(),
-                note,
+                unitId,
+                sheetId,
+                row,
+                col,
+                note: {
+                    id: oldNote?.id ?? note.id ?? generateRandomId(6),
+                    row,
+                    col,
+                    width: note.width,
+                    height: note.height,
+                    note: note.note,
+                    show: note.show,
+                },
             }
         );
 
@@ -102,13 +116,14 @@ export class FRangeSheetsNoteMixin extends FRange implements IFRangeSheetsNoteMi
     }
 
     override deleteNote(): FRange {
+        const { startRow: row, startColumn: col } = this._worksheet.getCellInfoInMergeData(this.getRow(), this.getColumn());
         this._commandService.syncExecuteCommand(
-            RemoveNoteMutation.id,
+            SheetDeleteNoteCommand.id,
             {
                 unitId: this.getUnitId(),
                 sheetId: this.getSheetId(),
-                row: this.getRow(),
-                col: this.getColumn(),
+                row,
+                col,
             }
         );
 
@@ -117,7 +132,8 @@ export class FRangeSheetsNoteMixin extends FRange implements IFRangeSheetsNoteMi
 
     override getNote(): Nullable<ISheetNote> {
         const model = this._injector.get(SheetsNoteModel);
-        return model.getNote(this.getUnitId(), this.getSheetId(), { row: this.getRow(), col: this.getColumn() });
+        const { startRow: row, startColumn: col } = this._worksheet.getCellInfoInMergeData(this.getRow(), this.getColumn());
+        return model.getNote(this.getUnitId(), this.getSheetId(), { row, col });
     }
 }
 

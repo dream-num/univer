@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Xmatch } from '..';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Xmatch } from '../index';
 
 const arrayValueObject1 = ArrayValueObject.create(/*ts*/ `{
     1, "First", 100, 89;
@@ -43,22 +44,12 @@ const arrayValueObject3 = ArrayValueObject.create(/*ts*/ `{
     1000, 3000
 }`);
 
-const arrayValueObject4 = ArrayValueObject.create(/*ts*/ `{
-    701, 3000;
-    101, 800;
-    401, 2000;
-    901, 5000;
-    501, 2300;
-    1000, 6000;
-    601, 2900;
-    0, 500;
-    201, 1200;
-    301, 1700;
-    801, 3500
-}`);
-
 describe('Test xmatch', () => {
-    const testFunction = new Xmatch(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    let testFunction: Xmatch;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XMATCH);
+    });
 
     describe('The value of the lookup', () => {
         it('Search single string', async () => {
@@ -273,26 +264,15 @@ describe('Test xmatch', () => {
             expect(resultObject.getValue()).toBe(3);
         });
 
-        it('match_mode binary asc', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(660),
-                arrayValueObject4.slice(undefined, [0, 1])!,
-                NumberValueObject.create(0),
-                NumberValueObject.create(2)
-            );
-            // FIXME: fix this test
-            // expect(resultObject.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('match_mode binary desc', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(660),
-                arrayValueObject4.slice(undefined, [0, 1])!,
-                NumberValueObject.create(0),
-                NumberValueObject.create(-2)
-            );
-            // FIXME: fix this test
-            // expect(resultObject.getValue()).toBe(ErrorType.NA);
+        it.each([
+            [2, [101, 401, 660, 901], 3],
+            [-2, [901, 660, 401, 101], 2],
+        ] as const)('uses binary search on a vector sorted for mode %s', (mode, values, expected) => {
+            const source = ArrayValueObject.createByArray(values.map((value) => [value]));
+            const exact = NumberValueObject.create(0);
+            const direction = NumberValueObject.create(mode);
+            expect(testFunction.calculate(NumberValueObject.create(660), source, exact, direction).getValue()).toBe(expected);
+            expect(testFunction.calculate(NumberValueObject.create(500), source, exact, direction).getValue()).toBe(ErrorType.NA);
         });
     });
 });

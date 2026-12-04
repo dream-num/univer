@@ -110,6 +110,16 @@ describe('UngroupSheetDrawingCommand', () => {
         expect(released.transform).toMatchObject({ left: 150, top: 20, width: 40, height: 30 });
         const skeleton = bed.get(SheetSkeletonService).ensureSkeleton(released.unitId, released.subUnitId)!;
         expect(released.axisAlignSheetTransform).toEqual(transformToAxisAlignPosition(released.transform!, skeleton));
+
+        expect(await bed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+        const regrouped = service.getDrawingByParam(search('first'))!;
+        expect(regrouped.groupId).toBe('group');
+        expect(regrouped).not.toHaveProperty('axisAlignSheetTransform');
+
+        expect(await bed.commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(service.getDrawingByParam(search('first'))!.axisAlignSheetTransform).toEqual(
+            transformToAxisAlignPosition(released.transform!, skeleton)
+        );
     });
 
     it('returns false when the group parent or a child does not exist in the drawing service', async () => {

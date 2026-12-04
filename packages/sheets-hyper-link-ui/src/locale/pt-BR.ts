@@ -20,7 +20,7 @@ const locale: typeof enUS = {
     'sheets-hyper-link-ui': {
         form: {
             tooltip: 'Texto de dica',
-            addTitle: 'Inserir Link',
+            addTitle: 'Inserir link',
             label: 'Rótulo',
             type: 'Tipo',
             link: 'Link',
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
             linkError: 'Por favor, digite um link válido',
         },
         menu: {
-            add: 'Inserir Link',
+            add: 'Inserir link',
         },
         permission: {
             editErr: 'O intervalo está protegido e você não tem permissão de edição. Para editar, entre em contato com o criador.',

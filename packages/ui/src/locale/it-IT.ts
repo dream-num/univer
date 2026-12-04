@@ -171,7 +171,7 @@ const locale: typeof enUS = {
             'shortcut-panel': 'Attiva/Disattiva Pannello Scorciatoie',
         },
         'common-edit': 'Scorciatoie di Modifica Comuni',
-        'toggle-shortcut-panel': 'Attiva/Disattiva Pannello Scorciatoie',
+        'toggle-shortcut-panel': 'Attiva/Disattiva pannello scorciatoie',
         navigation: {
             back: 'Indietro',
             previous: 'Precedente',

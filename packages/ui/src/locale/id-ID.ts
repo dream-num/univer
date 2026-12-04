@@ -20,7 +20,7 @@ import emojiLocale from './emoji-locale/id-ID.generated';
 const locale: typeof enUS = {
     ui: {
         clearFormatting: 'Hapus pemformatan',
-        formatPainter: 'Salin Format',
+        formatPainter: 'Salin format',
         accessibility: {
             menu: 'Menu',
             zoom: 'Zoom',
@@ -117,7 +117,7 @@ const locale: typeof enUS = {
             heading: {
                 normal: 'Normal',
                 title: 'Judul',
-                subTitle: 'Sub Judul',
+                subTitle: 'Sub judul',
                 1: 'Judul 1',
                 2: 'Judul 2',
                 3: 'Judul 3',
@@ -138,7 +138,7 @@ const locale: typeof enUS = {
             viewDesc: 'Ganti mode tampilan dan sesuaikan efek tampilan.',
             others: 'Lainnya',
             othersDesc: 'Fungsi dan pengaturan lainnya.',
-            more: 'Lebih Banyak',
+            more: 'Lebih banyak',
             groups: {
                 clipboard: 'Papan klip',
                 font: 'Font',
@@ -171,7 +171,7 @@ const locale: typeof enUS = {
             'shortcut-panel': 'Alihkan Panel Pintasan',
         },
         'common-edit': 'Pintasan Edit Umum',
-        'toggle-shortcut-panel': 'Alihkan Panel Pintasan',
+        'toggle-shortcut-panel': 'Alihkan panel pintasan',
         navigation: {
             back: 'Kembali',
             previous: 'Sebelumnya',

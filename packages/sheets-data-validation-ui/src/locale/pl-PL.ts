@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'jest prawidłowym typem',
+            legal: 'Jest prawidłowym typem',
         },
         validFail: {
             formulaError: 'Zakres odwołania zawiera niewidoczne dane. Dostosuj zakres.',

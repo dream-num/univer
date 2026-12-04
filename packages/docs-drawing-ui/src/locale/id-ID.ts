@@ -20,13 +20,13 @@ const locale: typeof enUS = {
     'docs-drawing-ui': {
         title: 'Gambar',
         upload: {
-            float: 'Sisipkan Gambar',
+            float: 'Sisipkan gambar',
         },
         shape: {
             insert: {
-                title: 'Sisipkan Bentuk',
-                rectangle: 'Sisipkan Persegi Panjang',
-                ellipse: 'Sisipkan Elips',
+                title: 'Sisipkan bentuk',
+                rectangle: 'Sisipkan persegi panjang',
+                ellipse: 'Sisipkan elips',
             },
         },
         panel: {
@@ -36,13 +36,13 @@ const locale: typeof enUS = {
             delete: 'Hapus',
             edit: 'Edit',
             crop: 'Pangkas',
-            reset: 'Atur Ulang Ukuran',
+            reset: 'Atur ulang ukuran',
         },
         'image-text-wrap': {
-            title: 'Pembungkus Teks',
+            title: 'Pembungkus teks',
             wrappingStyle: 'Gaya Pembungkus',
             square: 'Kotak',
-            topAndBottom: 'Atas dan Bawah',
+            topAndBottom: 'Atas dan bawah',
             inline: 'Sejajar dengan teks',
             behindText: 'Di belakang teks',
             inFrontText: 'Di depan teks',

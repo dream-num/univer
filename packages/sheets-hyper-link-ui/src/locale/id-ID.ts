@@ -20,7 +20,7 @@ const locale: typeof enUS = {
     'sheets-hyper-link-ui': {
         form: {
             tooltip: 'Teks petunjuk',
-            addTitle: 'Sisipkan Tautan',
+            addTitle: 'Sisipkan tautan',
             label: 'Label',
             type: 'Tipe',
             link: 'Tautan',
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
             linkError: 'Silakan masukkan tautan yang valid',
         },
         menu: {
-            add: 'Sisipkan Tautan',
+            add: 'Sisipkan tautan',
         },
         permission: {
             editErr: 'Rentang dilindungi, dan Anda tidak memiliki izin edit. Untuk mengedit, silakan hubungi pembuatnya.',

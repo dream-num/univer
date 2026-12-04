@@ -70,7 +70,7 @@ const locale: typeof enUS = {
             opacity: 'Krytie',
             spectrum: 'Farebné spektrum',
             more: 'Viac farieb',
-            cancel: 'zrušiť',
+            cancel: 'Zrušiť',
             confirm: 'OK',
         },
         GradientColorPicker: {

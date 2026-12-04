@@ -20,17 +20,17 @@ const locale: typeof enUS = {
     'sheets-drawing-ui': {
         title: 'Gambar',
         backgroundImage: {
-            title: 'Gambar Latar Belakang',
-            add: 'Tambahkan Gambar Latar Belakang',
-            delete: 'Hapus Gambar Latar Belakang',
+            title: 'Gambar latar belakang',
+            add: 'Tambahkan gambar latar belakang',
+            delete: 'Hapus gambar latar belakang',
         },
         uploadLoading: {
             loading: 'Memuat..., tersisa',
         },
 
         upload: {
-            float: 'Gambar Mengambang',
-            cell: 'Gambar Sel',
+            float: 'Gambar mengambang',
+            cell: 'Gambar sel',
         },
 
         panel: {
@@ -39,7 +39,7 @@ const locale: typeof enUS = {
 
         save: {
             title: 'Simpan Gambar Sel',
-            menuLabel: 'Simpan Gambar Sel',
+            menuLabel: 'Simpan gambar sel',
             imageCount: 'Jumlah Gambar',
             fileNameConfig: 'Nama File',
             useRowCol: 'Gunakan Alamat Sel (A1, B2...)',
@@ -54,9 +54,9 @@ const locale: typeof enUS = {
             delete: 'Hapus',
             edit: 'Edit',
             crop: 'Pangkas',
-            reset: 'Atur Ulang Ukuran',
-            flipH: 'Balik Horizontal',
-            flipV: 'Balik Vertikal',
+            reset: 'Atur ulang ukuran',
+            flipH: 'Balik horizontal',
+            flipV: 'Balik vertikal',
         },
         'update-status': {
             exceedMaxSize: 'Ukuran gambar melebihi batas, batasnya adalah {0}M',

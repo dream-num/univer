@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'é tipo válido',
+            legal: 'É tipo válido',
         },
         validFail: {
             formulaError: 'O intervalo de referência contém dados invisíveis, ajuste o intervalo',

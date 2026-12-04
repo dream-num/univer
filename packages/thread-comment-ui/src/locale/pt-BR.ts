@@ -23,7 +23,7 @@ const locale: typeof enUS = {
             title: 'Gerenciamento de Comentários',
             empty: 'Nenhum comentário ainda',
             reset: 'Redefinir Filtro',
-            addComment: 'Adicionar Comentário',
+            addComment: 'Adicionar comentário',
             solved: 'Resolvido',
         },
         editor: {

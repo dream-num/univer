@@ -920,7 +920,7 @@ function _appendFittingGlyphs(
         return;
     }
 
-    const reflowMetrics = currentLine
+    const reflowMetrics = currentLine && !defaultSpanMetrics
         ? _getExpandedLineMetrics(ctx, currentLine, lineGlyphs, glyphGroup, sectionBreakConfig, paragraphConfig)
         : undefined;
     if (currentLine && reflowMetrics) {

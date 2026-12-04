@@ -30,11 +30,11 @@ const locale: typeof enUS = {
             cancel: 'Batal',
             confirm: 'OK',
             circular: 'Rumus ini berisi referensi melingkar. Buka Opsi Perhitungan untuk mengaktifkan perhitungan iteratif.',
-            action: 'Perhitungan Iteratif',
+            action: 'Perhitungan iteratif',
         },
 
         shortcut: {
-            'quick-sum': 'Jumlah Cepat',
+            'quick-sum': 'Jumlah cepat',
         },
 
         insert: {

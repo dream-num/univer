@@ -288,7 +288,7 @@ const locale: typeof enUS = {
                 'abort-editing': 'Batalkan edit',
                 'break-line': 'Pisah baris',
                 'set-bold': 'Alihkan tebal',
-                'start-editing': 'Mulai Edit (Pilihan ke Editor)',
+                'start-editing': 'Mulai edit (pilihan ke editor)',
                 'repeat-last-action': 'Ulangi tindakan terakhir',
                 'set-italic': 'Alihkan miring',
                 'set-underline': 'Alihkan garis bawah',
@@ -328,7 +328,7 @@ const locale: typeof enUS = {
         permission: {
             toolbarMenu: 'Perlindungan',
             panel: {
-                title: 'Lindungi Baris dan Kolom',
+                title: 'Lindungi baris dan kolom',
                 protectedRange: 'Rentang Dilindungi',
                 permissionDirection: 'Deskripsi Izin',
                 permissionDirectionPlaceholder: 'Masukkan deskripsi izin',

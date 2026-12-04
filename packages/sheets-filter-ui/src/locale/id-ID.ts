@@ -24,13 +24,13 @@ const locale: typeof enUS = {
             're-calc-filter-conditions': 'Hitung ulang kondisi filter',
         },
         shortcut: {
-            'smart-toggle-filter': 'Aktifkan/Nonaktifkan Filter',
+            'smart-toggle-filter': 'Aktifkan/Nonaktifkan filter',
         },
         permission: {
             filterErr: 'Rentang dilindungi, dan Anda tidak memiliki izin untuk memfilter. Untuk memfilter, hubungi pembuat.',
         },
         panel: {
-            'clear-filter': 'Hapus Filter',
+            'clear-filter': 'Hapus filter',
             cancel: 'Batal',
             confirm: 'Konfirmasi',
             mobile: {

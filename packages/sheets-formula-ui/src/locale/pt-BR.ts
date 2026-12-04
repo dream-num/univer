@@ -34,7 +34,7 @@ const locale: typeof enUS = {
         },
 
         shortcut: {
-            'quick-sum': 'Soma Rápida',
+            'quick-sum': 'Soma rápida',
         },
 
         insert: {

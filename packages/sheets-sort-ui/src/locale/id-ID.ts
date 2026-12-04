@@ -35,7 +35,7 @@ const locale: typeof enUS = {
             'formula-array': 'Rentang yang dipilih memiliki rumus array dan tidak dapat diurutkan.',
         },
         dialog: {
-            'sort-reminder': 'Pengingat Urutan',
+            'sort-reminder': 'Pengingat urutan',
             'sort-reminder-desc': 'Perluas pengurutan rentang atau pertahankan pengurutan rentang?',
             'sort-reminder-ext': 'Perluas pengurutan rentang',
             'sort-reminder-no': 'Pertahankan pengurutan rentang',

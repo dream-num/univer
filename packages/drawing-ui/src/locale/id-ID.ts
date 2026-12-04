@@ -123,13 +123,13 @@ const locale: typeof enUS = {
                 y: 'Y (px)',
                 width: 'Lebar (px)',
                 height: 'Tinggi (px)',
-                lock: 'Kunci Rasio (%)',
+                lock: 'Kunci rasio (%)',
             },
             crop: {
                 cancel: 'Batal',
                 apply: 'Selesai',
                 title: 'Pangkas',
-                start: 'Mulai Pangkas',
+                start: 'Mulai pangkas',
                 mode: 'Bebas',
             },
             group: {

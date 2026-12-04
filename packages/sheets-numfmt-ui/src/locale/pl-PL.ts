@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: 'Format daty przedstawia wartości szeregów dat i czasu jako wartości dat.',
         negType: 'Typ liczby ujemnej',
         generalDes: 'Format ogólny nie zawiera żadnego określonego formatu liczbowego.',
-        thousandthPercentileDes: 'Format percentylowy służy do przedstawiania zwykłych liczb. Formaty walutowe i księgowe zapewniają specjalistyczny format do obliczeń wartości pieniężnych.',
+        thousandthPercentileDes: 'Wyświetla liczby z separatorem tysięcy.',
         addDecimal: 'Zwiększ liczbę miejsc dziesiętnych',
         subtractDecimal: 'Zmniejsz liczbę miejsc dziesiętnych',
         customFormat: 'Format niestandardowy',

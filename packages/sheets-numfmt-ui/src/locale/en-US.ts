@@ -43,7 +43,7 @@ const locale = {
         dateDes: 'The date format presents date and time series values as date values.',
         negType: 'A negative number type',
         generalDes: 'The regular format does not contain any specific number format.',
-        thousandthPercentileDes: 'The percentile format is used for the representation of ordinary numbers. Monetary and accounting formats provide a specialized format for monetary value calculations.',
+        thousandthPercentileDes: 'Displays numbers with a thousands separator.',
         addDecimal: 'Increase decimal places',
         subtractDecimal: 'Decreasing decimal places',
         customFormat: 'Custom format',

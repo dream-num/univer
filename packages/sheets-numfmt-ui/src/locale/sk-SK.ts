@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: 'Formát dátumu zobrazuje hodnoty dátumu a času ako dátumy.',
         negType: 'Typ záporného čísla',
         generalDes: 'Všeobecný formát neobsahuje žiadny špecifický formát čísla.',
-        thousandthPercentileDes: 'Percentilný formát sa používa na reprezentáciu bežných čísel. Menové a účtovnícke formáty poskytujú špecializovaný formát pre výpočty menových hodnôt.',
+        thousandthPercentileDes: 'Zobrazí čísla s oddeľovačom tisícov.',
         addDecimal: 'Zvýšiť počet desatinných miest',
         subtractDecimal: 'Znížiť počet desatinných miest',
         customFormat: 'Vlastný formát',

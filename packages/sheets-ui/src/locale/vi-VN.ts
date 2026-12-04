@@ -62,6 +62,8 @@ const locale: typeof enUS = {
             left: 'Căn trái',
             center: 'Căn giữa',
             right: 'Căn phải',
+            justified: 'Căn đều hai bên',
+            distributed: 'phân bố đều',
             top: 'Căn trên',
             middle: 'Căn giữa',
             bottom: 'Căn dưới',

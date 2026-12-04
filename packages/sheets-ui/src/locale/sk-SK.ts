@@ -62,6 +62,8 @@ const locale: typeof enUS = {
             left: 'vľavo',
             center: 'na stred',
             right: 'vpravo',
+            justified: 'do bloku',
+            distributed: 'rozložené',
             top: 'hore',
             middle: 'stred',
             bottom: 'dole',

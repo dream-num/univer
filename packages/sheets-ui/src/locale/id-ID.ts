@@ -62,6 +62,8 @@ const locale: typeof enUS = {
             left: 'kiri',
             center: 'tengah',
             right: 'kanan',
+            justified: 'rata kanan kiri',
+            distributed: 'terdistribusi',
             top: 'atas',
             middle: 'tengah',
             bottom: 'bawah',

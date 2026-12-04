@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             linkPlaceholder: 'Masukkan tautan',
             range: 'Rentang',
             worksheet: 'Lembar kerja',
-            definedName: 'Nama yang Ditentukan',
+            definedName: 'Nama yang ditentukan',
             ok: 'Konfirmasi',
             cancel: 'Batal',
             labelPlaceholder: 'Masukkan label',

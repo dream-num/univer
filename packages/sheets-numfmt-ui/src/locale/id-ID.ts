@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: 'Format tanggal menampilkan nilai seri tanggal dan waktu sebagai nilai tanggal.',
         negType: 'Jenis angka negatif',
         generalDes: 'Format reguler tidak berisi format angka tertentu.',
-        thousandthPercentileDes: 'Format persentil digunakan untuk representasi angka biasa. Format moneter dan akuntansi menyediakan format khusus untuk perhitungan nilai moneter.',
+        thousandthPercentileDes: 'Menampilkan angka dengan pemisah ribuan.',
         addDecimal: 'Tambah tempat desimal',
         subtractDecimal: 'Kurangi tempat desimal',
         customFormat: 'Format kustom',

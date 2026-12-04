@@ -76,7 +76,7 @@
     "dependencies": {
         "@floating-ui/dom": "^1.8.0",
         "@univerjs/core": "workspace:*",
-        "@univerjs/icons-svg": "1.51.0",
+        "@univerjs/icons-svg": "1.52.0",
         "franc-min": "^6.2.0"
     },
     "devDependencies": {

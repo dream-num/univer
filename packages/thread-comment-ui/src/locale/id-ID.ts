@@ -23,7 +23,7 @@ const locale: typeof enUS = {
             title: 'Manajemen Komentar',
             empty: 'Belum ada komentar',
             reset: 'Atur Ulang Filter',
-            addComment: 'Tambah Komentar',
+            addComment: 'Tambah komentar',
             solved: 'Terselesaikan',
         },
         editor: {

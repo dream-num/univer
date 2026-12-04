@@ -25,9 +25,9 @@ const locale: typeof enUS = {
             commentErr: 'Anda tidak memiliki izin untuk menggunakan komentar.',
         },
         menu: {
-            addComment: 'Tambah Komentar',
-            openComments: 'Buka Komentar',
-            commentManagement: 'Manajemen Komentar',
+            addComment: 'Tambah komentar',
+            openComments: 'Buka komentar',
+            commentManagement: 'Manajemen komentar',
         },
     },
 };

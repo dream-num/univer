@@ -76,7 +76,7 @@ const locale: typeof enUS = {
             engineering: 'Inżynierskie',
             cube: 'Wielowymiarowe',
             compatibility: 'Zgodność',
-            web: 'Sieć Web',
+            web: 'Sieć web',
             array: 'Tablicowe',
             univer: 'Univer',
             user: 'Zdefiniowane przez użytkownika',

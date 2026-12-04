@@ -18,12 +18,12 @@ const locale = {
     'sheets-data-validation-ui': {
         title: 'Data validation',
         ribbon: {
-            setCheckbox: 'Set Checkbox',
-            clearCheckbox: 'Clear Checkbox',
+            setCheckbox: 'Set checkbox',
+            clearCheckbox: 'Clear checkbox',
             dropdownPresetTitle: 'Apply a preset:',
             editDropdown: 'Edit options',
-            clearDropdown: 'Clear Dropdown',
-            dateTime: 'Date & Time',
+            clearDropdown: 'Clear dropdown',
+            dateTime: 'Date & time',
             presets: {
                 yes: 'Yes',
                 no: 'No',
@@ -44,7 +44,7 @@ const locale = {
             title: 'Data validation management',
             addTitle: 'Create new data validation',
             removeAll: 'Remove All',
-            add: 'Add Rule',
+            add: 'Add rule',
             range: 'Ranges',
             type: 'Type',
             options: 'Advance options',

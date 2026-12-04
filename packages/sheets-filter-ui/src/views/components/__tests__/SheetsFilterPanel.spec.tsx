@@ -396,7 +396,7 @@ describe('FilterPanel', () => {
         expect(currentTestBed.panelService.filterBy).toBe(FilterBy.VALUES);
 
         const conditionButton = Array.from(container.querySelectorAll('[data-u-comp="segmented"] button'))
-            .find((button) => button.textContent === 'By Conditions') as HTMLElement;
+            .find((button) => button.textContent === 'By conditions') as HTMLElement;
 
         await act(async () => {
             conditionButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -501,7 +501,7 @@ describe('FilterPanel', () => {
         await renderPanel(root, currentTestBed);
 
         const conditionButton = Array.from(container.querySelectorAll('[data-u-comp="segmented"] button'))
-            .find((button) => button.textContent === 'By Conditions') as HTMLElement;
+            .find((button) => button.textContent === 'By conditions') as HTMLElement;
 
         await act(async () => {
             clickElement(conditionButton);
@@ -514,7 +514,7 @@ describe('FilterPanel', () => {
         });
 
         await act(async () => {
-            clickElement(getDropdownOption('Text Contains'));
+            clickElement(getDropdownOption('Text contains'));
             await awaitTime(20);
         });
 
@@ -551,7 +551,7 @@ describe('FilterPanel', () => {
         await renderPanel(root, currentTestBed);
 
         const colorButton = Array.from(container.querySelectorAll('[data-u-comp="segmented"] button'))
-            .find((button) => button.textContent === 'By Colors') as HTMLElement;
+            .find((button) => button.textContent === 'By colors') as HTMLElement;
 
         await act(async () => {
             clickElement(colorButton);

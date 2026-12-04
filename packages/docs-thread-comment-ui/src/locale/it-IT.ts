@@ -20,7 +20,7 @@ const locale: typeof enUS = {
     'docs-thread-comment-ui': {
         panel: {
             title: 'Gestione Commenti',
-            addComment: 'Aggiungi Commento',
+            addComment: 'Aggiungi commento',
             openComments: 'Apri commenti',
         },
     },

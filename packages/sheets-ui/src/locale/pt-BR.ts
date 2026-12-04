@@ -182,7 +182,7 @@ const locale: typeof enUS = {
             pasteFormat: 'Colar formatação',
             pasteColWidth: 'Colar largura da coluna',
             pasteBesidesBorder: 'Colar exceto estilos de borda',
-            pasteFormula: 'Colar Fórmula',
+            pasteFormula: 'Colar fórmula',
             insert: 'Inserir',
             insertRow: 'Inserir linha',
             insertRowBefore: 'Inserir linha antes',

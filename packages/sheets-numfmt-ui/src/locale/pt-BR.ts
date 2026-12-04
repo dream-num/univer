@@ -48,7 +48,7 @@ const locale: typeof enUS = {
         thousandthPercentileDes: 'O formato percentil é usado para a representação de números comuns. Os formatos monetário e contábil fornecem um formato especializado para cálculos de valores monetários.',
         addDecimal: 'Aumentar casas decimais',
         subtractDecimal: 'Diminuir casas decimais',
-        customFormat: 'Formato Personalizado',
+        customFormat: 'Formato personalizado',
         customFormatDes: 'Gere formatos de número personalizados com base em formatos existentes.',
         info: {
             error: 'Erro',

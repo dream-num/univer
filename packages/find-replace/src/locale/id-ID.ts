@@ -18,7 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'find-replace': {
-        toolbar: 'Cari & Ganti',
+        toolbar: 'Cari & ganti',
         mobile: {
             settings: 'Pengaturan cari dan ganti',
             'settings-title': 'Pengaturan Cari dan Ganti',
@@ -47,18 +47,18 @@ const locale: typeof enUS = {
             'match-the-whole-word': 'Cocokkan seluruh kata',
             'find-direction': {
                 title: 'Arah Cari',
-                row: 'Cari per Baris',
-                column: 'Cari per Kolom',
+                row: 'Cari per baris',
+                column: 'Cari per kolom',
             },
             'find-scope': {
                 title: 'Rentang Cari',
-                'current-sheet': 'Lembar Saat Ini',
-                workbook: 'Buku Kerja',
+                'current-sheet': 'Lembar saat ini',
+                workbook: 'Buku kerja',
             },
             'find-by': {
                 title: 'Cari Berdasarkan',
-                value: 'Cari berdasarkan Nilai',
-                formula: 'Cari Rumus',
+                value: 'Cari berdasarkan nilai',
+                formula: 'Cari rumus',
             },
             'no-match': 'Pencarian selesai tetapi tidak ditemukan kecocokan.',
             'no-result': 'Tidak Ada Hasil',

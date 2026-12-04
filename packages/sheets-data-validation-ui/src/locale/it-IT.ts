@@ -46,7 +46,7 @@ const locale: typeof enUS = {
             title: 'Gestione convalida dati',
             addTitle: 'Crea nuova convalida dati',
             removeAll: 'Rimuovi Tutto',
-            add: 'Aggiungi Regola',
+            add: 'Aggiungi regola',
             range: 'Intervalli',
             type: 'Tipo',
             options: 'Opzioni avanzate',

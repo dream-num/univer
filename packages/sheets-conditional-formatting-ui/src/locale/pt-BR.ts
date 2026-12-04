@@ -18,12 +18,12 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-conditional-formatting-ui': {
-        title: 'Formatação Condicional',
+        title: 'Formatação condicional',
         menu: {
-            manageConditionalFormatting: 'Gerenciar Formatação Condicional',
-            createConditionalFormatting: 'Criar Formatação Condicional',
-            clearRangeRules: 'Limpar Regras do Intervalo Selecionado',
-            clearWorkSheetRules: 'Limpar Regras da Planilha Inteira',
+            manageConditionalFormatting: 'Gerenciar formatação condicional',
+            createConditionalFormatting: 'Criar formatação condicional',
+            clearRangeRules: 'Limpar regras do intervalo selecionado',
+            clearWorkSheetRules: 'Limpar regras da planilha inteira',
 
         },
         form: {
@@ -64,8 +64,8 @@ const locale: typeof enUS = {
             styleRule: 'Regra de Estilo',
             isNotBottom: 'Superior',
             isBottom: 'Inferior',
-            greaterThanAverage: 'Maior que a Média',
-            lessThanAverage: 'Menor que a Média',
+            greaterThanAverage: 'Maior que a média',
+            lessThanAverage: 'Menor que a média',
             medianValue: 'Valor Mediano',
             fillType: 'Tipo de Preenchimento',
             pureColor: 'Cor Sólida',
@@ -73,8 +73,8 @@ const locale: typeof enUS = {
             colorSet: 'Conjunto de Cores',
             positive: 'Positivo',
             native: 'Negativo',
-            workSheet: 'Planilha Inteira',
-            selectedRange: 'Intervalo Selecionado',
+            workSheet: 'Planilha inteira',
+            selectedRange: 'Intervalo selecionado',
             managerRuleSelect: 'Gerenciar Regras de {0}',
             onlyShowDataBar: 'Mostrar Apenas Barras de Dados',
         },
@@ -141,15 +141,15 @@ const locale: typeof enUS = {
             today: 'Hoje',
         },
         ruleType: {
-            highlightCell: 'Realçar Célula',
-            dataBar: 'Barra de Dados',
-            colorScale: 'Escala de Cores',
-            formula: 'Fórmula Personalizada',
-            iconSet: 'Conjunto de Ícones',
+            highlightCell: 'Realçar célula',
+            dataBar: 'Barra de dados',
+            colorScale: 'Escala de cores',
+            formula: 'Fórmula personalizada',
+            iconSet: 'Conjunto de ícones',
         },
         subRuleType: {
-            uniqueValues: 'Valores Únicos',
-            duplicateValues: 'Valores Duplicados',
+            uniqueValues: 'Valores únicos',
+            duplicateValues: 'Valores duplicados',
             text: 'Texto',
             timePeriod: 'Período',
             number: 'Número',

@@ -200,7 +200,7 @@ describe('SheetNumfmtPanel', () => {
         expect(onChange).toHaveBeenLastCalledWith({ type: 'confirm', value: selectedPattern });
     });
 
-    it.each(['Cancel', 'General', 'Custom Format'])('records custom format history only on confirmation (%s)', async (action) => {
+    it.each(['Cancel', 'General', 'Custom format'])('records custom format history only on confirmation (%s)', async (action) => {
         const pattern = 'h:mm';
         const previous = '0.00 "kg"';
         const { container, injector, onChange } = await renderPanel({ defaultValue: 0.5, defaultPattern: pattern, row: 0, col: 0 });
@@ -208,12 +208,12 @@ describe('SheetNumfmtPanel', () => {
         await storage.setItem('numfmt_custom_pattern', [previous]);
         await storage.setItem('userHabitController_customFormat', [previous]);
 
-        await selectCategory(container, 'Custom Format');
+        await selectCategory(container, 'Custom format');
         expect(onChange).toHaveBeenLastCalledWith({ type: 'change', value: pattern });
         expect(await storage.getItem('numfmt_custom_pattern')).toEqual([previous]);
         if (action === 'General') await selectCategory(container, 'General');
         await clickPanelButton(container, action === 'Cancel' ? 'Cancel' : 'Confirm');
-        const history = action === 'Custom Format' ? [pattern, previous] : [previous];
+        const history = action === 'Custom format' ? [pattern, previous] : [previous];
         expect(await storage.getItem('numfmt_custom_pattern')).toEqual(history);
         expect(await storage.getItem('userHabitController_customFormat')).toEqual(history);
     });
@@ -230,8 +230,8 @@ describe('SheetNumfmtPanel', () => {
         await clickPanelButton(container);
 
         expect(onChange).toHaveBeenCalledExactlyOnceWith({ type: 'confirm', value: pattern });
-        expect(container.querySelector('[data-u-comp="select"]')?.textContent).toBe('Custom Format');
-        expect(container.querySelector<HTMLInputElement>('input[placeholder="Custom Format"]')?.value).toBe(pattern);
+        expect(container.querySelector('[data-u-comp="select"]')?.textContent).toBe('Custom format');
+        expect(container.querySelector<HTMLInputElement>('input[placeholder="Custom format"]')?.value).toBe(pattern);
     });
 
     it.each(['', '0.00 "kg"'])('follows a new custom-formatted selection after opening with %j', async (initialPattern) => {
@@ -247,7 +247,7 @@ describe('SheetNumfmtPanel', () => {
         await clickPanelButton(container);
 
         expect(onChange).toHaveBeenCalledExactlyOnceWith({ type: 'confirm', value: pattern });
-        expect(container.querySelector<HTMLInputElement>('input[placeholder="Custom Format"]')?.value).toBe(pattern);
+        expect(container.querySelector<HTMLInputElement>('input[placeholder="Custom format"]')?.value).toBe(pattern);
     });
 
     it.each([

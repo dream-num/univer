@@ -74,7 +74,7 @@ export class Arraytotext extends BaseFunction {
 
         for (let r = 0; r < arrayRowCount; r++) {
             for (let c = 0; c < arrayColumnCount; c++) {
-                const valueObject = array.isArray() ? (array as ArrayValueObject).getRealValue(r, c) : array;
+                const valueObject = array.isArray() ? (array as ArrayValueObject).get(r, c) : array;
                 result += this._serializeCell(valueObject, formatValue === 1);
 
                 if (!(r === arrayRowCount - 1 && c === arrayColumnCount - 1)) {

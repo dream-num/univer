@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { Nullable } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
@@ -121,23 +122,22 @@ export class Prob extends BaseFunction {
     }
 
     private _getProbabilityPairs(xInput: BaseValueObject, probInput: BaseValueObject): IProbabilityPairs | ErrorValueObject {
-        const x = xInput.isArray() ? (xInput as ArrayValueObject).getArrayValue() : [[xInput]];
-        const probabilities = probInput.isArray() ? (probInput as ArrayValueObject).getArrayValue() : [[probInput]];
-        const xWidth = x[0]?.length ?? 0;
-        const probabilityWidth = probabilities[0]?.length ?? 0;
-        for (const range of [x, probabilities]) {
-            if (range.length === 1 && range[0].length === 1) {
-                const cell = range[0][0];
-                if (cell?.isError()) {
-                    return cell as ErrorValueObject;
-                }
-                if (cell?.isNull()) {
-                    return ErrorValueObject.create(ErrorType.VALUE);
-                }
+        const x = xInput.isArray() ? xInput as ArrayValueObject : undefined;
+        const probabilities = probInput.isArray() ? probInput as ArrayValueObject : undefined;
+        const xWidth = x?.getColumnCount() ?? 1;
+        const probabilityWidth = probabilities?.getColumnCount() ?? 1;
+        for (const input of [xInput, probInput]) {
+            let cell: Nullable<BaseValueObject> = input;
+            if (input.isArray()) {
+                const array = input as ArrayValueObject;
+                if (array.getRowCount() !== 1 || array.getColumnCount() !== 1) continue;
+                cell = array.get(0, 0);
             }
+            if (cell?.isError()) return cell as ErrorValueObject;
+            if (cell?.isNull()) return ErrorValueObject.create(ErrorType.VALUE);
         }
-        const count = x.length * xWidth;
-        if (count !== probabilities.length * probabilityWidth) {
+        const count = (x?.getRowCount() ?? 1) * xWidth;
+        if (count !== (probabilities?.getRowCount() ?? 1) * probabilityWidth) {
             return ErrorValueObject.create(ErrorType.NA);
         }
 
@@ -145,8 +145,8 @@ export class Prob extends BaseFunction {
         const values: number[] = [];
         const weights: number[] = [];
         for (let index = 0; index < count; index++) {
-            const value = x[Math.floor(index / xWidth)][index % xWidth];
-            const weight = probabilities[Math.floor(index / probabilityWidth)][index % probabilityWidth];
+            const value = x ? x.get(Math.floor(index / xWidth), index % xWidth) : xInput;
+            const weight = probabilities ? probabilities.get(Math.floor(index / probabilityWidth), index % probabilityWidth) : probInput;
             if (value?.isError()) {
                 return value as ErrorValueObject;
             }

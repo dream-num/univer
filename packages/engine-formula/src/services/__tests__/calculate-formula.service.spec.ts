@@ -23,6 +23,7 @@ import type {
     IFormulaCalculationNodeData,
     IFormulaCalculationTree,
 } from '../../engine/dependency/formula-dependency';
+import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { IAllRuntimeData } from '../runtime.service';
 import { ErrorType } from '../../basics/error-type';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
@@ -32,7 +33,8 @@ import { AstTreeBuilder } from '../../engine/analysis/parser';
 import { IFormulaDependencyGenerator } from '../../engine/dependency/formula-dependency';
 import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
-import { AsyncCustomFunction } from '../../functions/custom-function';
+import { BaseFunction } from '../../functions/base-function';
+import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
@@ -47,6 +49,7 @@ import { FormulaResultService } from '../formula-result.service';
 import { IFunctionService } from '../function.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from '../runtime.service';
 import { ISheetRowFilteredService } from '../sheet-row-filtered.service';
+import { createIndexedFormulaTestBed, getWorkbookData } from './create-indexed-formula-test-bed';
 
 interface ITestFormulaCalculationTree extends IFormulaCalculationTree {
     nodeData: IFormulaCalculationNodeData | null;
@@ -938,11 +941,100 @@ describe('CalculateFormulaService', () => {
     });
 });
 
+describe('executeFormulas range comparisons', () => {
+    it('preserves Excel values and spill shapes through nested formulas and custom functions in the same batch', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = {
+            0: { 0: { v: 1 }, 1: { v: 0 }, 2: { v: 'A' } },
+            1: { 0: { v: 2 }, 2: { v: 'a' } },
+            2: { 0: { v: 3 }, 1: { v: '', t: CellValueType.STRING }, 2: { v: 'a*' } },
+            3: { 0: { v: 4 }, 1: { v: 0, t: CellValueType.BOOLEAN }, 2: { v: 'abc' } },
+            4: { 0: { v: 5 }, 1: { v: '0', t: CellValueType.FORCE_STRING } },
+            5: { 1: { v: ErrorType.NA, t: CellValueType.STRING } },
+            6: { 1: { v: ErrorType.NA, t: CellValueType.FORCE_STRING } },
+        };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const injector = univer.__getInjector();
+            const sync = injector.createInstance(CustomFunction, 'MASKROWS');
+            sync.calculateCustom = (mask) => Array.isArray(mask) ? mask.length : 0;
+            const async = injector.createInstance(AsyncCustomFunction, 'ASYNCMASKROWS');
+            async.calculateCustom = (mask) => Promise.resolve(Array.isArray(mask) ? mask.length : 0);
+            get(IFunctionService).registerExecutors(sync, async);
+
+            const cases = [
+                ['=SUMPRODUCT(--(A1:A5=2))', 1],
+                ['=A1:A5=2', [[false], [true], [false], [false], [false]]],
+                ['=TAKE(A1:A5=2,2)', [[false], [true]]],
+                ['=CHOOSEROWS(A1:A5=2,1)', false],
+                ['=WRAPROWS(A1:A5=2,5)', [[false, true, false, false, false]]],
+                ['=GROUPBY(A1:A5=2,A1:A5,SUM,0,0)', [[false, 13], [true, 2]]],
+                ['=INDEX(A1:A5=2,1)', false],
+                ['=DROP(A1:A5=2,1)', [[true], [false], [false], [false]]],
+                ['=WRAPCOLS(A1:A5=99,3)', [[false, false], [false, false], [false, ErrorType.NA]]],
+                ['=TRANSPOSE(A1:A5=2)', [[false, true, false, false, false]]],
+                ['=UNIQUE(A1:A5=2)', [[false], [true]]],
+                ['=FREQUENCY(A1:A5,{2;4})', [[2], [2], [1]]],
+                ['=PROB({1,2},{0.75;0.25},2)', 0.25],
+                ['=SORT({2,4;1,9;2,3},A1:A2,{1;-1})', [[1, 9], [2, 4], [2, 3]]],
+                ['=UNIQUE({2,1,2,1;4,3,4,3},TRUE)', [[2, 1], [4, 3]]],
+                ['=SORTBY(A1:A5,A1:A5=2,1)', [[1], [3], [4], [5], [2]]],
+                ['=ARRAYTOTEXT(A1:A5=2,1)', '{FALSE;TRUE;FALSE;FALSE;FALSE}'],
+                ['=MASKROWS(A1:A5=99)', 5],
+                ['=ASYNCMASKROWS(A1:A5=99)', 5],
+                ['=SUMPRODUCT(--(B1:B5=0))', 2],
+                ['=SUMPRODUCT(--(B1:B5="0"))', 1],
+                ['=B1:B7="#N/A"', [[false], [false], [false], [false], [false], [ErrorType.NA], [true]]],
+                ['=SUMPRODUCT(--(C1:C4="a*"))', 1],
+                ['=SUMPRODUCT(--(C1:C4="a*"))', 1],
+                ['=COUNTIF(C1:C4,"a*")', 4],
+                ['=COUNTIF(C1:C4,"a~*")', 1],
+                ['=#N/A="text"', ErrorType.NA],
+                ['="text"=#N/A', ErrorType.NA],
+            ] as const;
+            const formulas = cases.map(([formula]) => formula);
+            const result = await get(ICalculateFormulaService).executeFormulas({ [unitId]: { [sheetId]: { 0: { 7: formulas } } } });
+            for (const [index, [formula, value]] of cases.entries()) {
+                expect(result[unitId]?.[sheetId]?.[0]?.[7]?.[index], formula).toEqual({ formula, value });
+            }
+        } finally {
+            univer.dispose();
+        }
+    });
+});
+
 describe('executeFormulas conditional aggregate criteria', () => {
-    it('keeps a date-formatted serial distinct from a plain number', async () => {
-        // Date comparisons round the serial, so a date-formatted `1` matches a
-        // date-formatted 1.000000001 while a plain `1` does not. Both values are
-        // criteria for the same array formula, so they must not share a cache key.
+    it('uses updated shared numbers for range comparisons and SUMIFS in the same calculation', async () => {
+        class EditFirstCell extends BaseFunction {
+            override calculate(array: ArrayValueObject) {
+                const cell = array.get(0, 0)!;
+                cell.setValue(99);
+                return cell;
+            }
+        }
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = {
+            0: { 0: { v: 1 }, 1: { v: 7 } },
+            1: { 0: { v: 2 } },
+            2: { 0: { v: 3 } },
+            3: { 0: { v: 4 } },
+            4: { 0: { v: 5 } },
+        };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(EditFirstCell, 'EDITFIRSTCELL'));
+            const oldValue = '=SUMPRODUCT(--(A1:A5=1))';
+            const newValue = '=SUMPRODUCT(--(A1:A5=99))';
+            const sum = '=SUMIFS(B1:B5,A1:A5,{1;99})';
+            const formulas = [oldValue, newValue, sum, '=EDITFIRSTCELL(CHOOSEROWS(A1:A5,1,3))', oldValue, newValue, sum];
+            const result = await get(ICalculateFormulaService).executeFormulas({ [unitId]: { [sheetId]: { 0: { 3: formulas } } } });
+            expect(result[unitId]![sheetId]![0][3].map((entry) => entry.value)).toEqual([1, 0, [[7], [0]], 99, 0, 1, [[0], [7]]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('compares serials at the same precision regardless of number format', async () => {
         const workbook: IWorkbookData = {
             id: 'test',
             appVersion: '3.0.0-alpha',
@@ -985,13 +1077,11 @@ describe('executeFormulas conditional aggregate criteria', () => {
         }, testBed.sheetData as never);
 
         expect(result[testBed.unitId]?.[testBed.sheetId]?.[0]?.[4]).toEqual([
-            { value: [[7], [0]], formula: '=SUMIFS(B1:B1,A1:A1,D1:D2)' },
+            { value: [[0], [0]], formula: '=SUMIFS(B1:B1,A1:A1,D1:D2)' },
         ]);
     });
 
-    it('keeps date-formatted serials that round to different dates distinct', async () => {
-        // 45000.00000000499 and 45000.000000005006 scale to the same 12-digit number
-        // but date comparison rounds them onto different dates.
+    it('matches adjacent date serials in the same Excel comparison interval', async () => {
         const lower = 45000.00000000499;
         const upper = 45000.000000005006;
         const workbook: IWorkbookData = {
@@ -1036,7 +1126,7 @@ describe('executeFormulas conditional aggregate criteria', () => {
         }, testBed.sheetData as never);
 
         expect(result[testBed.unitId]?.[testBed.sheetId]?.[0]?.[4]).toEqual([
-            { value: [[7], [0]], formula: '=SUMIFS(B1:B1,A1:A1,D1:D2)' },
+            { value: [[7], [7]], formula: '=SUMIFS(B1:B1,A1:A1,D1:D2)' },
         ]);
     });
 });

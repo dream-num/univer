@@ -1239,8 +1239,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        if (!allowRecovery) {
-            this._logService.error('[DocRenderController]: Worker layout failed; using main-thread layout.', error);
+        if (!allowRecovery || this._docLayoutExecutorService.getExecutor() == null) {
+            // Without a registered executor there is nothing to recover: an earlier initialization
+            // failure already unregistered it, so retrying here only adds a misleading error.
+            this._logService.error(
+                allowRecovery
+                    ? '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
+                    : '[DocRenderController]: Worker layout failed; using main-thread layout.',
+                error
+            );
             this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
             return;
         }

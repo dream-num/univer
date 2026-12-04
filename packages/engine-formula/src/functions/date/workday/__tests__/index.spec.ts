@@ -59,6 +59,16 @@ describe('Test workday function', () => {
             expect(result3.getValue()).toStrictEqual(39938);
         });
 
+        it.each([
+            [-1.5, 46024], // Friday, 2026-01-02
+            [-0.5, 46027], // Monday, 2026-01-05
+            [1.5, 46028], // Tuesday, 2026-01-06
+        ])('truncates a fractional day offset of %s toward zero', (offset, expected) => {
+            const startDate = NumberValueObject.create(46027);
+            const days = NumberValueObject.create(offset);
+            expect(testFunction.calculate(startDate, days).getValue()).toBe(expected);
+        });
+
         it('uses the configured date system for serial zero', () => {
             const startDate = NumberValueObject.create(0);
             const days = NumberValueObject.create(1);

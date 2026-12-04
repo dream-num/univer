@@ -62,6 +62,7 @@ const locale: typeof enUS = {
             left: 'kiri',
             center: 'tengah',
             right: 'kanan',
+            distributed: 'terdistribusi',
             top: 'atas',
             middle: 'tengah',
             bottom: 'bawah',

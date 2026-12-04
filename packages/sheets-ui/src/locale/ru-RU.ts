@@ -63,7 +63,7 @@ const locale: typeof enUS = {
             center: 'Центр',
             right: 'Право',
             justified: 'По ширине',
-            distributed: 'распределённое',
+            distributed: 'Распределённое',
             top: 'Верх',
             middle: 'Середина',
             bottom: 'Низ',

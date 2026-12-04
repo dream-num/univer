@@ -466,6 +466,43 @@ describe('selection convert text range helpers', () => {
         expect(findDocRangeNodePositions(skeleton, 1, 2)).toBeUndefined();
     });
 
+    it('skips unmaterialized offsets while preserving body, split cell and column endpoints', () => {
+        const available = new Set([21, 7000, 9000]);
+        const lookup = vi.fn((offset: number, isBack: boolean) =>
+            available.has(offset) && (offset !== 21 || isBack) ? { glyph: offset } : undefined);
+        const pages = [
+            { st: 0, ed: 20 },
+            { st: 21, ed: 9999, isMaterializationPlaceholder: true },
+            {
+                st: 10000,
+                ed: 10009,
+                skeTables: new Map([['split', { rows: [{ cells: [{ st: 7000, ed: 7000 }] }] }]]),
+                skeColumnGroups: new Map([['columns', { columns: [{ st: 9000, ed: 9000 }] }]]),
+            },
+        ];
+        testInjector.add([DocumentSkeleton, { useValue: {
+            getSkeletonData: () => ({ pages }),
+            findNodePositionByCharIndex: lookup,
+        } as unknown as DocumentSkeleton }]);
+        const skeleton = testInjector.get(DocumentSkeleton);
+        expect(findDocRangeNodePositions(skeleton, 9, 9999)).toEqual({
+            startPosition: { glyph: 21 },
+            endPosition: { glyph: 9000 },
+        });
+        expect(findDocRangeNodePositions(skeleton, 4000, 8000)).toEqual({
+            startPosition: { glyph: 7000 },
+            endPosition: { glyph: 7000 },
+        });
+        expect(findDocRangeNodePositions(skeleton, 2000, 6000)).toBeUndefined();
+        expect(lookup.mock.calls.length).toBeLessThan(30);
+        pages[1].isMaterializationPlaceholder = false;
+        available.add(2000);
+        expect(findDocRangeNodePositions(skeleton, 1999, 2001)).toEqual({
+            startPosition: { glyph: 2000 },
+            endPosition: { glyph: 2000 },
+        });
+    });
+
     it('resolves visible positions inside structural range sentinels', () => {
         const start = { glyph: 1, isBack: true } as never;
         const end = { glyph: 8, isBack: false } as never;

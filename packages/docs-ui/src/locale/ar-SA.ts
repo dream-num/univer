@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'جارٍ تنسيق المستند…',
+            updating: 'جارٍ تحديث التخطيط…',
+            editedProgress: 'جارٍ تنسيق المستند المعدّل…',
             recovering: 'جارٍ استعادة تخطيط المستند…',
         },
         toolbar: {

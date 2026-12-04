@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'S’està maquetant el document…',
+            updating: 'S’està actualitzant la maquetació…',
+            editedProgress: 'S’està maquetant el document modificat…',
             recovering: 'S’està restaurant el disseny del document…',
         },
         toolbar: {

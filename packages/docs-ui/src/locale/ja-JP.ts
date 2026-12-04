@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'ドキュメントをレイアウトしています…',
+            updating: 'レイアウトを更新しています…',
+            editedProgress: '編集後のドキュメントをレイアウトしています…',
             recovering: 'ドキュメントのレイアウトを復元しています…',
         },
         toolbar: {

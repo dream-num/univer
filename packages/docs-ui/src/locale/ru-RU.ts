@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'Выполняется разметка документа…',
+            updating: 'Обновление разметки…',
+            editedProgress: 'Выполняется разметка изменённого документа…',
             recovering: 'Восстановление макета документа…',
         },
         toolbar: {

@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'در حال صفحه‌آرایی سند…',
+            updating: 'در حال به‌روزرسانی صفحه‌آرایی…',
+            editedProgress: 'در حال صفحه‌آرایی سند ویرایش‌شده…',
             recovering: 'در حال بازیابی صفحه‌آرایی سند…',
         },
         toolbar: {

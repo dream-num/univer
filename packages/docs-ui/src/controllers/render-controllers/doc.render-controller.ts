@@ -69,7 +69,7 @@ import {
     ScrollBar,
     Viewport,
 } from '@univerjs/engine-render';
-import { combineLatest, fromEvent, merge, take, takeUntil } from 'rxjs';
+import { combineLatest, fromEvent, merge, Subject, take, takeUntil } from 'rxjs';
 import {
     DOCS_COMPONENT_BACKGROUND_LAYER_INDEX,
     DOCS_COMPONENT_DEFAULT_Z_INDEX,
@@ -509,6 +509,14 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
     private _continuousLookahead: { viewportBottom: number; run: () => void } | null = null;
     private _changesetRenderScheduled = false;
     private _pendingChangesetLayoutRequest: IDocLayoutWorkerEditBatch | null = null;
+    private readonly _editLayoutProgress$ = new Subject<{
+        progress: IDocumentLayoutProgress;
+        requestId: number;
+        interactionPreview: boolean;
+    }>();
+
+    readonly editLayoutProgress$ = this._editLayoutProgress$.asObservable();
+
     private readonly _layoutCoordinator: DocLayoutCoordinatorService;
     private _layoutRequestId = 0;
     private _workerHandoffTimer: ReturnType<typeof setTimeout> | null = null;
@@ -679,6 +687,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         this._pendingImeLayoutRestart = null;
         this._pendingMaterializedPageRange = null;
         this._recoveryViewportAnchor = null;
+        this._editLayoutProgress$.complete();
         super.dispose();
     }
 
@@ -1062,10 +1071,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         deferCompleteDuringInteraction: boolean,
         retryFullWorkerPublication?: () => void
     ): void {
-        if (!progress.didPublish) {
-            return;
-        }
         if (
+            progress.didPublish &&
             deferCompleteDuringInteraction &&
             progress.complete &&
             publication != null &&
@@ -1090,6 +1097,16 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 ),
                 true
             );
+            return;
+        }
+        if (progress.reason === 'edit' && (layoutRequestId == null || layoutRequestId === this._layoutRequestId)) {
+            this._editLayoutProgress$.next({
+                progress,
+                requestId: this._layoutRequestId,
+                interactionPreview: this._layoutCoordinator.isSchedulingInteractionWindow(),
+            });
+        }
+        if (!progress.didPublish) {
             return;
         }
         const completionViewportAnchor = this._captureCompletionViewportAnchor(

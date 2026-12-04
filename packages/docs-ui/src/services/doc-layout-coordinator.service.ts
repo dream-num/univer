@@ -409,6 +409,11 @@ export class DocLayoutCoordinatorService extends Disposable {
         }
     }
 
+    isSchedulingInteractionWindow(): boolean {
+        const layout = this._scheduledLayout;
+        return layout?.executor === 'main-thread' && layout.callbacks.onForegroundReady != null;
+    }
+
     hasScheduledLayout(): boolean {
         return this._scheduledLayout != null;
     }

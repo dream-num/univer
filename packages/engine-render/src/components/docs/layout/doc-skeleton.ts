@@ -4222,8 +4222,16 @@ export class DocumentSkeleton extends Skeleton {
         progress: IDocumentLayoutProgress,
         materializedPageRange?: IDocumentLayoutPageRange
     ): void {
+        const protectedPages = this._externalProtectedPages;
+        if (protectedPages?.range.releaseOnReferenceProjection && (progress.complete || (progress.paginationRevision ?? 0) > 0)) {
+            // A source pass may carry the imported field text. Once a projected page
+            // arrives it is authoritative for this untouched page, including its caret.
+            for (const { pageIndex } of pageUpdates) {
+                protectedPages.pages.delete(pageIndex);
+                protectedPages.pendingPages.delete(pageIndex);
+            }
+        }
         for (const pagePublication of pageUpdates) {
-            const protectedPages = this._externalProtectedPages;
             const protectedPage = protectedPages?.pages.get(pagePublication.pageIndex);
             protectedPages?.publishedPageIndexes.add(pagePublication.pageIndex);
             // Reuse the Main page object only when the complete page geometry is
@@ -4234,6 +4242,7 @@ export class DocumentSkeleton extends Skeleton {
             if (protectedPage != null && protectedPages != null) {
                 skeletonData.pages[pagePublication.pageIndex] = protectedPage.page;
                 if (
+                    protectedPages.range.releaseOnReferenceProjection ||
                     (this._referenceLayoutSnapshot != null && (progress.paginationRevision ?? 0) > 0) ||
                     protectedPage.checkpoint !==
                     serializePaginatedContinuationCheckpoint(pagePublication.page)

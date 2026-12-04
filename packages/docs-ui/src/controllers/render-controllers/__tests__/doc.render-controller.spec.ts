@@ -492,6 +492,17 @@ describe('DocRenderController bounded input publication', () => {
             expect(prepare).not.toHaveBeenCalled();
             expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
             expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
+
+            expect(editor.skeleton.getLayoutProgress()?.reason).toBe('edit');
+            editor.render.with(DocRenderController).reRender(editor.unitId, change + 2, {
+                oldStart: change + 2,
+                oldEnd: change + 3,
+                newEnd: change + 3,
+            }, 5);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(prepare).not.toHaveBeenCalled();
+            expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
+            expect(editor.startWorkerLayout).toHaveBeenCalledTimes(2);
         } finally {
             editor.dispose();
             vi.useRealTimers();

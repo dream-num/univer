@@ -844,19 +844,19 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
     }
 
-    private _isPaginatedCaretBeforeEdit(
+    private _getUnchangedCaretPage(
         skeleton: DocumentSkeleton,
         caret: number | undefined,
         invalidation: IDocumentLayoutInvalidation | undefined
-    ): boolean {
+    ): number | undefined {
         if (caret == null || !invalidation || caret >= invalidation.oldStart ||
-            skeleton.getAppliedPaginatedLayoutVersion() == null || skeleton.getLayoutProgress() != null) {
-            return false;
+            skeleton.getAppliedPaginatedLayoutVersion() == null) {
+            return undefined;
         }
         const position = skeleton.findNodePositionByCharIndex(caret);
         const page = position && skeleton.getSkeletonData()?.pages[position.page];
         return page != null && !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder &&
-            page.st <= caret && caret <= page.ed && page.ed < invalidation.oldStart;
+            page.st <= caret && caret <= page.ed && page.ed < invalidation.oldStart ? position.page : undefined;
     }
 
     private _scheduleMainInteractionWindow(
@@ -883,10 +883,16 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 preserveCompletedLayout
             ));
         };
-        if (this._isPaginatedCaretBeforeEdit(skeleton, options.priorityAnchor, workerOptions.invalidation)) {
-            // This page still has valid editable offsets and projected field text.
+        const unchangedPage = this._getUnchangedCaretPage(skeleton, options.priorityAnchor, workerOptions.invalidation);
+        if (unchangedPage != null) {
+            // The accumulated edit excludes this page, even if a previous Worker edit is pending.
             // Rebuilding it from the editable stream would paint the imported field result.
-            handoff();
+            handoff({
+                mode: 'paginated',
+                startPageIndex: unchangedPage,
+                endPageIndex: unchangedPage,
+                releaseOnReferenceProjection: true,
+            });
             return;
         }
         // A local post-edit caret stays inside the mutation's new range, so Main

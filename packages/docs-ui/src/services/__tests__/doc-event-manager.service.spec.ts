@@ -357,6 +357,17 @@ describe('custom-range hit testing with real document layout', () => {
             const firstHover = hover(0, 0);
             expect(lookup.mock.calls.some(([offset]) => offset >= customRanges[20].startIndex)).toBe(false);
 
+            if (flavor === DocumentFlavor.TRADITIONAL) {
+                const { docsTop, pageMarginTop } = documents.getOffsetConfig();
+                const edge = docsTop + skeleton.getSkeletonData()!.pages[0].pageHeight;
+                for (const y of [edge, edge + pageMarginTop / 2, edge + pageMarginTop]) {
+                    const x = firstHover.offsetX;
+                    const inside = expected.some(({ rects }) => rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom));
+                    expect(service.isPointerOnInteractiveRange(x, y)).toBe(inside);
+                }
+                expect(lookup.mock.calls.some(([offset]) => offset >= customRanges[20].startIndex)).toBe(false);
+            }
+
             lookup.mockClear();
             expect(service.isPointerOnInteractiveRange(firstHover.offsetX, firstHover.offsetY)).toBe(true);
             expect(lookup).not.toHaveBeenCalled();

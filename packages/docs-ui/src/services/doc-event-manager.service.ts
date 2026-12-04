@@ -20,6 +20,7 @@ import type {
     DocumentSkeleton,
     IBoundRectNoAngle,
     IDocsTableRenderViewport,
+    IDocumentOffsetConfig,
     IDocumentSkeletonGlyph,
     IDocumentSkeletonLineContext,
     IDocumentSkeletonPage,
@@ -384,6 +385,30 @@ function getTableViewportSignature(viewport: IDocsTableRenderViewport | null): s
     return viewport == null
         ? ''
         : [viewport.scrollLeft, viewport.viewportWidth, viewport.contentWidth, viewport.leadingInsetLeft, viewport.trailingInsetRight].join(':');
+}
+
+function findHoverPageIndex(
+    skeleton: DocumentSkeleton,
+    pages: IDocumentSkeletonPage[],
+    point: { x: number; y: number },
+    config: IDocumentOffsetConfig
+): number {
+    const { docsLeft, docsTop, pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop } = config;
+    if (pageLayoutType === PageLayoutType.AUTO) {
+        return skeleton.findEditAreaByCoord(Vector2.create(point.x - docsLeft, point.y - docsTop), pageLayoutType, pageMarginLeft, pageMarginTop).pageNumber;
+    }
+
+    const vertical = pageLayoutType === PageLayoutType.VERTICAL;
+    const offset = vertical ? point.y - docsTop : point.x - docsLeft;
+    const gap = vertical ? pageMarginTop : pageMarginLeft;
+    let end = 0;
+    for (const [index, page] of pages.entries()) {
+        end += (vertical ? page.pageHeight : page.pageWidth) + gap;
+        // Include the gap in the preceding page's window. Exact rectangles on both
+        // sides still decide hits, including selection padding beyond a page edge.
+        if (offset <= end) return index;
+    }
+    return pages.length - 1;
 }
 
 function hasStoryCustomRanges(unit: DocumentDataModel, segmentId?: string): boolean {
@@ -840,13 +865,8 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         const flavor = unit.getSnapshot().documentStyle.documentFlavor;
         const pages = this._skeleton.getSkeletonData()?.pages ?? [];
         if (flavor === DocumentFlavor.TRADITIONAL && pages.length > 1) {
-            const { docsLeft, docsTop, pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop } = this._documents.getOffsetConfig();
-            const { page, pageNumber } = this._skeleton.findEditAreaByCoord(
-                Vector2.create(point.x - docsLeft, point.y - docsTop),
-                pageLayoutType,
-                pageMarginLeft,
-                pageMarginTop
-            );
+            const pageNumber = findHoverPageIndex(this._skeleton, pages, point, this._documents.getOffsetConfig());
+            const page = pages[pageNumber];
             if (page && page.st >= 0 && page.ed >= page.st) {
                 // Include neighbors for selection padding at page edges. Preserve model order for nested fields.
                 const first = Math.max(0, pageNumber - 1);

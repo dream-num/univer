@@ -1,6 +1,7 @@
+import type { BuiltInLocale } from '@univerjs/core';
 import type { Theme } from '@univerjs/themes';
 import type { RibbonType } from '@univerjs/ui';
-import { getStoredLocaleTag, LOCALE_META, LocaleType } from '@univerjs/core';
+import { BUILT_IN_LOCALES, getStoredLocaleTag, LOCALE_META, LocaleType } from '@univerjs/core';
 import {
     blueTheme,
     darkBlueTheme,
@@ -11,22 +12,22 @@ import {
     yellowTheme,
 } from '@univerjs/themes';
 
-export const WORKBENCH_LOCALES: readonly WorkbenchLocale[] = Object.values(LocaleType);
+export const WORKBENCH_LOCALES: readonly WorkbenchLocale[] = BUILT_IN_LOCALES;
 export const WORKBENCH_DIRECTIONS = ['ltr', 'rtl'] as const;
 export const WORKBENCH_DEVICES = ['desktop', 'mobile'] as const;
 export const WORKBENCH_THEMES = ['blue', 'green', 'orange', 'purple', 'red', 'yellow', 'dark-blue'] as const;
 export const WORKBENCH_RIBBON_TYPES = ['grid', 'classic', 'collapsed', 'simple'] as const satisfies readonly RibbonType[];
-export const WORKBENCH_REGIONS = ['auto', ...WORKBENCH_LOCALES, 'sr-Latn-RS', 'es-419'] as const;
+export const WORKBENCH_REGIONS = ['auto', ...Object.values(LocaleType), 'sr-Latn-RS', 'es-419'] as const;
 export const WORKBENCH_UI_CHROME_MODES = ['full', 'no-ribbon', 'canvas-only'] as const;
 export const WORKBENCH_ZOOM_RATIOS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 4] as const;
 export const WORKBENCH_SETTINGS_STORAGE_KEY = 'univer.examples.workbench.settings';
 
-export type WorkbenchLocale = `${LocaleType}`;
+export type WorkbenchLocale = `${BuiltInLocale}`;
 export type WorkbenchDirection = (typeof WORKBENCH_DIRECTIONS)[number];
 export type WorkbenchDevice = (typeof WORKBENCH_DEVICES)[number];
 export type WorkbenchTheme = (typeof WORKBENCH_THEMES)[number];
 export type WorkbenchRibbonType = (typeof WORKBENCH_RIBBON_TYPES)[number];
-export type WorkbenchRegion = (typeof WORKBENCH_REGIONS)[number];
+export type WorkbenchRegion = `${(typeof WORKBENCH_REGIONS)[number]}`;
 export type WorkbenchUIChromeMode = (typeof WORKBENCH_UI_CHROME_MODES)[number];
 export type WorkbenchZoomRatio = (typeof WORKBENCH_ZOOM_RATIOS)[number];
 

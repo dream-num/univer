@@ -15,7 +15,7 @@
  */
 
 import type { NumberGrouping } from './types';
-import { getRegionLocale } from '../../types/enum/locale-type';
+import { getRegionLocale, LocaleType } from '../../types/enum/locale-type';
 
 const standard = [3, 3] as const;
 const paired = [3, 2] as const;
@@ -36,7 +36,7 @@ const pairedRegions = new Set([
     'ccp-cakm-in',
     'dz',
     'dz-bt',
-    'en-in',
+    LocaleType.EN_IN.toLowerCase(),
     'gu',
     'gu-in',
     'hi',

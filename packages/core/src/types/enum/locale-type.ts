@@ -15,7 +15,7 @@
  */
 
 /**
- * Built-in locales.
+ * BCP 47 tags used by Univer. Use BUILT_IN_LOCALES for the bundled interface languages.
  */
 export enum LocaleType {
     EN_US = 'en-US',
@@ -37,6 +37,10 @@ export enum LocaleType {
     ID_ID = 'id-ID',
     PL_PL = 'pl-PL',
     AR_SA = 'ar-SA',
+
+    // Regional formatting presets with no bundled interface language pack.
+    EN_IN = 'en-IN',
+    ML_IN = 'ml-IN',
 }
 
 type LocaleDirection = 'ltr' | 'rtl';
@@ -48,105 +52,112 @@ interface ILocaleMeta {
     numberingSystem?: string;
 }
 
-export const LOCALE_META: Record<LocaleType, ILocaleMeta> = {
+/** Metadata for the bundled interface language packs. */
+const builtInLocaleMeta = {
     [LocaleType.EN_US]: {
         name: 'English',
-        tag: 'en-US',
+        tag: LocaleType.EN_US,
         direction: 'ltr',
     },
     [LocaleType.FR_FR]: {
         name: 'Français',
-        tag: 'fr-FR',
+        tag: LocaleType.FR_FR,
         direction: 'ltr',
     },
     [LocaleType.ZH_CN]: {
         name: '简体中文',
-        tag: 'zh-CN',
+        tag: LocaleType.ZH_CN,
         direction: 'ltr',
     },
     [LocaleType.RU_RU]: {
         name: 'Русский',
-        tag: 'ru-RU',
+        tag: LocaleType.RU_RU,
         direction: 'ltr',
     },
     [LocaleType.ZH_TW]: {
         name: '繁體中文',
-        tag: 'zh-TW',
+        tag: LocaleType.ZH_TW,
         direction: 'ltr',
     },
     [LocaleType.ZH_HK]: {
         name: '繁體中文（香港）',
-        tag: 'zh-HK',
+        tag: LocaleType.ZH_HK,
         direction: 'ltr',
     },
     [LocaleType.VI_VN]: {
         name: 'Tiếng Việt',
-        tag: 'vi-VN',
+        tag: LocaleType.VI_VN,
         direction: 'ltr',
     },
     [LocaleType.FA_IR]: {
         name: 'فارسی',
-        tag: 'fa-IR',
+        tag: LocaleType.FA_IR,
         direction: 'rtl',
         numberingSystem: 'arabext',
     },
     [LocaleType.JA_JP]: {
         name: '日本語',
-        tag: 'ja-JP',
+        tag: LocaleType.JA_JP,
         direction: 'ltr',
     },
     [LocaleType.KO_KR]: {
         name: '한국어',
-        tag: 'ko-KR',
+        tag: LocaleType.KO_KR,
         direction: 'ltr',
     },
     [LocaleType.ES_ES]: {
         name: 'Español',
-        tag: 'es-ES',
+        tag: LocaleType.ES_ES,
         direction: 'ltr',
     },
     [LocaleType.CA_ES]: {
         name: 'Català',
-        tag: 'ca-ES',
+        tag: LocaleType.CA_ES,
         direction: 'ltr',
     },
     [LocaleType.SK_SK]: {
         name: 'Slovenčina',
-        tag: 'sk-SK',
+        tag: LocaleType.SK_SK,
         direction: 'ltr',
     },
     [LocaleType.PT_BR]: {
         name: 'Português (Brasil)',
-        tag: 'pt-BR',
+        tag: LocaleType.PT_BR,
         direction: 'ltr',
     },
     [LocaleType.DE_DE]: {
         name: 'Deutsch',
-        tag: 'de-DE',
+        tag: LocaleType.DE_DE,
         direction: 'ltr',
     },
     [LocaleType.IT_IT]: {
         name: 'Italiano',
-        tag: 'it-IT',
+        tag: LocaleType.IT_IT,
         direction: 'ltr',
     },
     [LocaleType.ID_ID]: {
         name: 'Bahasa Indonesia',
-        tag: 'id-ID',
+        tag: LocaleType.ID_ID,
         direction: 'ltr',
     },
     [LocaleType.PL_PL]: {
         name: 'Polski',
-        tag: 'pl-PL',
+        tag: LocaleType.PL_PL,
         direction: 'ltr',
     },
     [LocaleType.AR_SA]: {
         name: 'العربية',
-        tag: 'ar-SA',
+        tag: LocaleType.AR_SA,
         direction: 'rtl',
         numberingSystem: 'arab',
     },
-};
+} satisfies Partial<Record<LocaleType, ILocaleMeta>>;
+
+export type BuiltInLocale = keyof typeof builtInLocaleMeta;
+
+export const LOCALE_META: Record<BuiltInLocale, ILocaleMeta> & Partial<Record<LocaleType, ILocaleMeta>> = builtInLocaleMeta;
+
+export const BUILT_IN_LOCALES: readonly BuiltInLocale[] = Object.freeze(Object.keys(LOCALE_META) as BuiltInLocale[]);
 
 // Currently registered primary language subtags have two or three letters.
 // Capture the formatting fields separately from variants, extensions and private use.

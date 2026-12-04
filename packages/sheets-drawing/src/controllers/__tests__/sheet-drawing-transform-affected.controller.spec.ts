@@ -45,6 +45,7 @@ import {
     RemoveColCommand,
     RemoveRowByRangeCommand,
     RemoveRowCommand,
+    ReorderRangeCommand,
     SetColHiddenCommand,
     SetColWidthCommand,
     SetRangeValuesMutation,
@@ -161,16 +162,16 @@ describe('sheet drawing transforms without UI plugins', () => {
 
     afterEach(() => testBed.univer.dispose());
 
-    async function insertDrawing(anchorType: SheetDrawingAnchorType | undefined) {
+    async function insertDrawing(anchorType: SheetDrawingAnchorType | undefined, drawingId = 'drawing-1', startColumn = 1, endRow = 4) {
         const sheetTransform = {
-            from: { row: 1, column: 1, rowOffset: 0, columnOffset: 0 },
-            to: { row: 4, column: 3, rowOffset: 0, columnOffset: 0 },
+            from: { row: 1, column: startColumn, rowOffset: 0, columnOffset: 0 },
+            to: { row: endRow, column: startColumn + 2, rowOffset: 0, columnOffset: 0 },
         };
         const skeleton = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1');
         const drawing: ISheetDrawing = {
             unitId: 'test',
             subUnitId: 'sheet1',
-            drawingId: 'drawing-1',
+            drawingId,
             drawingType: DrawingTypeEnum.DRAWING_IMAGE,
             imageSourceType: ImageSourceType.URL,
             source: 'https://example.com/drawing.png',
@@ -186,8 +187,8 @@ describe('sheet drawing transforms without UI plugins', () => {
         return testBed.get(ISheetDrawingService);
     }
 
-    function getDrawing(service: ISheetDrawingService) {
-        return service.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'drawing-1' })!;
+    function getDrawing(service: ISheetDrawingService, drawingId = 'drawing-1') {
+        return service.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId })!;
     }
 
     it('applies extension state around structural drawing updates and restores it through history', async () => {
@@ -415,6 +416,56 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(testBed.commandService.syncExecuteCommand(UndoCommandId)).toBe(true);
         expect(getDrawing(service)).toEqual(before);
         expect(testBed.commandService.syncExecuteCommand(RedoCommandId)).toBe(true);
+        expect(getDrawing(service)).toEqual(after);
+    });
+
+    it.each([
+        { anchorType: SheetDrawingAnchorType.Position, description: 'position-anchored' },
+        { anchorType: SheetDrawingAnchorType.Both, description: 'position-and-size-anchored' },
+    ])('moves a $description drawing with its source row through reorder undo and redo', async ({ anchorType }) => {
+        const { commandService, workbook } = testBed;
+        const rowHeight = workbook.getSheetBySheetId('sheet1')!.getRowHeight(4);
+        expect(commandService.syncExecuteCommand(SetRowHeightCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            value: rowHeight + 20,
+            ranges: [{ startRow: 4, endRow: 4, startColumn: 0, endColumn: 19 }],
+        })).toBe(true);
+
+        const service = await insertDrawing(anchorType);
+        await insertDrawing(SheetDrawingAnchorType.None, 'absolute');
+        await insertDrawing(anchorType, 'outside-columns', 4);
+        await insertDrawing(anchorType, 'touches-column-edge', 2);
+        await insertDrawing(anchorType, 'crosses-column-edge', 3);
+        await insertDrawing(anchorType, 'touches-row-edge', 1, 5);
+        await insertDrawing(anchorType, 'crosses-row-edge', 1, 6);
+        const before = Tools.deepClone(getDrawing(service));
+        const absolute = Tools.deepClone(getDrawing(service, 'absolute'));
+        const outside = Tools.deepClone(getDrawing(service, 'outside-columns'));
+        const crossesColumnEdge = Tools.deepClone(getDrawing(service, 'crosses-column-edge'));
+        const crossesRowEdge = Tools.deepClone(getDrawing(service, 'crosses-row-edge'));
+
+        expect(await commandService.executeCommand(ReorderRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: 4, startColumn: 0, endColumn: 3 },
+            order: { 1: 2, 2: 1, 3: 3, 4: 4 },
+        })).toBe(true);
+
+        const after = Tools.deepClone(getDrawing(service));
+        expect(after.axisAlignSheetTransform.from.row).toBe(2);
+        expect(after.anchorType).toBe(anchorType);
+        expect(getDrawing(service, 'absolute')).toEqual(absolute);
+        expect(getDrawing(service, 'outside-columns')).toEqual(outside);
+        expect(getDrawing(service, 'touches-column-edge').axisAlignSheetTransform.from.row).toBe(2);
+        expect(getDrawing(service, 'crosses-column-edge')).toEqual(crossesColumnEdge);
+        expect(getDrawing(service, 'touches-row-edge').axisAlignSheetTransform.from.row).toBe(2);
+        expect(getDrawing(service, 'crosses-row-edge')).toEqual(crossesRowEdge);
+        expect(after.transform?.width).toBe(before.transform?.width);
+        expect(after.transform?.height).toBe(before.transform?.height);
+        expect(await commandService.executeCommand(UndoCommandId)).toBe(true);
+        expect(getDrawing(service)).toEqual(before);
+        expect(await commandService.executeCommand(RedoCommandId)).toBe(true);
         expect(getDrawing(service)).toEqual(after);
     });
 

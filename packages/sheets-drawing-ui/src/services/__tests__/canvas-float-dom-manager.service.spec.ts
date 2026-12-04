@@ -2215,6 +2215,36 @@ describe('absolute chart consumers with a real no-grid render', () => {
     });
 });
 
+it.each([
+    { label: 'chart', drawingType: DrawingTypeEnum.DRAWING_CHART },
+    { label: 'embedded FloatDOM', drawingType: DrawingTypeEnum.DRAWING_DOM },
+])('preserves the $label free-resize default after updates, refreshes and undoing a lock', ({ drawingType }) => {
+    const chart = createAbsoluteChart('floating-object', 'grid');
+    const drawing: ISheetFloatDom = {
+        ...chart,
+        drawingType,
+        data: drawingType === DrawingTypeEnum.DRAWING_CHART ? chart.data : { version: 1, embedId: 'card', resizeBehavior: 'free' },
+    };
+    const bed = createChartDrawingTestBed(undefined, drawing);
+    bed.activate('grid');
+    const rect = bed.manager.getFloatDomInfo(drawing.drawingId)!.rect;
+    expect(rect.transformerConfig.keepRatio).toBe(false);
+
+    const search = { unitId: drawing.unitId, subUnitId: drawing.subUnitId, drawingId: drawing.drawingId };
+    bed.drawingManager.updateNotification([search]);
+    expect(rect.transformerConfig.keepRatio).toBe(false);
+    bed.drawingManager.refreshTransformNotification([bed.drawingManager.getDrawingByParam(search)!]);
+    expect(rect.transformerConfig.keepRatio).toBe(false);
+
+    expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: drawing.unitId,
+        drawings: [{ ...search, locks: { noChangeAspect: true } }],
+    })).toBe(true);
+    expect(rect.transformerConfig.keepRatio).toBe(true);
+    expect(bed.commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+    expect(rect.transformerConfig.keepRatio).toBe(false);
+});
+
 it('commits a real pointer move in viewport coordinates and cancels pending work on object or host removal', async () => {
     const drawing = createAbsoluteChart();
     drawing.transform = { ...drawing.transform, angle: 35 };

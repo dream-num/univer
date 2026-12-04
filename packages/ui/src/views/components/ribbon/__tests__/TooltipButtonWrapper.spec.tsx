@@ -37,7 +37,7 @@ import {
     UniverInstanceService,
     Workbook,
 } from '@univerjs/core';
-import { ConfigProvider, Dialog, Dropdown } from '@univerjs/design';
+import { ConfigProvider, Dialog, Dropdown, MobileDropdown } from '@univerjs/design';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ComponentManager } from '../../../../common/component-manager';
@@ -223,6 +223,42 @@ describe('DropdownMenuLabel', () => {
 });
 
 describe('DropdownWrapper', () => {
+    it('puts the dialog state on the button that opens it', () => {
+        const { getByRole } = renderWithDependencies(
+            <ToolbarDropdownProvider>
+                <TooltipWrapper dropdownKey="test-dropdown">
+                    <DropdownWrapper overlay={<div>Dropdown content</div>}>
+                        <button type="button">Open dropdown</button>
+                    </DropdownWrapper>
+                </TooltipWrapper>
+            </ToolbarDropdownProvider>
+        );
+
+        const trigger = getByRole('button', { name: 'Open dropdown' });
+        expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(trigger);
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('puts the mobile dialog state on its button as well', () => {
+        const { getByRole } = renderWithDependencies(
+            <ToolbarDropdownProvider>
+                <TooltipWrapper dropdownKey="mobile-dropdown">
+                    <DropdownWrapper dropdownComponent={MobileDropdown} overlay={<div>Mobile content</div>}>
+                        <button type="button">Open mobile dropdown</button>
+                    </DropdownWrapper>
+                </TooltipWrapper>
+            </ToolbarDropdownProvider>
+        );
+
+        const trigger = getByRole('button', { name: 'Open mobile dropdown' });
+        expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(trigger);
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    });
+
     it('keeps an enabled dropdown open when a sibling is disabled', () => {
         const { getByRole, queryByText } = renderWithDependencies(
             <ToolbarDropdownProvider>

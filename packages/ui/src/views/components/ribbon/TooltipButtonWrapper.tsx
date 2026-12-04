@@ -29,6 +29,7 @@ import { CheckMarkIcon } from '@univerjs/icons';
 import {
     createContext,
     forwardRef,
+    isValidElement,
     useCallback,
     useContext,
     useEffect,
@@ -249,7 +250,11 @@ export function DropdownWrapper(props: Omit<Partial<IDropdownProps>, 'overlay'> 
         setDropdownVisible(visible);
     }
 
-    return (
+    // Radix must put its dialog state on the focusable button, not on the
+    // layout wrapper. Composite controls keep their existing wrapper until
+    // they can provide a single trigger of their own.
+    const isButton = isValidElement(children) && children.type === 'button';
+    const dropdown = (
         <DropdownComponent
             align={align ?? (direction === 'rtl' ? 'end' : 'start')}
             overlay={(
@@ -262,11 +267,22 @@ export function DropdownWrapper(props: Omit<Partial<IDropdownProps>, 'overlay'> 
             onOpenChange={handleVisibleChange}
             onCloseAutoFocus={restoreTriggerFocus}
         >
-            <div ref={triggerRef} className="univer-h-full" onClick={(e) => e.stopPropagation()}>
-                {children}
-            </div>
+            {isButton
+                ? children
+                : (
+                    <div ref={triggerRef} className="univer-h-full" onClick={(e) => e.stopPropagation()}>
+                        {children}
+                    </div>
+                )}
         </DropdownComponent>
     );
+    return isButton
+        ? (
+            <div ref={triggerRef} className="univer-h-full" onClick={(e) => e.stopPropagation()}>
+                {dropdown}
+            </div>
+        )
+        : dropdown;
 }
 
 export function DropdownMenuLabel({ icon, value, option, preserveStrokeWidth, onOptionSelect }: {

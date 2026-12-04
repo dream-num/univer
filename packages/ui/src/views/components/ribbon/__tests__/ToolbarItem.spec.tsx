@@ -417,6 +417,26 @@ describe('ToolbarItem', () => {
         }]);
     });
 
+    it('exposes the dialog state on a split button selector trigger', async () => {
+        const { container, findByRole } = renderWithDependencies(
+            <ToolbarItem
+                id="test-split-slot"
+                type={MenuItemType.BUTTON_SELECTOR}
+                icon="TestIcon"
+                title="Dropdown"
+                slot
+                selections={[{ label: { name: 'TestDynamicOption', selectable: false } }]}
+            />
+        );
+
+        const trigger = container.querySelector('.univer-toolbar-button-selector-trigger') as HTMLButtonElement;
+        expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(trigger);
+        expect(await findByRole('button', { name: 'Choose dynamic value' })).toBeTruthy();
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    });
+
     it('resolves option params with a value emitted by a custom option', async () => {
         const { container, findByRole, commandService } = renderWithDependencies(
             <ToolbarItem

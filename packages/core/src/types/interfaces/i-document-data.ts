@@ -17,6 +17,7 @@
 import type { ImageSourceType } from '../../services/image-io/image-io.service';
 import type { IResources } from '../../services/resource-manager/type';
 import type { ISize } from '../../shared/shape';
+import type { Nullable } from '../../shared/types';
 import type {
     BooleanNumber,
     CellValueType,
@@ -1199,7 +1200,13 @@ export interface IDocTextOutline {
     width?: number;
 }
 
+export interface IDocTextColor extends IColorStyle {
+    /** Key in the document's DOC_WORD_STYLES_PLUGIN textColors. An absent or unmatched binding uses rgb. */
+    themeRef?: string;
+}
+
 export interface ITextStyle extends IStyleBase {
+    cl?: Nullable<IDocTextColor>;
     /** Retain text in the document without painting it or reserving layout space (OOXML vanish). Absent inherits. */
     hidden?: boolean;
     /** Word font-type hint for characters shared by Latin, East Asian and complex scripts. */

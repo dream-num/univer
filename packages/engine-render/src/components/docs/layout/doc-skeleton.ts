@@ -706,7 +706,7 @@ function refitTableAfterWrappedParagraph(
     const column = page.sections[0].columns[0];
     const oldLast = previousLines[previousLines.length - 1];
     const last = currentLines[currentLines.length - 1];
-    if (table.ed !== page.ed || table.st <= oldLast.ed || !isSameLayoutMetric(table.top, page.sections[0].top + column.height) ||
+    if (column.height == null || table.ed !== page.ed || table.st <= oldLast.ed || !isSameLayoutMetric(table.top, page.sections[0].top + column.height) ||
         !isSameLayoutMetric(previousLines[0].top, currentLines[0].top) ||
         !isSameLayoutMetric(oldLast.contentHeight, last.contentHeight) ||
         !isSameLayoutMetric(oldLast.paddingTop, last.paddingTop) || !isSameLayoutMetric(oldLast.paddingBottom, last.paddingBottom) ||

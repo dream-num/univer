@@ -25,6 +25,7 @@ import { createNewArray } from '../engine/utils/array-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../functions/math/function-names';
+import { isEngineSortedFilteredRows } from '../services/current-data.service';
 import { erf, erfcINV, excelErfc } from './engineering';
 import { ErrorType } from './error-type';
 import {
@@ -1374,47 +1375,41 @@ export function getModeSnglResult(valueCountMap: modeSnglValueCountMapType, valu
     return NumberValueObject.create(result[0]);
 }
 
-function createFilteredRowMatcher(rows: readonly number[]): (rowIndex: number) => boolean {
-    // FormulaCurrentConfigService collects rows in order. A reference can also
-    // receive an unsorted list through setFilteredOutRows.
-    let sortedRows = rows;
-    for (let index = 1; index < rows.length; index++) {
-        if (rows[index] < rows[index - 1]) {
-            sortedRows = [...rows].sort((left, right) => left - right);
-            break;
+function hasSortedFilteredRow(rows: readonly number[], rowIndex: number): boolean {
+    let low = 0;
+    let high = rows.length - 1;
+
+    while (low <= high) {
+        const middle = (low + high) >>> 1;
+        const row = rows[middle];
+
+        if (row === rowIndex) {
+            return true;
+        }
+
+        if (row < rowIndex) {
+            low = middle + 1;
+        } else {
+            high = middle - 1;
         }
     }
 
-    let cursor = 0;
-    let lastRow = Number.NEGATIVE_INFINITY;
+    return false;
+}
+
+function createFilteredRowMatcher(rows: readonly number[]): (rowIndex: number) => boolean {
+    if (!isEngineSortedFilteredRows(rows)) {
+        // Callers can attach their own list through BaseReferenceObject.
+        return (rowIndex) => rows.includes(rowIndex);
+    }
+
+    let lastRow: number | undefined;
     let lastResult = false;
-
     return (rowIndex) => {
-        if (rowIndex === lastRow) {
-            return lastResult;
+        if (rowIndex !== lastRow) {
+            lastRow = rowIndex;
+            lastResult = hasSortedFilteredRow(rows, rowIndex);
         }
-
-        if (rowIndex < lastRow) {
-            // An iterator may restart at an earlier row when it enters another area.
-            let low = 0;
-            let high = sortedRows.length;
-            while (low < high) {
-                const mid = (low + high) >>> 1;
-                if (sortedRows[mid] < rowIndex) {
-                    low = mid + 1;
-                } else {
-                    high = mid;
-                }
-            }
-            cursor = low;
-        } else {
-            while (cursor < sortedRows.length && sortedRows[cursor] < rowIndex) {
-                cursor++;
-            }
-        }
-
-        lastRow = rowIndex;
-        lastResult = sortedRows[cursor] === rowIndex;
         return lastResult;
     };
 }

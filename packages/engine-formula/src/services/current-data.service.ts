@@ -52,6 +52,12 @@ import { FormulaDataModel } from '../models/formula-data.model';
 import { ISheetRowFilteredService } from './sheet-row-filtered.service';
 
 const DEFERRED_FORMULA_DATA_SNAPSHOTS = new WeakSet<object>();
+const ENGINE_SORTED_FILTERED_ROWS = new WeakSet<readonly number[]>();
+
+/** Tracks the ascending lists built by the default formula data service. */
+export function isEngineSortedFilteredRows(rows: readonly number[]): boolean {
+    return ENGINE_SORTED_FILTERED_ROWS.has(rows);
+}
 
 /**
  * Internal implementation bookkeeping, not an application integration API.
@@ -431,6 +437,9 @@ export class FormulaCurrentConfigService extends Disposable implements IFormulaC
             }
         }
 
+        if (filteredOutRows.length > 0) {
+            ENGINE_SORTED_FILTERED_ROWS.add(filteredOutRows);
+        }
         return filteredOutRows;
     }
 

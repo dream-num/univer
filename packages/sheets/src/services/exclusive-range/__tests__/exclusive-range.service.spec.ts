@@ -15,19 +15,21 @@
  */
 
 import { Injector } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ExclusiveRangeService, IExclusiveRangeService } from '../exclusive-range.service';
 
 describe('ExclusiveRangeService', () => {
-    let service: IExclusiveRangeService;
+    let injector: Injector;
 
     beforeEach(() => {
-        const injector = new Injector();
+        injector = new Injector();
         injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
-        service = injector.get(IExclusiveRangeService);
     });
 
+    afterEach(() => injector.dispose());
+
     it('tracks ranges reserved by sheet features and reports intersecting groups', () => {
+        const service = injector.get(IExclusiveRangeService);
         const changes: Array<{ unitId: string; subUnitId: string; ranges: unknown[] }> = [];
         service.exclusiveRangesChange$.subscribe((change) => changes.push(change as never));
         const protectedRange = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
@@ -41,6 +43,7 @@ describe('ExclusiveRangeService', () => {
     });
 
     it('clears only the requested exclusive range group', () => {
+        const service = injector.get(IExclusiveRangeService);
         service.addExclusiveRange('book-1', 'sheet-1', 'feature', [
             { groupId: 'group-a', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } },
             { groupId: 'group-b', range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } },
@@ -51,5 +54,14 @@ describe('ExclusiveRangeService', () => {
         expect(service.getExclusiveRanges('book-1', 'sheet-1', 'feature')).toEqual([
             { groupId: 'group-b', range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } },
         ]);
+    });
+    it('distinguishes writable feature ownership from read-only output', () => {
+        const service = injector.get(IExclusiveRangeService);
+        const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 2 };
+        service.addExclusiveRange('book', 'sheet', 'table', [{ groupId: 'table', range }]);
+        service.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'report', range, readOnly: true }]);
+        const selections = [{ range: { ...range, unitId: 'book', sheetId: 'sheet' }, primary: null, style: null }];
+        expect(service.getInterestGroupId(selections)).toEqual(['table', 'report']);
+        expect(service.getInterestGroupId(selections, true)).toEqual(['report']);
     });
 });

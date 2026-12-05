@@ -37,10 +37,15 @@ import {
     Workbook,
 } from '@univerjs/core';
 import { FormulaDataModel, LexerTreeBuilder } from '@univerjs/engine-formula';
-import { SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    ExclusiveRangeService,
+    IExclusiveRangeService,
+    SetSelectionsOperation,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { SheetsSortService, SortType } from '@univerjs/sheets-sort';
 import { Subject } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import zhCN from '../../locale/zh-CN';
 import { EXTEND_TYPE, SheetsSortUIService } from '../sheets-sort-ui.service';
 
@@ -115,6 +120,7 @@ function createService(useRecordingServices = false) {
     injector.add([LexerTreeBuilder]);
     injector.add([FormulaDataModel]);
     injector.add([SheetsSelectionsService]);
+    injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
     if (useRecordingServices) {
         injector.add([SheetsSortService, { useClass: RecordingSheetsSortService as never }]);
     } else {
@@ -153,6 +159,31 @@ function createService(useRecordingServices = false) {
 }
 
 describe('SheetsSortUIService', () => {
+    it('keeps automatic expansion out of neighboring exclusive output and omits those sort fields', async () => {
+        const { injector, service, selectionsService } = createService();
+        try {
+            const commands = injector.get(ICommandService);
+            commands.registerCommand(SetSelectionsOperation);
+            const sheet = injector.get(IUniverInstanceService).getUnit<Workbook>('unit-1')!.getActiveSheet()!;
+            sheet.getCellMatrix().setValue(1, 1, { v: 2 });
+            sheet.getCellMatrix().setValue(2, 1, { v: 1 });
+            injector.get(IExclusiveRangeService).addExclusiveRange('unit-1', 'sheet-1', 'test-feature', [{ groupId: 'report', readOnly: true, range: { startRow: 0, endRow: 2, startColumn: 2, endColumn: 3 } }]);
+            const range = { startRow: 0, endRow: 2, startColumn: 1, endColumn: 1 };
+            selectionsService.addSelections([{ range, primary: { ...range, actualRow: 0, actualColumn: 1, endRow: 0, isMerged: false, isMergedMainCell: false }, style: null }]);
+            vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementation(async (options) => {
+                const { children } = options as { children: { title: { props: { onChange: (value: string) => void } } } };
+                const title = children.title;
+                title.props.onChange('1');
+                return true;
+            });
+            expect(await service.triggerSortCustomize()).toBe(true);
+            expect(service.customSortState()?.location?.range).toEqual(range);
+            expect(service.getTitles(true)).toEqual([{ index: 1, label: '0:1' }]);
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it('tracks the custom sort panel location and derives column titles from the selected range', () => {
         const { service } = createService();
         const location = {
@@ -276,5 +307,16 @@ describe('SheetsSortUIService', () => {
         expect(await service.triggerSortDirectly(true, false, location)).toBe(false);
         expect(sortService.appliedSorts).toEqual([]);
         expect(confirmService.confirmations).toMatchObject([{ id: 'sort-range-check-error' }]);
+    });
+    it('keeps ordinary worksheet tables sortable', async () => {
+        const { injector, service, selectionsService } = createService();
+        try {
+            const range = { startRow: 0, endRow: 2, startColumn: 1, endColumn: 3 };
+            injector.get(IExclusiveRangeService).addExclusiveRange('unit-1', 'sheet-1', 'SHEET_TABLE', [{ groupId: 'table', range }]);
+            selectionsService.addSelections([{ range, primary: { ...range, actualRow: 0, actualColumn: 1, endRow: 0, isMerged: false, isMergedMainCell: false }, style: null }]);
+            vi.spyOn(injector.get(IConfirmService), 'confirm').mockResolvedValue(true);
+            expect(await service.triggerSortCustomize()).toBe(true);
+            expect(service.customSortState()?.location?.range).toEqual(range);
+        } finally { injector.dispose(); }
     });
 });

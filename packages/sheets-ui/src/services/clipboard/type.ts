@@ -73,6 +73,8 @@ export interface ICopyPastePayload {
     copyType?: COPY_TYPE;
     copyId?: string;
     pasteType: IPasteHookValueType;
+    /** Whether the paste only places floating objects without copying worksheet cells. */
+    skipCellCopy?: boolean;
 }
 
 export interface ISheetDiscreteRangeLocation {
@@ -176,9 +178,10 @@ export interface ISheetClipboardHook {
      *
      * @param pasteTo
      * @param payload Paste options and the internal copy ID, when available.
+     * @param data The computed cell matrix for a structured cell paste, when available.
      * @returns if it block copying it should return false
      */
-    onBeforePaste?(pasteTo: ISheetDiscreteRangeLocation, payload?: ICopyPastePayload): boolean;
+    onBeforePaste?(pasteTo: ISheetDiscreteRangeLocation, payload?: ICopyPastePayload, data?: ObjectMatrix<ICellDataWithSpanInfo>): boolean;
 
     /**
      * Handles pasting cells, it needs to return Undo Mutations & Redo Mutations that handle the cell contents

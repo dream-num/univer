@@ -77,6 +77,9 @@ describe('Test common', () => {
 
     it('Test isFormulaString', () => {
         expect(isFormulaString('=SUM(1)')).toBe(true);
+        expect(isFormulaString(new Object('=A1'))).toBe(true);
+        expect(isFormulaString(new Object('='))).toBe(false);
+        expect(isFormulaString(new Object('A1'))).toBe(false);
         expect(isFormulaString('SUM(1)')).toBe(false);
         expect(isFormulaString('=')).toBe(false);
         expect(isFormulaString('')).toBe(false);
@@ -88,8 +91,33 @@ describe('Test common', () => {
         expect(isFormulaString({ f: '' })).toBe(false);
     });
 
+    it('reads a customized substring method with the formula string as its receiver', () => {
+        const prototype = String.prototype;
+        const original = Object.getOwnPropertyDescriptor(prototype, 'substring')!;
+        const substring = prototype.substring;
+        let result: boolean;
+        try {
+            Object.defineProperty(prototype, 'substring', {
+                configurable: true,
+                get() {
+                    if (this === prototype) {
+                        throw new Error('expected a string receiver');
+                    }
+                    return substring;
+                },
+            });
+            result = isFormulaString('=A1');
+        } finally {
+            Object.defineProperty(prototype, 'substring', original);
+        }
+        expect(result).toBe(true);
+    });
+
     it('Test isFormulaId', () => {
         expect(isFormulaId('id1')).toBe(true);
+        expect(isFormulaId('=')).toBe(true);
+        expect(isFormulaId(new Object('id1'))).toBe(true);
+        expect(isFormulaId(new Object(''))).toBe(false);
         expect(isFormulaId('')).toBe(false);
         expect(isFormulaId(1)).toBe(false);
         expect(isFormulaId(null)).toBe(false);

@@ -105,6 +105,7 @@ import {
     cachePrecomputedSlicedTableSkeletons,
     cachePrecomputedTableSkeleton,
     getTableIdAndSliceIndex,
+    refitFirstTableSlice,
     startTableSkeletonBuild,
     startTableSkeletonsBuild,
     stepTableSkeletonBuild,
@@ -687,6 +688,48 @@ function hasCompatiblePageGeometry(page: IDocumentSectionPageGeometry, config: R
         page.originMarginBottom === marginBottom &&
         page.marginLeft === marginLeft &&
         page.marginRight === marginRight;
+}
+
+function refitTableAfterWrappedParagraph(
+    page: IDocumentSkeletonPage,
+    previousLines: IDocumentSkeletonLine[],
+    currentLines: IDocumentSkeletonLine[],
+    suffixLines: IDocumentSkeletonLine[],
+    dataStream: string,
+    config: ISectionBreakConfig
+): boolean {
+    if (page.skeTables.size !== 1 || page.skeDrawings.size || page.verticalAlign || page.notes?.length ||
+        currentLines.length <= previousLines.length) {
+        return false;
+    }
+    const table = page.skeTables.values().next().value!;
+    const column = page.sections[0].columns[0];
+    const oldLast = previousLines[previousLines.length - 1];
+    const last = currentLines[currentLines.length - 1];
+    if (table.ed !== page.ed || table.st <= oldLast.ed || !isSameLayoutMetric(table.top, page.sections[0].top + column.height) ||
+        !isSameLayoutMetric(previousLines[0].top, currentLines[0].top) ||
+        !isSameLayoutMetric(oldLast.contentHeight, last.contentHeight) ||
+        !isSameLayoutMetric(oldLast.paddingTop, last.paddingTop) || !isSameLayoutMetric(oldLast.paddingBottom, last.paddingBottom) ||
+        previousLines.some(getLineListMarker) || currentLines.some(getLineListMarker) ||
+        suffixLines.some((line) => line.ed >= table.st || line.tableId)) {
+        return false;
+    }
+
+    const growth = last.top + last.lineHeight - last.marginBottom - (oldLast.top + oldLast.lineHeight - oldLast.marginBottom);
+    const availableHeight = page.pageHeight - page.marginTop - page.marginBottom - table.top - growth;
+    if (growth <= 0 || !refitFirstTableSlice(table, availableHeight, config, dataStream)) return false;
+
+    last.lineHeight += oldLast.marginBottom - last.marginBottom;
+    for (const line of suffixLines) {
+        line.top += growth;
+        line.lineIndex += currentLines.length - previousLines.length;
+    }
+    table.top += growth;
+    column.height += growth;
+    page.sections[0].height += growth;
+    page.height += growth;
+    page.ed = table.ed;
+    return true;
 }
 
 function isSameLayoutMetric(left: number, right: number): boolean {
@@ -6068,11 +6111,11 @@ export class DocumentSkeleton extends Skeleton {
         const originalPreviousAnchorLines = originalPreviousColumn?.lines.filter(
             (line) => line.paragraphIndex === candidate.previousAnchorEnd
         ) ?? [];
-        if (currentAnchorLines.length === 0 || currentAnchorLines.length !== previousAnchorLines.length) {
+        if (currentAnchorLines.length === 0 || previousAnchorLines.length === 0) {
             return false;
         }
 
-        const hasSameLineGeometry = currentAnchorLines.every((line, index) => {
+        const hasSameLineGeometry = currentAnchorLines.length === previousAnchorLines.length && currentAnchorLines.every((line, index) => {
             const previousLine = previousAnchorLines[index];
             if (candidate.projectedParagraphOnly) {
                 const marker = getLineListMarker(line);
@@ -6092,25 +6135,25 @@ export class DocumentSkeleton extends Skeleton {
                     previousLine.lineHeight - previousLine.marginBottom
                 );
         });
-        if (!hasSameLineGeometry) {
-            return false;
-        }
-
-        for (let index = 0; index < currentAnchorLines.length; index++) {
-            currentAnchorLines[index].asc = previousAnchorLines[index].asc;
-            currentAnchorLines[index].dsc = previousAnchorLines[index].dsc;
-            if (originalPreviousAnchorLines[index]?.bullet == null) {
-                delete currentAnchorLines[index].bullet;
-            }
-        }
-
         const currentLastAnchorLine = currentAnchorLines[currentAnchorLines.length - 1];
         const previousLastAnchorLine = previousAnchorLines[previousAnchorLines.length - 1];
-        currentLastAnchorLine.lineHeight = previousLastAnchorLine.lineHeight;
+        const suffixLines = previousColumn.lines.filter((line) => line.paragraphIndex > candidate.anchorEnd);
+        if (hasSameLineGeometry) {
+            for (let index = 0; index < currentAnchorLines.length; index++) {
+                currentAnchorLines[index].asc = previousAnchorLines[index].asc;
+                currentAnchorLines[index].dsc = previousAnchorLines[index].dsc;
+                if (originalPreviousAnchorLines[index]?.bullet == null) {
+                    delete currentAnchorLines[index].bullet;
+                }
+            }
+            currentLastAnchorLine.lineHeight = previousLastAnchorLine.lineHeight;
+        } else if (!candidate.projectedParagraphOnly || !state.sectionBreakConfig || state.ctx.noteReferences?.size ||
+            !refitTableAfterWrappedParagraph(shiftedPreviousPage, previousAnchorLines, currentAnchorLines, suffixLines, state.ctx.viewModel.getBody()?.dataStream ?? '', state.sectionBreakConfig)) {
+            return false;
+        }
         currentLastAnchorLine.marginBottom = previousLastAnchorLine.marginBottom;
         currentLastAnchorLine.spaceBelowApply = previousLastAnchorLine.spaceBelowApply;
 
-        const suffixLines = previousColumn.lines.filter((line) => line.paragraphIndex > candidate.anchorEnd);
         for (const line of suffixLines) {
             line.parent = currentColumn;
             currentColumn.lines.push(line);

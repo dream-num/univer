@@ -499,6 +499,102 @@ describe('worker document layout session', () => {
         }
     });
 
+    it.each([true, false])('refits whole rows after a wrap only when their height is stable (cantSplit=%s)', (cantSplit) => {
+        mockWorkerCanvas();
+        const create = (heading: string) => {
+            const token = DataStreamTreeTokenType;
+            const prefix = `Cover\r${heading}\r\r`;
+            const row = `${token.TABLE_ROW_START}${token.TABLE_CELL_START}Cell\r\n${token.TABLE_CELL_END}${token.TABLE_ROW_END}`;
+            const table = token.TABLE_START + row.repeat(10) + token.TABLE_END;
+            const dataStream = `${prefix}${table}\rPage \u001F9\u001E\r\n`;
+            const field = dataStream.indexOf(token.CUSTOM_RANGE_START);
+            const bed = createParagraphLayoutTestBed('', {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 180, height: 190 },
+                    marginTop: 10,
+                    marginBottom: 10,
+                    marginLeft: 10,
+                    marginRight: 10,
+                },
+                body: {
+                    dataStream,
+                    paragraphs: [...dataStream.matchAll(/\r/g)].map((match, i) => ({
+                        startIndex: match.index,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { pageBreakBefore: i === 1 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                    sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match, i) => ({
+                        startIndex: match.index,
+                        sectionId: `s${i}`,
+                    })),
+                    customRanges: [{ rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: field, endIndex: field + 2 }],
+                    tables: [{ tableId: 'rows', startIndex: prefix.length, endIndex: prefix.length + table.length - 1 }],
+                },
+                tableSource: {
+                    rows: {
+                        tableId: 'rows',
+                        align: TableAlignmentType.START,
+                        indent: { v: 0 },
+                        textWrap: TableTextWrapType.NONE,
+                        size: { type: TableSizeType.SPECIFIED, width: { v: 120 } },
+                        tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 120 } } }],
+                        tableRows: Array.from({ length: 10 }, (_, i) => ({
+                            cantSplit: cantSplit ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                            repeatHeaderRow: i === 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                            trHeight: { val: { v: 30 }, hRule: cantSplit ? TableRowHeightRule.EXACT : TableRowHeightRule.AT_LEAST },
+                            tableCells: [{}],
+                        })),
+                    },
+                },
+            });
+            const registration = registerDocumentReferenceLayoutResolver(bed.dataModel, {
+                hasReferences: () => true,
+                project: (doc) => doc.body!.dataStream.includes('\u001F9')
+                    ? { ...doc, body: { ...doc.body!, dataStream: doc.body!.dataStream.replace('\u001F9', '\u001F4') } }
+                    : undefined,
+            });
+            return { ...bed, registration };
+        };
+        const before = create('Heading');
+        const insert = ' word'.repeat(5);
+        const after = create(`Heading${insert}`);
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        try {
+            warm.calculate();
+            cold.calculate();
+            const original = warm.getSkeletonData()!.pages[1];
+            const expected = cold.getSkeletonData()!.pages[1];
+            const rows = (page: IDocumentSkeletonPage) => [...page.skeTables.values()][0].rows.map((row) => row.index);
+            const originalRows = rows(original);
+            if (cantSplit) expect(originalRows.length).toBeGreaterThan(rows(expected).length);
+            const anchor = before.dataModel.getBody()!.dataStream.indexOf('Heading') + 'Heading'.length;
+            before.viewModel.reset(after.dataModel);
+            const generation = warm.startIncrementalLayout({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + insert.length,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + insert.length },
+                reuseUnaffectedTail: false,
+            });
+            let progress = warm.stepIncrementalLayout(generation, 0, 1);
+            expect(progress.didPublishAnchor).toBe(cantSplit);
+            if (cantSplit) {
+                expect(normalizeSkeleton(warm.getSkeletonData()!.pages[1])).toEqual(normalizeSkeleton(expected));
+                expect(rows(original)).toEqual(originalRows);
+            }
+            for (let i = 0; i < 200 && !progress.complete; i++) progress = warm.stepIncrementalLayout(generation, 50);
+            expect(progress.complete).toBe(true);
+            expect(normalizeSkeleton(warm.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+        } finally {
+            before.registration.dispose();
+            after.registration.dispose();
+            warm.dispose();
+            cold.dispose();
+        }
+    });
+
     it('publishes an IME replacement when only an interior line changes font metrics', () => {
         mockWorkerCanvas();
         const makeStory = (word: string, fontSize: number) => {

@@ -51,11 +51,11 @@ function normalizeRichTextFormulaValue(value: string) {
 
 /** Returns the calculated error code, or null for text and other non-error values. */
 export function extractFormulaError(cell: Nullable<ICellData>, isArrayFormulaCell: boolean = false) {
-    // Must contain a formula
     if (!isArrayFormulaCell && !(isFormulaString(cell?.f) || isFormulaId(cell?.si))) {
         return null;
     }
 
+    // =1/0 and ="#DIV/0!" have the same stored value. The engine marks the literal text as FORCE_STRING.
     if (typeof cell?.v === 'string' && cell.t !== CellValueType.FORCE_STRING && ERROR_TYPE_SET.has(cell.v as ErrorType)) {
         return cell.v as ErrorType;
     }

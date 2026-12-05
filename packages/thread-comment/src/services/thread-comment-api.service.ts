@@ -15,9 +15,9 @@
  */
 
 import type { IDocumentBody } from '@univerjs/core';
+import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
 import type { IThreadCommentQuery, IThreadInfo } from '../models/thread-comment.model';
 import type { IThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
-import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
 import {
     AddCommentCommand,
     DeleteCommentCommand,
@@ -164,7 +164,10 @@ export function normalizeThreadCommentContent(content: ThreadCommentContent): ID
     }
 
     const dataStream = content.replace(/\r\n?|\n/g, '\r').replace(/\r*$/, '\r\n');
-    return { dataStream };
+    return {
+        dataStream,
+        paragraphs: Array.from(dataStream.matchAll(/\r/g), (match) => ({ startIndex: match.index!, paragraphId: generateRandomId(12) })),
+    };
 }
 
 export interface IFacadeThreadCommentInfo extends Omit<IThreadInfo, 'relativeUsers'> {

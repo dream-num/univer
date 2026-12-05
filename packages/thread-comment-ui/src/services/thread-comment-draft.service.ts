@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { UniverInstanceType } from '@univerjs/core';
+import type { IDocumentBody, UniverInstanceType } from '@univerjs/core';
 import type { IThreadCommentAnchor } from '@univerjs/thread-comment';
-import { Disposable, Inject, IUniverInstanceService, toDisposable, UserManagerService } from '@univerjs/core';
+import { Disposable, Inject, IUniverInstanceService, toDisposable, Tools, UserManagerService } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
 
 export interface IThreadCommentDraft {
@@ -26,6 +26,45 @@ export interface IThreadCommentDraft {
 }
 
 export class ThreadCommentDraftService extends Disposable {
+    private readonly _editorDrafts = new Map<string, { token: number; bodies: Map<string, { body: IDocumentBody; revision: number }> }>();
+    private _editorRevision = 0;
+    private _editorToken = 0;
+    private _editorOwner: string | undefined;
+
+    getEditorDraftToken(unitId: string): number {
+        if (!this._editorDrafts.has(unitId)) {
+            this._editorDrafts.set(unitId, { token: ++this._editorToken, bodies: new Map() });
+        }
+        return this._editorDrafts.get(unitId)!.token;
+    }
+
+    getEditorDraft(unitId: string, editorId: string): IDocumentBody | undefined {
+        const body = this._editorDrafts.get(unitId)?.bodies.get(editorId)?.body;
+        return body ? Tools.deepClone(body) : undefined;
+    }
+
+    setEditorDraft(unitId: string, editorId: string, body: IDocumentBody | undefined, token: number): number | undefined {
+        const entry = this._editorDrafts.get(unitId);
+        if (!entry || entry.token !== token) {
+            return;
+        }
+        if (body?.dataStream.replace(/[\r\n]/g, '').trim()) {
+            const revision = ++this._editorRevision;
+            entry.bodies.set(editorId, { body: Tools.deepClone(body), revision });
+            return revision;
+        }
+        entry.bodies.delete(editorId);
+    }
+
+    completeEditorDraft(unitId: string, editorId: string, token: number, revision: number | undefined): boolean {
+        const entry = this._editorDrafts.get(unitId);
+        if (!entry || entry.token !== token || revision === undefined || entry.bodies.get(editorId)?.revision !== revision) {
+            return false;
+        }
+        entry.bodies.delete(editorId);
+        return true;
+    }
+
     private readonly _placementType$ = new BehaviorSubject<UniverInstanceType | null>(null);
     private readonly _draft$ = new BehaviorSubject<IThreadCommentDraft | null>(null);
     private _placementUnitId: string | undefined;
@@ -40,6 +79,7 @@ export class ThreadCommentDraftService extends Disposable {
     ) {
         super();
         this.disposeWithMe(instanceService.unitDisposed$.subscribe((unit) => {
+            this._editorDrafts.delete(unit.getUnitId());
             if (this.draft?.unitId === unit.getUnitId() || this._placementUnitId === unit.getUnitId()) {
                 this.cancel();
             }
@@ -50,6 +90,10 @@ export class ThreadCommentDraftService extends Disposable {
             }
         }));
         this.disposeWithMe(this._userManagerService.currentUser$.subscribe((user) => {
+            if (this._editorOwner !== user?.userID) {
+                this._editorDrafts.clear();
+            }
+            this._editorOwner = user?.userID;
             if (this._ownerUserId && user?.userID !== this._ownerUserId) {
                 this.cancel();
             }
@@ -99,6 +143,7 @@ export class ThreadCommentDraftService extends Disposable {
     }
 
     override dispose(): void {
+        this._editorDrafts.clear();
         this._placementType$.complete();
         this._draft$.complete();
         super.dispose();

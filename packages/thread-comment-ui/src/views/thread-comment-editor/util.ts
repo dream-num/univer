@@ -148,3 +148,7 @@ export function focusThreadCommentEditor(
     editorService.focus(editorId);
     editor?.focus();
 }
+
+export function getThreadCommentEditorDraftKey(editorId: string, commentId?: string): string {
+    return JSON.stringify([editorId, commentId ? 'edit' : 'reply', commentId ?? null]);
+}

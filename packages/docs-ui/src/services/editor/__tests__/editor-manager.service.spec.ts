@@ -30,9 +30,7 @@ import type { IDocSelectionInnerParam } from '@univerjs/engine-render';
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 // @vitest-environment jsdom
-
 import {
     CommandService,
     ConfigService,
@@ -53,10 +51,12 @@ import {
     IUniverInstanceService,
     LocalUndoRedoService,
     ThemeService,
+    Univer,
     UniverInstanceService,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    DocLayoutExecutorService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateEmitService,
@@ -64,13 +64,18 @@ import {
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
 import {
+    CanvasColorService,
+    DumbCanvasColorService,
+    ICanvasColorService,
     IRenderManagerService,
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
     RenderManagerService,
 } from '@univerjs/engine-render';
+import { DesktopLayoutService, ILayoutService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReplaceSnapshotCommand } from '../../../commands/commands/replace-content.command';
+import { DocsRenderService } from '../../docs-render.service';
 import { DocSelectionRenderService } from '../../selection/doc-selection-render.service';
 import { Editor } from '../editor';
 import { EditorService, IEditorService } from '../editor-manager.service';
@@ -278,6 +283,47 @@ function createEditor(
 }
 
 describe('EditorService', () => {
+    it('keeps an embedded renderer color scope separate from ordinary Docs during dark mode changes', () => {
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+        injector.add([IEditorService, { useClass: EditorService }]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([DocsRenderService]);
+        const renderManager = injector.get(IRenderManagerService);
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocSkeletonManagerService]);
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocSelectionRenderService]);
+        injector.get(DocsRenderService);
+        const scope = injector.createChild([[ICanvasColorService, { useClass: DumbCanvasColorService }]]);
+        const root = document.createElement('div');
+        document.body.appendChild(root);
+        injector.get(ILayoutService).registerRootContainerElement(root);
+        const service = injector.get(IEditorService);
+        const registrations = ['pdf-editor', 'ordinary-doc-editor'].map((id) => service.register({
+            initialSnapshot: { id, body: { dataStream: 'Ink\r\n' }, documentStyle: {} },
+            cancelDefaultResizeListener: true,
+            renderConfig: id === 'pdf-editor' ? { workbenchHostUnitId: 'pdf', ...{ renderParentInjector: scope } } : undefined,
+        }, root));
+        try {
+            for (const dark of [false, true, false]) {
+                injector.get(ThemeService).setDarkMode(dark);
+                const pdf = renderManager.getRenderUnitById('pdf-editor')!;
+                const ordinary = renderManager.getRenderUnitById('ordinary-doc-editor')!;
+                pdf.engine.getCanvas().getContext().fillStyle = '#000000';
+                ordinary.engine.getCanvas().getContext().fillStyle = '#000000';
+                expect(pdf.engine.getCanvas().getContext().fillStyle).toBe('#000000');
+                expect(ordinary.engine.getCanvas().getContext().fillStyle).toBe(dark ? '#ffffff' : '#000000');
+            }
+        } finally {
+            registrations.forEach((registration) => registration.dispose());
+            scope.dispose();
+            univer.dispose();
+            root.remove();
+        }
+    });
     it('lets an external editor layout host own the engine resize listener', () => {
         const { service } = createService(TestRegisterRenderManagerService);
         service.register({

@@ -18,6 +18,7 @@ import { Injector, IUniverInstanceService, UniverInstanceType, UserManagerServic
 import { ThreadCommentAnchorKind } from '@univerjs/thread-comment';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
+import { getThreadCommentEditorDraftKey } from '../../views/thread-comment-editor/util';
 import { ThreadCommentDraftService } from '../thread-comment-draft.service';
 
 describe('ThreadCommentDraftService', () => {
@@ -35,6 +36,40 @@ describe('ThreadCommentDraftService', () => {
         }]);
         injector.add([ThreadCommentDraftService]);
         const service = injector.get(ThreadCommentDraftService);
+        const token = service.getEditorDraftToken('editor-unit');
+        const replyKey = getThreadCommentEditorDraftKey('editor');
+        const rootKey = getThreadCommentEditorDraftKey('editor', 'root');
+        const childKey = getThreadCommentEditorDraftKey('editor', 'child');
+        service.setEditorDraft('editor-unit', replyKey, { dataStream: 'Reply draft\r\n' }, token);
+        expect(service.getEditorDraft('editor-unit', rootKey)).toBeUndefined();
+        service.setEditorDraft('editor-unit', rootKey, { dataStream: 'Root edit\r\n' }, token);
+        service.setEditorDraft('editor-unit', childKey, { dataStream: 'Child edit\r\n' }, token);
+        expect(service.getEditorDraft('editor-unit', replyKey)?.dataStream).toBe('Reply draft\r\n');
+        expect(service.getEditorDraft('editor-unit', rootKey)?.dataStream).toBe('Root edit\r\n');
+        const sent = service.setEditorDraft('editor-unit', replyKey, { dataStream: 'Sent version\r\n' }, token);
+        service.setEditorDraft('editor-unit', replyKey, { dataStream: 'New unsent version\r\n' }, token);
+        expect(service.completeEditorDraft('editor-unit', replyKey, token, sent)).toBe(false);
+        expect(service.getEditorDraft('editor-unit', replyKey)?.dataStream).toBe('New unsent version\r\n');
+        const latest = service.setEditorDraft('editor-unit', replyKey, { dataStream: 'Latest sent\r\n' }, token);
+        expect(service.completeEditorDraft('editor-unit', replyKey, token, latest)).toBe(true);
+        expect(service.getEditorDraft('editor-unit', replyKey)).toBeUndefined();
+
+        const body = { dataStream: 'Unsent reply\r\n' };
+        service.setEditorDraft('editor-unit', 'reply', body, token);
+        body.dataStream = 'Changed outside';
+        expect(service.getEditorDraft('editor-unit', 'reply')?.dataStream).toBe('Unsent reply\r\n');
+        currentUser$.next({ userID: 'user-2', name: 'User 2' });
+        expect(service.getEditorDraft('editor-unit', 'reply')).toBeUndefined();
+        const nextToken = service.getEditorDraftToken('editor-unit');
+        service.setEditorDraft('editor-unit', 'reply', { dataStream: 'New author\r\n' }, nextToken);
+        service.setEditorDraft('editor-unit', 'reply', undefined, token);
+        expect(service.getEditorDraft('editor-unit', 'reply')?.dataStream).toBe('New author\r\n');
+        unitDisposed$.next({ getUnitId: () => 'editor-unit' });
+        expect(service.getEditorDraft('editor-unit', 'reply')).toBeUndefined();
+        service.setEditorDraft('editor-unit', 'reply', { dataStream: 'Stale response\r\n' }, nextToken);
+        expect(service.getEditorDraft('editor-unit', 'reply')).toBeUndefined();
+        currentUser$.next({ userID: 'user-1', name: 'User 1' });
+
         service.startPlacement(UniverInstanceType.UNIVER_BOARD, 'board-1');
         expect(service.placementType).toBe(UniverInstanceType.UNIVER_BOARD);
 

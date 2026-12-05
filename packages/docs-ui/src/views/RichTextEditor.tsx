@@ -58,6 +58,8 @@ export interface IRichTextEditorProps {
     onClickOutside?: () => void;
     /** Keep the globally focused unit on the editor's host while this editor receives input focus. */
     preserveHostFocus?: boolean;
+    /** Keep supplied document alignment instead of following the UI direction. Defaults to false. */
+    preserveDocumentAlignment?: boolean;
     /** Let the host own engine sizing, including a fixed backing-store ratio. */
     cancelDefaultResizeListener?: boolean;
     /** Fixed canvas backing-store ratio used with a host-managed layout. */
@@ -98,6 +100,7 @@ export const RichTextEditor = (props: IRichTextEditorProps) => {
         initialValue,
         onClickOutside: _onClickOutside,
         preserveHostFocus,
+        preserveDocumentAlignment = false,
         cancelDefaultResizeListener,
         documentLayoutSize,
         autoScroll = true,
@@ -208,7 +211,7 @@ export const RichTextEditor = (props: IRichTextEditorProps) => {
     });
 
     useEffect(() => {
-        if (!editor) {
+        if (!editor || preserveDocumentAlignment) {
             return;
         }
 
@@ -217,7 +220,7 @@ export const RichTextEditor = (props: IRichTextEditorProps) => {
             .getData();
 
         editor.setDocumentData(documentData, editor.getSelectionRanges());
-    }, [direction, editor]);
+    }, [direction, editor, preserveDocumentAlignment]);
 
     useEffect(() => {
         const data = editor?.getDocumentData();
@@ -271,6 +274,7 @@ export const RichTextEditor = (props: IRichTextEditorProps) => {
                         <div
                             className={`
                               univer-absolute univer-left-[5px] univer-top-[5px] univer-text-sm univer-text-gray-500
+                              dark:univer-text-gray-300
                             `}
                         >
                             {placeholder}

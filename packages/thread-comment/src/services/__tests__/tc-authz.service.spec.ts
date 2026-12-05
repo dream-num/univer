@@ -52,6 +52,26 @@ function createAuthz(overrides: Partial<IThreadCommentAuthz> = {}): IThreadComme
 }
 
 describe('ThreadCommentAuthzService', () => {
+    it('allows an identified platform manager to delete others while preserving author-only text edits', () => {
+        const { authzService, userManagerService } = createTestBed();
+        userManagerService.setCurrentUser({ userID: 'owner-1', name: 'Owner' });
+        authzService.registerAuthz(UniverInstanceType.UNIVER_SHEET, createAuthz({
+            canDeleteOthers: () => true,
+        }));
+        expect(authzService.canWrite('delete', createTarget())).toBe(true);
+        expect(authzService.canWrite('update', createTarget())).toBe(false);
+    });
+
+    it('does not let management capability bypass the platform write permission', () => {
+        const { authzService, userManagerService } = createTestBed();
+        userManagerService.setCurrentUser({ userID: 'owner-1', name: 'Owner' });
+        authzService.registerAuthz(UniverInstanceType.UNIVER_SHEET, createAuthz({
+            canWrite: () => false,
+            canDeleteOthers: () => true,
+        }));
+        expect(authzService.canWrite('delete', createTarget())).toBe(false);
+    });
+
     it('keeps platform rules unrestricted when no platform authz is registered', () => {
         const { authzService, userManagerService } = createTestBed();
         const target = createTarget();

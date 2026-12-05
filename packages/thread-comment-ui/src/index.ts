@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+/**
+ * Styles are published separately as lib/index.css.
+ * @internal
+ */
 import './global.css';
 
 export { SetActiveCommentOperation } from './commands/operations/comment.operations';

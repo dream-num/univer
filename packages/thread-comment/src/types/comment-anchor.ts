@@ -33,6 +33,8 @@ export enum ThreadCommentAnchorKind {
     BOARD_POSITION = 'board-position',
     /** A Base record identified by stable table and record IDs. */
     BASE_RECORD = 'base-record',
+    /** A PDF review target identified independently of its page geometry. */
+    PDF_TARGET = 'pdf-target',
 }
 
 export interface IThreadCommentElementAnchor {
@@ -60,10 +62,17 @@ export interface IThreadCommentBaseRecordAnchor {
     recordId: string;
 }
 
+export interface IThreadCommentPdfTargetAnchor {
+    kind: ThreadCommentAnchorKind.PDF_TARGET;
+    pageId: string;
+    targetId: string;
+}
+
 export type IThreadCommentAnchor =
     | IThreadCommentElementAnchor
     | IThreadCommentPositionAnchor
-    | IThreadCommentBaseRecordAnchor;
+    | IThreadCommentBaseRecordAnchor
+    | IThreadCommentPdfTargetAnchor;
 
 const THREAD_COMMENT_ANCHOR_PREFIX = 'univer-comment-anchor:';
 
@@ -102,6 +111,8 @@ export function isThreadCommentAnchor(value: unknown): value is IThreadCommentAn
                 && isOptionalString(Reflect.get(value, 'pageId'));
         case ThreadCommentAnchorKind.BASE_RECORD:
             return isNonEmptyString(Reflect.get(value, 'tableId')) && isNonEmptyString(Reflect.get(value, 'recordId'));
+        case ThreadCommentAnchorKind.PDF_TARGET:
+            return isNonEmptyString(Reflect.get(value, 'pageId')) && isNonEmptyString(Reflect.get(value, 'targetId'));
         default:
             return false;
     }

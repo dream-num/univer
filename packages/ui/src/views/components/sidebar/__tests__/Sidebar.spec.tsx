@@ -66,6 +66,24 @@ describe('Sidebar', () => {
         document.body.style.userSelect = '';
     });
 
+    it('translates an open title on locale changes without remounting its content', () => {
+        const rendered = renderWithDependencies(<Sidebar />);
+        try {
+            const locale = rendered.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: { test: { title: 'Review' } }, [LocaleType.ZH_CN]: { test: { title: '审阅' } } });
+            act(() => rendered.injector.get(ISidebarService).open({ header: { title: 'test.title' }, children: { title: <input aria-label="Draft" defaultValue="Unsaved text" /> } }));
+            const input = screen.getByRole('textbox', { name: 'Draft' });
+            expect(screen.getByText('Review')).toBeTruthy();
+            act(() => locale.setLocale(LocaleType.ZH_CN));
+            expect(screen.queryByText('Review')).toBeNull();
+            expect(screen.getByText('审阅')).toBeTruthy();
+            expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input);
+            expect((input as HTMLInputElement).value).toBe('Unsaved text');
+        } finally {
+            rendered.dispose();
+        }
+    });
+
     it('closes the active panel through the close button and reports the service state', () => {
         const rendered = renderWithDependencies(<Sidebar />);
         const sidebarService = rendered.injector.get(ISidebarService);

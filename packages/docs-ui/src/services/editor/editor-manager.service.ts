@@ -289,7 +289,13 @@ export class EditorService extends Disposable implements IEditorService, IDispos
             this._univerInstanceService.createUnit<IDocumentData, DocumentDataModel>(
                 UniverInstanceType.UNIVER_DOC,
                 initialSnapshot || this._getBlank(editorUnitId),
-                { makeCurrent: false, workbenchHostUnitId: config.renderConfig?.workbenchHostUnitId }
+                {
+                    makeCurrent: false,
+                    workbenchHostUnitId: config.renderConfig?.workbenchHostUnitId,
+                    renderParentInjector: config.renderConfig?.renderParentInjector,
+                    // Create scoped renderers below, after their runtime configuration is registered.
+                    skipAutoRender: config.renderConfig?.renderParentInjector ? true : undefined,
+                }
             );
         }
 
@@ -302,7 +308,7 @@ export class EditorService extends Disposable implements IEditorService, IDispos
                 render.with(DocSkeletonManagerService).getViewModel()?.reset(model);
             }
             if (render == null) {
-                render = this._renderManagerService.createRender(editorUnitId);
+                render = this._renderManagerService.createRender(editorUnitId, { renderParentInjector: config.renderConfig?.renderParentInjector });
             }
 
             if (render) {

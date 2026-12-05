@@ -55,6 +55,7 @@ export enum ThreadCommentTreeLocation {
 };
 
 export interface IThreadCommentTreeProps {
+    preserveDraft?: boolean;
     full?: boolean;
     id?: string;
     unitId: string;
@@ -81,6 +82,7 @@ export interface IThreadCommentTreeProps {
 }
 
 export interface IThreadCommentItemProps {
+    preserveDraft?: boolean;
     item: IThreadComment;
     unitId: string;
     subUnitId: string;
@@ -116,11 +118,20 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
         threadCommentEditorId,
         DropdownComponent,
         EditorComponent,
+        preserveDraft,
     } = props;
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const regionService = useDependency(RegionService);
     const userManagerService = useDependency(UserManagerService);
+    const editorOwner = useObservable(userManagerService.currentUser$, userManagerService.getCurrentUser());
+    const editEpochRef = useRef(0);
+    useEffect(() => {
+        editEpochRef.current++;
+        return () => {
+            editEpochRef.current++;
+        };
+    }, [editing, editorOwner?.userID]);
     useObservable(userManagerService.userChange$);
     const user = userManagerService.getUser(item.personId);
     const userInfo = { userId: item.personId, name: user?.name || item.authorName, avatar: user?.avatar };
@@ -136,6 +147,9 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const direction = useObservable(localeService.direction$, localeService.getDirection());
     function formatCommentDateTime(value: string, region: string): string {
         const date = dateKit(value);
+        if (!date.isValid()) {
+            return '';
+        }
         const regionTag = getIntlLocaleTag(region);
 
         return date.formatIntl(regionTag, {
@@ -320,6 +334,8 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
             {editing
                 ? (
                     <EditorComponent
+                        preserveDraft={preserveDraft}
+                        key={editorOwner?.userID}
                         type={type}
                         id={item.id}
                         comment={item}
@@ -329,6 +345,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                         subUnitId={subUnitId}
                         editorId={threadCommentEditorId}
                         onSave={async ({ text, attachments }) => {
+                            const epoch = editEpochRef.current;
                             const success = await commandService.executeCommand(
                                 UpdateCommentCommand.id,
                                 {
@@ -341,7 +358,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                                     },
                                 } as IUpdateCommentCommandParams
                             );
-                            if (success) {
+                            if (success && editEpochRef.current === epoch) {
                                 onEditingChange?.(false);
                             }
                             return success;
@@ -432,6 +449,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         full,
         DropdownComponent = Dropdown,
         EditorComponent = ThreadCommentEditor,
+        preserveDraft,
     } = props;
     const threadCommentModel = useDependency(ThreadCommentModel);
     const [isHover, setIsHover] = useState(false);
@@ -665,12 +683,13 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                             threadCommentEditorId={threadCommentEditorId}
                             DropdownComponent={DropdownComponent}
                             EditorComponent={EditorComponent}
+                            preserveDraft={preserveDraft}
                             onClose={onClose}
                             onEditingChange={(editing) => {
                                 if (editing) {
                                     setEditingId(item.id);
                                 } else {
-                                    setEditingId('');
+                                    setEditingId((current) => current === item.id ? '' : current);
                                 }
                             }}
                             onReply={(user) => {
@@ -702,7 +721,8 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
             {editorVisible && (
                 <div>
                     <EditorComponent
-                        key={`${autoFocus}`}
+                        preserveDraft={preserveDraft}
+                        key={`${autoFocus}-${currentUser?.userID}`}
                         ref={editorRef}
                         isNewThread={!comments}
                         type={type}

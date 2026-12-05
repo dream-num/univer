@@ -75,7 +75,6 @@ export type {
     IThreadCommentAnchor,
     IThreadCommentBaseRecordAnchor,
     IThreadCommentElementAnchor,
-    IThreadCommentPdfTargetAnchor,
     IThreadCommentPositionAnchor,
 } from './types/comment-anchor';
 export { TC_PLUGIN_NAME } from './types/const';

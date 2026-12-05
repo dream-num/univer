@@ -188,15 +188,22 @@ export interface ICreateUnitResponse {
 export interface ISaveChangesetRequest {
     changeset: IChangeset | undefined;
     type: UniverType;
-    originChangeset: IChangeset | undefined;
+    originChangeset:
+      | IChangeset
+      | undefined;
+    /** PDF only: persist this prepared snapshot in the changeset transaction. */
+    pdfSnapshot?: ISnapshot | undefined;
 }
 
 export interface ISaveChangesetResponse {
     error:
-    | IError
-    | undefined;
+      | IError
+      | undefined;
     /** concurrent is the changesets need to follow up. */
     concurrent: IChangeset[];
+    /** Clients must require this acknowledgement before reporting an atomic PDF save. */
+    pdfSnapshotPersisted?: boolean;
+    pdfSnapshotDigest?: string;
 }
 
 export interface IGetLatestCsReqIdBySidRequest {

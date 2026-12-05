@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+/**
+ * Styles are published separately as lib/index.css.
+ * @internal
+ */
 import './global.css';
 
 export { ToggleFullscreenOperation } from './commands/operations/toggle-fullscreen.operation';

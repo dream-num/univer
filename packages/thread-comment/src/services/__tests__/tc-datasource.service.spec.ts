@@ -69,6 +69,9 @@ describe('ThreadCommentDataSourceService', () => {
             },
         });
         service.dataSource = source('global', false);
+        if (!service.registerDataSource || !service.shouldSyncUpdateMutation) {
+            throw new Error('The built-in datasource must support per-unit routing.');
+        }
         const registration = service.registerDataSource('pdf-unit', source('pdf', true), false);
         const pdfComment = createComment({ unitId: 'pdf-unit' });
         await expect(service.addComment(pdfComment)).resolves.toMatchObject({ threadId: 'pdf-thread' });

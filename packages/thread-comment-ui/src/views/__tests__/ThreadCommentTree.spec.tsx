@@ -69,6 +69,7 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import enUS from '../../locale/en-US';
+import zhCN from '../../locale/zh-CN';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
@@ -597,6 +598,22 @@ describe('ThreadCommentTree', () => {
         const time = item.querySelector('time');
 
         expect(time?.querySelector('bdo')?.getAttribute('dir')).toBe('ltr');
+    });
+
+    it.each(['', 'not a date'])('omits an unavailable imported timestamp instead of showing an English error: %s', (date) => {
+        const testBed = createTreeTestBed([LocaleService]);
+        const locale = testBed.injector.get(LocaleService);
+        locale.load({ [LocaleType.ZH_CN]: zhCN });
+        locale.setLocale(LocaleType.ZH_CN);
+        locale.setDirection('ltr');
+        testBed.injector.get(RegionService).setRegion(LocaleType.ZH_CN);
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread', ref: 'A1', dT: date }));
+        const rendered = renderDefaultTree(testBed.injector, 'root-thread');
+        root = rendered.root;
+        container = rendered.container;
+        const item = getRootCommentItem(container, 'root-thread');
+        expect(item.querySelector('time')).toBeNull();
+        expect(item.textContent).not.toContain('Invalid Date');
     });
 
     it('right-aligns the comment action menu in RTL', () => {

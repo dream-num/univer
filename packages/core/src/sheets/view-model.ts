@@ -25,8 +25,6 @@ import { Disposable, toDisposable } from '../shared/lifecycle';
 
 /**
  * A cell content interceptor is used to intercept the cell content. It can change or completely replace the cell content.
- *
- * @internal
  */
 export interface ICellContentInterceptor {
     getCell: (
@@ -39,9 +37,6 @@ export interface ICellContentInterceptor {
     ) => Nullable<ICellDataForSheetInterceptor>;
 }
 
-/**
- * @internal
- */
 export interface IRowFilteredInterceptor {
     getRowFiltered(row: number): boolean;
 }
@@ -52,9 +47,6 @@ export interface IRowVisibleInterceptor {}
 
 export interface IColVisibleInterceptor {}
 
-/**
- * @internal
- */
 export class SheetViewModel extends Disposable {
     private _cellContentInterceptor: Nullable<ICellContentInterceptor> = null;
     private _rowFilteredInterceptor: Nullable<IRowFilteredInterceptor> = null;

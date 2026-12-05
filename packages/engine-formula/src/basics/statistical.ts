@@ -1374,6 +1374,51 @@ export function getModeSnglResult(valueCountMap: modeSnglValueCountMapType, valu
     return NumberValueObject.create(result[0]);
 }
 
+function createFilteredRowMatcher(rows: readonly number[]): (rowIndex: number) => boolean {
+    // FormulaCurrentConfigService collects rows in order. A reference can also
+    // receive an unsorted list through setFilteredOutRows.
+    let sortedRows = rows;
+    for (let index = 1; index < rows.length; index++) {
+        if (rows[index] < rows[index - 1]) {
+            sortedRows = [...rows].sort((left, right) => left - right);
+            break;
+        }
+    }
+
+    let cursor = 0;
+    let lastRow = Number.NEGATIVE_INFINITY;
+    let lastResult = false;
+
+    return (rowIndex) => {
+        if (rowIndex === lastRow) {
+            return lastResult;
+        }
+
+        if (rowIndex < lastRow) {
+            // An iterator may restart at an earlier row when it enters another area.
+            let low = 0;
+            let high = sortedRows.length;
+            while (low < high) {
+                const mid = (low + high) >>> 1;
+                if (sortedRows[mid] < rowIndex) {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            cursor = low;
+        } else {
+            while (cursor < sortedRows.length && sortedRows[cursor] < rowIndex) {
+                cursor++;
+            }
+        }
+
+        lastRow = rowIndex;
+        lastResult = sortedRows[cursor] === rowIndex;
+        return lastResult;
+    };
+}
+
 export interface IAggregateIgnoreOptions {
     ignoreRowHidden: boolean; // whether to ignore hidden rows
     ignoreFilteredRows?: boolean;
@@ -1408,6 +1453,9 @@ export function getAggregateResult(
         const ref = refs[i];
 
         const filteredOutRows = ref.getFilteredOutRows();
+        const isRowFiltered = ignoreFilteredRows && filteredOutRows.length > 0
+            ? createFilteredRowMatcher(filteredOutRows)
+            : null;
         const rowData = ref.getRowData();
         const unitId = ref.getUnitId();
         const sheetId = ref.getSheetId();
@@ -1417,7 +1465,7 @@ export function getAggregateResult(
         let errorValueObject: Nullable<BaseValueObject>;
 
         ref.iterator((valueObject, rowIndex, columnIndex) => {
-            if (ignoreFilteredRows && filteredOutRows.includes(rowIndex)) {
+            if (isRowFiltered !== null && isRowFiltered(rowIndex)) {
                 return true; // continue
             }
 
@@ -1559,6 +1607,9 @@ export function getArrayValuesByAggregateIgnoreOptions(
 
     if (array.isReferenceObject()) {
         const filteredOutRows = (array as BaseReferenceObject).getFilteredOutRows();
+        const isRowFiltered = ignoreFilteredRows && filteredOutRows.length > 0
+            ? createFilteredRowMatcher(filteredOutRows)
+            : null;
         const rowData = (array as BaseReferenceObject).getRowData();
         const unitId = (array as BaseReferenceObject).getUnitId();
         const sheetId = (array as BaseReferenceObject).getSheetId();
@@ -1568,7 +1619,7 @@ export function getArrayValuesByAggregateIgnoreOptions(
         let errorValueObject: Nullable<BaseValueObject>;
 
         (array as BaseReferenceObject).iterator((valueObject, rowIndex, columnIndex) => {
-            if (ignoreFilteredRows && filteredOutRows.includes(rowIndex)) {
+            if (isRowFiltered !== null && isRowFiltered(rowIndex)) {
                 return true; // continue
             }
 

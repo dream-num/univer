@@ -35,10 +35,15 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
+import { Aggregate } from '../../functions/math/aggregate';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
+import { Cube } from '../../functions/meta/cube';
+import { FUNCTION_NAMES_META } from '../../functions/meta/function-names';
+import { FUNCTION_NAMES_STATISTICAL } from '../../functions/statistical/function-names';
+import { Large } from '../../functions/statistical/large';
 import { FormulaDataModel } from '../../models/formula-data.model';
 import { CalculateFormulaService, ICalculateFormulaService } from '../calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../current-data.service';
@@ -321,11 +326,22 @@ describe('CalculateFormulaService', () => {
                     id: 'summary',
                     name: 'Summary',
                     rowCount: 10,
-                    columnCount: 5,
+                    columnCount: 12,
                     cellData: {
-                        0: { 0: { f: '=Orders!E2' }, 1: { f: '=SUBTOTAL(109,C2:C3)' } },
-                        1: { 2: { v: 10 } },
-                        2: { 2: { v: 20 } },
+                        0: {
+                            0: { f: '=Orders!E2' },
+                            1: { f: '=SUBTOTAL(109,C2:C3)' },
+                            2: { f: '=SUBTOTAL(9,Orders!B3:B5,C2:C3,Orders!B2)' },
+                            3: { f: '=AGGREGATE(9,4,Orders!B2:B5)' },
+                            4: { f: '=AGGREGATE(9,5,Orders!B2:B5)' },
+                            5: { f: '=AGGREGATE(14,4,Orders!B2:B5,2)' },
+                            6: { f: '=AGGREGATE(14,5,Orders!B2:B5,2)' },
+                            7: { f: '=AGGREGATE(14,5,CUBE(Orders!B2:B5,C2:C3),2)' },
+                            8: { f: '=LARGE(Orders!B2:B5,2)' },
+                            9: { f: '=AGGREGATE(12,5,Orders!B2:B5)' },
+                        },
+                        1: { 2: { v: 75 } },
+                        2: { 2: { v: 45 } },
                     },
                 },
             },
@@ -336,7 +352,10 @@ describe('CalculateFormulaService', () => {
         const injector = testBed.univer.__getInjector();
         testBed.get(IFunctionService).registerExecutors(
             injector.createInstance(Subtotal, FUNCTION_NAMES_MATH.SUBTOTAL),
-            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM)
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Aggregate, FUNCTION_NAMES_MATH.AGGREGATE),
+            injector.createInstance(Large, FUNCTION_NAMES_STATISTICAL.LARGE),
+            injector.createInstance(Cube, FUNCTION_NAMES_META.CUBE)
         );
         const filter = testBed.get(ISheetRowFilteredService).register(
             (_unitId, sheetId, row) => sheetId === 'orders' && row === 2
@@ -360,8 +379,7 @@ describe('CalculateFormulaService', () => {
             values.push([
                 orders?.getValue(1, 4)?.v,
                 orders?.getValue(2, 4)?.v,
-                summary?.getValue(0, 0)?.v,
-                summary?.getValue(0, 1)?.v,
+                ...Array.from({ length: 10 }, (_, column) => summary?.getValue(0, column)?.v),
             ]);
         });
         try {
@@ -372,15 +390,56 @@ describe('CalculateFormulaService', () => {
             await calculator.execute(config);
 
             expect(values).toEqual([
-                [120, 180, 120, 20],
-                [150, 180, 150, 20],
-                [180, 180, 180, 20],
-                [120, 180, 120, 20],
+                [120, 180, 120, 45, 170, 185, 120, 60, 30, 45, 60, 60],
+                [150, 180, 150, 45, 200, 185, 150, 60, 60, 60, 60, 75],
+                [180, 180, 180, 45, 230, 185, 180, 60, 60, 60, 60, 60],
+                [120, 180, 120, 45, 170, 185, 120, 60, 30, 45, 60, 60],
             ]);
         } finally {
             subscription.unsubscribe();
             filter.dispose();
             testBed.univer.dispose();
+        }
+    });
+
+    it('skips errors in filtered rows before applying aggregate error options', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = {
+            0: {
+                0: { v: ErrorType.DIV_BY_ZERO, t: CellValueType.STRING },
+                1: { f: '=SUBTOTAL(9,A1:A4)' },
+                2: { f: '=AGGREGATE(14,5,A1:A4,2)' },
+                3: { f: '=AGGREGATE(9,7,A1:A4)' },
+                4: { f: '=AGGREGATE(14,7,A1:A4,2)' },
+            },
+            1: { 0: { v: ErrorType.NA, t: CellValueType.STRING } },
+            2: { 0: { v: 3 } },
+            3: { 0: { v: 6 } },
+        };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        const calculator = get(ICalculateFormulaService);
+        const results: unknown[][] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe(({ unitData }) => {
+            const cells = unitData[unitId]?.[sheetId];
+            results.push(Array.from({ length: 4 }, (_, index) => cells?.getValue(0, index + 1)?.v));
+        });
+        try {
+            await calculator.execute({
+                formulaData: get(FormulaDataModel).getFormulaData(),
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+                filteredOutRows: { [unitId]: { [sheetId]: [0] } },
+            });
+            expect(results).toEqual([[ErrorType.NA, ErrorType.NA, 9, 3]]);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
         }
     });
 

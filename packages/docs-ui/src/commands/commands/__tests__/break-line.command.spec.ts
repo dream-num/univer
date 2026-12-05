@@ -29,10 +29,10 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    DocReviewService,
     DocSelectionManagerService,
-    DocStateChangeManagerService,
-    DocStateEmitService,
     InsertTextCommand,
+    ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
     SetTextSelectionsOperation,
     UniverDocsPlugin,
@@ -44,29 +44,52 @@ import {
 } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
+import { InsertDocControlCharacterCommand } from '../auto-format.command';
 import { BreakLineCommand, BreakLineInsertionMode } from '../break-line.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
+it.each([DataStreamTreeTokenType.TAB, DataStreamTreeTokenType.COLUMN_BREAK, DataStreamTreeTokenType.PAGE_BREAK])(
+    'reviews an inline control character without splitting the paragraph',
+    (value) => {
+        const { doc, get, univer } = createCommandTestBed({
+            id: 'review-inline-break',
+            documentStyle: {},
+            body: { dataStream: 'AB\r\n', paragraphs: [{ startIndex: 2, paragraphId: 'original' }] },
+        }, [[DocReviewService]]);
+        try {
+            const unitId = doc.getUnitId();
+            const commands = get(ICommandService);
+            [InsertDocControlCharacterCommand, InsertTextCommand, RichTextEditingMutation]
+                .forEach((command) => commands.registerCommand(command));
+            get(DocReviewService).setWriteMode(doc, 'suggest');
+            const selections = get(DocSelectionManagerService);
+            selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+            selections.__TEST_ONLY_add([{ startOffset: 1, endOffset: 1, collapsed: true, isActive: true, segmentId: '' }]);
+            expect(commands.syncExecuteCommand(InsertDocControlCharacterCommand.id, { value })).toBe(true);
+            expect(doc.getBody()?.dataStream).toBe(`A${value}B\r\n`);
+            expect(doc.getBody()?.paragraphs).toHaveLength(1);
+            const [revisionId] = get(DocReviewService).getVisibleChangeIds(doc);
+            expect(doc.getBody()?.revisions?.[revisionId].kind).toBe('insert');
+            expect(commands.syncExecuteCommand(ReviewDocumentRevisionCommand.id, { unitId, revisionId, kind: 'decision', decision: 'reject' })).toBe(true);
+            expect(doc.getBody()?.dataStream).toBe('AB\r\n');
+            expect(doc.getBody()?.paragraphs?.[0].paragraphId).toBe('original');
+        } finally {
+            univer.dispose();
+        }
+    }
+);
+
 it('keeps typing in the footnote after inserting a paragraph', async () => {
-    const univer = new Univer();
-    const injector = univer.__getInjector();
-    injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
-    injector.add([DocSelectionManagerService]);
-    injector.add([DocStateEmitService]);
-    injector.add([DocStateChangeManagerService]);
-    injector.add([DocMenuStyleService]);
-    injector.get(DocStateChangeManagerService);
-    const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+    const { univer, get, doc } = createCommandTestBed({
         id: 'note-input',
         documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
         body: { dataStream: 'Body\uFFFC\r\n', paragraphs: [{ paragraphId: 'p', startIndex: 5 }], sectionBreaks: [{ sectionId: 's', startIndex: 6 }], customRanges: [{ rangeId: 'reference', rangeType: CustomRangeType.FOOTNOTE, startIndex: 4, endIndex: 4, properties: { noteId: 'note' } }] },
         notes: { note: { type: 'footnote' as const, noteId: 'note', body: { dataStream: '\r\n', paragraphs: [{ paragraphId: 'np', startIndex: 0 }] } } },
-    });
-    injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
-    const commands = injector.get(ICommandService);
+    }, [[DocReviewService]]);
+    const commands = get(ICommandService);
     [RichTextEditingMutation, InsertTextCommand, BreakLineCommand]
         .forEach((command) => commands.registerCommand(command));
-    const selections = injector.get(DocSelectionManagerService);
+    const selections = get(DocSelectionManagerService);
     selections.__TEST_ONLY_setCurrentSelection({ unitId: 'note-input', subUnitId: 'note-input' });
     selections.replaceSelectionInfoWithoutRefresh({
         textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true, isActive: true, segmentId: 'note' }],
@@ -350,6 +373,18 @@ describe('break line command', () => {
     });
 
     afterEach(() => univer.dispose());
+
+    it('tracks Enter at the end of a paragraph without rewriting its existing mark', async () => {
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+        get(DocReviewService).setWriteMode(document, 'suggest');
+
+        expect(await commandService.executeCommand(BreakLineCommand.id)).toBe(true);
+        expect(getBody()?.dataStream).toBe('Title\r\r\n');
+        expect(Object.values(getBody()?.revisions ?? {})).toMatchObject([
+            { kind: 'insertParagraphMark', spans: [{ start: 5, end: 6 }] },
+        ]);
+        expect(getParagraphs()[1]).toMatchObject({ paragraphStyle: { headingId: 'heading-1' } });
+    });
 
     it('splits a heading paragraph and resets heading style for the new paragraph', async () => {
         await commandService.executeCommand(BreakLineCommand.id);

@@ -50,11 +50,13 @@ import {
     DeleteTextCommand,
     DocContentInsertService,
     DocHistoryAction,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     HeaderFooterType,
     RichTextEditingMutation,
     SetTextSelectionsOperation,
+    UpdateDocumentSectionCommand,
     UpdateTextCommand,
 } from '@univerjs/docs';
 import { DocumentEditArea, DocumentSkeleton, GlyphType, IRenderManagerService } from '@univerjs/engine-render';
@@ -1732,6 +1734,30 @@ describe('misc document commands', () => {
         expect(mutationParams).toContainEqual(expect.objectContaining({
             historyAction: DocHistoryAction.UpdatePageLayout,
         }));
+    });
+
+    it('suggests page size and orientation through Page Setup while keeping inherited margins', async () => {
+        const data = createBaseDoc();
+        data.documentStyle.documentFlavor = DocumentFlavor.TRADITIONAL;
+        ({ univer, get } = createCommandTestBed(data));
+        const document = getDoc()!;
+        get(DocReviewService).setWriteMode(document, 'suggest');
+        commandService = get(ICommandService);
+        commandService.registerCommand(DocPageSetupCommand);
+        commandService.registerCommand(UpdateDocumentSectionCommand);
+        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
+        const geometry = { pageSize: { width: 816, height: 1056 }, pageOrient: PageOrientType.LANDSCAPE,
+            marginTop: 72, marginBottom: 72, marginRight: 90, marginLeft: 90 };
+        expect(await commandService.executeCommand(DocPageSetupCommand.id, geometry)).toBe(true);
+        const body = document.getBody()!;
+        expect(body.sectionBreaks![0].pageSize).toEqual({ width: 1056, height: 816 });
+        const records = Object.values(body.revisions!);
+        expect(records).toHaveLength(1);
+        expect(records[0]).toMatchObject({ kind: 'format', target: 'section' });
+        if (records[0].kind !== 'format') throw new Error('Expected a section format change');
+        expect(records[0].properties.map((p) => p.key).sort()).toEqual(['pageOrient', 'pageSize']);
+        expect(await commandService.executeCommand(DocPageSetupCommand.id, geometry)).toBe(true);
+        expect(Object.keys(document.getBody()!.revisions!)).toHaveLength(1);
     });
 
     it('inserts page setup values when the document has no explicit page style', async () => {

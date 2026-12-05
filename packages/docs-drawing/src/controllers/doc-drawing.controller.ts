@@ -78,7 +78,12 @@ export class DocDrawingController extends Disposable {
                 const drawings = doc.getSnapshot().drawings;
                 const drawingOrder = doc.getSnapshot().drawingsOrder;
                 const data: IDrawingMapItem<IDocDrawing> = {
-                    data: drawings ?? {},
+                    // The canonical text story is saved in the document. This resource restores drawing geometry.
+                    data: Object.fromEntries(Object.entries(drawings ?? {}).map(([id, drawing]) => {
+                        if (!drawing.textBox) return [id, drawing];
+                        const { textBox, ...geometry } = drawing;
+                        return [id, geometry];
+                    })),
                     order: drawingOrder ?? [],
 
                 };

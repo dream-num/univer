@@ -19,7 +19,12 @@ import { DocStyleType, LocaleService, LocaleType, PresetListType, QuickListTypeM
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { AfterSpaceCommand, EnterCommand, TabCommand } from '../../commands/commands/auto-format.command';
+import {
+    AfterSpaceCommand,
+    EnterCommand,
+    InsertDocControlCharacterCommand,
+    TabCommand,
+} from '../../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../../commands/commands/break-line.command';
 import { ChangeListNestingLevelCommand, ChangeListNestingLevelType, ListOperationCommand, QuickListCommand } from '../../commands/commands/list.command';
 import { QUICK_HEADING_MAP, QuickHeadingCommand } from '../../commands/commands/set-heading.command';
@@ -61,11 +66,16 @@ describe('doc auto format controller', () => {
         }]);
     });
 
-    it('does not indent an explicitly suppressed inherited list', () => {
+    it('types a text tab in a paragraph that explicitly suppresses its inherited list', () => {
         const service = createTestBed('A\rB\r\n', [
             { startIndex: 1, paragraphId: 'para_first', styleId: 'numbered' },
             { startIndex: 3, paragraphId: 'para_second', styleId: 'numbered', bullet: null },
         ], 2);
+        expect(service.onAutoFormat(TabCommand.id, null)).toEqual([{ id: InsertDocControlCharacterCommand.id, params: { value: '\t' } }]);
+    });
+
+    it('keeps the first list marker at its current level without inserting text before it', () => {
+        const service = createTestBed('A\r\n', [{ startIndex: 1, paragraphId: 'para_first', styleId: 'numbered' }], 0);
         expect(service.onAutoFormat(TabCommand.id, null)).toEqual([]);
     });
 
@@ -79,6 +89,12 @@ describe('doc auto format controller', () => {
     it('uses ordinary line breaks outside a list', () => {
         const service = createTestBed('Text\r\n', [{ startIndex: 4, paragraphId: 'para_text' }], 4);
         expect(service.onAutoFormat(EnterCommand.id, null)).toEqual([{ id: BreakLineCommand.id }]);
+    });
+
+    it('types a tab in ordinary text and leaves Shift+Tab to navigation', () => {
+        const service = createTestBed('Text\r\n', [{ startIndex: 4, paragraphId: 'para_text' }], 2);
+        expect(service.onAutoFormat(TabCommand.id, null)).toEqual([{ id: InsertDocControlCharacterCommand.id, params: { value: '\t' } }]);
+        expect(service.onAutoFormat(TabCommand.id, { shift: true })).toEqual([]);
     });
 
     it('recognizes quick list input from the document body', () => {

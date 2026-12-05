@@ -25,21 +25,25 @@ import {
     DataStreamTreeTokenType,
     DocumentFlavor,
     ICommandService,
+    IConfirmService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
     SectionType,
+    TestConfirmService,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
     CreateHeaderFooterCommand,
     DocLayoutExecutorService,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
     RichTextEditingMutation,
+    SetSectionHeaderFooterLinkCommand,
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
 import {
@@ -60,7 +64,7 @@ import {
 } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     CloseHeaderFooterCommand,
     CoreHeaderFooterCommand,
@@ -82,10 +86,12 @@ async function renderHeaderFooterOptions() {
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
     injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+    injector.add([IConfirmService, { useClass: TestConfirmService }]);
     injector.add([IMenuManagerService, { useClass: MenuManagerService }]);
     injector.add([IRibbonService, { useClass: DesktopRibbonService }]);
     injector.add([DocLayoutExecutorService]);
     injector.add([DocSelectionManagerService]);
+    injector.add([DocReviewService]);
     injector.add([DocStateEmitService]);
     injector.add([DocStateChangeManagerService]);
     const locale = injector.get(LocaleService);
@@ -138,7 +144,7 @@ async function renderHeaderFooterOptions() {
     selection.setSegmentPage(3);
     selection.setSegment('default-header');
     const commands = injector.get(ICommandService);
-    for (const command of [CoreHeaderFooterCommand, CreateHeaderFooterCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
+    for (const command of [CoreHeaderFooterCommand, CreateHeaderFooterCommand, SetSectionHeaderFooterLinkCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
         commands.registerCommand(command);
     }
     const state = { ranges: [] as ISuccinctDocRangeParam[] };
@@ -194,6 +200,22 @@ describe('DocHeaderFooterOptions', () => {
         } finally {
             registration.dispose();
         }
+    });
+
+    it('keeps the independent header when relinking is cancelled and relinks after confirmation', async () => {
+        const { container, injector, model } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const independent = model.getBody()!.sectionBreaks![1].defaultHeaderId;
+        expect(independent).toBeTruthy();
+        expect(link().checked).toBe(false);
+        const confirm = vi.spyOn(injector.get(IConfirmService), 'confirm').mockResolvedValueOnce(false);
+        await act(async () => link().click());
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBe(independent);
+        confirm.mockResolvedValueOnce(true);
+        await act(async () => link().click());
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBeUndefined();
     });
 
     it('persists section margin edits and returns the caret to the body when closed', async () => {

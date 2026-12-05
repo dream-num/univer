@@ -31,6 +31,8 @@ export class DocIMEInputManagerService extends RxDisposable implements IRenderMo
 
     private _previousDocRanges: ITextRangeWithStyle[] = [];
 
+    private _createdTextRuns = false;
+
     private _compositionRange: Nullable<ITextRangeWithStyle> = null;
 
     private _previousSelectionOptions: Nullable<{ [key: string]: boolean }> = null;
@@ -46,6 +48,7 @@ export class DocIMEInputManagerService extends RxDisposable implements IRenderMo
     }
 
     clearUndoRedoMutationParamsCache() {
+        this._createdTextRuns = false;
         this._undoMutationParamsCache = [];
         this._redoMutationParamsCache = [];
     }
@@ -95,7 +98,8 @@ export class DocIMEInputManagerService extends RxDisposable implements IRenderMo
         this._previousSelectionOptions = options;
     }
 
-    pushUndoRedoMutationParams(undoParams: IRichTextEditingMutationParams, redoParams: IRichTextEditingMutationParams) {
+    pushUndoRedoMutationParams(undoParams: IRichTextEditingMutationParams, redoParams: IRichTextEditingMutationParams, createdTextRuns = false) {
+        this._createdTextRuns ||= createdTextRuns;
         this._undoMutationParamsCache.push(undoParams);
         this._redoMutationParamsCache.push(redoParams);
     }
@@ -134,6 +138,7 @@ export class DocIMEInputManagerService extends RxDisposable implements IRenderMo
         return {
             redoMutationParams,
             undoMutationParams,
+            createdTextRuns: this._createdTextRuns,
             previousActiveRange: this._previousActiveRange,
             previousDocRanges: this._previousDocRanges,
             previousSelectionOptions: this._previousSelectionOptions,

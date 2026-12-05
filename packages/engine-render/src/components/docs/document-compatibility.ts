@@ -15,7 +15,7 @@
  */
 
 import type { IDocumentStyle, ITable, ITextStyle, Nullable } from '@univerjs/core';
-import { BaselineOffset, DEFAULT_STYLES, DocumentFlavor } from '@univerjs/core';
+import { BaselineOffset, BooleanNumber, DEFAULT_STYLES, DocumentFlavor } from '@univerjs/core';
 import type {
     IDocumentSkeletonBoundingBox,
     IDocumentSkeletonFontStyle,
@@ -216,6 +216,16 @@ export function getDocumentFontStyle(
     fontFamilyClasses?: IDocumentStyle['fontFamilyClasses'],
     policy?: IDocumentCompatibilityPolicy
 ): IDocumentSkeletonFontStyle {
+    let fontStyle = textStyle;
+    // Word selects the Bi emphasis for a forced run, including its Latin letters and numbers.
+    if (textStyle?.complexScript || (textStyle?.rtl === BooleanNumber.TRUE &&
+        (textStyle.complexScriptBold !== undefined || textStyle.complexScriptItalic !== undefined))) {
+        fontStyle = {
+            ...textStyle,
+            bl: textStyle.complexScriptBold ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+            it: textStyle.complexScriptItalic ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+        };
+    }
     let wordScriptSizeRatio: number | undefined;
     if ((policy?.mode === 'traditional' || policy?.mode === 'modern') &&
         (textStyle?.va === BaselineOffset.SUPERSCRIPT || textStyle?.va === BaselineOffset.SUBSCRIPT)) {
@@ -238,7 +248,7 @@ export function getDocumentFontStyle(
         }
         // shortcut: unverified faces retain existing metrics until their Word script metrics are available.
     }
-    return getFontStyleString(textStyle, fontFamilyFallbacks, fontFamilyClasses, wordScriptSizeRatio);
+    return getFontStyleString(fontStyle, fontFamilyFallbacks, fontFamilyClasses, wordScriptSizeRatio);
 }
 
 export function getSmallCapsFontStyle(

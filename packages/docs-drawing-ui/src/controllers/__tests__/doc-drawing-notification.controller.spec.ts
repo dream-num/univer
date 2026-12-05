@@ -213,6 +213,21 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
         removeSubscription.unsubscribe();
     });
 
+    it('removes a retained picture from differently ordered document and render registries', () => {
+        docDrawings.setDrawingOrder(unitId, unitId, ['b']);
+        manager.setDrawingOrder(unitId, unitId, ['b', 'a']);
+        expect(commands.syncExecuteCommand(RemoveDocDrawingCommand.id, {
+            unitId,
+            drawings: [drawing('a')],
+            textRange: { startOffset: 1, endOffset: 1 },
+        })).toBe(true);
+        for (const registry of [docDrawings, manager]) {
+            expect(registry.getDrawingByParam(drawing('a'))).toBeUndefined();
+            expect(registry.getDrawingByParam(drawing('b'))).toBeDefined();
+            expect(registry.getDrawingOrder(unitId, unitId)).toEqual(['b']);
+        }
+    });
+
     it('registers scoped note images and removes them when their note is deleted', () => {
         const body = model.getBody()!;
         const referencedBody = {

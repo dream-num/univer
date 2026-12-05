@@ -30,6 +30,7 @@ import { ConfigProvider } from '@univerjs/design';
 import designEnUS from '@univerjs/design/locale/en-US';
 import {
     DocLayoutExecutorService,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
@@ -78,6 +79,7 @@ async function renderFields(hostFocused = false) {
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
     injector.add([DocSelectionManagerService]);
+    injector.add([DocReviewService]);
     injector.add([DocLayoutExecutorService]);
     injector.add([DocStateEmitService]);
     injector.add([DocStateChangeManagerService]);

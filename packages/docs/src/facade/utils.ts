@@ -122,7 +122,8 @@ export function replaceBodyRange(
     range: IFDocumentTextRange,
     insertBody: IDocumentBody,
     docDataModel: DocumentDataModel,
-    commandService: ICommandService
+    commandService: ICommandService,
+    writeMode?: import('../services/doc-review.service').DocumentWriteMode
 ): boolean {
     const { startOffset, endOffset, segmentId } = range;
     const result = commandService.syncExecuteCommand(
@@ -130,6 +131,7 @@ export function replaceBodyRange(
         {
             unitId: docDataModel.getUnitId(),
             body: insertBody,
+            ...(writeMode ? { writeMode } : {}),
             range: {
                 startOffset,
                 endOffset,
@@ -156,26 +158,6 @@ export function retainBodyRange(
 ): boolean {
     const { startOffset, endOffset, segmentId } = range;
     const commandService = injector.get(ICommandService);
-
-    if (updateBody.textRuns?.length && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns == null) {
-        const jsonX = JSONX.getInstance();
-        const actions = jsonX.replaceOp(
-            [...getRichTextEditPath(docDataModel, segmentId), 'textRuns'],
-            undefined,
-            []
-        );
-
-        commandService.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
-            RichTextEditingMutation.id,
-            {
-                unitId: docDataModel.getUnitId(),
-                segmentId,
-                actions,
-                textRanges: [],
-                isEditing: false,
-            }
-        );
-    }
 
     const textX = new TextX();
 

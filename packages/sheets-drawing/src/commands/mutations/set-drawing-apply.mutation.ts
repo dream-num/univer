@@ -21,7 +21,7 @@ import { IDrawingManagerService } from '@univerjs/drawing';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
 import { transformSheetDrawingReference } from '../../basics/drawing-reference';
-import { assertCurrentSheetDrawingEdit, normalizeHistoricalSheetDrawingEdit } from '../../services/sheet-drawing-changeset';
+import { normalizeHistoricalSheetDrawingEdit } from '../../services/sheet-drawing-changeset';
 import {
     isCellAnchoredSheetDrawing,
     normalizeSheetDrawing,
@@ -148,18 +148,13 @@ export const SetDrawingApplyMutation: IMutation<ISetDrawingApplyMutationParams> 
         }
 
         const replay = options?.fromChangeset === true && options.fromCollab !== true;
-        if (!replay) {
-            assertCurrentSheetDrawingEdit(params);
-        }
-        const op = replay
-            ? normalizeHistoricalSheetDrawingEdit(
-                params.op,
-                unitId,
-                subUnitId,
-                (drawingId) => sheetDrawingService.getDrawingByParam({ unitId, subUnitId, drawingId }) ?? undefined,
-                () => accessor.get(SheetSkeletonService, Quantity.OPTIONAL)?.ensureSkeleton(unitId, subUnitId)
-            )
-            : params.op;
+        const op = normalizeHistoricalSheetDrawingEdit(
+            params.op,
+            unitId,
+            subUnitId,
+            (drawingId) => sheetDrawingService.getDrawingByParam({ unitId, subUnitId, drawingId }) ?? undefined,
+            () => accessor.get(SheetSkeletonService, Quantity.OPTIONAL)?.ensureSkeleton(unitId, subUnitId)
+        );
         drawingManagerService.applyJson1(unitId, subUnitId, op);
         sheetDrawingService.applyJson1(unitId, subUnitId, op);
 

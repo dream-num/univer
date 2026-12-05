@@ -14,10 +14,12 @@
  * limitations under the License.
  */
 
-import { cellToRange, CellValueType, DateSystem } from '@univerjs/core';
+import { cellToRange, CellValueType, DateSystem, Injector } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorType } from '../../../basics/error-type';
 import { compareToken } from '../../../basics/token';
+import { FUNCTION_NAMES_STATISTICAL } from '../../../functions/statistical/function-names';
+import { FormulaCacheService } from '../../../services/formula-cache.service';
 import { CellReferenceObject } from '../../reference-object/cell-reference-object';
 import { ColumnReferenceObject } from '../../reference-object/column-reference-object';
 import { RangeReferenceObject } from '../../reference-object/range-reference-object';
@@ -179,6 +181,49 @@ describe('COUNTIFS array criteria', () => {
 });
 
 describe('Conditional aggregate indexed equality semantics', () => {
+    it('refreshes cached array criteria after a setter or a writable matrix edit', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const cache = injector.get(FormulaCacheService).createCalculation();
+            const keys = ArrayValueObject.create('{1;2;3;4;5}').withCalculationCache(cache);
+            const groups = ArrayValueObject.create('{0;0;0;0;0}').withCalculationCache(cache);
+            const readCount = (range = keys) => getPairedRangeAndCriteriaResult([range, ArrayValueObject.create('{4;4}'), groups, NumberValueObject.create(0)], {
+                formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS,
+                maxRowLength: 2,
+                maxColumnLength: 1,
+                isNumberSensitive: true,
+            })[0][0].getValue();
+            expect(readCount()).toBe(1);
+            const projection = keys.slice([0, 5], undefined)!;
+            expect(readCount(projection)).toBe(1);
+            const shared = keys.slice([0, 2], undefined)!.get(1, 0)!;
+            shared.setValue(4);
+            expect(readCount()).toBe(2);
+            expect(readCount(projection)).toBe(2);
+            shared.setValue(2);
+            expect(readCount()).toBe(1);
+            const replacement = NumberValueObject.create(1);
+            replacement.setValue(2);
+            expect(readCount()).toBe(1);
+            keys.set(0, 0, replacement);
+            expect(readCount()).toBe(1);
+            replacement.setValue(4);
+            expect(readCount()).toBe(2);
+            const matrix = keys.getArrayValue();
+            matrix[1][0] = NumberValueObject.create(4);
+            expect(readCount()).toBe(3);
+
+            const fallback = NumberValueObject.create(4);
+            projection.set(0, 0, null);
+            projection.setDefaultValue(fallback);
+            expect(readCount(projection)).toBe(2);
+            fallback.setValue(7);
+            expect(readCount(projection)).toBe(1);
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it.each(['COUNTIFS', 'SUMIFS', 'AVERAGEIFS', 'MINIFS', 'MAXIFS'])(
         '%s preserves broadcast row and column criteria when reusing tuples',
         (formulaName) => {
@@ -488,9 +533,7 @@ describe('Conditional aggregate indexed equality semantics', () => {
         expect(result.map((row) => row[0].getValue())).toEqual([31, 37]);
     });
 
-    it('keeps date-formatted serials distinct from plain numbers in cached criteria', () => {
-        // Date comparisons round the serial, so `1` formatted as a date matches a
-        // date-formatted 1.000000001 while a plain `1` does not.
+    it('compares cached criteria independently of the serial display format', () => {
         const range = ArrayValueObject.create({
             calculateValueList: [[NumberValueObject.create(1.000000001, 'yyyy-mm-dd')]],
             rowCount: 1,
@@ -527,12 +570,10 @@ describe('Conditional aggregate indexed equality semantics', () => {
             targetRange: amounts,
         });
 
-        expect(result.map((row) => row[0].getValue())).toEqual([7, 0]);
+        expect(result.map((row) => row[0].getValue())).toEqual([0, 0]);
     });
 
-    it('keeps date-formatted serials that round to different dates distinct', () => {
-        // Date comparison rounds the serial at 1e-8, so these two values land on
-        // different dates even though they scale to the same 12-digit number.
+    it('matches cached date criteria in the same Excel comparison interval', () => {
         const lower = 45000.00000000499;
         const upper = 45000.000000005006;
         const range = ArrayValueObject.create({
@@ -574,7 +615,7 @@ describe('Conditional aggregate indexed equality semantics', () => {
             targetRange: amounts,
         });
 
-        expect(result.map((row) => row[0].getValue())).toEqual([7, 0]);
+        expect(result.map((row) => row[0].getValue())).toEqual([7, 7]);
     });
 
     it('evaluates the repeated blank cells of a whole-column criteria range once', () => {

@@ -108,13 +108,14 @@ export class Sort extends BaseFunction {
             return array;
         }
 
-        const oriented = byColValue ? (array as ArrayValueObject).transpose() : array;
+        // A transposed result still shares mutable cell objects with the source.
+        const sourceValues = array.getArrayValue();
+        const input = byColValue ? (array as ArrayValueObject).transpose().getArrayValue() : sourceValues;
         const compare = createSortCompare();
         const comparators = indices.map((index, orderIndex) => {
             const order = orders.length === 1 ? orders[0] : orders[orderIndex];
             return (left: Nullable<BaseValueObject>[], right: Nullable<BaseValueObject>[]) => compareSortValues(left[index - 1], right[index - 1], order, compare);
         });
-        const input = oriented.getArrayValue();
         const compareRows = (left: Nullable<BaseValueObject>[], right: Nullable<BaseValueObject>[]) => {
             for (const comparator of comparators) {
                 const result = comparator(left, right);
@@ -160,7 +161,14 @@ export class Sort extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        return array ? array.getArrayValue().flat() : [input];
+        if (!array) {
+            return [input];
+        }
+        const values: Nullable<BaseValueObject>[] = [];
+        array.iterator((value) => {
+            values.push(value);
+        });
+        return values;
     }
 
     private _coerceSortArguments(input: SortArguments, maxCount: number, min: number, max: number, index: boolean): number[] | ErrorValueObject {

@@ -14,12 +14,15 @@
  * limitations under the License.
  */
 
+import { Injector } from '@univerjs/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Sort } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
+import { compareToken } from '../../../../basics/token';
+import { ArrayValueObject, createOwnedArray, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { FormulaCacheService } from '../../../../services/formula-cache.service';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 
@@ -31,6 +34,31 @@ describe('Test sort function', () => {
     });
 
     describe('Sort', () => {
+        it('reads a shared cell mutation after sorting indexed columns', () => {
+            const injector = new Injector([[FormulaCacheService]]);
+            try {
+                const source = ArrayValueObject[createOwnedArray]({
+                    calculateValueList: transformToValueObject([[2, 1], [4, 3]]),
+                    rowCount: 2,
+                    columnCount: 2,
+                    unitId: 'unit',
+                    sheetId: 'sheet',
+                    row: 0,
+                    column: 0,
+                    useInvertedIndexCache: true,
+                }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+                const target = NumberValueObject.create(99);
+                const matches = () => source.compare(target, compareToken.EQUALS).toValue();
+                expect(matches()).toEqual([[false, false], [false, false]]);
+                const sorted = testFunction.calculate(source, undefined, undefined, BooleanValueObject.create(true)) as ArrayValueObject;
+                sorted.getArrayValue()[0][0]!.setValue(99);
+                expect(source.get(0, 1)?.getValue()).toBe(99);
+                expect(matches()).toEqual([[false, true], [false, false]]);
+            } finally {
+                injector.dispose();
+            }
+        });
+
         it.each([
             { index: 1, axis: '{FALSE,FALSE,FALSE}', expected: [[1, ErrorType.VALUE, ErrorType.VALUE]] },
             { index: 2, axis: '{FALSE,FALSE,FALSE}', expected: [[1, 0, ErrorType.VALUE]] },

@@ -20,6 +20,7 @@ import { getRegisteredFunction } from '../../../__tests__/registered-function-ca
 import { ErrorType } from '../../../../basics/error-type';
 import { compareToken } from '../../../../basics/token';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
+import { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_META } from '../../function-names';
@@ -32,6 +33,17 @@ describe('Test compare function', () => {
     });
 
     describe('Compare', () => {
+        it('dispatches a formula comparison through a custom value object', () => {
+            class CustomValue extends BaseValueObject {
+                override compare(right: BaseValueObject, operator: compareToken, caseSensitive = false) {
+                    return BooleanValueObject.create((right.isString() || right.isArray()) && operator === compareToken.EQUALS && !caseSensitive);
+                }
+            }
+            const custom = new CustomValue();
+            expect(testFunction.calculate(custom, StringValueObject.create('a*')).getValue()).toBe(true);
+            expect(testFunction.calculate(custom, ArrayValueObject.create('{1;2}')).getValue()).toBe(true);
+        });
+
         it('Comparing Boolean and number', () => {
             const value1 = BooleanValueObject.create(false);
             const value2 = NumberValueObject.create(2);
@@ -67,13 +79,14 @@ describe('Test compare function', () => {
             expect(result.getValue()).toBe(true);
         });
 
-        it('Comparing error literal propagates error', () => {
+        it('compares quoted error codes as text', () => {
             const value1 = StringValueObject.create(ErrorType.DIV_BY_ZERO);
             const value2 = StringValueObject.create('Data Error');
 
             testFunction.setCompareType(compareToken.EQUALS);
             const result = testFunction.calculate(value1, value2);
-            expect(result.getValue()).toBe(ErrorType.DIV_BY_ZERO);
+            expect(result.getValue()).toBe(false);
+            expect(testFunction.calculate(value1, value1).getValue()).toBe(true);
         });
 
         it('Array contains multi types cell, compare number', () => {

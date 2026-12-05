@@ -259,13 +259,14 @@ export class Sortby extends BaseFunction {
             if (!readArrays) continue;
 
             if (byArray.isArray()) {
-                let byArrayValue = byArray.getArrayValue();
-
-                if (byArray1ColumnCount === 1) {
-                    byArrayValue = this._transposeArray(byArrayValue);
+                const keys = byArray as ArrayValueObject;
+                const vertical = byArray1ColumnCount === 1;
+                const length = vertical ? keys.getRowCount() : keys.getColumnCount();
+                const values = new Array<Nullable<BaseValueObject>>(length);
+                for (let index = 0; index < length; index++) {
+                    values[index] = vertical ? keys.get(index, 0) : keys.get(0, index);
                 }
-
-                byArrays.push(byArrayValue[0]);
+                byArrays.push(values);
             } else {
                 byArrays.push([byArray]);
             }

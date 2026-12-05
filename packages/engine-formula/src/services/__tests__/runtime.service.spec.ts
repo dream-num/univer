@@ -30,8 +30,10 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import { ErrorType } from '../../basics/error-type';
+import { compareToken } from '../../basics/token';
 import { LexerTreeBuilder } from '../../engine/analysis/lexer-tree-builder';
 import { createNewArray } from '../../engine/utils/array-object';
+import { ArrayValueObject, createOwnedArray, transformToValueObject } from '../../engine/value-object/array-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../../engine/value-object/primitive-object';
 import { FormulaDataModel } from '../../models/formula-data.model';
 import { FormulaCurrentConfigService, IFormulaCurrentConfigService } from '../current-data.service';
@@ -233,6 +235,70 @@ describe('FormulaRuntimeService', () => {
             expect(runtime.getRuntimeArrayFormulaCellData().unit?.sheet?.getValue(4, 3)?.v).toBe(0);
         } finally {
             index.clear();
+            injector.dispose();
+        }
+    });
+
+    it('compares a retired imported spill follower using its newly visible value', () => {
+        const { runtime, injector, arrayFormulaCellData, arrayFormulaRange } = createRuntimeService();
+        try {
+            arrayFormulaRange.unit.sheet = {
+                0: { 0: { startRow: 0, startColumn: 0, endRow: 1, endColumn: 0 } },
+            };
+            arrayFormulaCellData.setValue(1, 0, { v: 7, t: CellValueType.NUMBER });
+            const seven = NumberValueObject.create(7);
+            const rows = transformToValueObject([[7], [7]]);
+            const source = ArrayValueObject[createOwnedArray]({
+                calculateValueList: rows,
+                rowCount: 2,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(runtime.getCalculationCache());
+            expect(source.compare(seven, compareToken.EQUALS).toValue()).toEqual([[true], [true]]);
+            runtime.setCurrent(0, 0, 20, 20, 'sheet', 'unit');
+            runtime.setRuntimeData(seven);
+            rows[1][0] = NullValueObject.create();
+            expect(source.compare(seven, compareToken.EQUALS).toValue()).toEqual([[true], [false]]);
+            expect(source.compare(NumberValueObject.create(0), compareToken.EQUALS).toValue()).toEqual([[false], [true]]);
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('writes every boolean in a cached comparison after a spill blocker is removed', () => {
+        const { injector, runtime, unitDataMatrix } = createRuntimeService();
+        try {
+            const input = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject([[1], [2], [3]]),
+                rowCount: 3,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(runtime.getCalculationCache());
+            const two = NumberValueObject.create(2);
+            input.compare(two, compareToken.EQUALS);
+            const mask = input.compare(two, compareToken.EQUALS);
+            unitDataMatrix.setValue(1, 3, { v: 'block' });
+            runtime.setCurrent(0, 3, 20, 20, 'sheet', 'unit');
+            runtime.setRuntimeData(mask);
+            expect(runtime.getUnitData().unit?.sheet?.getValue(0, 3)?.v).toBe(ErrorType.SPILL);
+
+            unitDataMatrix.realDeleteValue(1, 3);
+            runtime.reset();
+            runtime.setCurrent(0, 3, 20, 20, 'sheet', 'unit');
+            runtime.setRuntimeData(mask);
+            const spill = runtime.getRuntimeArrayFormulaCellData().unit?.sheet;
+            for (const [row, value] of [0, 1, 0].entries()) {
+                expect(spill?.getValue(row, 3)).toMatchObject({ v: value, t: CellValueType.BOOLEAN });
+            }
+        } finally {
             injector.dispose();
         }
     });

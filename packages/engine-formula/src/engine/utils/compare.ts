@@ -16,6 +16,7 @@
 
 import { compareToken } from '../../basics/token';
 import { isSurrogatePairAt } from './char-kit';
+import { createSortCompare } from './sort-compare';
 
 /**
  * For SearchType
@@ -209,6 +210,25 @@ function matchSegmentAt(text: string, segment: ReadonlyArray<string | null>, sta
     }
 
     return position;
+}
+
+// Formula comparisons outlive a single sort, so bound the retained collation keys.
+const compareWorkbookText = createSortCompare(128);
+
+export function compareLiteralStrings(left: string, right: string, operator: compareToken, caseSensitive = false): boolean {
+    if (operator === compareToken.EQUALS) return left === right;
+    if (operator === compareToken.NOT_EQUAL) return left !== right;
+    const order = caseSensitive ? left.localeCompare(right) : compareWorkbookText(left, right);
+    switch (operator) {
+        case compareToken.GREATER_THAN:
+            return order > 0;
+        case compareToken.GREATER_THAN_OR_EQUAL:
+            return left === right || order > 0;
+        case compareToken.LESS_THAN:
+            return order < 0;
+        case compareToken.LESS_THAN_OR_EQUAL:
+            return left === right || order < 0;
+    }
 }
 
 export function compareWithWildcard(currentValue: string, value: string, operator: compareToken, isCaseSensitive = true) {

@@ -743,6 +743,8 @@ describe('worker document layout session', () => {
     it.each([
         { name: 'one character', insert: 'x' },
         { name: 'multiple lines', insert: '宽'.repeat(70) },
+        { name: 'different margins in the edited section', insert: '宽'.repeat(70), sectionMargin: 40 },
+        { name: 'edited section margins changed since layout', insert: 'x', sectionMargin: 40, editedMargin: 60, fallback: true },
         { name: 'later square wrap', insert: '宽'.repeat(70), picture: 26 },
         { name: 'edited paragraph growing into the old wrap bounds', insert: '宽'.repeat(1_200), picture: 26, crossesWrap: true },
         { name: 'scroll into the anchor paragraph', insert: 'x', picture: 26, scrollToAnchor: true },
@@ -752,25 +754,32 @@ describe('worker document layout session', () => {
         { name: 'moved anchor', insert: 'x', picture: 26, editedPicture: 15, fallback: true },
         { name: 'deleted anchor', insert: 'x', picture: 26, editedPicture: null, fallback: true },
         { name: 'page-relative position', insert: 'x', picture: 26, pageRelative: true, fallback: true },
-    ])('publishes a continuous edit with $name', ({ insert, picture, editedPicture, distT, pageRelative, fallback, scrollToAnchor, crossesWrap }) => {
+    ])('publishes a continuous edit with $name', ({ insert, picture, editedPicture, distT, pageRelative, fallback, scrollToAnchor, crossesWrap, sectionMargin, editedMargin }) => {
         mockWorkerCanvas();
-        const makeDocument = (word: string, pictureIndex: number | null | undefined = picture) => {
+        const makeDocument = (word: string, pictureIndex: number | null | undefined = picture, margin = sectionMargin) => {
             const paragraphs = ['Cover', '\f', ...Array.from({ length: 28 }, (_, i) => i === 12 ? word : `Body paragraph ${i}`)];
             if (pictureIndex != null) {
                 paragraphs[pictureIndex + 2] += DataStreamTreeTokenType.CUSTOM_BLOCK;
             }
-            const dataStream = `${paragraphs.join('\r')}\r\n`;
-            let end = -1;
+            const cover = margin == null ? '' : 'First section\r\n';
+            const dataStream = `${cover}${paragraphs.join('\r')}\r\n`;
+            let end = cover.length - 1;
             return createParagraphLayoutTestBed('', {
                 body: {
                     dataStream,
                     customBlocks: pictureIndex == null ? [] : [{ blockId: 'pic', startIndex: dataStream.indexOf(DataStreamTreeTokenType.CUSTOM_BLOCK) }],
-                    paragraphs: paragraphs.map((text, i) => ({
-                        startIndex: end += text.length + 1,
-                        paragraphId: `p${i}`,
-                        paragraphStyle: { borderBottom: { color: { rgb: '#445566' }, width: 1, dashStyle: DashStyleType.SOLID } },
-                    })),
-                    sectionBreaks: [{ startIndex: end + 1, sectionId: 'body' }],
+                    paragraphs: [
+                        ...(cover ? [{ startIndex: cover.length - 2, paragraphId: 'first-paragraph' }] : []),
+                        ...paragraphs.map((text, i) => ({
+                            startIndex: end += text.length + 1,
+                            paragraphId: `p${i}`,
+                            paragraphStyle: { borderBottom: { color: { rgb: '#445566' }, width: 1, dashStyle: DashStyleType.SOLID } },
+                        })),
+                    ],
+                    sectionBreaks: [
+                        ...(cover ? [{ startIndex: cover.length - 1, sectionId: 'cover', marginLeft: 16, marginRight: 16 }] : []),
+                        { startIndex: end + 1, sectionId: 'body', marginLeft: margin, marginRight: margin },
+                    ],
                 },
                 drawings: pictureIndex == null
                     ? {}
@@ -792,7 +801,7 @@ describe('worker document layout session', () => {
             });
         };
         const before = makeDocument('middle');
-        const after = makeDocument(`mid${insert}dle`, editedPicture);
+        const after = makeDocument(`mid${insert}dle`, editedPicture, editedMargin);
         const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
         const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
         const drain = (skeleton: DocumentSkeleton) => {

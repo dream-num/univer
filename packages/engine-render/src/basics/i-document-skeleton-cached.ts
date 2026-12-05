@@ -185,7 +185,15 @@ export interface IDocumentSkeletonNote {
 
 export interface IDocumentSkeletonHeaderFooter extends IDocumentSkeletonPage {}
 
+export type IDocumentSectionPageGeometry = Pick<
+    IDocumentSkeletonPage,
+    'pageWidth' | 'pageHeight' | 'pageOrient' | 'originMarginTop' | 'originMarginBottom' |
+    'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
+>;
+
 export interface IDocumentSkeletonSection {
+    /** Original geometry when a continuous section was merged into a page with different margins or dimensions. */
+    sourcePageGeometry?: IDocumentSectionPageGeometry;
     columns: IDocumentSkeletonColumn[];
     colCount: number; // column count
     // section coordinate system relative to page

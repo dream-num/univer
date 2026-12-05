@@ -38,6 +38,7 @@ import {
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type {
+    IDocumentSectionPageGeometry,
     IDocumentSkeletonCached,
     IDocumentSkeletonColumn,
     IDocumentSkeletonColumnGroup,
@@ -677,7 +678,7 @@ function getSectionPageNumberStart(ctx: ILayoutContext, sectionIndex: number, pa
     return page.pageNumber;
 }
 
-function hasCompatiblePageGeometry(page: IDocumentSkeletonPage, config: ReturnType<typeof prepareSectionBreakConfig>): boolean {
+function hasCompatiblePageGeometry(page: IDocumentSectionPageGeometry, config: ReturnType<typeof prepareSectionBreakConfig>): boolean {
     const { pageSize, pageOrient, marginTop, marginBottom, marginLeft, marginRight } = config;
     return page.pageWidth === pageSize?.width &&
         page.pageHeight === pageSize?.height &&
@@ -1384,6 +1385,13 @@ function removeDupPages(ctx: ILayoutContext) {
     });
 }
 
+function getContinuousSectionPageGeometry(source: IDocumentSkeletonPage, target: IDocumentSkeletonPage): IDocumentSectionPageGeometry | undefined {
+    const { pageWidth, pageHeight, pageOrient, originMarginTop, originMarginBottom, marginLeft, marginRight, marginTop, marginBottom } = source;
+    const geometry = { pageWidth, pageHeight, pageOrient, originMarginTop, originMarginBottom, marginLeft, marginRight, marginTop, marginBottom };
+    const keys = Object.keys(geometry) as Array<keyof IDocumentSectionPageGeometry>;
+    return keys.some((key) => geometry[key] !== target[key]) ? geometry : undefined;
+}
+
 function mergeContinuousDuplicatePages(pages: IDocumentSkeletonPage[], mergeAll = false) {
     for (let index = 1; index < pages.length;) {
         const previousPage = pages[index - 1];
@@ -1395,8 +1403,12 @@ function mergeContinuousDuplicatePages(pages: IDocumentSkeletonPage[], mergeAll 
         }
 
         const topOffset = previousPage.height;
+        const sourceGeometry = mergeAll ? getContinuousSectionPageGeometry(page, previousPage) : undefined;
 
         for (const section of page.sections) {
+            if (sourceGeometry) {
+                section.sourcePageGeometry ??= sourceGeometry;
+            }
             section.top += topOffset;
             section.parent = previousPage;
             previousPage.sections.push(section);
@@ -2953,7 +2965,8 @@ export class DocumentSkeleton extends Skeleton {
         if (!boundary || boundary.type !== LineType.PARAGRAPH || boundary.isBehindTable || boundary.bullet ||
             boundary.ed !== start - 1 || boundary.paragraphIndex !== boundary.ed ||
             column.lines[cut].st !== start || column.lines[cut].type !== LineType.PARAGRAPH ||
-            !hasCompatiblePageGeometry(page, config) || !hasCompatiblePageGeometry(page, prepareSectionBreakConfig(ctx, 0))) {
+            !hasCompatiblePageGeometry(section.sourcePageGeometry ?? page, config) ||
+            !hasCompatiblePageGeometry(page, prepareSectionBreakConfig(ctx, 0))) {
             return null;
         }
         const anchors = indexDrawingAnchorOffsets(body);
@@ -2983,6 +2996,7 @@ export class DocumentSkeleton extends Skeleton {
         // paragraph's position, including the collapsed spacing at this boundary.
         const localPage = clonePageFlowForPublish({
             ...page,
+            ...section.sourcePageGeometry,
             sections: [{ ...section, top: 0, columns: [{ ...column, lines: [boundary] }] }],
             skeTables: new Map(),
             skeDrawings: new Map(),
@@ -2996,7 +3010,7 @@ export class DocumentSkeleton extends Skeleton {
         localColumn.isFull = false;
         localColumn.ed = localSection.ed = localPage.ed = last.ed;
         localPage.height = localColumn.height;
-        localSection.height = page.pageHeight - page.marginTop - page.marginBottom;
+        localSection.height = localPage.pageHeight - localPage.marginTop - localPage.marginBottom;
         ctx.skeleton.pages.push(localPage);
         this._copySkeletonResources(previous, ctx.skeletonResourceReference, start);
         ctx.sectionBreakConfigCache.set(sections[entry.sectionIndex].endIndex, config);

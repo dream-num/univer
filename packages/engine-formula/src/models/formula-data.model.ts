@@ -307,6 +307,7 @@ export class FormulaDataModel extends Disposable {
 
     private _collectFormulaData(compactData?: CompactFormulaData): IFormulaData {
         const formulaData: IFormulaData = Object.create(null);
+        const standardModel = compactData != null || supportsCompactFormulaSnapshot(this);
         const allSheets = this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET);
         for (let i = 0; i < allSheets.length; i++) {
             const workbook = allSheets[i];
@@ -325,20 +326,27 @@ export class FormulaDataModel extends Disposable {
                     materializeCompactFormulaSheet(previousChunks, formulaData[unitId]![sheetId]!);
                     delete compactData![unitId][sheetId];
                 }
-                this._initSheetArrayFormulaData(unitId, sheetId, cellMatrix);
-                if (compactData) {
-                    const compact = !Object.prototype.hasOwnProperty.call(formulaData[unitId]!, sheetId);
-                    const result = buildSheetFormulaData(formulaData, unitId, sheetId, cellMatrix, compact);
-                    this._formulaIdMapData[unitId] ??= Object.create(null);
-                    this._formulaIdMapData[unitId]![sheetId] = result.formulaIdMap;
-                    if (result.compactChunks) {
-                        compactData[unitId][sheetId] = result.compactChunks;
-                    } else {
-                        delete compactData[unitId][sheetId];
-                    }
-                } else {
+                if (!standardModel) {
+                    this._initSheetArrayFormulaData(unitId, sheetId, cellMatrix);
                     this.initSheetFormulaData(formulaData, unitId, sheetId, cellMatrix);
+                    continue;
                 }
+                const newSheet = !Object.prototype.hasOwnProperty.call(formulaData[unitId]!, sheetId);
+                const compact = !!compactData && newSheet;
+                const scan: ISheetFormulaScan | undefined = newSheet && supportsSinglePassFormulaCollection(cellMatrix)
+                    ? { source: cellMatrix.getMatrix() }
+                    : undefined;
+                if (!scan) this._initSheetArrayFormulaData(unitId, sheetId, cellMatrix);
+                let result = buildSheetFormulaData(formulaData, unitId, sheetId, cellMatrix, compact, scan);
+                if (scan?.needsOriginalTraversal) {
+                    // Finish the original array and DTO passes without repeating the first source traversal.
+                    delete formulaData[unitId]![sheetId];
+                    this._collectArrayFormulaRanges(unitId, sheetId, cellMatrix, (id) => !!result.formulaIdMap[id]);
+                    result = buildSheetFormulaData(formulaData, unitId, sheetId, cellMatrix, compact);
+                }
+                this._formulaIdMapData[unitId] ??= Object.create(null);
+                this._formulaIdMapData[unitId]![sheetId] = result.formulaIdMap;
+                if (compactData && result.compactChunks) compactData[unitId][sheetId] = result.compactChunks;
             }
         }
 
@@ -1038,8 +1046,6 @@ export class FormulaDataModel extends Disposable {
         cellMatrix: ObjectMatrix<Nullable<ICellData>>,
         formulaIdMap?: Record<string, IFormulaIdMap>
     ) {
-        let arrayFormulaRangeMatrix: Nullable<ObjectMatrix<IRange>>;
-        let arrayFormulaCellDataMatrix: Nullable<ObjectMatrix<Nullable<ICellData>>>;
         const formulaIds = new Set<string>();
 
         cellMatrix.forValue((row, column, cell) => {
@@ -1052,12 +1058,24 @@ export class FormulaDataModel extends Disposable {
             }
         });
 
+        this._collectArrayFormulaRanges(unitId, sheetId, cellMatrix, (id) => formulaIds.has(id));
+    }
+
+    private _collectArrayFormulaRanges(
+        unitId: string,
+        sheetId: string,
+        cellMatrix: ObjectMatrix<Nullable<ICellData>>,
+        hasAnchor: (id: string) => boolean
+    ) {
+        let arrayFormulaRangeMatrix: Nullable<ObjectMatrix<IRange>>;
+        let arrayFormulaCellDataMatrix: Nullable<ObjectMatrix<Nullable<ICellData>>>;
+
         cellMatrix.forValue((row, column, cell) => {
             const ref = (cell as (ICellData & { ref?: string }) | null)?.ref;
             const formula = cell?.f;
             const formulaId = cell?.si;
             const hasOwnFormula = isFormulaString(formula);
-            const hasSharedFormula = isFormulaId(formulaId) && formulaIds.has(String(formulaId));
+            const hasSharedFormula = isFormulaId(formulaId) && hasAnchor(String(formulaId));
 
             if ((!hasOwnFormula && !hasSharedFormula) || typeof ref !== 'string' || ref.length === 0) {
                 return true;
@@ -1160,12 +1178,32 @@ function pushColumnDirtyRanges(dirtyRanges: IUnitRange[], unitId: string, sheetI
     }
 }
 
+interface ISheetFormulaScan {
+    source: IObjectMatrixPrimitiveType<Nullable<ICellData>>;
+    needsOriginalTraversal?: boolean;
+}
+
+function supportsSinglePassFormulaCollection(matrix: ObjectMatrix<Nullable<ICellData>>): boolean {
+    return Object.getPrototypeOf(matrix) === ObjectMatrix.prototype &&
+        !Object.prototype.hasOwnProperty.call(matrix, 'forValue') &&
+        !Object.prototype.hasOwnProperty.call(matrix, 'getMatrix') &&
+        Object.getPrototypeOf(String.prototype) === Object.prototype &&
+        !(Symbol.toStringTag in String.prototype);
+}
+
+function hasPlainFormulaField(cell: ICellData, key: 'f' | 'si', value: unknown): boolean {
+    const descriptor = Object.getOwnPropertyDescriptor(cell, key);
+    if (!descriptor) return value === undefined && !(key in cell);
+    return 'value' in descriptor && descriptor.value === value && (value == null || typeof value === 'string');
+}
+
 function buildSheetFormulaData(
     formulaData: IFormulaData,
     unitId: string,
     sheetId: string,
     cellMatrix: ObjectMatrix<Nullable<ICellData>>,
-    compact = false
+    compact = false,
+    scan?: ISheetFormulaScan
 ) {
     const unitData = Object.assign(
         Object.create(null),
@@ -1181,10 +1219,41 @@ function buildSheetFormulaData(
     let compactChunks: ICompactFormulaChunk[] | undefined = compact ? [] : undefined;
     let previousRow = -1;
     let previousColumn = -1;
+    let hasFollower = false;
+    let sourceRowIndex: number | undefined;
+    let sourceRow: IObjectArrayPrimitiveType<Nullable<ICellData>> | undefined;
 
     cellMatrix.forValue((r, c, cell) => {
-        const formulaString = cell?.f || '';
-        const formulaId = cell?.si || '';
+        // The array pass reads the shared id before the formula; custom inputs observe this order.
+        const firstId = scan ? cell?.si : undefined;
+        const firstFormula = scan ? cell?.f : undefined;
+        if (scan) {
+            if (!scan.needsOriginalTraversal) {
+                if (r !== sourceRowIndex) {
+                    sourceRowIndex = r;
+                    sourceRow = Object.getOwnPropertyDescriptor(scan.source, r)?.value;
+                }
+                const column = sourceRow && Object.getOwnPropertyDescriptor(sourceRow, c);
+                scan.needsOriginalTraversal = !column || !('value' in column);
+                if (!scan.needsOriginalTraversal && cell != null && typeof cell === 'object') {
+                    if (firstFormula === undefined && firstId === undefined && !('f' in cell || 'si' in cell || 'ref' in cell)) return;
+                    const ref = Object.getOwnPropertyDescriptor(cell, 'ref');
+                    // Spill values can run getters and change later formulas. Expand them before capturing any DTOs.
+                    scan.needsOriginalTraversal = !hasPlainFormulaField(cell, 'f', firstFormula) ||
+                        !hasPlainFormulaField(cell, 'si', firstId) ||
+                        ('ref' in cell && (!ref || !('value' in ref))) || !!cell.ref;
+                }
+            }
+            if (scan.needsOriginalTraversal) {
+                if (isFormulaString(firstFormula) && isFormulaId(firstId)) {
+                    formulaIdMap[String(firstId)] = { f: firstFormula!, r, c };
+                }
+                return;
+            }
+            if (cell == null || (firstFormula === undefined && firstId === undefined)) return;
+        }
+        const formulaString = (scan ? firstFormula : cell?.f) || '';
+        const formulaId = (scan ? firstId : cell?.si) || '';
 
         const checkFormulaString = isFormulaString(formulaString);
         const checkFormulaId = isFormulaId(formulaId);
@@ -1225,6 +1294,7 @@ function buildSheetFormulaData(
         } else if (checkFormulaString && !checkFormulaId) {
             sheetFormulaDataMatrix.setValue(r, c, { f: formulaString });
         } else if (!checkFormulaString && checkFormulaId) {
+            hasFollower = true;
             sheetFormulaDataMatrix.setValue(r, c, { f: '', si: formulaId });
         }
     });
@@ -1237,7 +1307,7 @@ function buildSheetFormulaData(
         compactChunks = undefined;
     }
 
-    if (!compactChunks) {
+    if (!compactChunks && (!scan || hasFollower)) {
         sheetFormulaDataMatrix.forValue((r, c, cell) => {
             const formulaString = cell?.f || '';
             const formulaId = cell?.si || '';

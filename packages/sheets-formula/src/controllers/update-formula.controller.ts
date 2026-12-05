@@ -15,6 +15,7 @@
  */
 
 import type {
+    BaseDataModel,
     ICellData,
     ICommandInfo,
     IExecutionOptions,
@@ -30,6 +31,8 @@ import type {
     ISetRangeValuesMutationParams,
 } from '@univerjs/sheets';
 import {
+    CommandType,
+    createBaseFormulaTableNameMap,
     Disposable,
     ICommandService,
     IConfigService,
@@ -41,11 +44,16 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { deserializeRangeWithSheetWithCache, ErrorType, FormulaDataModel, generateStringWithSequence, IDefinedNamesService, LexerTreeBuilder, refactorFormulaUnitQualifier, sequenceNodeType, serializeRangeToRefString, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetTriggerFormulaCalculationStartMutation, splitTableStructuredRef } from '@univerjs/engine-formula';
+import { deserializeRangeWithSheetWithCache, ErrorType, FormulaDataModel, generateStringWithSequence, IActiveDirtyManagerService, IDefinedNamesService, LexerTreeBuilder, refactorFormulaUnitQualifier, sequenceNodeType, serializeRangeToRefString, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetTriggerFormulaCalculationStartMutation, splitTableStructuredRef } from '@univerjs/engine-formula';
 import {
+    AddWorksheetMergeMutation,
     ClearSelectionFormatCommand,
     InsertSheetMutation,
+    RemoveRowByRangeCommand,
+    RemoveRowCommand,
+    RemoveRowMutation,
     RemoveSheetMutation,
+    RemoveWorksheetMergeMutation,
     SetBorderCommand,
     SetRangeCustomMetadataCommand,
     SetRangeValuesMutation,
@@ -76,6 +84,12 @@ interface ICrossSheetCutFormula {
     formulaString: string;
 }
 
+const EMPTY_FORMULA_PRESERVING_MUTATIONS = new Set([
+    RemoveRowMutation.id,
+    RemoveWorksheetMergeMutation.id,
+    AddWorksheetMergeMutation.id,
+]);
+
 /**
  * Update formula process
  *
@@ -88,6 +102,8 @@ interface ICrossSheetCutFormula {
  * 3. onCommandExecuted, before formula calculation, use the setRangeValues information to delete the old formulaData, ArrayFormula and ArrayFormulaCellData, and send the worker (complementary setRangeValues after collaborative conflicts, normal operation triggers formula update, undo/redo are captured and processed here)
  */
 export class UpdateFormulaController extends Disposable {
+    private _rowRemoval?: { formulasEmpty: boolean };
+
     constructor(
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @ICommandService private readonly _commandService: ICommandService,
@@ -104,12 +120,14 @@ export class UpdateFormulaController extends Disposable {
     }
 
     private _commandExecutedListener() {
+        const activeDirtyManager = this._injector.get(IActiveDirtyManagerService);
         this.disposeWithMe(this._sheetInterceptorService.interceptCommand({
             getMutations: (command) => this._getUpdateFormula(command),
         }));
 
         this.disposeWithMe(
             this._commandService.onCommandExecuted((command: ICommandInfo) => {
+                if (command.id === RemoveRowByRangeCommand.id) this._rowRemoval = undefined;
                 if (!command.params) return;
 
                 if (command.id === RemoveSheetMutation.id) {
@@ -124,6 +142,21 @@ export class UpdateFormulaController extends Disposable {
         // Make sure to get the complete formula history data before updating, which contains the complete mapping of f and si
         this.disposeWithMe(
             this._commandService.beforeCommandExecuted((command: ICommandInfo, options?: IExecutionOptions) => {
+                if (command.type === CommandType.COMMAND) {
+                    this._rowRemoval = undefined;
+                    if (command.id === RemoveRowByRangeCommand.id) {
+                        const removal = { formulasEmpty: false };
+                        this._rowRemoval = removal;
+                        // A throwing command skips onCommandExecuted. Its synchronous spans end within this turn.
+                        queueMicrotask(() => {
+                            if (this._rowRemoval === removal) this._rowRemoval = undefined;
+                        });
+                    }
+                } else if (this._rowRemoval && command.type === CommandType.MUTATION &&
+                    !EMPTY_FORMULA_PRESERVING_MUTATIONS.has(command.id) &&
+                    !activeDirtyManager.get(command.id)?.preservesEmptyFormulaData) {
+                    this._rowRemoval = undefined;
+                }
                 if (command.id === SetRangeValuesMutation.id) {
                     const params = command.params as ISetRangeValuesMutationParams;
 
@@ -136,6 +169,9 @@ export class UpdateFormulaController extends Disposable {
             })
         );
 
+        this.disposeWithMe(this._univerInstanceService.unitAdded$.subscribe(() => {
+            this._rowRemoval = undefined;
+        }));
         this.disposeWithMe(this._univerInstanceService.getTypeOfUnitAdded$<Workbook>(UniverInstanceType.UNIVER_SHEET)
             .subscribe((event) => this._handleWorkbookAdded(event.unit)));
         this.disposeWithMe(this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET)
@@ -348,41 +384,45 @@ export class UpdateFormulaController extends Disposable {
         };
     }
 
+    private _getUnitSheetNameMap(): IUnitSheetNameMap {
+        const unitSheetNameMap: IUnitSheetNameMap = Object.create(null);
+        for (const book of this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET)) {
+            const names: Record<string, string> = Object.create(null);
+            for (const sheet of book.getSheets()) names[sheet.getName()] = sheet.getSheetId();
+            unitSheetNameMap[book.getUnitId()] = names;
+        }
+        for (const base of this._univerInstanceService.getAllUnitsForType<BaseDataModel>(UniverInstanceType.UNIVER_BASE)) {
+            const names: Record<string, string> = Object.create(null);
+            for (const [id, name] of createBaseFormulaTableNameMap(base.getSnapshot())) names[name] = id;
+            unitSheetNameMap[base.getUnitId()] = names;
+        }
+        return unitSheetNameMap;
+    }
+
     private _getUpdateFormula(command: ICommandInfo) {
         const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        const result = workbook && getReferenceMoveParams(workbook, command);
+        const removal = command.id === RemoveRowCommand.id ? this._rowRemoval : undefined;
+        if (!result || removal?.formulasEmpty) return { undos: [], redos: [] };
 
-        if (!workbook) {
-            return {
-                undos: [],
-                redos: [],
-            };
+        const oldFormulaData = this._formulaDataModel.getFormulaData();
+        const hasFormulas = Object.values(oldFormulaData).some((unit) =>
+            unit && Object.values(unit).some((sheet) => sheet && Object.keys(sheet).length > 0));
+        if (!hasFormulas) {
+            if (removal) removal.formulasEmpty = true;
+            return { undos: [], redos: [] };
         }
 
-        const result = getReferenceMoveParams(workbook, command);
-
-        if (result) {
-            const { unitNameMap, unitSheetNameMap } = this._formulaDataModel.getCalculateData();
-            if (result.type === FormulaReferenceMoveType.SetUnitName) {
-                result.oldUnitName = unitNameMap?.[result.unitId]?.name;
+        if (result.type === FormulaReferenceMoveType.SetUnitName) {
+            const unit = this._univerInstanceService.getUnit<Workbook | BaseDataModel>(result.unitId);
+            if (unit?.type === UniverInstanceType.UNIVER_SHEET) {
+                result.oldUnitName = unit.name;
+            } else if (unit?.type === UniverInstanceType.UNIVER_BASE) {
+                result.oldUnitName = unit.getSnapshot().name;
             }
-            const oldFormulaData = this._formulaDataModel.getFormulaData();
-
-            // change formula reference
-            const { newFormulaData } = this._getFormulaReferenceMoveInfo(
-                oldFormulaData,
-                unitSheetNameMap,
-                result
-            );
-
-            const { undos, redos } = getFormulaReferenceMoveUndoRedo(oldFormulaData, newFormulaData, result);
-
-            return { undos, redos };
         }
-
-        return {
-            undos: [],
-            redos: [],
-        };
+        const { newFormulaData } = this._getFormulaReferenceMoveInfo(oldFormulaData, this._getUnitSheetNameMap(), result);
+        return getFormulaReferenceMoveUndoRedo(oldFormulaData, newFormulaData, result);
     }
 
     private _getFormulaReferenceMoveInfo(

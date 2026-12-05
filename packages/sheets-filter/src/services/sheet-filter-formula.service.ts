@@ -18,8 +18,22 @@ import type { IRange, Workbook } from '@univerjs/core';
 import type { ISheetCommandSharedParams } from '@univerjs/sheets';
 import { BooleanNumber, Disposable, Inject, IUniverInstanceService } from '@univerjs/core';
 import { IActiveDirtyManagerService, ISheetRowFilteredService } from '@univerjs/engine-formula';
-import { FILTER_MUTATIONS } from '../common/const';
+import {
+    FILTER_MUTATIONS,
+    ReCalcSheetsFilterMutationId,
+    RemoveSheetsFilterMutationId,
+    SetSheetsFilterCriteriaMutationId,
+    SetSheetsFilterRangeMutationId,
+} from '../common/const';
 import { SheetsFilterService } from './sheet-filter.service';
+
+// Only these filter mutations have been verified to preserve a formula-free workbook.
+const EMPTY_FORMULA_PRESERVING_FILTER_MUTATIONS = new Set([
+    SetSheetsFilterRangeMutationId,
+    SetSheetsFilterCriteriaMutationId,
+    RemoveSheetsFilterMutationId,
+    ReCalcSheetsFilterMutationId,
+]);
 
 /**
  * Hidden rows after filtering affect formula calculations, such as SUBTOTAL
@@ -43,6 +57,7 @@ export class SheetsFilterFormulaService extends Disposable {
                 commandId,
                 {
                     commandId,
+                    preservesEmptyFormulaData: EMPTY_FORMULA_PRESERVING_FILTER_MUTATIONS.has(commandId),
                     getDirtyData: (commandInfo) => {
                         const { unitId, subUnitId, removedFilterRange } = commandInfo.params as ISheetCommandSharedParams & { removedFilterRange?: IRange };
                         return {

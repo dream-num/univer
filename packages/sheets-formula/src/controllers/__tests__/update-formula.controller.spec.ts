@@ -32,6 +32,7 @@ import {
 import {
     InsertRowMutation,
     InsertSheetMutation,
+    INTERCEPTOR_POINT,
     MoveRangeCommand,
     MoveRangeMutation,
     RemoveDefinedNameCommand,
@@ -45,6 +46,8 @@ import {
     SetRangeValuesMutation,
     SetSelectionsOperation,
     SetStyleCommand,
+    SetWorkbookNameCommand,
+    SetWorkbookNameMutation,
     SetWorksheetNameCommand,
     SheetInterceptorService,
     UniverSheetsPlugin,
@@ -210,6 +213,115 @@ describe('UpdateFormulaController', () => {
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B2');
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B1');
+    });
+
+    describe('filtered row spans', () => {
+        const params = {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 4, startColumn: 0, endColumn: 19 },
+        };
+
+        beforeEach(() => {
+            for (const command of [RemoveRowByRangeCommand, RemoveRowMutation, InsertRowMutation]) {
+                commandService.registerCommand(command);
+            }
+            const workbook = testBed.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+            for (const sheet of workbook.getSheets()) {
+                sheet.getCellMatrix().reset();
+            }
+            testBed.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+                handler: (_filtered, location) => location.row === 1 || location.row === 3,
+            });
+        });
+
+        it('scans a formula-free workbook once across three spans', () => {
+            const scan = vi.spyOn(formulaDataModel, 'getFormulaData');
+            expect(commandService.syncExecuteCommand(RemoveRowByRangeCommand.id, params)).toBe(true);
+            expect(testBed.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheets()[0].getRowCount()).toBe(17);
+            expect(scan).toHaveBeenCalledTimes(1);
+        });
+
+        it('preserves shared formulas and rewrites same-sheet and cross-sheet array references through undo and redo', async () => {
+            const [first, second] = testBed.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheets();
+            first.getCellMatrix().setValue(8, 0, { f: '=10', si: 'shared' });
+            first.getCellMatrix().setValue(9, 0, { si: 'shared' });
+            first.getCellMatrix().setValue(8, 1, { f: '=A7' });
+            second.getCellMatrix().setValue(0, 1, { f: '=Sheet1!A7', ft: FormulaType.ARRAY, ref: 'B1' });
+
+            const checkReferences = (row: number, target: string) => {
+                expect(first.getCellRaw(row, 0)).toMatchObject({ f: '=10', si: 'shared' });
+                expect(first.getCellRaw(row + 1, 0)?.si).toBe('shared');
+                expect(first.getCellRaw(row, 1)?.f).toBe(`=${target}`);
+                expect(second.getCellRaw(0, 1)).toMatchObject({ f: `=Sheet1!${target}`, ft: FormulaType.ARRAY, ref: 'B1' });
+            };
+            expect(commandService.syncExecuteCommand(RemoveRowByRangeCommand.id, params)).toBe(true);
+            checkReferences(5, 'A4');
+            expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+            checkReferences(8, 'A7');
+            expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+            checkReferences(5, 'A4');
+        });
+
+        it('rewrites a formula introduced between spans by a move mutation', () => {
+            const source = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            const interceptors = testBed.get(SheetInterceptorService);
+            const registration = interceptors.interceptAfterCommand({
+                getMutations: () => {
+                    registration.dispose();
+                    return {
+                        undos: [],
+                        redos: [{
+                            id: MoveRangeMutation.id,
+                            params: {
+                                unitId: 'test',
+                                fromRange: source,
+                                toRange: source,
+                                from: { subUnitId: 'sheet2', value: {} },
+                                to: { subUnitId: 'sheet2', value: { 0: { 0: { f: '=Sheet1!A7' } } } },
+                            },
+                        }],
+                    };
+                },
+            });
+            expect(commandService.syncExecuteCommand(RemoveRowByRangeCommand.id, params)).toBe(true);
+            const second = testBed.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet2')!;
+            expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A5');
+        });
+
+        it.each([false, true])('recovers formula rewrites after an interrupted deletion (microtask: %s)', async (later) => {
+            const stop = testBed.get(SheetInterceptorService).interceptAfterCommand({
+                getMutations: () => { throw new Error('interrupted deletion'); },
+            });
+            expect(() => commandService.syncExecuteCommand(RemoveRowByRangeCommand.id, params))
+                .toThrow('interrupted deletion');
+            stop.dispose();
+            if (later) await Promise.resolve();
+
+            const sheet = testBed.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet2')!;
+            commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+                unitId: 'test',
+                subUnitId: 'sheet2',
+                cellValue: { 0: { 0: { f: '=Sheet1!A7' } } },
+            });
+            expect(commandService.syncExecuteCommand(RemoveRowByRangeCommand.id, params)).toBe(true);
+            expect(sheet.getCellRaw(0, 0)?.f).toBe('=Sheet1!A4');
+        });
+    });
+
+    it('rewrites references to a renamed inactive workbook without building calculation data', () => {
+        commandService.registerCommand(SetTriggerFormulaCalculationStartMutation);
+        commandService.registerCommand(SetWorkbookNameCommand);
+        commandService.registerCommand(SetWorkbookNameMutation);
+        const instances = testBed.get(IUniverInstanceService);
+        instances.createUnit(UniverInstanceType.UNIVER_SHEET, { ...createWorkbookData(), id: 'other', name: 'OldBookB' });
+        instances.focusUnit('test');
+        const sheet = instances.getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        sheet.getCellMatrix().setValue(0, 0, { f: '=[OldBookB]Sheet1!A1' });
+        const calculationData = vi.spyOn(formulaDataModel, 'getCalculateData');
+        expect(commandService.syncExecuteCommand(SetWorkbookNameCommand.id, { unitId: 'other', name: 'NewBookB' })).toBe(true);
+        expect(sheet.getCellRaw(0, 0)?.f).toBe('=[NewBookB]Sheet1!A1');
+        expect(calculationData).not.toHaveBeenCalled();
     });
 
     it('does not schedule workbook-added calculation in no-calculation mode', () => {

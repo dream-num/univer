@@ -300,6 +300,67 @@ describe('compact execution formula snapshots', () => {
         }
     });
 
+    it.each([false, true])('preserves changing cells returned by row and column accessors (compact: %s)', (compact) => {
+        const testBed = createCompactFormulaTestBed({ 0: { 0: { f: '=1' } } });
+        const raw = testBed.worksheet.getCellMatrix().getMatrix();
+        const row = raw[0];
+        let rowReads = 0;
+        let cellReads = 0;
+        Object.defineProperty(raw, 0, {
+            configurable: true,
+            enumerable: true,
+            get() {
+                rowReads++;
+                return row;
+            },
+        });
+        Object.defineProperty(row, 0, {
+            configurable: true,
+            enumerable: true,
+            get() { return { f: `=${++cellReads}` }; },
+        });
+        try {
+            const data = readFormulaInput(testBed.model, compact);
+            expect(data.test?.sheet1?.[0]?.[0]?.f).toBe('=3');
+            expect(rowReads).toBe(3);
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it('reads formulas supplied by a cell proxy without own formula properties', () => {
+        const testBed = createCompactFormulaTestBed({ 0: { 0: {} } });
+        let reads = 0;
+        testBed.worksheet.getCellMatrix().setValue(0, 0, new Proxy({}, {
+            get: (target, key) => key === 'f' ? `=${++reads}` : Reflect.get(target, key),
+        }));
+        try {
+            expect(testBed.model.getFormulaData().test?.sheet1?.[0]?.[0]?.f).toBe('=3');
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it.each([false, true])('captures formula edits made while reading array spill values (compact: %s)', (compact) => {
+        const testBed = createCompactFormulaTestBed({
+            0: { 0: { f: '=SEQUENCE(2)', ref: 'A1:A2' }, 1: { f: '=OLD()' } },
+            1: { 0: {} },
+        });
+        const matrix = testBed.worksheet.getCellMatrix();
+        Object.defineProperty(matrix.getValue(1, 0)!, 'v', {
+            configurable: true,
+            get() {
+                matrix.getValue(0, 1)!.f = '=NEW()';
+                return 2;
+            },
+        });
+        try {
+            expect(readFormulaInput(testBed.model, compact).test?.sheet1?.[0]?.[1]?.f).toBe('=NEW()');
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
     it('keeps the eager route when output matrix writes have been customized', () => {
         const testBed = createCompactFormulaTestBed({ 0: { 0: { f: '=A1' } } });
         const writes = vi.spyOn(ObjectMatrix.prototype, 'setValue');

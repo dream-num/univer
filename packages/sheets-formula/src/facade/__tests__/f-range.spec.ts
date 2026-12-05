@@ -17,7 +17,7 @@
 import type { ICommandInfo, Injector, IWorkbookData } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { ICommandService, LocaleType, UndoCommand } from '@univerjs/core';
+import { CellValueType, ICommandService, LocaleType, UndoCommand } from '@univerjs/core';
 import { ErrorType } from '@univerjs/engine-formula';
 import { SetRangeValuesCommand, SetRangeValuesMutation } from '@univerjs/sheets';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -46,14 +46,14 @@ function getTestWorkbookDataWithFormulas(): IWorkbookData {
                         3: {
                             f: '=A1/0',
                             v: ErrorType.DIV_BY_ZERO,
-                            t: 4,
+                            t: CellValueType.STRING,
                         },
                     },
                     1: {
                         0: {
                             f: '=UNKNOWN_FUNCTION()',
                             v: ErrorType.NAME,
-                            t: 4,
+                            t: CellValueType.STRING,
                         },
                         1: {
                             f: '=SUM(A1,A2)',
@@ -62,17 +62,19 @@ function getTestWorkbookDataWithFormulas(): IWorkbookData {
                         2: {
                             f: '=SQRT(-1)',
                             v: ErrorType.NUM,
-                            t: 4,
+                            t: CellValueType.STRING,
                         },
                     },
                     2: {
                         0: {
-                            v: 'text',
+                            f: '="#DIV/0!"',
+                            v: ErrorType.DIV_BY_ZERO,
+                            t: CellValueType.FORCE_STRING,
                         },
                         1: {
                             f: '=A3+B2',
                             v: ErrorType.VALUE,
-                            t: 4,
+                            t: CellValueType.STRING,
                         },
                         2: {
                             v: 'normal text',

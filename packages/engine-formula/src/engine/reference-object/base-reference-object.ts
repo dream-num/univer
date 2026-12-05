@@ -15,15 +15,6 @@
  */
 
 import type { ICellData, IRange, IUnitRange, Nullable } from '@univerjs/core';
-import type {
-    IArrayFormulaRangeType,
-    IRuntimeUnitDataType,
-    IUnitData,
-    IUnitSheetNameMap,
-    IUnitStylesData,
-} from '../../basics/common';
-import type { FormulaCalculationCache } from '../../services/formula-cache.service';
-import type { BaseValueObject, IArrayValueObject } from '../value-object/base-value-object';
 import {
     CellValueType,
     DateSystem,
@@ -34,12 +25,21 @@ import {
     moveRangeByOffset,
     ObjectMatrix,
 } from '@univerjs/core';
+import type {
+    IArrayFormulaRangeType,
+    IRuntimeUnitDataType,
+    IUnitData,
+    IUnitSheetNameMap,
+    IUnitStylesData,
+} from '../../basics/common';
+import type { FormulaCalculationCache } from '../../services/formula-cache.service';
+import type { BaseValueObject, IArrayValueObject } from '../value-object/base-value-object';
 import { CLEAR_IMPORTED_SPILL_CELL } from '../../basics/common';
 import { ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
 import { ObjectClassType } from '../../basics/object-class-type';
 import { getCellValue } from '../utils/cell';
 import { getRuntimeFeatureCell } from '../utils/get-runtime-feature-cell';
-import { ArrayValueObject, ValueObjectFactory } from '../value-object/array-value-object';
+import { ArrayValueObject, createOwnedArray, ValueObjectFactory } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import {
     createBooleanValueObjectByRawValue,
@@ -775,7 +775,7 @@ export class BaseReferenceObject extends ObjectClassType {
             useInvertedIndexCache: true,
         };
 
-        const arrayValueObject = ArrayValueObject.create(arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);
+        const arrayValueObject = ArrayValueObject[createOwnedArray](arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);
 
         if (useCache && cache && !cache.closed) {
             cache.references.set(key, arrayValueObject);
@@ -814,7 +814,7 @@ export class BaseReferenceObject extends ObjectClassType {
             column: 0,
         };
 
-        return ArrayValueObject.create(arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);
+        return ArrayValueObject[createOwnedArray](arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);
     }
 }
 
@@ -873,6 +873,6 @@ export class AsyncArrayObject extends ObjectClassType {
             column: 0,
         };
 
-        return ArrayValueObject.create(arrayValueObjectData);
+        return ArrayValueObject[createOwnedArray](arrayValueObjectData);
     }
 }

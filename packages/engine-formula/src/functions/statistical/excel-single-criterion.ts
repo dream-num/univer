@@ -24,14 +24,11 @@ import { compareToken } from '../../basics/token';
 import { NodeType } from '../../engine/ast-node/node-type';
 import { MultiAreaReferenceObject } from '../../engine/reference-object/multi-area-reference-object';
 import { normalizeTextForComparison } from '../../engine/utils/compare';
+import { compareFiniteNumbers } from '../../engine/utils/math-kit';
 import { findCompareToken } from '../../engine/utils/object-compare';
 import { deserializeRangeWithSheet } from '../../engine/utils/reference';
 import { createSortCompare } from '../../engine/utils/sort-compare';
-import {
-    createEqualityCandidateReader,
-    mapReferenceGridCriteria,
-    singleCriterionNumberKey,
-} from '../../engine/utils/value-object';
+import { createEqualityCandidateReader, mapReferenceGridCriteria } from '../../engine/utils/value-object';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
@@ -105,14 +102,13 @@ function parseCriterion(raw: BaseValueObject, compareText: ReturnType<typeof cre
     const equality = operator === compareToken.EQUALS;
     const exact = equality || operator === compareToken.NOT_EQUAL;
     const key = operand.isString() && exact && !wildcard ? normalizeTextForComparison(String(operand.getValue())) : undefined;
-    const number = operand.isNumber() ? singleCriterionNumberKey(Number(operand.getValue())) : undefined;
+    const number = operand.isNumber() ? Number(operand.getValue()) : undefined;
 
     const order = (cell: BaseValueObject): number | undefined => {
         if (number !== undefined) {
             const value = equality && cell.isString() ? findCompareToken(`=${cell.getValue()}`, cell.getDateSystem())[1] : cell;
             if (!value.isNumber()) return;
-            const lhs = singleCriterionNumberKey(Number(value.getValue()));
-            return lhs === number ? 0 : lhs < number ? -1 : 1;
+            return compareFiniteNumbers(Number(value.getValue()), number);
         }
         if (operand.isBoolean() && cell.isBoolean()) return Number(cell.getValue()) - Number(operand.getValue());
         if (operand.isError() && cell.isError() && exact) return cell.getValue() === operand.getValue() ? 0 : undefined;

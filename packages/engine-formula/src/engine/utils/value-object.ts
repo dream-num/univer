@@ -15,10 +15,10 @@
  */
 
 import type { ICellData, Nullable } from '@univerjs/core';
+import { CellValueType, moveRangeByOffset } from '@univerjs/core';
 import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { BaseReferenceObject, FunctionVariantType } from '../reference-object/base-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
-import { CellValueType, moveRangeByOffset } from '@univerjs/core';
 import { ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
 import { compareToken } from '../../basics/token';
 import { CellReferenceObject } from '../reference-object/cell-reference-object';
@@ -26,12 +26,12 @@ import { ColumnReferenceObject } from '../reference-object/column-reference-obje
 import { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
 import { RangeReferenceObject } from '../reference-object/range-reference-object';
 import { RowReferenceObject } from '../reference-object/row-reference-object';
-import { ArrayValueObject } from '../value-object/array-value-object';
+import { ArrayValueObject, rangeCacheIdentity } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../value-object/primitive-object';
 import { createNewArray, expandArrayValueObject } from './array-object';
 import { isWildcard, normalizeTextForComparison } from './compare';
-import { stripErrorMargin } from './math-kit';
+import { numericComparisonKey } from './math-kit';
 import {
     booleanObjectIntersection,
     createCriteriaValueObject,
@@ -376,7 +376,7 @@ export function baseValueObjectToArrayValueObject(valueObject: BaseValueObject):
     return ArrayValueObject.createByArray([[valueObject.getValue()]]);
 }
 
-function getEqualityValueKeys(value: BaseValueObject, numberKey = stripErrorMargin): Array<string | number> {
+function getEqualityValueKeys(value: BaseValueObject): Array<string | number> {
     const keys: Array<string | number> = [];
     if (value.isString()) {
         keys.push(normalizeTextForComparison(String(value.getValue())));
@@ -386,64 +386,57 @@ function getEqualityValueKeys(value: BaseValueObject, numberKey = stripErrorMarg
 
     const number = value.isNumber() ? value : createCriteriaValueObject(String(value.getValue()), value.getDateSystem());
     if (number.isNumber() && Number.isFinite(Number(number.getValue()))) {
-        keys.push(numberKey(Number(number.getValue())));
+        keys.push(numericComparisonKey(Number(number.getValue())));
     }
     return keys;
 }
 
 type EqualityIndex = Map<string | number, Array<[number, number]>>;
 
-/**
- * Equality indexes keyed by the calculation pass they were built for.
- *
- * Range arrays are cached per calculation pass and are not mutated while the pass is
- * running, so one index can serve every formula that reads the same range. Keying the
- * outer map by the pass cache makes the whole entry disappear together with the pass,
- * which is also why no change tracking is needed.
- */
-const passEqualityIndexes = new WeakMap<FormulaCalculationCache, Map<ArrayValueObject, EqualityIndex>>();
-const passSingleCriterionIndexes = new WeakMap<FormulaCalculationCache, Map<ArrayValueObject, EqualityIndex>>();
+// A range version is reusable only while its backing matrix is private and its calculation is live.
+const passEqualityIndexes = new WeakMap<FormulaCalculationCache, WeakMap<object, EqualityIndex>>();
 
 function getOrBuildEqualityIndex(
     range: ArrayValueObject,
-    localIndexes: Map<ArrayValueObject, EqualityIndex>,
-    singleCriterion = false
+    localIndexes: Map<ArrayValueObject, EqualityIndex>
 ): EqualityIndex {
-    const numberKey = singleCriterion ? singleCriterionNumberKey : stripErrorMargin;
-    const passIndexes = singleCriterion ? passSingleCriterionIndexes : passEqualityIndexes;
     const calculationCache = range.getCalculationCache();
-    if (calculationCache == null || calculationCache.closed) {
+    const identity = calculationCache && !calculationCache.closed && range[rangeCacheIdentity]();
+    if (!identity) {
         let index = localIndexes.get(range);
         if (index === undefined) {
-            index = buildEqualityIndex(range, numberKey);
+            index = buildEqualityIndex(range);
             localIndexes.set(range, index);
         }
         return index;
     }
 
-    let indexes = passIndexes.get(calculationCache);
+    let indexes = passEqualityIndexes.get(calculationCache);
     if (indexes === undefined) {
-        indexes = new Map();
-        passIndexes.set(calculationCache, indexes);
+        indexes = new WeakMap();
+        passEqualityIndexes.set(calculationCache, indexes);
+        calculationCache.disposeWithMe(() => {
+            passEqualityIndexes.delete(calculationCache);
+        });
     }
 
-    let index = indexes.get(range);
+    let index = indexes.get(identity);
     if (index === undefined) {
-        index = buildEqualityIndex(range, numberKey);
-        indexes.set(range, index);
+        index = buildEqualityIndex(range);
+        indexes.set(identity, index);
     }
 
     return index;
 }
 
-function buildEqualityIndex(range: ArrayValueObject, numberKey: (value: number) => number): EqualityIndex {
+function buildEqualityIndex(range: ArrayValueObject): EqualityIndex {
     const index: EqualityIndex = new Map();
     range.iterator((value, row, column) => {
         if (!value) {
             return;
         }
         const position: [number, number] = [row, column];
-        for (const key of getEqualityValueKeys(value, numberKey)) {
+        for (const key of getEqualityValueKeys(value)) {
             let matches = index.get(key);
             if (!matches) {
                 matches = [];
@@ -475,14 +468,10 @@ function getIndexedPositions(
 export function createEqualityCandidateReader() {
     const localIndexes = new Map<ArrayValueObject, EqualityIndex>();
     return (range: ArrayValueObject, operand: BaseValueObject): Array<[number, number]> | undefined => {
-        const keys = getEqualityValueKeys(operand, singleCriterionNumberKey);
+        const keys = getEqualityValueKeys(operand);
         if (keys.length === 0) return;
-        return getIndexedPositions(getOrBuildEqualityIndex(range, localIndexes, true), keys, range);
+        return getIndexedPositions(getOrBuildEqualityIndex(range, localIndexes), keys, range);
     };
-}
-
-export function singleCriterionNumberKey(value: number): number {
-    return Number.isInteger(value) && Math.abs(value) < 1e15 ? value : Number(value.toPrecision(15));
 }
 
 function pickRangePositions(range: ArrayValueObject, positions: Array<[number, number]>): ArrayValueObject {
@@ -552,15 +541,7 @@ function getCriteriaKeySegment(value: Nullable<BaseValueObject>): string {
         return `b:${value.getValue()}`;
     }
     if (value.isNumber()) {
-        const pattern = value.getPattern();
-        // Keep the exact double. Every comparison is a function of it, but two values
-        // that `stripErrorMargin` folds together can still compare differently: date
-        // comparisons round the serial at 1e-8 before comparing, so 45000.00000000499
-        // and 45000.000000005006 land on different dates.
-        const serial = String(value.getValue());
-        // A date-formatted serial also compares differently from a plain number of the
-        // same value, so the pattern is part of the key.
-        return pattern ? `#:${pattern}:${serial}` : `#:${serial}`;
+        return `#:${value.getValue()}`;
     }
     if (value.isError()) {
         return `e:${value.getValue()}`;

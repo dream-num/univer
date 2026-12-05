@@ -436,6 +436,124 @@ describe('worker document layout session', () => {
         }
     });
 
+    it('resumes a bookmarked heading at the start of a new page', () => {
+        mockWorkerCanvas();
+        const create = (heading: string) => {
+            const bookmark = `\u001F${heading}\u001E`;
+            const lines = ['First', 'Second', 'Third', bookmark, 'Page \u001F3\u001E'];
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const start = dataStream.indexOf(bookmark);
+            let end = -1;
+            const fieldStart = dataStream.lastIndexOf(DataStreamTreeTokenType.CUSTOM_RANGE_START);
+            const bed = createParagraphLayoutTestBed('', {
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+                body: {
+                    dataStream,
+                    paragraphs: lines.map((line, i) => ({
+                        startIndex: end += line.length + 1,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { pageBreakBefore: i > 0 && i <= 3 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'body' }],
+                    customRanges: [
+                        { rangeId: 'bookmark', rangeType: CustomRangeType.BOOKMARK, startIndex: start, endIndex: start + bookmark.length - 1 },
+                        { rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: fieldStart, endIndex: fieldStart + 2 },
+                    ],
+                },
+            });
+            const registration = registerDocumentReferenceLayoutResolver(bed.dataModel, {
+                hasReferences: () => true,
+                project: (doc) => doc.body!.dataStream.includes('\u001F3')
+                    ? { ...doc, body: { ...doc.body!, dataStream: doc.body!.dataStream.replace('\u001F3', '\u001F4') } }
+                    : undefined,
+            });
+            return { ...bed, registration };
+        };
+        const before = create('Heading');
+        const after = create('Headxing');
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        try {
+            warm.calculate();
+            cold.calculate();
+            const anchor = before.dataModel.getBody()!.dataStream.indexOf('Heading') + 4;
+            before.viewModel.reset(after.dataModel);
+            const generation = warm.startIncrementalLayout({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + 1,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + 1 },
+                reuseUnaffectedTail: false,
+            });
+            expect(warm.getLayoutProgress()!.processedBlockCount).toBe(3);
+            let progress = warm.stepIncrementalLayout(generation, 0);
+            expect(progress.anchorReady).toBe(true);
+            for (let i = 0; i < 100 && !progress.complete; i++) progress = warm.stepIncrementalLayout(generation, 100);
+            expect(progress.complete).toBe(true);
+            expect(normalizeSkeleton(warm.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+        } finally {
+            before.registration.dispose();
+            after.registration.dispose();
+            cold.dispose();
+            warm.dispose();
+        }
+    });
+
+    it('publishes an IME replacement when only an interior line changes font metrics', () => {
+        mockWorkerCanvas();
+        const makeStory = (word: string, fontSize: number) => {
+            const prefix = '正文'.repeat(12);
+            const paragraph = prefix + word + '段落'.repeat(28);
+            const following = 'Following paragraph';
+            const dataStream = `${paragraph}\r${following}\r\n`;
+            return createParagraphLayoutTestBed('', {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 160, height: 460 },
+                    marginLeft: 10,
+                    marginRight: 10,
+                    textStyle: { fs: 11 },
+                },
+                body: {
+                    dataStream,
+                    textRuns: [{ st: prefix.length, ed: prefix.length + word.length, ts: { fs: fontSize } }],
+                    paragraphs: [
+                        { startIndex: paragraph.length, paragraphId: 'body', paragraphStyle: { lineSpacing: 28, spacingRule: SpacingRule.EXACT } },
+                        { startIndex: dataStream.length - 2, paragraphId: 'next' },
+                    ],
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
+                },
+            });
+        };
+        const before = makeStory('ni', 16);
+        const after = makeStory('你', 11);
+        const warm = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        const cold = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+        try {
+            warm.calculate();
+            cold.calculate();
+            const anchor = before.dataModel.getBody()!.dataStream.indexOf('ni');
+            const linesBefore = warm.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            const linesAfter = cold.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            const originalHeight = linesBefore.find((line) => line.st <= anchor && line.ed >= anchor)!.contentHeight;
+            const editedHeight = linesAfter.find((line) => line.st <= anchor && line.ed >= anchor)!.contentHeight;
+            expect(editedHeight).not.toBe(originalHeight);
+            before.viewModel.reset(after.dataModel);
+            const generation = warm.startIncrementalLayout({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + 1,
+                invalidation: { oldStart: anchor, oldEnd: anchor + 2, newEnd: anchor + 1 },
+                reuseUnaffectedTail: false,
+            });
+            expect(warm.stepIncrementalLayout(generation, 0).anchorReady).toBe(true);
+            expect(normalizeSkeleton(warm.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages));
+        } finally {
+            cold.dispose();
+            warm.dispose();
+        }
+    });
+
     it('resumes the editable and projected stories at a late edit and matches cold pagination', () => {
         mockWorkerCanvas();
         const createBody = (label: string, word: string) => {

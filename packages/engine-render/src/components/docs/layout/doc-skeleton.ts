@@ -2675,8 +2675,10 @@ export class DocumentSkeleton extends Skeleton {
         const retainedLines = previousColumn.lines
             .filter((line) => line.ed < previousAnchorStart)
             .map((line) => cloneLineFlowForPublish(line));
-        if (retainedLines.length === 0 && previousAnchorStart < getFirstBodyFlowCharIndex(previousPage)) {
-            // A continued paragraph must be rebuilt from the page where it starts.
+        const firstLine = previousColumn.lines[0];
+        const startsOnPage = firstLine?.st === previousAnchorStart && firstLine.paragraphIndex === previousAnchorEnd;
+        if (retainedLines.length === 0 && !startsOnPage && previousAnchorStart < getFirstBodyFlowCharIndex(previousPage)) {
+            // A page-break glyph can precede the first hittable character of a page-first paragraph.
             return null;
         }
         const lastRetainedLine = retainedLines[retainedLines.length - 1];
@@ -6077,10 +6079,13 @@ export class DocumentSkeleton extends Skeleton {
                 const previousMarker = getLineListMarker(previousLine);
                 if (marker?.content !== previousMarker?.content || marker?.width !== previousMarker?.width) return false;
             }
-            return isSameLayoutMetric(line.top, previousLine.top) &&
+            // Interior lines were reshaped together. Only the last line abuts the retained paragraph.
+            const matchesSuffix = index < currentAnchorLines.length - 1 || (
                 isSameLayoutMetric(line.contentHeight, previousLine.contentHeight) &&
                 isSameLayoutMetric(line.paddingTop, previousLine.paddingTop) &&
-                isSameLayoutMetric(line.paddingBottom, previousLine.paddingBottom) &&
+                isSameLayoutMetric(line.paddingBottom, previousLine.paddingBottom)
+            );
+            return matchesSuffix && isSameLayoutMetric(line.top, previousLine.top) &&
                 isSameLayoutMetric(line.marginTop, previousLine.marginTop) &&
                 isSameLayoutMetric(
                     line.lineHeight - line.marginBottom,

@@ -164,6 +164,20 @@ describe('UnitDrawingService', () => {
         expect(service.getOldDrawingByParam(createSearch('b'))).toMatchObject(drawingB);
     });
 
+    it('removes and restores a retained drawing outside the visible order', () => {
+        const picture = createDrawing('pending');
+        service.registerDrawingData(unitId, {
+            [subUnitId]: { data: { pending: picture, visible: createDrawing('visible') }, order: ['visible'] },
+        });
+        const remove = service.getBatchRemoveOp([createSearch('pending')]);
+        service.applyJson1(unitId, subUnitId, remove.redo);
+        expect(service.getDrawingByParam(createSearch('pending'))).toBeUndefined();
+        expect(service.getDrawingOrder(unitId, subUnitId)).toEqual(['visible']);
+        service.applyJson1(unitId, subUnitId, remove.undo);
+        expect(service.getDrawingByParam(createSearch('pending'))).toEqual(picture);
+        expect(service.getDrawingOrder(unitId, subUnitId)).toEqual(['visible']);
+    });
+
     it('should build and apply update operations for newly added metadata fields', () => {
         const drawingA = createDrawing('a');
 

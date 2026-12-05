@@ -717,6 +717,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 id: generateRandomId(),
                                 ref: refStr!,
                                 personId: currentUser?.userID ?? '',
+                                authorName: currentUser?.name,
                                 parentId: comments?.root.id,
                                 unitId,
                                 subUnitId,

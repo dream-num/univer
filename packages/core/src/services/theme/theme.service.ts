@@ -112,4 +112,9 @@ export class ThemeService extends Disposable {
     getColorFromTheme<T = string>(color: string): T {
         return get(this._currentTheme, color) as T;
     }
+
+    /** The built-in token value, before a host applies its palette. */
+    getDefaultColorFromTheme<T = string>(color: string): T {
+        return get(defaultTheme, color) as T;
+    }
 }

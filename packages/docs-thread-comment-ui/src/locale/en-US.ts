@@ -17,6 +17,9 @@
 const locale = {
     'docs-thread-comment-ui': {
         panel: {
+            allItems: 'All comments and changes',
+            empty: 'No comments or changes',
+            replyToChange: 'Reply to this change',
             title: 'Comment Management',
             addComment: 'Add comment',
             openComments: 'Comments',

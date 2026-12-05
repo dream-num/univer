@@ -92,6 +92,8 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
             return this;
         }
 
+        setRevisionTheme() {}
+
         setFillColors(...colors: unknown[]) {
             this.fillColors = colors;
             return this;

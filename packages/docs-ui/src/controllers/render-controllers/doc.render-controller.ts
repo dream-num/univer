@@ -63,6 +63,7 @@ import {
 import {
     DocBackground,
     Documents,
+    getDocumentRevisionAppearance,
     IRenderManagerService,
     Layer,
     PageLayoutType,
@@ -2146,6 +2147,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
 
     private _initThemeListener() {
         this.disposeWithMe(combineLatest([this._themeService.currentTheme$, this._themeService.darkMode$]).pipe(takeUntil(this.dispose$)).subscribe(() => {
+            const component = this._context.mainComponent;
+            if (component instanceof Documents) component.setRevisionTheme(this._themeService, this._context.engine.canvasColorService, getDocumentRevisionAppearance(this._context.unit));
             this._syncCanvasBackground();
             this._markDocumentRenderDirty();
         }));

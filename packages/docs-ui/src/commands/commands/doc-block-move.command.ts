@@ -114,6 +114,7 @@ export const MoveDocBlockCommand: ICommand<IMoveDocBlockCommandParams> = {
             unitId: doc.getUnitId(),
             actions,
             textRanges,
+            trackMove: true,
         }));
     },
 };

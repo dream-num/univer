@@ -14,19 +14,25 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand } from '@univerjs/core';
+import type { DocumentDataModel, IAccessor, ICommand } from '@univerjs/core';
 import type { ActiveCommentInfo } from '@univerjs/thread-comment-ui';
 import { BuildTextUtils, CommandType, ICommandService, IUniverInstanceService, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
-import { DocSelectionRenderService } from '@univerjs/docs-ui';
+import { DOC_REVIEW_LIST, DOC_REVIEW_PANEL, DocSelectionRenderService, openDocReviewPanel } from '@univerjs/docs-ui';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { getDT, ThreadCommentAnchorKind } from '@univerjs/thread-comment';
 import { ThreadCommentDraftService, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
-import { ISidebarService } from '@univerjs/ui';
-import { DOCS_THREAD_COMMENT_PANEL } from '../../common/const';
+import { ComponentManager, ISidebarService } from '@univerjs/ui';
 import { DocThreadCommentService } from '../../services/doc-thread-comment.service';
+
+function openCommentPanel(accessor: IAccessor): void {
+    const title = accessor.get(ComponentManager).get(DOC_REVIEW_LIST)
+        ? 'docs-ui.review.panel'
+        : 'docs-thread-comment-ui.panel.openComments';
+    openDocReviewPanel(accessor.get(ISidebarService), title);
+}
 
 export interface IShowCommentPanelOperationParams {
     activeComment: ActiveCommentInfo;
@@ -37,17 +43,8 @@ export const ShowCommentPanelOperation: ICommand<IShowCommentPanelOperationParam
     type: CommandType.OPERATION,
     handler(accessor, params) {
         const panelService = accessor.get(ThreadCommentPanelService);
-        const sidebarService = accessor.get(ISidebarService);
 
-        if (!panelService.panelVisible || sidebarService.options.children?.label !== DOCS_THREAD_COMMENT_PANEL) {
-            sidebarService.open({
-                header: { title: 'docs-thread-comment-ui.panel.title' },
-                children: { label: DOCS_THREAD_COMMENT_PANEL },
-                width: 320,
-                onClose: () => panelService.setPanelVisible(false),
-            });
-            panelService.setPanelVisible(true);
-        }
+        openCommentPanel(accessor);
 
         if (params) {
             panelService.setActiveComment(params?.activeComment);
@@ -64,18 +61,11 @@ export const ToggleCommentPanelOperation: ICommand = {
         const panelService = accessor.get(ThreadCommentPanelService);
         const sidebarService = accessor.get(ISidebarService);
 
-        if (!panelService.panelVisible || sidebarService.options.children?.label !== DOCS_THREAD_COMMENT_PANEL) {
-            sidebarService.open({
-                header: { title: 'docs-thread-comment-ui.panel.title' },
-                children: { label: DOCS_THREAD_COMMENT_PANEL },
-                width: 320,
-                onClose: () => panelService.setPanelVisible(false),
-            });
-            panelService.setPanelVisible(true);
-        } else {
+        if (sidebarService.visible && sidebarService.options.children?.label === DOC_REVIEW_PANEL) {
             sidebarService.close();
-            panelService.setPanelVisible(false);
             panelService.setActiveComment(null);
+        } else {
+            openCommentPanel(accessor);
         }
         return true;
     },
@@ -93,7 +83,6 @@ export const StartAddCommentOperation: ICommand = {
         const userManagerService = accessor.get(UserManagerService);
         const docCommentService = accessor.get(DocThreadCommentService);
         const commandService = accessor.get(ICommandService);
-        const sidebarService = accessor.get(ISidebarService);
         const textRange = docSelectionManagerService.getActiveTextRange();
         if (!doc || !textRange) {
             return false;
@@ -102,13 +91,7 @@ export const StartAddCommentOperation: ICommand = {
         const docSelectionRenderManager = renderManagerService.getRenderUnitById(doc.getUnitId())?.with(DocSelectionRenderService);
         docSelectionRenderManager?.setReserveRangesStatus(true);
         if (textRange.collapsed) {
-            if (panelService.panelVisible) {
-                panelService.setPanelVisible(false);
-                sidebarService.close();
-            } else {
-                commandService.executeCommand(ShowCommentPanelOperation.id);
-            }
-            return true;
+            return commandService.syncExecuteCommand(ToggleCommentPanelOperation.id);
         }
 
         commandService.executeCommand(ShowCommentPanelOperation.id);
@@ -164,14 +147,7 @@ export const AddDocDrawingCommentOperation: ICommand = {
                 elementId: drawing.drawingId,
             },
         });
-        const panelService = accessor.get(ThreadCommentPanelService);
-        accessor.get(ISidebarService).open({
-            header: { title: 'docs-thread-comment-ui.panel.title' },
-            children: { label: DOCS_THREAD_COMMENT_PANEL },
-            width: 320,
-            onClose: () => panelService.setPanelVisible(false),
-        });
-        panelService.setPanelVisible(true);
+        openCommentPanel(accessor);
         return true;
     },
 };

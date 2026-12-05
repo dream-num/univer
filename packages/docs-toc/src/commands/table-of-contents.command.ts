@@ -16,8 +16,8 @@
 
 import type { DocumentDataModel, IAccessor, ICommand, ICustomRange, IDocumentBody, ITextRange } from '@univerjs/core';
 import type { DocumentSkeleton } from '@univerjs/engine-render';
-import { BooleanNumber, BuildTextUtils, CommandType, CustomRangeType, generateRandomId, getBodySlice, getRichTextEditPath, ICommandService, IUndoRedoService, IUniverInstanceService, JSONX, LocaleService, SliceBodyType, TextX, Tools, UniverInstanceType } from '@univerjs/core';
-import { DocSelectionManagerService, DocSkeletonManagerService, DocStateChangeManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { BooleanNumber, BuildTextUtils, CommandType, CustomRangeType, generateRandomId, getBodySlice, getBodySliceForTextXAction, getRichTextEditPath, ICommandService, IUndoRedoService, IUniverInstanceService, JSONX, LocaleService, PRESERVE_INSERTED_PARAGRAPH_IDS, SliceBodyType, TextX, TextXActionType, Tools, UniverInstanceType } from '@univerjs/core';
+import { DocReviewService, DocSelectionManagerService, DocSkeletonManagerService, DocStateChangeManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { filter, firstValueFrom, take, timeout } from 'rxjs';
 import type { TableOfContentsFormat, TableOfContentsTabLeader } from '../table-of-contents-layout';
@@ -36,7 +36,25 @@ async function replaceBodyRange(
     historyGroupId = generateRandomId()
 ): Promise<boolean> {
     const textX = new TextX();
-    textX.push(...BuildTextUtils.selection.delete([selection], doc.getBody()!, 0, body));
+    const current = doc.getBody()!;
+    const next = body.customRanges?.find((r) => r.rangeType === CustomRangeType.FIELD && r.properties?.fieldType === 'TOC' &&
+        r.startIndex === 0 && r.endIndex === body.dataStream.length - 1);
+    const existing = next && current.customRanges?.find((r) => r.rangeId === next.rangeId &&
+        r.startIndex === selection.startOffset && r.endIndex + 1 === selection.endOffset);
+    if (existing && next && accessor.get(DocReviewService).getWriteMode(doc) === 'suggest') {
+        // Keep the existing TOC delimiters and identity. Only its entries change on refresh.
+        const content = getBodySliceForTextXAction(body, 1, next.endIndex, false);
+        content.customRanges = content.customRanges?.filter((r) => r.rangeId !== next.rangeId);
+        textX.retain(existing.startIndex + 1);
+        if (content.dataStream.length) textX.push({ t: TextXActionType.INSERT, len: content.dataStream.length, body: content, valueRangeId: next.rangeId });
+        const oldLength = existing.endIndex - existing.startIndex - 1;
+        if (oldLength) textX.push({ t: TextXActionType.DELETE, len: oldLength, valueRangeId: next.rangeId });
+        textX.updateCustomRangeProperties({ ...existing, endIndex: existing.startIndex + next.endIndex }, next.properties!);
+    } else {
+        // A refresh replaces these same TOC paragraphs. Replay their chosen IDs on every peer.
+        if (existing && body.paragraphs?.length) Reflect.set(body, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
+        textX.push(...BuildTextUtils.selection.delete([selection], current, 0, body));
+    }
     const caretOffset = selection.startOffset + body.dataStream.length;
     accessor.get(DocStateChangeManagerService).flushPendingChanges(unitId);
     const group = accessor.get(IUndoRedoService).beginUndoRedoGroup(unitId, historyGroupId, 'append');

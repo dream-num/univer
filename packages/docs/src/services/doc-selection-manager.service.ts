@@ -255,6 +255,7 @@ export class DocSelectionManagerService extends RxDisposable {
             style,
             isEditing,
             ranges,
+            ...(params.options?.fromReviewCard && { fromReviewCard: true }),
         });
     }
 

@@ -29,7 +29,7 @@ import {
     SHEET_TEXT_LINE_GAP,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation, SheetCellDocumentViewModel } from '@univerjs/engine-render';
+import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation, hasDocumentReviewMarkup, SheetCellDocumentViewModel } from '@univerjs/engine-render';
 import { BehaviorSubject, Subject, takeUntil } from 'rxjs';
 import { DocLayoutExecutorService } from './doc-layout-executor.service';
 /**
@@ -99,6 +99,7 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
         return this._docLayoutExecutorService.getExecutor() != null &&
             !isInternalEditorID(this._context.unitId) &&
             !getDocumentLayoutPresentation(this._context.unit) &&
+            !hasDocumentReviewMarkup(this._context.unit) &&
             (this._docLayoutExecutorService.supportsReferenceLayout(this._context.unit) ||
                 this._docLayoutExecutorService.getPendingReferenceLayout(this._context.unit) != null) &&
             (documentFlavor === DocumentFlavor.TRADITIONAL || documentFlavor === DocumentFlavor.MODERN);

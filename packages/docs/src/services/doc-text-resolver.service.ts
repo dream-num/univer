@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IDocumentBody } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, IDocumentBody, IDocumentRevisionPosition } from '@univerjs/core';
 import { Disposable, toDisposable } from '@univerjs/core';
+import { getDocumentRevisionLayout } from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
 
 export interface IDocTextReplacement {
@@ -33,6 +34,8 @@ export interface IResolvedDocTextCharacter {
     endOffset: number;
     replaceable: boolean;
     startOffset: number;
+    fragmentStart?: IDocumentRevisionPosition;
+    fragmentEnd?: IDocumentRevisionPosition;
 }
 
 export interface IResolvedDocText {
@@ -61,6 +64,35 @@ export class DocTextResolverService extends Disposable {
 
     notifyTextChanged(unitId: string): void {
         this._textChanged$.next(unitId);
+    }
+
+    resolveForReview(document: DocumentDataModel, body: IDocumentBody): IResolvedDocText {
+        const layout = body.revisions && getDocumentRevisionLayout(document);
+        const resolved = this.resolve(document.getUnitId(), layout?.body ?? body);
+        if (!layout) return resolved;
+        let next = 0;
+        const characters = resolved.characters.map((character): IResolvedDocTextCharacter => {
+            while (next < layout.markedRuns.length && layout.markedRuns[next].to <= character.startOffset) next++;
+            const segments = layout.markedRuns;
+            let fragmentStart: IDocumentRevisionPosition | undefined;
+            let fragmentEnd: IDocumentRevisionPosition | undefined;
+            let touchesFragment = false;
+            for (let i = next; i < segments.length && segments[i].from < character.endOffset; i++) {
+                const { from, to, run } = segments[i];
+                if (run.source !== 'fragment' || !run.revisionId) continue;
+                touchesFragment = true;
+                if (from <= character.startOffset) fragmentStart = { revisionId: run.revisionId, offset: run.start + character.startOffset - from };
+                if (to >= character.endOffset) fragmentEnd = { revisionId: run.revisionId, offset: run.start + character.endOffset - from - 1 };
+            }
+            return {
+                startOffset: layout.offsets[character.startOffset],
+                endOffset: layout.offsets[character.endOffset],
+                replaceable: layout.view !== 'original' && !touchesFragment && character.replaceable,
+                ...(fragmentStart && { fragmentStart }),
+                ...(fragmentEnd && { fragmentEnd }),
+            };
+        });
+        return { text: resolved.text, characters };
     }
 
     resolve(unitId: string, body: IDocumentBody): IResolvedDocText {

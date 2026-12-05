@@ -15,6 +15,7 @@
  */
 
 import { DocumentFlavor, ICommandService } from '@univerjs/core';
+import { UnitAction } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { SetSectionHeaderFooterLinkCommand } from '../set-section-header-footer-link.command';
@@ -61,6 +62,36 @@ describe('SetSectionHeaderFooterLinkCommand', () => {
     });
 
     afterEach(() => testBed.univer.dispose());
+
+    it('unlinks and relinks an unchanged inherited header while reviewing', async () => {
+        const doc = testBed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        doc.setWriteMode('suggest');
+        const params = { unitId: 'section-header-link-doc', sectionId: 'section_two', kind: 'header', variant: 'default' } as const;
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, { ...params, linkedToPrevious: false, segmentId: 'separate' })).toBe(true);
+        expect(testBed.doc.getSnapshot().headers?.separate.body.dataStream).toBe('Shared\r\n');
+        expect(doc.getTrackedChanges()).toHaveLength(0);
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, { ...params, linkedToPrevious: true })).toBe(true);
+        expect(testBed.doc.getSnapshot().headers?.separate).toBeUndefined();
+        expect(doc.getTrackedChanges()).toHaveLength(0);
+    });
+
+    it('requires edit permission to replace a different header without a tracked change', async () => {
+        const doc = testBed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        doc.setWriteMode('suggest');
+        const params = { unitId: 'section-header-link-doc', sectionId: 'section_three', kind: 'header', variant: 'default', linkedToPrevious: true } as const;
+        await doc.getPermission().setPoint(UnitAction.Edit, false);
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, params)).toBe(false);
+        expect(testBed.doc.getSnapshot().headers?.['header-c']?.body.dataStream).toBe('Third\r\n');
+        await doc.getPermission().setPoint(UnitAction.Edit, true);
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, params)).toBe(true);
+        expect(testBed.doc.getSnapshot().body?.sectionBreaks?.[2].defaultHeaderId).toBeUndefined();
+        expect(testBed.doc.getSnapshot().headers?.['header-c']).toBeUndefined();
+        expect(testBed.doc.getSnapshot().headers?.['header-a'].body.dataStream).toBe('Shared\r\n');
+        expect(doc.getTrackedChanges()).toHaveLength(0);
+        expect(doc.getWriteMode()).toBe('suggest');
+    });
 
     it('unlinks by cloning the inherited resource and links again by removing the explicit reference', () => {
         const bodyBefore = testBed.doc.getBody()?.dataStream;

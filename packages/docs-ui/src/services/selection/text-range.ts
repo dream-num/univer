@@ -221,7 +221,14 @@ export class TextRange implements IDocRange {
     get collapsed() {
         const { startOffset, endOffset } = this;
 
-        return startOffset != null && startOffset === endOffset;
+        if (startOffset == null || startOffset !== endOffset) return false;
+        const anchor = this.anchorNodePosition;
+        const focus = this.focusNodePosition;
+        if (anchor && focus && (anchor.fragmentPosition || focus.fragmentPosition)) {
+            return this._docSkeleton.getRevisionDisplayOffset(startOffset, anchor, this._segmentId) ===
+                this._docSkeleton.getRevisionDisplayOffset(endOffset, focus, this._segmentId);
+        }
+        return true;
     }
 
     get startNodePosition() {

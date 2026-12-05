@@ -30,7 +30,7 @@ import {
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
-import { DocSelectionManagerService } from '@univerjs/docs';
+import { DocReviewService, DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IThreadCommentAuthzService, IThreadCommentDataSourceService, ThreadCommentAuthzService, ThreadCommentDataSourceService, ThreadCommentModel } from '@univerjs/thread-comment';
@@ -164,7 +164,7 @@ function createThread(id: string, text: string, resolved = false): IThreadCommen
     };
 }
 
-function createPanelTestBed(decorationIds: string[]) {
+function createPanelTestBed(data: IDocumentData) {
     const univer = new Univer({
         locale: LocaleType.EN_US,
         locales: {
@@ -176,6 +176,7 @@ function createPanelTestBed(decorationIds: string[]) {
 
     injector.add([ComponentManager]);
     injector.add([DocSelectionManagerService]);
+    injector.add([DocReviewService]);
     injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     injector.add([IThreadCommentAuthzService, { useClass: ThreadCommentAuthzService }]);
     injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
@@ -185,7 +186,7 @@ function createPanelTestBed(decorationIds: string[]) {
     injector.add([ThreadCommentPanelService]);
     injector.add([DocThreadCommentService]);
 
-    univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData(decorationIds));
+    univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, data);
     get(IUniverInstanceService).focusUnit(DOC_ID);
     get(UserManagerService).setCurrentUser({ userID: 'user-1', name: 'Ada' });
     get(ICommandService).registerCommand(SetActiveCommentOperation);
@@ -245,8 +246,13 @@ describe('DocThreadCommentPanel', () => {
         univer = undefined;
     });
 
-    it('renders only thread comments attached to document custom ranges', () => {
-        const testBed = createPanelTestBed(['visible-thread', 'visible-thread']);
+    it('interleaves pending revisions with attached comments and ignores unrelated decorations', () => {
+        const data = createDocData(['visible-thread', 'visible-thread']);
+        data.body!.customDecorations!.push({ id: 'detached-thread', type: CustomDecorationType.DELETED, startIndex: 7, endIndex: 7 });
+        data.body!.revisions = {
+            change: { kind: 'insert', author: { name: 'Sam' }, spans: [{ start: 6, end: 10 }] },
+        };
+        const testBed = createPanelTestBed(data);
         univer = testBed.univer;
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('visible-thread', 'Visible document feedback'));
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('detached-thread', 'Detached feedback'));
@@ -258,6 +264,11 @@ describe('DocThreadCommentPanel', () => {
         expect(container.textContent).toContain('Visible document feedback');
         expect(container.textContent).not.toContain('Detached feedback');
         expect(container.textContent?.match(/Visible document feedback/g)).toHaveLength(1);
+        const card = container.querySelector('[data-review-card]')!;
+        const thread = container.querySelector(`[id$="-visible-thread"]`)!;
+        expect(card.textContent).toContain('beta');
+        expect(thread.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(thread.parentElement).toBe(card.closest('section')?.parentElement);
     });
 
     it('uses the drawing subunit while a drawing comment draft is active', () => {

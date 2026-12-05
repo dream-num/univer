@@ -62,7 +62,7 @@ export class ActionIterator {
              *    3) Reassemble the returned action
              */
 
-            if (nextAction.t === TextXActionType.DELETE || (nextAction.t === TextXActionType.RETAIN && nextAction.body == null)) {
+            if (!nextAction.body || (nextAction.t === TextXActionType.DELETE && offset === 0 && length === actionLength)) {
                 return Tools.deepClone({
                     ...nextAction,
                     len: length,

@@ -19,6 +19,7 @@ import type {
     GridType,
     IDocStyleBase,
     IDocumentLayout,
+    IDocumentRevisionPosition,
     IDocumentStyle,
     IOffset,
     IReferenceSource,
@@ -205,6 +206,8 @@ export interface INodeInfo {
     caretOffset?: number;
     /** The pointer is inside the glyph's content box, excluding line spacing and paragraph margins. */
     isInsideGlyph?: boolean;
+    /** Revision whose Simple Markup bar was hit in the margin. */
+    reviewMarker?: string;
     ratioX: number;
     ratioY: number;
     segmentId: string;
@@ -212,6 +215,8 @@ export interface INodeInfo {
 }
 
 export interface INodeSearch {
+    /** Source glyph in an inline deletion, for restoring a visual selection after layout. */
+    fragmentPosition?: IDocumentRevisionPosition;
     glyph: number;
     divide: number;
     line: number;

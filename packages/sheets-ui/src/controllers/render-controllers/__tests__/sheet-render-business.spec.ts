@@ -133,7 +133,9 @@ function createController() {
             return this.__viewports;
         }),
     };
+    const canvas = document.createElement('canvas');
     const engine = {
+        getCanvasElement: () => canvas,
         beginFrame$: new Subject<void>(),
         endFrame$: new Subject<any>(),
         renderFrameTimeMetric$: new Subject<[string, number]>(),

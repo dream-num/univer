@@ -17,7 +17,7 @@
 import type { Workbook } from '@univerjs/core';
 import type { ISelectionWithStyle, ISetWorksheetActivateCommandParams } from '@univerjs/sheets';
 import { Disposable, ICommandService, Inject, IUniverInstanceService, ThemeService, UniverInstanceType } from '@univerjs/core';
-import { deserializeRangeWithSheet, IDefinedNamesService, isReferenceStrings, operatorToken } from '@univerjs/engine-formula';
+import { getRangeWithRefsString, IDefinedNamesService, operatorToken } from '@univerjs/engine-formula';
 import { getPrimaryForRange, ScrollToCellOperation, SetWorksheetActivateCommand, SheetsSelectionsService } from '@univerjs/sheets';
 import { filter, merge } from 'rxjs';
 import { genNormalSelectionStyle } from '../../services/selection/const';
@@ -57,17 +57,18 @@ export class SheetsDefinedNameController extends Disposable {
                 formulaOrRefString = formulaOrRefString.substring(1);
             }
 
-            const result = isReferenceStrings(formulaOrRefString);
-            if (!result) {
+            const workbook = this._instanceSrv.getUnit<Workbook>(unitId);
+            if (!workbook) {
+                return;
+            }
+            const selections = await this._getSelections(workbook, unitId, formulaOrRefString);
+            if (!selections.length) {
                 return;
             }
 
-            const workbook = this._instanceSrv.getUnit<Workbook>(unitId)!;
-            const selections = await this._getSelections(workbook, unitId, formulaOrRefString);
-
             this._selectionManagerService.setSelections(selections);
 
-            this._cmdSrv.executeCommand(ScrollToCellOperation.id, {
+            await this._cmdSrv.executeCommand(ScrollToCellOperation.id, {
                 unitId,
                 range: selections[0].range,
             });
@@ -94,57 +95,31 @@ export class SheetsDefinedNameController extends Disposable {
     }
 
     private async _getSelections(workbook: Workbook, unitId: string, formulaOrRefString: string) {
-        const valueArray = formulaOrRefString.split(',');
-
-        let worksheet = workbook.getActiveSheet();
-
-        if (!worksheet) {
+        const activeSheet = workbook.getActiveSheet();
+        if (!activeSheet) {
+            return [];
+        }
+        const areas = getRangeWithRefsString(formulaOrRefString, (name) => (
+            name ? workbook.getSheetBySheetName(name)?.getSheetId() ?? '' : activeSheet.getSheetId()
+        ));
+        if (!areas.length) {
             return [];
         }
 
-        const selections = [];
-
-        for (let i = 0; i < valueArray.length; i++) {
-            const refString = valueArray[i].trim();
-
-            const unitRange = deserializeRangeWithSheet(refString.trim());
-
-            // WTF@DR-Univer: side effects in get methods
-            if (i === 0) {
-                const worksheetCache = workbook.getSheetBySheetName(unitRange.sheetName);
-                if (worksheetCache && worksheet.getSheetId() !== worksheetCache.getSheetId()) {
-                    worksheet = worksheetCache;
-                    await this._cmdSrv.executeCommand<ISetWorksheetActivateCommandParams>(SetWorksheetActivateCommand.id, {
-                        subUnitId: worksheet.getSheetId(),
-                        unitId,
-                    });
-                }
-            }
-
-            if (worksheet.getName() !== unitRange.sheetName) {
-                continue;
-            }
-
-            let primary = null;
-            if (i === valueArray.length - 1) {
-                const range = unitRange.range;
-                const { startRow, startColumn, endRow, endColumn } = range;
-                primary = getPrimaryForRange({
-                    startRow,
-                    startColumn,
-                    endRow,
-                    endColumn,
-
-                }, worksheet);
-            }
-
-            selections.push({
-                range: unitRange.range,
-                style: genNormalSelectionStyle(this._themeService),
-                primary,
+        const worksheet = workbook.getSheetBySheetId(areas[0].sheetId) ?? activeSheet;
+        const sheetId = worksheet.getSheetId();
+        if (sheetId !== activeSheet.getSheetId()) {
+            await this._cmdSrv.executeCommand<ISetWorksheetActivateCommandParams>(SetWorksheetActivateCommand.id, {
+                subUnitId: sheetId,
+                unitId,
             });
         }
 
-        return selections;
+        const sheetAreas = areas.filter((area) => area.sheetId === sheetId);
+        return sheetAreas.map(({ range }, index) => ({
+            range,
+            style: genNormalSelectionStyle(this._themeService),
+            primary: index === sheetAreas.length - 1 ? getPrimaryForRange(range, worksheet) : null,
+        }));
     }
 }

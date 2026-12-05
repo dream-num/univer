@@ -156,7 +156,29 @@ export function regexTestArrayValue(token: string): boolean {
     return ARRAY_VALUE_REGEX_PRECOMPILING.test(token);
 }
 
+// A comma inside a quoted name or a [workbook] qualifier belongs to the reference.
+export function findReferenceAreaEnd(value: string, start: number): number {
+    for (let i = start; i < value.length; i++) {
+        const char = value[i];
+        if (char === ',') {
+            return i;
+        }
+        if (char === "'" || char === '[') {
+            // Doubled apostrophes form two adjacent quoted spans.
+            i = value.indexOf(char === '[' ? ']' : "'", i + 1);
+            if (i === -1) {
+                return -1;
+            }
+        }
+    }
+    return value.length;
+}
+
 export function isReferenceString(refString: string) {
+    if ((refString.includes(',') || refString.includes("'")) && findReferenceAreaEnd(refString, 0) !== refString.length) {
+        return false;
+    }
+
     return (
         regexTestSingeRange(refString) ||
         regexTestMultipleRange(refString) ||

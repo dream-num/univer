@@ -24,7 +24,7 @@ import {
     Tools,
 } from '@univerjs/core';
 import { includeFormulaLexerToken } from '../../basics/match-token';
-import { isReferenceString, UNIT_NAME_REGEX_PRECOMPILING } from '../../basics/regex';
+import { findReferenceAreaEnd, isReferenceString, UNIT_NAME_REGEX_PRECOMPILING } from '../../basics/regex';
 import { prefixToken, SPACE_TOKEN } from '../../basics/token';
 
 const $ROW_REGEX = /[^0-9]/g;
@@ -217,7 +217,7 @@ export function handleRefStringInfo(refString: string) {
         refString = refString.replace(UNIT_NAME_REGEX_PRECOMPILING, '');
     }
 
-    const sheetNameIndex = refString.indexOf('!');
+    const sheetNameIndex = refString.lastIndexOf('!');
     let sheetName: string = '';
     let refBody: string = '';
     if (sheetNameIndex > -1) {
@@ -360,36 +360,37 @@ export function replaceRefPrefixString(token: string) {
     }
  */
 export function getRangeWithRefsString(refString: string, getSheetIdByName: (name: string) => string): IUnitRangeWithName[] {
-    const valueArray = refString?.split(',') || [];
-
-    if (refString === '' || valueArray.length === 0) {
-        return [];
-    }
-
-    const result = isReferenceStrings(refString);
-
-    if (!result) {
-        return [];
-    }
-
-    const ranges = valueArray.map((ref) => {
+    return getReferenceAreas(refString).map((ref) => {
         const unitRange = deserializeRangeWithSheet(ref);
-        return {
-            unitId: unitRange.unitId,
-            sheetId: getSheetIdByName(unitRange.sheetName),
-            range: unitRange.range,
-            sheetName: unitRange.sheetName,
-        };
+        return { ...unitRange, sheetId: getSheetIdByName(unitRange.sheetName) };
     });
-
-    return ranges;
 }
 
 export function isReferenceStrings(refString: string) {
-    const valueArray = refString?.split(',') || [];
-    return valueArray.every((refString) => {
-        return isReferenceStringWithEffectiveColumn(refString.trim());
-    });
+    return getReferenceAreas(refString).length > 0;
+}
+
+function getReferenceAreas(refString: string): string[] {
+    if (!refString) {
+        return [];
+    }
+
+    const areas: string[] = [];
+    let start = 0;
+    while (start <= refString.length) {
+        const end = findReferenceAreaEnd(refString, start);
+        if (end === -1) {
+            return [];
+        }
+
+        const area = refString.slice(start, end).trim();
+        if (!isReferenceStringWithEffectiveColumn(area)) {
+            return [];
+        }
+        areas.push(area);
+        start = end + 1;
+    }
+    return areas;
 }
 
 /**

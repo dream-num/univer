@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'Impaginazione del documento…',
+            updating: 'Aggiornamento dell’impaginazione…',
+            editedProgress: 'Impaginazione del documento modificato…',
             recovering: 'Ripristino del layout del documento…',
         },
         toolbar: {

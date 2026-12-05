@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable, IDocumentData } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, IDocumentData, JSONXActions } from '@univerjs/core';
 import { DocumentFlavor, toDisposable } from '@univerjs/core';
 
 export interface IDocumentReferenceLayoutPage {
@@ -29,6 +29,11 @@ export interface IDocumentReferenceLayoutPage {
 }
 
 export interface IDocumentReferenceLayoutResolver {
+    readonly workerId?: string;
+    /** Stable projection until the plugin-owned reference data changes. */
+    getWorkerResources?(document: IDocumentData): IDocumentData['resources'];
+    /** Carry a read-only projection across an ordered edit applied to its registered model. */
+    onModelMutation?(actions: JSONXActions, previousRevision: number): void;
     hasReferences(document: IDocumentData): boolean;
     project(document: IDocumentData, pages: IDocumentReferenceLayoutPage[]): IDocumentData | undefined;
 }

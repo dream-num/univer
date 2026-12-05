@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: '문서 레이아웃을 처리하는 중…',
+            updating: '레이아웃 업데이트 중…',
+            editedProgress: '수정된 문서의 레이아웃을 처리하는 중…',
             recovering: '문서 레이아웃을 복구하는 중…',
         },
         toolbar: {

@@ -3939,6 +3939,7 @@ describe('documents render', () => {
         const page = skeleton.getSkeletonData()!.pages[0];
         const [firstTable, secondTable] = [...page.skeTables.values()];
         return {
+            injector: bed.injector,
             documents,
             viewport,
             page,
@@ -4252,8 +4253,8 @@ describe('documents render', () => {
         }
     });
 
-    it('keeps legal offscreen formula glyphs when an earlier legacy range lacks an end index', () => {
-        const { documents, viewport, page, dispose } = createContinuousTableFixture(undefined, 'bottom', true);
+    it.each([true, false])('keeps offscreen formula glyphs with declared or legacy range dependencies (declared %s)', (declared) => {
+        const { injector, documents, viewport, page, secondTable, dispose } = createContinuousTableFixture(undefined, 'bottom', true);
         const formulaTable = [...page.skeTables.values()][2];
         const [paragraph] = formulaTable.rows[0].cells[0].sections[0].columns[0].lines;
         const formulaRange = {
@@ -4271,6 +4272,9 @@ describe('documents render', () => {
         const text: string[] = [];
         class FormulaGlyphExtension extends docExtension {
             override uKey = 'FormulaGlyphExtension';
+            readonly needsOffscreenTableCustomRange = declared
+                ? (range: { rangeType: CustomRangeType }) => range.rangeType === CustomRangeType.CUSTOM
+                : undefined;
 
             getOffscreenTablePaintRanges(): readonly [] {
                 return [];
@@ -4282,8 +4286,7 @@ describe('documents render', () => {
                 }
             }
         }
-        const injector = new Injector([[FormulaGlyphExtension]]);
-        const registration = documents.register(injector.get(FormulaGlyphExtension));
+        const registration = documents.register(injector.createInstance(FormulaGlyphExtension));
         const render = () => {
             text.length = 0;
             viewport.render(canvas.getContext(), [documents]);
@@ -4291,13 +4294,16 @@ describe('documents render', () => {
         };
         try {
             expect(render()).toBe('AC');
+            const bookmark = { rangeId: 'bookmark', rangeType: CustomRangeType.BOOKMARK, startIndex: secondTable.st, endIndex: secondTable.ed };
+            model.apply(json.insertOp(['body', 'customRanges', 0], bookmark));
+            expect(render()).toBe(declared ? 'AC' : 'ABC');
+            model.apply(json.removeOp(['body', 'customRanges', 0], bookmark));
             model.apply(json.insertOp(['body', 'customRanges', 0], legacyLink));
             expect(render()).toBe('ABC');
             model.apply(json.removeOp(['body', 'customRanges', 0], legacyLink));
             expect(render()).toBe('AC');
         } finally {
             registration.dispose();
-            injector.dispose();
             dispose();
         }
     });

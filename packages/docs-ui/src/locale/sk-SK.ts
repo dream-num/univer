@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'Rozkladá sa dokument…',
+            updating: 'Aktualizuje sa rozloženie…',
+            editedProgress: 'Upravuje sa rozloženie zmeneného dokumentu…',
             recovering: 'Obnovuje sa rozloženie dokumentu…',
         },
         toolbar: {

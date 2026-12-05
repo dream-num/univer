@@ -31,6 +31,7 @@ import {
     HorizontalAlign,
     ICommandService,
     IConfirmService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -1649,6 +1650,9 @@ describe('misc document commands', () => {
         });
 
         expect(getDoc()?.getSnapshot().settings?.zoomRatio).toBe(1.5);
+        const undo = get(IUndoRedoService).pitchTopUndoElement()!.undoMutations[0];
+        await commandService.executeCommand(undo.id, undo.params);
+        expect(getDoc()?.zoomRatio).toBe(1);
         expect(await commandService.executeCommand(SetDocZoomRatioCommand.id, {
             documentId: 'missing-doc',
             zoomRatio: 0.8,

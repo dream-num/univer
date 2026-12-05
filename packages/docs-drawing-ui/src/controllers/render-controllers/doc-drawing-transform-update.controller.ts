@@ -756,9 +756,10 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         const original = unit.getSnapshot();
         const source = collectDocDrawings(original).drawings;
         const projected = snapshot && collectDocDrawings(snapshot).drawings;
-        const changes = new Map(Object.entries(projected ?? {}).filter(([id, drawing]) =>
-            drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE && !Tools.diffValue(source[id], drawing)));
-        if (!changes.size && !this._referenceDrawings?.size && (!snapshot || snapshot === original)) {
+        const changes = new Map(Object.entries(projected === source ? {} : projected ?? {}).filter(([id, drawing]) =>
+            drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE && drawing !== source[id] && !Tools.diffValue(source[id], drawing)));
+        if (!changes.size && !this._referenceDrawings?.size && (!snapshot || snapshot === original ||
+            !Object.keys(current.data).some((id) => current.data[id] === source[id]))) {
             return changed;
         }
 

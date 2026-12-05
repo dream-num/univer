@@ -71,18 +71,14 @@ export function normalizeTextRuns(textRuns: ITextRun[], reserveEmptyTextRun = fa
             continue;
         }
 
-        const peak = results.pop()!;
+        const peak = results[results.length - 1];
         if (
-            isSameStyleTextRun(textRun, peak) &&
-            Tools.hasIntersectionBetweenTwoRanges(peak.st, peak.ed, textRun.st, textRun.ed)
+            Tools.hasIntersectionBetweenTwoRanges(peak.st, peak.ed, textRun.st, textRun.ed) &&
+            isSameStyleTextRun(textRun, peak)
         ) {
-            results.push({
-                ...textRun,
-                st: peak.st,
-                ed,
-            });
+            results[results.length - 1] = { ...textRun, st: peak.st, ed };
         } else {
-            results.push(peak, textRun);
+            results.push(textRun);
         }
     }
 

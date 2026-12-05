@@ -51,6 +51,8 @@ const locale = {
         },
         layout: {
             progress: 'Laying out document…',
+            updating: 'Updating layout…',
+            editedProgress: 'Laying out edited document…',
             recovering: 'Restoring document layout…',
         },
         toolbar: {

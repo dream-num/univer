@@ -1006,25 +1006,14 @@ export class Viewport {
         if (!this._scrollBar || this.isActive === false) {
             return;
         }
-        let offsetX = 0;
-        let offsetY = 0;
-        const allWidth = this._scene.width;
-        const viewWidth = this.width || 1;
-        const scaleX = Math.abs(this._scene.scaleX) || 1;
-        const scaleY = Math.abs(this._scene.scaleY) || 1;
-        const rawOffsetX = evt.deltaX / scaleX;
-        const rawOffsetY = evt.deltaY / scaleY;
-        offsetX = (viewWidth / allWidth) * rawOffsetX;
-
-        const allHeight = this._scene.height;
-        const viewHeight = this.height || 1;
+        let offsetX = evt.deltaX;
+        let offsetY = evt.deltaY;
         if (evt.shiftKey) {
-            offsetX = ((viewHeight / allHeight) * evt.deltaY * MOUSE_WHEEL_SPEED_SMOOTHING_FACTOR) / scaleX;
+            offsetX = evt.deltaY * MOUSE_WHEEL_SPEED_SMOOTHING_FACTOR;
+            offsetY = 0;
         } else {
-            offsetY = (viewHeight / allHeight) * rawOffsetY;
-
-            const absOffsetX = Math.abs(rawOffsetX);
-            const absOffsetY = Math.abs(rawOffsetY);
+            const absOffsetX = Math.abs(offsetX / (this._scene.scaleX || 1));
+            const absOffsetY = Math.abs(offsetY / (this._scene.scaleY || 1));
             if (absOffsetY >= absOffsetX * WHEEL_CROSS_AXIS_LOCK_RATIO) {
                 offsetX = 0;
             } else if (absOffsetX >= absOffsetY * WHEEL_CROSS_AXIS_LOCK_RATIO) {
@@ -1032,9 +1021,11 @@ export class Viewport {
             }
         }
 
+        // Pagination can resize the scrollbar between wheel events. Its current ratios
+        // convert visual pixels to thumb movement even when the minimum thumb size applies.
         const isLimitedStore = this.scrollByBarDeltaValue({
-            x: offsetX,
-            y: offsetY,
+            x: offsetX * this._scrollBar.ratioScrollX,
+            y: offsetY * this._scrollBar.ratioScrollY,
         });
 
         if (isLimitedStore && !isLimitedStore.isLimitedX && !isLimitedStore.isLimitedY) {

@@ -5382,6 +5382,7 @@ describe('document paragraph numbering', () => {
             const offsets = (items: typeof levels) => items.map((level) => level.map(({ paragraph }) => paragraph.startIndex));
             expect(offsets(getListLevelsBefore(levels, 8))).toEqual([[1], [3], [5, 7]]);
             expect(offsets(getListLevelsBefore(levels, 10))).toEqual([[1], [3, 9]]);
+            expect(offsets(getListLevelsBefore(structuredClone(levels), 8))).toEqual([[1], [3], [5, 7]]);
             expect(offsets(levels)).toEqual([[1, 11], [13]]);
         } finally {
             skeleton.dispose();

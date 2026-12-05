@@ -337,10 +337,6 @@ function _getListLevelAncestors(
     return listLevelAncestors;
 }
 
-// A parent restarts its child counters. Keep the displaced branch with the entry
-// that closed it so a local pagination checkpoint can restore the earlier counters.
-const closedListLevels = new WeakMap<IParagraphList, IParagraphList[][]>();
-
 export function getListLevelsBefore(levels: IParagraphList[][], offset: number): IParagraphList[][] {
     const retained: IParagraphList[][] = [];
     let remaining = levels;
@@ -352,7 +348,7 @@ export function getListLevelsBefore(levels: IParagraphList[][], offset: number):
             continue;
         }
         retained.push(entries.slice(0, firstChanged));
-        remaining = [...remaining.slice(0, level + 1), ...(closedListLevels.get(entries[firstChanged]) ?? [])];
+        remaining = [...remaining.slice(0, level + 1), ...(entries[firstChanged].closedLevels ?? [])];
     }
     return retained;
 }
@@ -394,10 +390,10 @@ function _updateListLevelAncestors(
     while (cacheItem.length <= nestingLevel) {
         cacheItem.push([]);
     }
-    const entry = { bullet: bulletSkeleton, paragraph };
+    const entry: IParagraphList = { bullet: bulletSkeleton, paragraph };
     cacheItem[nestingLevel].push(entry);
     if (cacheItem.length > nestingLevel + 1) {
-        closedListLevels.set(entry, cacheItem.splice(nestingLevel + 1));
+        entry.closedLevels = cacheItem.splice(nestingLevel + 1);
     }
 
     listLevel?.set(listId, cacheItem);

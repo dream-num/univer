@@ -46,6 +46,8 @@ export interface IDocumentSkeletonCached extends ISkeletonResourceReference {
 }
 
 export interface IParagraphList {
+    /** Child counters closed by this parent, retained across Worker transfer for earlier edit checkpoints. */
+    closedLevels?: IParagraphList[][];
     bullet: IDocumentSkeletonBullet;
     paragraph: IDocumentLayoutParagraph;
 }

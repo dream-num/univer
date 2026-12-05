@@ -315,6 +315,25 @@ function getFlowPrefixBottom(page: IDocumentSkeletonPage, sectionIndex: number, 
     return bottom;
 }
 
+function getLineListMarker(line: IDocumentSkeletonLine) {
+    for (const divide of line.divides) {
+        const marker = divide.glyphGroup.find((glyph) => glyph.glyphType === GlyphType.LIST);
+        if (marker) return marker;
+    }
+}
+
+function canRetainFollowingInlineDrawings(page: IDocumentSkeletonPage, body: IDocumentBody | undefined, paragraphEnd: number): boolean {
+    if (!page.skeDrawings.size) return true;
+    const offsets = indexDrawingAnchorOffsets(body);
+    for (const [id, drawing] of page.skeDrawings) {
+        const offset = offsets.get(id);
+        if (drawing.drawingOrigin.layoutType !== PositionedObjectLayoutType.INLINE || offset == null || offset <= paragraphEnd) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function indexDrawingAnchorOffsets(body: IDocumentBody | undefined): Map<string, number | undefined> {
     const offsets = new Map<string, number | undefined>();
     if (body != null) {
@@ -2619,7 +2638,7 @@ export class DocumentSkeleton extends Skeleton {
             previousSkeleton.pages.slice(paragraphPageIndex, anchorPageIndex + 1).some((page) =>
                 page.isLayoutPlaceholder || page.isMaterializationPlaceholder || page.sections.length !== 1 ||
                 page.sections[0].columns.length !== 1 || page.notes?.length || (!projectedParagraphOnly && page.skeTables.size) ||
-                page.skeDrawings.size || page.skeColumnGroups.size) ||
+                (!projectedParagraphOnly && page.skeDrawings.size) || page.skeColumnGroups.size) ||
             previousPage == null ||
             previousColumn == null
         ) {
@@ -2630,8 +2649,7 @@ export class DocumentSkeleton extends Skeleton {
         const previousAnchorEnd = mapCurrentOffsetToPrevious(anchorEntry.block.endIndex, invalidation);
         const mappedPreviousAnchorEnd = mapPreviousOffsetToCurrent(previousAnchorEnd, invalidation);
         if (projectedParagraphOnly && (previousAnchorStart < previousPage.st || previousAnchorEnd > previousPage.ed ||
-            previousColumn.lines.some((line) => line.paragraphIndex === previousAnchorEnd &&
-                line.divides.some((divide) => divide.glyphGroup.some((glyph) => glyph.glyphType === GlyphType.LIST))) ||
+            !canRetainFollowingInlineDrawings(previousPage, ctx.viewModel.getBody(), anchorEntry.block.endIndex) ||
             [...previousPage.skeTables.values()].some((table) => table.tableSource.textWrap !== TableTextWrapType.NONE ||
                 (table.st <= previousAnchorEnd && table.ed >= previousAnchorStart)))) {
             return null;
@@ -4353,7 +4371,7 @@ export class DocumentSkeleton extends Skeleton {
                     listId,
                     Array.from(
                         levels,
-                        (level) => (level ?? []).map(({ bullet, paragraph }) => ({ bullet, paragraph }))
+                        (level) => [...(level ?? [])]
                     ),
                 ])
             );
@@ -6040,6 +6058,11 @@ export class DocumentSkeleton extends Skeleton {
 
         const hasSameLineGeometry = currentAnchorLines.every((line, index) => {
             const previousLine = previousAnchorLines[index];
+            if (candidate.projectedParagraphOnly) {
+                const marker = getLineListMarker(line);
+                const previousMarker = getLineListMarker(previousLine);
+                if (marker?.content !== previousMarker?.content || marker?.width !== previousMarker?.width) return false;
+            }
             return isSameLayoutMetric(line.top, previousLine.top) &&
                 isSameLayoutMetric(line.contentHeight, previousLine.contentHeight) &&
                 isSameLayoutMetric(line.paddingTop, previousLine.paddingTop) &&
@@ -6074,6 +6097,7 @@ export class DocumentSkeleton extends Skeleton {
             currentColumn.lines.push(line);
         }
         if (candidate.projectedParagraphOnly) {
+            currentPage.skeDrawings = shiftedPreviousPage.skeDrawings;
             for (const [id, table] of shiftedPreviousPage.skeTables) {
                 table.parent = currentPage;
                 currentPage.skeTables.set(id, table);

@@ -180,11 +180,11 @@ describe('worker document layout session', () => {
         FontCache.invalidateMetrics(() => true);
     });
 
-    it.each(['x', 'long '.repeat(40)])('keeps projected field text around a local paragraph edit and converges after a wrap', (insert) => {
+    it.each([['x', false], ['x', true], ['long '.repeat(40), true]] as const)('keeps projected text during an edit (%s) with a following drawing (%s)', (insert, drawing) => {
         mockWorkerCanvas();
         const createStory = (middle: string) => {
             const body = (value: string) => {
-                const lines = ['First', 'Second', `\u001F${value}\u001E`, middle, 'Last'];
+                const lines = ['First', 'Second', `\u001F${value}\u001E`, middle, ...(drawing ? [DataStreamTreeTokenType.CUSTOM_BLOCK] : []), 'Last'];
                 const dataStream = `${lines.join('\r')}\r\n`;
                 let offset = -1;
                 const field = dataStream.indexOf('\u001F');
@@ -193,14 +193,28 @@ describe('worker document layout session', () => {
                     paragraphs: lines.map((line, i) => ({
                         paragraphId: `p${i}`,
                         startIndex: (offset += line.length + 1),
-                        paragraphStyle: { pageBreakBefore: i === 1 || i === 2 || i === 4 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                        paragraphStyle: { pageBreakBefore: i === 1 || i === 2 || i === lines.length - 1 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
                     })),
+                    customBlocks: drawing ? [{ blockId: 'picture', startIndex: dataStream.indexOf(DataStreamTreeTokenType.CUSTOM_BLOCK) }] : [],
                     sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
                     customRanges: [{ rangeId: 'ref', rangeType: CustomRangeType.FIELD, startIndex: field, endIndex: field + value.length + 1 }],
                 };
             };
             const bed = createParagraphLayoutTestBed('', {
                 body: body('9'),
+                drawings: drawing ? { picture: {
+                    drawingId: 'picture',
+                    unitId: 'doc',
+                    subUnitId: 'doc',
+                    drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: {
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        size: { width: 30, height: 16 },
+                    },
+                } } : undefined,
                 documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 260, height: 600 } },
             });
             const registration = registerDocumentReferenceLayoutResolver(bed.dataModel, {
@@ -231,6 +245,13 @@ describe('worker document layout session', () => {
             if (insert === 'x') {
                 expect(progress.didPublishAnchor).toBe(true);
                 expect(progress.interactionWindowComplete).toBe(true);
+                if (drawing) {
+                    const actual = foreground.getSkeletonData()!.pages.flatMap((page) => [...page.skeDrawings.values()]);
+                    const expected = cold.getSkeletonData()!.pages.flatMap((page) => [...page.skeDrawings.values()]);
+                    expect(actual.map(({ drawingId, aTop, aLeft }) => [drawingId, aTop, aLeft]))
+                        .toEqual(expected.map(({ drawingId, aTop, aLeft }) => [drawingId, aTop, aLeft]));
+                    expect(actual).toHaveLength(1);
+                }
                 expect(normalizeSkeleton(foreground.getSkeletonData()!.pages[2])).toEqual(normalizeSkeleton(cold.getSkeletonData()!.pages[2]));
             }
             for (let i = 0; i < 500 && !progress.complete; i++) progress = foreground.stepIncrementalLayout(generation, 100, 4);

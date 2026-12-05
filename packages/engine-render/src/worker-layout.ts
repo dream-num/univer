@@ -547,7 +547,7 @@ export class DocumentLayoutSession extends Disposable {
                     listId,
                     Array.from(
                         levels,
-                        (level) => (level ?? []).map(({ bullet, paragraph }) => ({ bullet, paragraph }))
+                        (level) => [...(level ?? [])]
                     ),
                 ])
                 : null,

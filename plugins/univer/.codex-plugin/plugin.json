@@ -1,0 +1,45 @@
+{
+    "name": "univer",
+    "version": "1.0.0",
+    "description": "Agent skills for embedding Univer Sheets and Docs with presets, using the Facade API, enabling collaboration, and writing plugins or extensions.",
+    "author": {
+        "name": "DreamNum",
+        "url": "https://univer.ai"
+    },
+    "homepage": "https://univer.ai",
+    "repository": "https://github.com/dream-num/univer",
+    "license": "Apache-2.0",
+    "keywords": [
+        "univer",
+        "spreadsheet",
+        "docs",
+        "office-sdk",
+        "facade-api",
+        "presets",
+        "collaboration",
+        "plugins",
+        "agent-skills"
+    ],
+    "skills": "./skills/",
+    "interface": {
+        "displayName": "Univer",
+        "shortDescription": "Embed Sheets/Docs, Facade, plugins",
+        "longDescription": "Skills for Univer, the open-source Office SDK for Sheets and Docs. Covers embedding editors with createUniver and presets (Sheets Core, Docs Core, locales, CSS, lifecycle dispose); driving workbooks and ranges through the Facade API (univerAPI, Steady lifecycle, formulas, snapshots); connecting Server SDK real-time collaboration (changesets, OT, identity and permissions); and writing feature/UI plugins with DependentOn, commands, interceptors, and Facade extensions. Prefer documented presets and public Facade APIs over internal package imports.",
+        "developerName": "DreamNum",
+        "category": "Developer Tools",
+        "capabilities": [
+            "Interactive",
+            "Read",
+            "Write"
+        ],
+        "websiteURL": "https://univer.ai",
+        "defaultPrompt": [
+            "Embed a Univer spreadsheet in this Vite app with the Sheets Core preset",
+            "Use the Facade API to fill a sheet and read a formula result",
+            "Scaffold a Sheets feature plugin with a matching UI plugin"
+        ],
+        "brandColor": "#4F46E5",
+        "composerIcon": "./assets/logo.svg",
+        "logo": "./assets/logo.svg"
+    }
+}

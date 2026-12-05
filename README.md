@@ -734,6 +734,25 @@ The same SDK capabilities can also be composed into the agents and tools you alr
 
 Each repository documents its setup and SDK dependencies. Explore the [ecosystem](https://univer.ai/ecosystem/) for agent entry points, or the [documentation](https://docs.univer.ai/) to build your own integration.
 
+### Agent Skills marketplace
+
+An agent-agnostic [plugin marketplace](.agents/plugins/marketplace.json) registers [`plugins/univer`](plugins/univer), with [agent skills](https://agentskills.io/) for embedding Sheets/Docs via presets, using the Facade API, enabling collaboration, and writing plugins. Point your agent's marketplace loader at this repository (or at `.agents/plugins/marketplace.json`) and install the `univer` plugin.
+
+<details>
+<summary>Codex / Claude Code</summary>
+
+```sh
+# Codex
+codex plugin marketplace add dream-num/univer
+codex plugin add univer@univer
+
+# Claude Code
+/plugin marketplace add dream-num/univer
+/plugin install univer@univer
+```
+
+</details>
+
 <p align="right"><a href="#readme-top"><img src="https://img.shields.io/badge/%E2%86%91%20Back%20to%20top-30363D?style=flat-square" alt="Back to top" height="20" /></a></p>
 
 <a id="documentation-and-contributing"></a>

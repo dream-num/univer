@@ -18,6 +18,7 @@ import type { IDocumentData, INumberUnit, ITable, ITableCell, ITableCellBorder, 
 import {
     BooleanNumber,
     DataStreamTreeTokenType,
+    DocumentFlavor,
     NumberUnitType,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -413,15 +414,23 @@ function getSeparatedRowHeightInset(table: ITable, row: number): number {
         + (getRowBorderInset(table.tableRows[row], 'borderTop') + getRowBorderInset(table.tableRows[row], 'borderBottom')) * 2;
 }
 
-function getRowMinimumHeight(table: ITable, index: number, traditional: boolean): number {
-    const row = table.tableRows[index];
-    const minimum = row.trHeight.val.v;
-    if (getTableCellSpacing(table, index) == null && (!traditional || minimum <= 0)) {
-        return minimum;
+function getRowMinimumHeightInset(table: ITable, index: number, traditional: boolean, hasMinimum: boolean): number {
+    if (getTableCellSpacing(table, index) == null && (!traditional || !hasMinimum)) {
+        return 0;
     }
-    // Word's authored minimum excludes cell padding, borders and cell spacing;
-    // content measurement already includes them, so apply them only here.
-    return minimum + getRowVerticalInset(table, index, 'top') + getRowVerticalInset(table, index, 'bottom');
+    // Word's authored minimum excludes the row's padding, borders and cell spacing.
+    return getRowVerticalInset(table, index, 'top') + getRowVerticalInset(table, index, 'bottom');
+}
+
+function getRowMinimumHeight(table: ITable, index: number, traditional: boolean): number {
+    const minimum = table.tableRows[index].trHeight.val.v;
+    return minimum + getRowMinimumHeightInset(table, index, traditional, minimum > 0);
+}
+
+/** Convert the visible height after a border drag to a positive AT_LEAST row minimum. */
+export function getTableRowMinimumHeightForResize(table: ITable, index: number, height: number, flavor?: DocumentFlavor): number {
+    const inset = getRowMinimumHeightInset(table, index, flavor === DocumentFlavor.TRADITIONAL, true);
+    return Math.max(1, height - inset);
 }
 
 function applyTableOuterBorderSpacing(table: IDocumentSkeletonTable, config: ISectionBreakConfig, continuation = false, continues = false): void {
@@ -1188,13 +1197,14 @@ function dealWithTableRow(
         const lastRow = curTableSkeleton.rows[curTableSkeleton.rows.length - 1];
         const suppressBottomSpacing = traditional && (rowSkeletons.length > 0 || row < table.tableRows.length - 1);
         const borderHeight = getTableBorderHeight(table, curTableSkeleton.rows[0]?.rowSource ?? rowSource, rowSource, traditional, suppressContinuationTopSpacing && skeTables.length > 1, suppressBottomSpacing);
-        const rowOverflowHeight = rowSkeleton.height + borderHeight - cache.remainHeight;
         const hasTrailingParagraphSpace = rowSkeleton.cells.some((cell) => getCellTrailingParagraphSpacing(cell) > 0);
-        const rowOverflowTolerance = traditional && hasTrailingParagraphSpace ? 1e-6 : documentCompatibilityPolicy.table.rowOverflowTolerance;
-        const geometryOverflow =
-            cache.remainHeight <= 0 ||
-            forcedPageBreakRows.has(rowSkeleton) ||
-            rowOverflowHeight > rowOverflowTolerance;
+        const geometryOverflow = forcedPageBreakRows.has(rowSkeleton) || !fitsTableRow(
+            rowSkeleton.height,
+            borderHeight,
+            cache.remainHeight,
+            hasTrailingParagraphSpace,
+            documentCompatibilityPolicy
+        );
         let remainingWithNotes = geometryOverflow ? undefined : cache.notes?.append(curTableSkeleton, rowSkeleton);
         const shouldOpenNewTable = geometryOverflow || (cache.notes != null && remainingWithNotes == null);
 
@@ -1247,6 +1257,53 @@ function dealWithTableRow(
 
         cache.rowTop += rowSkeleton.height;
     }
+}
+
+function fitsTableRow(
+    height: number,
+    border: number,
+    remaining: number,
+    hasTrailingParagraphSpace: boolean,
+    policy: ReturnType<typeof getDocumentCompatibilityPolicy>
+): boolean {
+    const tolerance = isTraditionalDocumentCompatibility(policy) && hasTrailingParagraphSpace ? 1e-6 : policy.table.rowOverflowTolerance;
+    return remaining > 0 && height + border - remaining <= tolerance;
+}
+
+// A growing paragraph can only remove rows from the first slice. Use the same
+// row boundary as canonical pagination, keeping published cell geometry intact.
+export function refitFirstTableSlice(
+    table: IDocumentSkeletonTable,
+    availableHeight: number,
+    config: ISectionBreakConfig,
+    dataStream: string
+): boolean {
+    const { rows, tableSource } = table;
+    if (!rows.length || table.tableId !== getTableSliceId(tableSource.tableId, 0) || table.hasPageBreak) return false;
+    const policy = config.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
+    const traditional = isTraditionalDocumentCompatibility(policy);
+    let height = 0;
+    let borderHeight = 0;
+    let count = 0;
+    for (const row of rows) {
+        if (row.index !== count || (row.rowSource.cantSplit !== BooleanNumber.TRUE && row.rowSource.trHeight.hRule !== TableRowHeightRule.EXACT) ||
+            row.rowSource.tableCells.some((cell) => (cell.rowSpan ?? 1) > 1) ||
+            row.cells.some((cell) => cell.skeTables.size > 0 || dataStream[cell.st - 1] !== DataStreamTreeTokenType.TABLE_CELL_START ||
+                dataStream[cell.ed + 1] !== DataStreamTreeTokenType.TABLE_CELL_END)) {
+            return false;
+        }
+        const border = getTableBorderHeight(tableSource, rows[0].rowSource, row.rowSource, traditional, false, traditional);
+        const hasTrailingSpace = row.cells.some((cell) => getCellTrailingParagraphSpacing(cell) > 0);
+        if (!fitsTableRow(row.height, border, availableHeight - height, hasTrailingSpace, policy)) break;
+        height += row.height;
+        borderHeight = border;
+        count++;
+    }
+    if (!count || height + borderHeight > availableHeight + policy.table.currentPageOverflowTolerance) return false;
+    table.rows = rows.slice(0, count);
+    table.height = height + borderHeight;
+    table.ed = table.rows[count - 1].ed + 1;
+    return true;
 }
 
 function getCellTrailingParagraphSpacing(cell: IDocumentSkeletonPage): number {

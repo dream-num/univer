@@ -34,7 +34,7 @@ import {
 } from '@univerjs/engine-render';
 import { IWorkbenchService, useConfigValue, useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { auditTime, debounceTime, distinctUntilChanged, map, merge, startWith, throttleTime } from 'rxjs';
+import { auditTime, debounceTime, distinctUntilChanged, map, merge, of, startWith, throttleTime } from 'rxjs';
 import type { IUniverDocsUIConfig } from '../config/config';
 import type { LocaleKey } from '../locale/types';
 import type { IMutiPageParagraphBound } from '../services/doc-event-manager.service';
@@ -116,23 +116,32 @@ export function DocSideMenu() {
 
 function DocSideMenuContent({ toc }: { toc?: boolean }) {
     const instanceService = useDependency(IUniverInstanceService);
-    const localeService = useDependency(LocaleService);
     const currentDoc = useObservable(
         () => instanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC),
         undefined,
         false,
         [instanceService]
     );
-    const enabled = toc ?? (currentDoc?.getSnapshot().documentStyle?.documentFlavor === DocumentFlavor.MODERN);
+    const enabled = useObservable(
+        () => currentDoc?.change$.pipe(
+            map(() => toc ?? currentDoc.getSnapshot().documentStyle.documentFlavor === DocumentFlavor.MODERN),
+            distinctUntilChanged()
+        ) ?? of(false),
+        toc ?? currentDoc?.getSnapshot().documentStyle?.documentFlavor === DocumentFlavor.MODERN,
+        false,
+        [currentDoc, toc]
+    );
+    return enabled && currentDoc && !isInternalEditorID(currentDoc.getUnitId())
+        ? <DocumentOutline currentDoc={currentDoc} />
+        : null;
+}
+
+function DocumentOutline({ currentDoc }: { currentDoc: DocumentDataModel }) {
+    const localeService = useDependency(LocaleService);
     const renderManagerService = useDependency(IRenderManagerService);
     const documentData = useObservable(
-        currentDoc
-            ? () => currentDoc.change$.pipe(
-                debounceTime(100),
-                map(() => currentDoc.getSnapshot())
-            )
-            : null,
-        currentDoc?.getSnapshot(),
+        () => currentDoc.change$.pipe(debounceTime(100), map(() => currentDoc.getSnapshot())),
+        currentDoc.getSnapshot(),
         false,
         [currentDoc]
     );
@@ -140,7 +149,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
     const [activeId, setActiveId] = useState<string | undefined>(undefined);
     const [outlineHeight, setOutlineHeight] = useState(0);
     const containerRef = useRef<HTMLDivElement>(null);
-    const unitId = currentDoc?.getUnitId() ?? '';
+    const unitId = currentDoc.getUnitId();
     const renderer = renderManagerService.getRenderUnitById(unitId);
     const title = documentData?.title;
     const docEventManagerService = renderer?.with(DocEventManagerService);
@@ -269,7 +278,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
         const observer = new ResizeObserver(measureOutline);
         observer.observe(menu);
         return () => observer.disconnect();
-    }, [mode, unitId, menus.length, enabled]);
+    }, [mode, unitId, menus.length]);
 
     useEffect(() => {
         const viewport = renderer?.scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
@@ -308,7 +317,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
         setActiveId(menu.id);
     });
 
-    if (!enabled || !currentDoc || isInternalEditorID(unitId) || !menus?.length) {
+    if (!menus.length) {
         return null;
     }
 

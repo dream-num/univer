@@ -1016,11 +1016,14 @@ function _getExpandedLineMetrics(
     const { paragraphLineGapDefault, linePitch, lineSpacing, spacingRule, snapToGrid, gridType } =
         getLineHeightConfig(sectionBreakConfig, paragraphConfig);
     const { boundingBoxAscent, boundingBoxDescent } = maxBox;
-    const { normalLineHeight: visibleNormalLineHeight, boundingBoxAscent: visibleAscent, boundingBoxDescent: visibleDescent } = getGlyphGroupFontBoundingBox(
-        paragraphConfig.documentCompatibilityPolicy,
-        lineGlyphs.filter((glyph) => !__isStructuralTerminatorGlyph(glyph)),
-        glyphGroup.filter((glyph) => !__isStructuralTerminatorGlyph(glyph))
-    );
+    const visibleBox = lineGlyphs.some(__isStructuralTerminatorGlyph) || glyphGroup.some(__isStructuralTerminatorGlyph)
+        ? getGlyphGroupFontBoundingBox(
+            paragraphConfig.documentCompatibilityPolicy,
+            lineGlyphs.filter((glyph) => !__isStructuralTerminatorGlyph(glyph)),
+            glyphGroup.filter((glyph) => !__isStructuralTerminatorGlyph(glyph))
+        )
+        : maxBox;
+    const { normalLineHeight: visibleNormalLineHeight, boundingBoxAscent: visibleAscent, boundingBoxDescent: visibleDescent } = visibleBox;
     const spanLineHeight = boundingBoxAscent + boundingBoxDescent;
     const hasInlineCustomBlock = [lineGlyphs, glyphGroup].some((group) => group.some((glyph) =>
         glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK && glyph.width !== 0

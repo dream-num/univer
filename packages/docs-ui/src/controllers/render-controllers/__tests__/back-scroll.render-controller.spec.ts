@@ -35,9 +35,10 @@ import {
     ScrollBar,
     Viewport,
 } from '@univerjs/engine-render';
-import { DesktopLayoutService, ILayoutService } from '@univerjs/ui';
+import { DesktopLayoutService, ILayoutService, IMessageService, MockMessageService } from '@univerjs/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOCS_VIEW_KEY, VIEWPORT_KEY } from '../../../basics/docs-view-key';
+import enUS from '../../../locale/en-US';
 import { DocPageLayoutService } from '../../../services/doc-page-layout.service';
 import { DocViewScaleService } from '../../../services/doc-view-scale';
 import { EditorService, IEditorService } from '../../../services/editor/editor-manager.service';
@@ -50,7 +51,7 @@ import { DocBackScrollRenderController } from '../back-scroll.render-controller'
 import { MobileDocBackScrollRenderController } from '../mobile/back-scroll.render-controller';
 
 function createEditor() {
-    const univer = new Univer();
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
     const injector = univer.__getInjector();
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
@@ -58,6 +59,7 @@ function createEditor() {
     injector.add([DocSelectionManagerService]);
     injector.add([IEditorService, { useClass: EditorService }]);
     injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+    injector.add([IMessageService, { useClass: MockMessageService }]);
     injector.get(ICommandService).registerCommand(SetTextSelectionsOperation);
     const dataStream = `${Array.from({ length: 100 }, (_, i) => `Paragraph ${i} has enough text to wrap onto several lines.\r`).join('')}\n`;
     const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
@@ -109,6 +111,7 @@ function createEditor() {
     const selections = injector.get(DocSelectionManagerService);
     return {
         controller,
+        messages: injector.get(IMessageService),
         render,
         skeleton,
         viewport,
@@ -259,6 +262,32 @@ describe('DocBackScrollRenderController', () => {
             documentComponent.translate(0, 20);
             await vi.advanceTimersByTimeAsync(20);
             expect(editor.viewport.viewportScrollY).toBeGreaterThan(1000);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it.each([false, true])('closes the pending navigation message on publication or cancellation (cancel=%s)', async (cancel) => {
+        const editor = createEditor();
+        const dismiss = vi.fn();
+        const show = vi.spyOn(editor.messages, 'show').mockReturnValue({ dispose: dismiss });
+        const resolved = vi.fn();
+        try {
+            const pages = editor.skeleton.getSkeletonData()!.pages;
+            const page = pages[4];
+            pages[4] = { ...page, isMaterializationPlaceholder: true, sections: [], skeTables: new Map() };
+            editor.controller.scrollToRange({ startOffset: page.st, endOffset: page.st, collapsed: true, notifyOnWait: true }, resolved);
+            await vi.advanceTimersByTimeAsync(400);
+            expect(show).toHaveBeenCalledTimes(1);
+            expect(resolved).not.toHaveBeenCalled();
+            if (cancel) {
+                editor.render.scene.onPointerDown$.emitEvent({ button: 0 } as IPointerEvent);
+            }
+            pages[4] = page;
+            editor.render.engine.resizeBySize(401, 250);
+            await vi.advanceTimersByTimeAsync(50);
+            expect(resolved).toHaveBeenCalledTimes(cancel ? 0 : 1);
+            expect(dismiss).toHaveBeenCalledTimes(1);
         } finally {
             editor.dispose();
         }

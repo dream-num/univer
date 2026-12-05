@@ -50,7 +50,11 @@ const locale = {
             collapse: 'Collapse tools',
         },
         layout: {
+            locating: 'Locating the target. You’ll jump to it when its layout is ready.',
+            targetMissing: 'The link target could not be found.',
             progress: 'Laying out document…',
+            updating: 'Updating layout…',
+            editedProgress: 'Laying out edited document…',
             recovering: 'Restoring document layout…',
         },
         toolbar: {

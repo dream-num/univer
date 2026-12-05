@@ -334,7 +334,14 @@ export class DocBackground extends DocComponent {
 
         const visibleBound = bounds?.cacheBound ?? bounds?.viewBound;
         const startX = page.marginLeft;
-        const startY = Math.max(page.marginTop, page.height + 20);
+        // Page height sums section content. The painted tail also includes the page margin and gaps between sections.
+        const lastSection = page.sections[page.sections.length - 1];
+        const bodyBottom = Math.max(page.height, lastSection ? lastSection.top + lastSection.height : 0);
+        const startY = page.marginTop + bodyBottom + 20;
+        if (visibleBound && startY > visibleBound.bottom) {
+            return;
+        }
+
         const width = Math.max(80, page.pageWidth - page.marginLeft - page.marginRight);
         const visibleBottom = visibleBound?.bottom ?? startY + 320;
         this._drawSkeletonLines(ctx, startX, startY, width, Math.max(160, visibleBottom - startY), bounds);

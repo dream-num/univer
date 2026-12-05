@@ -242,6 +242,7 @@ export class DocHyperLinkPopupService extends Disposable {
             },
             {
                 componentKey,
+                requiresStableLayout: false,
                 extraProps: {
                     onEdit: () => {
                         this.hideInfoPopup();

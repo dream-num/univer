@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { IDisplayMenuItem, IMenuItem } from '../../../../services/menu/menu';
 import { act, renderHook } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
+import type { IDisplayMenuItem, IMenuItem } from '../../../../services/menu/menu';
 import { MenuItemType } from '../../../../services/menu/menu';
 import { useToolbarItemStatus } from '../hook';
 
@@ -38,5 +38,9 @@ describe('useToolbarItemStatus', () => {
         act(() => value$.next('#ff0000'));
 
         expect(result.current.value).toBe('#ff0000');
+
+        const displayed = result.current;
+        act(() => value$.next('#ff0000'));
+        expect(result.current).toBe(displayed);
     });
 });

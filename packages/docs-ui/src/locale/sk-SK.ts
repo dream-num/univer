@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Zbaliť nástroje',
         },
         layout: {
+            locating: 'Vyhľadáva sa cieľ. Po dokončení jeho rozloženia sa naň automaticky presuniete.',
+            targetMissing: 'Cieľ odkazu sa nenašiel.',
             progress: 'Rozkladá sa dokument…',
+            updating: 'Aktualizuje sa rozloženie…',
+            editedProgress: 'Upravuje sa rozloženie zmeneného dokumentu…',
             recovering: 'Obnovuje sa rozloženie dokumentu…',
         },
         toolbar: {

@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: '收起工具',
         },
         layout: {
+            locating: '正在定位到正文，排版就绪后会自动跳转。',
+            targetMissing: '找不到此链接指向的正文。',
             progress: '正在排版文档…',
+            updating: '正在更新排版…',
+            editedProgress: '正在排版修改后的文档…',
             recovering: '正在恢复文档排版…',
         },
         toolbar: {

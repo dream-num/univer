@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'ツールを折りたたむ',
         },
         layout: {
+            locating: 'リンク先を特定しています。レイアウトが整い次第、自動的に移動します。',
+            targetMissing: 'リンク先が見つかりません。',
             progress: 'ドキュメントをレイアウトしています…',
+            updating: 'レイアウトを更新しています…',
+            editedProgress: '編集後のドキュメントをレイアウトしています…',
             recovering: 'ドキュメントのレイアウトを復元しています…',
         },
         toolbar: {

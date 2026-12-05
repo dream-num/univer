@@ -194,7 +194,7 @@ function createMeasuredWholeEntityGlyph(
         return undefined;
     }
 
-    return createSkeletonWholeEntityGlyph(raw, config, metrics);
+    return createSkeletonWholeEntityGlyph(raw, config, metrics, range.rangeId);
 }
 
 function getShapedGlyphText(glyph: IDocumentSkeletonGlyph): string {
@@ -712,11 +712,7 @@ export function shaping(
                 measuredWholeEntityRangeIndex++;
             }
 
-            let char = src.match(/^[\s\S]/gu)?.[0];
-
-            if (char == null) {
-                break;
-            }
+            let char = String.fromCodePoint(src.codePointAt(0)!);
 
             const measuredRange = measuredWholeEntityRangeByStart.get(i);
             if (measuredRange) {

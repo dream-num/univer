@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Contraer herramientas',
         },
         layout: {
+            locating: 'Buscando el destino. Irás a él cuando esté maquetado.',
+            targetMissing: 'No se encontró el destino del enlace.',
             progress: 'Maquetando el documento…',
+            updating: 'Actualizando la maquetación…',
+            editedProgress: 'Maquetando el documento modificado…',
             recovering: 'Restaurando el diseño del documento…',
         },
         toolbar: {

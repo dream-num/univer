@@ -172,12 +172,26 @@ describe('DocHeaderFooterController', () => {
         cover.render(ctx);
         expect(rects.mock.calls).toEqual(bounds);
 
-        const sections = page.sections;
+        const { sections, headerId, footerId } = page;
         page.sections = [];
         rects.mockClear();
         cover.render(ctx);
+        expect(rects.mock.calls).toEqual(bounds);
+
+        page.isMaterializationPlaceholder = true;
+        rects.mockClear();
+        cover.render(ctx);
+        expect(rects.mock.calls).toEqual(bounds);
+
+        page.headerId = '';
+        page.footerId = '';
+        rects.mockClear();
+        cover.render(ctx);
         expect(rects).not.toHaveBeenCalled();
+        page.headerId = headerId;
+        page.footerId = footerId;
         page.sections = sections;
+        page.isMaterializationPlaceholder = false;
         page.isLayoutPlaceholder = false;
 
         manager.getViewModel().setEditArea(DocumentEditArea.HEADER);

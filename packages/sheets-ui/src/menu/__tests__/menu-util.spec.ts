@@ -30,20 +30,25 @@
  * limitations under the License.
  */
 
-import type { ISelectionWithStyle } from '@univerjs/sheets';
 import {
     FOCUSING_COMMON_DRAWINGS,
     ICommandService,
     IContextService,
     IPermissionService,
     IUniverInstanceService,
+    LocaleService,
+    Univer,
+    UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
 import {
     IExclusiveRangeService,
     RangeProtectionRuleModel,
     RemoveSheetMutation,
+    SelectionMoveType,
+    SetWorksheetActiveOperation,
     SheetsSelectionsService,
+    UniverSheetsPlugin,
     WorkbookEditablePermission,
     WorkbookPermissionService,
     WorksheetEditPermission,
@@ -56,43 +61,49 @@ import { createCommandTestBed } from '../../commands/commands/__tests__/create-c
 import { getCurrentExclusiveRangeInterest$, getCurrentRangeDisable$, getWorkbookPermissionDisable$ } from '../menu-util';
 
 describe('getCurrentExclusiveRangeInterest$', () => {
-    it('uses the current sheet selections when the active sheet changes', () => {
-        const worksheets = {
-            regular: { getSheetId: () => 'regular-sheet' },
-            exclusive: { getSheetId: () => 'exclusive-sheet' },
-        };
-        const activeSheet$ = new BehaviorSubject(worksheets.exclusive);
-        const workbook = { activeSheet$ };
-        const workbook$ = new BehaviorSubject(workbook);
-        const selectionsBySheet: Record<string, ISelectionWithStyle[]> = {
-            'regular-sheet': [createSelection('regular-sheet')],
-            'exclusive-sheet': [createSelection('exclusive-sheet')],
-        };
-        const selectionMoveEnd$ = new BehaviorSubject(selectionsBySheet['exclusive-sheet']);
-        const services = new Map<unknown, unknown>([
-            [IUniverInstanceService, {
-                getCurrentTypeOfUnit$: () => workbook$,
-            }],
-            [SheetsSelectionsService, {
-                selectionMoveEnd$,
-                getCurrentSelections: () => selectionsBySheet[activeSheet$.value.getSheetId()],
-            }],
-            [IExclusiveRangeService, {
-                getInterestGroupId: (selections: ISelectionWithStyle[]) => selections[0].range.sheetId === 'exclusive-sheet'
-                    ? ['pivot-table']
-                    : [],
-            }],
-        ]);
-        const accessor = { get: (token: unknown) => services.get(token) } as never;
-        const states: boolean[] = [];
-        const subscription = getCurrentExclusiveRangeInterest$(accessor).subscribe((state) => states.push(state));
-
-        expect(states[states.length - 1]).toBe(true);
-
-        activeSheet$.next(worksheets.regular);
-
-        expect(states[states.length - 1]).toBe(false);
-        subscription.unsubscribe();
+    it('keeps writable tables enabled and protects report output across selection and sheet changes', () => {
+        const univer = new Univer();
+        try {
+            univer.registerPlugin(UniverSheetsPlugin);
+            univer.createUnit(UniverInstanceType.UNIVER_SHEET, { id: 'book', sheetOrder: ['sheet', 'other'], sheets: {
+                sheet: { id: 'sheet', name: 'Sheet', rowCount: 20, columnCount: 20 },
+                other: { id: 'other', name: 'Other', rowCount: 20, columnCount: 20 },
+            } });
+            const injector = univer.__getInjector();
+            injector.get(LocaleService).setDirection('ltr');
+            injector.get(IUniverInstanceService).focusUnit('book');
+            const registry = injector.get(IExclusiveRangeService);
+            const table = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 };
+            const report = { ...table, startColumn: 3, endColumn: 4 };
+            registry.addExclusiveRange('book', 'sheet', 'table', [{ groupId: 'table', range: table }]);
+            registry.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'report', range: report, readOnly: true }]);
+            const selections = injector.get(SheetsSelectionsService);
+            const select = (range: typeof table, subUnitId = 'sheet') => selections.setSelections('book', subUnitId, [{ range: { ...range, unitId: 'book', sheetId: subUnitId }, primary: null, style: null }], SelectionMoveType.MOVE_END);
+            select(table);
+            let blocked = false;
+            let reserved = false;
+            const readOnly = injector.invoke((accessor) => getCurrentExclusiveRangeInterest$(accessor, undefined, true)).subscribe((state) => {
+                blocked = state;
+            });
+            const all = injector.invoke((accessor) => getCurrentExclusiveRangeInterest$(accessor)).subscribe((state) => {
+                reserved = state;
+            });
+            try {
+                expect(blocked).toBe(false);
+                expect(reserved).toBe(true);
+                select(report);
+                expect(blocked).toBe(true);
+                expect(injector.get(ICommandService).syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: 'book', subUnitId: 'other' })).toBe(true);
+                select(report, 'other');
+                expect(blocked).toBe(false);
+                expect(reserved).toBe(false);
+            } finally {
+                readOnly.unsubscribe();
+                all.unsubscribe();
+            }
+        } finally {
+            univer.dispose();
+        }
     });
 });
 
@@ -164,17 +175,3 @@ describe('getWorkbookPermissionDisable$', () => {
         subscription.unsubscribe();
     });
 });
-
-function createSelection(sheetId: string): ISelectionWithStyle {
-    return {
-        range: {
-            unitId: 'unit-1',
-            sheetId,
-            startRow: 0,
-            endRow: 0,
-            startColumn: 0,
-            endColumn: 0,
-        },
-        primary: null,
-    };
-}

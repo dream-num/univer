@@ -16,13 +16,15 @@
 
 import type { IRange } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import type { ISelectionWithStyle } from '../../basics/selection';
 import { createIdentifier, Disposable, Rectangle } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { ISelectionWithStyle } from '../../basics/selection';
 
 interface IFeatureRange {
     groupId: string;
     range: IRange;
+    /** Feature output that does not support ordinary cell writes or sorting. */
+    readOnly?: boolean;
 }
 
 export interface IExclusiveRangeService {
@@ -63,8 +65,9 @@ export interface IExclusiveRangeService {
     /**
      * Check the interest group id of the giving selection
      * @param {ISelectionWithStyle[]} selections The selections to check
+     * @param {boolean} [readOnly] Only include ranges marked as read-only output.
      */
-    getInterestGroupId(selections: ISelectionWithStyle[]): string[];
+    getInterestGroupId(selections: ISelectionWithStyle[], readOnly?: boolean): string[];
 }
 export const IExclusiveRangeService = createIdentifier<IExclusiveRangeService>('univer.exclusive-range.service');
 
@@ -128,7 +131,7 @@ export class ExclusiveRangeService extends Disposable implements IExclusiveRange
         }
     }
 
-    public getInterestGroupId(selections: ISelectionWithStyle[]): string[] {
+    public getInterestGroupId(selections: ISelectionWithStyle[], readOnly = false): string[] {
         const interestGroupId: string[] = [];
         selections.forEach((selection) => {
             const range = selection.range;
@@ -140,6 +143,7 @@ export class ExclusiveRangeService extends Disposable implements IExclusiveRange
                 const featureMapRanges = featureMap.get(feature);
                 if (featureMapRanges) {
                     for (const featureMapRange of featureMapRanges) {
+                        if (readOnly && !featureMapRange.readOnly) continue;
                         if (Rectangle.intersects(range, featureMapRange.range)) {
                             interestGroupId.push(feature);
                             break;

@@ -112,6 +112,7 @@ export class UpdateFormulaController extends Disposable {
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
         @IDefinedNamesService private readonly _definedNamesService: IDefinedNamesService,
         @IConfigService private readonly _configService: IConfigService,
+        @Inject(IActiveDirtyManagerService) private readonly _activeDirtyManagerService: IActiveDirtyManagerService,
         @Inject(Injector) readonly _injector: Injector
     ) {
         super();
@@ -120,7 +121,6 @@ export class UpdateFormulaController extends Disposable {
     }
 
     private _commandExecutedListener() {
-        const activeDirtyManager = this._injector.get(IActiveDirtyManagerService);
         this.disposeWithMe(this._sheetInterceptorService.interceptCommand({
             getMutations: (command) => this._getUpdateFormula(command),
         }));
@@ -154,7 +154,7 @@ export class UpdateFormulaController extends Disposable {
                     }
                 } else if (this._rowRemoval && command.type === CommandType.MUTATION &&
                     !EMPTY_FORMULA_PRESERVING_MUTATIONS.has(command.id) &&
-                    !activeDirtyManager.get(command.id)?.preservesEmptyFormulaData) {
+                    !this._activeDirtyManagerService.get(command.id)?.preservesEmptyFormulaData) {
                     this._rowRemoval = undefined;
                 }
                 if (command.id === SetRangeValuesMutation.id) {

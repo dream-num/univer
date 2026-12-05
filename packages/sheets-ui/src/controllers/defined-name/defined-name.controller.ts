@@ -15,11 +15,25 @@
  */
 
 import type { Workbook } from '@univerjs/core';
-import type { ISelectionWithStyle, ISetWorksheetActivateCommandParams } from '@univerjs/sheets';
-import { Disposable, ICommandService, Inject, IUniverInstanceService, ThemeService, UniverInstanceType } from '@univerjs/core';
+import type { ISelectionWithStyle, ISetSelectionsOperationParams, ISetWorksheetActivateCommandParams } from '@univerjs/sheets';
+import {
+    Disposable,
+    ICommandService,
+    ILogService,
+    Inject,
+    IUniverInstanceService,
+    ThemeService,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { getRangeWithRefsString, IDefinedNamesService, operatorToken } from '@univerjs/engine-formula';
-import { getPrimaryForRange, ScrollToCellOperation, SetWorksheetActivateCommand, SheetsSelectionsService } from '@univerjs/sheets';
-import { filter, merge } from 'rxjs';
+import {
+    getPrimaryForRange,
+    ScrollToCellOperation,
+    SetSelectionsOperation,
+    SetWorksheetActivateCommand,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
+import { concatMap, filter, merge } from 'rxjs';
 import { genNormalSelectionStyle } from '../../services/selection/const';
 
 export class SheetsDefinedNameController extends Disposable {
@@ -28,6 +42,7 @@ export class SheetsDefinedNameController extends Disposable {
         @Inject(ThemeService) private readonly _themeService: ThemeService,
         @IUniverInstanceService private readonly _instanceSrv: IUniverInstanceService,
         @ICommandService private readonly _cmdSrv: ICommandService,
+        @ILogService private readonly _logService: ILogService,
         @IDefinedNamesService private readonly _definedNamesService: IDefinedNamesService
     ) {
         super();
@@ -47,32 +62,11 @@ export class SheetsDefinedNameController extends Disposable {
                 this._syncDefinedNameRange(params as ISelectionWithStyle[]);
             }));
 
-        this.disposeWithMe(this._definedNamesService.focusRange$.subscribe(async (item) => {
-            if (item == null) return;
-
-            const { unitId } = item;
-            let { formulaOrRefString } = item;
-
-            if (formulaOrRefString.substring(0, 1) === operatorToken.EQUALS) {
-                formulaOrRefString = formulaOrRefString.substring(1);
-            }
-
-            const workbook = this._instanceSrv.getUnit<Workbook>(unitId);
-            if (!workbook) {
-                return;
-            }
-            const selections = await this._getSelections(workbook, unitId, formulaOrRefString);
-            if (!selections.length) {
-                return;
-            }
-
-            this._selectionManagerService.setSelections(selections);
-
-            await this._cmdSrv.executeCommand(ScrollToCellOperation.id, {
-                unitId,
-                range: selections[0].range,
-            });
-        }));
+        this.disposeWithMe(this._definedNamesService.focusRange$.pipe(
+            // A sheet switch is asynchronous. Apply consecutive navigation requests in click order.
+            concatMap(({ unitId, formulaOrRefString }) => this._focusRange(unitId, formulaOrRefString)
+                .catch((error: unknown) => this._logService.error(error)))
+        ).subscribe());
     }
 
     private _syncDefinedNameRange(params: ISelectionWithStyle[]) {
@@ -94,13 +88,19 @@ export class SheetsDefinedNameController extends Disposable {
         });
     }
 
-    private async _getSelections(workbook: Workbook, unitId: string, formulaOrRefString: string) {
-        const activeSheet = workbook.getActiveSheet();
-        if (!activeSheet) {
-            return [];
+    private async _focusRange(unitId: string, formulaOrRefString: string): Promise<void> {
+        const workbook = this._instanceSrv.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        if (!workbook || workbook.getUnitId() !== unitId) {
+            return;
         }
+        const activeSheet = workbook.getActiveSheet(true);
+        if (!activeSheet) {
+            return;
+        }
+
+        const ref = formulaOrRefString.startsWith(operatorToken.EQUALS) ? formulaOrRefString.slice(1) : formulaOrRefString;
         let sheetIdsByName: Map<string, string> | undefined;
-        const areas = getRangeWithRefsString(formulaOrRefString, (name) => {
+        const areas = getRangeWithRefsString(ref, (name) => {
             if (!name || name === activeSheet.getName()) {
                 return activeSheet.getSheetId();
             }
@@ -113,23 +113,41 @@ export class SheetsDefinedNameController extends Disposable {
             return sheetIdsByName.get(name) ?? '';
         });
         if (!areas.length) {
-            return [];
+            return;
         }
 
         const worksheet = workbook.getSheetBySheetId(areas[0].sheetId) ?? activeSheet;
         const sheetId = worksheet.getSheetId();
         if (sheetId !== activeSheet.getSheetId()) {
-            await this._cmdSrv.executeCommand<ISetWorksheetActivateCommandParams>(SetWorksheetActivateCommand.id, {
+            const activated = await this._cmdSrv.executeCommand<ISetWorksheetActivateCommandParams>(SetWorksheetActivateCommand.id, {
                 subUnitId: sheetId,
                 unitId,
             });
+            if (
+                !activated ||
+                this._disposed ||
+                this._instanceSrv.getCurrentUnitOfType(UniverInstanceType.UNIVER_SHEET) !== workbook ||
+                workbook.getActiveSheet(true) !== worksheet
+            ) {
+                return;
+            }
         }
 
         const sheetAreas = areas.filter((area) => area.sheetId === sheetId);
-        return sheetAreas.map(({ range }, index) => ({
+        if (!sheetAreas.length) {
+            return;
+        }
+        const selections = sheetAreas.map(({ range }, index) => ({
             range,
             style: genNormalSelectionStyle(this._themeService),
             primary: index === sheetAreas.length - 1 ? getPrimaryForRange(range, worksheet) : null,
         }));
+        this._cmdSrv.syncExecuteCommand<ISetSelectionsOperationParams>(SetSelectionsOperation.id, {
+            unitId,
+            subUnitId: sheetId,
+            selections,
+            fromCurrentSelection: true,
+        });
+        this._cmdSrv.syncExecuteCommand(ScrollToCellOperation.id, { unitId, range: selections[0].range });
     }
 }

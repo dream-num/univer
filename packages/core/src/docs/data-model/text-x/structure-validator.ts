@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { getDrawingTextSegmentId } from '../drawing-text';
 import type { ICustomRange, ICustomTable, IDocumentBody, IDocumentData, IDocumentNote } from '../../../types/interfaces/i-document-data';
 import { CustomRangeType, PositionedObjectLayoutType, TableTextWrapType } from '../../../types/interfaces/i-document-data';
 import { DataStreamTreeTokenType } from '../types';
@@ -675,7 +676,7 @@ function validateNoteBody(noteId: string, note: IDocumentNote): IDocStructureIss
     return issues;
 }
 
-export function validateDocumentStructure(snapshot: Pick<IDocumentData, 'body' | 'headers' | 'footers' | 'notes'>): IDocStructureIssue[] {
+export function validateDocumentStructure(snapshot: Pick<IDocumentData, 'body' | 'headers' | 'footers' | 'notes' | 'drawings'>): IDocStructureIssue[] {
     const issues: IDocStructureIssue[] = [];
 
     if (snapshot.body) {
@@ -716,5 +717,8 @@ export function validateDocumentStructure(snapshot: Pick<IDocumentData, 'body' |
         }
     }
 
+    for (const drawing of Object.values(snapshot.drawings ?? {})) {
+        if (drawing.textBox) issues.push(...validateDocBodyStructure(drawing.textBox.body, { segmentType: 'body', segmentId: getDrawingTextSegmentId(drawing.drawingId) }));
+    }
     return issues;
 }

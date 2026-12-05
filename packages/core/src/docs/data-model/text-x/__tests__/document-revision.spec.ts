@@ -1,0 +1,520 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces';
+import type { TextXAction } from '../action-types';
+import { BlockType, CustomRangeType } from '../../../../types/interfaces';
+import { JSONX } from '../../json-x/json-x';
+import { getDocumentReviewedText, getDocumentReviewSchema, getDocumentTrackedChangeLocations } from '../../revision-text';
+import { TextXActionType } from '../action-types';
+import { buildDocumentRevisionDecision, deletesDocumentRevisionText, trackDocumentTextActions } from '../document-revision';
+import { captureDocumentRevisionAnchors } from '../revision-update';
+import { TextX } from '../text-x';
+
+function insert(at: number, text: string): TextXAction[] {
+    return [{ t: TextXActionType.RETAIN, len: at }, { t: TextXActionType.INSERT, len: text.length, body: { dataStream: text } }];
+}
+function remove(at: number, length: number): TextXAction[] {
+    return [{ t: TextXActionType.RETAIN, len: at }, { t: TextXActionType.DELETE, len: length }];
+}
+function track(body: IDocumentBody, changes: TextXAction[], id: string): TextXAction[] {
+    let i = 0;
+    return trackDocumentTextActions(body, changes, { id, name: id }, () => id + (++i), '2026-01-01T00:00:00Z');
+}
+function snapshot(body: IDocumentBody): IDocumentData {
+    return { id: 'review', documentStyle: {}, body: structuredClone(body) };
+}
+function converge(body: IDocumentBody, alice: TextXAction[], bob: TextXAction[], priority: 'left' | 'right'): IDocumentBody {
+    const jsonx = JSONX.getInstance();
+    const a = jsonx.editOp(alice);
+    const b = jsonx.editOp(bob);
+    const right = JSONX.transform(b, a, priority === 'left' ? 'right' : 'left');
+    const left = JSONX.transform(a, b, priority);
+    const aa = JSONX.apply(snapshot(body), a) as unknown as IDocumentData;
+    const bb = JSONX.apply(snapshot(body), b) as unknown as IDocumentData;
+    const afterA = (JSONX.apply(aa, right ?? null) ?? aa) as IDocumentData;
+    const afterB = (JSONX.apply(bb, left ?? null) ?? bb) as IDocumentData;
+    expect(afterA.body).toEqual(afterB.body);
+    return afterA.body!;
+}
+
+describe('tracked document text', () => {
+    it('requires a newer writer only for annotation marks inside a tracked span', () => {
+        const customBlocks = [4, 2].map((startIndex) => ({ startIndex, blockId: String(startIndex), blockType: BlockType.ANNOTATION_REFERENCE }));
+        const schema = (start: number, end: number) => getDocumentReviewSchema({ body: {
+            dataStream: 'AB\bC\bD\r\n',
+            customBlocks,
+            revisions: { insertion: { kind: 'insert', author: { name: 'Reviewer' }, spans: [{ start, end }] } },
+        } });
+        expect(schema(0, 2)).toBe(1);
+        expect(schema(2, 3)).toBe(2);
+        expect(schema(3, 4)).toBe(1);
+        expect(schema(4, 5)).toBe(2);
+        expect(schema(5, 6)).toBe(1);
+        expect(customBlocks.map(({ startIndex }) => startIndex)).toEqual([4, 2]);
+    });
+
+    it('keeps both authors and independently accepts a deletion in a replacement', () => {
+        const body: IDocumentBody = { dataStream: '交付期为三十天。\r\n', textRuns: [{ st: 4, ed: 7, ts: { bl: 1 } }] };
+        TextX.apply(body, track(body, remove(4, 3), 'A'));
+        TextX.apply(body, track(body, insert(4, '七天'), 'B'));
+        expect(body.revisions).toMatchObject({
+            A1: { kind: 'delete', at: { offset: 4 }, fragment: { dataStream: '三十天', textRuns: [{ st: 0, ed: 3, ts: { bl: 1 } }] } },
+            B1: { kind: 'insert', spans: [{ start: 4, end: 6 }] },
+        });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'accept'));
+        expect(Object.keys(body.revisions!)).toEqual(['B1']);
+        expect(body.dataStream).toBe('交付期为七天。\r\n');
+    });
+
+    it('keeps imported deletion ordinals between the text removed on either side', () => {
+        const body: IDocumentBody = {
+            dataStream: '交付期为七天。\r\n',
+            revisions: {
+                old: { kind: 'delete', at: { offset: 4, bias: 'left' }, order: 0, source: { part: 'body', order: 0 },
+                    author: { name: '甲' }, fragment: { dataStream: '三十天' } },
+                added: { kind: 'insert', author: { name: '乙' }, spans: [{ start: 4, end: 6 }] },
+            },
+        };
+        for (const [offset, id] of [[3, 'first'], [2, 'second'], [2, 'third']] as const) {
+            TextX.apply(body, track(body, remove(offset, 1), id));
+            expect(getDocumentReviewedText(body, 'original')).toBe('交付期为三十天。\r\n');
+        }
+        for (const id of ['first1', 'old', 'second1', 'third1', 'added']) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        }
+        expect(body.dataStream).toBe('交付期为三十天。\r\n');
+    });
+
+    it('normalizes a tracked replacement at its original deletion anchor', () => {
+        const body: IDocumentBody = { dataStream: 'ABC\r\n' };
+        const replacement = track(body, [...insert(1, '123'), { t: TextXActionType.DELETE, len: 1 }], 'A');
+        TextX.apply(body, replacement);
+        expect(body.revisions).toMatchObject({ A1: { spans: [{ start: 1, end: 4 }] }, A2: { at: { offset: 1 }, fragment: { dataStream: 'B' } } });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A2', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe('ABC\r\n');
+    });
+
+    it.each(['left', 'right'] as const)('keeps peer text when rejection races an interior insertion (%s)', (priority) => {
+        const body: IDocumentBody = { dataStream: '甲乙\r\n' };
+        TextX.apply(body, track(body, insert(1, 'XY'), 'A'));
+        const decision = buildDocumentRevisionDecision(body, 'A1', 'reject');
+        const result = converge(body, decision, track(body, insert(2, '!'), 'B'), priority);
+        expect(result.dataStream).toBe('甲!乙\r\n');
+        expect(result.revisions).toEqual({ B1: expect.objectContaining({ spans: [{ start: 1, end: 2 }] }) });
+    });
+
+    it('keeps unrelated inserted text through compose, undo and redo', () => {
+        const initial: IDocumentBody = { dataStream: '甲乙\r\n' };
+        const body = structuredClone(initial);
+        const a = track(body, insert(1, 'XY'), 'A');
+        const b = insert(2, '!');
+        const composed = TextX.compose(a, b);
+        const redo = TextX.makeInvertible(composed, body);
+        const undo = TextX.invert(redo);
+        TextX.apply(body, redo);
+        expect(body.revisions?.A1).toMatchObject({ spans: [{ start: 1, end: 2 }, { start: 3, end: 4 }] });
+        TextX.apply(body, undo);
+        expect(body.dataStream).toBe(initial.dataStream);
+        expect(body.revisions).toBeUndefined();
+        TextX.apply(body, redo);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe('甲!乙\r\n');
+    });
+
+    it.each(['left', 'right'] as const)('captures overlapping source characters once when two writers delete concurrently (%s)', (priority) => {
+        const body: IDocumentBody = { dataStream: 'abcde\r\n' };
+        for (const [from, length] of [[1, 2], [2, 2], [0, 2]]) {
+            const both = converge(body, track(body, remove(1, 2), 'A'), track(body, remove(from, length), 'B'), priority);
+            for (const id of Object.keys(both.revisions ?? {})) TextX.apply(both, buildDocumentRevisionDecision(both, id, 'reject'));
+            expect(both.dataStream).toBe(body.dataStream);
+            expect(both.revisions).toBeUndefined();
+        }
+    });
+
+    it('reports a stale deletion if a peer inserted inside its source characters', () => {
+        const body: IDocumentBody = { dataStream: 'abcde\r\n' };
+        const tracked = track(body, remove(1, 2), 'A');
+        expect(() => TextX.transform(tracked, insert(2, '!'), 'right')).toThrow('concurrent inserted text');
+    });
+
+    it('reports a stale decision when a peer is capturing the same source in a new deletion', () => {
+        const body: IDocumentBody = { dataStream: 'abcd\r\n' };
+        TextX.apply(body, track(body, insert(1, 'XY'), 'A'));
+        const capture = track(body, remove(2, 2), 'B');
+        const decision = buildDocumentRevisionDecision(body, 'A1', 'reject');
+        for (const priority of ['left', 'right'] as const) {
+            expect(() => TextX.transform(capture, decision, priority)).toThrow('source of this decision');
+            expect(() => TextX.transform(decision, capture, priority)).toThrow('source of this decision');
+        }
+        TextX.apply(body, capture);
+        const original = buildDocumentRevisionDecision(body, 'A1', 'accept');
+        const dependent = buildDocumentRevisionDecision(body, 'B1', 'reject');
+        expect(() => TextX.transform(original, dependent)).toThrow('source of this decision');
+        expect(() => TextX.transform(dependent, original)).toThrow('source of this decision');
+    });
+
+    it('reports a conflict when a same-target decision is part of a compound with unrelated text', () => {
+        const body: IDocumentBody = { dataStream: 'abcd\r\n' };
+        TextX.apply(body, track(body, remove(1, 2), 'A'));
+        const reject = buildDocumentRevisionDecision(body, 'A1', 'reject');
+        const compound = TextX.compose(reject, insert(0, '!'));
+        for (const priority of ['left', 'right'] as const) {
+            expect(() => TextX.transform(compound, reject, priority)).toThrow('edit in this transaction');
+            expect(() => TextX.transform(reject, compound, priority)).toThrow('edit in this transaction');
+        }
+    });
+
+    it('restores each side of a rebased insertion rejection without duplicating its text', () => {
+        const body: IDocumentBody = { dataStream: 'abcd\r\n', revisions: { A: { kind: 'insert', spans: [{ start: 1, end: 3 }], author: { name: 'Original author' } } } };
+        const peer = insert(2, '!');
+        const reject = TextX.makeInvertible(buildDocumentRevisionDecision(body, 'A', 'reject'), body);
+        const rebased = TextX.transform(reject, peer, 'right');
+        TextX.apply(body, peer);
+        TextX.apply(body, rebased);
+        expect(body.dataStream).toBe('a!d\r\n');
+        TextX.apply(body, TextX.invert(rebased));
+        expect(body.dataStream).toBe('ab!cd\r\n');
+        expect(body.revisions?.A).toMatchObject({ spans: [{ start: 1, end: 2 }, { start: 3, end: 4 }] });
+    });
+
+    it.each(['left', 'right'] as const)('commits one same-target decision in either order (%s)', (priority) => {
+        for (const change of [insert(2, 'xy'), remove(1, 2)]) {
+            const body: IDocumentBody = { dataStream: 'abcd\r\n' };
+            TextX.apply(body, track(body, change, 'A'));
+            for (const own of ['accept', 'reject'] as const) {
+                for (const peer of ['accept', 'reject'] as const) {
+                    const a = buildDocumentRevisionDecision(body, 'A1', own);
+                    const b = buildDocumentRevisionDecision(body, 'A1', peer);
+                    const actual = converge(body, a, b, priority);
+                    const expected = TextX.apply(structuredClone(body), priority === 'left' ? a : b);
+                    expect(actual.dataStream).toBe(expected.dataStream);
+                    expect(actual.revisions).toBeUndefined();
+                }
+            }
+        }
+    });
+
+    it.each(['accept', 'reject'] as const)('keeps track of a third holder after two concurrent sibling deletions (%s)', (choice) => {
+        const body: IDocumentBody = { dataStream: 'pq\r\n' };
+        TextX.apply(body, track(body, insert(1, 'XYZ'), 'A'));
+        for (const author of ['B', 'C', 'D']) TextX.apply(body, track(body, remove(1, 1), author));
+        const b = buildDocumentRevisionDecision(body, 'B1', 'accept');
+        const c = buildDocumentRevisionDecision(body, 'C1', choice);
+        const after = converge(body, b, c, 'left');
+        expect(Object.keys(after.revisions!).sort()).toEqual(['A1', 'D1']);
+        const last = buildDocumentRevisionDecision(body, 'D1', 'accept');
+        const cAfterB = TextX.transform(c, b, 'right');
+        const lastAfterBoth = TextX.transform(TextX.transform(last, b, 'right'), cAfterB, 'right');
+        const sequential = buildDocumentRevisionDecision(after, 'D1', 'accept');
+        expect(lastAfterBoth).toEqual(sequential);
+        TextX.apply(after, lastAfterBoth);
+        if (choice === 'accept') {
+            expect(after.revisions).toBeUndefined();
+        } else {
+            expect(after.revisions?.A1).toMatchObject({ spans: [{ start: 1, end: 2 }] });
+        }
+    });
+
+    it('preserves the source order when one deletion exhausts two insertions', () => {
+        const writer = { name: 'Writer' };
+        const body: IDocumentBody = { dataStream: 'pq\r\n', revisions: {
+            A: { kind: 'insert', author: writer, spans: [] },
+            Z: { kind: 'insert', author: writer, spans: [] },
+            B: { kind: 'delete', author: writer, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'X' }, sourceSpans: [{ revisionId: 'Z', start: 0, end: 1 }] },
+            C: { kind: 'delete', author: writer, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'YZ' }, sourceSpans: [{ revisionId: 'Z', start: 0, end: 1 }, { revisionId: 'A', start: 1, end: 2 }] },
+        } };
+        const b = buildDocumentRevisionDecision(body, 'B', 'accept');
+        const c = buildDocumentRevisionDecision(body, 'C', 'accept');
+        const rebased = TextX.transform(c, b, 'right');
+        TextX.apply(body, b);
+        expect(rebased).toEqual(buildDocumentRevisionDecision(body, 'C', 'accept'));
+    });
+
+    it.each(['accept', 'reject'] as const)('resolves a deletion of another writer’s pending insertion after %s', (choice) => {
+        const body: IDocumentBody = { dataStream: '甲乙\r\n' };
+        TextX.apply(body, track(body, insert(1, 'XY'), 'A'));
+        TextX.apply(body, track(body, remove(2, 2), 'B'));
+        expect(body.revisions?.B1).toMatchObject({ fragment: { dataStream: 'Y乙' }, sourceSpans: [{ revisionId: 'A1', start: 0, end: 1 }] });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', choice));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'B1', 'reject'));
+        expect(body.dataStream).toBe(choice === 'accept' ? '甲XY乙\r\n' : '甲乙\r\n');
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it('retains an empty insertion identity while a deleted fragment references it', () => {
+        const body: IDocumentBody = { dataStream: '甲乙\r\n' };
+        TextX.apply(body, track(body, insert(1, 'XY'), 'A'));
+        expect(deletesDocumentRevisionText(body, remove(0, 2))).toBe(true);
+        TextX.apply(body, track(body, remove(1, 2), 'B'));
+        expect(body.revisions?.A1).toMatchObject({ spans: [] });
+        expect(getDocumentTrackedChangeLocations(body)).toEqual(expect.arrayContaining([
+            { revisionId: 'A1', start: 1, end: 1 },
+            { revisionId: 'B1', start: 1, end: 1 },
+        ]));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'B1', 'reject'));
+        expect(body.revisions?.A1).toMatchObject({ spans: [{ start: 1, end: 3 }] });
+        expect(getDocumentTrackedChangeLocations(body)).toEqual([{ revisionId: 'A1', start: 1, end: 3 }]);
+        TextX.apply(body, track(body, remove(1, 2), 'A'));
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it('restores an anchor consumed by a direct deletion using undo', () => {
+        const body: IDocumentBody = { dataStream: '1234567\r\n' };
+        TextX.apply(body, track(body, remove(3, 1), 'A'));
+        const before = structuredClone(body);
+        const deletion = TextX.makeInvertible(remove(1, 4), body);
+        TextX.apply(body, deletion);
+        TextX.apply(body, TextX.invert(deletion));
+        expect(body.revisions).toEqual(before.revisions);
+        expect(body.dataStream).toBe(before.dataStream);
+    });
+
+    it('rebases collapsed deletion anchors at every concurrent insertion boundary', () => {
+        for (const bias of ['left', 'right'] as const) {
+            for (let offset = 0; offset <= 5; offset++) {
+                const body: IDocumentBody = { dataStream: 'abcde\r\n', revisions: {
+                    d: { kind: 'delete', author: { name: 'A' }, at: { offset, bias }, fragment: { dataStream: 'deleted' } },
+                } };
+                for (let start = 0; start < 5; start++) {
+                    for (let end = start + 1; end <= 5; end++) {
+                        const cut = captureDocumentRevisionAnchors(body, remove(start, end - start));
+                        for (let insertion = 0; insertion <= 5; insertion++) {
+                            for (const priority of ['left', 'right'] as const) {
+                                const result = converge(body, cut, insert(insertion, '!'), priority);
+                                expect(result.revisions!.d).toMatchObject({ kind: 'delete', fragment: { dataStream: 'deleted' } });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    it('moves 10,000 deletion anchors without sending their fragments in a direct edit', () => {
+        const body: IDocumentBody = { dataStream: `${'A'.repeat(10_000)}\r\n`, revisions: {} };
+        for (let offset = 0; offset < 10_000; offset++) {
+            body.revisions![String(offset)] = {
+                kind: 'delete',
+                author: { name: 'A' },
+                at: { offset, bias: 'right' },
+                fragment: { dataStream: 'deleted' },
+            };
+        }
+        const actions = insert(0, '😀');
+        expect(captureDocumentRevisionAnchors(body, actions)).toBe(actions);
+        const original = body.revisions!['9999'];
+        TextX.apply(body, actions);
+        expect(body.revisions!['9999']).toMatchObject({ at: { offset: 10001 } });
+        expect('fragment' in original && 'fragment' in body.revisions!['9999'] && original.fragment === body.revisions!['9999'].fragment).toBe(true);
+        const cut = captureDocumentRevisionAnchors(body, remove(1000, 1));
+        expect(JSON.stringify(cut)).not.toContain('deleted');
+        expect(cut.flatMap((a) => a.t === TextXActionType.RETAIN ? a.revisionAnchors ?? [] : []).map((a) => a.before)).toEqual([1000, 1001]);
+    });
+
+    it.each(['left', 'right'] as const)('restores same-point fragments in source order when two reviewers act concurrently (%s)', (priority) => {
+        const body: IDocumentBody = { dataStream: 'AB\r\n', revisions: {
+            z: { kind: 'delete', at: { offset: 1, bias: 'left' }, order: 0, author: { name: '甲' }, fragment: { dataStream: 'first' } },
+            a: { kind: 'delete', at: { offset: 1, bias: 'left' }, order: 1, author: { name: '乙' }, fragment: { dataStream: 'second' } },
+        } };
+        const resolved = converge(body, buildDocumentRevisionDecision(body, 'z', 'reject'), buildDocumentRevisionDecision(body, 'a', 'reject'), priority);
+        expect(resolved.dataStream).toBe('AfirstsecondB\r\n');
+        expect(resolved.revisions).toBeUndefined();
+    });
+
+    it.each([
+        ['insert', 'accept', 'delete', 'LeftRight\r\n'],
+        ['insert', 'reject', undefined, 'LeftRight\r\n'],
+        ['delete', 'accept', undefined, 'LeftRight\r\n'],
+        ['delete', 'reject', 'insert', 'Left\rRight\r\n'],
+    ] as const)('resolves a single paragraph mark owned by both authors (%s %s)', (id, decision, pending, text) => {
+        const body: IDocumentBody = {
+            dataStream: 'LeftRight\r\n',
+            paragraphs: [{ startIndex: 9, paragraphId: 'para_right' }],
+            revisions: {
+                insert: { kind: 'insertParagraphMark', author: { name: 'Alice' }, spans: [] },
+                delete: {
+                    kind: 'deleteParagraphMark',
+                    author: { name: 'Bob' },
+                    at: { offset: 4, bias: 'left' },
+                    fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_left' }] },
+                    sourceSpans: [{ revisionId: 'insert', start: 0, end: 1 }],
+                },
+            },
+        };
+        expect(getDocumentReviewedText(body, 'original')).toBe('LeftRight\r\n');
+        TextX.apply(body, buildDocumentRevisionDecision(body, id, decision));
+        expect(body.dataStream).toBe(text);
+        expect(Object.keys(body.revisions ?? {})).toEqual(pending ? [pending] : []);
+        if (pending === 'insert') expect(body.revisions?.insert).toMatchObject({ spans: [{ start: 4, end: 5 }] });
+        if (pending) {
+            for (const second of ['accept', 'reject'] as const) {
+                const next = structuredClone(body);
+                TextX.apply(next, buildDocumentRevisionDecision(next, pending, second));
+                expect(next.revisions).toBeUndefined();
+                const keep = pending === 'insert' ? second === 'accept' : second === 'reject';
+                expect(next.dataStream).toBe(keep ? 'Left\rRight\r\n' : 'LeftRight\r\n');
+            }
+        }
+    });
+
+    it('keeps the final paragraph of a note when rejecting its tracked terminating mark', () => {
+        const body: IDocumentBody = {
+            dataStream: 'First\rnoRte\r\n',
+            paragraphs: [{ startIndex: 5, paragraphId: 'first' }, { startIndex: 11, paragraphId: 'second' }],
+            revisions: {
+                internal: { kind: 'insertParagraphMark', spans: [{ start: 5, end: 6 }], author: { name: 'Body Reviewer' } },
+                terminal: { kind: 'insertParagraphMark', spans: [{ start: 11, end: 12 }], author: { name: 'Body Reviewer' } },
+            },
+        };
+        const original = snapshot(body);
+        const rejected = JSONX.getInstance().editOp(buildDocumentRevisionDecision(body, 'terminal', 'reject'));
+        const undo = JSONX.invertWithDoc(rejected, original);
+        const resolved = JSONX.apply(original, rejected) as unknown as IDocumentData;
+        expect(resolved.body?.dataStream).toBe('First\rnoRte\r\n');
+        expect(resolved.body?.paragraphs).toEqual(body.paragraphs);
+        expect(Object.keys(resolved.body?.revisions ?? {})).toEqual(['internal']);
+        expect((JSONX.apply(resolved, undo) as unknown as IDocumentData).body).toEqual(body);
+        expect(getDocumentReviewedText(body, 'original')).toBe('FirstnoRte\r\n');
+        expect(getDocumentReviewedText(body, 'original', 11, 12)).toBe('\r');
+    });
+
+    it('restores a removed paragraph mark, style and both paragraph identities', () => {
+        const body: IDocumentBody = { dataStream: 'One\rTwo\r\n', paragraphs: [{ startIndex: 3, paragraphId: 'p1' }, { startIndex: 7, paragraphId: 'p2' }] };
+        const before = structuredClone(body);
+        TextX.apply(body, track(body, remove(3, 1), 'A'));
+        expect(body.revisions?.A1.kind).toBe('deleteParagraphMark');
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe(before.dataStream);
+        expect(body.paragraphs).toEqual(before.paragraphs);
+    });
+
+    it('keeps a single rich deletion fragment on the wire and restores its style on undo', () => {
+        const body: IDocumentBody = { dataStream: 'Aunique-fragmentB\r\n', textRuns: [{ st: 1, ed: 16, ts: { bl: 1 } }] };
+        const original = structuredClone(body);
+        const operation = track(body, remove(1, 15), 'A');
+        const undo = JSONX.invertWithDoc(JSONX.getInstance().editOp(operation), snapshot(body));
+        expect(JSON.stringify(operation).match(/unique-fragment/g)).toHaveLength(1);
+        const removed = JSONX.apply(snapshot(body), JSONX.getInstance().editOp(operation)) as unknown as IDocumentData;
+        const restored = JSONX.apply(removed, undo) as unknown as IDocumentData;
+        expect(restored.body?.dataStream).toBe(original.dataStream);
+        expect(restored.body?.textRuns).toEqual(original.textRuns);
+    });
+
+    it('rebuilds the local undo from the receiver after the source formatting changes', () => {
+        const body: IDocumentBody = { dataStream: 'AB\r\n' };
+        const operation = track(body, remove(0, 1), 'A');
+        TextX.apply(body, [{ t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] } }]);
+        const inverse = TextX.invert(TextX.makeInvertible(operation, body));
+        TextX.apply(body, operation);
+        TextX.apply(body, inverse);
+        expect(body.textRuns).toEqual([{ st: 0, ed: 1, ts: { bl: 1 } }]);
+    });
+
+    it.each([CustomRangeType.HYPERLINK, CustomRangeType.COMMENT, CustomRangeType.FOOTNOTE])('restores both explicit endpoints and the identity of range type %s', (rangeType) => {
+        const range = { startIndex: 1, endIndex: 4, rangeId: 'reference', rangeType, properties: { noteId: 'note' } };
+        const body: IDocumentBody = { dataStream: 'A\x1FXY\x1EB\r\n', customRanges: [range] };
+        expect(() => track(body, remove(1, 2), 'A')).toThrow('Unsupported partial tracked range');
+        const deletion = track(body, remove(1, 4), 'A');
+        TextX.apply(body, deletion);
+        expect(body.dataStream).toBe('AB\r\n');
+        expect(body.revisions?.A1).toMatchObject({ fragment: { dataStream: '\x1FXY\x1E', customRanges: [{ ...range, startIndex: 0, endIndex: 3 }] } });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.customRanges).toEqual([range]);
+        expect(body.dataStream).toBe('A\x1FXY\x1EB\r\n');
+    });
+
+    it('keeps one hyperlink around text typed inside its label', () => {
+        const link = { rangeType: CustomRangeType.HYPERLINK, rangeId: 'link', startIndex: 0, endIndex: 4, properties: { url: 'https://example.test/a' } };
+        const body: IDocumentBody = { dataStream: 'Alpha\r\n', customRanges: [link] };
+        TextX.apply(body, track(body, insert(3, '字'), 'A'));
+        expect(body.customRanges).toEqual([{ ...link, startIndex: 0, endIndex: 5 }]);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe('Alpha\r\n');
+        expect(body.customRanges).toEqual([{ ...link, startIndex: 0, endIndex: 4 }]);
+    });
+
+    it.each([['A1', 'A2'], ['A2', 'A1']])('restores the hyperlink address when rejecting %s before %s', (first, second) => {
+        const url = 'https://example.test/old';
+        const link = { rangeType: CustomRangeType.HYPERLINK, rangeId: 'link', startIndex: 0, endIndex: 4, properties: { url } };
+        const body: IDocumentBody = { dataStream: 'Alpha\r\n', customRanges: [link] };
+        const edit: TextXAction = { t: TextXActionType.RETAIN, len: 5, body: {
+            dataStream: '', customRanges: [{ ...link, properties: { url: 'https://example.test/new' } }],
+        } };
+        TextX.apply(body, track(body, [edit], 'A'));
+        expect(body.revisions).toMatchObject({ A1: { target: 'fieldCode' }, A2: { target: 'fieldCode' } });
+        for (const id of [first, second]) TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        expect(body.customRanges).toHaveLength(1);
+        expect(body.customRanges![0].properties).toEqual({ url });
+        expect(body.dataStream).toBe('Alpha\r\n');
+    });
+
+    it('restores the stale flag and absent cache when rejecting a REF refresh', () => {
+        const field = { rangeId: 'ref', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 4,
+            properties: { fieldType: 'REF', instruction: 'REF mark', dirty: 1 } };
+        const body: IDocumentBody = { dataStream: '\x1Fold\x1E\r\n', customRanges: [structuredClone(field)] };
+        const edit: TextXAction[] = [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.INSERT, len: 3, body: { dataStream: 'new' }, valueRangeId: 'ref' },
+            { t: TextXActionType.DELETE, len: 3, valueRangeId: 'ref' },
+            { t: TextXActionType.RETAIN, len: 0, rangeUpdates: [{ rangeId: 'ref',
+                range: { ...field, properties: { ...field.properties, cachedResult: 'new', dirty: 0 } },
+                propertyPaths: [['cachedResult'], ['dirty']] }] },
+        ];
+        TextX.apply(body, track(body, edit, 'A'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A2', 'reject'));
+        expect(body.dataStream).toBe('\x1Fold\x1E\r\n');
+        expect(body.customRanges).toEqual([field]);
+    });
+
+    it('restores a whole multi-paragraph field and its stable ID', () => {
+        const field = { rangeType: CustomRangeType.FIELD, rangeId: 'toc', startIndex: 1, endIndex: 6, properties: { fieldType: 'TOC' } };
+        const body: IDocumentBody = { dataStream: 'A\x1FX\rY!\x1EB\r\n', customRanges: [field], paragraphs: [{ startIndex: 3, paragraphId: 'entry' }] };
+        TextX.apply(body, track(body, remove(1, 6), 'A'));
+        expect(Object.keys(body.revisions!)).toEqual(['A1']);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe('A\x1FX\rY!\x1EB\r\n');
+        expect(body.customRanges).toEqual([field]);
+        expect(body.paragraphs?.[0].paragraphId).toBe('entry');
+    });
+
+    it('restores the same inline object references at their original positions', () => {
+        const body: IDocumentBody = { dataStream: 'A\bB\bC\r\n', customBlocks: [
+            { startIndex: 1, blockId: 'drawing-first' },
+            { startIndex: 3, blockId: 'drawing-second' },
+        ] };
+        const original = structuredClone(body);
+        TextX.apply(body, track(body, remove(1, 3), 'A'));
+        expect(body.revisions?.A1).toMatchObject({ fragment: { dataStream: '\bB\b', customBlocks: [
+            { startIndex: 0, blockId: 'drawing-first' },
+            { startIndex: 2, blockId: 'drawing-second' },
+        ] } });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.customBlocks).toEqual(original.customBlocks);
+        expect(body.dataStream).toBe(original.dataStream);
+        expect(() => track(body, insert(0, '\b'), 'A')).toThrow('Unsupported tracked inline object');
+    });
+
+    it('rejects malformed revision updates before changing any data', () => {
+        const body: IDocumentBody = { dataStream: 'AB\r\n' };
+        const actions: TextXAction[] = [...insert(1, 'x'), { t: TextXActionType.RETAIN, len: 0, revisionUpdates: [{ revisionId: 'x', revision: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 3, end: 10 }] } }] }];
+        expect(() => TextX.apply(body, actions)).toThrow();
+        expect(body).toEqual({ dataStream: 'AB\r\n' });
+    });
+});

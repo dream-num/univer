@@ -98,24 +98,22 @@ export function ArabicHandler(
     sectionBreakConfig: ISectionBreakConfig,
     paragraph: IParagraph
 ) {
-    // Combine Arabic phrases
     const config = getFontCreateConfig(index, viewModel, paragraphNode, sectionBreakConfig, paragraph);
-    const glyph = [];
+    const start = paragraphNode.contentStartIndex + index;
+    const run = viewModel.getTextRun(start);
+    // Canvas shapes joined letters together, but each differently formatted run needs its own font.
+    const limit = run ? Math.min(charArray.length, run.ed - start) : charArray.length;
     let step = 0;
-
-    for (let i = 0; i < charArray.length; i++) {
-        const newChar = charArray[i];
-        if (hasArabic(newChar)) {
-            glyph.push(newChar);
-            step++;
-        } else {
+    while (step < limit && hasArabic(charArray[step])) {
+        if (!run && step > 0 && viewModel.getTextRun(start + step)) {
             break;
         }
+        step++;
     }
 
     return {
         step,
-        glyphGroup: [createSkeletonLetterGlyph(glyph.join(''), config)],
+        glyphGroup: [createSkeletonLetterGlyph(charArray.slice(0, step), config)],
     };
 }
 

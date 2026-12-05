@@ -19,6 +19,9 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
         panel: {
+            allItems: 'Semua komentar dan perubahan',
+            empty: 'Tidak ada komentar atau perubahan',
+            replyToChange: 'Balas perubahan ini',
             title: 'Manajemen komentar',
             addComment: 'Tambah komentar',
             openComments: 'Buka komentar',

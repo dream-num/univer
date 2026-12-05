@@ -27,6 +27,7 @@ import {
     Injector,
     IUndoRedoService,
     IUniverInstanceService,
+    JSONX,
     LocalUndoRedoService,
     UniverInstanceService,
 } from '@univerjs/core';
@@ -54,6 +55,7 @@ function createService(intercept = false) {
     }
     injector.add([DocStateChangeManagerService]);
     return {
+        injector,
         service: injector.get(DocStateChangeManagerService),
         emitter: injector.get(DocStateEmitService),
         undoRedoService: injector.get(IUndoRedoService),
@@ -234,6 +236,42 @@ describe('DocStateChangeManagerService', () => {
                 },
             }],
         });
+    });
+
+    it.each(['header', 'footer', 'note', ''])('retains the exact inverse of each replay in story "%s"', (segmentId) => {
+        const { injector, emitter, undoRedoService, univerInstanceService } = createService();
+        univerInstanceService.__addUnit(injector.createInstance(DocumentDataModel, { id: 'doc-1' }));
+        univerInstanceService.focusUnit('doc-1');
+        const info = { operationId: 'review-transaction', fromRevision: 2, originalKind: 'suggest' };
+        const original = JSONX.getInstance().insertOp(['key'], 'original');
+        const inverse = JSONX.getInstance().removeOp(['key'], 'actual');
+        const redo = JSONX.getInstance().insertOp(['key'], 'actual');
+        emitter.emitStateChangeInfo(createChange({
+            segmentId,
+            redoState: { actions: original, reviewSubmission: { ...info, kind: 'suggest' } },
+        }));
+        const emitReplay = (direction: 'undo' | 'redo', actions: typeof original, overrides: object = {}) => {
+            emitter.emitStateChangeInfo(createChange({
+                segmentId,
+                trigger: `univer.command.${direction}`,
+                redoState: { actions: null, reviewReplay: { ...info, direction } },
+                undoState: { actions },
+                ...overrides,
+            }));
+        };
+        const item = undoRedoService.pitchTopUndoElement()!;
+        emitReplay('undo', redo, { segmentId: 'another-story' });
+        emitReplay('undo', redo, { redoState: { actions: null } });
+        emitReplay('undo', redo, { redoState: { actions: null, reviewReplay: { ...info, operationId: 'other', direction: 'undo' } } });
+        expect(item.redoMutations[0].params).toMatchObject({ actions: original });
+        for (let i = 0; i < 2; i++) {
+            emitReplay('undo', redo);
+            undoRedoService.popUndoToRedo();
+            expect(undoRedoService.pitchTopRedoElement()!.redoMutations[0].params).toMatchObject({ actions: redo, reviewReplay: { ...info, direction: 'redo' } });
+            emitReplay('redo', inverse);
+            undoRedoService.popRedoToUndo();
+            expect(undoRedoService.pitchTopUndoElement()!.undoMutations[0].params).toMatchObject({ actions: inverse, reviewReplay: { ...info, direction: 'undo' } });
+        }
     });
 
     it('flushes debounced history before switching document segments', () => {

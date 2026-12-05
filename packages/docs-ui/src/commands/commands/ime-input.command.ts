@@ -29,7 +29,7 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DOC_IME_ROLLBACK, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
     getCustomDecorationAtPosition,
@@ -89,16 +89,27 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             } = historyParams;
             const rollbackMutationParams: IRichTextEditingMutationParams = {
                 ...undoMutationParams,
+                segmentId: previousActiveRange.segmentId,
                 textRanges: previousDocRanges.length ? previousDocRanges : [previousActiveRange],
                 options: previousSelectionOptions ?? undefined,
                 noHistory: true,
                 trigger: IMEInputCommand.id,
             };
 
-            return Boolean(commandService.syncExecuteCommand<
-                IRichTextEditingMutationParams,
-                IRichTextEditingMutationParams
-            >(RichTextEditingMutation.id, rollbackMutationParams));
+            const localRollback = { onlyLocal: true, [DOC_IME_ROLLBACK]: true };
+            const rolledBack = commandService.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
+                RichTextEditingMutation.id, rollbackMutationParams, localRollback
+            );
+            const segmentId = previousActiveRange.segmentId;
+            if (rolledBack && historyParams.createdTextRuns && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns?.length === 0) {
+                // TextX removed the candidate's styled run. Restore the absent property only if no runs remain.
+                const path = [...getRichTextEditPath(docDataModel, segmentId), 'textRuns'];
+                return Boolean(commandService.syncExecuteCommand(RichTextEditingMutation.id, {
+                    ...rollbackMutationParams,
+                    actions: JSONX.getInstance().removeOp(path, []),
+                }, localRollback));
+            }
+            return Boolean(rolledBack);
         }
 
         const { style, segmentId } = previousActiveRange;
@@ -262,12 +273,14 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
 
         doMutation.params!.isCompositionEnd = isCompositionEnd;
 
+        const hadTextRuns = body.textRuns !== undefined;
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
             IRichTextEditingMutationParams
         >(doMutation.id, doMutation.params);
 
-        imeInputManagerService.pushUndoRedoMutationParams(result, doMutation.params!);
+        const createdTextRuns = !hadTextRuns && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns !== undefined;
+        imeInputManagerService.pushUndoRedoMutationParams(result, doMutation.params!, createdTextRuns);
         if (replacesComplexSelection) {
             imeInputManagerService.setCompositionRange({
                 ...previousActiveRange,

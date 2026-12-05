@@ -17,9 +17,10 @@
 import type { ITextRange, Nullable } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import { Disposable, Inject } from '@univerjs/core';
+import { DOC_REVIEW_PANEL } from '@univerjs/docs-ui';
 import { ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
 import { ISidebarService } from '@univerjs/ui';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, distinctUntilChanged, map, startWith } from 'rxjs';
 
 export class DocThreadCommentService extends Disposable {
     private _addingComment$ = new BehaviorSubject<Nullable<IThreadComment & ITextRange>>(undefined);
@@ -35,6 +36,15 @@ export class DocThreadCommentService extends Disposable {
     ) {
         super();
 
+        let ownedPanel = false;
+        this.disposeWithMe(this._sidebarService.sidebarOptions$.pipe(
+            startWith(this._sidebarService.options),
+            map((options) => options.visible === true && options.children?.label === DOC_REVIEW_PANEL),
+            distinctUntilChanged()
+        ).subscribe((visible) => {
+            if (visible || ownedPanel) this._threadCommentPanelService.setPanelVisible(visible);
+            ownedPanel = visible;
+        }));
         this.disposeWithMe(() => {
             this._addingComment$.complete();
         });

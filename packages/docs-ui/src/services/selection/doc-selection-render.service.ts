@@ -450,13 +450,37 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             let { startOffset, endOffset, startNodePosition, endNodePosition } = range;
             // Published ranges use sorted offsets. Keep their anchor and focus
             // when rebuilding a backward selection after layout or zoom changes.
-            if (rangeType !== DOC_RANGE_TYPE.RECT && range.direction === RANGE_DIRECTION.BACKWARD && startOffset < endOffset) {
+            if (rangeType !== DOC_RANGE_TYPE.RECT && range.direction === RANGE_DIRECTION.BACKWARD && startOffset <= endOffset) {
                 [startOffset, endOffset] = [endOffset, startOffset];
                 [startNodePosition, endNodePosition] = [endNodePosition, startNodePosition];
             }
             const rangeStyle = range.style ?? style;
 
-            if (rangeType !== DOC_RANGE_TYPE.RECT && startOffset === endOffset) {
+            // A saved body edge can be immediately after a deletion at the same offset.
+            const hasReviewEdges = startNodePosition?.fragmentPosition || endNodePosition?.fragmentPosition ||
+                ((startNodePosition || endNodePosition) && this._context.unit?.getSelfOrHeaderFooterModel?.(segmentId)?.getBody()?.revisions);
+            if (rangeType !== DOC_RANGE_TYPE.RECT && hasReviewEdges) {
+                const resolveEdge = (offset: number, position?: Nullable<INodePosition>) => {
+                    if (position?.fragmentPosition) {
+                        const fragment = docSkeleton.findNodePositionByRevision(position.fragmentPosition, position.isBack, segmentPage);
+                        if (fragment && docSkeleton.findCharIndexByPosition(fragment) === offset) return fragment;
+                        return docSkeleton.findNodePositionByCharIndex(offset, true, segmentId, segmentPage);
+                    }
+                    const isBack = position?.isBack ?? true;
+                    const index = isBack ? offset : offset - 1;
+                    const node = docSkeleton.findNodePositionByCharIndex(index, isBack, segmentId, segmentPage);
+                    if (!node?.fragmentPosition || !position) return node;
+                    const bodyNode = docSkeleton.findNodePositionByCharIndex(index, false, segmentId, segmentPage);
+                    return bodyNode && { ...bodyNode, isBack };
+                };
+                const anchor = resolveEdge(startOffset, startNodePosition);
+                const focus = endNodePosition || startOffset !== endOffset ? resolveEdge(endOffset, endNodePosition) : null;
+                if (anchor && (focus || startOffset === endOffset)) {
+                    this._addTextRange(new TextRange(scene, document, docSkeleton, anchor, focus, rangeStyle, segmentId, segmentPage));
+                } else {
+                    generalAddRange(startOffset, endOffset, rangeStyle);
+                }
+            } else if (rangeType !== DOC_RANGE_TYPE.RECT && startOffset === endOffset) {
                 const textRange = cursorConvertToTextRange(
                     scene,
                     {

@@ -981,7 +981,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
     private async _pasteFiles(files: File[], pasteType: IPasteHookValueType, target: ISheetRangeLocation): Promise<boolean> {
         return this._executePaste((h, payload) => {
             return h.onPasteFiles?.(payload, files, { pasteType });
-        }, target, { pasteType });
+        }, target, { pasteType, skipCellCopy: files.length > 0 && files.every((file) => file.type.startsWith('image/')) });
     }
 
     private async _pastePlainText(text: string, pasteType: IPasteHookValueType, target: ISheetRangeLocation): Promise<boolean> {
@@ -1325,12 +1325,13 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             copyType: source?.copyType || COPY_TYPE.COPY,
             copyId: source?.copyId,
             pasteType,
+            skipCellCopy: objectOnly,
         };
         const hooks = this._clipboardHooks;
         const enabledHooks: ISheetClipboardHook[] = [];
         const executePaste = (): boolean => {
             const disableCopying = hooks.some(
-                (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range: pastedRange }, payload) === false
+                (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range: pastedRange }, payload, cellMatrix) === false
             );
             if (disableCopying) {
                 if (!objectOnly) {

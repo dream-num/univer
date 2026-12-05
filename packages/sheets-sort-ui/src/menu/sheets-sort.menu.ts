@@ -26,7 +26,11 @@ import {
     WorksheetSortPermission,
 } from '@univerjs/sheets';
 import { SheetsSortService } from '@univerjs/sheets-sort';
-import { getCurrentExclusiveRangeInterest$, getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
+import {
+    getCurrentExclusiveRangeInterest$,
+    getCurrentRangeDisable$,
+    getObservableWithExclusiveRange$,
+} from '@univerjs/sheets-ui';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
 import { combineLatest, map, startWith } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
@@ -66,11 +70,11 @@ export function sortRangeMenuFactory(accessor: IAccessor): IMenuItem<LocaleKey> 
         icon: 'AscendingIcon',
         tooltip: 'sheets-sort-ui.general.sort',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
-        disabled$: getSortRangeDisabled$(accessor, {
+        disabled$: getObservableWithExclusiveRange$(accessor, getSortRangeDisabled$(accessor, {
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetSortPermission, WorksheetEditPermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
+        }), undefined, true),
     };
 }
 
@@ -127,11 +131,11 @@ export function sortRangeCtxMenuFactory(accessor: IAccessor): IMenuItem<LocaleKe
         type: MenuItemType.SUBITEMS,
         icon: 'AscendingIcon',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
-        disabled$: getSortRangeDisabled$(accessor, {
+        disabled$: getObservableWithExclusiveRange$(accessor, getSortRangeDisabled$(accessor, {
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetSortPermission, WorksheetEditPermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
+        }), undefined, true),
     };
 }
 

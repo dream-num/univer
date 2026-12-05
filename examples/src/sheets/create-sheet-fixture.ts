@@ -828,7 +828,7 @@ function createCommentBody(id: string, text: string): IDocumentBody {
     return {
         dataStream,
         textRuns: [],
-        paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: `${id}-paragraph` }],
+        paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: `para_${id}` }],
         sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: `${id}-section` }],
     };
 }

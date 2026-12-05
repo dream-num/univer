@@ -417,7 +417,7 @@ function createDocumentBody(
     });
 
     body.paragraphs?.forEach((paragraph, index) => {
-        paragraph.paragraphId = `paragraph-${index + 1}`;
+        paragraph.paragraphId = `para_${index + 1}`;
     });
     body.sectionBreaks?.forEach((sectionBreak, index) => {
         if (!['section-main', 'section-columns'].includes(sectionBreak.sectionId)) {
@@ -482,7 +482,7 @@ function createTableStream(): ITableStreamData {
             dataStream += DataStreamTreeTokenType.SECTION_BREAK + DataStreamTreeTokenType.TABLE_CELL_END;
 
             paragraphs.push({
-                paragraphId: `paragraph-table-${rowIndex + 1}-${columnIndex + 1}`,
+                paragraphId: `para_table-${rowIndex + 1}-${columnIndex + 1}`,
                 startIndex: paragraphIndex,
                 paragraphStyle: {
                     horizontalAlign: rowIndex === 0 ? HorizontalAlign.CENTER : HorizontalAlign.LEFT,
@@ -527,7 +527,7 @@ function appendCapabilityTable(snapshot: IDocumentData): void {
         + body.dataStream.slice(tableStart);
     body.paragraphs?.push(
         ...tableStream.paragraphs.map((paragraph) => ({ ...paragraph, startIndex: paragraph.startIndex + tableStart })),
-        { paragraphId: 'paragraph-after-table', startIndex: tableStart + tableStream.dataStream.length }
+        { paragraphId: 'para_after-table', startIndex: tableStart + tableStream.dataStream.length }
     );
     body.sectionBreaks?.push(...tableStream.sectionBreaks.map((sectionBreak) => ({
         ...sectionBreak,
@@ -580,7 +580,7 @@ function createSegmentBody(
     return {
         dataStream: `${text}\r\n`,
         paragraphs: [{
-            paragraphId: `paragraph-${segment}-${text.replaceAll(' ', '-').toLowerCase()}`,
+            paragraphId: `para_${segment}-${text.replaceAll(' ', '-').toLowerCase()}`,
             startIndex: text.length,
             paragraphStyle: { horizontalAlign: align, lineSpacing: 1 },
         }],
@@ -652,7 +652,7 @@ function createCommentBody(id: string, text: string): IDocumentBody {
     return {
         dataStream,
         textRuns: [],
-        paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: `${id}-paragraph` }],
+        paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: `para_${id}` }],
         sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: `${id}-section` }],
     };
 }

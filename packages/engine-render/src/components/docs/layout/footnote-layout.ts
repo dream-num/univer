@@ -130,6 +130,7 @@ export function layoutNoteSegment(
         lists: { ...sectionConfig.lists, ...dataModel.lists },
         documentTextStyle: reference.label == null ? sectionConfig.documentTextStyle : { ...sectionConfig.documentTextStyle, fs: 10 },
     };
+    const note = parentContext.dataModel.getSnapshot().notes?.[reference.noteId];
     const ctx: ILayoutContext = {
         ...parentContext,
         viewModel,
@@ -139,10 +140,9 @@ export function layoutNoteSegment(
         noteReferences: undefined,
         footnoteLayout: undefined,
         endnoteLayout: undefined,
-        noteLabel: parentContext.dataModel.getSnapshot().notes?.[reference.noteId]?.showBodyReference === false
-            ? undefined
-            : reference.label,
-        noteReferenceTextStyle: parentContext.dataModel.getSnapshot().notes?.[reference.noteId]?.referenceTextStyle,
+        noteLabel: reference.label,
+        showImplicitNoteLabel: note?.showBodyReference,
+        noteReferenceTextStyle: note?.referenceTextStyle,
         noteSegmentId: reference.noteId,
         footnoteFirstColumn: constraints.firstColumn,
         deferSlicedTableLayout: undefined,

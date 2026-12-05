@@ -387,6 +387,7 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges: docRanges,
             },

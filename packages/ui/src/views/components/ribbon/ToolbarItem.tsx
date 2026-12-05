@@ -378,7 +378,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
                               univer-border-0 univer-bg-transparent univer-text-inherit
                               focus-visible:univer-ring-2 focus-visible:univer-ring-primary-600
                             `, toolbarButtonSelectorTriggerVariants({ disabled, active: activated }), {
-                                'univer-absolute univer-bottom-0 univer-h-4 univer-w-full univer-justify-center univer-rounded-b univer-rounded-t-none': grid && large,
+                                'univer-absolute univer-bottom-0 univer-z-[2] univer-h-4 univer-w-full univer-justify-center univer-rounded-b univer-rounded-t-none': grid && large,
                                 'univer-h-full univer-w-4 univer-flex-none univer-justify-center': grid && !large,
                                 'univer-flex-1 univer-justify-start': alignIconStart,
                             })}

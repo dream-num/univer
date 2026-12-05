@@ -186,7 +186,8 @@ export function compareNodePositionLogic(pos1: INodePosition, pos2: INodePositio
         return true;
     }
 
-    return true;
+    // A backward selection may begin and end on opposite edges of the same glyph.
+    return pos1.isBack || !pos2.isBack;
 }
 
 export function compareNodePosition(pos1: INodePosition, pos2: INodePosition) {

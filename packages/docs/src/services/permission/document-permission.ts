@@ -15,6 +15,7 @@
  */
 
 import type { IPermissionService } from '@univerjs/core';
+import { PermissionStatus } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { DocumentCommentPermission } from './permission-point/document/comment';
 import { DocumentCopyPermission } from './permission-point/document/copy';
@@ -31,6 +32,8 @@ export const DOCUMENT_UNIT_PERMISSION_ACTIONS = [
     UnitAction.Print,
     UnitAction.Export,
     UnitAction.Comment,
+    UnitAction.SuggestChanges,
+    UnitAction.ReviewChanges,
 ] as const;
 
 export type DocumentUnitPermissionAction = typeof DOCUMENT_UNIT_PERMISSION_ACTIONS[number];
@@ -78,6 +81,16 @@ export function createDocumentPermissionPoint(
                 return new DocumentExportPermission(unitId);
             case UnitAction.Comment:
                 return new DocumentCommentPermission(unitId);
+            case UnitAction.SuggestChanges:
+            case UnitAction.ReviewChanges:
+                return {
+                    unitId,
+                    type: UnitObject.Document,
+                    subType: action,
+                    status: PermissionStatus.INIT,
+                    id: `${UnitObject.Document}.${action}_${unitId}`,
+                    value: false,
+                };
             default:
                 throw new Error(`Unsupported Document permission action: ${action}`);
         }
@@ -104,7 +117,8 @@ export function getDocumentPermissionValue(
     objectId: string,
     action: UnitAction
 ): boolean {
-    return permissionService.getPermissionPoint(createDocumentPermissionPoint(unitId, objectId, action).id)?.value ?? true;
+    const point = createDocumentPermissionPoint(unitId, objectId, action);
+    return permissionService.getPermissionPoint(point.id)?.value ?? point.value;
 }
 
 /**
@@ -146,9 +160,10 @@ export function clearDocumentPermissionValuesForUnit(
 export function canEditDocumentTargets(
     permissionService: IPermissionService,
     unitId: string,
-    objectIds: Iterable<string>
+    objectIds: Iterable<string>,
+    unitAction: DocumentUnitPermissionAction = UnitAction.Edit
 ): boolean {
-    if (!getDocumentPermissionValue(permissionService, unitId, unitId, UnitAction.Edit)) {
+    if (!getDocumentPermissionValue(permissionService, unitId, unitId, unitAction)) {
         return false;
     }
     for (const objectId of objectIds) {

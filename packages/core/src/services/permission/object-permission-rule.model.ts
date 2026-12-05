@@ -78,6 +78,10 @@ export abstract class ObjectPermissionRuleModel<T extends IObjectPermissionRule 
         return [...(this._rules.get(unitId)?.values() ?? [])].map((rule) => Tools.deepClone(rule));
     }
 
+    hasRules(unitId: string): boolean {
+        return (this._rules.get(unitId)?.size ?? 0) > 0;
+    }
+
     getRule(unitId: string, objectType: UnitObject, objectId: string): T | undefined {
         const rule = this._rules.get(unitId)?.get(this._key(objectType, objectId));
         return rule && Tools.deepClone(rule);

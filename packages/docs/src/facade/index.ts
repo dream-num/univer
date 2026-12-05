@@ -19,6 +19,9 @@ import './f-enum';
 
 export {
     FDocument,
+    type FDocumentTrackedChange,
+    type FDocumentTrackedChanges,
+    type IFDocumentReviewResult,
     type IDocumentCustomBlockLayout,
     type IDocumentCustomBlockLayoutItem,
 } from './f-document';

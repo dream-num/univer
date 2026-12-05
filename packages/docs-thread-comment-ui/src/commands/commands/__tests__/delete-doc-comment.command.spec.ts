@@ -16,7 +16,7 @@
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import { CustomDecorationType, ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
-import { DocSelectionManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocReviewService, DocSelectionManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DeleteDocCommentComment } from '../delete-doc-comment.command';
@@ -47,6 +47,7 @@ describe('DeleteDocCommentComment', () => {
         univer = new Univer();
         injector = univer.__getInjector();
         injector.add([DocSelectionManagerService]);
+        injector.add([DocReviewService]);
         injector.add([DocStateEmitService]);
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         commandService = injector.get(ICommandService);
@@ -58,10 +59,11 @@ describe('DeleteDocCommentComment', () => {
         univer.dispose();
     });
 
-    it('removes the comment decoration from the document', async () => {
+    it.each(['direct', 'suggest'] as const)('removes a comment anchor in %s mode', async (mode) => {
         const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
         injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
 
+        injector.get(DocReviewService).setWriteMode(doc, mode);
         const ok = await commandService.executeCommand(DeleteDocCommentComment.id, { unitId: 'doc-1', commentId: 'c1' });
 
         expect(ok).toBe(true);

@@ -109,7 +109,7 @@ export class FontAndBaseLine extends docExtension {
         }
 
         const { cl: colorStyle, pos: position, va: baselineOffset, textFill, glow, outerShadow } = textStyle;
-        const fontColor = getColorStyleForCanvas(colorStyle) || COLOR_BLACK_RGB;
+        const fontColor = this.extensionOffset.revisionColor ?? (getColorStyleForCanvas(colorStyle) || COLOR_BLACK_RGB);
 
         if (this.extensionOffset.renderConfig?.applyTextPosition === BooleanNumber.TRUE
             && typeof position === 'number' && Number.isFinite(position)) {
@@ -134,7 +134,7 @@ export class FontAndBaseLine extends docExtension {
         }
 
         const drawText = () => {
-            if (this._fillTextWithTextFill(ctx, glyph, spanPointWithFont, textFill, fontColor)) {
+            if (!this.extensionOffset.revisionColor && this._fillTextWithTextFill(ctx, glyph, spanPointWithFont, textFill, fontColor)) {
                 return;
             }
 

@@ -18,10 +18,16 @@ import type { DocumentDataModel, ICustomRange, IDocumentData } from '@univerjs/c
 import type { IPointerEvent, RenderUnit } from '@univerjs/engine-render';
 import {
     BooleanNumber,
+    CommandService,
+    ConfigService,
     CustomRangeType,
+    DesktopLogService,
     DocumentFlavor,
     EventState,
     EventSubject,
+    ICommandService,
+    IConfigService,
+    ILogService,
     Injector,
     JSONX,
     PresetListType,
@@ -935,6 +941,9 @@ class TestDocuments {
 function createDocEventManagerService() {
     const injector = new Injector();
     injector.add([DocSkeletonManagerService, { useClass: TestDocSkeletonManagerService as never }]);
+    injector.add([IConfigService, { useClass: ConfigService }]);
+    injector.add([ILogService, { useClass: DesktopLogService }]);
+    injector.add([ICommandService, { useClass: CommandService }]);
     const body = {
         paragraphs: [{
             startIndex: 12,

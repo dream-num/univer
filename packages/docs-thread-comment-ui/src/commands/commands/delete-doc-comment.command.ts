@@ -39,6 +39,7 @@ export const DeleteDocCommentComment: ICommand<IDeleteDocCommentComment> = {
         });
 
         if (doMutation) {
+            doMutation.params.writeMode = 'direct';
             return (await sequenceExecute([doMutation], commandService)).result;
         }
 

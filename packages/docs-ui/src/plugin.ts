@@ -38,7 +38,12 @@ import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engin
 import { IShortcutService } from '@univerjs/ui';
 import type { IUniverDocsUIConfig } from './config/config';
 import pkg from '../package.json';
-import { AfterSpaceCommand, EnterCommand, TabCommand } from './commands/commands/auto-format.command';
+import {
+    AfterSpaceCommand,
+    EnterCommand,
+    InsertDocControlCharacterCommand,
+    TabCommand,
+} from './commands/commands/auto-format.command';
 import { BreakLineCommand } from './commands/commands/break-line.command';
 import {
     DocChangePasteModeCommand,
@@ -222,6 +227,7 @@ import {
     DeleteRightShortcut,
     DeleteWordLeftShortcut,
     DeleteWordRightShortcut,
+    PageBreakShortcut,
     SoftBreakLineShortcut,
 } from './shortcuts/core-editing.shortcut';
 import {
@@ -366,6 +372,7 @@ export class UniverDocsUIPlugin extends Plugin {
             CloseHeaderFooterCommand,
             DocTableTabCommand,
             TabCommand,
+            InsertDocControlCharacterCommand,
             AfterSpaceCommand,
             EnterCommand,
             ChangeListNestingLevelCommand,
@@ -457,6 +464,7 @@ export class UniverDocsUIPlugin extends Plugin {
             CloseHeaderFooterShortcut,
             BreakLineShortcut,
             SoftBreakLineShortcut,
+            PageBreakShortcut,
             ShiftTabShortCut,
             NormalTextHeadingShortcut,
             H1HeadingShortcut,

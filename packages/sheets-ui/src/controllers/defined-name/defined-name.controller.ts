@@ -99,9 +99,19 @@ export class SheetsDefinedNameController extends Disposable {
         if (!activeSheet) {
             return [];
         }
-        const areas = getRangeWithRefsString(formulaOrRefString, (name) => (
-            name ? workbook.getSheetBySheetName(name)?.getSheetId() ?? '' : activeSheet.getSheetId()
-        ));
+        let sheetIdsByName: Map<string, string> | undefined;
+        const areas = getRangeWithRefsString(formulaOrRefString, (name) => {
+            if (!name || name === activeSheet.getName()) {
+                return activeSheet.getSheetId();
+            }
+            if (!sheetIdsByName) {
+                sheetIdsByName = new Map();
+                for (const [id, sheet] of workbook.getWorksheets()) {
+                    sheetIdsByName.set(sheet.getName(), id);
+                }
+            }
+            return sheetIdsByName.get(name) ?? '';
+        });
         if (!areas.length) {
             return [];
         }

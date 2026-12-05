@@ -24,7 +24,9 @@ export const UNIT_NAME_REGEX = '\\[([^\\[\\]\\/?:"<>|*\\\\]+)\\]'; // '[Book-1.x
 
 export const UNIT_NAME_REGEX_PRECOMPILING = new RegExp(UNIT_NAME_REGEX);
 
-export const SHEET_NAME_REGEX = '((?![\\[\\]\\/?*\\\\]).)*!';
+const QUOTED_SHEET_NAME = String.raw`(?:[^'\[\]/?*\\\r\n]|'')*`;
+const UNQUOTED_SHEET_NAME = String.raw`[^'!,\[\]/?*\\\r\n]*`;
+export const SHEET_NAME_REGEX = `(?:'${QUOTED_SHEET_NAME}'|${UNQUOTED_SHEET_NAME})!`;
 
 export const ABSOLUTE_SYMBOL = '$';
 
@@ -34,7 +36,10 @@ export const RANGE_SYMBOL = '\\s*?:\\s*?';
 const COLUMN_REGEX = '[A-Za-z]+';
 const ROW_REGEX = '[1-9][0-9]*';
 
-export const UNIT_NAME_SHEET_NAME_REGEX = `(?:'(?:[^'\\[]|'')*[\\\\/]|'?)(${UNIT_NAME_REGEX})?(${SHEET_NAME_REGEX})?'?`;
+// Excel quotes the path, workbook and sheet together. Also accept [workbook]'sheet'! from stored Univer references.
+const WORKBOOK_PATH = String.raw`(?:[^'\[]|'')*[\\/]`;
+const EXTERNAL_SHEET = `'(?:${WORKBOOK_PATH})?${UNIT_NAME_REGEX}${QUOTED_SHEET_NAME}'!`;
+export const UNIT_NAME_SHEET_NAME_REGEX = `(?:${EXTERNAL_SHEET}|(?:${UNIT_NAME_REGEX})?${SHEET_NAME_REGEX}|${UNIT_NAME_REGEX})?`;
 
 export const SIMPLE_SINGLE_RANGE_REGEX = `\\${ABSOLUTE_SYMBOL}?${COLUMN_REGEX}\\${ABSOLUTE_SYMBOL}?${ROW_REGEX}`;
 
@@ -156,29 +161,7 @@ export function regexTestArrayValue(token: string): boolean {
     return ARRAY_VALUE_REGEX_PRECOMPILING.test(token);
 }
 
-// A comma inside a quoted name or a [workbook] qualifier belongs to the reference.
-export function findReferenceAreaEnd(value: string, start: number): number {
-    for (let i = start; i < value.length; i++) {
-        const char = value[i];
-        if (char === ',') {
-            return i;
-        }
-        if (char === "'" || char === '[') {
-            // Doubled apostrophes form two adjacent quoted spans.
-            i = value.indexOf(char === '[' ? ']' : "'", i + 1);
-            if (i === -1) {
-                return -1;
-            }
-        }
-    }
-    return value.length;
-}
-
 export function isReferenceString(refString: string) {
-    if ((refString.includes(',') || refString.includes("'")) && findReferenceAreaEnd(refString, 0) !== refString.length) {
-        return false;
-    }
-
     return (
         regexTestSingeRange(refString) ||
         regexTestMultipleRange(refString) ||

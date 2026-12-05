@@ -24,7 +24,7 @@ import {
     Tools,
 } from '@univerjs/core';
 import { includeFormulaLexerToken } from '../../basics/match-token';
-import { findReferenceAreaEnd, isReferenceString, UNIT_NAME_REGEX_PRECOMPILING } from '../../basics/regex';
+import { isReferenceString, UNIT_NAME_REGEX_PRECOMPILING } from '../../basics/regex';
 import { prefixToken, SPACE_TOKEN } from '../../basics/token';
 
 const $ROW_REGEX = /[^0-9]/g;
@@ -310,33 +310,24 @@ export function deserializeRangeWithSheet(refString: string): IUnitRangeName {
 const EXCEPTION_REF_STRINGS = ['LOG10'];
 
 export function isReferenceStringWithEffectiveColumn(refString: string) {
-    const noPrefixRefString = replaceRefPrefixString(refString);
+    return parseReferenceWithEffectiveColumn(replaceRefPrefixString(refString)) !== null;
+}
 
-    if (!isReferenceString(noPrefixRefString)) {
-        return false;
+function parseReferenceWithEffectiveColumn(refString: string): IUnitRangeName | null {
+    if (!isReferenceString(refString) || EXCEPTION_REF_STRINGS.includes(refString.trim().toUpperCase())) {
+        return null;
     }
 
-    if (EXCEPTION_REF_STRINGS.includes(noPrefixRefString.toUpperCase().trim())) {
-        return false;
-    }
-
-    const { range } = deserializeRangeWithSheet(noPrefixRefString);
-
-    /**
-     * As of the latest information I have, which is up to the end of 2023,
-     * the maximum limit for columns in Excel is 16,384.
-     * This standard applies to Excel 2007 and later versions,
-     * where each worksheet can support columns ranging from A to XFD.
-     * Therefore, the symbol for the maximum column is XFD.
-     */
-    if (range.endColumn >= MAX_COLUMN_COUNT) {
-        return false;
-    }
-
-    return true;
+    const parsed = deserializeRangeWithSheet(refString);
+    // Whole-row references have NaN column indexes. Only reject columns past XFD.
+    return parsed.range.endColumn >= MAX_COLUMN_COUNT ? null : parsed;
 }
 
 export function replaceRefPrefixString(token: string) {
+    const first = token[0];
+    if (first !== SPACE_TOKEN && first !== prefixToken.AT && first !== prefixToken.MINUS && first !== prefixToken.PLUS) {
+        return token;
+    }
     const tokenArray = [];
     let isNotPreFix = false;
     for (let i = 0, len = token.length; i < len; i++) {
@@ -360,22 +351,37 @@ export function replaceRefPrefixString(token: string) {
     }
  */
 export function getRangeWithRefsString(refString: string, getSheetIdByName: (name: string) => string): IUnitRangeWithName[] {
-    return getReferenceAreas(refString).map((ref) => {
-        const unitRange = deserializeRangeWithSheet(ref);
-        return { ...unitRange, sheetId: getSheetIdByName(unitRange.sheetName) };
-    });
+    return getReferenceAreas(refString).map((area) => ({ ...area, sheetId: getSheetIdByName(area.sheetName) }));
 }
 
 export function isReferenceStrings(refString: string) {
     return getReferenceAreas(refString).length > 0;
 }
 
-function getReferenceAreas(refString: string): string[] {
+// A comma inside a quoted name or a [workbook] qualifier belongs to the reference.
+function findReferenceAreaEnd(value: string, start: number): number {
+    for (let i = start; i < value.length; i++) {
+        const char = value[i];
+        if (char === ',') {
+            return i;
+        }
+        if (char === "'" || char === '[') {
+            // Doubled apostrophes form two adjacent quoted spans.
+            i = value.indexOf(char === '[' ? ']' : "'", i + 1);
+            if (i === -1) {
+                return -1;
+            }
+        }
+    }
+    return value.length;
+}
+
+function getReferenceAreas(refString: string): IUnitRangeName[] {
     if (!refString) {
         return [];
     }
 
-    const areas: string[] = [];
+    const areas: IUnitRangeName[] = [];
     let start = 0;
     while (start <= refString.length) {
         const end = findReferenceAreaEnd(refString, start);
@@ -384,10 +390,12 @@ function getReferenceAreas(refString: string): string[] {
         }
 
         const area = refString.slice(start, end).trim();
-        if (!isReferenceStringWithEffectiveColumn(area)) {
+        const unprefixed = replaceRefPrefixString(area);
+        const parsed = parseReferenceWithEffectiveColumn(unprefixed);
+        if (!parsed) {
             return [];
         }
-        areas.push(area);
+        areas.push(unprefixed === area ? parsed : deserializeRangeWithSheet(area));
         start = end + 1;
     }
     return areas;

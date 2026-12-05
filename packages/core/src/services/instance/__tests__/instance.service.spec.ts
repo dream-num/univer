@@ -15,7 +15,7 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Nullable } from '../../../shared/types';
 import type { IWorkbookData } from '../../../sheets/typedef';
 import type { IDocumentData } from '../../../types/interfaces/i-document-data';
@@ -263,5 +263,38 @@ describe('UniverInstanceService', () => {
 
         expect(currentIds).toEqual([workbook.getUnitId()]);
         expect(focusedIds).toEqual([null, workbook.getUnitId()]);
+    });
+
+    it('should dispose every registered unit and emit unitDisposed$ on service disposal', () => {
+        const disposed: string[] = [];
+        let completed = false;
+        service.unitDisposed$.subscribe({
+            next: (unit) => disposed.push(unit.getUnitId()),
+            complete: () => {
+                completed = true;
+            },
+        });
+
+        const first = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('sheet-unit-1')
+        );
+        const second = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('sheet-unit-2')
+        );
+        const firstDispose = vi.spyOn(first, 'dispose');
+        const secondDispose = vi.spyOn(second, 'dispose');
+
+        expect(service.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)).toBe(second);
+
+        service.dispose();
+
+        expect(firstDispose).toHaveBeenCalledTimes(1);
+        expect(secondDispose).toHaveBeenCalledTimes(1);
+        expect(disposed).toEqual(['sheet-unit-1', 'sheet-unit-2']);
+        expect(completed).toBe(true);
+        expect(service.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET)).toEqual([]);
+        expect(service.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)).toBeUndefined();
     });
 });

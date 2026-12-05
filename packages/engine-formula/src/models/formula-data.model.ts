@@ -1045,7 +1045,7 @@ export class FormulaDataModel extends Disposable {
         cellMatrix.forValue((row, column, cell) => {
             const formulaId = cell?.si;
             const formula = cell?.f;
-            if (isFormulaString(formula) && isFormulaId(formulaId)) {
+            if (formula != null && isFormulaString(formula) && formulaId != null && isFormulaId(formulaId)) {
                 const id = String(formulaId);
                 formulaIds.add(id);
                 if (formulaIdMap) formulaIdMap[id] = { f: formula!, r: row, c: column };
@@ -1056,6 +1056,9 @@ export class FormulaDataModel extends Disposable {
             const ref = (cell as (ICellData & { ref?: string }) | null)?.ref;
             const formula = cell?.f;
             const formulaId = cell?.si;
+            if (formula == null && formulaId == null) {
+                return true;
+            }
             const hasOwnFormula = isFormulaString(formula);
             const hasSharedFormula = isFormulaId(formulaId) && formulaIds.has(String(formulaId));
 

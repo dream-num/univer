@@ -32,6 +32,7 @@ import {
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
+import { RichTextEditingMutation } from '@univerjs/docs';
 import {
     AddCommentMutation,
     getDT,
@@ -198,9 +199,10 @@ export const CreateDocTextRangeCommentCommand: ICommand<ICreateDocTextRangeComme
         if (!prepared) {
             return false;
         }
-        return (await sequenceExecute([
-            prepared.commentMutation,
-            { id: AddDocCommentDecorationMutation.id, params: prepared.decorationMutationParams },
-        ], accessor.get(ICommandService))).result;
+        const commands = accessor.get(ICommandService);
+        const decoration = commands.hasCommand(RichTextEditingMutation.id)
+            ? { id: RichTextEditingMutation.id, params: { ...prepared.decorationMutationParams, writeMode: 'direct', textRanges: null, noNeedSetTextRange: true } }
+            : { id: AddDocCommentDecorationMutation.id, params: prepared.decorationMutationParams };
+        return (await sequenceExecute([prepared.commentMutation, decoration], commands)).result;
     },
 };

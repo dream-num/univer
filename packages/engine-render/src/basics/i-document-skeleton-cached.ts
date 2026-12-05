@@ -254,6 +254,8 @@ export interface IDocumentSkeletonColumn {
 }
 
 export interface IDocumentSkeletonLine {
+    /** The first visible change on this line is the target of its margin bar. */
+    reviewMarker?: { revisionId: string; expanded: boolean };
     paragraphIndex: number; // ID number associated with block
     type: LineType; // line type, can be paragraph or other block
     // line coordinate system relative to column
@@ -340,6 +342,8 @@ export interface IDocumentSkeletonGlyph {
     referenceSourceBoundary?: boolean;
     /** A Word manual line break that preserves the preceding text's natural spacing. */
     suppressLineExpansion?: boolean;
+    /** Original rich-text location of an inline tracked change for panel selection and hit testing. */
+    reviewLocation?: { revisionId: string; source: 'body' | 'fragment'; offset: number; length: number };
     raw: string;
     adjustability: IAdjustability; // The adjustability of the glyph.
     isJustifiable: boolean; // Whether this glyph is justifiable for CJK scripts.

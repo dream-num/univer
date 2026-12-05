@@ -40,6 +40,7 @@ import {
     TableSizeType,
     TableTextWrapType,
     TabStopAlignment,
+    ThemeService,
     Univer,
     WrapStrategy,
 } from '@univerjs/core';
@@ -403,6 +404,63 @@ describe('documents render', () => {
         document.body.innerHTML = '';
         vi.restoreAllMocks();
         setDocsTableRenderViewportProvider(null);
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('repaints revisions in the active theme without recoloring authored text or print in flavor %i', (documentFlavor) => {
+        const author = { name: 'Ada' };
+        const source = { part: 'word/document.xml', authorIndex: 0 };
+        const { injector, viewModel, dataModel } = createParagraphLayoutTestBed('XI', { documentStyle: { documentFlavor }, body: {
+            textRuns: [
+                { st: 0, ed: 1, ts: { cl: { rgb: '#D13438' } } },
+                { st: 1, ed: 2, ts: { textFill: { type: 'solid', color: '#884488' } } },
+            ],
+            revisions: {
+                insertion: { kind: 'insert', author, source, spans: [{ start: 1, end: 2 }] },
+                deletion: { kind: 'delete', author, source, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'D' } },
+            },
+        } });
+        const snapshot = JSON.stringify(dataModel.getSnapshot());
+        injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
+        const skeleton = injector.get(DocumentSkeleton);
+        const screen = injector.createInstance(Documents, 'screen', skeleton);
+        const paper = injector.createInstance(Documents, 'paper', skeleton);
+        const theme = injector.get(ThemeService);
+        const base = theme.getCurrentTheme();
+        const context = canvas.getContext();
+        const text = new Map<string, string>();
+        const strokes: string[] = [];
+        vi.spyOn(context, 'fillText').mockImplementation((glyph) => {
+            text.set(glyph, String(context.fillStyle).toUpperCase());
+        });
+        vi.spyOn(context, 'stroke').mockImplementation(() => {
+            strokes.push(String(context.strokeStyle).toUpperCase());
+        });
+        function check(component: Documents, color: string) {
+            text.clear();
+            strokes.length = 0;
+            component.draw(context);
+            expect([text.get('X'), text.get('D'), text.get('I')]).toEqual(['#D13438', color, color]);
+            expect(strokes.filter((stroke) => stroke === color)).toHaveLength(2);
+        }
+        try {
+            skeleton.calculate();
+            scene.addObject(screen, 1);
+            scene.addObject(paper, 1);
+            screen.setRevisionTheme(theme);
+            check(screen, '#D13438');
+            theme.setTheme({ ...base, red: { ...base.red, 700: '#116644' } });
+            screen.setRevisionTheme(theme);
+            check(screen, '#116644');
+            check(paper, '#D13438');
+            theme.setTheme(base);
+            screen.setRevisionTheme(theme);
+            check(screen, '#D13438');
+            expect(JSON.stringify(dataModel.getSnapshot())).toBe(snapshot);
+        } finally {
+            screen.dispose();
+            paper.dispose();
+            skeleton.dispose();
+        }
     });
 
     it('routes glyphs with source groups and replays them without accumulating baseline offsets', () => {

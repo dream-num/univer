@@ -145,8 +145,10 @@ export class Line extends docExtension {
         // translate with precision is handled in moveToByPrecision and lineToByPrecision. NO NEED to do this again!
         // ctx.translateWithPrecision(FIX_ONE_PIXEL_BLUR_OFFSET, FIX_ONE_PIXEL_BLUR_OFFSET);
 
-        const color =
-            (c === BooleanNumber.TRUE ? getColorStyleForCanvas(glyph.ts?.cl) : getColorStyleForCanvas(colorStyle)) || COLOR_BLACK_RGB;
+        const revisionLine = glyph.reviewLocation?.source === 'fragment' ? glyph.ts?.st : glyph.ts?.ul;
+        const color = (c === BooleanNumber.TRUE || (this.extensionOffset.revisionColor && line === revisionLine)
+            ? this.extensionOffset.revisionColor ?? getColorStyleForCanvas(glyph.ts?.cl)
+            : getColorStyleForCanvas(colorStyle)) || COLOR_BLACK_RGB;
         ctx.strokeStyle = color;
 
         this._setLineType(ctx, lineType ?? TextDecoration.SINGLE, lineWidth);

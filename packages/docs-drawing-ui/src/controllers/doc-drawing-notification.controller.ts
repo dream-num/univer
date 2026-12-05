@@ -371,17 +371,14 @@ export class DocDrawingAddRemoveController extends Disposable {
             return;
         }
 
-        const jsonOp = this._docDrawingService.getBatchRemoveOp(existingDrawingIds.map((drawingId) => {
-            return {
-                unitId,
-                subUnitId: unitId,
-                drawingId,
-            };
-        }) as IDrawingSearch[]) as IDrawingJsonUndo1;
-
-        const { subUnitId, redo: op, objects } = jsonOp;
-
-        drawingManagerService.applyJson1(unitId, subUnitId, op);
+        const targets = existingDrawingIds.map((drawingId) => ({ unitId, subUnitId: unitId, drawingId }));
+        const { subUnitId, redo: op, objects } = docDrawingService.getBatchRemoveOp(targets) as IDrawingJsonUndo1;
+        // The render registry has its own order for behind-text and review-only drawings.
+        const renderTargets = targets.filter((target) => drawingManagerService.getDrawingByParam(target));
+        if (renderTargets.length) {
+            const renderOp = drawingManagerService.getBatchRemoveOp(renderTargets) as IDrawingJsonUndo1;
+            drawingManagerService.applyJson1(unitId, subUnitId, renderOp.redo);
+        }
         docDrawingService.applyJson1(unitId, subUnitId, op);
 
         drawingManagerService.removeNotification(objects as IDrawingSearch[]);

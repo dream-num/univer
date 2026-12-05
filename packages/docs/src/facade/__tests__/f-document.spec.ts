@@ -31,7 +31,9 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UnitAction } from '@univerjs/protocol';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
+import { DocReviewService } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createSimpleDocument, createTestBed } from './create-test-bed';
 
@@ -41,8 +43,8 @@ describe('FDocument', () => {
     let get: ReturnType<typeof createTestBed>['get'];
     let univerAPI: ReturnType<typeof createTestBed>['univerAPI'];
 
-    function createDocumentFacade(docData?: IDocumentData) {
-        const testBed = createTestBed(docData);
+    function createDocumentFacade(docData?: IDocumentData, render = true) {
+        const testBed = createTestBed(docData, { render });
         univer = testBed.univer;
         get = testBed.get;
         univerAPI = testBed.univerAPI;
@@ -145,6 +147,30 @@ describe('FDocument', () => {
         expect(document.getName()).toBe('');
         expect(document.getDocumentDataModel().getUnitId()).toBe('test');
         expect(document.save().body?.dataStream).toBe('Hello,\r\n');
+    });
+
+    it('filters shown revisions by author identity and type without altering the document or reviewed text', () => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('review-filter', {
+            dataStream: 'AXZ\r\n',
+            revisions: {
+                a: { kind: 'delete', at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'Y' }, author: { id: 'one', name: 'Lee' } },
+                b: { kind: 'insert', spans: [{ start: 1, end: 2 }], author: { id: 'two', name: 'Lee' } },
+            },
+        }), false);
+        const saved = document.save();
+        const model = document.getDocumentDataModel();
+        const review = get(DocReviewService);
+        document.setReviewFilter({ author: 'two' });
+        expect(document.getReviewFilter()).toEqual({ author: 'two' });
+        expect(review.getVisibleChangeIds(model)).toEqual(['b']);
+        document.setReviewFilter({ author: 'two', kind: 'delete' });
+        expect(review.getVisibleChangeIds(model)).toEqual([]);
+        document.setReviewFilter({ kind: 'delete' });
+        expect(review.getVisibleChangeIds(model)).toEqual(['a']);
+        expect(document.getTrackedChanges()).toHaveLength(2);
+        expect(document.getReviewedText('original')).toBe('AYZ\r\n');
+        expect(document.save()).toEqual(saved);
     });
 
     it('sets the document name and supports undo and redo', () => {
@@ -255,6 +281,58 @@ describe('FDocument', () => {
             drawings: {},
             drawingsOrder: [],
         });
+    });
+
+    it('keeps the native drawing group when a separate live block still references a group member', async () => {
+        univer.dispose();
+        const data = createDocumentData('group-review', {
+            dataStream: '\bA\b\r\n',
+            customBlocks: [{ startIndex: 0, blockId: 'group', blockType: BlockType.DRAWING }, { startIndex: 2, blockId: 'child', blockType: BlockType.DRAWING }],
+            paragraphs: [{ startIndex: 3, paragraphId: 'p1' }],
+        });
+        data.drawings = {
+            group: { ...createDrawingData(data.id, 'group'), drawingType: DrawingTypeEnum.DRAWING_GROUP },
+            child: { ...createDrawingData(data.id, 'child'), groupId: 'group' },
+        };
+        data.drawingsOrder = ['group'];
+        createDocumentFacade(data, false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.getBody().customBlocks).toMatchObject([{ blockId: 'child', startIndex: 1 }]);
+        expect(document.save().drawings).toMatchObject({ group: { drawingId: 'group' }, child: { groupId: 'group' } });
+        expect(document.save().drawingsOrder).toEqual(['group']);
+    });
+
+    it('retains a shared drawing until its final pending deletion is accepted', async () => {
+        univer.dispose();
+        const id = 'shared-drawing';
+        const data = createDocumentData('review-drawing', {
+            dataStream: '\bA\b\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_drawing' }],
+            sectionBreaks: [{ startIndex: 4, sectionId: 'section_drawing' }],
+            customBlocks: [0, 2].map((startIndex) => ({ blockId: id, blockType: BlockType.DRAWING, startIndex })),
+        });
+        data.drawings = { [id]: createDrawingData(data.id, id) };
+        data.drawingsOrder = [id];
+        createDocumentFacade(data);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        const first = document.getTrackedChanges()[0];
+        expect(document.save().drawingsOrder).toEqual([id]);
+        expect(document.deleteRange({ startOffset: 1, endOffset: 2 })).toBe(true);
+        expect(first.accept()).toBe(true);
+        expect(document.save().drawings?.[id]).toBeDefined();
+        expect(document.getTrackedChanges()[0].reject()).toBe(true);
+        expect(document.getBody().customBlocks).toMatchObject([{ blockId: id, startIndex: 1 }]);
+        expect(document.deleteRange({ startOffset: 1, endOffset: 2 })).toBe(true);
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.save().drawings?.[id]).toBeUndefined();
+        expect(document.save().drawingsOrder).toEqual([]);
     });
 
     it('deletes header drawing references in the header segment history', () => {

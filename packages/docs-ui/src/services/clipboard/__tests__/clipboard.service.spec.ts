@@ -37,6 +37,7 @@ import {
     IPermissionService,
     IUndoRedoService,
     IUniverInstanceService,
+    LocaleService,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -50,21 +51,24 @@ import {
     validateDocumentStructure,
 } from '@univerjs/core';
 import {
+    DocReviewService,
     DocSelectionManagerService,
+    DocSkeletonManagerService,
     getDocumentParagraphPermissionObjectId,
     RichTextEditingMutation,
     setDocumentPermissionValue,
     SetTextSelectionsOperation,
     UniverDocsPlugin,
 } from '@univerjs/docs';
-import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
+import { DocumentSkeleton, IRenderManagerService, RenderManagerService, setDocumentReviewFilter, setDocumentReviewView } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
 import { IClipboardInterfaceService } from '@univerjs/ui';
-import { firstValueFrom } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { filter, firstValueFrom } from 'rxjs';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocClipboardPasteAdapter } from '../doc-paste-mutation-adapter.service';
 import { createCommandTestBed } from '../../../commands/commands/__tests__/create-command-test-bed';
 import { CutContentCommand, InnerPasteCommand } from '../../../commands/commands/clipboard.inner.command';
+import { DocSelectAllCommand } from '../../../commands/commands/doc-select-all.command';
 import { DocMenuStyleService } from '../../doc-menu-style.service';
 import {
     convertClipboardHtmlToDocumentData,
@@ -180,6 +184,151 @@ describe('clipboard HTML helpers', () => {
 
     it('keeps HTML fragments as fragments when removing images', () => {
         expect(removeClipboardHtmlImages('<b>Text</b><img src="data:image/png;base64,AA==">')).toBe('<b>Text</b>');
+    });
+});
+
+describe('DocClipboardService revision views', () => {
+    function setup(fragment = 'old', current = 'AnewZ') {
+        const image: IDocImage = {
+            drawingId: 'picture',
+            unitId: 'review-copy',
+            subUnitId: '',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            imageSourceType: ImageSourceType.URL,
+            source: 'https://example.com/review.png',
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: { size: { width: 10, height: 10 }, angle: 0, positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.LINE, posOffset: 0 } },
+        };
+        const bed = createCommandTestBed({
+            id: 'review-copy',
+            documentStyle: { pageSize: { width: 400, height: 600 }, marginLeft: 20, marginRight: 20, marginTop: 20, marginBottom: 20 },
+            drawings: { picture: image },
+            body: {
+                dataStream: `${current}\r\n`,
+                paragraphs: [{ paragraphId: 'p1', startIndex: current.length }],
+                sectionBreaks: [{ startIndex: current.length + 1, sectionId: 's1' }],
+                revisions: {
+                    d: { kind: 'delete', author: { id: 'ada', name: 'Ada' }, at: { offset: current ? 1 : 0, bias: 'left' }, fragment: { dataStream: fragment, textRuns: [{ st: 0, ed: fragment.length, ts: { bl: 1, cl: { rgb: '#123456' } } }], ...(fragment.includes('\b') ? { customBlocks: [{ startIndex: fragment.indexOf('\b'), blockId: 'picture' }] } : {}) } },
+                    ...(current ? { i: { kind: 'insert', author: { id: 'bea', name: 'Bea' }, spans: [{ start: 1, end: 4 }] } } : {}),
+                },
+            },
+        }, [[IClipboardInterfaceService, { useClass: TestClipboardInterfaceService }], [IDocClipboardService, { useClass: DocClipboardService }], [DocReviewService]]);
+        onTestFinished(() => bed.univer.dispose());
+        const selection = bed.get(DocSelectionManagerService);
+        bed.get(ICommandService).registerCommand(SetTextSelectionsOperation);
+        const target = { unitId: bed.doc.getUnitId(), subUnitId: '' };
+        selection.__TEST_ONLY_setCurrentSelection(target);
+        const clipboard = bed.get(IClipboardInterfaceService) as unknown as TestClipboardInterfaceService;
+        return { ...bed, selection, target, clipboard, service: bed.get(IDocClipboardService) };
+    }
+
+    it('copies header text in the selected view when only the header has tracked changes', async () => {
+        const { doc, clipboard, service } = setup();
+        const snapshot = doc.getSnapshot();
+        const header = snapshot.body!;
+        doc.reset({ ...snapshot, body: { ...header, revisions: undefined }, headers: { h: { headerId: 'h', body: header } } });
+        const range = [{ startOffset: 0, endOffset: 5, collapsed: false, segmentId: 'h' }];
+        for (const [view, expected] of [['allMarkup', 'AoldnewZ'], ['original', 'AoldZ'], ['current', 'AnewZ']] as const) {
+            setDocumentReviewView(doc, view);
+            expect(await service.copy(undefined, range)).toBe(true);
+            expect(clipboard.writes.at(-1)?.text).toBe(expected);
+        }
+    });
+
+    it('copies the visible text in all four views and preserves the source formatting and drawing', async () => {
+        const { doc, clipboard, service } = setup('old\b');
+        const before = JSON.stringify(doc.getSnapshot());
+        const range = [{ startOffset: 0, endOffset: 5, collapsed: false, segmentId: '' }];
+        for (const [view, text] of [['allMarkup', 'AoldnewZ'], ['original', 'AoldZ'], ['simpleMarkup', 'AnewZ'], ['current', 'AnewZ']] as const) {
+            setDocumentReviewView(doc, view);
+            expect(await service.copy(undefined, range)).toBe(true);
+            const copy = clipboard.writes.at(-1)!;
+            expect(copy.text).toBe(text);
+            const data = parseInternalClipboardFragment(copy.custom?.[DOC_INTERNAL_FRAGMENT_MIME])!;
+            expect(data.body?.revisions).toBeUndefined();
+            if (text.includes('old')) {
+                expect(data.body?.textRuns).toContainEqual(expect.objectContaining({ st: 1, ed: 5, ts: { bl: 1, cl: { rgb: '#123456' } } }));
+                expect(Object.values(data.drawings!)[0]).toMatchObject({ source: 'https://example.com/review.png' });
+                expect(data.body?.customBlocks?.[0].startIndex).toBe(4);
+            }
+        }
+        setDocumentReviewView(doc, 'allMarkup');
+        setDocumentReviewFilter(doc, { author: 'bea' });
+        expect(await service.copy(undefined, range)).toBe(true);
+        expect(clipboard.writes.at(-1)!.text).toBe('AnewZ');
+        expect(JSON.stringify(doc.getSnapshot())).toBe(before);
+    });
+
+    it('copies just the deletion selected in the sidebar and keeps it out of cut', async () => {
+        const { doc, get, selection, target, clipboard, service } = setup();
+        get(DocReviewService).select(doc, 'd');
+        selection.__TEST_ONLY_add([{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' }]);
+        selection.__replaceTextRangesWithNoRefresh({ ...selection.getSelectionInfo()!, options: { reviewFragment: true } }, target);
+        expect(await service.copy()).toBe(true);
+        expect(clipboard.writes[0].text).toBe('old');
+        expect(await service.cut()).toBe(false);
+        setDocumentReviewFilter(doc, { author: 'bea' });
+        expect(await service.copy()).toBe(false);
+        expect(clipboard.writes).toHaveLength(1);
+        expect(doc.getBody()?.dataStream).toBe('AnewZ\r\n');
+    });
+
+    it('copies a selected document whose only visible text is a pending deletion', async () => {
+        const { doc, get, selection, target, clipboard, service } = setup('removed text', '');
+        const commands = get(ICommandService);
+        commands.registerCommand(DocSelectAllCommand);
+        selection.__TEST_ONLY_add([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: '' }]);
+        const refresh = firstValueFrom(selection.refreshSelection$.pipe(filter((event) => event != null)));
+        expect(await commands.executeCommand(DocSelectAllCommand.id, { segmentId: '', wholeDocument: true })).toBe(true);
+        const selected = await refresh;
+        expect(selected.options?.wholeDocument).toBe(true);
+        selection.__replaceTextRangesWithNoRefresh({ ...selection.getSelectionInfo()!, options: selected.options }, target);
+        expect(await service.copy()).toBe(true);
+        expect(clipboard.writes[0].text).toBe('removed text');
+        expect(await service.cut()).toBe(false);
+        setDocumentReviewView(doc, 'current');
+        expect(await service.copy()).toBe(false);
+    });
+
+    it('cuts editable text and refuses a cut that crosses a deletion or a hidden insertion', async () => {
+        const { doc, get, clipboard, service } = setup();
+        const commands = get(ICommandService);
+        commands.registerCommand(CutContentCommand);
+        commands.registerCommand(RichTextEditingMutation);
+        const range = (startOffset: number, endOffset: number) => [{ startOffset, endOffset, collapsed: false, segmentId: '' }];
+        setDocumentReviewView(doc, 'allMarkup');
+        expect(await service.cut(range(0, 2))).toBe(false);
+        setDocumentReviewView(doc, 'original');
+        get(DocReviewService).setWriteMode(doc, 'suggest');
+        expect(await service.cut(range(0, 4))).toBe(false);
+        expect(clipboard.writes).toHaveLength(0);
+        get(DocReviewService).setWriteMode(doc, 'direct');
+        expect(await service.cut(range(4, 5))).toBe(true);
+        expect(clipboard.writes[0].text).toBe('Z');
+        expect(doc.getBody()?.dataStream).toBe('Anew\r\n');
+        expect(Object.keys(doc.getBody()!.revisions!)).toEqual(['d', 'i']);
+    });
+
+    it('copies a glyph selection across a soft wrap without introducing a line break', async () => {
+        const fragment = `A🌱${'old content that wraps between words '.repeat(12)}🪴Z`;
+        const { doc, get, injector, clipboard, service } = setup(fragment);
+        const manager = get(DocSkeletonManagerService);
+        injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(manager.getViewModel(), get(LocaleService)) }]);
+        const skeleton = get(DocumentSkeleton);
+        vi.spyOn(manager, 'getSkeleton').mockReturnValue(skeleton);
+        setDocumentReviewView(doc, 'allMarkup');
+        skeleton.calculate();
+        const startNodePosition = skeleton.findNodePositionByRevision({ revisionId: 'd', offset: 1 }, true)!;
+        const endNodePosition = skeleton.findNodePositionByRevision({ revisionId: 'd', offset: fragment.length - 2 }, false)!;
+        expect(skeleton.getLayoutSnapshot().body?.dataStream).toContain(fragment);
+        expect(startNodePosition).toBeDefined();
+        expect(endNodePosition).toBeDefined();
+        expect([startNodePosition.page, startNodePosition.line]).not.toEqual([endNodePosition.page, endNodePosition.line]);
+        const range = [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '', startNodePosition, endNodePosition }];
+        expect(await service.copy(undefined, range)).toBe(true);
+        expect(clipboard.writes[0].text).toBe(fragment.slice(1, -1));
+        expect(await service.cut(range)).toBe(false);
+        expect(clipboard.writes).toHaveLength(1);
     });
 });
 

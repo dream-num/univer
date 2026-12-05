@@ -17,15 +17,20 @@
 import type { ICommand, IDocumentData, TextXAction, Univer } from '@univerjs/core';
 import {
     CommandType,
+    CustomDecorationType,
     CustomRangeType,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
     DrawingTypeEnum,
     ErrorService,
+    IAuthzIoService,
     ICommandService,
+    IConfigService,
     IPermissionService,
     IUndoRedoService,
     IUniverInstanceService,
     JSONX,
+    OBJECT_PERMISSION_CONFIG_KEY,
     RedoCommand,
     TextX,
     TextXActionType,
@@ -33,11 +38,12 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { FDocument } from '../../facade/f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
 import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/update-document-section.command';
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
+import { registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
@@ -121,6 +127,27 @@ describe('DocPermissionController', () => {
                 createDocumentPermissionPoint(document.getId(), document.getId(), action).id
             )).not.toBeNull();
         });
+    });
+
+    it('allows local comment drafts while the document is waiting for its permissions', () => {
+        get(IConfigService).setConfig(OBJECT_PERMISSION_CONFIG_KEY, [UnitObject.Document]);
+        const list = vi.spyOn(get(IAuthzIoService), 'list');
+        const draftId = `${DOCS_COMMENT_EDITOR_UNIT_ID_KEY}_PANEL`;
+        const hostId = 'reviewed-document';
+        const instances = get(IUniverInstanceService);
+        for (const id of [hostId, draftId]) {
+            instances.createUnit(UniverInstanceType.UNIVER_DOC, { ...createTwoSectionDocument(), id }, { makeCurrent: false });
+        }
+
+        const insert = {
+            range: { startOffset: 0, endOffset: 0, collapsed: true },
+            body: { dataStream: 'A' },
+            noNeedSetTextRange: true,
+        };
+        const commands = get(ICommandService);
+        expect(commands.syncExecuteCommand(InsertTextCommand.id, { ...insert, unitId: draftId })).toBe(true);
+        expect(commands.syncExecuteCommand(InsertTextCommand.id, { ...insert, unitId: hostId })).toBe(false);
+        expect(list.mock.calls.map(([request]) => request.unitID)).toEqual([hostId]);
     });
 
     it('uses dedicated UnitObject values for stable Document scopes', () => {
@@ -481,6 +508,27 @@ describe('DocPermissionController', () => {
 
         expect(commandService.syncExecuteCommand('doc.command.copy-current-paragraph')).toBe(true);
         expect(commandService.syncExecuteCommand('docs.command.add-comment')).toBe(true);
+    });
+
+    it('allows a comment-only reviewer to anchor the saved discussion at its selected text', async () => {
+        const unitId = document.getId();
+        const model = document.getDocumentDataModel();
+        const release = registerDocumentReviewCommentLookup(model, (id) => id === 'discussion'
+            ? { id, segmentId: '', startOffset: 0, endOffset: 2 } : undefined);
+        onTestFinished(release);
+        await document.getPermission().setPoint(UnitAction.Edit, false);
+        await document.getPermission().setPoint(UnitAction.Comment, true);
+        const apply = (edits: TextXAction[]) => get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+            unitId, writeMode: 'direct', noNeedSetTextRange: true, textRanges: null, actions: JSONX.getInstance().editOp(edits),
+        });
+        const anchor: TextXAction = { t: TextXActionType.RETAIN, len: 2, body: {
+            dataStream: '', customDecorations: [{ id: 'discussion', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 1 }],
+        } };
+        expect(apply([anchor])).toBeTruthy();
+        expect(apply([{ t: TextXActionType.RETAIN, len: 1 }, anchor])).toBe(false);
+        expect(apply([anchor, { t: TextXActionType.DELETE, len: 1 }])).toBe(false);
+        await document.getPermission().setPoint(UnitAction.Comment, false);
+        expect(apply([anchor])).toBe(false);
     });
 
     it('blocks local comment mutations and still accepts remote comments', async () => {

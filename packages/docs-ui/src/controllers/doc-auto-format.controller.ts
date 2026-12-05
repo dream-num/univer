@@ -15,11 +15,22 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import { Disposable, Inject, QuickListTypeMap, resolveDocumentParagraphBullet } from '@univerjs/core';
+import {
+    DataStreamTreeTokenType,
+    Disposable,
+    Inject,
+    QuickListTypeMap,
+    resolveDocumentParagraphBullet,
+} from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import type { ITabCommandParams } from '../commands/commands/auto-format.command';
-import { AfterSpaceCommand, EnterCommand, TabCommand } from '../commands/commands/auto-format.command';
+import {
+    AfterSpaceCommand,
+    EnterCommand,
+    InsertDocControlCharacterCommand,
+    TabCommand,
+} from '../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../commands/commands/break-line.command';
 import {
     ChangeListNestingLevelCommand,
@@ -129,6 +140,16 @@ export class DocAutoFormatController extends Disposable {
                 priority: 99,
             })
         );
+        this.disposeWithMe(this._docAutoFormatService.registerAutoFormat({
+            id: TabCommand.id,
+            priority: -1,
+            match: ({ commandParams, paragraphs, selection, unit }) => {
+                if ((commandParams as ITabCommandParams | undefined)?.shift || !paragraphs.length) return false;
+                return !paragraphs.some((paragraph) => selection.startOffset === paragraph.paragraphStart &&
+                    resolveDocumentParagraphBullet(unit.getSnapshot(), paragraph));
+            },
+            getMutations: () => [{ id: InsertDocControlCharacterCommand.id, params: { value: DataStreamTreeTokenType.TAB } }],
+        }));
     }
 
     private _initSpaceAutoFormat() {

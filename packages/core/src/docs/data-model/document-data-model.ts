@@ -34,7 +34,9 @@ import { generateRandomId } from '../../shared/random-id';
 import { Tools } from '../../shared/tools';
 import { createSectionId } from '../section-break-id';
 import { calculateDocumentStatistics } from './document-statistics';
+import { getDrawingTextId, hydrateDocumentDrawingText } from './drawing-text';
 import { getEmptySnapshot } from './empty-snapshot';
+import { preserveDocumentReviewSchema } from './revision-text';
 import { JSON1, JSONX } from './json-x/json-x';
 import { PRESET_LIST_TYPE } from './preset-list-type';
 import { getPlainText } from './text-x/build-utils/parse';
@@ -111,6 +113,8 @@ function createDocumentSnapshot(snapshot: Partial<IDocumentData>): IDocumentData
     }
 
     mergedSnapshot.body = normalizeLegacyPageBreakSectionMetadata(mergedSnapshot.body);
+    hydrateDocumentDrawingText(mergedSnapshot);
+    preserveDocumentReviewSchema(mergedSnapshot, 0);
 
     return mergedSnapshot;
 }
@@ -177,7 +181,15 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
     }
 
     resetDrawing(drawings: IDrawings, drawingsOrder: string[]) {
-        this.snapshot.drawings = drawings;
+        const previous = this.snapshot.drawings;
+        const restored = { ...drawings };
+        for (const [id, drawing] of Object.entries(restored)) {
+            // Geometry is also persisted in the drawing plugin. Its copy can predate an inner text edit.
+            const textBox = previous?.[id]?.textBox;
+            if (textBox) restored[id] = { ...drawing, textBox };
+        }
+        this.snapshot.drawings = restored;
+        hydrateDocumentDrawingText(this.snapshot);
         this.snapshot.drawingsOrder = drawingsOrder;
         this._markMutation();
     }
@@ -340,6 +352,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
     headerModelMap: Map<string, DocumentDataModel> = new Map();
 
     footerModelMap: Map<string, DocumentDataModel> = new Map();
+    private readonly _drawingTextModels = new Map<string, { body: IDocumentBody; model: DocumentDataModel }>();
     noteModelMap: Map<string, DocumentDataModel> = new Map();
     change$ = new BehaviorSubject<number>(0);
 
@@ -365,6 +378,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         });
         this.noteModelMap.forEach((note) => note.dispose());
         this.noteModelMap.clear();
+        this._clearDrawingTextModels();
 
         this._name$.complete();
     }
@@ -395,6 +409,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
             throw new Error('Cannot reset a document model with a different unit id!');
         }
 
+        this._clearDrawingTextModels();
         this.snapshot = createDocumentSnapshot(snapshot);
         this._initializeHeaderFooterModel();
         this._markMutation();
@@ -418,7 +433,22 @@ export class DocumentDataModel extends DocumentDataModelSimple {
             return this.noteModelMap.get(segmentId)!;
         }
 
+        const drawingId = getDrawingTextId(this.snapshot, segmentId);
+        const body = drawingId && this.snapshot.drawings?.[drawingId]?.textBox?.body;
+        if (body) {
+            const cached = this._drawingTextModels.get(segmentId);
+            if (cached?.body === body) return cached.model;
+            cached?.model.dispose();
+            const model = new DocumentDataModel({ id: this.getUnitId(), body, styles: this.snapshot.styles, documentStyle: this.snapshot.documentStyle });
+            this._drawingTextModels.set(segmentId, { body, model });
+            return model;
+        }
         return null;
+    }
+
+    private _clearDrawingTextModels(): void {
+        this._drawingTextModels.forEach(({ model }) => model.dispose());
+        this._drawingTextModels.clear();
     }
 
     override getUnitId() {
@@ -431,6 +461,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         }
 
         const previousNotes = this.snapshot.notes;
+        const previousDrawings = this.snapshot.drawings;
         const changedNotes = new Set<string>();
         let changedInheritedNoteStyles = false;
         const cursor = JSON1.type.readCursor(actions);
@@ -446,6 +477,15 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         // Inserted bodies must not alias pending collaboration or history payloads.
         this.snapshot = JSONX.apply(this.snapshot, Tools.deepClone(actions)) as unknown as IDocumentData;
         this._markMutation();
+        if (changedInheritedNoteStyles) this._clearDrawingTextModels();
+        if (previousDrawings !== this.snapshot.drawings) {
+            for (const [id, entry] of this._drawingTextModels) {
+                if (!getDrawingTextId(this.snapshot, id)) {
+                    entry.model.dispose();
+                    this._drawingTextModels.delete(id);
+                }
+            }
+        }
         if (changedInheritedNoteStyles || previousNotes !== this.snapshot.notes || changedNotes.size > 0) {
             this._initializeNoteModels(changedInheritedNoteStyles ? undefined : previousNotes, changedNotes);
         }

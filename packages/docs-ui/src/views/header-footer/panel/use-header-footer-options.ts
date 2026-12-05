@@ -17,12 +17,15 @@
 import type { DocumentDataModel, IDocumentStyle } from '@univerjs/core';
 import type { IHeaderFooterProps, IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocumentSkeletonPage } from '@univerjs/engine-render';
+import type { LocaleKey } from '../../../locale/types';
 import {
     BooleanNumber,
     generateRandomId,
     getSectionHeaderFooterReferenceKey,
     ICommandService,
+    IConfirmService,
     IUniverInstanceService,
+    LocaleService,
     resolveSectionHeaderFooterReference,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -80,6 +83,8 @@ export function useHeaderFooterOptions(unitId: string) {
     const commandService = useDependency(ICommandService);
 
     const layoutService = useDependency(ILayoutService);
+    const confirmService = useDependency(IConfirmService);
+    const localeService = useDependency(LocaleService);
 
     const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)!.with(DocSelectionRenderService)!;
     const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
@@ -246,6 +251,14 @@ export function useHeaderFooterOptions(unitId: string) {
             context.sectionIndex - 1,
             key
         ).segmentId;
+        if (linked) {
+            const confirmed = await confirmService.confirm({
+                id: 'doc.confirm.link-header-footer',
+                title: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.linkToPrevious') },
+                children: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.confirmLinkToPrevious') },
+            });
+            if (!confirmed) return;
+        }
         const success = await commandService.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
             unitId,
             sectionId: context.sectionId,

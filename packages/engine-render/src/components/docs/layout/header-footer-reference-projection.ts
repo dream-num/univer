@@ -16,7 +16,7 @@
 
 import type { ICustomRange, IDocumentBody } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
-import type { IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type { IDocumentSkeletonGlyph, IDocumentSkeletonLine, IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
 import { GlyphType } from '../../../basics/i-document-skeleton-cached';
 
 /** Maps ordinary shaped field text back to the shared editable story, including empty caches. */
@@ -83,7 +83,7 @@ export function getHeaderFooterReferenceOffsetMap(original: IDocumentBody, proje
     return mapFields(fields, 0, original.dataStream.length, 0, projected.dataStream.length, 0) ? offsets : undefined;
 }
 
-export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, original: IDocumentBody, projected: IDocumentBody, offsets: readonly number[]): void {
+export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, original: IDocumentBody, projected: IDocumentBody, offsets: readonly number[], mapGlyph?: (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void): void {
     const mapRange = (range: { st: number; ed: number }): void => {
         const start = range.st;
         const end = range.ed;
@@ -100,6 +100,7 @@ export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, 
                     let index = divide.st;
                     for (const glyph of divide.glyphGroup) {
                         if (glyph.glyphType !== GlyphType.LIST) {
+                            mapGlyph?.(glyph, index, line);
                             const end = index + glyph.count;
                             const count = glyph.count;
                             glyph.count = offsets[end] - offsets[index];
@@ -120,7 +121,7 @@ export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, 
     for (const table of page.skeTables.values()) {
         for (const row of table.rows) {
             for (const cell of row.cells) {
-                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets);
+                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets, mapGlyph);
             }
             mapRange(row);
         }
@@ -128,7 +129,7 @@ export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, 
     }
     for (const group of page.skeColumnGroups?.values() ?? []) {
         for (const column of group.columns) {
-            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets);
+            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets, mapGlyph);
             mapRange(column);
         }
         mapRange(group);

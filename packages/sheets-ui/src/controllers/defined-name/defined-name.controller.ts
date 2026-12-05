@@ -15,7 +15,11 @@
  */
 
 import type { Workbook } from '@univerjs/core';
-import type { ISelectionWithStyle, ISetSelectionsOperationParams, ISetWorksheetActivateCommandParams } from '@univerjs/sheets';
+import type {
+    ISelectionWithStyle,
+    ISetSelectionsOperationParams,
+    ISetWorksheetActivateCommandParams,
+} from '@univerjs/sheets';
 import {
     Disposable,
     ICommandService,

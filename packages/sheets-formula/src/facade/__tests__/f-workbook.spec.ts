@@ -16,7 +16,7 @@
 
 import type { Injector, IWorkbookData } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import { ICommandService, LocaleType } from '@univerjs/core';
+import { CellValueType, ICommandService, LocaleType } from '@univerjs/core';
 import { ErrorType } from '@univerjs/engine-formula';
 import { SetRangeValuesCommand, SetRangeValuesMutation } from '@univerjs/sheets';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -45,7 +45,7 @@ function getTestWorkbookDataWithFormulas(): IWorkbookData {
                         3: {
                             f: '=A1/0',
                             v: ErrorType.DIV_BY_ZERO,
-                            t: 4,
+                            t: CellValueType.STRING,
                         },
                     },
                     1: {
@@ -53,7 +53,7 @@ function getTestWorkbookDataWithFormulas(): IWorkbookData {
                             f: '=UNKNOWN_FUNCTION()',
 
                             v: ErrorType.NAME,
-                            t: 4,
+                            t: CellValueType.STRING,
 
                         },
                         1: {
@@ -64,19 +64,21 @@ function getTestWorkbookDataWithFormulas(): IWorkbookData {
                             f: '=SQRT(-1)',
 
                             v: ErrorType.NUM,
-                            t: 4,
+                            t: CellValueType.STRING,
 
                         },
                     },
                     2: {
                         0: {
-                            v: 'text',
+                            f: '="#DIV/0!"',
+                            v: ErrorType.DIV_BY_ZERO,
+                            t: CellValueType.FORCE_STRING,
                         },
                         1: {
                             f: '=A3+B2',
 
                             v: ErrorType.VALUE,
-                            t: 4,
+                            t: CellValueType.STRING,
 
                         },
                     },
@@ -92,7 +94,7 @@ function getTestWorkbookDataWithFormulas(): IWorkbookData {
                         0: {
                             f: '=1/0',
                             v: ErrorType.DIV_BY_ZERO,
-                            t: 4,
+                            t: CellValueType.STRING,
                         },
                     },
                 },
@@ -136,7 +138,7 @@ describe('Test FWorkbookEngineFormulaMixin', () => {
         const numErrors = errors.filter((e) => e.errorType === ErrorType.NUM);
         const valueErrors = errors.filter((e) => e.errorType === ErrorType.VALUE);
 
-        expect(divByZeroErrors.length).toBeGreaterThan(0);
+        expect(divByZeroErrors).toHaveLength(2);
         expect(nameErrors.length).toBeGreaterThan(0);
         expect(numErrors.length).toBeGreaterThan(0);
         expect(valueErrors.length).toBeGreaterThan(0);

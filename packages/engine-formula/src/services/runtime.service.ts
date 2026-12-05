@@ -563,12 +563,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
             v: cell?.v ?? 0,
             t: cell?.v == null ? CellValueType.NUMBER : cell.t,
         });
-        if (this._currentSourceFormula) {
-            const formulas = this._sourceFormulaData[unitId] ??= {};
-            const sheet = formulas[sheetId] ??= {};
-            const row = sheet[this.currentRow] ??= {};
-            row[this.currentColumn] = { ...this._currentSourceFormula };
-        }
+        this._recordCurrentSourceFormula(unitId, sheetId, this.currentRow, this.currentColumn);
     }
 
     setCurrent(
@@ -737,6 +732,9 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
         const columnCount = this.currentColumnCount;
         const sheetId = this._currentSubUnitId;
         const unitId = this._currentUnitId;
+
+        // Every result shape writes the anchor cell, so record the evaluated formula once here.
+        this._recordCurrentSourceFormula(unitId, sheetId, row, column);
 
         const gridResult = formulaResult instanceof MultiAreaReferenceObject && formulaResult.isArrayOfReferences()
             ? formulaResult.toReferenceErrorGrid()
@@ -949,12 +947,6 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
             this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData);
             const valueObject = this._getValueObjectOfRuntimeData(functionVariant as BaseValueObject);
             sheetData.setValue(row, column, valueObject);
-            if (this._currentSourceFormula != null) {
-                const unitFormulas = this._sourceFormulaData[unitId] ??= {};
-                const sheetFormulas = unitFormulas[sheetId] ??= {};
-                const rowFormulas = sheetFormulas[row] ??= {};
-                rowFormulas[column] = { ...this._currentSourceFormula };
-            }
 
             // If it is the result of the IMAGE formula, the image info needs to be saved to runtimeImageFormulaData
             if ((functionVariant as BaseValueObject).isString() && (functionVariant as StringValueObject).isImage()) {
@@ -994,6 +986,17 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
 
         const value = result.isReferenceObject() ? (result as BaseReferenceObject).toArrayValueObject() : result as BaseValueObject;
         return expandArrayValueObject(declared.endRow - row + 1, declared.endColumn - column + 1, value, ErrorValueObject.create(ErrorType.NA));
+    }
+
+    private _recordCurrentSourceFormula(unitId: string, sheetId: string, row: number, column: number): void {
+        if (this._currentSourceFormula == null) {
+            return;
+        }
+
+        const unitFormulas = this._sourceFormulaData[unitId] ??= {};
+        const sheetFormulas = unitFormulas[sheetId] ??= {};
+        const rowFormulas = sheetFormulas[row] ??= {};
+        rowFormulas[column] = { ...this._currentSourceFormula };
     }
 
     private _getValueObjectOfRuntimeData(variant: Nullable<BaseValueObject>): Nullable<ICellData> {

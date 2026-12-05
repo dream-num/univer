@@ -217,7 +217,22 @@ export function handleRefStringInfo(refString: string) {
         refString = refString.replace(UNIT_NAME_REGEX_PRECOMPILING, '');
     }
 
-    const sheetNameIndex = refString.indexOf('!');
+    let sheetNameIndex = refString.indexOf('!');
+    if (refString[0] === "'") {
+        for (let i = 1; i < refString.length; i++) {
+            if (refString[i] !== "'") {
+                continue;
+            }
+            if (refString[i + 1] === "'") {
+                i++;
+                continue;
+            }
+            if (refString[i + 1] === '!') {
+                sheetNameIndex = i + 1;
+            }
+            break;
+        }
+    }
     let sheetName: string = '';
     let refBody: string = '';
     if (sheetNameIndex > -1) {

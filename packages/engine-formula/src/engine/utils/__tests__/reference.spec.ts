@@ -26,6 +26,7 @@ import {
     needsQuoting,
     serializeRange,
     serializeRangeToRefString,
+    serializeRangeWithSheet,
     splitTableStructuredRef,
 } from '../reference';
 
@@ -335,6 +336,45 @@ describe('Test Reference', () => {
             sheetName: 'sheet1',
             unitId: 'workbook1',
         });
+
+        const c1 = {
+            startRow: 0,
+            startColumn: 2,
+            endRow: 0,
+            endColumn: 2,
+        };
+        expect(deserializeRangeWithSheet(serializeRangeWithSheet('A!B', c1))).toStrictEqual({
+            range: {
+                endAbsoluteRefType: 0,
+                endColumn: 2,
+                endRow: 0,
+                startAbsoluteRefType: 0,
+                startColumn: 2,
+                startRow: 0,
+            },
+            sheetName: 'A!B',
+            unitId: '',
+        });
+        expect(deserializeRangeWithSheet(serializeRangeWithSheet("O'Brien!Sheet", c1))).toMatchObject({
+            range: {
+                endColumn: 2,
+                endRow: 0,
+                startColumn: 2,
+                startRow: 0,
+            },
+            sheetName: "O'Brien!Sheet",
+            unitId: '',
+        });
+        expect(deserializeRangeWithSheet(serializeRangeWithSheet('Sheet1', c1))).toMatchObject({
+            range: {
+                endColumn: 2,
+                endRow: 0,
+                startColumn: 2,
+                startRow: 0,
+            },
+            sheetName: 'Sheet1',
+            unitId: '',
+        });
     });
 
     it('needsQuoting', () => {
@@ -412,6 +452,24 @@ describe('Test Reference', () => {
             refBody: 'A1',
             sheetName: "sheet''1",
             unitQualifier: '',
+        });
+
+        expect(handleRefStringInfo("'A!B'!C1")).toStrictEqual({
+            refBody: 'C1',
+            sheetName: 'A!B',
+            unitQualifier: '',
+        });
+
+        expect(handleRefStringInfo("'O''Brien!Sheet'!C1")).toStrictEqual({
+            refBody: 'C1',
+            sheetName: "O'Brien!Sheet",
+            unitQualifier: '',
+        });
+
+        expect(handleRefStringInfo("'[Book1]A!B'!C1")).toStrictEqual({
+            refBody: 'C1',
+            sheetName: 'A!B',
+            unitQualifier: 'Book1',
         });
 
         expect(handleRefStringInfo("'[Book-1.xlsx]Sheet1'!$A$4")).toStrictEqual({

@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'Đang dàn trang tài liệu…',
+            updating: 'Đang cập nhật bố cục…',
+            editedProgress: 'Đang dàn trang tài liệu đã chỉnh sửa…',
             recovering: 'Đang khôi phục bố cục tài liệu…',
         },
         toolbar: {

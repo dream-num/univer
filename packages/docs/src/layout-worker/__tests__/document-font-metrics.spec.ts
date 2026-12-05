@@ -46,6 +46,22 @@ describe('document font metrics', () => {
         }
     });
 
+    it('transfers normal leading for a classified font and its East Asian theme fallback', () => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 3000 } as DOMRect);
+        const families = new Set<string>();
+        const style = { ff: 'Latin', eastAsiaFontFamily: 'Heading', altLang: 'zh-CN' };
+        const documentStyle = { fontFamilyClasses: { Latin: 'roman' as const }, eastAsiaFontScheme: { major: {}, minor: { scriptFonts: { Hans: 'Han' } } } };
+        collectDocumentFontFamilies({ ts: style }, families, { documentStyle, locale: 'zhCN', seen: new Set() });
+        const measured = measureDocumentFontFamilies(families);
+        FontCache.invalidateMetrics(() => true);
+        vi.stubGlobal('document', undefined);
+        FontCache.setNormalLineHeightCache(measured);
+        for (const ff of ['Latin, Heading, serif', 'Heading, Han, Latin, serif']) {
+            const font = getFontStyleString({ ff, fs: 12, bl: BooleanNumber.TRUE });
+            expect(FontCache.getNormalLineHeight(font)).toBe(18);
+        }
+    });
+
     it('collects inherited, header and footnote families and font changes without inspecting text content', () => {
         const families = new Set<string>();
         collectDocumentFontFamilies({

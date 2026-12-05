@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: 'Menata dokumen…',
+            updating: 'Memperbarui tata letak…',
+            editedProgress: 'Menata dokumen yang telah diedit…',
             recovering: 'Memulihkan tata letak dokumen…',
         },
         toolbar: {

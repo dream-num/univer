@@ -41,7 +41,7 @@ export {
 } from './basics/drawing-effect';
 export type { IResolvedDrawingShadow } from './basics/drawing-effect';
 export { getOffsetRectForDom } from './basics/position';
-export { getFontStyleString, resolveDocumentDefaultFont } from './basics/tools';
+export { getEastAsianGlyphFontFamily, getFontStyleString, resolveDocumentDefaultFont, resolveTextStyleEastAsiaFont } from './basics/tools';
 export * from './canvas';
 export * from './components/component';
 export type { DocsCustomBlockRenderViewportProvider, IDocsCustomBlockRenderViewport, IDocsCustomBlockRenderViewportInput } from './components/docs/custom-block-render-viewport';
@@ -73,9 +73,9 @@ export type {
 export type { IDocumentReferenceLayoutPage, IDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
 export { getDocumentReferenceLayoutResolver, hasDocumentReferenceLayout, registerDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
 export type { DocumentHeaderFooterReferenceResolver, IDocumentHeaderFooterReferencePage } from './components/docs/header-footer-reference';
-export { getDocumentHeaderFooterReferenceResolver, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
+export { getDocumentHeaderFooterReferenceResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
 export { resolveDocumentParagraphNumbering } from './components/docs/layout/block/paragraph/linebreaking';
-export { getTableIdAndSliceIndex } from './components/docs/layout/block/table';
+export { getTableIdAndSliceIndex, getTableRowMinimumHeightForResize } from './components/docs/layout/block/table';
 export {
     measureDocumentNoWrapTextRangeWidth,
     measureDocumentNoWrapTextWidth,

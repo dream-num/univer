@@ -16,6 +16,7 @@
 
 import type { IDocumentSkeletonDrawingAnchor, IParagraphList } from '../../../basics/i-document-skeleton-cached';
 import type { IDocumentSkeletonContinuousBlockPatch, IDocumentSkeletonPagePatch } from './document-layout-page-patch';
+import type { ReferenceLayoutPatch } from './reference-layout-projection';
 
 export type IDocumentLayoutListLevelPublication = Array<[string, IParagraphList[][]]>;
 export type IDocumentLayoutDrawingAnchorPublication = Array<[
@@ -44,8 +45,21 @@ interface IDocumentLayoutGeometryPublicationBase {
     resources: IDocumentLayoutResourcePublication;
 }
 
+export interface IDocumentLayoutPageReuse {
+    start: number;
+    end: number;
+    offsetDelta: number;
+    /** A page already delivered in this generation can also seed a later projection. */
+    publicationRevision?: number;
+}
+
 export interface IDocumentLayoutPageGeometryPublication extends IDocumentLayoutGeometryPublicationBase {
     kind: 'page';
+    referenceLayout?: ReferenceLayoutPatch | null;
+    /** Ranges refer to the last complete version acknowledged by Main. */
+    baseLayoutVersion?: string;
+    completedLayoutVersion?: string;
+    reusedPages?: IDocumentLayoutPageReuse[];
     pages: IDocumentLayoutPagePublication[];
 }
 

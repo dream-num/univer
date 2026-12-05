@@ -53,6 +53,8 @@ const locale: typeof enUS = {
         },
         layout: {
             progress: '正在排版文件…',
+            updating: '正在更新排版…',
+            editedProgress: '正在排版修改後的文件…',
             recovering: '正在恢復文件排版…',
         },
         toolbar: {

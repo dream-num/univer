@@ -18,6 +18,7 @@ import type { IDocumentData, INumberUnit, ITable, ITableCell, ITableCellBorder, 
 import {
     BooleanNumber,
     DataStreamTreeTokenType,
+    DocumentFlavor,
     NumberUnitType,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -413,15 +414,23 @@ function getSeparatedRowHeightInset(table: ITable, row: number): number {
         + (getRowBorderInset(table.tableRows[row], 'borderTop') + getRowBorderInset(table.tableRows[row], 'borderBottom')) * 2;
 }
 
-function getRowMinimumHeight(table: ITable, index: number, traditional: boolean): number {
-    const row = table.tableRows[index];
-    const minimum = row.trHeight.val.v;
-    if (getTableCellSpacing(table, index) == null && (!traditional || minimum <= 0)) {
-        return minimum;
+function getRowMinimumHeightInset(table: ITable, index: number, traditional: boolean, hasMinimum: boolean): number {
+    if (getTableCellSpacing(table, index) == null && (!traditional || !hasMinimum)) {
+        return 0;
     }
-    // Word's authored minimum excludes cell padding, borders and cell spacing;
-    // content measurement already includes them, so apply them only here.
-    return minimum + getRowVerticalInset(table, index, 'top') + getRowVerticalInset(table, index, 'bottom');
+    // Word's authored minimum excludes the row's padding, borders and cell spacing.
+    return getRowVerticalInset(table, index, 'top') + getRowVerticalInset(table, index, 'bottom');
+}
+
+function getRowMinimumHeight(table: ITable, index: number, traditional: boolean): number {
+    const minimum = table.tableRows[index].trHeight.val.v;
+    return minimum + getRowMinimumHeightInset(table, index, traditional, minimum > 0);
+}
+
+/** Convert the visible height after a border drag to a positive AT_LEAST row minimum. */
+export function getTableRowMinimumHeightForResize(table: ITable, index: number, height: number, flavor?: DocumentFlavor): number {
+    const inset = getRowMinimumHeightInset(table, index, flavor === DocumentFlavor.TRADITIONAL, true);
+    return Math.max(1, height - inset);
 }
 
 function applyTableOuterBorderSpacing(table: IDocumentSkeletonTable, config: ISectionBreakConfig, continuation = false, continues = false): void {

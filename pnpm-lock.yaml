@@ -1897,6 +1897,9 @@ importers:
       '@univerjs-infra/shared':
         specifier: workspace:*
         version: link:../../common/shared
+      '@univerjs/sheets-numfmt':
+        specifier: workspace:*
+        version: link:../sheets-numfmt
       rxjs:
         specifier: 7.8.2
         version: 7.8.2

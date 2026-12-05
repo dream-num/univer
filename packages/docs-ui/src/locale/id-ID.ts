@@ -52,6 +52,8 @@ const locale: typeof enUS = {
             collapse: 'Ciutkan alat',
         },
         layout: {
+            locating: 'Sedang mencari tujuan. Anda akan diarahkan ke sana saat tata letaknya siap.',
+            targetMissing: 'Tujuan tautan tidak ditemukan.',
             progress: 'Menata dokumen…',
             updating: 'Memperbarui tata letak…',
             editedProgress: 'Menata dokumen yang telah diedit…',

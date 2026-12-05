@@ -52,6 +52,8 @@ const locale: typeof enUS = {
             collapse: 'Réduire les outils',
         },
         layout: {
+            locating: 'Recherche du passage en cours. Il s’affichera dès que sa mise en page sera prête.',
+            targetMissing: 'La cible du lien est introuvable.',
             progress: 'Mise en page du document…',
             updating: 'Mise à jour de la mise en page…',
             editedProgress: 'Mise en page du document modifié…',

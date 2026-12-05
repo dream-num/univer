@@ -52,6 +52,8 @@ const locale: typeof enUS = {
             collapse: 'Comprimi strumenti',
         },
         layout: {
+            locating: 'Ricerca del testo in corso. Verrai portato al testo appena l’impaginazione sarà pronta.',
+            targetMissing: 'Destinazione del collegamento non trovata.',
             progress: 'Impaginazione del documento…',
             updating: 'Aggiornamento dell’impaginazione…',
             editedProgress: 'Impaginazione del documento modificato…',

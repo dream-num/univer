@@ -52,6 +52,8 @@ const locale: typeof enUS = {
             collapse: 'Zwiń narzędzia',
         },
         layout: {
+            locating: 'Trwa wyszukiwanie celu. Przejdziesz do niego, gdy układ będzie gotowy.',
+            targetMissing: 'Nie znaleziono miejsca docelowego łącza.',
             progress: 'Układanie dokumentu…',
             updating: 'Aktualizowanie układu…',
             editedProgress: 'Układanie zmodyfikowanego dokumentu…',

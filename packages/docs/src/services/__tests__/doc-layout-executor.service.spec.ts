@@ -33,6 +33,7 @@ import {
 } from '@univerjs/core';
 import {
     IRenderManagerService,
+    registerDocumentReferenceLayoutResolver,
     RenderManagerService,
     setDocsCustomBlockRenderViewportProvider,
 } from '@univerjs/engine-render';
@@ -234,6 +235,33 @@ describe('DocLayoutExecutorService', () => {
             sessionEpoch: expect.any(Number),
         });
         registration.dispose();
+    });
+
+    it('refreshes the Worker snapshot when projected reference resources change', async () => {
+        const service = univer.__getInjector().get(DocLayoutExecutorService);
+        const executor = { ...createExecutor(), referenceLayoutId: 'references' };
+        service.register(executor);
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            createDocumentData('traditional-doc', DocumentFlavor.TRADITIONAL)
+        );
+        await vi.waitFor(() => expect(executor.createSession).toHaveBeenCalledOnce());
+        let resources = [{ name: 'captions', data: 'first' }];
+        const resolver = registerDocumentReferenceLayoutResolver(model, {
+            workerId: 'references',
+            hasReferences: () => true,
+            getWorkerResources: () => resources,
+            project: () => undefined,
+        });
+        await service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
+        expect(vi.mocked(executor.createSession).mock.lastCall?.[0].snapshot.resources).toEqual(resources);
+        await service.startLayout(createMountIdentity(), { reason: 'edit' }, 32);
+        expect(executor.createSession).toHaveBeenCalledTimes(2);
+        resources = [{ name: 'captions', data: 'revised' }];
+        await service.startLayout(createMountIdentity(), { reason: 'edit' }, 32);
+        expect(executor.createSession).toHaveBeenCalledTimes(3);
+        expect(vi.mocked(executor.createSession).mock.lastCall?.[0].snapshot.resources).toEqual(resources);
+        resolver.dispose();
     });
 
     it.each(['create', 'start'] as const)('ignores a rejected %s request after its document session is disposed', async (operation) => {

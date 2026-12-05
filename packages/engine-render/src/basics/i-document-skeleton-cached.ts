@@ -90,7 +90,14 @@ export enum DocumentSkeletonPageType {
     NOTE,
 };
 
+/** Visible divide ranges relative to the physical page start, including nested cell ownership. */
+export interface IDocumentPageCharacterIndex {
+    ranges: number[];
+    children?: { start: number; end: number; index: IDocumentPageCharacterIndex }[];
+}
+
 export interface IDocumentSkeletonPage {
+    characterIndex?: IDocumentPageCharacterIndex;
     /**
      * Preserves page geometry while incremental pagination rebuilds a later page.
      * A placeholder can retain cloned flow nodes as a non-interactive visual preview;

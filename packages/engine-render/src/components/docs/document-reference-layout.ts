@@ -30,6 +30,8 @@ export interface IDocumentReferenceLayoutPage {
 
 export interface IDocumentReferenceLayoutResolver {
     readonly workerId?: string;
+    /** Stable projection until the plugin-owned reference data changes. */
+    getWorkerResources?(document: IDocumentData): IDocumentData['resources'];
     /** Carry a read-only projection across an ordered edit applied to its registered model. */
     onModelMutation?(actions: JSONXActions, previousRevision: number): void;
     hasReferences(document: IDocumentData): boolean;

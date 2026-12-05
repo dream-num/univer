@@ -116,6 +116,8 @@ import {
     compareFlowCursors,
     compareLayoutGeometry,
     forkContinuousLayoutSkeleton,
+    getPageCharacterIndex,
+    hasIndexedPageCharacter,
     hydrateDocumentSkeletonPage,
     hydrateDocumentSkeletonPageMaterializationPlaceholder,
     serializeContinuousFlow,
@@ -1219,7 +1221,7 @@ function copyPageBoundaryMetadata(
 function compactPaginatedPage(page: IDocumentSkeletonPagePatch): IDocumentSkeletonPagePatch {
     if (page.isMaterializationPlaceholder) return page;
     const { notes, noteDecorations, ...geometry } = page;
-    return { ...geometry, isMaterializationPlaceholder: true, sections: [], skeDrawings: [], skeTables: [], skeColumnGroups: [] };
+    return { ...geometry, characterIndex: getPageCharacterIndex(page), isMaterializationPlaceholder: true, sections: [], skeDrawings: [], skeTables: [], skeColumnGroups: [] };
 }
 
 function clonePageLayoutPlaceholderForPublish(source: IDocumentSkeletonPage): IDocumentSkeletonPage {
@@ -1250,6 +1252,7 @@ function clonePageMaterializationPlaceholderForPublish(source: IDocumentSkeleton
     const placeholder = clonePageLayoutPlaceholderForPublish(source);
     delete placeholder.isLayoutPlaceholder;
     placeholder.isMaterializationPlaceholder = true;
+    placeholder.characterIndex = getPageCharacterIndex(source);
     placeholder.st = source.st;
     placeholder.ed = source.ed;
     return placeholder;
@@ -1683,6 +1686,9 @@ function resolveMostSpecificPageByCharIndex(page: IDocumentSkeletonPage, charInd
 }
 
 function hasRenderedNodeAtCharIndex(page: IDocumentSkeletonPage, charIndex: number): boolean {
+    if (page.isMaterializationPlaceholder && page.characterIndex) {
+        return hasIndexedPageCharacter(page.characterIndex, charIndex - page.st);
+    }
     const specificPage = resolveMostSpecificPageByCharIndex(page, charIndex);
 
     for (const section of specificPage.sections) {

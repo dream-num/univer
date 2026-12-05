@@ -29,13 +29,13 @@ import type { IDocumentCompatibilityPolicy } from '../../document-compatibility'
 import { cjk } from '../../../../basics/cjk-regexp';
 import { GlyphType } from '../../../../basics/i-document-skeleton-cached';
 import {
+    getEastAsianGlyphFontFamily,
     getFirstGrapheme,
     getTextWithCaps,
     hasArabic,
     isCjkCenterAlignedPunctuation,
     isCjkLeftAlignedPunctuation,
     isCjkRightAlignedPunctuation,
-    resolveTextStyleEastAsiaFont,
 } from '../../../../basics/tools';
 import { getCheckboxShapeSize, isCheckboxGlyph } from '../../../../shape/checkbox';
 import {
@@ -444,20 +444,12 @@ export function _createSkeletonWordOrLetter(
     const documentCompatibilityPolicy = config.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
     const content = getTextWithCaps(raw, textStyle.caps || textStyle.smallCaps);
     const eastAsian = isEastAsianFontCharacter(content, textStyle.fontHint);
-    const fallback = eastAsian && config.eastAsiaFontScheme
-        ? resolveTextStyleEastAsiaFont({
-            ...textStyle,
-            eastAsiaFontTheme: textStyle.eastAsiaFontTheme ?? 'minor',
-        }, config.eastAsiaFontScheme, content).eastAsiaFontFamily
-        : undefined;
-    const eastAsiaFontFamily = [textStyle.eastAsiaFontFamily?.trim(), fallback !== textStyle.eastAsiaFontFamily ? fallback : undefined]
-        .filter(Boolean)
-        .join(', ');
+    const glyphFamily = eastAsian && getEastAsianGlyphFontFamily(textStyle, config.fontStyle.fontFamily, config.eastAsiaFontScheme, content);
     // A fallback font can paint CJK glyphs while Canvas still reports the Latin font's line metrics.
     // Word uses the East Asian font for ambiguous punctuation/symbols only when the run requests it.
     // Language/charset-dependent Latin extensions are not covered by the font-type hint alone.
-    const baseFontStyle = eastAsiaFontFamily && eastAsian
-        ? getDocumentFontStyle({ ...textStyle, ff: `${eastAsiaFontFamily}, ${config.fontStyle.fontFamily}` }, undefined, undefined, documentCompatibilityPolicy)
+    const baseFontStyle = glyphFamily
+        ? getDocumentFontStyle({ ...textStyle, ff: glyphFamily }, undefined, undefined, documentCompatibilityPolicy)
         : config.fontStyle;
 
     const fontStyle = getSmallCapsFontStyle(raw, textStyle, baseFontStyle, documentCompatibilityPolicy);

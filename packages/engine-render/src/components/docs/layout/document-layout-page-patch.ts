@@ -17,6 +17,7 @@
 import type { IDocDrawingBase, IDocumentData, IReferenceSource, ITable, ITableRow } from '@univerjs/core';
 import { Tools } from '@univerjs/core';
 import type {
+    IDocumentPageCharacterIndex,
     IDocumentSkeletonCached,
     IDocumentSkeletonColumn,
     IDocumentSkeletonColumnGroup,
@@ -564,6 +565,56 @@ export function hydrateDocumentSkeletonPagePlaceholder(
     };
 }
 
+export function getPageCharacterIndex(
+    source: IDocumentSkeletonPage | IDocumentSkeletonPagePatch,
+    origin = source.st
+): IDocumentPageCharacterIndex {
+    if (source.characterIndex) return source.characterIndex;
+    const ranges: number[] = [];
+    for (const section of source.sections) {
+        for (const column of section.columns) {
+            for (const line of column.lines) {
+                for (const divide of line.divides) {
+                    const start = divide.st - origin;
+                    const end = divide.ed - origin;
+                    if (end < start) continue;
+                    const last = ranges.length - 1;
+                    if (last >= 1 && start >= ranges[last - 1] && start <= ranges[last] + 1) {
+                        ranges[last] = Math.max(ranges[last], end);
+                    } else {
+                        ranges.push(start, end);
+                    }
+                }
+            }
+        }
+    }
+    const index: IDocumentPageCharacterIndex = { ranges };
+    const addChild = (start: number, end: number, page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch) => {
+        (index.children ??= []).push({ start: start - origin, end: end - origin, index: getPageCharacterIndex(page, origin) });
+    };
+    for (const [, table] of source.skeTables ?? []) {
+        for (const row of table.rows) {
+            for (const cell of row.cells) {
+                if (!cell.isMergedCellCovered) addChild(cell.st, cell.ed, cell);
+            }
+        }
+    }
+    for (const [, group] of source.skeColumnGroups ?? []) {
+        for (const column of group.columns) addChild(column.st, column.ed, column.page);
+    }
+    return index;
+}
+
+export function hasIndexedPageCharacter(index: IDocumentPageCharacterIndex, offset: number): boolean {
+    for (const child of index.children ?? []) {
+        if (offset >= child.start && offset <= child.end) return hasIndexedPageCharacter(child.index, offset);
+    }
+    for (let i = 0; i < index.ranges.length; i += 2) {
+        if (offset >= index.ranges[i] && offset <= index.ranges[i + 1]) return true;
+    }
+    return false;
+}
+
 export function hydrateDocumentSkeletonPageMaterializationPlaceholder(
     source: IDocumentSkeletonPagePatch,
     parent?: IDocumentSkeletonCached
@@ -571,6 +622,7 @@ export function hydrateDocumentSkeletonPageMaterializationPlaceholder(
     const placeholder = hydrateDocumentSkeletonPagePlaceholder(source, parent);
     delete placeholder.isLayoutPlaceholder;
     placeholder.isMaterializationPlaceholder = true;
+    placeholder.characterIndex = getPageCharacterIndex(source);
     placeholder.st = source.st;
     placeholder.ed = source.ed;
     return placeholder;

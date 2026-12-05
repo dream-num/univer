@@ -34,6 +34,7 @@ import type {
     IDocLayoutStepResult,
 } from '../services/doc-layout-executor.service';
 import type { IDocsLayoutFontFace, IUniverDocsLayoutWorkerConfig } from './config/config';
+import type { IDocumentFontContext } from './document-font-metrics';
 import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
 import pkg from '../../package.json';
 import { UniverDocsPlugin } from '../plugin';
@@ -83,7 +84,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     private _initialization: Promise<void>;
     private _initialized = false;
     private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    private readonly _fontFamilies = new Map<string, Set<string>>();
+    private readonly _fontFamilies = new Map<string, { families: Set<string>; context: IDocumentFontContext }>();
     private readonly _fontLoader = new DocsLayoutFontLoader();
 
     constructor(
@@ -117,8 +118,9 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
 
     createSession(request: IDocLayoutCreateSessionRequest): Promise<void> {
         const families = new Set<string>();
-        collectDocumentFontFamilies(request.snapshot, families);
-        this._fontFamilies.set(request.unitId, families);
+        const context = { documentStyle: request.snapshot.documentStyle, locale: request.locale, seen: new Set<string>() };
+        collectDocumentFontFamilies(request.snapshot, families, context);
+        this._fontFamilies.set(request.unitId, { families, context });
         const measuredRequest = { ...request, normalFontLineHeights: measureDocumentFontFamilies(families) };
         if (this._initialized) {
             return this._withTimeout(this._getRuntime().createSession(measuredRequest), 'create session');
@@ -131,13 +133,13 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
 
     async startLayout(request: IDocLayoutStartRequest): Promise<IDocLayoutStartResult> {
         await this._initialization;
-        const families = this._fontFamilies.get(request.unitId);
-        if (families != null) {
-            collectDocumentFontFamilies(request.mutations, families);
+        const fonts = this._fontFamilies.get(request.unitId);
+        if (fonts != null) {
+            collectDocumentFontFamilies(request.mutations, fonts.families, fonts.context);
         }
-        const measuredRequest = families == null
+        const measuredRequest = fonts == null
             ? request
-            : { ...request, normalFontLineHeights: measureDocumentFontFamilies(families) };
+            : { ...request, normalFontLineHeights: measureDocumentFontFamilies(fonts.families) };
         return this._withTimeout(this._getRuntime().startLayout(measuredRequest), 'start layout');
     }
 

@@ -64,7 +64,7 @@ import { setDocsTableRenderViewportProvider } from '../../table-render-viewport'
 import { DocumentViewModel } from '../../view-model/document-view-model';
 import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
-import { serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
+import { hydrateDocumentSkeletonPageMaterializationPlaceholder, serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
 import { Hyphen } from '../hyphenation/hyphen';
 import { Lang } from '../hyphenation/lang';
 import { PATTERN_LOADERS } from '../hyphenation/pattern-loaders.gen';
@@ -2233,6 +2233,18 @@ describe('doc skeleton', () => {
                 expect(caret.page).toBe(1);
                 expect(skeleton.findBodyPageIndexByCharIndex(continuationIndex)).toBe(1);
                 expect(skeleton.findCharIndexByPosition(caret)).toBe(continuationIndex);
+
+                const pages = skeleton.getSkeletonData()!.pages;
+                const originals = pages.slice();
+                const expected = Array.from(dataStream, (_, index) => skeleton.findBodyPageIndexByCharIndex(index));
+                try {
+                    for (const [i, page] of originals.entries()) {
+                        pages[i] = hydrateDocumentSkeletonPageMaterializationPlaceholder(serializeDocumentSkeletonPage(page));
+                    }
+                    expect(Array.from(dataStream, (_, index) => skeleton.findBodyPageIndexByCharIndex(index))).toEqual(expected);
+                } finally {
+                    pages.splice(0, pages.length, ...originals);
+                }
             }
             expect(normalizeSkeleton(incremental.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(synchronous.getSkeletonData()!.pages));
         } finally {

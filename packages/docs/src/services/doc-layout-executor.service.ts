@@ -234,12 +234,20 @@ export interface IDocLayoutExecutor {
     disposeSession(request: IDocLayoutDisposeSessionRequest): Promise<void>;
 }
 
+function hasChangedFontPolicy(previous: IDocumentData['documentStyle'], current: IDocumentData['documentStyle']): boolean {
+    return previous !== current && (previous.fontFamilyFallbacks !== current.fontFamilyFallbacks ||
+        previous.fontFamilyClasses !== current.fontFamilyClasses || previous.eastAsiaFontScheme !== current.eastAsiaFontScheme ||
+        previous.defaultFontTheme !== current.defaultFontTheme || previous.latinFontScheme !== current.latinFontScheme);
+}
+
 interface IDocLayoutManagedSession {
     sessionEpoch: number;
     modelRevision: number;
     sourceLayoutRevision: number;
     workerRevision: number;
     pendingMutations: IDocLayoutMutationProjection[];
+    referenceResources?: IDocumentData['resources'];
+    documentStyle?: IDocumentData['documentStyle'];
     latestStarts: Map<string, {
         startId: number;
         mountEpoch: number;
@@ -612,7 +620,9 @@ export class DocLayoutExecutorService extends Disposable {
         }
 
         let session = this._sessions.get(unitId);
-        if (session != null && session.sourceLayoutRevision !== dataModel.getLayoutMutationRevision()) {
+        if (session != null && (session.sourceLayoutRevision !== dataModel.getLayoutMutationRevision() ||
+            (session.documentStyle && (this._getReferenceResources(dataModel) !== session.referenceResources ||
+                hasChangedFontPolicy(session.documentStyle, dataModel.getSnapshot().documentStyle))))) {
             session.needsResnapshot = true;
         }
         if (session == null || session.needsResnapshot) {
@@ -1002,6 +1012,16 @@ export class DocLayoutExecutorService extends Disposable {
         target.set(unitId, samples);
     }
 
+    private _getReferenceResources(model: DocumentDataModel): IDocumentData['resources'] {
+        const resolver = getDocumentReferenceLayoutResolver(model);
+        const snapshot = model.getSnapshot();
+        if (!resolver?.workerId || resolver.workerId !== this._executor?.referenceLayoutId ||
+            snapshot.documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
+            return undefined;
+        }
+        return resolver.getWorkerResources?.(snapshot);
+    }
+
     private _createSessionOnNextMacroTask(
         executor: IDocLayoutExecutor,
         session: IDocLayoutManagedSession,
@@ -1041,10 +1061,14 @@ export class DocLayoutExecutorService extends Disposable {
                     session.sourceLayoutRevision = dataModel.getLayoutMutationRevision();
                     session.workerRevision = session.modelRevision;
                     session.pendingMutations.length = 0;
+                    const snapshot = createDocumentLayoutSnapshot(dataModel.getSnapshot());
+                    session.documentStyle = snapshot.documentStyle;
+                    session.referenceResources = this._getReferenceResources(dataModel);
+                    if (session.referenceResources) snapshot.resources = session.referenceResources;
                     const request: IDocLayoutCreateSessionRequest = {
                         unitId,
                         sessionEpoch: session.sessionEpoch,
-                        snapshot: createDocumentLayoutSnapshot(dataModel.getSnapshot()),
+                        snapshot,
                         modelRevision: session.modelRevision,
                         locale: this._localeService.getCurrentLocale(),
                         localeData: this._localeService.getLocales(),

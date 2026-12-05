@@ -322,6 +322,16 @@ export function resolveTextStyleEastAsiaFont(
     return family ? { ...textStyle, eastAsiaFontFamily: family } : textStyle;
 }
 
+/** The CJK glyph uses its script font before the resolved paragraph font stack. */
+export function getEastAsianGlyphFontFamily(textStyle: ITextStyle, baseFamily: string, scheme?: IDocumentStyle['eastAsiaFontScheme'], content?: string): string | undefined {
+    const fallback = scheme && resolveTextStyleEastAsiaFont({
+        ...textStyle,
+        eastAsiaFontTheme: textStyle.eastAsiaFontTheme ?? 'minor',
+    }, scheme, content).eastAsiaFontFamily;
+    const preferred = [textStyle.eastAsiaFontFamily?.trim(), fallback !== textStyle.eastAsiaFontFamily ? fallback : undefined].filter(Boolean);
+    return preferred.length ? [...preferred, baseFamily].join(', ') : undefined;
+}
+
 export function getFontStyleString(
     textStyle?: Nullable<ITextStyle>,
     fontFamilyFallbacks?: Record<string, string>,

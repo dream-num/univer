@@ -37,6 +37,66 @@ import {
 
 const MUTATION_ID = 'test.mutation';
 
+describe('legacy history service providers', () => {
+    it('keeps ordinary history synchronous and declines unsupported async history', async () => {
+        const injector = new Injector([
+            [ICommandService, { useClass: CommandService }],
+            [ILogService, { useClass: DesktopLogService }],
+            [IContextService, { useClass: ContextService }],
+            [IConfigService, { useClass: ConfigService }],
+            [IUniverInstanceService, { useClass: UniverInstanceService }],
+            [LocalUndoRedoService],
+            [IUndoRedoService, { useFactory: function createLegacyHistory(): IUndoRedoService {
+                const history = injector.get(LocalUndoRedoService);
+                return {
+                    undoRedoStatus$: history.undoRedoStatus$,
+                    getUndoRedoStatus: history.getUndoRedoStatus.bind(history),
+                    pushUndoRedo: history.pushUndoRedo.bind(history),
+                    beginUndoRedoGroup: history.beginUndoRedoGroup.bind(history),
+                    pitchTopUndoElement: history.pitchTopUndoElement.bind(history),
+                    pitchTopRedoElement: history.pitchTopRedoElement.bind(history),
+                    popUndoToRedo: history.popUndoToRedo.bind(history),
+                    popRedoToUndo: history.popRedoToUndo.bind(history),
+                    rollback: history.rollback.bind(history),
+                    clearUndoRedo: history.clearUndoRedo.bind(history),
+                    __tempBatchingUndoRedo: history.__tempBatchingUndoRedo.bind(history),
+                };
+            } }],
+        ]);
+        try {
+            const instances = injector.get(IUniverInstanceService);
+            const unit = injector.createInstance(DocumentDataModel, { id: 'legacy-history' });
+            instances.__addUnit(unit);
+            instances.focusUnit(unit.getUnitId());
+            const history = injector.get(IUndoRedoService);
+            const commands = injector.get(ICommandService);
+            const applied: string[] = [];
+            commands.registerCommand({
+                id: MUTATION_ID,
+                type: CommandType.MUTATION,
+                handler: () => {
+                    applied.push('mutation');
+                    return true;
+                },
+            });
+            const item = { unitID: unit.getUnitId(), undoMutations: [{ id: MUTATION_ID, params: {} }], redoMutations: [{ id: MUTATION_ID, params: {} }] };
+            history.pushUndoRedo(item);
+            expect(commands.syncExecuteCommand(UndoCommandId)).toBe(true);
+            expect(commands.syncExecuteCommand(RedoCommandId)).toBe(true);
+            history.pushUndoRedo({ ...item, requiresAsync: true });
+            expect(commands.syncExecuteCommand(UndoCommandId)).toBe(false);
+            await expect(commands.executeCommand(UndoCommandId)).resolves.toBe(false);
+            history.popUndoToRedo();
+            expect(commands.syncExecuteCommand(RedoCommandId)).toBe(false);
+            await expect(commands.executeCommand(RedoCommandId)).resolves.toBe(false);
+            expect(applied).toEqual(['mutation', 'mutation']);
+            expect(history.getUndoRedoStatus(unit.getUnitId())).toEqual({ undos: 1, redos: 1 });
+        } finally {
+            injector.dispose();
+        }
+    });
+});
+
 describe('asynchronous history items', () => {
     it('waits for marked history and keeps ordinary undo synchronous', async () => {
         const univer = new Univer();

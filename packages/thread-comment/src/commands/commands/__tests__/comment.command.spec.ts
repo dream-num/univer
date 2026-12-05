@@ -93,6 +93,18 @@ function createComment(overrides: Partial<IThreadComment> = {}): IThreadComment 
     };
 }
 
+class LegacyCommentDataSourceService implements IThreadCommentDataSourceService {
+    dataSource = null;
+    syncUpdateMutationToColla = false;
+    async addComment(comment: IThreadComment) { return comment; }
+    async updateComment() { return true; }
+    async resolveComment() { return true; }
+    async deleteComment() { return true; }
+    async getThreadComment() { return null; }
+    async listThreadComments(): Promise<false> { return false; }
+    saveToSnapshot(comments: Record<string, IThreadComment[]>) { return comments; }
+}
+
 describe('Thread comment commands', () => {
     let univer: Univer;
     let get: Injector['get'];
@@ -115,6 +127,43 @@ describe('Thread comment commands', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it('preserves CRUD through an existing host datasource service override', async () => {
+        univer.dispose();
+        univer = new Univer();
+        univer.registerPlugin(UniverThreadCommentPlugin, {
+            overrides: [[IThreadCommentDataSourceService, { useClass: LegacyCommentDataSourceService }]],
+        });
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
+        const injector = univer.__getInjector();
+        injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+        const commands = injector.get(ICommandService);
+        const model = injector.get(ThreadCommentModel);
+        const root = createComment({ id: 'legacy-root' });
+        const reply = createComment({ id: 'legacy-reply', parentId: root.id, threadId: root.id });
+        const mutationOptions: Array<boolean | undefined> = [];
+        const listener = commands.onCommandExecuted((command, options) => {
+            if ([AddCommentMutation.id, UpdateCommentMutation.id, ResolveCommentMutation.id, DeleteCommentMutation.id].includes(command.id)) {
+                mutationOptions.push(options?.onlyLocal);
+            }
+        });
+        try {
+            for (const comment of [root, reply]) {
+                expect(await commands.executeCommand(AddCommentCommand.id, { unitId: root.unitId, subUnitId: root.subUnitId, comment })).toBe(true);
+            }
+            const location = { unitId: root.unitId, subUnitId: root.subUnitId };
+            expect(await commands.executeCommand(UpdateCommentCommand.id, { ...location, payload: { commentId: root.id, text: createBody('updated') } })).toBe(true);
+            expect(model.getComment(root.unitId, root.subUnitId, root.id)?.text.dataStream).toBe('updated\r\n');
+            expect(await commands.executeCommand(ResolveCommentCommand.id, { ...location, commentId: root.id, resolved: true })).toBe(true);
+            expect(model.getComment(root.unitId, root.subUnitId, root.id)?.resolved).toBe(true);
+            expect(await commands.executeCommand(DeleteCommentCommand.id, { ...location, commentId: reply.id })).toBe(true);
+            expect(await commands.executeCommand(DeleteCommentTreeCommand.id, { ...location, commentId: root.id })).toBe(true);
+            expect(model.getUnit(root.unitId)).toEqual([]);
+            expect(mutationOptions).toEqual([true, true, true, true, true, true]);
+        } finally {
+            listener.dispose();
+        }
     });
 
     it('adds root comments and replies through real commands', async () => {

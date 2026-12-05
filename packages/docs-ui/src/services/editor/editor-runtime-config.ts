@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, Injector } from '@univerjs/core';
 import type { IDocumentLayoutPresentation } from '@univerjs/engine-render';
 import { toDisposable } from '@univerjs/core';
 import { registerDocumentLayoutPresentation } from '@univerjs/engine-render';
 
 export interface IEditorRuntimeConfig {
+    /** Optional host-owned render scope; the editor does not dispose this injector. */
+    renderParentInjector?: Injector;
     layout?: IDocumentLayoutPresentation;
     workbenchHostUnitId?: string;
     inheritParagraphStartStyle?: boolean;

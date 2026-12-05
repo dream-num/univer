@@ -56,8 +56,8 @@ export interface IThreadCommentDataSource {
 export interface IThreadCommentDataSourceService {
     dataSource: Nullable<IThreadCommentDataSource>;
     /** A null source explicitly keeps this Unit local even when the host has an online default. */
-    registerDataSource(unitId: string, dataSource: Nullable<IThreadCommentDataSource>, syncUpdateMutationToColla?: boolean): IDisposable;
-    shouldSyncUpdateMutation(unitId: string): boolean;
+    registerDataSource?(unitId: string, dataSource: Nullable<IThreadCommentDataSource>, syncUpdateMutationToColla?: boolean): IDisposable;
+    shouldSyncUpdateMutation?(unitId: string): boolean;
 
     /**
      * should sync update mutations to collaboration-server

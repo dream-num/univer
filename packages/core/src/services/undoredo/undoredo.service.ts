@@ -64,7 +64,7 @@ export interface IUndoRedoService {
     /** Read the top redo entry for the focused editor or unit. */
     pitchTopRedoElement(): Nullable<IUndoRedoItem>;
 
-    executeAsyncHistory(direction: 'undo' | 'redo'): Promise<boolean>;
+    executeAsyncHistory?(direction: 'undo' | 'redo'): Promise<boolean>;
     popUndoToRedo(expected?: IUndoRedoItem): void;
     popRedoToUndo(expected?: IUndoRedoItem): void;
 
@@ -147,7 +147,7 @@ export const UndoCommand = new (class extends MultiImplementationCommand impleme
         }
 
         if (typeof element.requiresAsync === 'function' ? element.requiresAsync() : element.requiresAsync) {
-            return undoRedoService.executeAsyncHistory('undo');
+            return undoRedoService.executeAsyncHistory?.('undo') ?? false;
         }
 
         const commandService = accessor.get(ICommandService);
@@ -180,7 +180,7 @@ export const RedoCommand = new (class extends MultiImplementationCommand impleme
         }
 
         if (typeof element.requiresAsync === 'function' ? element.requiresAsync() : element.requiresAsync) {
-            return undoRedoService.executeAsyncHistory('redo');
+            return undoRedoService.executeAsyncHistory?.('redo') ?? false;
         }
 
         const commandService = accessor.get(ICommandService);

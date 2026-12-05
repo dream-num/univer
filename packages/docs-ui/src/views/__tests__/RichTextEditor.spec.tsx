@@ -216,7 +216,7 @@ describe('RichTextEditor alignment', () => {
         vi.useRealTimers();
     });
 
-    function renderEditor(isSingle: boolean) {
+    function renderEditor(isSingle: boolean, preserveDocumentAlignment = false) {
         act(() => {
             root.render(
                 <RediContext.Provider value={{ injector: testBed.injector }}>
@@ -224,11 +224,25 @@ describe('RichTextEditor alignment', () => {
                         editorId={testBed.model.getUnitId()}
                         initialValue={testBed.initialSnapshot}
                         isSingle={isSingle}
+                        preserveDocumentAlignment={preserveDocumentAlignment}
                     />
                 </RediContext.Provider>
             );
         });
     }
+
+    it.each(['ltr', 'rtl'] as const)('preserves supplied document alignment across UI direction changes (initial=%s)', (direction) => {
+        const { localeService, model, initialSnapshot } = testBed;
+        const aligned = RichTextBuilder.create(initialSnapshot).align({ horizontal: HorizontalAlign.CENTER }).getData();
+        Object.assign(initialSnapshot, aligned);
+        model.reset(Tools.deepClone(aligned));
+        localeService.setDirection(direction);
+        const original = Tools.deepClone(model.getSnapshot());
+        renderEditor(false, true);
+        expect(model.getSnapshot()).toEqual(original);
+        act(() => localeService.setDirection(direction === 'ltr' ? 'rtl' : 'ltr'));
+        expect(model.getSnapshot()).toEqual(original);
+    });
 
     it.each([['ltr', HorizontalAlign.LEFT], ['rtl', HorizontalAlign.RIGHT]] as const)(
         'aligns the document for initial %s direction without changing its input',

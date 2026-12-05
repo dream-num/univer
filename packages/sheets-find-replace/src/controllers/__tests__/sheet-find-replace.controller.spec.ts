@@ -43,7 +43,7 @@ import {
     SheetsSelectionsService,
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
+import { SetNumfmtCommand, UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
 import { ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import enUS from '@univerjs/sheets/locale/en-US';
 import { Subject } from 'rxjs';
@@ -680,12 +680,17 @@ describe('SheetFindModel workbook replacement', () => {
         univer.registerPlugin(UniverSheetsPlugin);
         univer.registerPlugin(UniverSheetsNumfmtPlugin);
         const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
-            id: 'year-replace-workbook',
+            id: 'date-replace-workbook',
             locale: LocaleType.EN_US,
             dateSystem,
             sheetOrder: ['sheet-1'],
-            styles: { year: { n: { pattern: 'yyyy' } } },
-            sheets: { 'sheet-1': { id: 'sheet-1', rowCount: 1, columnCount: 2, cellData: { 0: cells } } },
+            styles: {
+                year: { n: { pattern: 'yyyy' } },
+                month: { n: { pattern: 'mm' } },
+                shortDate: { n: { pattern: 'm/d' } },
+                date: { n: { pattern: 'yyyy-mm-dd' } },
+            },
+            sheets: { 'sheet-1': { id: 'sheet-1', rowCount: 1, columnCount: Object.keys(cells).length, cellData: { 0: cells } } },
         });
         injector.get(IUniverInstanceService).focusUnit(workbook.getUnitId());
         const worksheet = workbook.getActiveSheet()!;
@@ -722,18 +727,76 @@ describe('SheetFindModel workbook replacement', () => {
         expect(worksheet.getCell(0, 0)?.v).toBe('2025');
     });
 
-    it('keeps the replacement visible when the target year has no matching leap day', async () => {
-        const { model, worksheet } = createWorkbookModel({
+    it.each([
+        { style: 'month', before: '07', search: '07', replacement: '08', after: '08', serial: 45513.5 },
+        { style: 'shortDate', before: '7/9', search: '7/9', replacement: '8/9', after: '8/9', serial: 45513.5 },
+        { style: 'date', before: '2024-07-09', search: '2024', replacement: '2025', after: '2025-07-09', serial: 45847.5 },
+    ])('retains the hidden time when replacing the displayed $style', async ({ style, before, search, replacement, after, serial }) => {
+        const { model, worksheet, commandService } = createWorkbookModel({ 0: { v: 45482.5, t: CellValueType.NUMBER, s: style } });
+        expect(worksheet.getCell(0, 0)?.v).toBe(before);
+        model.start({ ...baseQuery, findString: search });
+
+        model.moveToNextMatch({ noFocus: true, ignoreSelection: true });
+
+        await expect(model.replace(replacement)).resolves.toBe(true);
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: serial, t: CellValueType.NUMBER, s: style });
+        expect(worksheet.getCell(0, 0)?.v).toBe(after);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(45482.5);
+        expect(worksheet.getCell(0, 0)?.v).toBe(before);
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(serial);
+        expect(worksheet.getCell(0, 0)?.v).toBe(after);
+    });
+
+    it('applies the same date replacement to a format set through the number format command', async () => {
+        const { model, worksheet, commandService } = createWorkbookModel({ 0: { v: 45482.5, t: CellValueType.NUMBER } });
+        expect(commandService.syncExecuteCommand(SetNumfmtCommand.id, { values: [{ pattern: 'm/d', row: 0, col: 0 }] })).toBe(true);
+        expect(worksheet.getCell(0, 0)?.v).toBe('7/9');
+        model.start({ ...baseQuery, findString: '7/9' });
+
+        await expect(model.replaceAll('8/9')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45513.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCell(0, 0)?.v).toBe('8/9');
+    });
+
+    it('replaces dates and ordinary numbers together, retaining an invalid leap-day result as text through undo and redo', async () => {
+        const { model, worksheet, commandService } = createWorkbookModel({
             0: { v: 45351, t: CellValueType.NUMBER, s: 'year' },
             1: { v: 2024, t: CellValueType.NUMBER },
+            2: { v: 45482.5, t: CellValueType.NUMBER, s: 'date' },
+            3: { v: 45351, t: CellValueType.NUMBER, s: 'date' },
         });
-        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
         model.start({ ...baseQuery, findString: '24' });
 
-        await expect(model.replaceAll('25')).resolves.toEqual({ success: 2, failure: 0 });
-        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '2025', t: CellValueType.FORCE_STRING, s: 'year' });
-        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
-        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 2025, t: CellValueType.NUMBER });
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 4, failure: 0 });
+        const expectReplaced = () => {
+            expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '2025', t: CellValueType.FORCE_STRING, s: 'year' });
+            expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+            expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 2025, t: CellValueType.NUMBER });
+            expect(worksheet.getCellRaw(0, 2)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER, s: 'date' });
+            expect(worksheet.getCell(0, 2)?.v).toBe('2025-07-09');
+            expect(worksheet.getCellRaw(0, 3)).toMatchObject({ v: '2025-02-29', t: CellValueType.STRING, s: 'date' });
+            expect(worksheet.getCell(0, 3)?.v).toBe('2025-02-29');
+        };
+        expectReplaced();
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect([0, 1, 2, 3].map((col) => worksheet.getCellRaw(0, col)?.v)).toEqual([45351, 2024, 45482.5, 45351]);
+        expect(worksheet.getCell(0, 3)?.v).toBe('2024-02-29');
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expectReplaced();
+    });
+
+    it.each([
+        { replacement: '20222-07-09', type: CellValueType.STRING },
+        { replacement: '2025', type: CellValueType.FORCE_STRING },
+    ])('preserves $replacement when replacing the entire displayed date', async ({ replacement, type }) => {
+        const { model, worksheet } = createWorkbookModel({ 0: { v: 45482.5, t: CellValueType.NUMBER, s: 'date' } });
+        model.start({ ...baseQuery, findString: '2024-07-09' });
+
+        await expect(model.replaceAll(replacement)).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: replacement, t: type, s: 'date' });
+        expect(worksheet.getCell(0, 0)?.v).toBe(replacement);
     });
 
     it('keeps the original cell when a match no longer has a displayed value', async () => {

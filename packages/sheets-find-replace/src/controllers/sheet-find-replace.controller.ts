@@ -43,13 +43,10 @@ import type {
 } from '@univerjs/sheets';
 import type { IScrollToCellCommandParams } from '@univerjs/sheets-ui';
 import {
-    CellValueType,
     ColorKit,
     CommandType,
     Disposable,
     EDITOR_ACTIVATED,
-    excelDateTimePartsToSerial,
-    excelSerialToDateTimeParts,
     fromCallback,
     getNumfmtLocaleTag,
     groupBy,
@@ -57,12 +54,13 @@ import {
     IContextService,
     Inject,
     Injector,
-    isBooleanString,
-    isRealNum,
     IUniverInstanceService,
-    numfmt,
+    LocaleService,
+    LocaleType,
     ObjectMatrix,
+    Optional,
     regexp,
+    RegionService,
     replaceInDocumentBody,
     rotate,
     ThemeService,
@@ -79,6 +77,7 @@ import {
     IFindReplaceService,
 } from '@univerjs/find-replace';
 import {
+    INumfmtService,
     SelectRangeCommand,
     SetRangeValuesCommand,
     SetSelectionsOperation,
@@ -100,6 +99,7 @@ import {
     isSamePosition,
     isSelectionSingleCell,
 } from './utils';
+import { getDateReplacementCellData } from './utils/date-replacement';
 
 export class SheetsFindReplaceController extends Disposable implements IDisposable {
     private _provider!: SheetsFindReplaceProvider;
@@ -144,8 +144,6 @@ export class SheetsFindReplaceController extends Disposable implements IDisposab
 
 const SHEETS_FIND_REPLACE_PROVIDER_NAME = 'sheets-find-replace-provider';
 const FIND_REPLACE_Z_INDEX = 10000;
-const YEAR_ONLY_NUMBER_FORMAT = 'yyyy';
-const FOUR_DIGIT_YEAR = /^\d{4}$/;
 
 export interface ISheetCellMatch extends IFindMatch {
     isFormula: boolean;
@@ -199,7 +197,10 @@ export class SheetFindModel extends FindModel {
         @ICommandService private readonly _commandService: ICommandService,
         @IContextService private readonly _contextService: IContextService,
         @Inject(ThemeService) private readonly _themeService: ThemeService,
-        @Inject(SheetsSelectionsService) _selectionManagerService: SheetsSelectionsService
+        @Inject(SheetsSelectionsService) _selectionManagerService: SheetsSelectionsService,
+        @Optional(INumfmtService) private readonly _numfmtService?: INumfmtService,
+        @Optional(LocaleService) private readonly _localeService?: LocaleService,
+        @Optional(RegionService) private readonly _regionService?: RegionService
     ) {
         super();
 
@@ -1014,45 +1015,29 @@ export class SheetFindModel extends FindModel {
         }
 
         const newContent = displayedValue.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
-        return this._getYearReplacement(currentContent, displayedContent, displayedValue, newContent) ?? { v: newContent };
+        const pattern = typeof currentContent.v === 'number'
+            ? this._getCellNumberFormat(worksheet, startRow, startColumn, displayedContent ?? currentContent)
+            : undefined;
+        if (!pattern) {
+            return { v: newContent };
+        }
+
+        return getDateReplacementCellData({
+            rawCell: currentContent,
+            pattern,
+            displayedText: displayedValue,
+            replacedText: newContent,
+            dateSystem: this._workbook.getDateSystem(),
+            locale: getNumfmtLocaleTag(this._workbook.getSnapshot().locale ?? this._localeService?.getCurrentLocale() ?? LocaleType.EN_US),
+            region: this._regionService?.getCurrentRegion(),
+        }) ?? { v: newContent };
     }
 
-    private _getYearReplacement(
-        currentContent: ICellData,
-        displayedContent: Nullable<ICellDataForSheetInterceptor>,
-        displayedYear: string,
-        replacement: string
-    ): ICellData | undefined {
-        const serial = currentContent.v;
-        if (typeof serial !== 'number' || !FOUR_DIGIT_YEAR.test(displayedYear)) {
-            return;
-        }
-
+    private _getCellNumberFormat(worksheet: Worksheet, row: number, column: number, cell: ICellDataForSheetInterceptor): string | undefined {
         const styles = this._workbook.getStyles();
-        const numberFormat = styles.get(displayedContent?.s)?.n ?? styles.get(currentContent.s)?.n ?? displayedContent?.themeStyle?.n;
-        if (numberFormat?.pattern?.toLowerCase() !== YEAR_ONLY_NUMBER_FORMAT) {
-            return;
-        }
-
-        const dateSystem = this._workbook.getDateSystem();
-        const locale = getNumfmtLocaleTag(this._workbook.getSnapshot().locale);
-        const formatYear = (value: number) => numfmt.format(YEAR_ONLY_NUMBER_FORMAT, value, { dateSystem, locale, throws: false });
-        if (formatYear(serial) !== displayedYear) {
-            return;
-        }
-
-        const parts = excelSerialToDateTimeParts(serial, { dateSystem });
-        if (parts && FOUR_DIGIT_YEAR.test(replacement)) {
-            const updated = excelDateTimePartsToSerial({ ...parts, year: Number(replacement) }, { dateSystem });
-            if (updated != null && formatYear(updated) === replacement) {
-                return { v: updated, t: CellValueType.NUMBER };
-            }
-        }
-
-        // When the changed year cannot keep the original date, retain the requested text.
-        return isRealNum(replacement) || isBooleanString(replacement)
-            ? { v: replacement, t: CellValueType.FORCE_STRING }
-            : { v: replacement };
+        const tableFormat = cell.themeStyle?.n;
+        const cellFormat = tableFormat === undefined ? styles.get(cell.s)?.n : styles.getStyleByCell(cell)?.n;
+        return (cellFormat ?? this._numfmtService?.getValue(this.unitId, worksheet.getSheetId(), row, column) ?? tableFormat)?.pattern;
     }
 }
 

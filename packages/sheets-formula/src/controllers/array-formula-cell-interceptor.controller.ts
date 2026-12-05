@@ -17,7 +17,7 @@
 import type { ICommandInfo } from '@univerjs/core';
 import type { ISetArrayFormulaDataMutationParams, ISetFormulaCalculationResultMutation } from '@univerjs/engine-formula';
 import { CellValueType, Disposable, ICommandService, Inject, InterceptorEffectEnum, isRealNum } from '@univerjs/core';
-import { FormulaDataModel, omitMismatchedArrayFormulaResults, SetArrayFormulaDataMutation, SetFormulaCalculationResultMutation, stripErrorMargin } from '@univerjs/engine-formula';
+import { FormulaDataModel, omitMismatchedArrayFormulaResultsBySource, SetArrayFormulaDataMutation, SetFormulaCalculationResultMutation, stripErrorMargin } from '@univerjs/engine-formula';
 import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets';
 
 export class ArrayFormulaCellInterceptorController extends Disposable {
@@ -58,7 +58,7 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                     }
 
                     // Array spills are applied before this result. Drop anchors whose formula changed while calculating.
-                    omitMismatchedArrayFormulaResults(
+                    omitMismatchedArrayFormulaResultsBySource(
                         this._formulaDataModel.getArrayFormulaRange(),
                         this._formulaDataModel.getArrayFormulaCellData(),
                         undefined,

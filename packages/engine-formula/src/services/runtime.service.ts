@@ -733,6 +733,9 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
         const sheetId = this._currentSubUnitId;
         const unitId = this._currentUnitId;
 
+        // Every result shape writes the anchor cell, so record the evaluated formula once here.
+        this._recordCurrentSourceFormula(unitId, sheetId, row, column);
+
         const gridResult = formulaResult instanceof MultiAreaReferenceObject && formulaResult.isArrayOfReferences()
             ? formulaResult.toReferenceErrorGrid()
             : formulaResult;
@@ -822,7 +825,6 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                     row,
                     true
                 );
-                this._recordCurrentSourceFormula(unitId, sheetId, row, column);
 
                 return;
             }
@@ -841,7 +843,6 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                     row,
                     true
                 );
-                this._recordCurrentSourceFormula(unitId, sheetId, row, column);
 
                 return;
             }
@@ -942,13 +943,10 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                     runtimeArrayUnitData.setValue(currentRow, currentColumn, value);
                 });
             }
-
-            this._recordCurrentSourceFormula(unitId, sheetId, row, column);
         } else {
             this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData);
             const valueObject = this._getValueObjectOfRuntimeData(functionVariant as BaseValueObject);
             sheetData.setValue(row, column, valueObject);
-            this._recordCurrentSourceFormula(unitId, sheetId, row, column);
 
             // If it is the result of the IMAGE formula, the image info needs to be saved to runtimeImageFormulaData
             if ((functionVariant as BaseValueObject).isString() && (functionVariant as StringValueObject).isImage()) {

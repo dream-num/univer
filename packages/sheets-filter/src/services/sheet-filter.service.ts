@@ -25,7 +25,7 @@ import {
     IUniverInstanceService,
     UniverInstanceType,
 } from '@univerjs/core';
-import { BehaviorSubject, filter, merge, of, Subject, switchMap } from 'rxjs';
+import { BehaviorSubject, filter, merge, Observable, of, Subject, switchMap } from 'rxjs';
 import type { IAutoFilter } from '../models/types';
 import { FILTER_MUTATIONS, ReCalcSheetsFilterMutationId } from '../common/const';
 import { FilterModel } from '../models/filter-model';
@@ -42,6 +42,20 @@ export const SHEET_FILTER_SNAPSHOT_ID = 'SHEET_FILTER_PLUGIN';
  */
 export class SheetsFilterService extends Disposable {
     private readonly _filterModels = new Map<string, Map<string, FilterModel>>();
+    private readonly _filterModelSubscriptions = new Map<string, Subscription>();
+    private readonly _filterRowsChanged$ = new Subject<{ unitId: string; subUnitId: string }>();
+    /** @internal */
+    readonly filterRowsChanged$ = new Observable<{ unitId: string; subUnitId: string }>((subscriber) => {
+        const subscription = this._filterRowsChanged$.subscribe(subscriber);
+        // Saved filters can be restored before the controller starts listening.
+        for (const [unitId, sheets] of this._filterModels) {
+            for (const subUnitId of sheets.keys()) {
+                subscriber.next({ unitId, subUnitId });
+            }
+        }
+        return subscription;
+    });
+
     private readonly _remoteFilterMutationsSuppressed = new Set<string>();
     private readonly _initialFilterCatchUpUnits = new Set<string>();
     private readonly _sheetDisposalSubscriptions = new Map<string, Subscription>();
@@ -209,8 +223,12 @@ export class SheetsFilterService extends Disposable {
     removeFilterModel(unitId: string, subUnitId: string): boolean {
         const already = this.getFilterModel(unitId, subUnitId);
         if (already) {
-            already.dispose();
+            const key = this._getFilterKey(unitId, subUnitId);
+            this._filterModelSubscriptions.get(key)?.unsubscribe();
+            this._filterModelSubscriptions.delete(key);
             this._filterModels.get(unitId)!.delete(subUnitId);
+            already.dispose();
+            this._filterRowsChanged$.next({ unitId, subUnitId });
             return true;
         }
 
@@ -290,6 +308,9 @@ export class SheetsFilterService extends Disposable {
         this._loadedUnitId$.complete();
         this._errorMsg$.complete();
         this._activeFilterModel$.complete();
+        this._filterRowsChanged$.complete();
+        this._filterModelSubscriptions.forEach((subscription) => subscription.unsubscribe());
+        this._filterModelSubscriptions.clear();
         this._filterModels.forEach((allFilterModels) => {
             allFilterModels.forEach((model) => model.dispose());
             allFilterModels.clear();
@@ -306,7 +327,7 @@ export class SheetsFilterService extends Disposable {
     }
 
     private _initModel(): void {
-        this._resourcesManagerService.registerPluginResource<ISheetsFilterResource>({
+        this.disposeWithMe(this._resourcesManagerService.registerPluginResource<ISheetsFilterResource>({
             pluginName: SHEET_FILTER_SNAPSHOT_ID,
             businesses: [UniverInstanceType.UNIVER_SHEET],
             toJson: (id) => this._serializeAutoFiltersForUnit(id),
@@ -327,11 +348,13 @@ export class SheetsFilterService extends Disposable {
                 });
                 const allFilterModels = this._filterModels.get(unitId);
                 if (allFilterModels) {
-                    allFilterModels.forEach((model) => model.dispose());
+                    for (const subUnitId of allFilterModels.keys()) {
+                        this.removeFilterModel(unitId, subUnitId);
+                    }
                     this._filterModels.delete(unitId);
                 }
             },
-        });
+        }));
     }
 
     private _initSheetDisposal(): void {
@@ -372,6 +395,13 @@ export class SheetsFilterService extends Disposable {
         if (!this._filterModels.has(unitId)) {
             this._filterModels.set(unitId, new Map());
         }
-        this._filterModels.get(unitId)!.set(subUnitId, filterModel);
+        const models = this._filterModels.get(unitId)!;
+        const key = this._getFilterKey(unitId, subUnitId);
+        this._filterModelSubscriptions.get(key)?.unsubscribe();
+        models.get(subUnitId)?.dispose();
+        models.set(subUnitId, filterModel);
+        this._filterModelSubscriptions.set(key, filterModel.filteredOutRows$.subscribe(() => {
+            this._filterRowsChanged$.next({ unitId, subUnitId });
+        }));
     }
 }

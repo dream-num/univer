@@ -119,14 +119,8 @@ export class SheetsFilterController extends Disposable {
 
     private _initZebraCrossingCacheListener() {
         this.disposeWithMe(
-            this._sheetsFilterService.activeFilterModel$.subscribe((filterModel) => {
-                if (!filterModel) return;
-
-                this.disposeWithMe(
-                    filterModel.filteredOutRows$.subscribe(() => {
-                        this._zebraCrossingCacheController.updateZebraCrossingCache(filterModel.unitId, filterModel.subUnitId);
-                    })
-                );
+            this._sheetsFilterService.filterRowsChanged$.subscribe(({ unitId, subUnitId }) => {
+                this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, subUnitId);
             })
         );
     }

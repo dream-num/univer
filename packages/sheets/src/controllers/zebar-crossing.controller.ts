@@ -14,11 +14,10 @@
  * limitations under the License.
  */
 
+import { Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
 import type { IInsertRowMutationParams, IRemoveRowsMutationParams } from '../basics';
 import type { ISetRowHiddenMutationParams, ISetRowVisibleMutationParams } from '../commands/mutations/set-row-visible.mutation';
 import type { ISetWorksheetRowHeightMutationParams } from '../commands/mutations/set-worksheet-row-height.mutation';
-import { Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
-import { Subject } from 'rxjs';
 import { InsertRowMutation } from '../commands/mutations/insert-row-col.mutation';
 import { RemoveRowMutation } from '../commands/mutations/remove-row-col.mutation';
 import { SetRowHiddenMutation, SetRowVisibleMutation } from '../commands/mutations/set-row-visible.mutation';
@@ -26,32 +25,22 @@ import { SetWorksheetRowHeightMutation } from '../commands/mutations/set-workshe
 import { SheetRangeThemeModel } from '../models/range-theme-model';
 
 export class ZebraCrossingCacheController extends Disposable {
-    private _zebraCacheUpdateSubject = new Subject<{
-        unitId: string;
-        subUnitId: string;
-    }>();
-
     constructor(
         @Inject(ICommandService) private readonly _commandService: ICommandService,
         @Inject(SheetRangeThemeModel) private readonly _sheetRangeThemeModel: SheetRangeThemeModel,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService
     ) {
         super();
-        this._init();
-    }
-
-    private _init() {
         this._initializeCommandListener();
-        this._initTriggerCacheUpdateListener();
     }
 
     /**
-     * Update the zebra crossing cache for a specific unit and sub-unit.
+     * Invalidate the zebra crossing cache for a specific unit and sub-unit.
      * @param {string} unitId - The ID of the unit.
      * @param {string} subUnitId - The ID of the sub-unit.
      */
     public updateZebraCrossingCache(unitId: string, subUnitId: string) {
-        this._zebraCacheUpdateSubject.next({ unitId, subUnitId });
+        this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId);
     }
 
     private _initializeCommandListener() {
@@ -101,18 +90,8 @@ export class ZebraCrossingCacheController extends Disposable {
             }
 
             if (unitId && subUnitId) {
-                this._sheetRangeThemeModel.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
-                this._sheetRangeThemeModel.refreshZebraCrossingCacheBySheet(unitId, subUnitId);
+                this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId);
             }
         }));
-    }
-
-    private _initTriggerCacheUpdateListener() {
-        this.disposeWithMe(
-            this._zebraCacheUpdateSubject.subscribe(({ unitId, subUnitId }) => {
-                this._sheetRangeThemeModel.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
-                this._sheetRangeThemeModel.refreshZebraCrossingCacheBySheet(unitId, subUnitId);
-            })
-        );
     }
 }

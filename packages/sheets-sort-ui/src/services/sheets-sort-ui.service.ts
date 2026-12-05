@@ -17,7 +17,6 @@
 import type { IRange, Nullable, Workbook, Worksheet } from '@univerjs/core';
 import type { ISheetRangeLocation } from '@univerjs/sheets';
 import type { ISortOption } from '@univerjs/sheets-sort';
-import type { LocaleKey } from '../locale/types';
 import {
     Disposable,
     ICommandService,
@@ -26,12 +25,20 @@ import {
     IUniverInstanceService,
     LocaleService,
     LocaleType,
+    Rectangle,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { expandToContinuousRange, getPrimaryForRange, SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    expandToContinuousRange,
+    getPrimaryForRange,
+    IExclusiveRangeService,
+    SetSelectionsOperation,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { SheetsSortService, SortType } from '@univerjs/sheets-sort';
 import { BehaviorSubject } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { createExtendConfirm } from '../views/ExtendConfirm';
 import { createSortCheckError } from '../views/SortCheckError';
 
@@ -67,7 +74,8 @@ export class SheetsSortUIService extends Disposable {
         @Inject(SheetsSelectionsService) private readonly _selectionManagerService: SheetsSelectionsService,
         @Inject(SheetsSortService) private readonly _sheetsSortService: SheetsSortService,
         @Inject(LocaleService) private readonly _localeService: LocaleService,
-        @ICommandService private readonly _commandService: ICommandService
+        @ICommandService private readonly _commandService: ICommandService,
+        @IExclusiveRangeService private readonly _exclusiveRangeService: IExclusiveRangeService
     ) {
         super();
     }
@@ -199,6 +207,14 @@ export class SheetsSortUIService extends Disposable {
     }
 
     private _check(location: ISheetSortLocation) {
+        const { unitId, subUnitId, range } = location;
+        if (this._exclusiveRangeService.getInterestGroupId([{
+            range: { ...range, unitId, sheetId: subUnitId },
+            primary: null,
+            style: null,
+        }], true).length) {
+            return false;
+        }
         const singleCheck = this._sheetsSortService.singleCheck(location);
         if (!singleCheck) {
             this.showCheckError(SORT_ERROR_MESSAGE.SINGLE_ERROR);
@@ -236,7 +252,7 @@ export class SheetsSortUIService extends Disposable {
         }
         let range: IRange;
         if (extend === true) {
-            range = expandToContinuousRange(selection.range, { up: true, down: true, left: true, right: true }, worksheet);
+            range = this._expandSortRange(selection.range, worksheet, unitId, subUnitId);
             this.setSelection(unitId, subUnitId, range);
         } else if (extend === false) {
             range = selection.range;
@@ -248,7 +264,7 @@ export class SheetsSortUIService extends Disposable {
             if (confirmRes === EXTEND_TYPE.KEEP) {
                 range = selection.range;
             } else {
-                range = expandToContinuousRange(selection.range, { up: true, down: true, left: true, right: true }, worksheet);
+                range = this._expandSortRange(selection.range, worksheet, unitId, subUnitId);
                 this.setSelection(unitId, subUnitId, range);
             }
         }
@@ -259,6 +275,28 @@ export class SheetsSortUIService extends Disposable {
             subUnitId,
             colIndex: selection.primary.actualColumn,
         };
+    }
+
+    private _expandSortRange(selection: IRange, worksheet: Worksheet, unitId: string, subUnitId: string): IRange {
+        const expanded = expandToContinuousRange(selection, { up: true, down: true, left: true, right: true }, worksheet);
+        const features = this._exclusiveRangeService.getInterestGroupId([{
+            range: { ...expanded, unitId, sheetId: subUnitId },
+            primary: null,
+            style: null,
+        }], true);
+        // Stop expansion at feature output; never shrink the user's explicit selection.
+        for (const feature of features) {
+            for (const { range, readOnly } of this._exclusiveRangeService.getExclusiveRanges(unitId, subUnitId, feature) ?? []) {
+                if (!readOnly) continue;
+                if (!Rectangle.intersects(expanded, range)) continue;
+                if (Rectangle.intersects(selection, range)) return selection;
+                if (range.endColumn < selection.startColumn) expanded.startColumn = Math.max(expanded.startColumn, range.endColumn + 1);
+                else if (range.startColumn > selection.endColumn) expanded.endColumn = Math.min(expanded.endColumn, range.startColumn - 1);
+                else if (range.endRow < selection.startRow) expanded.startRow = Math.max(expanded.startRow, range.endRow + 1);
+                else expanded.endRow = Math.min(expanded.endRow, range.startRow - 1);
+            }
+        }
+        return expanded;
     }
 }
 

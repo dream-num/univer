@@ -16,7 +16,6 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { IMenuItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import { UniverInstanceType } from '@univerjs/core';
 import {
     RangeProtectionPermissionEditPoint,
@@ -24,8 +23,13 @@ import {
     WorksheetEditPermission,
     WorksheetSortPermission,
 } from '@univerjs/sheets';
-import { getCurrentExclusiveRangeInterest$, getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
+import {
+    getCurrentExclusiveRangeInterest$,
+    getCurrentRangeDisable$,
+    getObservableWithExclusiveRange$,
+} from '@univerjs/sheets-ui';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
+import type { LocaleKey } from '../locale/types';
 import {
     SortRangeAscCommand,
     SortRangeAscExtCommand,
@@ -49,11 +53,11 @@ export function sortRangeMenuFactory(accessor: IAccessor): IMenuItem<LocaleKey> 
         icon: 'AscendingIcon',
         tooltip: 'sheets-sort-ui.general.sort',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
-        disabled$: getCurrentRangeDisable$(accessor, {
+        disabled$: getObservableWithExclusiveRange$(accessor, getCurrentRangeDisable$(accessor, {
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetSortPermission, WorksheetEditPermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
+        }), undefined, true),
     };
 }
 
@@ -110,11 +114,11 @@ export function sortRangeCtxMenuFactory(accessor: IAccessor): IMenuItem<LocaleKe
         type: MenuItemType.SUBITEMS,
         icon: 'AscendingIcon',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
-        disabled$: getCurrentRangeDisable$(accessor, {
+        disabled$: getObservableWithExclusiveRange$(accessor, getCurrentRangeDisable$(accessor, {
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetSortPermission, WorksheetEditPermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
+        }), undefined, true),
     };
 }
 

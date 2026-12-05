@@ -60,6 +60,11 @@ export { matchRefDrawToken } from './basics/match-token';
 export { isReferenceString } from './basics/regex';
 export { convertUnitDataToRuntime } from './basics/runtime';
 export {
+    formulaSourceMatchesCell,
+    omitMismatchedArrayFormulaResults,
+    omitMismatchedArrayFormulaResultsBySource,
+} from './basics/stale-formula-result';
+export {
     compareToken,
     matchToken,
     OPERATOR_TOKEN_SET,

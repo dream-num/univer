@@ -376,7 +376,7 @@ function findReferenceAreaEnd(value: string, start: number): number {
     return value.length;
 }
 
-function getReferenceAreas(refString: string): IUnitRangeName[] {
+export function getReferenceAreas(refString: string): IUnitRangeName[] {
     if (!refString) {
         return [];
     }

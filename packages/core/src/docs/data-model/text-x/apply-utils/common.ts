@@ -801,6 +801,7 @@ export function insertCustomRanges(
     textLength: number,
     currentIndex: number
 ) {
+    if (!body.customRanges && !insertBody.customRanges?.length) return;
     if (!body.customRanges) {
         body.customRanges = [];
     }
@@ -1116,7 +1117,8 @@ function deleteCustomBlockMetadata(
 }
 
 export function deleteCustomBlocks(body: IDocumentBody, textLength: number, currentIndex: number) {
-    body.customBlocks ??= [];
+    // A reversible plain-text deletion must preserve the absence of an optional collection.
+    if (!body.customBlocks) return [];
     return deleteCustomBlockMetadata(body, textLength, currentIndex, 'customBlocks');
 }
 

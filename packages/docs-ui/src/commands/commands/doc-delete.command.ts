@@ -33,7 +33,7 @@ import type {
     IRichTextEditingMutationParams,
     IUpdateTextCommandParams,
 } from '@univerjs/docs';
-import type { IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-render';
+import type { DocumentSkeleton, IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     BlockType,
     BuildTextUtils,
@@ -62,6 +62,7 @@ import {
 import {
     DeleteTextCommand,
     DocHistoryAction,
+    DocReviewService,
     DocSelectionManagerService,
     RichTextEditingMutation,
     SetHeadingCollapsedCommand,
@@ -264,7 +265,9 @@ export const MergeTwoParagraphCommand: ICommand<IMergeTwoParagraphParams> = {
         }
         const tokens = Object.values(DataStreamTreeTokenType) as string[];
         const lastToken = dataStream[curParagraph.startIndex - 1];
-        if ((lastToken && !tokens.includes(lastToken)) || lastToken === ' ') {
+        // The pending deletion carries the removed mark and its paragraph properties for rejection.
+        const tracking = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest';
+        if (!tracking && ((lastToken && !tokens.includes(lastToken)) || lastToken === ' ')) {
             textX.push({
                 t: TextXActionType.RETAIN,
                 len: 1,
@@ -458,6 +461,24 @@ function selectDeleteBoundary(accessor: IAccessor, direction: Direction, granula
     return true;
 }
 
+/** A visible deletion has no live body length. Process its glyph before resolving adjacent editable text. */
+function deleteAtFragment(accessor: IAccessor, doc: DocumentDataModel, skeleton: DocumentSkeleton, range: ITextRangeWithStyle, right: boolean): boolean {
+    if (!range.collapsed || !range.startNodePosition) return false;
+    const { startOffset, segmentId = '', segmentPage = -1 } = range;
+    const edge = skeleton.findAdjacentRevisionCaret(startOffset, range.startNodePosition, right, 0, segmentId, segmentPage);
+    const position = edge?.fragmentPosition;
+    if (!edge || !position) return false;
+    const location = skeleton.findGlyphByPosition(edge)?.reviewLocation;
+    if (right && location?.length && accessor.get(ICommandService).syncExecuteCommand<IDeleteTextCommandParams>(DeleteTextCommand.id, {
+        unitId: doc.getUnitId(), range: { ...range, startNodePosition: edge }, segmentId, direction: DeleteDirection.RIGHT,
+        fragmentDelete: { revisionId: position.revisionId, start: position.offset, end: position.offset + location.length },
+    })) return true;
+    accessor.get(DocSelectionManagerService).replaceDocRanges([{
+        startOffset, endOffset: startOffset, startNodePosition: edge, segmentId, segmentPage, style: range.style,
+    }], undefined, false);
+    return true;
+}
+
 // Handle BACKSPACE key.
 export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
     id: 'doc.command.delete-left',
@@ -521,6 +542,8 @@ export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
         if (body == null) {
             return false;
         }
+
+        if (body.revisions && deleteAtFragment(accessor, docDataModel, skeleton, activeRange, false)) return true;
 
         if (activeRange.collapsed && !segmentId) {
             const hidden = docSkeletonManagerService?.getViewModel().getCollapsedHeadingAtOffset(activeRange.startOffset - 1);
@@ -764,6 +787,8 @@ export const DeleteRightCommand: ICommand<IDeleteBoundaryParams> = {
         if (!docDataModel || !body) {
             return false;
         }
+
+        if (body.revisions && deleteAtFragment(accessor, docDataModel, skeleton, activeRange, true)) return true;
 
         if (activeRange.collapsed && !segmentId) {
             const hidden = docSkeletonManagerService?.getViewModel().getCollapsedHeadingAtOffset(activeRange.startOffset + 1);

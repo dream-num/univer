@@ -50,7 +50,7 @@ export const DocSelectAllCommand: ICommand<ISelectAllCommandParams> = {
         }
 
         const { dataStream } = body;
-        if (dataStream === '\r\n') {
+        if (dataStream === '\r\n' && !body.revisions) {
             return true;
         }
 

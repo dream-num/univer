@@ -39,7 +39,7 @@ export interface IResourceManagerService {
     disposePluginResource: (pluginName: IResourceName) => void;
     getAllResourceHooks: () => IResourceHook[];
 
-    getResources(unitId: string, type: UniverInstanceType): IResources;
+    getResources(unitId: string, type: UniverInstanceType, storedResources?: IResources): IResources;
     getResourcesByType: (unitId: string, type: UniverInstanceType) => IResources;
     loadResources: (unitId: string, resources?: IResources) => void;
     unloadResources(unitId: string, type: UniverInstanceType): void;

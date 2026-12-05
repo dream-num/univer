@@ -148,6 +148,7 @@ export { DocCreateTableOperation } from './commands/operations/doc-create-table.
 export { MoveSelectionOperation } from './commands/operations/doc-cursor.operation';
 export type { IMoveCursorOperationParams } from './commands/operations/doc-cursor.operation';
 export { MoveCursorOperation } from './commands/operations/doc-cursor.operation';
+export { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST, DOC_REVIEW_OPERATION_ID, DOC_REVIEW_PANEL, DOC_REVIEW_RIBBON_TAB, openDocReviewPanel } from './commands/operations/doc-review.operation';
 export { SetDocZoomRatioOperation } from './commands/operations/set-doc-zoom-ratio.operation';
 export type { ISetDocZoomRatioOperationParams } from './commands/operations/set-doc-zoom-ratio.operation';
 export { getCommandSkeleton } from './commands/util';
@@ -285,6 +286,7 @@ export { getCanvasOffsetByEngine, getTextRangeFromCharIndex } from './services/s
 export { getAnchorBounding, getLineBounding, TEXT_RANGE_LAYER_INDEX, TextRange } from './services/selection/text-range';
 export { whenDocAndEditorFocused } from './shortcuts/utils';
 export { DOC_VERTICAL_PADDING } from './types/const/padding';
+export type { IDocReviewComments, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';
 export { EditorColorPicker } from './views/EditorColorPicker';
 export { BulletListTypePicker, OrderListTypePicker } from './views/list-type-picker/Picker';
 export { MOBILE_DOC_ELEMENT_MENU, MobileDocElementMenu } from './views/mobile-element-menu/MobileDocElementMenu';

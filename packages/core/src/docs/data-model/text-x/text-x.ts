@@ -16,10 +16,10 @@
 
 import type { ITextRange } from '../../../sheets/typedef';
 import type { ICustomRange, IDocumentBody } from '../../../types/interfaces/i-document-data';
-import type { IDeleteAction, IInsertAction, IRetainAction, TextXAction } from './action-types';
+import type { IDeleteAction, IDocumentRevisionUpdate, IInsertAction, IRetainAction, TextXAction } from './action-types';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
-import { CustomRangeType } from '../../../types/interfaces/i-document-data';
+import { CustomDecorationType, CustomRangeType } from '../../../types/interfaces/i-document-data';
 import { isManagedBookmark } from '../../bookmark-id';
 import { DataStreamTreeTokenType } from '../types';
 import { ActionIterator } from './action-iterator';
@@ -41,11 +41,82 @@ import {
     transformRangeUpdate,
     withoutRangeUpdates,
 } from './custom-range-update';
+import { DocumentRevisionConflictError, rebaseCapturedDeletion } from './rebase-deletion';
+import { appendRevisionAnchors, appendRevisionUpdates, composeRevisionAnchors, expireRevisionDeleteBodies, getRevisionAnchors, getRevisionUpdates, hasRevisionUpdates, moveRevisionUpdates, revisionPositionMap, takeRevisionDeleteBody, transformRevisionAnchors, withoutRevisionUpdates } from './revision-update';
 import { transformBody } from './transform-utils';
 import { composeBody, getBodySlice, getBodySliceForTextXAction, isUselessRetainAction } from './utils';
 
 function onlyHasDataStream(body: IDocumentBody) {
     return Object.keys(body).length === 1;
+}
+
+/** A review of a comment reference changes just that discussion, even where multiple anchors overlap. */
+function invertReviewComment(action: IRetainAction, ids: ReadonlySet<string> | undefined): IRetainAction | undefined {
+    const decorations = action.body?.customDecorations;
+    if (!ids?.size || !decorations?.length || action.coverType === UpdateDocsAttributeType.REPLACE ||
+        Object.entries(action.body!).some(([key, value]) => value != null && key !== 'dataStream' && key !== 'customDecorations') ||
+        decorations.some((item) => !ids.has(item.id)) || !action.oldBody) return;
+    const previous = action.oldBody.customDecorations ?? [];
+    const affected = new Set(decorations.map((item) => item.id));
+    const undo = decorations.flatMap((item) => item.type === CustomDecorationType.DELETED
+        ? previous.filter((old) => old.id === item.id)
+        : [{ ...item, type: CustomDecorationType.DELETED }]);
+    return {
+        t: TextXActionType.RETAIN, len: action.len,
+        body: { dataStream: '', customDecorations: undo },
+        oldBody: { dataStream: '', customDecorations: [...previous.filter((item) => !affected.has(item.id)),
+            ...decorations.filter((item) => item.type !== CustomDecorationType.DELETED)] },
+    };
+}
+
+/** A split updates one deletion and creates siblings. Resolve overlapping edits before either half can be applied. */
+function touchesSplitDeletion(updates: IDocumentRevisionUpdate[], peers: IDocumentRevisionUpdate[]): boolean {
+    if (!peers.length || !updates.some((item) => item.fragmentEdit)) return false;
+    const touched = new Set(peers.map((peer) => peer.revisionId));
+    return updates.some((item) => item.fragmentEdit && touched.has(item.revisionId));
+}
+
+function touchesDecisionSource(decision: IDocumentRevisionUpdate, peers: IDocumentRevisionUpdate[]): boolean {
+    return peers.some(({ revision, captured, revisionId, decision: peerDecision }) => {
+        if (captured && revision && 'at' in revision && revision.sourceSpans?.some((span) => span.revisionId === decision.revisionId)) return true;
+        if (!peerDecision) return false;
+        const original = decision.decisionDependencies?.find((dependent) => dependent.revisionId === revisionId)?.revision;
+        return !!original && 'at' in original && !!original.sourceSpans?.some((span) => span.revisionId === decision.revisionId);
+    });
+}
+
+function addCoveredSource(updates: IDocumentRevisionUpdate[], source: IDocumentRevisionUpdate, order?: string[]): void {
+    const index = order ? updates.findIndex((item) => order.indexOf(item.revisionId) > order.indexOf(source.revisionId)) : -1;
+    if (index < 0) updates.push(source);
+    else updates.splice(index, 0, source);
+}
+
+function rebaseCoveredInsertions(updates: IDocumentRevisionUpdate[], peers: IDocumentRevisionUpdate[]): void {
+    for (const update of updates.filter((item) => item.coveredInsertions)) {
+        if (!update.coveredInsertions) continue;
+        const remaining = [];
+        for (const source of update.coveredInsertions) {
+            // Deciding the insertion removes it. Rejecting a holder restores visible inserted text.
+            if (peers.some((peer) => peer.revisionId === source.revisionId ||
+                (peer.decision === 'reject' && source.holders.includes(peer.revisionId)))) {
+                continue;
+            }
+            const holders = source.holders.filter((id) => !peers.some((peer) => peer.revisionId === id && peer.decision === 'accept'));
+            if (holders.length) {
+                remaining.push({ ...source, holders });
+            } else {
+                addCoveredSource(updates, { revisionId: source.revisionId, revision: null }, update.coveredInsertionOrder);
+                update.decisionDependencies = [...(update.decisionDependencies ?? [])];
+                addCoveredSource(update.decisionDependencies, { revisionId: source.revisionId, revision: source.revision }, update.coveredInsertionOrder);
+            }
+        }
+        if (remaining.length) {
+            update.coveredInsertions = remaining;
+        } else {
+            delete update.coveredInsertions;
+            delete update.coveredInsertionOrder;
+        }
+    }
 }
 
 function getValueRangeIds(actions: TextXAction[]): Set<string> {
@@ -182,11 +253,27 @@ export class TextX {
     static uri = 'https://github.com/dream-num/univer#text-x';
 
     static apply(doc: IDocumentBody, actions: TextXAction[]): IDocumentBody {
+        expireRevisionDeleteBodies(doc);
         return textXApply(doc, actions);
     }
 
     // eslint-disable-next-line complexity
     static compose(thisActions: TextXAction[], otherActions: TextXAction[]): TextXAction[] {
+        if (hasRevisionUpdates(thisActions) || hasRevisionUpdates(otherActions)) {
+            if (!thisActions.length) return otherActions;
+            if (!otherActions.length) return thisActions;
+            const first = withoutRevisionUpdates(thisActions);
+            const second = withoutRevisionUpdates(otherActions);
+            const updates = new Map(moveRevisionUpdates(getRevisionUpdates(thisActions), second).map((update) => [update.revisionId, update]));
+            for (const update of getRevisionUpdates(otherActions)) updates.set(update.revisionId, update);
+            // A compound includes more than the competing decision. It must not be
+            // elided as a duplicate single-target decision after a later rebase.
+            const composed = appendRevisionUpdates(TextX.compose(first, second), Array.from(updates.values(), (update) => {
+                if (!update.decision) return update;
+                return { ...update, compoundDecision: true };
+            }));
+            return appendRevisionAnchors(composed, composeRevisionAnchors(thisActions, otherActions));
+        }
         const thisUpdates = getRangeUpdates(thisActions);
         const otherUpdates = getRangeUpdates(otherActions);
         if (thisUpdates.length || otherUpdates.length) {
@@ -283,6 +370,75 @@ export class TextX {
     // priority - if true, this actions takes priority over other, that is, this actions are considered to happen "first".
     // thisActions is the target action.
     static transform(thisActions: TextXAction[], otherActions: TextXAction[], priority: TPriority = 'right'): TextXAction[] {
+        if (hasRevisionUpdates(thisActions) || hasRevisionUpdates(otherActions)) {
+            const first = withoutRevisionUpdates(thisActions);
+            const second = withoutRevisionUpdates(otherActions);
+            const own = getRevisionUpdates(thisActions);
+            const peers = getRevisionUpdates(otherActions);
+            if (touchesSplitDeletion(own, peers) || touchesSplitDeletion(peers, own)) {
+                throw new DocumentRevisionConflictError('The deleted text changed concurrently. Refresh before submitting it.');
+            }
+            const ownDecisions = own.filter((update) => update.decision);
+            const peerDecisions = peers.filter((update) => update.decision);
+            if (ownDecisions.some((update) => touchesDecisionSource(update, peers)) || peerDecisions.some((update) => touchesDecisionSource(update, own))) {
+                throw new DocumentRevisionConflictError('The source of this decision changed concurrently. Refresh before submitting it.');
+            }
+            const peerDecision = peerDecisions.find((peer) => ownDecisions.some((item) => item.revisionId === peer.revisionId));
+            const ownDecision = peerDecision ? ownDecisions.find((item) => item.revisionId === peerDecision.revisionId) : ownDecisions[0];
+            if (ownDecision && peerDecision) {
+                if (ownDecision.compoundDecision || peerDecision.compoundDecision) {
+                    throw new DocumentRevisionConflictError('A concurrent decision changed an edit in this transaction. Refresh before submitting it.');
+                }
+                if (ownDecision.decision === peerDecision.decision || priority === 'right') return [];
+                const rollback = appendRevisionUpdates(TextX.invert(second), peerDecision.decisionDependencies ?? []);
+                return TextX.compose(rollback, thisActions);
+            }
+            const restore = peers.find((update) => update.restoreOrder !== undefined);
+            let textPriority = priority;
+            if (restore?.restoreOrder !== undefined && ownDecision?.restoreOrder !== undefined) {
+                const order = ownDecision.restoreOrder - restore.restoreOrder;
+                textPriority = (order < 0 || (order === 0 && ownDecision.revisionId < restore.revisionId)) ? 'left' : 'right';
+            }
+            const opposite = textPriority === 'left' ? 'right' : 'left';
+            const concurrent = new Map(peers.map((update) => [update.revisionId, update]));
+            const updates = own.filter((update) => {
+                const peer = concurrent.get(update.revisionId);
+                if (!peer || update.revision === null) return true;
+                return peer.revision !== null && priority === 'left';
+            });
+            const after = TextX.transform(first, second, textPriority);
+            const peerAfterOwn = TextX.transform(second, first, opposite);
+            const rebased = updates.map((update) => rebaseCapturedDeletion(update, second, priority === 'left').update);
+            const moved = moveRevisionUpdates(rebased, peerAfterOwn);
+            if (priority === 'left') {
+                const peerMove = revisionPositionMap(after);
+                for (const item of peers) {
+                    const clipped = rebaseCapturedDeletion(item, first, false);
+                    if (clipped.clipped) {
+                        const { revisionId, revision } = clipped.update;
+                        moved.push({ revisionId, revision: revision && peerMove(revision) });
+                    }
+                }
+            }
+            for (const update of moved) {
+                if (update.decisionDependencies) update.decisionDependencies = moveRevisionUpdates(update.decisionDependencies, second);
+            }
+            rebaseCoveredInsertions(moved, peers);
+            const old = moveRevisionUpdates(getRevisionUpdates(thisActions, true), second);
+            const peerDecisionsOnly = peers.filter((peer) => peer.decision);
+            const restored = old.flatMap((update) => update.coveredInsertions?.map((source) => ({ source, order: update.coveredInsertionOrder })) ?? []);
+            rebaseCoveredInsertions(old, peerDecisionsOnly);
+            for (const { source, order } of restored) {
+                if (old.some((entry) => entry.revisionId === source.revisionId && entry.revision === null) &&
+                    peers.some((entry) => entry.revisionId === source.revisionId && entry.revision === null)) {
+                    addCoveredSource(moved, { revisionId: source.revisionId, revision: source.revision }, order);
+                }
+            }
+            return appendRevisionAnchors(
+                appendRevisionUpdates(after, moved, old.length ? old : undefined),
+                transformRevisionAnchors(thisActions, otherActions, after, peerAfterOwn, priority === 'left')
+            );
+        }
         const thisUpdates = getRangeUpdates(thisActions);
         const otherUpdates = getRangeUpdates(otherActions);
         if (thisUpdates.length || otherUpdates.length) {
@@ -400,7 +556,22 @@ export class TextX {
         return actions.length === 0;
     }
 
-    static invert(actions: TextXAction[]): TextXAction[] {
+    static invert(actions: TextXAction[], commentReferences?: ReadonlySet<string>): TextXAction[] {
+        if (hasRevisionUpdates(actions)) {
+            if (actions.some((action) => action.t === TextXActionType.RETAIN && action.revisionUpdates?.length && !action.oldRevisionUpdates)) {
+                throw new Error('makeInvertible must capture document revisions before inversion.');
+            }
+            const next = getRevisionUpdates(actions);
+            const editedFragments = new Set(next.filter((item) => item.fragmentEdit).map((item) => item.revisionId));
+            const previous = getRevisionUpdates(actions, true).map((item) =>
+                editedFragments.has(item.revisionId) ? { ...item, fragmentEdit: true as const } : item);
+            const references = new Set([...previous, ...next].flatMap(({ revision }) =>
+                revision?.kind === 'delete' && revision.commentReferenceId ? [revision.commentReferenceId] : []));
+            return appendRevisionAnchors(
+                appendRevisionUpdates(TextX.invert(withoutRevisionUpdates(actions), references), previous, next),
+                getRevisionAnchors(actions).map(({ before, after, ...anchor }) => ({ ...anchor, before: after, after: before }))
+            );
+        }
         if (getRangeUpdates(actions).length) {
             const restored = actions.flatMap((action) => {
                 if (action.t !== TextXActionType.RETAIN || !action.rangeUpdates) {
@@ -411,7 +582,7 @@ export class TextX {
                 }
                 return action.oldRangeUpdates;
             });
-            return appendRangeUpdates(TextX.invert(withoutRangeUpdates(actions)), Tools.deepClone(restored));
+            return appendRangeUpdates(TextX.invert(withoutRangeUpdates(actions), commentReferences), Tools.deepClone(restored));
         }
         const invertedActions: TextXAction[] = [];
 
@@ -428,14 +599,12 @@ export class TextX {
                     throw new Error('Can not invert DELETE action without body property, makeInvertible must be called first.');
                 }
 
-                if (action.body.paragraphs?.length) {
-                    (action.body as IDocumentBody & Record<string, unknown>)[RESTORE_INSERTED_PARAGRAPH_IDS] = true;
-                    Reflect.set(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
-                }
-
+                const restored = action.body.paragraphs?.length
+                    ? { ...action.body, [RESTORE_INSERTED_PARAGRAPH_IDS]: true, [PRESERVE_INSERTED_PARAGRAPH_IDS]: true }
+                    : action.body;
                 invertedActions.push({
                     t: TextXActionType.INSERT,
-                    body: action.body,
+                    body: restored,
                     len: action.len,
                     valueRangeId: action.valueRangeId,
                 });
@@ -445,7 +614,7 @@ export class TextX {
                         throw new Error('Can not invert RETAIN action without oldBody property, makeInvertible must be called first.');
                     }
 
-                    invertedActions.push({
+                    invertedActions.push(invertReviewComment(action, commentReferences) ?? {
                         t: TextXActionType.RETAIN,
                         body: action.oldBody,
                         oldBody: action.body,
@@ -463,6 +632,7 @@ export class TextX {
 
     static makeInvertible(actions: TextXAction[], doc: IDocumentBody): TextXAction[] {
         const invertibleActions: TextXAction[] = [];
+        const hasTrackedDeletion = actions.some((action) => action.t === TextXActionType.RETAIN && action.revisionUpdates?.some((update) => update.captured?.length));
 
         let index = 0;
         const reservedParagraphIds = new Set<string>();
@@ -474,7 +644,9 @@ export class TextX {
         let bookmarkOrders: IRetainAction['bookmarkOrders'];
         let originalOrderIndex: number | undefined;
 
-        for (const action of actions) {
+        for (const sourceAction of actions) {
+            // The forward tracked operation already carries this fragment in its revision.
+            const action = hasTrackedDeletion && sourceAction.t === TextXActionType.DELETE ? { ...sourceAction } : sourceAction;
             if (action.t === TextXActionType.RETAIN && action.bookmarkOrders) {
                 bookmarkOrders = action.bookmarkOrders;
                 originalOrderIndex = undefined;
@@ -520,7 +692,8 @@ export class TextX {
             }
 
             if (action.t === TextXActionType.DELETE && (action.body == null || (action.body && action.body.dataStream.length !== action.len))) {
-                const body = getBodySliceForTextXAction(doc, index, index + action.len, false);
+                const captured = hasTrackedDeletion ? takeRevisionDeleteBody(sourceAction, doc, index) : undefined;
+                const body = captured ?? getBodySliceForTextXAction(doc, index, index + action.len, false);
                 action.len = body.dataStream.length;
                 action.body = body;
             }
@@ -570,10 +743,40 @@ export class TextX {
             }
         }
 
-        return invertibleActions;
+        if (!doc.revisions && !hasRevisionUpdates(invertibleActions)) return invertibleActions;
+        const text = withoutRevisionUpdates(invertibleActions);
+        const updates = getRevisionUpdates(invertibleActions);
+        const restoreIds = new Set(updates.map((update) => update.revisionId));
+        if (doc.revisions && text.some((action) => action.t === TextXActionType.DELETE)) {
+            const forward = revisionPositionMap(text);
+            const backward = revisionPositionMap(text, true);
+            for (const [id, revision] of Object.entries(doc.revisions)) {
+                if (restoreIds.has(id)) continue;
+                const restored = backward(forward(revision));
+                if ('at' in revision && 'at' in restored
+                    ? revision.at.offset !== restored.at.offset :
+                    'spans' in revision && 'spans' in restored && !Tools.diffValue(revision.spans, restored.spans)) {
+                    restoreIds.add(id);
+                }
+            }
+        }
+        const anchors = getRevisionAnchors(invertibleActions);
+        for (const { id } of anchors) {
+            if (!updates.some((update) => update.revisionId === id)) restoreIds.delete(id);
+        }
+        return appendRevisionAnchors(appendRevisionUpdates(text, updates, Array.from(restoreIds, (revisionId) => ({
+            revisionId,
+            revision: Tools.deepClone(doc.revisions?.[revisionId] ?? null),
+        }))), anchors);
     }
 
     private _actions: TextXAction[] = [];
+
+    /** Revision coordinates are relative to the result of this text operation. */
+    updateRevisions(updates: NonNullable<IRetainAction['revisionUpdates']>): this {
+        if (updates.length) this.push({ t: TextXActionType.RETAIN, len: 0, revisionUpdates: updates });
+        return this;
+    }
 
     /** Edits only changed property leaves; does not replace range identity, bounds or peer properties. */
     updateCustomRangeProperties(range: ICustomRange, properties: NonNullable<ICustomRange['properties']>): this {
@@ -656,13 +859,14 @@ export class TextX {
         const newAction = Tools.deepClone(args[0]);
 
         // Nothing need to do, if the retain 0 and body is null.
-        if (newAction.t === TextXActionType.RETAIN && newAction.len === 0 && newAction.body == null && !newAction.rangeUpdates) {
+        if (newAction.t === TextXActionType.RETAIN && newAction.len === 0 && newAction.body == null && !newAction.rangeUpdates && !newAction.revisionUpdates && !newAction.oldRevisionUpdates && !newAction.revisionAnchors) {
             return this;
         }
 
         if (typeof lastAction === 'object') {
-            // if lastAction and newAction are both delete action, merge the two actions and return this.
-            if (lastAction.t === TextXActionType.DELETE && newAction.t === TextXActionType.DELETE && lastAction.valueRangeId === newAction.valueRangeId) {
+            // Keep invertible deletions with rich bodies separate to preserve their metadata.
+            if (lastAction.t === TextXActionType.DELETE && newAction.t === TextXActionType.DELETE &&
+                !lastAction.body && !newAction.body && lastAction.valueRangeId === newAction.valueRangeId) {
                 lastAction.len += newAction.len;
 
                 return this;
@@ -682,7 +886,8 @@ export class TextX {
             }
 
             // if lastAction and newAction are both retain action and has no body, merge the two actions and return this.
-            if (lastAction.t === TextXActionType.RETAIN && newAction.t === TextXActionType.RETAIN && lastAction.body == null && newAction.body == null && !lastAction.rangeUpdates && !newAction.rangeUpdates) {
+            if (lastAction.t === TextXActionType.RETAIN && newAction.t === TextXActionType.RETAIN && lastAction.body == null && newAction.body == null && !lastAction.rangeUpdates && !newAction.rangeUpdates &&
+                !lastAction.revisionUpdates && !newAction.revisionUpdates && !lastAction.oldRevisionUpdates && !newAction.oldRevisionUpdates && !lastAction.revisionAnchors && !newAction.revisionAnchors) {
                 lastAction.len += newAction.len;
 
                 return this;

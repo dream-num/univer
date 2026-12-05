@@ -221,7 +221,10 @@ describe('selection convert text range helpers', () => {
             pageMarginTop: 0,
         } as never, skeleton as never, mode);
 
-        const result = converter.getRangePointData({ ...position, isBack: true }, { ...position, isBack: false });
+        const leading = { ...position, isBack: true };
+        const trailing = { ...position, isBack: false };
+        expect(compareNodePosition(trailing, leading)).toEqual({ start: leading, end: trailing });
+        const result = converter.getRangePointData(leading, trailing);
 
         expect(result.cursorList[0].startOffset).toBe(kind === 'header' ? 7 : 9);
         expect(viewport).toHaveBeenCalledTimes(mode === 'printing' ? 0 : 1);

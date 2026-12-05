@@ -25,6 +25,8 @@ import type {
 } from '@univerjs/core';
 import {
     CustomRangeType,
+    getDrawingTextId,
+    getDrawingTextSegmentId,
     getParagraphContentStartOffset,
     getParagraphContentStartOffsets,
     JSON1,
@@ -191,6 +193,22 @@ export function getDocumentEditTargetObjectIds(
     ];
 }
 
+export function getDocumentRevisionTargetObjectIds(document: DocumentDataModel, segmentId: string, revisionId: string): string[] {
+    const revisions = document.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.revisions;
+    const revision = revisions?.[revisionId];
+    if (!revision || !revisions) return [];
+    const ranges = 'spans' in revision ? [...revision.spans] : [{ start: revision.at.offset, end: revision.at.offset }];
+    if ('spans' in revision) {
+        for (const other of Object.values(revisions)) {
+            if ('at' in other && [other.sourceSpans, other.sourceFormats].some((spans) => spans?.some((span) => span.revisionId === revisionId))) {
+                ranges.push({ start: other.at.offset, end: other.at.offset });
+            }
+        }
+    }
+    return [...new Set(ranges.flatMap(({ start, end }) =>
+        getDocumentEditTargetObjectIds(document, segmentId, { startOffset: start, endOffset: end })))];
+}
+
 export function getDocumentEditTargetObjectIdsFromActions(
     documentDataModel: DocumentDataModel,
     segmentId: string,
@@ -204,19 +222,29 @@ export function getDocumentEditTargetObjectIdsFromActions(
     cursor.traverse(null, () => {
         const path = cursor.getPath();
         const edit = cursor.getComponent();
-        const scopedSegment = ['headers', 'footers', 'notes'].includes(String(path[0])) && typeof path[1] === 'string'
+        const drawingTextId = path[0] === 'drawings' && typeof path[1] === 'string' && path[2] === 'textBox' ? path[1] : undefined;
+        const scopedSegment = drawingTextId ? getDrawingTextSegmentId(drawingTextId) : ['headers', 'footers', 'notes'].includes(String(path[0])) && typeof path[1] === 'string'
             ? path[1]
             : segmentId;
         if (path[0] === 'notes' && typeof path[1] === 'string') {
             getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 })
                 .forEach((objectId) => result.add(objectId));
         }
-        if (path[0] === 'noteSettings') {
+        if (path[0] === 'noteSettings' || (path[0] === 'documentStyle' && path[1] === 'evenAndOddHeaders')) {
             getDocumentPermissionResolverIndex(documentDataModel).topLevelSections.forEach((section) => {
                 result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
             });
         }
-        if (path[0] === 'body' && path[1] === 'sectionBreaks' && typeof path[2] === 'number' && (path[3] === 'noteProperties' || path[3] === 'suppressEndnotes')) {
+        if (path[0] === 'documentStyle' && path.length === 2 && HEADER_FOOTER_REFERENCE_KEYS.includes(path[1] as SectionHeaderFooterReferenceKey)) {
+            const key = path[1] as SectionHeaderFooterReferenceKey;
+            const { topLevelSections } = getDocumentPermissionResolverIndex(documentDataModel);
+            for (const section of topLevelSections) {
+                // Explicit references also supply the inherited story for all following sections.
+                if (section[key] !== undefined) break;
+                result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
+            }
+        }
+        if (path[0] === 'body' && path[1] === 'sectionBreaks' && typeof path[2] === 'number') {
             const sectionId = documentDataModel.getBody()?.sectionBreaks?.[path[2]]?.sectionId;
             if (sectionId) {
                 result.add(getDocumentSectionPermissionObjectId('', sectionId));
@@ -245,17 +273,22 @@ export function getDocumentEditTargetObjectIdsFromActions(
             if (action.body !== undefined || action.oldBody !== undefined || action.coverType !== undefined) {
                 addRange(offset, offset + action.len);
             }
+            for (const update of action.revisionUpdates ?? []) {
+                if (update.revision?.kind !== 'format') continue;
+                for (const span of update.revision.spans) addRange(span.start, span.end);
+            }
             offset += action.len;
         });
         addCustomRangeUpdateTargets(documentDataModel, scopedSegment, textActions, result, addRange);
     });
 
     getDrawingIdsFromActions(actions).forEach((drawingId) => {
-        result.add(getDocumentEntityPermissionObjectId(segmentId, 'drawing', drawingId));
-        const body = documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+        const owner = getDocumentPermissionResolverIndex(documentDataModel).drawingSegmentIds.get(drawingId) ?? segmentId;
+        result.add(getDocumentEntityPermissionObjectId(owner, 'drawing', drawingId));
+        const body = documentDataModel.getSelfOrHeaderFooterModel(owner)?.getBody();
         const block = body?.customBlocks?.find((item) => item.blockId === drawingId);
         if (block) {
-            getSectionPermissionObjectIds(documentDataModel, segmentId, {
+            getSectionPermissionObjectIds(documentDataModel, owner, {
                 startOffset: block.startIndex,
                 endOffset: block.startIndex + 1,
             }).forEach((objectId) => result.add(objectId));
@@ -422,6 +455,15 @@ function getSectionPermissionObjectIds(
     resolverIndex = getDocumentPermissionResolverIndex(documentDataModel)
 ): string[] {
     if (segmentId) {
+        const drawingId = getDrawingTextId(documentDataModel.getSnapshot(), segmentId);
+        if (drawingId) {
+            const owner = resolverIndex.drawingSegmentIds.get(drawingId) ?? '';
+            const block = documentDataModel.getSelfOrHeaderFooterModel(owner)?.getBody()?.customBlocks?.find((item) => item.blockId === drawingId);
+            return [
+                getDocumentEntityPermissionObjectId(owner, 'drawing', drawingId),
+                ...(block ? getDocumentEditTargetObjectIds(documentDataModel, owner, { startOffset: block.startIndex, endOffset: block.startIndex + 1 }) : []),
+            ];
+        }
         const referenceRange = resolverIndex.footnoteReferenceRanges.get(segmentId);
         if (referenceRange) {
             // A note belongs to its reference, including the enclosing paragraph,

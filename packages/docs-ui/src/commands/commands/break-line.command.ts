@@ -40,6 +40,7 @@ import {
     UpdateDocsAttributeType,
 } from '@univerjs/core';
 import {
+    DocReviewService,
     DocSelectionManagerService,
     generateParagraphs,
     RichTextEditingMutation,
@@ -224,7 +225,9 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         const resetParagraphType = previousBullet?.listType === PresetListType.CHECK_LIST_CHECKED ||
             prevParagraph?.paragraphStyle?.headingId;
 
-        if (prevParagraph && (preserveEmptyParagraphStyle || resetParagraphType)) {
+        // A tracked split owns the inserted mark. Rejecting it must leave the original paragraph mark and its formatting intact.
+        const tracking = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest';
+        if (!tracking && prevParagraph && (preserveEmptyParagraphStyle || resetParagraphType)) {
             if (prevParagraphIndex != null && activeTextRange.endOffset < prevParagraphIndex) {
                 textX.push({
                     t: TextXActionType.RETAIN,

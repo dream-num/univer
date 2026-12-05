@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { getDrawingTextId } from '../drawing-text';
 import type {
     ICustomBlock,
     ICustomColumnGroup,
@@ -783,7 +784,7 @@ function composeColumnGroups(
 }
 
 export function isUselessRetainAction(action: IRetainAction): boolean {
-    if (action.rangeUpdates?.length) {
+    if (action.rangeUpdates?.length || action.revisionUpdates?.length || action.oldRevisionUpdates?.length || action.revisionAnchors?.length) {
         return false;
     }
     const { body } = action;
@@ -806,8 +807,11 @@ export function getRichTextEditPath(docDataModel: DocumentDataModel, segmentId =
         return ['body'];
     }
 
-    const { headers, footers } = docDataModel.getSnapshot();
-    if (docDataModel.getSnapshot().notes?.[segmentId] != null) {
+    const snapshot = docDataModel.getSnapshot();
+    const drawingId = getDrawingTextId(snapshot, segmentId);
+    if (drawingId) return ['drawings', drawingId, 'textBox', 'body'];
+    const { headers, footers } = snapshot;
+    if (snapshot.notes?.[segmentId] != null) {
         return ['notes', segmentId, 'body'];
     }
 

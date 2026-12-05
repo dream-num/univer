@@ -32,10 +32,12 @@ import {
 import {
     DeleteTextCommand,
     DocLayoutExecutorService,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
+    ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
     UniverDocsPlugin,
     UpdateTextCommand,
@@ -53,6 +55,39 @@ import { EditorService, IEditorService } from '../../../services/editor/editor-m
 import { MoveSelectionOperation } from '../../operations/doc-cursor.operation';
 import { CutContentCommand } from '../clipboard.inner.command';
 import { DeleteLeftCommand, DeleteRightCommand, MergeTwoParagraphCommand } from '../doc-delete.command';
+import { createCommandTestBed } from './create-command-test-bed';
+
+it.each([DeleteDirection.LEFT, DeleteDirection.RIGHT])('rejects a tracked paragraph join and restores both paragraph styles', async (direction) => {
+    const paragraphs = [
+        { startIndex: 1, paragraphId: 'first', paragraphStyle: { horizontalAlign: HorizontalAlign.CENTER } },
+        { startIndex: 3, paragraphId: 'second', paragraphStyle: { horizontalAlign: HorizontalAlign.RIGHT } },
+    ];
+    const { doc, get, univer } = createCommandTestBed({
+        id: 'review-join',
+        documentStyle: {},
+        body: { dataStream: 'A\rB\r\n', paragraphs },
+    }, [[DocReviewService]]);
+    try {
+        const unitId = doc.getUnitId();
+        const commands = get(ICommandService);
+        [MergeTwoParagraphCommand, RichTextEditingMutation].forEach((entry) => commands.registerCommand(entry));
+        get(DocReviewService).setWriteMode(doc, 'suggest');
+        const selections = get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+        const offset = direction === DeleteDirection.LEFT ? 2 : 1;
+        const range = { startOffset: offset, endOffset: offset, collapsed: true, isActive: true, segmentId: '' };
+        selections.__TEST_ONLY_add([range]);
+        expect(await commands.executeCommand(MergeTwoParagraphCommand.id, { direction, range })).toBe(true);
+        expect(doc.getBody()?.dataStream).toBe('AB\r\n');
+        const [revisionId] = get(DocReviewService).getVisibleChangeIds(doc);
+        expect(doc.getBody()?.revisions?.[revisionId].kind).toBe('deleteParagraphMark');
+        expect(commands.syncExecuteCommand(ReviewDocumentRevisionCommand.id, { unitId, revisionId, kind: 'decision', decision: 'reject' })).toBe(true);
+        expect(doc.getBody()?.paragraphs).toEqual(paragraphs);
+        expect(doc.getBody()?.dataStream).toBe('A\rB\r\n');
+    } finally {
+        univer.dispose();
+    }
+});
 
 describe('empty editor deletion', () => {
     it.each([DeleteLeftCommand, DeleteRightCommand])('keeps registered embedded editor formatting for $id', async (command) => {

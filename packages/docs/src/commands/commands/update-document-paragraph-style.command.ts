@@ -30,6 +30,7 @@ import {
     UniverInstanceType,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
+import { DocReviewService } from '../../services/doc-review.service';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export interface IUpdateDocumentParagraphStyleCommandParams {
@@ -78,13 +79,14 @@ function createParagraphStyleTextX(
     body: IDocumentBody,
     paragraph: IParagraph,
     params: IUpdateDocumentParagraphStyleCommandParams,
-    documentDataModel: DocumentDataModel
+    documentDataModel: DocumentDataModel,
+    suggesting: boolean
 ): { textX: TextX; initializesTextRuns: boolean } {
     const textX = new TextX();
     const initializesTextRuns = Boolean(
         params.style.textStyle &&
         params.startOffset < params.endOffset &&
-        body.textRuns == null
+        body.textRuns == null && !suggesting
     );
     if (params.startOffset > 0) {
         textX.push({ t: TextXActionType.RETAIN, len: params.startOffset });
@@ -157,7 +159,8 @@ export const UpdateDocumentParagraphStyleCommand: ICommand<IUpdateDocumentParagr
             return false;
         }
 
-        const { textX, initializesTextRuns } = createParagraphStyleTextX(body, paragraph, params, documentDataModel);
+        const suggesting = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(documentDataModel) === 'suggest';
+        const { textX, initializesTextRuns } = createParagraphStyleTextX(body, paragraph, params, documentDataModel, suggesting);
         const jsonX = JSONX.getInstance();
         const path = getRichTextEditPath(documentDataModel, segmentId);
         let actions = jsonX.editOp(textX.serialize(), path);

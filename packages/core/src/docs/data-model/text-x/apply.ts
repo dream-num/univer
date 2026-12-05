@@ -24,6 +24,7 @@ import { updateAttributeByDelete } from './apply-utils/delete-apply';
 import { updateAttributeByInsert } from './apply-utils/insert-apply';
 import { updateAttribute } from './apply-utils/update-apply';
 import { applyRangeUpdates, getRangeUpdates, validateRangeUpdates } from './custom-range-update';
+import { hasRevisionUpdates, revisionsAfterActions } from './revision-update';
 
 function updateApply(
     doc: IDocumentBody,
@@ -79,6 +80,8 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
         }, doc.dataStream.length);
         validateRangeUpdates(updates, resultLength);
     }
+    const reviews = doc.revisions || hasRevisionUpdates(actions);
+    const revisions = reviews ? revisionsAfterActions(doc, actions) : undefined;
     const memoryCursor = new MemoryCursor();
 
     memoryCursor.reset();
@@ -117,6 +120,8 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
     });
 
     applyRangeUpdates(doc, updates);
+    if (revisions) doc.revisions = revisions;
+    else if (reviews) delete doc.revisions;
     return doc;
 }
 

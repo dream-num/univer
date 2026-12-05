@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { IDocumentBody } from '@univerjs/core';
 import {
     BlockType,
     DataStreamTreeTokenType,
@@ -27,9 +28,48 @@ import {
     TextXActionType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestBed } from '../../../facade/__tests__/create-test-bed';
+import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
+import { buildFragmentDeleteEdit, validateDocumentReviewSubmission } from '../../../services/doc-review.service';
 import { RichTextEditingMutation } from '../../mutations/core-editing.mutation';
 import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../core-editing.command';
+
+it('reassigns only the deleted glyph, preserving its nested ownership, undo and concurrent review boundaries', () => {
+    const writer = { id: 'bea', name: 'Bea' };
+    const body: IDocumentBody = {
+        dataStream: '为七。\r\n', revisions: {
+            old: { kind: 'delete', at: { offset: 1, bias: 'left' }, order: 0, author: { name: '甲' },
+                fragment: { dataStream: '三十天', textRuns: [{ st: 0, ed: 3, ts: { bl: 1 } }] },
+                sourceSpans: [{ revisionId: 'nested', start: 1, end: 2 }] },
+            nested: { kind: 'insert', author: { name: '乙' }, spans: [] },
+        },
+    };
+    const bed = createTestBed(createDocumentData('fragment', body));
+    try {
+        const target = { revisionId: 'old', start: 1, end: 2 };
+        const date = '2026-01-01';
+        const revisionIds = ['middle', 'right'];
+        let index = 0;
+        const edit = buildFragmentDeleteEdit(bed.doc, '', target, writer, date, () => revisionIds[index++])!;
+        const wire = JSON.parse(JSON.stringify(edit.actions));
+        const submission = { kind: 'suggest' as const, fragmentDelete: target, revisionIds, date, author: writer };
+        validateDocumentReviewSubmission(bed.doc, '', wire, submission, writer.id);
+        expect(() => validateDocumentReviewSubmission(bed.doc, '', wire, { ...submission, fragmentDelete: { ...target, start: 0 } }, writer.id)).toThrow();
+        const overlap = buildFragmentDeleteEdit(bed.doc, '', { ...target, start: 0, end: 1 }, writer, date, () => 'other')!;
+        expect(() => JSONX.transform(edit.actions, overlap.actions, 'left')).toThrow(/concurrently/);
+        const inverse = JSONX.invertWithDoc(edit.actions, bed.doc.getSnapshot());
+        bed.doc.apply(edit.actions);
+        expect(bed.doc.getBody()?.revisions).toMatchObject({
+            old: { author: { name: '甲' }, fragment: { dataStream: '三' } },
+            middle: { author: writer, fragment: { dataStream: '十', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] },
+                sourceSpans: [{ revisionId: 'nested', start: 0, end: 1 }] },
+            right: { author: { name: '甲' }, fragment: { dataStream: '天' } },
+        });
+        bed.doc.apply(inverse);
+        expect(bed.doc.getBody()?.revisions).toEqual(body.revisions);
+    } finally {
+        bed.univer.dispose();
+    }
+});
 
 describe('core editing commands', () => {
     let testBed: ReturnType<typeof createTestBed>;

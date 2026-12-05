@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentBody, IDocumentData, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType } from '@univerjs/core';
-import type { IHeaderFooterProps } from '@univerjs/docs';
+import type { DocumentDataModel, DocumentReviewView, IDocumentBody, IDocumentData, IDocumentReviewDiagnostic, IDocumentReviewFilter, IDocumentRevision, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType, TextXAction } from '@univerjs/core';
+import type { DocumentWriteMode, IDocumentReviewDecisionResult, IHeaderFooterProps } from '@univerjs/docs';
 import type { IFDocumentTextRange } from './utils';
 import {
     BooleanNumber,
@@ -24,6 +24,10 @@ import {
     DataStreamTreeTokenType,
     DocumentFlavor,
     generateRandomId,
+    getDocumentNestedInsertionContent,
+    getDocumentReviewCardGroups,
+    getDocumentReviewedText,
+    getDocumentTrackedChangeIds,
     getParagraphContentStartOffset,
     ICommandService,
     Inject,
@@ -32,10 +36,27 @@ import {
     IResourceLoaderService,
     IUniverInstanceService,
     RedoCommand,
+    TextX,
+    TextXActionType,
+    Tools,
     UndoCommand,
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
-import { CreateHeaderFooterCommand, generateParagraphs, getDocumentEntityParentPermissionObjectIds, getDocumentEntityPermissionObjectId, getTopLevelSectionBreaks, HeaderFooterType, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, SetDocumentNameCommand } from '@univerjs/docs';
+import {
+    CreateHeaderFooterCommand,
+    decideDocumentRevisionCollection,
+    DocReviewService,
+    generateParagraphs,
+    getDocumentEntityParentPermissionObjectIds,
+    getDocumentEntityPermissionObjectId,
+    getDocumentReviewCardContent,
+    getTopLevelSectionBreaks,
+    HeaderFooterType,
+    InsertDocumentColumnBreakCommand,
+    InsertDocumentSectionBreakCommand,
+    ReviewDocumentRevisionCommand,
+    SetDocumentNameCommand,
+} from '@univerjs/docs';
 import { FDocumentParagraph } from './f-document-paragraph';
 import { FDocumentObjectPermission, FDocumentPermission } from './f-document-permission';
 import { DocsSectionUnsupportedDocumentFlavorError, FDocumentSection } from './f-document-section';
@@ -46,6 +67,22 @@ export interface IFDocumentParagraphQuery {
     text?: string;
     paragraphId?: string;
     segmentId?: string;
+}
+
+/** One pending revision as it appeared when this handle was obtained. */
+export type FDocumentTrackedChange = IDocumentRevision & {
+    revisionId: string;
+    /** Source revisions that can be reviewed together as one change. */
+    readonly groupRevisionIds?: readonly string[];
+    accept(): boolean;
+    reject(): boolean;
+};
+
+export type IFDocumentReviewResult = IDocumentReviewDecisionResult;
+
+export interface FDocumentTrackedChanges extends ReadonlyArray<FDocumentTrackedChange> {
+    acceptAll(): IFDocumentReviewResult[];
+    rejectAll(): IFDocumentReviewResult[];
 }
 
 export interface IDocumentCustomBlockLayoutItem {
@@ -169,6 +206,143 @@ export class FDocument extends FBaseInitialable {
             throw new Error(segmentId === '' ? 'Body is not found in the document.' : `Body is not found in the segment: ${segmentId}`);
         }
         return body;
+    }
+
+    /** Read the current text or reverse only pending revisions in this segment. */
+    getReviewedText(view: 'original' | 'current', segmentId = ''): string {
+        return getDocumentReviewedText(this.getBody(segmentId), view);
+    }
+
+    /** Lists the original DOCX locations of items that require review in Word. */
+    getReviewCompatibilityReport(): IDocumentReviewDiagnostic[] {
+        return Tools.deepClone(this._documentDataModel.getSnapshot().review?.compatibility ?? []);
+    }
+
+    /** List pending review cards in document order, including cards intersecting the range. */
+    getTrackedChanges(segmentId = '', range?: { startOffset: number; endOffset: number }): FDocumentTrackedChanges {
+        const body = this.getBody(segmentId);
+        const seenRevision = this._documentDataModel.getRev();
+        const nested = getDocumentNestedInsertionContent(body);
+        const selected = range && new Set(getDocumentTrackedChangeIds(body, range.startOffset, range.endOffset));
+        const targets: Array<Parameters<typeof decideDocumentRevisionCollection>[2][number]> = [];
+        const changes: FDocumentTrackedChange[] = [];
+        for (const [revisionId, members] of getDocumentReviewCardGroups(body)) {
+            if (selected && !members.some((id) => selected.has(id))) continue;
+            const content = getDocumentReviewCardContent(body, members, nested);
+            targets.push({ revisionId, segmentId, content, ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}) });
+            changes.push(this._trackedChangeHandle(body, segmentId, members, content, seenRevision));
+        }
+        const decideAll = (decision: 'accept' | 'reject'): IFDocumentReviewResult[] =>
+            decideDocumentRevisionCollection(this._documentDataModel, this._commandService, targets, decision, seenRevision);
+        return Object.freeze(Object.defineProperties(changes, {
+            acceptAll: { value: () => decideAll('accept') },
+            rejectAll: { value: () => decideAll('reject') },
+        })) as FDocumentTrackedChanges;
+    }
+
+    /** Read and decide one exact source revision, including a marker with no separate review card. */
+    getTrackedChangeById(revisionId: string, segmentId?: string): FDocumentTrackedChange | undefined {
+        const storyId = segmentId ?? this._injector.get(DocReviewService).getChangeLocations(this._documentDataModel).get(revisionId)?.segmentId ?? '';
+        const body = this.getBody(storyId);
+        if (!body.revisions?.[revisionId]) return undefined;
+        const members = [revisionId];
+        return this._trackedChangeHandle(body, storyId, members, getDocumentReviewCardContent(body, members), this._documentDataModel.getRev());
+    }
+
+    private _trackedChangeHandle(body: IDocumentBody, segmentId: string, members: readonly string[], content: string, seenRevision: number): FDocumentTrackedChange {
+        const revisionId = members[0];
+        const displayed = Tools.deepClone(body.revisions![revisionId]);
+        if (members.length > 1 && 'spans' in displayed) {
+            displayed.spans = members.flatMap((id) => {
+                const member = body.revisions![id];
+                return 'spans' in member ? Tools.deepClone(member.spans) : [];
+            });
+        } else if (members.length > 1 && 'fragment' in displayed) {
+            const parts: TextXAction[] = [];
+            const sourceSpans: NonNullable<typeof displayed.sourceSpans> = [];
+            let offset = 0;
+            for (const id of members) {
+                const member = body.revisions![id];
+                if (!('fragment' in member)) continue;
+                const len = member.fragment.dataStream.length;
+                parts.push({ t: TextXActionType.INSERT, len, body: Tools.deepClone(member.fragment) });
+                for (const span of member.sourceSpans ?? []) {
+                    sourceSpans.push({ ...span, start: offset + span.start, end: offset + span.end });
+                }
+                offset += len;
+            }
+            displayed.fragment = TextX.apply({ dataStream: '' }, parts);
+            if (sourceSpans.length) displayed.sourceSpans = sourceSpans;
+        }
+        const decide = (decision: 'accept' | 'reject'): boolean => {
+            const latest = this.getBody(segmentId);
+            const pending = members.filter((id) => latest.revisions?.[id]);
+            if (pending.length && (pending.length !== members.length || getDocumentReviewCardContent(latest, members) !== content)) {
+                throw new Error('Refresh the changed revision before reviewing it.');
+            }
+            return this._commandService.syncExecuteCommand(ReviewDocumentRevisionCommand.id, {
+                kind: 'decision',
+                unitId: this.id,
+                segmentId,
+                revisionId,
+                decision,
+                seenRevision,
+                ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}),
+            });
+        };
+        return {
+            ...displayed,
+            revisionId,
+            ...(members.length > 1 ? { groupRevisionIds: Object.freeze([...members]) } : {}),
+            accept: () => decide('accept'),
+            reject: () => decide('reject'),
+        };
+    }
+
+    /** Select direct editing or tracked suggestions for this local document instance. */
+    setWriteMode(mode: DocumentWriteMode): void {
+        this._injector.get(DocReviewService).setWriteMode(this._documentDataModel, mode);
+    }
+
+    getWriteMode(): DocumentWriteMode {
+        return this._injector.get(DocReviewService).getWriteMode(this._documentDataModel);
+    }
+
+    getReviewView(): DocumentReviewView {
+        return this._injector.get(DocReviewService).getView(this._documentDataModel);
+    }
+
+    /** Change the local review presentation without adding a document version. */
+    setReviewView(view: DocumentReviewView): void {
+        this._injector.get(DocReviewService).setView(this._documentDataModel, view);
+    }
+
+    /** Local display filter for the markup, review panel and navigation. */
+    setReviewFilter(filter: IDocumentReviewFilter): void {
+        this._injector.get(DocReviewService).setFilter(this._documentDataModel, filter);
+    }
+
+    getReviewFilter(): Readonly<IDocumentReviewFilter> {
+        return this._injector.get(DocReviewService).getFilter(this._documentDataModel);
+    }
+
+    /** Append an independent message or a child reply to a pending or resolved revision. */
+    replyToRevision(revisionId: string, text: string, options: { parentId?: string; messageId?: string; segmentId?: string } = {}): string {
+        const messageId = options.messageId ?? generateRandomId();
+        const document = this._documentDataModel;
+        const segmentId = options.segmentId ?? document.getSnapshot().review?.decisions?.[revisionId]?.segmentId
+            ?? this._injector.get(DocReviewService).getChangeLocations(document).get(revisionId)?.segmentId;
+        const saved = this._commandService.syncExecuteCommand(ReviewDocumentRevisionCommand.id, {
+            ...options,
+            segmentId,
+            kind: 'reply',
+            unitId: this.id,
+            revisionId,
+            text,
+            messageId,
+        });
+        if (!saved) throw new Error('Could not save the revision reply.');
+        return messageId;
     }
 
     /** Releases this facade's resources. Use `univerAPI.disposeUnit()` to unload the owning unit. */
@@ -424,7 +598,7 @@ export class FDocument extends FBaseInitialable {
      * fDocument.insertText(0, 'Header text', headerSegmentId);
      * ```
      */
-    insertText(index: number, text: string, segmentId: string = ''): boolean {
+    insertText(index: number, text: string, segmentId: string = '', writeMode?: DocumentWriteMode): boolean {
         return replaceBodyRange(
             {
                 startOffset: index,
@@ -433,7 +607,8 @@ export class FDocument extends FBaseInitialable {
             },
             buildPlainTextInsertBody(text),
             this._documentDataModel,
-            this._commandService
+            this._commandService,
+            writeMode
         );
     }
 

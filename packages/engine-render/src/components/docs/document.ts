@@ -25,6 +25,7 @@ import type {
     ITableCell,
     ITableCellBorder,
     Nullable,
+    ThemeService,
 } from '@univerjs/core';
 import {
     BooleanNumber,
@@ -65,6 +66,8 @@ import type { ComponentExtension, IDrawInfo, IExtensionConfig } from '../extensi
 import type { IDocumentRenderBounds, IDocumentsConfig, IPageMarginLayout } from './doc-component';
 import type { IDocumentLayoutRenderConfig } from './document-layout-presentation';
 import type { DocumentSkeleton } from './layout/doc-skeleton';
+import type { IDocumentRevisionAppearance } from './layout/revision-layout-projection';
+import { expandedReviewMarkerColor, getReviewMarkerInset, getRevisionThemeColors, simpleReviewMarkerColor } from './layout/revision-layout-projection';
 import type { IDocsTableRenderViewport } from './table-render-viewport';
 import type { DocumentViewModel } from './view-model/document-view-model';
 import { BORDER_TYPE, COLOR_BLACK_RGB, RENDER_CLASS_TYPE } from '../../basics/const';
@@ -461,6 +464,7 @@ interface IWordAutoTextDrawContext {
 }
 
 export class Documents extends DocComponent {
+    private _getRevisionColor?: (wordColor: string) => string | undefined;
     private _glyphPaintSink?: (paints: readonly IDocumentGlyphPaint[]) => void;
     private _glyphPaints: IDocumentGlyphPaint[] = [];
     private _tablePaintRanges?: {
@@ -472,6 +476,14 @@ export class Documents extends DocComponent {
     };
 
     private readonly _tablePaintExtents = new WeakMap<IDocumentSkeletonCached, WeakMap<IDocumentSkeletonTable, ITablePaintExtent | null>>();
+
+    setRevisionTheme(theme: ThemeService, canvas?: ICanvasColorService, appearance?: IDocumentRevisionAppearance): void {
+        let colors: ReadonlyMap<string, string> | undefined;
+        this._getRevisionColor = (wordColor) => {
+            colors ??= getRevisionThemeColors(theme, canvas, appearance);
+            return colors.get(wordColor);
+        };
+    }
 
     /** Route actual Docs glyph painters into a host's ordered compositor. */
     setGlyphPaintSink(sink: (paints: readonly IDocumentGlyphPaint[]) => void): IDisposable {
@@ -515,6 +527,7 @@ export class Documents extends DocComponent {
     }
 
     override dispose() {
+        this._getRevisionColor = undefined;
         this._glyphPaintSink = undefined;
         this._glyphPaints = [];
         this._tablePaintRanges = undefined;
@@ -1394,6 +1407,9 @@ export class Documents extends DocComponent {
                 alignOffset,
                 renderConfig,
             };
+            if (line.reviewMarker?.expanded && glyph.reviewLocation && glyph.ts?.cl?.rgb) {
+                extensionOffset.revisionColor = this._getRevisionColor?.(glyph.ts.cl.rgb) ?? glyph.ts.cl.rgb;
+            }
 
             const background = glyph.ts?.bg;
             if (background && lineShading && wordColors) {
@@ -1820,7 +1836,7 @@ export class Documents extends DocComponent {
         top = 0
     ) {
         const color = line.backgroundColor?.rgb;
-        if (!color || this._drawLiquid == null) {
+        if ((!color && !line.reviewMarker) || this._drawLiquid == null) {
             return;
         }
 
@@ -1833,14 +1849,15 @@ export class Documents extends DocComponent {
         y += marginTop + top;
 
         ctx.save();
-        ctx.fillStyle = color;
-        fillRectByPrecisionBounds(
-            ctx,
-            x,
-            y,
-            width,
-            line.lineHeight
-        );
+        if (color) {
+            ctx.fillStyle = color;
+            fillRectByPrecisionBounds(ctx, x, y, width, line.lineHeight);
+        }
+        if (line.reviewMarker) {
+            const color = line.reviewMarker.expanded ? expandedReviewMarkerColor : simpleReviewMarkerColor;
+            ctx.fillStyle = this._getRevisionColor?.(line.reviewMarker.expanded ? 'expandedMargin' : 'simpleMargin') ?? color;
+            fillRectByPrecisionBounds(ctx, x - getReviewMarkerInset(marginLeft), y, 2, line.lineHeight);
+        }
         ctx.restore();
     }
 

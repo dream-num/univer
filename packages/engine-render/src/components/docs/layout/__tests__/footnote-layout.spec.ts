@@ -85,9 +85,12 @@ describe('footnote body layout', () => {
 
     afterEach(() => vi.restoreAllMocks());
 
-    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('renders explicit body references at their editable offsets in %s documents', (flavor) => {
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN].flatMap((flavor) =>
+        [undefined, false].map((showBodyReference) => ({ flavor, showBodyReference }))
+    ))('renders explicit body references at their editable offsets in $flavor with implicit prefix $showBodyReference', ({ flavor, showBodyReference }) => {
         const dataStream = 'Heading\r \u0008\u0008Body\r\n';
         const bed = createNoteTestBed(600, {
+            showBodyReference,
             body: {
                 dataStream,
                 paragraphs: [{ startIndex: 7, paragraphId: 'heading' }, { startIndex: 15, paragraphId: 'body' }],

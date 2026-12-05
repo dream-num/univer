@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICommand } from '@univerjs/core';
+import type { ICommand, IDocumentBody } from '@univerjs/core';
 import type { Documents, DocumentSkeleton, ITextRangeWithStyle } from '@univerjs/engine-render';
 import type { IFindQuery } from '@univerjs/find-replace';
 import { ICommandService } from '@univerjs/core';
@@ -51,10 +51,10 @@ function activeRange(startOffset: number, endOffset: number): ITextRangeWithStyl
     return { startOffset, endOffset, collapsed: startOffset === endOffset, isActive: true, segmentId: '' };
 }
 
-function createModelTestBed(dataStream = 'cat xx cat\r\n') {
+function createModelTestBed(dataStream = 'cat xx cat\r\n', revisions?: IDocumentBody['revisions']) {
     const scrollToRange = vi.fn();
     const testBed = createCommandTestBed(
-        { id: 'test-doc', body: { dataStream }, documentStyle: {} },
+        { id: 'test-doc', body: { dataStream, ...(revisions && { revisions }) }, documentStyle: {} },
         [
             [DocBackScrollRenderController, { useValue: { scrollToRange } }],
             [DocTextResolverService],
@@ -78,6 +78,21 @@ describe('DocsFindModel', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it('finds a deleted fragment at its local UTF-16 offsets and excludes it from Replace All', async () => {
+        const { model, doc } = createModelTestBed('AcatZ\r\n', {
+            d: { kind: 'delete', author: { name: 'A' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: '🐈cat' } },
+        });
+        model.start(docsQuery('cat'));
+        expect(model.getMatches()).toMatchObject([
+            { replaceable: false, range: { startOffset: 1, endOffset: 1, fragmentStart: { revisionId: 'd', offset: 2 }, fragmentEnd: { revisionId: 'd', offset: 4 } } },
+            { replaceable: true, range: { startOffset: 1, endOffset: 4 } },
+        ]);
+        expect(await model.replaceAll('dog')).toEqual({ success: 1, failure: 1 });
+        expect(doc.getBody()?.dataStream).toBe('AdogZ\r\n');
+        expect(doc.getBody()?.revisions?.d).toMatchObject({ fragment: { dataStream: '🐈cat' } });
+        model.dispose();
     });
 
     it('starts from the cursor and honors movement flags', () => {

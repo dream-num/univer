@@ -38,6 +38,7 @@ import {
 import { DesktopLayoutService, ILayoutService, IMessageService, MockMessageService } from '@univerjs/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOCS_VIEW_KEY, VIEWPORT_KEY } from '../../../basics/docs-view-key';
+import enUS from '../../../locale/en-US';
 import { DocPageLayoutService } from '../../../services/doc-page-layout.service';
 import { DocViewScaleService } from '../../../services/doc-view-scale';
 import { EditorService, IEditorService } from '../../../services/editor/editor-manager.service';
@@ -50,7 +51,7 @@ import { DocBackScrollRenderController } from '../back-scroll.render-controller'
 import { MobileDocBackScrollRenderController } from '../mobile/back-scroll.render-controller';
 
 function createEditor() {
-    const univer = new Univer();
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
     const injector = univer.__getInjector();
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
@@ -283,7 +284,7 @@ describe('DocBackScrollRenderController', () => {
                 editor.render.scene.onPointerDown$.emitEvent({ button: 0 } as IPointerEvent);
             }
             pages[4] = page;
-            editor.skeleton.makeDirty(true);
+            editor.render.engine.resizeBySize(401, 250);
             await vi.advanceTimersByTimeAsync(50);
             expect(resolved).toHaveBeenCalledTimes(cancel ? 0 : 1);
             expect(dismiss).toHaveBeenCalledTimes(1);

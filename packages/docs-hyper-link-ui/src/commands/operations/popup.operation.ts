@@ -113,6 +113,8 @@ export const ClickDocHyperLinkOperation: ICommand<{ unitId: string; linkId: stri
         const link = sourceBody?.customRanges?.find((range) => range.rangeId === linkId && range.rangeType === CustomRangeType.HYPERLINK)?.properties;
 
         if (link?.bookmarkId || link?.headingId) {
+            // The link preview holds the current layout stable. Release it before waiting for a later page.
+            accessor.get(DocHyperLinkPopupService).hideInfoPopupOnPointerDown();
             const targetBody = doc?.getBody();
             const targetOffset = findInternalLinkTarget(targetBody, link.bookmarkId, link.headingId);
             if (targetOffset == null) {

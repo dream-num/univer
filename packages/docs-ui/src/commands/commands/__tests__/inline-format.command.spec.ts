@@ -32,6 +32,7 @@ import {
     ICommandService,
     IUniverInstanceService,
     RedoCommand,
+    ThemeColorType,
     Tools,
     UndoCommand,
     UniverInstanceType,
@@ -501,6 +502,24 @@ describe('Test inline format commands', () => {
     });
 
     describe('Set Text color by SetInlineFormatCommand', () => {
+        it('preserves an imported Word theme through unrelated edits and undoing a recolor', async () => {
+            const model = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+            const snapshot = Tools.deepClone(model.getSnapshot());
+            const color = { th: ThemeColorType.ACCENT1, rgb: '#278452', themeRef: 'accent1' } satisfies ITextStyle['cl'];
+            snapshot.body!.textRuns![0].ts!.cl = color;
+            model.reset(snapshot);
+
+            await commandService.executeCommand(SetInlineFormatBoldCommand.id);
+            expect(getFormatValueAt('cl', 1)).toEqual(color);
+            await commandService.executeCommand(SetInlineFormatTextColorCommand.id, { value: '#334455' });
+            expect(getFormatValueAt('cl', 1)).toEqual({ rgb: '#334455' });
+            await commandService.executeCommand(UndoCommand.id);
+            expect(getFormatValueAt('cl', 1)).toEqual(color);
+
+            await commandService.executeCommand(SetInlineFormatTextColorCommand.id, { value: color.rgb });
+            expect(getFormatValueAt('cl', 1)).toEqual({ rgb: color.rgb });
+        });
+
         it('Should change text in range(0, 5) to #000000', async () => {
             expect(getFormatValueAt('cl', 1)).toStrictEqual({
                 rgb: 'rgb(0, 40, 86)',

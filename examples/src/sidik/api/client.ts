@@ -19,6 +19,7 @@ import type {
     IAkunMenunggu,
     IAlat,
     ICatatPenetapan,
+    IDampakKemampuan,
     IEditSel,
     IFilterDaftar,
     IGambarLembar,
@@ -28,10 +29,13 @@ import type {
     IHasilCatatPenetapan,
     IHasilHitung,
     IHasilLogin,
+    IHasilUbahKemampuan,
     IIsiAlat,
+    IIsiKemampuan,
     IIsiPelanggan,
     IIsiPengguna,
     IIsiSetujuiAkun,
+    IKemampuan,
     ILembarMeta,
     IOpsiImpor,
     IParameterMetode,
@@ -43,6 +47,7 @@ import type {
     IPilihanParameter,
     IQueryAkunMenunggu,
     IQueryAlat,
+    IQueryKemampuan,
     IQueryPelanggan,
     IQueryPengguna,
     IRingkasanImpor,
@@ -138,6 +143,12 @@ export interface IStudioClient {
     hapusPelanggan: (id: number) => Promise<string>;
     /** `POST /studio/customers/{id}/pulihkan`: brings a deleted company back. */
     pulihkanPelanggan: (id: number) => Promise<string>;
+    /** `GET /studio/kemampuan`: one page of calibration capabilities (CMC), searchable by name and category. */
+    kemampuan: (query?: IQueryKemampuan) => Promise<IHalamanServer<IKemampuan>>;
+    /** `PUT /studio/kemampuan/{id}`: edits CMC columns with a reason. Issued certificates do not change. */
+    ubahKemampuan: (id: number, isi: IIsiKemampuan) => Promise<IHasilUbahKemampuan>;
+    /** `DELETE /studio/kemampuan/{id}` with a reason. The server refuses while equipment still uses the name. */
+    hapusKemampuan: (id: number, alasan: string, konfirmasiLampiran: boolean) => Promise<string>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -641,6 +652,61 @@ export function parsePelanggan(raw: unknown, ctx: string): IPelanggan {
     };
 }
 
+/** A numeric column as text: the server may send a number or a decimal string, and the text is never rounded. */
+function optAngkaTeks(o: Rec, key: string, ctx: string): string | null {
+    const v = o[key];
+    if (v === undefined || v === null || v === '') {
+        return null;
+    }
+    if (typeof v === 'number' && Number.isFinite(v)) {
+        return String(v);
+    }
+    if (typeof v === 'string' && /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(v.trim())) {
+        return v.trim();
+    }
+    throw kontrakGalat(`${ctx}.${key} bukan angka`);
+}
+
+export function parseKemampuan(raw: unknown, ctx: string): IKemampuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        kategori_kode: optStr(raw, 'kategori_kode', ctx),
+        kategori_nama: optStr(raw, 'kategori_nama', ctx),
+        nama_alat: reqStr(raw, 'nama_alat', ctx),
+        parameter: optStr(raw, 'parameter', ctx),
+        range_min: optAngkaTeks(raw, 'range_min', ctx),
+        range_max: optAngkaTeks(raw, 'range_max', ctx),
+        range_note: optStr(raw, 'range_note', ctx),
+        satuan: optStr(raw, 'satuan', ctx),
+        ketidakpastian_terbaik: optAngkaTeks(raw, 'ketidakpastian_terbaik', ctx),
+        satuan_ketidakpastian: optStr(raw, 'satuan_ketidakpastian', ctx),
+        faktor_cakupan: optAngkaTeks(raw, 'faktor_cakupan', ctx),
+        metode: optStr(raw, 'metode', ctx),
+        keterangan: optStr(raw, 'keterangan', ctx),
+        sumber: optStr(raw, 'sumber', ctx),
+        tanpa_cmc: raw.tanpa_cmc === true,
+        dari_akreditasi: raw.dari_akreditasi === true,
+    };
+}
+
+function parseDampakKemampuan(raw: unknown): IDampakKemampuan | null {
+    if (!isRec(raw)) {
+        return null;
+    }
+    const perStatus: Record<string, number> = {};
+    if (isRec(raw.per_status)) {
+        for (const [k, v] of Object.entries(raw.per_status)) {
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                perStatus[k] = v;
+            }
+        }
+    }
+    return { sesi_belum_disetujui: optNum(raw, 'sesi_belum_disetujui', 'dampak') ?? 0, per_status: perStatus };
+}
+
 /** The `message` of an action answer, or an empty text when the server sent none. */
 function pesanJawaban(body: unknown): string {
     return isRec(body) && typeof body.message === 'string' ? body.message : '';
@@ -907,6 +973,28 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async pulihkanPelanggan(id) {
             return pesanJawaban(await kirimJson('POST', JALUR_AKUN.pelangganPulihkan(id)));
+        },
+
+        async kemampuan(query = {}) {
+            const body = await kirimJson('GET', JALUR_AKUN.kemampuan, {
+                query: { q: query.q?.trim(), kategori: query.kategori?.trim(), page: query.page },
+            });
+            return parseHalamanServer(body, query.page ?? 1, parseKemampuan);
+        },
+
+        async ubahKemampuan(id, isi) {
+            const body = await kirimJson('PUT', JALUR_AKUN.kemampuanSatu(id), { json: isi });
+            return {
+                pesan: pesanJawaban(body),
+                kemampuan: parseKemampuan(unwrapData(body), 'data'),
+                dampak: isRec(body) ? parseDampakKemampuan(body.dampak) : null,
+            };
+        },
+
+        async hapusKemampuan(id, alasan, konfirmasiLampiran) {
+            return pesanJawaban(await kirimJson('DELETE', JALUR_AKUN.kemampuanSatu(id), {
+                json: konfirmasiLampiran ? { alasan, konfirmasi_lampiran: true } : { alasan },
+            }));
         },
 
         async impor(opsi) {

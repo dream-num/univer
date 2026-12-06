@@ -27,6 +27,7 @@ export type KunciBagian =
     | 'kelolaPengguna'
     | 'akunMenunggu'
     | 'kelolaPelanggan'
+    | 'kelolaKemampuan'
     | 'dataAcuan'
     | 'workbookAlat'
     | 'lembarHitung'
@@ -54,6 +55,7 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'kelolaPengguna', label: 'Pengguna', siap: true, peran: 'super_admin' },
     { kunci: 'akunMenunggu', label: 'Akun Menunggu', siap: true, peran: 'super_admin' },
     { kunci: 'kelolaPelanggan', label: 'Pelanggan', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaKemampuan', label: 'Kemampuan (CMC)', siap: true, peran: 'super_admin' },
     { kunci: 'dataAcuan', label: 'Data Acuan', siap: false },
     { kunci: 'workbookAlat', label: 'Workbook Alat', siap: true, izin: 'workbook.lihat' },
     { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: false, tahap: 'S4' },

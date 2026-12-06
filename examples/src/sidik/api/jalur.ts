@@ -48,6 +48,8 @@ export const JALUR_AKUN = {
     pelanggan: '/studio/customers',
     pelangganSatu: (id: number): string => `/studio/customers/${id}`,
     pelangganPulihkan: (id: number): string => `/studio/customers/${id}/pulihkan`,
+    kemampuan: '/studio/kemampuan',
+    kemampuanSatu: (id: number): string => `/studio/kemampuan/${id}`,
 } as const;
 
 /** Roles of a lab account (`User::roles()`). The server checks the value again. */

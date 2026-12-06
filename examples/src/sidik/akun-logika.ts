@@ -21,7 +21,18 @@
  * what cannot be sent at all (an empty required field) and never keeps, shows or logs a password.
  */
 
-import type { IHalamanServer, IIsiPelanggan, IIsiPengguna, IIsiSetujuiAkun, IIzinStudio, IPelanggan, IPengguna } from './api/tipe';
+import type {
+    IDampakKemampuan,
+    IHalamanServer,
+    IIsiKemampuan,
+    IIsiPelanggan,
+    IIsiPengguna,
+    IIsiSetujuiAkun,
+    IIzinStudio,
+    IKemampuan,
+    IPelanggan,
+    IPengguna,
+} from './api/tipe';
 import type { NadaBadge } from './dom';
 import { isApiError } from './api/galat';
 import { pesanGalat } from './server-controller';
@@ -285,3 +296,126 @@ export function teksKonfirmasiHapusPelanggan(nama: string): string {
 }
 
 export const TEKS_SANDI_BERHASIL = 'Sandi disetel ulang. Semua sesi akun itu dicabut. Sampaikan sandi baru langsung ke orangnya.';
+
+// ---------- calibration capabilities (CMC) ----------
+
+const FIELD_KEMAMPUAN_ANGKA_WAJIB = ['ketidakpastian_terbaik', 'faktor_cakupan'] as const;
+const FIELD_KEMAMPUAN_ANGKA_OPSIONAL = ['range_min', 'range_max'] as const;
+const FIELD_KEMAMPUAN_TEKS_OPSIONAL = ['satuan', 'range_note', 'metode', 'keterangan'] as const;
+
+/** The editable columns of a capability, in the order of the form. */
+export const FIELD_KEMAMPUAN = [
+    'ketidakpastian_terbaik',
+    'satuan_ketidakpastian',
+    'faktor_cakupan',
+    'satuan',
+    'range_min',
+    'range_max',
+    'range_note',
+    'metode',
+    'keterangan',
+] as const;
+
+export const MIN_ALASAN_KEMAMPUAN = 3;
+
+export function nilaiAwalKemampuan(k: IKemampuan): Record<string, string> {
+    return {
+        ketidakpastian_terbaik: k.ketidakpastian_terbaik ?? '',
+        satuan_ketidakpastian: k.satuan_ketidakpastian ?? '',
+        faktor_cakupan: k.faktor_cakupan ?? '',
+        satuan: k.satuan ?? '',
+        range_min: k.range_min ?? '',
+        range_max: k.range_max ?? '',
+        range_note: k.range_note ?? '',
+        metode: k.metode ?? '',
+        keterangan: k.keterangan ?? '',
+    };
+}
+
+/** A typed number: digits with an optional sign and a decimal point or comma. No rounding, no thousands separator. */
+function angkaDariTeks(t: string): number | null {
+    if (!/^-?\d+([.,]\d+)?$/.test(t)) {
+        return null;
+    }
+    const n = Number(t.replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+}
+
+/** The same number as the form shows it, so "0,0004" and "0.0004" are one value and not a change. */
+function samaAngka(baru: string, awal: string): boolean {
+    const a = angkaDariTeks(baru);
+    const b = angkaDariTeks(awal);
+    return a !== null && b !== null ? a === b : baru === awal;
+}
+
+/**
+ * The body of a capability edit: only the changed columns, a reason of at least three characters, and numbers that
+ * parse. The ranges and the units are the server's to judge (`periksaIsi`); this refuses what cannot be sent at all.
+ */
+export function periksaFormKemampuan(nilai: NilaiForm, asli: IKemampuan): IHasilForm<IIsiKemampuan> {
+    const galat: Record<string, string> = {};
+    const awal = nilaiAwalKemampuan(asli);
+    const alasan = teks(nilai, 'alasan');
+    if (alasan.length < MIN_ALASAN_KEMAMPUAN) {
+        galat.alasan = `Tulis alasan perubahan, minimal ${MIN_ALASAN_KEMAMPUAN} huruf.`;
+    }
+    const isi: IIsiKemampuan = { alasan };
+    let berubah = 0;
+
+    for (const kunci of FIELD_KEMAMPUAN_ANGKA_WAJIB) {
+        const baru = teks(nilai, kunci);
+        if (baru === '') {
+            galat[kunci] = TEKS_WAJIB;
+        } else if (angkaDariTeks(baru) === null) {
+            galat[kunci] = 'Isi dengan angka, mis. 0,0004.';
+        } else if (!samaAngka(baru, awal[kunci])) {
+            isi[kunci] = angkaDariTeks(baru) as number;
+            berubah++;
+        }
+    }
+    const satuanU = teks(nilai, 'satuan_ketidakpastian');
+    if (satuanU === '') {
+        galat.satuan_ketidakpastian = TEKS_WAJIB;
+    } else if (satuanU !== awal.satuan_ketidakpastian) {
+        isi.satuan_ketidakpastian = satuanU;
+        berubah++;
+    }
+    for (const kunci of FIELD_KEMAMPUAN_ANGKA_OPSIONAL) {
+        const baru = teks(nilai, kunci);
+        if (baru !== '' && angkaDariTeks(baru) === null) {
+            galat[kunci] = 'Isi dengan angka, atau kosongkan.';
+        } else if (!samaAngka(baru, awal[kunci])) {
+            isi[kunci] = baru === '' ? null : (angkaDariTeks(baru) as number);
+            berubah++;
+        }
+    }
+    for (const kunci of FIELD_KEMAMPUAN_TEKS_OPSIONAL) {
+        const baru = teks(nilai, kunci);
+        if (baru !== awal[kunci]) {
+            isi[kunci] = baru === '' ? null : baru;
+            berubah++;
+        }
+    }
+
+    if (Object.keys(galat).length > 0) {
+        return { galat };
+    }
+    return { galat: {}, isi, tanpaPerubahan: berubah === 0 };
+}
+
+/** What an edit did to sessions that are not yet approved. Issued certificates never change, and the text says so. */
+export function teksDampakKemampuan(d: IDampakKemampuan | null): string {
+    const dasar = 'Sertifikat yang sudah terbit tidak berubah.';
+    if (d === null || d.sesi_belum_disetujui === 0) {
+        return `Tersimpan. ${dasar}`;
+    }
+    return `Tersimpan. ${d.sesi_belum_disetujui} lembar kerja belum disetujui memakai kemampuan ini; angkanya baru ikut bila dihitung ulang. ${dasar}`;
+}
+
+export function teksKonfirmasiHapusKemampuan(nama: string): string {
+    return `Hapus kemampuan ${nama}? Sertifikat yang sudah terbit tidak berubah, tetapi alat dengan nama ini tidak bisa lagi dibuat sampai kemampuannya ada lagi. Server menolak bila masih ada alat yang memakainya.`;
+}
+
+export function teksKonfirmasiLampiran(nama: string): string {
+    return `${nama} adalah salinan lampiran akreditasi (LK-285-IDN). Mengubah angkanya hanya sah bila lampirannya direvisi. Lanjutkan hanya bila memang itu yang terjadi.`;
+}

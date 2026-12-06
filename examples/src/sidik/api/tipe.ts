@@ -424,3 +424,57 @@ export interface IIsiPelanggan {
     telepon?: string | null;
     email?: string | null;
 }
+
+/** One calibration capability (CMC row) as `StudioKemampuanController` answers it. Numbers stay TEXT: no rounding on the way. */
+export interface IKemampuan {
+    id: number;
+    kategori_kode: string | null;
+    kategori_nama: string | null;
+    nama_alat: string;
+    parameter: string | null;
+    range_min: string | null;
+    range_max: string | null;
+    range_note: string | null;
+    satuan: string | null;
+    ketidakpastian_terbaik: string | null;
+    satuan_ketidakpastian: string | null;
+    faktor_cakupan: string | null;
+    metode: string | null;
+    keterangan: string | null;
+    sumber: string | null;
+    tanpa_cmc: boolean;
+    dari_akreditasi: boolean;
+}
+
+export interface IQueryKemampuan {
+    q?: string;
+    kategori?: string;
+    page?: number;
+}
+
+/** Body of `PUT /studio/kemampuan/{id}`: only the changed columns, plus the reason the server writes to the audit trail. */
+export interface IIsiKemampuan {
+    alasan: string;
+    konfirmasi_lampiran?: boolean;
+    ketidakpastian_terbaik?: number;
+    faktor_cakupan?: number;
+    satuan_ketidakpastian?: string;
+    satuan?: string | null;
+    range_min?: number | null;
+    range_max?: number | null;
+    range_note?: string | null;
+    metode?: string | null;
+    keterangan?: string | null;
+}
+
+/** Counts of sessions not yet approved that use the capability (their numbers are NOT recomputed by an edit). */
+export interface IDampakKemampuan {
+    sesi_belum_disetujui: number;
+    per_status: Record<string, number>;
+}
+
+export interface IHasilUbahKemampuan {
+    pesan: string;
+    kemampuan: IKemampuan;
+    dampak: IDampakKemampuan | null;
+}

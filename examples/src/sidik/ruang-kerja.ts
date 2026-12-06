@@ -53,6 +53,7 @@ import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { createData } from './ui/data';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
+import { createKemampuan } from './ui/kemampuan';
 import { createPanggung } from './ui/panggung';
 import { createPelanggan } from './ui/pelanggan';
 import { createPengguna } from './ui/pengguna';
@@ -204,13 +205,17 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const kemampuan = createKemampuan({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pelanggan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pelanggan, kemampuan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -281,6 +286,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'kelolaPelanggan':
                 tampilkanHalaman(pelanggan, cariBagian(kunci).label);
                 pelanggan.aktif();
+                break;
+            case 'kelolaKemampuan':
+                tampilkanHalaman(kemampuan, cariBagian(kunci).label);
+                kemampuan.aktif();
                 break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);

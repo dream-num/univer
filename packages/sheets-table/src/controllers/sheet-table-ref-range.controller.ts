@@ -345,7 +345,7 @@ export class SheetTableRefRangeController extends Disposable {
                             subUnitId,
                             tableId: table.getId(),
                             tableName: tableInfo.name,
-                            sourceCommandId: RemoveColCommand.id,
+                            fromWorksheetColumnRemoval: true,
                         },
                     });
                     preRedos.push(...(formulaMutations.preRedos ?? []), ...formulaMutations.redos);
@@ -534,7 +534,7 @@ export class SheetTableRefRangeController extends Disposable {
                 subUnitId: info.subUnitId,
                 tableId: info.tableId,
                 tableName: info.tableName,
-                sourceCommandId: RemoveColCommand.id,
+                fromWorksheetColumnRemoval: true,
                 range: info.range,
                 removedColumnNames,
             },

@@ -564,6 +564,7 @@ export class SheetTableRefRangeController extends Disposable {
                 tableId: info.tableId,
                 tableName: info.tableName,
                 range: info.range,
+                worksheetColumnRemoval: true,
                 removedColumnNames,
             },
         });

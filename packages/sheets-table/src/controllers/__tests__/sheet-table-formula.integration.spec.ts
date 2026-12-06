@@ -751,6 +751,28 @@ describe('Sheet table formula integration', () => {
         expect(calculate('=SUM(#REF!)', 5, 4)).toBe('#REF!');
     });
 
+    it('combines A1 and table references when a worksheet column is removed and restored', async () => {
+        const sheet = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        const original = ['=SEQUENCE(4,1,C2,1)', '=C2+SUM(Orders[amount])', '=C2+SUM(Orders[tax])'];
+        const removed = ['=SEQUENCE(4,1,B2,1)', '=B2+SUM(#REF!)', '=B2+SUM(Orders[tax])'];
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 8: { 4: { f: original[0] }, 5: { f: original[1] }, 6: { f: original[2] } } },
+        });
+        const read = (column: number) => [0, 1, 2].map((offset) => sheet.getCell(8, column + offset)?.f);
+        expect(await commandService.executeCommand(RemoveColByRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+        })).toBe(true);
+        expect(read(3)).toEqual(removed);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read(4)).toEqual(original);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read(3)).toEqual(removed);
+    });
+
     it('should rewrite formulas when a referenced table is renamed', async () => {
         const sheetInterceptorService = testBed.injector.get(SheetInterceptorService);
         const renameTableResult = sheetInterceptorService.onCommandExecute({

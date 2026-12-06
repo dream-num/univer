@@ -212,6 +212,44 @@ describe('UpdateFormulaController', () => {
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B1');
     });
 
+    it('rewrites references in another open workbook with different sheet ids on delete and undo', async () => {
+        commandService.registerCommand(SetTriggerFormulaCalculationStartMutation);
+        for (const command of [RemoveRowCommand, RemoveRowByRangeCommand, RemoveRowMutation, InsertRowMutation]) {
+            commandService.registerCommand(command);
+        }
+        const units = testBed.injector.get(IUniverInstanceService);
+        const original = "='[test]Sheet1'!C3";
+        const host = units.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...createWorkbookData(),
+            id: 'host',
+            sheetOrder: ['observer'],
+            sheets: { observer: { id: 'observer', name: 'Observer', rowCount: 20, columnCount: 20, cellData: { 0: { 0: { f: original }, 1: { f: '=C3' } } } } },
+        });
+        const observer = host.getSheetBySheetId('observer')!;
+        units.focusUnit('test');
+        expect(await commandService.executeCommand(RemoveRowCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 19 },
+        })).toBe(true);
+        expect(observer.getCellRaw(0, 0)?.f).toBe('=[test]Sheet1!C2');
+        expect(observer.getCellRaw(0, 1)?.f).toBe('=C3');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(observer.getCellRaw(0, 0)?.f).toBe(original);
+    });
+
+    it('keeps untouched formula text out of worksheet mutation payloads', () => {
+        const result = testBed.injector.get(SheetInterceptorService).onCommandExecute({
+            id: RemoveRowCommand.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 19, endRow: 19, startColumn: 0, endColumn: 19 } },
+        });
+        const cellWrites = result.redos.filter((mutation) => mutation.id === SetRangeValuesMutation.id);
+        for (const mutation of cellWrites) {
+            const { cellValue } = mutation.params as ISetRangeValuesMutationParams;
+            expect(Object.values(cellValue).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
+        }
+    });
+
     it('does not schedule workbook-added calculation in no-calculation mode', () => {
         testBed.univer.dispose();
         testBed = createControllerTestBed(CalculationMode.NO_CALCULATION);

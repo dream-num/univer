@@ -246,7 +246,7 @@ describe('UpdateFormulaController', () => {
         const cellWrites = result.redos.filter((mutation) => mutation.id === SetRangeValuesMutation.id);
         for (const mutation of cellWrites) {
             const { cellValue } = mutation.params as ISetRangeValuesMutationParams;
-            expect(Object.values(cellValue).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
+            expect(Object.values(cellValue ?? {}).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
         }
     });
 

@@ -16,6 +16,7 @@
 
 import type { ITokenStore } from './sesi';
 import type {
+    IAkunMenunggu,
     IAlat,
     ICatatPenetapan,
     IEditSel,
@@ -23,18 +24,27 @@ import type {
     IGambarLembar,
     IHalamanAlat,
     IHalamanSel,
+    IHalamanServer,
     IHasilCatatPenetapan,
     IHasilHitung,
     IHasilLogin,
     IIsiAlat,
+    IIsiPelanggan,
+    IIsiPengguna,
+    IIsiSetujuiAkun,
     ILembarMeta,
     IOpsiImpor,
     IParameterMetode,
+    IPelanggan,
     IPelangganAlat,
     IPenetapanParameter,
+    IPengguna,
     IPenggunaStudio,
     IPilihanParameter,
+    IQueryAkunMenunggu,
     IQueryAlat,
+    IQueryPelanggan,
+    IQueryPengguna,
     IRingkasanImpor,
     IRiwayatWorkbook,
     ISelKanonik,
@@ -45,6 +55,7 @@ import type {
     NilaiAngka,
 } from './tipe';
 import { ApiError, apiErrorFromResponse } from './galat';
+import { JALUR_AKUN } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -97,6 +108,36 @@ export interface IStudioClient {
     ubahAlat: (id: number, isi: IIsiAlat) => Promise<IAlat>;
     /** `DELETE /studio/equipments/{id}`: soft delete, there is no restore. Returns the server sentence. */
     hapusAlat: (id: number) => Promise<string>;
+    /** `GET /studio/users`: one page of lab accounts (Super Admin only). */
+    pengguna: (query?: IQueryPengguna) => Promise<IHalamanServer<IPengguna>>;
+    /** `POST /studio/users`. The password goes in the body and nowhere else. */
+    tambahPengguna: (isi: IIsiPengguna) => Promise<IPengguna>;
+    /** `PUT /studio/users/{id}`: only the columns in `isi` change. */
+    ubahPengguna: (id: number, isi: IIsiPengguna) => Promise<IPengguna>;
+    /** `POST /studio/users/{id}/nonaktifkan`: the account loses its sessions. Returns the server sentence. */
+    nonaktifkanPengguna: (id: number) => Promise<string>;
+    /** `POST /studio/users/{id}/aktifkan`. Returns the server sentence. */
+    aktifkanPengguna: (id: number) => Promise<string>;
+    /** `POST /studio/users/{id}/approve` with the role chosen by the admin. */
+    setujuiPengguna: (id: number, role: string) => Promise<string>;
+    /** `POST /studio/users/{id}/reject`. */
+    tolakPengguna: (id: number) => Promise<string>;
+    /** `POST /studio/users/{id}/reset-password`. The password is sent and never returned, kept or logged. */
+    resetSandiPengguna: (id: number, sandi: string) => Promise<string>;
+    /** `GET /studio/akun-menunggu`: pending self-registered accounts, newest first. */
+    akunMenunggu: (query?: IQueryAkunMenunggu) => Promise<IHalamanServer<IAkunMenunggu>>;
+    /** `POST /studio/akun-menunggu/{id}/setujui`: `customer_id` for a customer account, `role` for a lab account. */
+    setujuiAkunMenunggu: (id: number, isi: IIsiSetujuiAkun) => Promise<string>;
+    /** `POST /studio/akun-menunggu/{id}/tolak` with an optional reason. */
+    tolakAkunMenunggu: (id: number, alasan?: string) => Promise<string>;
+    /** `GET /studio/customers`: one page of customer companies. */
+    pelanggan: (query?: IQueryPelanggan) => Promise<IHalamanServer<IPelanggan>>;
+    tambahPelanggan: (isi: IIsiPelanggan) => Promise<IPelanggan>;
+    ubahPelanggan: (id: number, isi: IIsiPelanggan) => Promise<IPelanggan>;
+    /** `DELETE /studio/customers/{id}`: the server refuses (422) while the company still has equipment. */
+    hapusPelanggan: (id: number) => Promise<string>;
+    /** `POST /studio/customers/{id}/pulihkan`: brings a deleted company back. */
+    pulihkanPelanggan: (id: number) => Promise<string>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -522,10 +563,10 @@ export function parseAlat(raw: unknown, ctx: string): IAlat {
 }
 
 /** `{ data, links, meta }`. The keys of `meta` and `links` follow the usual Laravel page; each one is optional here. */
-export function parseHalamanAlat(body: unknown, halamanDiminta: number): IHalamanAlat {
+export function parseHalamanServer<T>(body: unknown, halamanDiminta: number, parseButir: (raw: unknown, ctx: string) => T): IHalamanServer<T> {
     const data = unwrapData(body);
     if (!Array.isArray(data)) {
-        throw kontrakGalat('data alat bukan daftar');
+        throw kontrakGalat('data bukan daftar');
     }
     const meta = isRec(body) && isRec(body.meta) ? body.meta : {};
     const links = isRec(body) && isRec(body.links) ? body.links : {};
@@ -537,13 +578,72 @@ export function parseHalamanAlat(body: unknown, halamanDiminta: number): IHalama
     const terakhir = angka('last_page');
     const adaBerikut = terakhir !== null ? halaman < terakhir : typeof links.next === 'string' && links.next !== '';
     return {
-        data: data.map((a, i) => parseAlat(a, `data[${i}]`)),
+        data: data.map((a, i) => parseButir(a, `data[${i}]`)),
         halaman,
         terakhir,
         total: angka('total'),
         perHalaman: angka('per_page'),
         adaBerikut,
     };
+}
+
+export function parseHalamanAlat(body: unknown, halamanDiminta: number): IHalamanAlat {
+    return parseHalamanServer(body, halamanDiminta, parseAlat);
+}
+
+// ---------- pengguna, akun menunggu, pelanggan ----------
+
+export function parsePenggunaLab(raw: unknown, ctx: string): IPengguna {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        email: optStr(raw, 'email', ctx),
+        employee_id: optStr(raw, 'employee_id', ctx),
+        kode_teknisi: optStr(raw, 'kode_teknisi', ctx),
+        role: reqStr(raw, 'role', ctx),
+        status: reqStr(raw, 'status', ctx),
+        department: optStr(raw, 'department', ctx),
+    };
+}
+
+export function parseAkunMenunggu(raw: unknown, ctx: string): IAkunMenunggu {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        name: reqStr(raw, 'name', ctx),
+        email: optStr(raw, 'email', ctx),
+        jenis: reqStr(raw, 'jenis', ctx),
+        employee_id: optStr(raw, 'employee_id', ctx),
+        departemen: optStr(raw, 'departemen', ctx),
+        created_at: optStr(raw, 'created_at', ctx),
+        role: optStr(raw, 'role', ctx),
+        lewat_google: raw.lewat_google === true,
+    };
+}
+
+export function parsePelanggan(raw: unknown, ctx: string): IPelanggan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        alamat: optStr(raw, 'alamat', ctx),
+        contact_person: optStr(raw, 'contact_person', ctx),
+        telepon: optStr(raw, 'telepon', ctx),
+        email: optStr(raw, 'email', ctx),
+        jumlah_alat: optNum(raw, 'jumlah_alat', ctx),
+    };
+}
+
+/** The `message` of an action answer, or an empty text when the server sent none. */
+function pesanJawaban(body: unknown): string {
+    return isRec(body) && typeof body.message === 'string' ? body.message : '';
 }
 
 // ---------- client ----------
@@ -553,7 +653,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
     const versiKlien = opts.versiKlien ?? VERSI_KLIEN;
     const doFetch = (...args: Parameters<typeof fetch>): Promise<Response> => (opts.fetchImpl ?? fetch)(...args);
 
-    type MetodeHttp = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    type MetodeHttp = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
     interface IRequestInit {
         /** JSON body. Use `form` for a multipart upload. */
@@ -736,6 +836,77 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         async hapusAlat(id) {
             const body = await kirimJson('DELETE', `/studio/equipments/${id}`);
             return isRec(body) && typeof body.message === 'string' ? body.message : '';
+        },
+
+        async pengguna(query = {}) {
+            const body = await kirimJson('GET', JALUR_AKUN.pengguna, { query: { status: query.status, page: query.page } });
+            return parseHalamanServer(body, query.page ?? 1, parsePenggunaLab);
+        },
+
+        async tambahPengguna(isi) {
+            return parsePenggunaLab(unwrapData(await kirimJson('POST', JALUR_AKUN.pengguna, { json: isi })), 'data');
+        },
+
+        async ubahPengguna(id, isi) {
+            return parsePenggunaLab(unwrapData(await kirimJson('PUT', JALUR_AKUN.penggunaSatu(id), { json: isi })), 'data');
+        },
+
+        async nonaktifkanPengguna(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.penggunaAksi(id, 'nonaktifkan')));
+        },
+
+        async aktifkanPengguna(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.penggunaAksi(id, 'aktifkan')));
+        },
+
+        async setujuiPengguna(id, role) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.penggunaAksi(id, 'setujui'), { json: { role } }));
+        },
+
+        async tolakPengguna(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.penggunaAksi(id, 'tolak')));
+        },
+
+        async resetSandiPengguna(id, sandi) {
+            // The answer is read for its sentence only; whatever else it holds is dropped here.
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.penggunaAksi(id, 'resetSandi'), { json: { password: sandi } }));
+        },
+
+        async akunMenunggu(query = {}) {
+            const body = await kirimJson('GET', JALUR_AKUN.akunMenunggu, {
+                query: { q: query.q?.trim(), jenis: query.jenis, page: query.page, per_page: query.per_page },
+            });
+            return parseHalamanServer(body, query.page ?? 1, parseAkunMenunggu);
+        },
+
+        async setujuiAkunMenunggu(id, isi) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.akunMenungguAksi(id, 'setujui'), { json: isi }));
+        },
+
+        async tolakAkunMenunggu(id, alasan) {
+            const json = alasan !== undefined && alasan.trim() !== '' ? { alasan: alasan.trim() } : undefined;
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.akunMenungguAksi(id, 'tolak'), { json }));
+        },
+
+        async pelanggan(query = {}) {
+            const body = await kirimJson('GET', JALUR_AKUN.pelanggan, { query: { search: query.search?.trim(), page: query.page } });
+            return parseHalamanServer(body, query.page ?? 1, parsePelanggan);
+        },
+
+        async tambahPelanggan(isi) {
+            return parsePelanggan(unwrapData(await kirimJson('POST', JALUR_AKUN.pelanggan, { json: isi })), 'data');
+        },
+
+        async ubahPelanggan(id, isi) {
+            return parsePelanggan(unwrapData(await kirimJson('PATCH', JALUR_AKUN.pelangganSatu(id), { json: isi })), 'data');
+        },
+
+        async hapusPelanggan(id) {
+            return pesanJawaban(await kirimJson('DELETE', JALUR_AKUN.pelangganSatu(id)));
+        },
+
+        async pulihkanPelanggan(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.pelangganPulihkan(id)));
         },
 
         async impor(opsi) {

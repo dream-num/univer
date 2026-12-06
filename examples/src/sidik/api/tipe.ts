@@ -305,15 +305,18 @@ export interface IQueryAlat {
     per_page?: number;
 }
 
-/** One page of the equipment list. `meta` is read leniently: the contract names `meta` and `links` but not their keys. */
-export interface IHalamanAlat {
-    data: IAlat[];
+/** One page of a list. `meta` is read leniently: the contract names `meta` and `links` but not their keys. */
+export interface IHalamanServer<T> {
+    data: T[];
     halaman: number;
     terakhir: number | null;
     total: number | null;
     perHalaman: number | null;
     adaBerikut: boolean;
 }
+
+/** One page of the equipment list. */
+export type IHalamanAlat = IHalamanServer<IAlat>;
 
 /** Body of `POST` and `PATCH /studio/equipments`. `null` clears a nullable column; unsent columns are not touched. */
 export interface IIsiAlat {
@@ -336,4 +339,88 @@ export interface IIsiAlat {
     tanggal_jatuh_tempo?: string | null;
     status?: string;
     catatan?: string | null;
+}
+
+// ---------- Pengguna, akun menunggu, pelanggan (paths in `jalur.ts`) ----------
+
+/** One lab account as `UserResource` answers it. `status` is `aktif`, `pending` or `nonaktif`; `role` is kept as text. */
+export interface IPengguna {
+    id: number;
+    nama: string;
+    email: string | null;
+    employee_id: string | null;
+    kode_teknisi: string | null;
+    role: string;
+    status: string;
+    department: string | null;
+}
+
+export interface IQueryPengguna {
+    /** `aktif`, `pending` or `nonaktif`. */
+    status?: string;
+    page?: number;
+}
+
+/** Body of `POST` and `PUT /studio/users`. Only the columns that change are sent on an update. */
+export interface IIsiPengguna {
+    nama?: string;
+    email?: string;
+    employee_id?: string;
+    department?: string | null;
+    role?: string;
+    /** Create only. Never kept, never logged. */
+    password?: string;
+}
+
+/** One self-registered account that waits for a decision (`GET /studio/akun-menunggu`). */
+export interface IAkunMenunggu {
+    id: number;
+    name: string;
+    email: string | null;
+    /** `pelanggan` or `lab`. Kept as text: the server owns this vocabulary. */
+    jenis: string;
+    employee_id: string | null;
+    departemen: string | null;
+    created_at: string | null;
+    role: string | null;
+    lewat_google: boolean;
+}
+
+export interface IQueryAkunMenunggu {
+    q?: string;
+    /** `pelanggan` or `lab`. */
+    jenis?: string;
+    page?: number;
+    per_page?: number;
+}
+
+/** Body of `POST /studio/akun-menunggu/{id}/setujui`: a customer account needs `customer_id`, a lab account needs `role`. */
+export interface IIsiSetujuiAkun {
+    customer_id?: number;
+    role?: string;
+}
+
+/** One customer company as `CustomerResource` answers it. */
+export interface IPelanggan {
+    id: number;
+    nama: string;
+    alamat: string | null;
+    contact_person: string | null;
+    telepon: string | null;
+    email: string | null;
+    jumlah_alat: number | null;
+}
+
+export interface IQueryPelanggan {
+    search?: string;
+    page?: number;
+}
+
+/** Body of `POST` and `PATCH /studio/customers`. `null` clears a nullable column. */
+export interface IIsiPelanggan {
+    nama?: string;
+    alamat?: string | null;
+    contact_person?: string | null;
+    telepon?: string | null;
+    email?: string | null;
 }

@@ -1,0 +1,70 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Every path and fixed value of the Super Admin account screens (Pengguna, Akun menunggu, Pelanggan), in ONE place.
+ * The `/studio` wrapper routes mirror the lab routes; when the contract moves a path or renames an action, only
+ * this file changes. Paths have no `/api` prefix: the client adds it.
+ */
+
+/** The word after `/{id}/` of a user route. */
+export const AKSI_PENGGUNA = {
+    nonaktifkan: 'nonaktifkan',
+    aktifkan: 'aktifkan',
+    setujui: 'approve',
+    tolak: 'reject',
+    resetSandi: 'reset-password',
+} as const;
+
+export type AksiPengguna = keyof typeof AKSI_PENGGUNA;
+
+/** The word after `/{id}/` of a pending account route. */
+export const AKSI_AKUN_MENUNGGU = {
+    setujui: 'setujui',
+    tolak: 'tolak',
+} as const;
+
+export type AksiAkunMenunggu = keyof typeof AKSI_AKUN_MENUNGGU;
+
+export const JALUR_AKUN = {
+    pengguna: '/studio/users',
+    penggunaSatu: (id: number): string => `/studio/users/${id}`,
+    penggunaAksi: (id: number, aksi: AksiPengguna): string => `/studio/users/${id}/${AKSI_PENGGUNA[aksi]}`,
+    akunMenunggu: '/studio/akun-menunggu',
+    akunMenungguAksi: (id: number, aksi: AksiAkunMenunggu): string => `/studio/akun-menunggu/${id}/${AKSI_AKUN_MENUNGGU[aksi]}`,
+    pelanggan: '/studio/customers',
+    pelangganSatu: (id: number): string => `/studio/customers/${id}`,
+    pelangganPulihkan: (id: number): string => `/studio/customers/${id}/pulihkan`,
+} as const;
+
+/** Roles of a lab account (`User::roles()`). The server checks the value again. */
+export const PERAN_PENGGUNA: readonly string[] = ['admin', 'teknisi', 'viewer'];
+
+/** Roles a pending lab account may be approved as (`User::rolesAkunBaru()`: no viewer). */
+export const PERAN_AKUN_BARU: readonly string[] = ['admin', 'teknisi'];
+
+/** Status filter of the user list: the value of `?status=` and its label. */
+export const STATUS_PENGGUNA: ReadonlyArray<{ nilai: string; label: string }> = [
+    { nilai: 'aktif', label: 'Aktif' },
+    { nilai: 'pending', label: 'Menunggu' },
+    { nilai: 'nonaktif', label: 'Nonaktif' },
+];
+
+/** Kind filter of the pending list: the value of `?jenis=` and its label. */
+export const JENIS_AKUN: ReadonlyArray<{ nilai: string; label: string }> = [
+    { nilai: 'pelanggan', label: 'Pelanggan' },
+    { nilai: 'lab', label: 'Lab' },
+];

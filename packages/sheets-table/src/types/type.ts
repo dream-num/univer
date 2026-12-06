@@ -153,6 +153,7 @@ export interface ITableAddedEvent {
 
 export interface ITableRangeUpdate {
     newRange: IRange;
+    showFooter?: boolean;
 };
 
 export enum IRangeOperationTypeEnum {

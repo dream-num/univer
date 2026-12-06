@@ -158,6 +158,7 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
         if (updateRange) {
             oldTableConfig.updateRange = {
                 newRange: table.getRange(),
+                ...(updateRange.showFooter !== undefined && { showFooter: table.isShowFooter() }),
             };
             newTableConfig.updateRange = updateRange;
         }

@@ -221,6 +221,10 @@ export class Table {
         return this._showFooter ?? false;
     }
 
+    setShowFooter(showFooter: boolean) {
+        this._showFooter = showFooter;
+    }
+
     isShowAutoFilter() {
         return this._showAutoFilter ?? true;
     }

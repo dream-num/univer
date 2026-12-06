@@ -334,6 +334,9 @@ export class TableManager extends Disposable {
         if (!table) return;
         const oldRange = table.getRange();
         const newRange = config.newRange;
+        if (config.showFooter !== undefined) {
+            table.setShowFooter(config.showFooter);
+        }
         if (newRange.startColumn < oldRange.startColumn) {
             const diff = oldRange.startColumn - newRange.startColumn;
             const columnPrefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');

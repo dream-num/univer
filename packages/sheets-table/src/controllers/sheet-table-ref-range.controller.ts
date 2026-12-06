@@ -46,7 +46,7 @@ import {
     SheetInterceptorService,
 } from '@univerjs/sheets';
 import type { LocaleKey } from '../locale/types';
-import type { ITableColumnJson, ITableJson } from '../types/type';
+import type { ITableJson } from '../types/type';
 import { AddSheetTableMutation } from '../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../commands/mutations/delete-sheet-table.mutation';
 import { SetSheetTableMutation } from '../commands/mutations/set-sheet-table.mutation';
@@ -55,9 +55,6 @@ import { hasTableDxfStyles } from '../models/table-dxf';
 import { TableManager } from '../models/table-manager';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../types/type';
 import { convertCellDataToString, getColumnName } from '../util';
-
-const SHEET_TABLE_REMOVE_COL_COMMAND_ID = 'sheet.command.table-remove-col';
-const DELETE_SHEET_TABLE_COMMAND_ID = 'sheet.command.delete-table';
 
 export class SheetTableRefRangeController extends Disposable {
     constructor(
@@ -327,7 +324,7 @@ export class SheetTableRefRangeController extends Disposable {
         const preRedos: IMutationInfo[] = [];
         const preUndos: IMutationInfo[] = [];
 
-        const target = getSheetCommandTarget(this._univerInstanceService);
+        const target = getSheetCommandTarget(this._univerInstanceService, removeParams);
         if (!target) {
             return { undos, redos, preRedos, preUndos };
         }
@@ -337,22 +334,10 @@ export class SheetTableRefRangeController extends Disposable {
             return { undos, redos, preRedos, preUndos };
         }
         const { range } = removeParams;
-        const removeColCount = range.endColumn - range.startColumn + 1;
         allSubUnitTables.forEach((table) => {
             const tableRange = table.getRange();
             if (Rectangle.intersects(tableRange, range)) {
                 if (range.startColumn <= tableRange.startColumn && range.endColumn >= tableRange.endColumn) {
-                    const tableInfo = table.getTableInfo();
-                    const formulaMutations = this._sheetInterceptorService.onCommandExecute({
-                        id: DELETE_SHEET_TABLE_COMMAND_ID,
-                        params: {
-                            unitId,
-                            subUnitId,
-                            tableId: table.getId(),
-                            tableName: tableInfo.name,
-                        },
-                    });
-                    preRedos.push(...(formulaMutations.preRedos ?? []), ...formulaMutations.redos);
                     preRedos.push({
                         id: DeleteSheetTableMutation.id,
                         params: {
@@ -387,82 +372,9 @@ export class SheetTableRefRangeController extends Disposable {
                                 : tableJson.options,
                         },
                     });
-                    undos.push(...(formulaMutations.preUndos ?? []), ...formulaMutations.undos);
-                } else if (range.startColumn <= tableRange.startColumn && range.endColumn >= tableRange.startColumn) {
-                    const tableJson = table.toJSON();
-                    const removeColumnCount = range.endColumn - tableRange.startColumn + 1;
-                    redos.push({
-                        id: SetSheetTableMutation.id,
-                        params: {
-                            unitId,
-                            subUnitId,
-                            tableId: table.getId(),
-                            config: {
-                                rowColOperation: {
-                                    operationType: IRangeOperationTypeEnum.Delete,
-                                    rowColType: IRowColTypeEnum.Col,
-                                    index: tableRange.startColumn,
-                                    count: removeColumnCount,
-                                },
-                            },
-                        },
-                    });
-                    const columns: ITableColumnJson[] = [];
-                    for (let i = 0; i < removeColumnCount; i++) {
-                        const column = table.getTableColumnByIndex(i);
-                        if (column) {
-                            columns.push(column.toJSON());
-                        }
-                    }
-                    preUndos.push(this._getDeleteTableMutation(unitId, subUnitId, table.getId()));
-                    undos.push(this._getAddTableMutation(unitId, subUnitId, tableJson));
-                    this._appendTableColumnFormulaMutations(redos, undos, {
-                        unitId,
-                        subUnitId,
-                        tableId: table.getId(),
-                        tableName: table.getTableInfo().name,
-                        range,
-                        columns,
-                    });
-                } else if (range.startColumn > tableRange.startColumn && range.endColumn > tableRange.endColumn) {
-                    const tableJson = table.toJSON();
-                    const removeColumnCount = tableRange.endColumn - range.startColumn + 1;
-                    redos.push({
-                        id: SetSheetTableMutation.id,
-                        params: {
-                            unitId,
-                            subUnitId,
-                            tableId: table.getId(),
-                            config: {
-                                rowColOperation: {
-                                    operationType: IRangeOperationTypeEnum.Delete,
-                                    rowColType: IRowColTypeEnum.Col,
-                                    index: range.startColumn,
-                                    count: removeColumnCount,
-                                },
-                            },
-                        },
-                    });
-
-                    const columns: ITableColumnJson[] = [];
-                    const gap = range.startColumn - tableRange.startColumn;
-                    for (let i = 0; i < removeColumnCount; i++) {
-                        const column = table.getTableColumnByIndex(i + gap);
-                        if (column) {
-                            columns.push(column.toJSON());
-                        }
-                    }
-                    preUndos.push(this._getDeleteTableMutation(unitId, subUnitId, table.getId()));
-                    undos.push(this._getAddTableMutation(unitId, subUnitId, tableJson));
-                    this._appendTableColumnFormulaMutations(redos, undos, {
-                        unitId,
-                        subUnitId,
-                        tableId: table.getId(),
-                        tableName: table.getTableInfo().name,
-                        range,
-                        columns,
-                    });
-                } else if (range.startColumn > tableRange.startColumn && range.endColumn <= tableRange.endColumn) {
+                } else {
+                    const first = Math.max(range.startColumn, tableRange.startColumn);
+                    const last = Math.min(range.endColumn, tableRange.endColumn);
                     const tableJson = table.toJSON();
                     redos.push({
                         id: SetSheetTableMutation.id,
@@ -474,31 +386,14 @@ export class SheetTableRefRangeController extends Disposable {
                                 rowColOperation: {
                                     operationType: IRangeOperationTypeEnum.Delete,
                                     rowColType: IRowColTypeEnum.Col,
-                                    index: range.startColumn,
-                                    count: removeColCount,
+                                    index: first,
+                                    count: last - first + 1,
                                 },
                             },
                         },
                     });
-
-                    const columns: ITableColumnJson[] = [];
-                    const gap = range.startColumn - tableRange.startColumn;
-                    for (let i = 0; i < removeColCount; i++) {
-                        const column = table.getTableColumnByIndex(i + gap);
-                        if (column) {
-                            columns.push(column.toJSON());
-                        }
-                    }
                     preUndos.push(this._getDeleteTableMutation(unitId, subUnitId, table.getId()));
                     undos.push(this._getAddTableMutation(unitId, subUnitId, tableJson));
-                    this._appendTableColumnFormulaMutations(redos, undos, {
-                        unitId,
-                        subUnitId,
-                        tableId: table.getId(),
-                        tableName: table.getTableInfo().name,
-                        range,
-                        columns,
-                    });
                 }
             }
         });
@@ -537,40 +432,6 @@ export class SheetTableRefRangeController extends Disposable {
                 },
             },
         };
-    }
-
-    private _appendTableColumnFormulaMutations(
-        redos: IMutationInfo[],
-        undos: IMutationInfo[],
-        info: {
-            unitId: string;
-            subUnitId: string;
-            tableId: string;
-            tableName: string;
-            range: IRemoveRowColCommandParams['range'];
-            columns: ITableColumnJson[];
-        }
-    ) {
-        const removedColumnNames = info.columns.map((column) => column.displayName);
-        if (!removedColumnNames.length) {
-            return;
-        }
-
-        const formulaMutations = this._sheetInterceptorService.onCommandExecute({
-            id: SHEET_TABLE_REMOVE_COL_COMMAND_ID,
-            params: {
-                unitId: info.unitId,
-                subUnitId: info.subUnitId,
-                tableId: info.tableId,
-                tableName: info.tableName,
-                range: info.range,
-                worksheetColumnRemoval: true,
-                removedColumnNames,
-            },
-        });
-
-        redos.splice(Math.max(redos.length - 1, 0), 0, ...(formulaMutations.preRedos ?? []), ...formulaMutations.redos);
-        undos.push(...(formulaMutations.preUndos ?? []), ...formulaMutations.undos);
     }
 
     private _initCommandListener() {

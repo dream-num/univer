@@ -773,6 +773,59 @@ describe('Sheet table formula integration', () => {
         expect(read(3)).toEqual(removed);
     });
 
+    it.each([
+        { start: 1, end: 1, headers: ['product', 'tax'], expected: ['=SUM(#REF!,Other[amount])', '=SUM(Orders,Other[tax])'] },
+        { start: 1, end: 2, headers: ['product'], expected: ['=SUM(#REF!,#REF!)', '=SUM(Orders,Other[tax])'] },
+        { start: 0, end: 2, headers: undefined, expected: ['=SUM(#REF!,#REF!)', '=SUM(#REF!,Other[tax])'] },
+    ])('maps deleted worksheet columns $start through $end to each table by header', async ({ start, end, headers, expected }) => {
+        const original = ['=SUM(Orders[amount],Other[amount])', '=SUM(Orders,Other[tax])'];
+        commandService.syncExecuteCommand(AddSheetTableMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            tableId: 'other-table',
+            name: 'Other',
+            range: { startRow: 10, endRow: 13, startColumn: 2, endColumn: 4 },
+            header: ['amount', 'region', 'tax'],
+            options: { columns: [
+                { id: 'a', displayName: 'amount' }, { id: 'r', displayName: 'region' }, { id: 't', displayName: 'tax' },
+            ] },
+        });
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test', subUnitId: 'sheet2', cellValue: { 8: { 0: { f: original[0] }, 1: { f: original[1] } } },
+        });
+        const read = () => [getCellFormula('sheet2', 8, 0), getCellFormula('sheet2', 8, 1)];
+        const manager = testBed.injector.get(TableManager);
+        const readHeaders = () => manager.getTableById('test', 'orders-table')?.getTableInfo().columns.map((column) => column.displayName);
+        const workbook = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+        workbook.setActiveSheet(workbook.getSheetBySheetId('sheet2')!);
+        expect(await commandService.executeCommand(RemoveColByRangeCommand.id, {
+            unitId: 'test', subUnitId: 'sheet1', range: { startRow: 0, endRow: 19, startColumn: start, endColumn: end },
+        })).toBe(true);
+        expect(read()).toEqual(expected);
+        expect(readHeaders()).toEqual(headers);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(original);
+        expect(readHeaders()).toEqual(['product', 'amount', 'tax']);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual(expected);
+        expect(readHeaders()).toEqual(headers);
+    });
+
+    it('uses the current headers on consecutive worksheet column deletions', async () => {
+        const removeB = () => commandService.executeCommand(RemoveColByRangeCommand.id, {
+            unitId: 'test', subUnitId: 'sheet1', range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+        });
+        const read = () => getCellFormula('sheet2', 4, 0);
+        expect(await removeB()).toBe(true);
+        expect(read()).toBe('=SUM(#REF!,Orders[tax])');
+        expect(await removeB()).toBe(true);
+        expect(read()).toBe('=SUM(#REF!,#REF!)');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toBe('=SUM(#REF!,Orders[tax])');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toBe('=SUM(Orders[amount],Orders[tax])');
+    });
+
     it('should rewrite formulas when a referenced table is renamed', async () => {
         const sheetInterceptorService = testBed.injector.get(SheetInterceptorService);
         const renameTableResult = sheetInterceptorService.onCommandExecute({

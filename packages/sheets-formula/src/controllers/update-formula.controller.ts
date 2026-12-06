@@ -23,7 +23,7 @@ import type {
     Nullable,
     Workbook,
 } from '@univerjs/core';
-import type { IDirtyUnitDefinedNameMap, IDirtyUnitFeatureMap, IDirtyUnitOtherFormulaMap, IDirtyUnitSheetNameMap, IFormulaData, IFormulaDataItem, IFormulaDirtyData, ISequenceNode, IUnitSheetNameMap } from '@univerjs/engine-formula';
+import type { IDirtyUnitDefinedNameMap, IDirtyUnitFeatureMap, IDirtyUnitOtherFormulaMap, IDirtyUnitSheetNameMap, IFormulaData, IFormulaDataItem, IFormulaDirtyData, ISequenceNode, ISuperTable, IUnitSheetNameMap } from '@univerjs/engine-formula';
 import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
@@ -68,6 +68,7 @@ interface IFormulaReferenceMoveContext {
     unitSheetNameMap: IUnitSheetNameMap;
     params: IFormulaReferenceMoveParam;
     modifiedSharedFormulaIds: string[];
+    tablesBeforeColumnRemoval?: ReadonlyMap<string, ISuperTable>;
 }
 
 interface ICrossSheetCutFormula {
@@ -360,24 +361,6 @@ export class UpdateFormulaController extends Disposable {
 
         const result = getReferenceMoveParams(workbook, command);
 
-        if (result?.type === FormulaReferenceMoveType.RemoveSuperTableColumn && (command.params as { worksheetColumnRemoval?: boolean }).worksheetColumnRemoval) {
-            // Worksheet column deletion already updates both A1 and structured references below.
-            return { undos: [], redos: [] };
-        }
-        if (result?.type === FormulaReferenceMoveType.RemoveColumn && result.range) {
-            const tables = this._injector.get(ISuperTableService).getTableMap(result.unitId);
-            const { startColumn, endColumn } = result.range;
-            for (const [name, table] of tables ?? []) {
-                if (table.sheetId !== result.sheetId || table.range.endColumn < startColumn || table.range.startColumn > endColumn) {
-                    continue;
-                }
-                const columns = [...table.titleMap].filter(([, index]) => {
-                    const column = table.range.startColumn + index;
-                    return column >= startColumn && column <= endColumn;
-                }).map(([title]) => title);
-                (result.removedTableColumns ??= new Map()).set(name, columns);
-            }
-        }
         if (result) {
             const { unitNameMap, unitSheetNameMap } = this._formulaDataModel.getCalculateData();
             if (result.type === FormulaReferenceMoveType.SetUnitName) {
@@ -432,6 +415,9 @@ export class UpdateFormulaController extends Disposable {
             }
 
             const sheetDataKeys = Object.keys(sheetData);
+            const tablesBeforeColumnRemoval = type === FormulaReferenceMoveType.RemoveColumn && unitId === affectedUnitId
+                ? this._injector.get(ISuperTableService).getTableMap(unitId) ?? undefined
+                : undefined;
 
             if (!Tools.isDefine(newFormulaData[unitId])) {
                 newFormulaData[unitId] = Object.create(null);
@@ -454,6 +440,7 @@ export class UpdateFormulaController extends Disposable {
                     unitSheetNameMap,
                     params: formulaReferenceMoveParam,
                     modifiedSharedFormulaIds: shouldModifySi,
+                    tablesBeforeColumnRemoval,
                 };
 
                 matrixData.forValue((row, column, formulaDataItem) => {
@@ -547,7 +534,7 @@ export class UpdateFormulaController extends Disposable {
                 refChangeIds.push(i);
                 continue;
             }
-            if (updateTableReference(sequenceNodes, i, node, params, unitId)) {
+            if (updateTableReference(sequenceNodes, i, node, context)) {
                 shouldModify = true;
                 refChangeIds.push(i);
                 continue;
@@ -650,34 +637,39 @@ function isInCrossSheetCutRange(unitId: string, sheetId: string, row: number, co
         from.startColumn <= column && column <= from.endColumn;
 }
 
-function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, index: number, node: ISequenceNode, params: IFormulaReferenceMoveParam, unitId: string): boolean {
+function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, index: number, node: ISequenceNode, context: IFormulaReferenceMoveContext): boolean {
+    const { params, tablesBeforeColumnRemoval } = context;
+    const { type, tableName, oldTableName, tableColumnNames } = params;
+    if (!tablesBeforeColumnRemoval?.size && type !== FormulaReferenceMoveType.RemoveSuperTableColumn &&
+        type !== FormulaReferenceMoveType.RemoveSuperTableName && type !== FormulaReferenceMoveType.SetSuperTableName) {
+        return false;
+    }
     if (node.nodeType !== sequenceNodeType.TABLE && node.nodeType !== sequenceNodeType.FUNCTION) {
         return false;
     }
     const { tableName: tokenTableName, columnStruct = '' } = splitTableStructuredRef(node.token);
-    const { tableName } = params;
-    let { type, oldTableName, tableColumnNames } = params;
-    if (type === FormulaReferenceMoveType.RemoveColumn && params.removedTableColumns && unitId === params.unitId) {
-        const columns = params.removedTableColumns.get(tokenTableName);
-        if (!columns) {
+    if (type === FormulaReferenceMoveType.RemoveColumn) {
+        const table = tablesBeforeColumnRemoval?.get(tokenTableName);
+        const { range } = params;
+        if (!table || !range || table.sheetId !== params.sheetId || !Rectangle.intersects(table.range, range)) {
             return false;
         }
-        type = FormulaReferenceMoveType.RemoveSuperTableColumn;
-        oldTableName = tokenTableName;
-        tableColumnNames = columns;
-    }
-    if (type !== FormulaReferenceMoveType.SetSuperTableName && type !== FormulaReferenceMoveType.RemoveSuperTableName && type !== FormulaReferenceMoveType.RemoveSuperTableColumn) {
-        return false;
-    }
-    if (oldTableName === undefined || (type === FormulaReferenceMoveType.SetSuperTableName && tableName === undefined)) {
-        return false;
-    }
-
-    if (tokenTableName !== oldTableName) {
-        return false;
-    }
-    if (type === FormulaReferenceMoveType.RemoveSuperTableColumn && !tableReferenceContainsColumn(columnStruct, tableColumnNames)) {
-        return false;
+        const first = range.startColumn - table.range.startColumn;
+        const last = range.endColumn - table.range.startColumn;
+        const removesTable = first <= 0 && range.endColumn >= table.range.endColumn;
+        if (!removesTable && !tableReferenceContainsColumn(columnStruct, (name) => {
+            const column = table.titleMap.get(name);
+            return column !== undefined && column >= first && column <= last;
+        })) {
+            return false;
+        }
+    } else {
+        if (tokenTableName !== oldTableName || (type === FormulaReferenceMoveType.SetSuperTableName && tableName === undefined)) {
+            return false;
+        }
+        if (type === FormulaReferenceMoveType.RemoveSuperTableColumn && !tableReferenceContainsColumn(columnStruct, (name) => tableColumnNames?.includes(name) === true)) {
+            return false;
+        }
     }
 
     sequenceNodes[index] = {
@@ -685,7 +677,7 @@ function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, inde
         token: type === FormulaReferenceMoveType.SetSuperTableName ? `${tableName}${columnStruct}` : ErrorType.REF,
     };
     const nextNode = sequenceNodes[index + 1];
-    if ((type === FormulaReferenceMoveType.RemoveSuperTableName || type === FormulaReferenceMoveType.RemoveSuperTableColumn) && typeof nextNode === 'string' && nextNode.startsWith(']')) {
+    if (type !== FormulaReferenceMoveType.SetSuperTableName && typeof nextNode === 'string' && nextNode.startsWith(']')) {
         sequenceNodes[index + 1] = nextNode.slice(1);
     }
     return true;
@@ -802,18 +794,17 @@ function isStyleOnlyCellValue(cellValue: IObjectMatrixPrimitiveType<Nullable<ICe
     return hasCell && styleOnly;
 }
 
-function tableReferenceContainsColumn(columnStruct: string, columnNames: string[] | undefined): boolean {
-    if (!columnNames?.length || columnStruct.length === 0) {
+function tableReferenceContainsColumn(columnStruct: string, includesColumn: (name: string) => boolean): boolean {
+    if (columnStruct.length === 0) {
         return false;
     }
 
-    const columnNameSet = new Set(columnNames);
     const completedColumnStruct = columnStruct.endsWith(']') ? columnStruct : `${columnStruct}]`;
     const columnMatches = completedColumnStruct.matchAll(/\[([^\]]+)\]/g);
 
     for (const match of columnMatches) {
         const columnName = match[1].replace(/^\[/, '').trim();
-        if (!columnName.startsWith('#') && columnNameSet.has(columnName)) {
+        if (!columnName.startsWith('#') && includesColumn(columnName)) {
             return true;
         }
     }

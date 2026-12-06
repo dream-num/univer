@@ -67,7 +67,6 @@ export interface IFormulaReferenceMoveParam {
     oldTableName?: string;
     tableName?: string;
     tableColumnNames?: string[];
-    removedTableColumns?: Map<string, string[]>;
     /**
      * The filtered rows contained in the range, used for remove rows operation, etc.
      */

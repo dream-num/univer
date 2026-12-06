@@ -17,6 +17,7 @@
 import type { Dependency, ICellData, Injector, IWorkbookData, Nullable, UnitModel, Workbook } from '@univerjs/core';
 import type { BaseAstNode, BaseFunction, IUnitData } from '@univerjs/engine-formula';
 import type { IRender } from '@univerjs/engine-render';
+import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
     CellValueType,
     ICommandService,
@@ -68,6 +69,7 @@ import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-ta
 import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
 import {
     SheetTableInsertColumnAtCommand,
+    SheetTableRemoveColCommand,
     SheetTableRemoveColumnAtCommand,
 } from '../../commands/commands/sheet-table-row-col.command';
 import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
@@ -815,6 +817,53 @@ describe('Sheet table formula integration', () => {
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         expect(read()).toEqual(expected);
         expect(readHeaders()).toEqual(headers);
+    });
+
+    it.each([
+        { start: 1, end: 1, notification: SheetTableRemoveColCommand.id, expected: '=Sheet1!C2+SUM(#REF!)' },
+        { start: 0, end: 2, notification: DeleteSheetTableCommand.id, expected: '=Sheet1!A2+SUM(#REF!)' },
+    ])('notifies table observers and rewrites each formula once when deleting columns $start to $end', async ({ start, end, notification, expected }) => {
+        const original = '=Sheet1!D2+SUM(Orders[amount])';
+        const manager = testBed.injector.get(TableManager);
+        const fields = () => manager.getTableById('test', 'orders-table')?.getTableInfo().columns.map((col) => col.id);
+        const originalFields = fields();
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet2',
+            cellValue: { 9: { 0: { f: original } } },
+        });
+        const onTable = vi.fn();
+        testBed.injector.get(SheetInterceptorService).interceptCommand({
+            getMutations: (command) => {
+                if (command.id === notification) {
+                    onTable(command.params, fields());
+                }
+                return { undos: [], redos: [] };
+            },
+        });
+        const writes: string[] = [];
+        commandService.onCommandExecuted((command, options) => {
+            if (command.id === SetRangeValuesMutation.id && !options?.fromFormula) {
+                const { subUnitId, cellValue } = command.params as ISetRangeValuesMutationParams;
+                const formula = cellValue?.[9]?.[0]?.f;
+                if (subUnitId === 'sheet2' && formula) writes.push(formula);
+            }
+        });
+        const range = { startRow: 0, endRow: 19, startColumn: start, endColumn: end };
+        expect(await commandService.executeCommand(RemoveColByRangeCommand.id, { unitId: 'test', subUnitId: 'sheet1', range })).toBe(true);
+        expect(onTable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            tableId: 'orders-table',
+            tableName: 'Orders',
+            ...(notification === SheetTableRemoveColCommand.id ? { removedColumnNames: ['amount'], range } : {}),
+        }), originalFields);
+        expect(writes).toEqual([expected]);
+        expect(getCellFormula('sheet2', 9, 0)).toBe(expected);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(fields()).toEqual(originalFields);
+        expect(getCellFormula('sheet2', 9, 0)).toBe(original);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(writes).toEqual([expected, original, expected]);
+        expect(getCellFormula('sheet2', 9, 0)).toBe(expected);
     });
 
     it('uses the current headers on consecutive worksheet column deletions', async () => {

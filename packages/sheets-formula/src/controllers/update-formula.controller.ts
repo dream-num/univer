@@ -45,6 +45,7 @@ import { deserializeRangeWithSheetWithCache, ErrorType, FormulaDataModel, genera
 import {
     ClearSelectionFormatCommand,
     InsertSheetMutation,
+    RemoveColCommand,
     RemoveSheetMutation,
     SetBorderCommand,
     SetRangeCustomMetadataCommand,
@@ -360,6 +361,12 @@ export class UpdateFormulaController extends Disposable {
         }
 
         const result = getReferenceMoveParams(workbook, command);
+
+        // The worksheet edit already resolves these table fields alongside A1 references.
+        if ((result?.type === FormulaReferenceMoveType.RemoveSuperTableColumn || result?.type === FormulaReferenceMoveType.RemoveSuperTableName) &&
+            command.params && 'sourceCommandId' in command.params && command.params.sourceCommandId === RemoveColCommand.id) {
+            return { undos: [], redos: [] };
+        }
 
         if (result) {
             const { unitNameMap, unitSheetNameMap } = this._formulaDataModel.getCalculateData();

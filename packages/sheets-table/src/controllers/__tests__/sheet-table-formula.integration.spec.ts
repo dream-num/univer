@@ -787,11 +787,15 @@ describe('Sheet table formula integration', () => {
             range: { startRow: 10, endRow: 13, startColumn: 2, endColumn: 4 },
             header: ['amount', 'region', 'tax'],
             options: { columns: [
-                { id: 'a', displayName: 'amount' }, { id: 'r', displayName: 'region' }, { id: 't', displayName: 'tax' },
+                { id: 'a', displayName: 'amount' },
+                { id: 'r', displayName: 'region' },
+                { id: 't', displayName: 'tax' },
             ] },
         });
         commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
-            unitId: 'test', subUnitId: 'sheet2', cellValue: { 8: { 0: { f: original[0] }, 1: { f: original[1] } } },
+            unitId: 'test',
+            subUnitId: 'sheet2',
+            cellValue: { 8: { 0: { f: original[0] }, 1: { f: original[1] } } },
         });
         const read = () => [getCellFormula('sheet2', 8, 0), getCellFormula('sheet2', 8, 1)];
         const manager = testBed.injector.get(TableManager);
@@ -799,7 +803,9 @@ describe('Sheet table formula integration', () => {
         const workbook = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!;
         workbook.setActiveSheet(workbook.getSheetBySheetId('sheet2')!);
         expect(await commandService.executeCommand(RemoveColByRangeCommand.id, {
-            unitId: 'test', subUnitId: 'sheet1', range: { startRow: 0, endRow: 19, startColumn: start, endColumn: end },
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 19, startColumn: start, endColumn: end },
         })).toBe(true);
         expect(read()).toEqual(expected);
         expect(readHeaders()).toEqual(headers);
@@ -813,7 +819,9 @@ describe('Sheet table formula integration', () => {
 
     it('uses the current headers on consecutive worksheet column deletions', async () => {
         const removeB = () => commandService.executeCommand(RemoveColByRangeCommand.id, {
-            unitId: 'test', subUnitId: 'sheet1', range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
         });
         const read = () => getCellFormula('sheet2', 4, 0);
         expect(await removeB()).toBe(true);

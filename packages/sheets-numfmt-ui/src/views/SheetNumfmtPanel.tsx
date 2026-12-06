@@ -21,8 +21,8 @@ import type { IBusinessComponentProps } from './components/interface';
 import { LocaleService } from '@univerjs/core';
 import { Button, clsx, scrollbarClassName, Select } from '@univerjs/design';
 import { getCurrencyType } from '@univerjs/sheets-numfmt';
-import { useDependency } from '@univerjs/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDependency, useObservable } from '@univerjs/ui';
+import { useCallback, useRef, useState } from 'react';
 import { UserHabitCurrencyContext } from '../controllers/user-habit.controller';
 import { AccountingPanel, isAccountingPanel } from './components/Accounting';
 import { CurrencyPanel, isCurrencyPanel } from './components/Currency';
@@ -38,71 +38,74 @@ export interface ISheetNumfmtPanelProps {
     onChange: (config: { type: 'change' | 'cancel' | 'confirm'; value: string }) => void;
 }
 
+const TYPE_OPTIONS: Array<{ label: LocaleKey; component: ComponentType<IBusinessComponentProps> }> = [
+    { label: 'sheets-numfmt-ui.general', component: GeneralPanel },
+    { label: 'sheets-numfmt-ui.accounting', component: AccountingPanel },
+    { label: 'sheets-numfmt-ui.currency', component: CurrencyPanel },
+    { label: 'sheets-numfmt-ui.date', component: DatePanel },
+    { label: 'sheets-numfmt-ui.thousandthPercentile', component: ThousandthPercentilePanel },
+    { label: 'sheets-numfmt-ui.customFormat', component: CustomFormat },
+];
+
 export function SheetNumfmtPanel(props: ISheetNumfmtPanelProps) {
-    const { defaultValue, defaultPattern, row, col } = props.value;
+    const { row, col, defaultPattern } = props.value;
+    return <SheetNumfmtPanelContent {...props} key={`${row}_${col}_${defaultPattern}`} />;
+}
+
+function SheetNumfmtPanelContent(props: ISheetNumfmtPanelProps) {
+    const { onChange } = props;
+    const { defaultValue, defaultPattern } = props.value;
     const localeService = useDependency(LocaleService);
+    useObservable(localeService.currentLocale$, localeService.getCurrentLocale());
     const currentPatternRef = useRef<() => string | null>(() => '');
+    const onConfirmRef = useRef<(() => void) | undefined>(undefined);
     const nextTick = useNextTick();
 
-    const typeOptions = useMemo(
-        () => {
-            const typeOptions: Array<{ label: LocaleKey; component: ComponentType<IBusinessComponentProps> }> = [
-                { label: 'sheets-numfmt-ui.general', component: GeneralPanel },
-                { label: 'sheets-numfmt-ui.accounting', component: AccountingPanel },
-                { label: 'sheets-numfmt-ui.currency', component: CurrencyPanel },
-                { label: 'sheets-numfmt-ui.date', component: DatePanel },
-                { label: 'sheets-numfmt-ui.thousandthPercentile', component: ThousandthPercentilePanel },
-                { label: 'sheets-numfmt-ui.customFormat', component: CustomFormat },
-            ];
-
-            return typeOptions.map((item) => ({ ...item, label: localeService.t<LocaleKey>(item.label) }));
-        },
-        [localeService]
-    );
     const [type, setType] = useState(findDefaultType);
-    const [key, setKey] = useState(() => `${row}_${col}_${defaultPattern}`);
-    const { mark, userHabitCurrency } = useCurrencyOptions(() => setKey(`${row}_${col}_${defaultPattern}_userCurrency`));
+    const { mark, userHabitCurrency } = useCurrencyOptions();
 
-    const BusinessComponent = typeOptions.find((item) => item.label === type)?.component;
+    const BusinessComponent = TYPE_OPTIONS.find((item) => item.label === type)?.component;
 
     function findDefaultType() {
         const list = [isGeneralPanel, isAccountingPanel, isCurrencyPanel, isDatePanel, isThousandthPercentilePanel];
         return (
-            list.reduce((pre, curFn, index) => pre || (curFn(defaultPattern) ? typeOptions[index].label : ''), '') ||
-            typeOptions[0].label
+            list.reduce((pre, curFn, index) => pre || (curFn(defaultPattern) ? TYPE_OPTIONS[index].label : ''), '') ||
+            'sheets-numfmt-ui.customFormat'
         );
     }
 
-    const selectOptions: ISelectProps['options'] = typeOptions.map((option) => ({
-        label: option.label,
+    const selectOptions: ISelectProps['options'] = TYPE_OPTIONS.map((option) => ({
+        label: localeService.t<LocaleKey>(option.label),
         value: option.label,
     }));
 
     const handleSelect: ISelectProps['onChange'] = (value) => {
         setType(value);
         // after the BusinessComponent render.
-        nextTick(() => props.onChange({ type: 'change', value: currentPatternRef.current() || '' }));
+        nextTick(() => onChange({ type: 'change', value: currentPatternRef.current() || '' }));
     };
 
     const handleChange = useCallback((v: string) => {
-        props.onChange({ type: 'change', value: v });
-    }, []);
+        onChange({ type: 'change', value: v });
+    }, [onChange]);
 
-    const handleActionChange = useCallback((action: () => string | null) => {
-        currentPatternRef.current = action;
+    const handleActionChange = useCallback<IBusinessComponentProps['onActionChange']>((getPattern, onConfirm) => {
+        currentPatternRef.current = getPattern;
+        onConfirmRef.current = onConfirm;
     }, []);
 
     const handleConfirm = () => {
         const pattern = currentPatternRef.current() || '';
+        onConfirmRef.current?.();
         const currency = getCurrencyType(pattern);
         if (currency) {
             mark(currency);
         }
-        props.onChange({ type: 'confirm', value: pattern });
+        onChange({ type: 'confirm', value: pattern });
     };
 
     const handleCancel = () => {
-        props.onChange({ type: 'cancel', value: '' });
+        onChange({ type: 'cancel', value: '' });
     };
 
     const subProps: IBusinessComponentProps = {
@@ -112,15 +115,13 @@ export function SheetNumfmtPanel(props: ISheetNumfmtPanelProps) {
         defaultPattern,
     };
 
-    useEffect(() => {
-        setType(findDefaultType());
-        setKey(`${row}_${col}_${defaultPattern}`);
-    }, [row, col, defaultPattern]);
-
     return (
         <div
             className={clsx(
-                'univer-flex univer-h-full univer-flex-col univer-justify-between univer-overflow-y-auto univer-pb-5',
+                `
+                  univer-box-border univer-flex univer-h-full univer-flex-col univer-justify-between
+                  univer-overflow-y-auto
+                `,
                 scrollbarClassName
             )}
         >
@@ -134,7 +135,7 @@ export function SheetNumfmtPanel(props: ISheetNumfmtPanelProps) {
                 <div>
                     {BusinessComponent && (
                         <UserHabitCurrencyContext.Provider value={userHabitCurrency}>
-                            <BusinessComponent {...subProps} key={key} />
+                            <BusinessComponent {...subProps} />
                         </UserHabitCurrencyContext.Provider>
                     )}
                 </div>

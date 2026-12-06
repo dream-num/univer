@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Zatrzymaj, gdy warunek jest prawdziwy',
             createRule: 'Utwórz regułę',
             clear: 'Wyczyść wszystkie reguły',
             range: 'Zakres zastosowania',
@@ -167,11 +168,6 @@ const locale: typeof enUS = {
             notBlank: 'Warunek nie może być pusty',
             formulaError: 'Błędna formuła',
             rangeError: 'Nieprawidłowy wybór',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Zakres jest chroniony i nie masz uprawnień do ustawiania stylów. Aby ustawić style, skontaktuj się z twórcą.',
-            },
         },
     },
 };

@@ -14,85 +14,90 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem } from '@univerjs/core';
-import { getDateSerialNumberByObject } from '../../../basics/date';
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { calculateDuration } from '../../../basics/financial';
-import { checkVariantsErrorIsNullorArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { couponDaysBeforeSettlement, getBondPeriod, periodLength, readBondValues } from '../excel-bonds';
+import { mapFinancialScalars, resolveSingleCellArgument } from '../scalar-arguments';
 
 export class Duration extends BaseFunction {
     override minParams = 5;
 
     override maxParams = 6;
 
-    override calculate(
-        settlement: BaseValueObject,
-        maturity: BaseValueObject,
-        coupon: BaseValueObject,
-        yld: BaseValueObject,
-        frequency: BaseValueObject,
-        basis?: BaseValueObject
-    ): BaseValueObject {
-        let _basis = basis ?? NumberValueObject.create(0);
+    override needsReferenceObject = true;
 
-        if (_basis.isNull()) {
-            _basis = NumberValueObject.create(0);
-        }
+    protected readonly modified: boolean = false;
 
-        const { isError, errorObject, variants } = checkVariantsErrorIsNullorArrayOrBoolean(settlement, maturity, coupon, yld, frequency, _basis);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [settlementObject, maturityObject, couponObject, yldObject, frequencyObject, basisObject] = variants as BaseValueObject[];
-
-        const settlementSerialNumber = getDateSerialNumberByObject(settlementObject, this.getDateSystem());
-
-        if (typeof settlementSerialNumber !== 'number') {
-            return settlementSerialNumber;
-        }
-
-        const maturitySerialNumber = getDateSerialNumberByObject(maturityObject, this.getDateSystem());
-
-        if (typeof maturitySerialNumber !== 'number') {
-            return maturitySerialNumber;
-        }
-
-        const couponValue = +couponObject.getValue();
-        const yldValue = +yldObject.getValue();
-        const frequencyValue = Math.floor(+frequencyObject.getValue());
-        const basisValue = Math.floor(+basisObject.getValue());
-
-        if (Number.isNaN(couponValue) || Number.isNaN(yldValue) || Number.isNaN(frequencyValue) || Number.isNaN(basisValue)) {
+    override calculate(...input: FunctionVariantType[]): BaseValueObject {
+        const lift = input.some((arg) => !arg.isReferenceObject() && (arg as BaseValueObject).isArray());
+        const endpoints: [number, BaseValueObject, BaseValueObject][] = [];
+        const values = input.map((arg, index) => {
+            if (!arg.isReferenceObject()) return arg as BaseValueObject;
+            const reference = arg as BaseReferenceObject;
+            const range = reference.getRangePosition();
+            if (range.startRow === range.endRow && range.startColumn === range.endColumn) {
+                return resolveSingleCellArgument(arg);
+            }
+            if (lift) {
+                endpoints.push([index, reference.getCellByPosition(range.startRow, range.startColumn), reference.getCellByPosition(range.endRow, range.endColumn)]);
+            }
             return ErrorValueObject.create(ErrorType.VALUE);
-        }
+        });
+        let position = 0;
+        return mapFinancialScalars(values, (args) => {
+            // Legacy ATP lifting takes the shape from value arrays and uses the
+            // direct range's endpoints in subsequent result cells.
+            if (position > 0) {
+                for (const [index, first, last] of endpoints) {
+                    args[index] = position === 1 ? first : last;
+                }
+            }
+            position++;
+            return this._evaluate(args);
+        });
+    }
 
-        if (
-            couponValue < 0 ||
-            yldValue < 0 ||
-            ![1, 2, 4].includes(frequencyValue) ||
-            basisValue < 0 ||
-            basisValue > 4 ||
-            Math.floor(settlementSerialNumber) >= Math.floor(maturitySerialNumber)
-        ) {
+    private _evaluate(args: BaseValueObject[]): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const values = readBondValues(args, 2, this.maxParams, dateSystem, true);
+        if (!Array.isArray(values)) return values;
+        const [settlement, maturity, couponRate, yld, suppliedFrequency, suppliedBasis = 0] = values;
+        const frequency = Math.floor(suppliedFrequency);
+        const basis = Math.floor(suppliedBasis);
+        if (settlement >= maturity || couponRate < 0 || yld < 0 || ![1, 2, 4].includes(frequency) || basis < 0 || basis > 4) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        // Special handle for excel (1900)
-        if (
-            this.getDateSystem() === DateSystem.Date1900 &&
-            (settlementSerialNumber <= 0 || maturitySerialNumber <= 366)
-        ) {
+        const period = getBondPeriod(settlement, maturity, frequency, dateSystem);
+        if (dateSystem === DateSystem.Date1900 && (maturity <= 366 || period.previous <= 0)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        const result = calculateDuration(settlementSerialNumber, maturitySerialNumber, couponValue, yldValue, frequencyValue, basisValue, this.getDateSystem());
-
-        return NumberValueObject.create(result);
+        const days = periodLength(period, frequency, basis);
+        const elapsed = couponDaysBeforeSettlement(period, settlement, basis, dateSystem);
+        const offset = (days - elapsed) / days;
+        const base = 1 + yld / frequency;
+        const coupon = 100 * couponRate / frequency;
+        let total = 0;
+        let weighted = 0;
+        for (let index = 0; index < period.count; index++) {
+            const time = index + offset;
+            const discount = base ** time;
+            if (!Number.isFinite(discount)) return ErrorValueObject.create(ErrorType.NUM);
+            const amount = coupon / discount;
+            total += amount;
+            weighted += time * amount;
+            if (index === period.count - 1) {
+                const redemption = 100 / discount;
+                total += redemption;
+                weighted += time * redemption;
+            }
+        }
+        const duration = weighted / total / frequency;
+        const result = this.modified ? duration / base : duration;
+        return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }

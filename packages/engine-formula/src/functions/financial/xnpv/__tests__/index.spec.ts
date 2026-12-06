@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Xnpv } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Xnpv } from '../index';
 
 describe('Test xnpv function', () => {
-    const testFunction = new Xnpv(FUNCTION_NAMES_FINANCIAL.XNPV);
+    let testFunction: Xnpv;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.XNPV);
+    });
 
     describe('Xnpv', () => {
         it('Value is normal', () => {
@@ -110,7 +115,7 @@ describe('Test xnpv function', () => {
             const values = ArrayValueObject.create('{-10000,2750,4250,3250,2750}');
             const dates = ArrayValueObject.create('{39448,39508,39751,39859,39904}');
             const result = testFunction.calculate(rate, values, dates);
-            expect(getObjectValue(result)).toBe(ErrorType.NA);
+            expect(getObjectValue(result)).toBe(ErrorType.NUM);
         });
 
         it('Value is array', () => {
@@ -143,7 +148,7 @@ describe('Test xnpv function', () => {
                 column: 0,
             });
             const result2 = testFunction.calculate(rate2, values2, dates);
-            expect(getObjectValue(result2)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
 
             const values3 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
@@ -157,7 +162,7 @@ describe('Test xnpv function', () => {
                 column: 0,
             });
             const result3 = testFunction.calculate(rate2, values3, dates);
-            expect(getObjectValue(result3)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
 
             const values4 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([

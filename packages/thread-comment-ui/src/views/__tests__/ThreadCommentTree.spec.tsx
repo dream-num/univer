@@ -17,7 +17,7 @@
 import type { Dependency, ICommand, IDisposable, IDocumentData, Nullable } from '@univerjs/core';
 import type { ISuccinctDocRangeParam } from '@univerjs/engine-render';
 import type { IThreadComment } from '@univerjs/thread-comment';
-import type { IShortcutItem } from '@univerjs/ui';
+import type { IShortcutItem, IUserInfoProps } from '@univerjs/ui';
 import type { Root } from 'react-dom/client';
 import {
     CommandService,
@@ -25,6 +25,7 @@ import {
     ConfigService,
     ContextService,
     createIdentifier,
+    CustomRangeType,
     dateKit,
     DesktopLogService,
     ICommandService,
@@ -51,20 +52,23 @@ import {
     DeleteCommentCommand,
     DeleteCommentMutation,
     DeleteCommentTreeCommand,
+    IThreadCommentAuthzService,
     IThreadCommentDataSourceService,
     ResolveCommentCommand,
     ResolveCommentMutation,
+    ThreadCommentAuthzService,
     ThreadCommentDataSourceService,
     ThreadCommentModel,
     UpdateCommentCommand,
     UpdateCommentMutation,
 } from '@univerjs/thread-comment';
-import { IShortcutService, ISidebarService, RediContext } from '@univerjs/ui';
+import { ComponentManager, IShortcutService, ISidebarService, RediContext, USER_INFO_COMPONENT } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
+import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
@@ -158,6 +162,14 @@ class TestEditor {
 
     isFocus() {
         return this._record.focused;
+    }
+
+    get docSelectionRenderService() {
+        return {
+            isFocusing: this.isFocus(),
+            getAllTextRanges: () => this.getSelectionRanges(),
+            getAllRectRanges: () => [],
+        };
     }
 
     focus(): void {
@@ -343,6 +355,10 @@ class TestUniverInstanceService {
         return new BehaviorSubject({ id: 'workbook' });
     }
 
+    getUnitType() {
+        return UniverInstanceType.UNIVER_SHEET;
+    }
+
     setCurrentUnitForType(): void {
     }
 }
@@ -376,20 +392,22 @@ function createComment(overrides: Partial<IThreadComment>): IThreadComment {
     };
 }
 
-function createTreeTestBed() {
+function createTreeTestBed(localeDependency: Dependency = [LocaleService, { useClass: TestLocaleService as never }]) {
     const injector = new Injector();
     const dependencies: Dependency[] = [
         [ICommandService, { useClass: CommandService }],
         [ILogService, { useClass: DesktopLogService }],
         [IContextService, { useClass: ContextService }],
         [IConfigService, { useClass: ConfigService }],
-        [LocaleService, { useClass: TestLocaleService as never }],
+        localeDependency,
         [RegionService],
+        [ComponentManager],
         [IEditorService, { useClass: TestEditorService as never }],
         [IRenderManagerService, { useClass: TestRenderManagerService as never }],
         [IShortcutService, { useClass: TestShortcutService as never }],
         [ISidebarService, { useClass: TestSidebarService as never }],
         [IUniverInstanceService, { useClass: TestUniverInstanceService as never }],
+        [IThreadCommentAuthzService, { useClass: ThreadCommentAuthzService }],
         [IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }],
         [LifecycleService],
         [UserManagerService],
@@ -484,14 +502,14 @@ function getButton(container: HTMLElement, text: string): HTMLButtonElement {
 
 function getResolveAction(container: HTMLElement, commentId: string) {
     const tree = getTree(container, commentId);
-    const header = tree.firstElementChild as HTMLElement | null;
-    const controls = header?.lastElementChild as HTMLElement | null;
-    const action = controls?.firstElementChild;
+    const action = tree.querySelector<HTMLButtonElement>(
+        'button[aria-label="thread-comment-ui.item.markResolved"], button[aria-label="thread-comment-ui.item.markUnresolved"]'
+    );
     if (!action) {
         throw new Error('Resolve action was not found.');
     }
 
-    return action as HTMLElement;
+    return action;
 }
 
 function getRootCommentItem(container: HTMLElement, commentId: string) {
@@ -599,11 +617,11 @@ describe('ThreadCommentTree', () => {
         expect(menu?.parentElement?.getAttribute('dir')).toBe('rtl');
     });
 
-    it('formats comment timestamps with dateKit intl using the current region', () => {
+    it.each([LocaleType.EN_US, 'x-univer'])('formats comment timestamps for the current region %s', (region) => {
         const testBed = createTreeTestBed();
         const rawDate = '2026/07/07 20:35';
         testBed.injector.get(LocaleService).setLocale(LocaleType.ZH_CN);
-        testBed.injector.get(RegionService).setRegion(LocaleType.EN_US);
+        testBed.injector.get(RegionService).setRegion(region);
         addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread', ref: 'A1', dT: rawDate }));
 
         const rendered = renderDefaultTree(testBed.injector, 'root-thread');
@@ -640,13 +658,21 @@ describe('ThreadCommentTree', () => {
         expect(dateText).not.toMatch(/[\u0660-\u0669\u06F0-\u06F9]/u);
     });
 
-    it('does not render a timestamp for a new comment', () => {
-        const testBed = createTreeTestBed();
+    it('opens an anonymous draft without displaying an author or timestamp before submission', () => {
+        const testBed = createTreeTestBed([LocaleService]);
+        const locale = testBed.injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        testBed.injector.get(UserManagerService).setCurrentUser({ userID: '', name: '' });
+        testBed.injector.get(ComponentManager).register(USER_INFO_COMPONENT, OpaqueAuthor, { override: true });
 
         const rendered = renderDefaultTree(testBed.injector);
         root = rendered.root;
         container = rendered.container;
 
+        expect(container.textContent).toContain(enUS['thread-comment-ui'].panel.addComment);
+        expect(container.querySelector('[data-part="avatar"]')).toBeNull();
         expect(container.querySelector('time')).toBeNull();
     });
 
@@ -665,17 +691,104 @@ describe('ThreadCommentTree', () => {
         expect(container.querySelector('script')).toBeNull();
     });
 
-    it('exposes icon-only thread actions as labeled keyboard controls', () => {
-        const testBed = createTreeTestBed();
-        addRootComment(testBed.threadCommentModel, createComment({ id: 'accessible-thread' }));
-
-        const rendered = renderDefaultTree(testBed.injector, 'accessible-thread');
+    it.each([
+        ['https://univer.ai', true],
+        ['mailto:review@example.com', true],
+        ['javascript:alert(1)', false],
+        ['data:text/html,test', false],
+        ['', false],
+    ])('renders the comment URL %s as a navigable link only when safe', (url, navigable) => {
+        const testBed = createTreeTestBed([LocaleService]);
+        const localeService = testBed.injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const text = 'Open website';
+        addRootComment(testBed.threadCommentModel, createComment({
+            id: 'link-thread',
+            text: {
+                dataStream: `${text}\r\n`,
+                paragraphs: [{ startIndex: text.length, paragraphId: 'para_comment_link' }],
+                customRanges: [{
+                    rangeId: 'comment-link',
+                    rangeType: CustomRangeType.HYPERLINK,
+                    startIndex: 0,
+                    endIndex: text.length - 1,
+                    properties: { url },
+                }],
+            },
+        }));
+        const onActivate = vi.fn();
+        const rendered = renderTree(
+            testBed.injector,
+            <ThreadCommentTree
+                id="link-thread"
+                unitId={UNIT_ID}
+                subUnitId={SHEET_ID}
+                type={UniverInstanceType.UNIVER_SHEET}
+                getSubUnitName={() => ''}
+                location={ThreadCommentTreeLocation.PANEL}
+                showEdit={false}
+                onClick={onActivate}
+            />
+        );
         root = rendered.root;
         container = rendered.container;
 
-        expect(container.querySelector('button[aria-label="thread-comment-ui.item.more"]')).not.toBeNull();
-        expect(container.querySelector('button[aria-label="thread-comment-ui.filter.status.resolved"]')).not.toBeNull();
-        expect(container.querySelector('button[aria-label="thread-comment-ui.item.delete"]')).not.toBeNull();
+        const link = container.querySelector('a');
+        if (!navigable) {
+            expect(link).toBeNull();
+            expect(container.textContent).toContain(text);
+            return;
+        }
+        expect(link?.getAttribute('href')).toBe(url);
+        expect(link?.target).toBe('_blank');
+        expect(link?.rel).toContain('noopener');
+        link!.addEventListener('click', (event) => event.preventDefault());
+        act(() => link!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        expect(onActivate).not.toHaveBeenCalled();
+    });
+
+    it('keeps selected comment text focused without activating its document anchor', () => {
+        const testBed = createTreeTestBed([LocaleService]);
+        const localeService = testBed.injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'selection-thread' }));
+        const onActivate = vi.fn();
+        const rendered = renderTree(
+            testBed.injector,
+            <ThreadCommentTree
+                id="selection-thread"
+                unitId={UNIT_ID}
+                subUnitId={SHEET_ID}
+                type={UniverInstanceType.UNIVER_SHEET}
+                getSubUnitName={() => ''}
+                location={ThreadCommentTreeLocation.PANEL}
+                showEdit={false}
+                onClick={onActivate}
+            />
+        );
+        root = rendered.root;
+        container = rendered.container;
+        const paragraph = container.querySelector('.univer-break-words')!;
+        const content = paragraph.parentElement!;
+        const selection = document.getSelection()!;
+        content.focus();
+        expect(document.activeElement).toBe(content);
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        selection.removeAllRanges();
+        selection.addRange(range);
+
+        act(() => paragraph.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        expect(onActivate).not.toHaveBeenCalled();
+        expect(selection.toString()).toBe('selection-thread');
+
+        selection.removeAllRanges();
+        act(() => paragraph.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        expect(onActivate).toHaveBeenCalledOnce();
     });
 
     it('keeps comment content visible when its author is no longer in the user directory', () => {
@@ -699,6 +812,17 @@ describe('ThreadCommentTree', () => {
         expect(container.textContent).not.toContain('Imported author');
         act(() => users.delete('removed-user'));
         expect(container.textContent).toContain('Imported author');
+    });
+
+    it('exposes an unresolved author ID to a host name and avatar renderer', () => {
+        const testBed = createTreeTestBed();
+        testBed.injector.get(ComponentManager).register(USER_INFO_COMPONENT, OpaqueAuthor, { override: true });
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'opaque-thread', personId: 'opaque-author' }));
+        const rendered = renderDefaultTree(testBed.injector, 'opaque-thread');
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.querySelector('[data-part="name"]')?.textContent).toBe('opaque-author');
+        expect(container.querySelector('[data-part="avatar"]')?.textContent).toBe('opaque-author');
     });
 
     it('adds a reply through the tree editor and stores it under the root thread', async () => {
@@ -776,7 +900,7 @@ describe('ThreadCommentTree', () => {
             await waitForFrame();
         });
         await act(async () => {
-            getButton(container!, REPLY_LABEL).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            getButton(container!, 'thread-comment-ui.panel.addComment').dispatchEvent(new MouseEvent('click', { bubbles: true }));
             await waitForTreeRefresh();
         });
 
@@ -821,3 +945,7 @@ describe('ThreadCommentTree', () => {
         expect(TestState.resolveStates).toEqual([true, false]);
     });
 });
+
+function OpaqueAuthor({ user, part }: IUserInfoProps) {
+    return <span data-part={part}>{user.userId}</span>;
+}

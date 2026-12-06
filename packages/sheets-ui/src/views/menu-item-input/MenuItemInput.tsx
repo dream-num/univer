@@ -15,11 +15,11 @@
  */
 
 import type { KeyboardEvent } from 'react';
-import type { IMenuItemInputProps } from './interface';
 import { LocaleService } from '@univerjs/core';
 import { InputNumber } from '@univerjs/design';
 import { IContextMenuService, useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useRef, useState } from 'react';
+import type { IMenuItemInputProps } from './interface';
 
 export const MenuItemInput = (props: IMenuItemInputProps) => {
     const {
@@ -46,12 +46,7 @@ export const MenuItemInput = (props: IMenuItemInputProps) => {
     }, []);
 
     const handleChange = (value: number | null) => {
-        if (!value) {
-            setInputValue(min.toString());
-            return;
-        }
-
-        const inputValue = value.toString();
+        const inputValue = (value ?? min).toString();
         setInputValue(inputValue);
         onChange(inputValue);
     };
@@ -72,14 +67,8 @@ export const MenuItemInput = (props: IMenuItemInputProps) => {
         }
     }, [value]);
 
-    function handlePressEnter() {
-        if (inputValue) {
-            onChange(inputValue);
-        }
-    }
-
     function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing && !composingRef.current) {
+        if ((event.key === 'Escape' || event.key === 'Enter') && !event.nativeEvent.isComposing && !composingRef.current) {
             return;
         }
         event.stopPropagation();
@@ -122,7 +111,6 @@ export const MenuItemInput = (props: IMenuItemInputProps) => {
                     min={min}
                     max={max}
                     disabled={disabled}
-                    onPressEnter={handlePressEnter}
                     onKeyDown={handleKeyDown}
                     onChange={handleChange}
                 />

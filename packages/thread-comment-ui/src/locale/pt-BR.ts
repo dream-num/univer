@@ -22,8 +22,8 @@ const locale: typeof enUS = {
         panel: {
             title: 'Gerenciamento de Comentários',
             empty: 'Nenhum comentário ainda',
-            reset: 'Redefinir Filtro',
-            addComment: 'Adicionar Comentário',
+            reset: 'Redefinir filtro',
+            addComment: 'Adicionar comentário',
             solved: 'Resolvido',
         },
         editor: {
@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: 'Salvar',
         },
         item: {
+            markResolved: 'Marcar como resolvido',
+            markUnresolved: 'Marcar como não resolvido',
             edit: 'Editar',
             delete: 'Excluir Este Comentário',
             more: 'Mais',

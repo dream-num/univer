@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, Injector, ITextStyle, Univer } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    ICommand,
+    IDocumentBody,
+    IDocumentData,
+    Injector,
+    ITextStyle,
+    Univer,
+} from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     BaselineOffset,
@@ -24,6 +32,7 @@ import {
     ICommandService,
     IUniverInstanceService,
     RedoCommand,
+    ThemeColorType,
     Tools,
     UndoCommand,
     UniverInstanceType,
@@ -84,6 +93,24 @@ describe('getStyleInTextRange', () => {
         expect(cloneSpy.mock.calls.length).toBeLessThan(10);
 
         cloneSpy.mockRestore();
+    });
+    it('reads the East Asian font family for a CJK selection', () => {
+        const body: IDocumentBody = {
+            dataStream: '原料药ABC\r\n',
+            textRuns: [
+                { st: 0, ed: 3, ts: { ff: 'Times New Roman', eastAsiaFontFamily: '宋体', fs: 18 } },
+                { st: 3, ed: 6, ts: { ff: 'Arial', fs: 18 } },
+            ],
+            paragraphs: [{ paragraphId: 'cjk', startIndex: 8 }],
+        };
+        const range = { startOffset: 0, endOffset: 3, collapsed: false } satisfies ITextRangeWithStyle;
+
+        const style = getStyleInTextRange(body, range, {});
+
+        // The font selector shows eastAsiaFontFamily for CJK text instead of the Latin `ff` slot.
+        expect(style.ff).toBe('Times New Roman');
+        expect(style.eastAsiaFontFamily).toBe('宋体');
+        expect(style.fs).toBe(18);
     });
 });
 
@@ -232,6 +259,39 @@ describe('Test inline format commands', () => {
                 }
             }
         });
+    });
+
+    it.each(['', 'header', 'footer'])('formats initially plain text in segment %j and restores styles through undo/redo', async (segmentId) => {
+        const plainBody = (): IDocumentBody => ({
+            dataStream: 'Plain text\r\n',
+            textRuns: [],
+            paragraphs: [{ paragraphId: 'plain', startIndex: 10 }],
+        });
+        const unitId = 'plain-format-doc';
+        const document = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            id: unitId,
+            body: plainBody(),
+            headers: { header: { headerId: 'header', body: plainBody() } },
+            footers: { footer: { footerId: 'footer', body: plainBody() } },
+        });
+        get(IUniverInstanceService).focusUnit(unitId);
+        const selections = get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+        selections.__TEST_ONLY_add([{ startOffset: 6, endOffset: 10, collapsed: false, isActive: true, segmentId }]);
+
+        await commandService.executeCommand(SetInlineFormatBoldCommand.id);
+        await commandService.executeCommand(SetInlineFormatFontSizeCommand.id, { value: 20 });
+        const formattedBody = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+        expect(formattedBody?.textRuns).toEqual([{ st: 6, ed: 10, ts: { bl: BooleanNumber.TRUE, fs: 20 } }]);
+        for (const other of ['', 'header', 'footer'].filter((id) => id !== segmentId)) {
+            expect(document.getSelfOrHeaderFooterModel(other)?.getBody()?.textRuns).toEqual([]);
+        }
+        const snapshot = Tools.deepClone(document.getSnapshot());
+        await commandService.executeCommand(UndoCommand.id);
+        expect(document.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns)
+            .toEqual([{ st: 6, ed: 10, ts: { bl: BooleanNumber.TRUE } }]);
+        await commandService.executeCommand(RedoCommand.id);
+        expect(document.getSnapshot()).toEqual(snapshot);
     });
 
     it('keeps retained typing style when toggling bold at a collapsed caret without a document mutation', async () => {
@@ -442,6 +502,24 @@ describe('Test inline format commands', () => {
     });
 
     describe('Set Text color by SetInlineFormatCommand', () => {
+        it('preserves an imported Word theme through unrelated edits and undoing a recolor', async () => {
+            const model = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+            const snapshot = Tools.deepClone(model.getSnapshot());
+            const color = { th: ThemeColorType.ACCENT1, rgb: '#278452', themeRef: 'accent1' } satisfies ITextStyle['cl'];
+            snapshot.body!.textRuns![0].ts!.cl = color;
+            model.reset(snapshot);
+
+            await commandService.executeCommand(SetInlineFormatBoldCommand.id);
+            expect(getFormatValueAt('cl', 1)).toEqual(color);
+            await commandService.executeCommand(SetInlineFormatTextColorCommand.id, { value: '#334455' });
+            expect(getFormatValueAt('cl', 1)).toEqual({ rgb: '#334455' });
+            await commandService.executeCommand(UndoCommand.id);
+            expect(getFormatValueAt('cl', 1)).toEqual(color);
+
+            await commandService.executeCommand(SetInlineFormatTextColorCommand.id, { value: color.rgb });
+            expect(getFormatValueAt('cl', 1)).toEqual({ rgb: color.rgb });
+        });
+
         it('Should change text in range(0, 5) to #000000', async () => {
             expect(getFormatValueAt('cl', 1)).toStrictEqual({
                 rgb: 'rgb(0, 40, 86)',
@@ -606,5 +684,59 @@ describe('Test inline format commands', () => {
                 color: '#222222',
             });
         });
+    });
+});
+
+describe('Test inline format commands on East Asian text', () => {
+    let univer: Univer;
+    let get: Injector['get'];
+    let commandService: ICommandService;
+
+    beforeEach(() => {
+        const testBed = createCommandTestBed({
+            id: 'test-doc',
+            body: {
+                dataStream: '原料药的质量控制\r\n',
+                textRuns: [{ st: 0, ed: 8, ts: { fs: 12 } }],
+                paragraphs: [{ startIndex: 8, paragraphId: 'cjk-paragraph' }],
+                sectionBreaks: [],
+                customBlocks: [],
+            },
+            documentStyle: {
+                pageSize: { width: 594.3, height: 840.51 },
+                marginTop: 72,
+                marginBottom: 72,
+                marginRight: 90,
+                marginLeft: 90,
+            },
+        });
+        univer = testBed.univer;
+        get = testBed.get;
+
+        commandService = get(ICommandService);
+        commandService.registerCommand(SetInlineFormatCommand);
+        commandService.registerCommand(SetInlineFormatFontFamilyCommand);
+        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
+
+        const selectionManager = get(DocSelectionManagerService);
+        selectionManager.__TEST_ONLY_setCurrentSelection({ unitId: 'test-doc', subUnitId: 'test-doc' });
+        selectionManager.__TEST_ONLY_add([{
+            startOffset: 0,
+            endOffset: 8,
+            collapsed: false,
+            isActive: true,
+        }]);
+    });
+
+    afterEach(() => univer.dispose());
+
+    it('applies a picked font to the East Asian slot as well', async () => {
+        await commandService.executeCommand(SetInlineFormatFontFamilyCommand.id, { value: '黑体' });
+
+        const docsModel = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC);
+        const ts = docsModel?.getBody()?.textRuns?.[0].ts;
+
+        expect(ts?.ff).toBe('黑体');
+        expect(ts?.eastAsiaFontFamily).toBe('黑体');
     });
 });

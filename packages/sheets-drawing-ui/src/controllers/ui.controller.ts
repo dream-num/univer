@@ -19,17 +19,16 @@ import { IDrawingManagerService } from '@univerjs/drawing';
 import { IShortcutService, ISidebarService } from '@univerjs/ui';
 import { DeleteDrawingsCommand } from '../commands/commands/delete-drawings.command';
 import { FlipSheetDrawingCommand } from '../commands/commands/flip-drawings.command';
-import { GroupSheetDrawingCommand } from '../commands/commands/group-sheet-drawing.command';
 import { InsertCellImageCommand, InsertFloatImageCommand } from '../commands/commands/insert-image.command';
 import { MoveDrawingsCommand } from '../commands/commands/move-drawings.command';
 import { SaveCellImagesCommand } from '../commands/commands/save-cell-images.command';
-import { UngroupSheetDrawingCommand } from '../commands/commands/ungroup-sheet-drawing.command';
 import {
     AddWorksheetBackgroundImageCommand,
     DeleteWorksheetBackgroundImageCommand,
 } from '../commands/commands/worksheet-background-image.command';
 import { EditSheetDrawingOperation } from '../commands/operations/edit-sheet-drawing.operation';
 import { SidebarSheetDrawingOperation } from '../commands/operations/open-drawing-panel.operation';
+import { PreviewSheetImageOpacityOperation } from '../commands/operations/preview-sheet-image-opacity.operation';
 import { COMPONENT_SHEET_DRAWING_PANEL } from '../views/sheet-image-panel/component-name';
 import {
     DeleteDrawingsShortcutItem,
@@ -62,12 +61,11 @@ export class SheetDrawingUIController extends Disposable {
             DeleteWorksheetBackgroundImageCommand,
             SidebarSheetDrawingOperation,
             EditSheetDrawingOperation,
-            GroupSheetDrawingCommand,
-            UngroupSheetDrawingCommand,
             MoveDrawingsCommand,
             DeleteDrawingsCommand,
             SaveCellImagesCommand,
             FlipSheetDrawingCommand,
+            PreviewSheetImageOpacityOperation,
         ].forEach((command) => this.disposeWithMe(this._commandService.registerCommand(command)));
     }
 

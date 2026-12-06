@@ -23,9 +23,9 @@ import type {
     Nullable,
 } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam, IDrawingOrderMapParam } from '@univerjs/drawing';
-import type { BaseObject, Image, IShapeProps, Scene, Shape } from '@univerjs/engine-render';
-import type { ISetDrawingAlignOperationParams } from '../commands/operations/drawing-align.operation';
+import type { BaseObject, Image, Scene } from '@univerjs/engine-render';
 import {
+    BooleanNumber,
     checkIfMove,
     Disposable,
     ICommandService,
@@ -42,8 +42,8 @@ import {
     DrawingGroupObject,
     Group,
     IRenderManagerService,
-    RENDER_CLASS_TYPE,
 } from '@univerjs/engine-render';
+import type { ISetDrawingAlignOperationParams } from '../commands/operations/drawing-align.operation';
 import { AlignType, SetDrawingAlignOperation } from '../commands/operations/drawing-align.operation';
 import { CloseImageCropOperation } from '../commands/operations/image-crop.operation';
 import { ensureDrawingRenderLayer } from '../services/drawing-render.service';
@@ -293,18 +293,7 @@ export class DrawingUpdateController extends Disposable {
                 return;
             }
 
-            if (object.classType === RENDER_CLASS_TYPE.GROUP) {
-                object.transformByState({ left: transform.left, top: transform.top });
-            } else {
-                object.transformByState(transform);
-            }
-
-            // const group = object?.ancestorGroup;
-            // if (group != null && objects.includes(group) === false) {
-            //     objects.push(group);
-            // } else if (object != null && objects.includes(object) === false) {
-            //     objects.push(object);
-            // }
+            object.transformByState(transform);
         });
 
         if (objects.length === 0) {
@@ -332,7 +321,17 @@ export class DrawingUpdateController extends Disposable {
             );
         }
         // group.reCalculateObjects();
-        parent.transform && group.transformByState({ left: parent.transform.left, top: parent.transform.top, width: parent.transform.width, height: parent.transform.height, angle: parent.transform.angle });
+        parent.transform && group.transformByState({
+            left: parent.transform.left,
+            top: parent.transform.top,
+            width: parent.transform.width,
+            height: parent.transform.height,
+            angle: parent.transform.angle ?? 0,
+            flipX: parent.transform.flipX ?? false,
+            flipY: parent.transform.flipY ?? false,
+            skewX: parent.transform.skewX ?? 0,
+            skewY: parent.transform.skewY ?? 0,
+        });
 
         transformer.clearSelectedObjects();
         transformer.setSelectedControl(group);
@@ -426,11 +425,7 @@ export class DrawingUpdateController extends Disposable {
                 return;
             }
 
-            if (object.classType === RENDER_CLASS_TYPE.GROUP) {
-                object.transformByState({ left: transform.left, top: transform.top });
-            } else {
-                object.transformByState(transform);
-            }
+            object.transformByState(transform);
 
             // transform && object.transformByState(transform);
 
@@ -643,14 +638,14 @@ export class DrawingUpdateController extends Disposable {
 
         drawingIds.forEach((drawingId) => {
             const oKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId });
-            const drawingShapes = scene.fuzzyMathObjects(oKey, true) as Shape<IShapeProps>[];
-            if (drawingShapes == null || drawingShapes.length === 0) {
+            const drawingObjects = scene.fuzzyMathObjects(oKey, true);
+            if (drawingObjects.length === 0) {
                 return;
             }
             const index = this._drawingManagerService.getDrawingOrder(unitId, subUnitId).indexOf(drawingId);
-            for (const shape of drawingShapes) {
-                shape.setProps({ zIndex: index });
-                shape.makeDirty();
+            for (const object of drawingObjects) {
+                object.zIndex = index;
+                object.makeDirty();
             }
         });
     }
@@ -710,6 +705,19 @@ export class DrawingUpdateController extends Disposable {
 
                     if (disposeDrawingRenderObject(scene, param)) {
                         scene.getTransformer()?.clearSelectedObjects();
+                    } else {
+                        // A drawing-specific renderer may have removed the object before this subscriber runs.
+                        const transformer = scene.getTransformer();
+                        const key = getDrawingShapeKeyByDrawingSearch(param);
+                        const selectedKeys = [...(transformer?.getSelectedObjectMap().keys() ?? [])]
+                            .filter((selectedKey) => selectedKey === key || selectedKey.startsWith(`${key}#-#`));
+                        if (selectedKeys.length > 0) {
+                            if (selectedKeys.length === transformer?.getSelectedObjectMap().size) {
+                                transformer.clearSelectedObjects();
+                            } else {
+                                transformer?.clearControlByIds(selectedKeys);
+                            }
+                        }
                     }
                 });
             })
@@ -786,35 +794,43 @@ export class DrawingUpdateController extends Disposable {
                         return true;
                     }
 
-                    const drawingShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId });
-                    const drawingShape = scene.getObjectIncludeInGroup(drawingShapeKey);
                     const drawingParamWithRefreshMetadata = mergeRefreshMetadata(drawingParam, param);
-
-                    if (drawingShape == null) {
-                        if (drawingParamWithRefreshMetadata.hidden === true) {
-                            return true;
+                    const isMultiTransform = drawingParam.isMultiTransform === BooleanNumber.TRUE;
+                    const transforms = isMultiTransform ? drawingParam.transforms ?? [] : [transform];
+                    let hasMissingShape = false;
+                    transforms.forEach((instanceTransform, index) => {
+                        const drawingShapeKey = getDrawingShapeKeyByDrawingSearch(
+                            { unitId, subUnitId, drawingId },
+                            isMultiTransform ? index : undefined
+                        );
+                        const drawingShape = scene.getObjectIncludeInGroup(drawingShapeKey);
+                        if (drawingShape == null) {
+                            hasMissingShape = true;
+                            return;
                         }
+
+                        const {
+                            left = 0,
+                            top = 0,
+                            width = 0,
+                            height = 0,
+                            angle = 0,
+                            flipX = false,
+                            flipY = false,
+                            skewX = 0,
+                            skewY = 0,
+                        } = instanceTransform;
+
+                        drawingShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
+                        (drawingShape as Image).setClipBounds?.((instanceTransform as IDrawingTransformStateWithClipBounds).clipBounds);
+                        syncDrawingHiddenState(drawingShape, drawingParamWithRefreshMetadata);
+                        syncDrawingSelectableState(drawingShape, drawingParamWithRefreshMetadata, scene, this._drawingManagerService);
+                        ensureDrawingRenderLayer(scene, drawingShape, drawingParamWithRefreshMetadata);
+                    });
+                    // Repeated drawings only have indexed shapes; looking up the base key would reload them forever.
+                    if (hasMissingShape && drawingParamWithRefreshMetadata.hidden !== true) {
                         this._drawingManagerService.addNotification([{ unitId, subUnitId, drawingId }]);
-                        return true;
                     }
-
-                    const {
-                        left = 0,
-                        top = 0,
-                        width = 0,
-                        height = 0,
-                        angle = 0,
-                        flipX = false,
-                        flipY = false,
-                        skewX = 0,
-                        skewY = 0,
-                    } = transform;
-
-                    drawingShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
-                    (drawingShape as Image).setClipBounds?.((transform as IDrawingTransformStateWithClipBounds).clipBounds);
-                    syncDrawingHiddenState(drawingShape as BaseObject, drawingParamWithRefreshMetadata);
-                    syncDrawingSelectableState(drawingShape as BaseObject, drawingParamWithRefreshMetadata, scene, this._drawingManagerService);
-                    ensureDrawingRenderLayer(scene, drawingShape as BaseObject, drawingParamWithRefreshMetadata);
                 });
             })
         );

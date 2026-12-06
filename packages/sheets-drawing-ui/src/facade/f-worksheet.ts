@@ -19,13 +19,17 @@ import type { ISheetFloatDom } from '@univerjs/sheets-drawing';
 import type { ICanvasFloatDom, ICanvasFloatDomInfo, IDOMAnchor } from '@univerjs/sheets-drawing-ui';
 import type { IFComponentKey } from '@univerjs/sheets-ui/facade';
 import type { FRange } from '@univerjs/sheets/facade';
-import type { ISaveCellImagesOptions } from './f-range';
 import { SheetSkeletonService } from '@univerjs/sheets';
-import { ISheetDrawingService, SetSheetDrawingCommand, transformToAxisAlignPosition, transformToDrawingPosition } from '@univerjs/sheets-drawing';
+import {
+    ISheetDrawingService,
+    SetSheetDrawingCommand,
+    transformToAxisAlignPosition,
+} from '@univerjs/sheets-drawing';
 import { FileNamePart, IBatchSaveImagesService, SheetCanvasFloatDomManagerService } from '@univerjs/sheets-drawing-ui';
 import { transformComponentKey } from '@univerjs/sheets-ui/facade';
 import { FWorksheet } from '@univerjs/sheets/facade';
 import { ComponentManager } from '@univerjs/ui';
+import type { ISaveCellImagesOptions } from './f-range';
 
 // why omit this key? if componentKey is missing, then which component should be used?
 export interface IFICanvasFloatDom extends Omit<ICanvasFloatDom, 'componentKey' | 'unitId' | 'subUnitId'>, IFComponentKey { }
@@ -77,6 +81,10 @@ export interface IFWorksheetDrawingUIMixin {
 
     /**
      * Update float dom position and properties
+     *
+     * For multiple floating DOM elements on this worksheet, prefer {@link FWorksheet.batchUpdateFloatDoms}
+     * with an array of `{ id, config }` updates instead of calling this method in a loop.
+     *
      * @param {string} id - float dom id
      * @param {Partial<IFCanvasFloatDomResult>} config - new float dom config
      * @returns {FWorksheet} The worksheet instance for chaining
@@ -424,19 +432,31 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
     override getFloatDomById(id: string): Nullable<IFCanvasFloatDomResult> {
         const floatDomService = this._injector.get(SheetCanvasFloatDomManagerService);
         const info = floatDomService.getFloatDomInfo(id);
-        if (!info) return null;
+        return info ? this._getFloatDomResult(info) : null;
+    }
 
-        const { unitId, subUnitId } = info;
-        const { rect } = info;
-        const state = rect.getState();
-        const { left = 0, top = 0, width = 0, height = 0, flipX = false, flipY = false, angle = 0, skewX = 0, skewY = 0 } = state;
-        const drawingParm = this._injector.get(ISheetDrawingService).getDrawingByParam({
-            drawingId: info.id,
+    override getAllFloatDoms(): IFCanvasFloatDomResult[] {
+        const floatDomService = this._injector.get(SheetCanvasFloatDomManagerService);
+        const unitId = this._workbook.getUnitId();
+        const subUnitId = this._worksheet.getSheetId();
+
+        return floatDomService.getFloatDomsBySubUnitId(unitId, subUnitId)
+            .map((info) => this._getFloatDomResult(info))
+            .filter((dom): dom is IFCanvasFloatDomResult => dom != null);
+    }
+
+    private _getFloatDomResult(info: ICanvasFloatDomInfo): Nullable<IFCanvasFloatDomResult> {
+        const { unitId, subUnitId, id, rect, runtimeMetadata } = info;
+        const metadata = runtimeMetadata ?? (this._injector.get(ISheetDrawingService).getDrawingByParam({
+            drawingId: id,
             unitId,
             subUnitId,
-        })! as ISheetFloatDom;
+        }) as ISheetFloatDom | undefined);
+        if (!metadata) {
+            return null;
+        }
 
-        if (!drawingParm) return null;
+        const { left = 0, top = 0, width = 0, height = 0, flipX = false, flipY = false, angle = 0, skewX = 0, skewY = 0 } = rect.getState();
 
         return {
             position: {
@@ -450,50 +470,11 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
                 skewX,
                 skewY,
             },
-            componentKey: drawingParm.componentKey,
-            allowTransform: drawingParm.allowTransform,
-            data: drawingParm.data,
-            id: info.id,
+            componentKey: metadata.componentKey,
+            allowTransform: metadata.allowTransform,
+            data: metadata.data,
+            id,
         };
-    }
-
-    override getAllFloatDoms(): IFCanvasFloatDomResult[] {
-        const floatDomService = this._injector.get(SheetCanvasFloatDomManagerService);
-        const unitId = this._workbook.getUnitId();
-        const subUnitId = this._worksheet.getSheetId();
-
-        return Array.from(floatDomService.getFloatDomsBySubUnitId(unitId, subUnitId).values())
-            .map((info): IFCanvasFloatDomResult | null => {
-                const { rect } = info;
-                const drawingParm = this._injector.get(ISheetDrawingService).getDrawingByParam({
-                    drawingId: info.id,
-                    unitId,
-                    subUnitId,
-                })! as ISheetFloatDom;
-
-                if (!drawingParm) return null;
-
-                const { left, top, width, height, flipX, flipY, angle, skewX, skewY } = rect.getState();
-
-                return {
-                    position: {
-                        left,
-                        top,
-                        width,
-                        height,
-                        flipX,
-                        flipY,
-                        angle,
-                        skewX,
-                        skewY,
-                    },
-                    componentKey: drawingParm.componentKey,
-                    allowTransform: drawingParm.allowTransform,
-                    data: drawingParm.data,
-                    id: info.id,
-                };
-            })
-            .filter((dom): dom is IFCanvasFloatDomResult => dom != null);
     }
 
     override updateFloatDom(id: string, config: Partial<Omit<IFCanvasFloatDomResult, 'id'>>): this {
@@ -517,16 +498,13 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
             componentKey: config.componentKey || drawingParm.componentKey,
             allowTransform: config.allowTransform !== undefined ? config.allowTransform : drawingParm.allowTransform,
             data: config.data || drawingParm.data,
-            sheetTransform: config.position
-                ? transformToDrawingPosition(config.position, skeleton) ?? drawingParm.sheetTransform
-                : drawingParm.sheetTransform,
             transform: {
                 ...drawingParm.transform,
                 ...config.position, // Merge with existing transform
             },
             axisAlignSheetTransform: config.position
-                ? transformToAxisAlignPosition(config.position, skeleton) ?? drawingParm.sheetTransform
-                : drawingParm.sheetTransform,
+                ? transformToAxisAlignPosition(config.position, skeleton) ?? drawingParm.axisAlignSheetTransform
+                : drawingParm.axisAlignSheetTransform,
         };
 
         const res = this._commandService.syncExecuteCommand(SetSheetDrawingCommand.id, { unitId, subUnitId, drawings: [newParam] });
@@ -563,16 +541,13 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
                 componentKey: update.config.componentKey || drawingParm.componentKey,
                 allowTransform: update.config.allowTransform !== undefined ? update.config.allowTransform : drawingParm.allowTransform,
                 data: update.config.data || drawingParm.data,
-                sheetTransform: update.config.position
-                    ? transformToDrawingPosition(update.config.position, skeleton) ?? drawingParm.sheetTransform
-                    : drawingParm.sheetTransform,
                 transform: {
                     ...drawingParm.transform,
                     ...update.config.position, // Merge with existing transform
                 },
                 axisAlignSheetTransform: update.config.position
-                    ? transformToAxisAlignPosition(update.config.position, skeleton) ?? drawingParm.sheetTransform
-                    : drawingParm.sheetTransform,
+                    ? transformToAxisAlignPosition(update.config.position, skeleton) ?? drawingParm.axisAlignSheetTransform
+                    : drawingParm.axisAlignSheetTransform,
             };
 
             drawings.push(newParam);

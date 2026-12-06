@@ -59,14 +59,15 @@ export interface IDocumentSkeletonParagraphBorders {
 }
 
 export interface ISkeletonResourceReference {
-    skeHeaders: Map<string, Map<number, IDocumentSkeletonHeaderFooter>>; // id:{ width: IDocumentSkeletonHeaderFooter }
-    skeFooters: Map<string, Map<number, IDocumentSkeletonHeaderFooter>>;
+    skeHeaders: Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>>; // id:{ width: IDocumentSkeletonHeaderFooter }
+    skeFooters: Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>>;
     /* Global cache, does not participate in rendering, only helps skeleton generation */
     skeListLevel?: Map<string, IParagraphList[][]>; // ordered list cache, id: { level: max(width) bullet }
     drawingAnchor?: Map<string, Map<number, IDocumentSkeletonDrawingAnchor>>; // Anchor point to assist floating element positioning
 }
 
 export interface IDocumentSkeletonDrawingAnchor {
+    left?: number;
     elements: IDocumentSkeletonLine[]; // element: lines, tr
     paragraphIndex: number; // block id
     top: number; // relative height for previous block
@@ -103,6 +104,10 @@ export interface IDocumentSkeletonPage {
     sections: IDocumentSkeletonSection[];
     headerId: string;
     footerId: string;
+    /** Per-page field geometry; plain stories keep the legacy width cache key. */
+    fieldsResolved?: boolean;
+    headerLayoutKey?: string;
+    footerLayoutKey?: string;
     // page
     pageWidth: number; // default Infinity, The current page width follows the snapshot configuration, determined jointly by documentStyle and sectionBreak, representing the static limit for each page, unrelated to the actual content's text width.
     pageHeight: number; // default Infinity, The current page's height follows the snapshot configuration, jointly determined by documentStyle and sectionBreak, representing the static limit for each page, unrelated to the total height of the actual content's text.
@@ -120,6 +125,7 @@ export interface IDocumentSkeletonPage {
 
     pageNumber: number; // page number
     pageNumberStart: number; // start page number
+    pageNumberFormat?: string;
     verticalAlign: boolean; // vertical align, only effective for one page
     angle: number; // rotation angle, only effective for one page
     width: number; // actual or content width，default 0
@@ -280,8 +286,10 @@ export interface IDocumentSkeletonLine {
     paragraphBorders?: IDocumentSkeletonParagraphBorders;
     paragraphPaddingLeft?: number;
     paragraphPaddingRight?: number;
+    paragraphBorderPaddingLeft?: number;
     borderTopSpace?: number;
     borderBottomSpace?: number;
+    minimumLineLeading?: number; // Minimum spacing before the natural font box, outside its paragraph border.
     backgroundColor?: IColorStyle; // backgroundColor
     bullet?: IDocumentSkeletonBullet; // unordered and ordered list bullet
     width?: number; // the actual width of a line
@@ -326,6 +334,12 @@ export interface IDocumentSkeletonGlyph {
     left: number; // left
     count: number; // count, content length，default 1
     content: string; // content
+    /** Runtime text reserved for shared page-field fitting; content keeps the displayed value. */
+    fieldLayoutContent?: string;
+    /** Painted reference expansion that does not advance the original source offset. */
+    referenceSourceBoundary?: boolean;
+    /** A Word manual line break that preserves the preceding text's natural spacing. */
+    suppressLineExpansion?: boolean;
     raw: string;
     adjustability: IAdjustability; // The adjustability of the glyph.
     isJustifiable: boolean; // Whether this glyph is justifiable for CJK scripts.
@@ -342,6 +356,8 @@ export interface IDocumentSkeletonGlyph {
     kerningAdjustment?: number;
     tabLeader?: TabStopLeader;
     tabAlignedTextWidth?: number;
+    /** Width of the first breakable numeric group after an alignment tab. */
+    tabAlignedNumberWidth?: number;
     /** Runtime-only positions for tracked text that shares one shaping glyph. */
     textSpacing?: { content: string; segments: Array<{ content: string; left: number }> };
 }
@@ -353,6 +369,7 @@ export interface IDocumentSkeletonBullet {
     fontStyle?: IDocumentSkeletonFontStyle; // fontStyle converted from IDocumentLayoutTextStyle to canvas font
     startIndexItem: number; // startIndexItem, list start index
     startNumber?: number; // zero-based start number retained across a restarted sequence
+    counterStartsApplied?: readonly string[];
     // bBox: IDocumentSkeletonBoundingBox; // bBox text position information
     nestingLevel?: INestingLevel;
     bulletAlign?: BulletAlignment;
@@ -375,7 +392,11 @@ export interface IDocumentSkeletonDrawing {
     angle: number; // rotation
     initialState: boolean; // whether initialized
     drawingOrigin: IDocDrawingBase;
+    wrapPolygonTopOffset?: number; // Original fragment's top in the merged page.
     columnLeft: number;
+    blockAnchorLeft?: number; // Paragraph indent used by floating column anchors.
+    normalizeTraditionalColumnAnchor?: boolean; // Preserve the legacy paragraph/column origin when editing positions.
+    pageAnchorLeft?: number; // Page margin removed from traditional floating page/margin coordinates.
     isPageBreak: boolean;
     lineTop: number;
     lineHeight: number;
@@ -409,6 +430,7 @@ export interface IDocumentSkeletonBoundingBox {
     fontAscent?: number;
     fontDescent?: number;
     normalLineHeight?: number; // Normal font spacing, including leading when available, for Word AUTO spacing.
+    lineLeading?: number; // Word font leading included in the shared baseline beside inline objects.
     aba: number; // actualBoundingBoxAscent
     abd: number; // actualBoundingBoxDescent
     sp: number; // strikeoutPosition

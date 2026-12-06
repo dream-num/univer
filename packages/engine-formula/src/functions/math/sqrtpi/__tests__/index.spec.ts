@@ -14,76 +14,29 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Sqrtpi } from '../index';
 
-describe('Test sqrtpi function', () => {
-    const testFunction = new Sqrtpi(FUNCTION_NAMES_MATH.SQRTPI);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[0, 1, 4, true, false, null], [1, 4, -1, 'test', { error: ErrorType.NA }, { error: ErrorType.NAME }]]],
+        expected: [[0, 1.7724538509055159, 3.5449077018110318, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, 0], [1.7724538509055159, 3.5449077018110318, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NA }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is blank cell', args: [null], expected: 0 },
+    { label: 'Value is boolean', args: [true], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [1], expected: 1.7724538509055159 },
+    { label: 'Value is normal string', args: ['test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number negative', args: [-2], expected: { error: ErrorType.NUM } },
+    { label: 'Value is number string', args: ['1.5'], expected: 2.1708037636748028 },
+];
 
-    describe('Sqrtpi', () => {
-        it('Value is normal number', () => {
-            const value = NumberValueObject.create(1);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(1.77245385091);
-        });
-
-        it('Value is number negative', () => {
-            const value = NumberValueObject.create(-2);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is number string', () => {
-            const value = StringValueObject.create('1.5');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(2.17080376367);
-        });
-
-        it('Value is normal string', () => {
-            const value = StringValueObject.create('test');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const value = BooleanValueObject.create(true);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(1.77245385091);
-        });
-
-        it('Value is blank cell', () => {
-            const value = NullValueObject.create();
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(0);
-        });
-
-        it('Value is error', () => {
-            const value = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const valueArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(valueArray);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
+describe('SQRTPI', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.SQRTPI, testCase);
     });
 });

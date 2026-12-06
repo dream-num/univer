@@ -56,6 +56,8 @@ const locale: typeof enUS = {
             recovering: 'در حال بازیابی صفحه‌آرایی سند…',
         },
         toolbar: {
+            zoom: 'بزرگ‌نمایی',
+            fullscreen: 'تمام‌صفحه',
             font: 'فونت',
             fontSize: 'اندازه فونت',
             bold: 'پررنگ',
@@ -83,7 +85,7 @@ const locale: typeof enUS = {
             alignLeft: 'تراز چپ',
             alignCenter: 'تراز وسط',
             alignRight: 'تراز راست',
-            alignJustify: 'توجیه',
+            alignJustify: 'تراز دوطرفه',
             horizontalLine: 'خط افقی',
             headerFooter: 'هدر و فوتر',
             pageSetup: 'تنظیمات صفحه',
@@ -118,6 +120,19 @@ const locale: typeof enUS = {
             deleteTable: 'حذف جدول',
         },
         headerFooter: {
+            navigation: 'پیمایش',
+            options: 'گزینه‌ها',
+            position: 'موقعیت',
+            refreshFields: 'به‌روزرسانی فیلدها',
+            pageNumber: 'شماره صفحه',
+            currentPage: 'صفحه فعلی',
+            totalPages: 'تعداد کل صفحات',
+            dateTime: 'تاریخ و زمان',
+            updateAutomatically: 'به‌روزرسانی خودکار',
+            insertFailed: 'سند تغییر کرده یا قابل ویرایش نیست. این پنجره را ببندید و دوباره تلاش کنید.',
+            goToHeader: 'رفتن به سرصفحه',
+            goToFooter: 'رفتن به پاصفحه',
+
             linkToPrevious: 'پیوند به قبلی',
             header: 'هدر',
             footer: 'فوتر',
@@ -170,6 +185,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'تنظیمات بخش',
             },
             paragraphSetting: {
+                wordWrap: 'اجازه شکستن متن لاتین در میانهٔ کلمه',
                 alignment: 'تراز',
                 indentation: 'تورفتگی',
                 left: 'چپ',
@@ -228,6 +244,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'کاهش تورفتگی',
             defaultTextColor: 'رنگ پیش‌فرض متن',
             noBackground: 'بدون پس‌زمینه',
+        },
+        heading: {
+            collapse: 'جمع کردن',
+            expand: 'باز کردن',
         },
         'page-settings': {
             'document-setting': 'تنظیمات سند',

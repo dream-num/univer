@@ -19,6 +19,20 @@
 import type { ICustomRange, IDocumentBody, IDocumentData, IStyleData, ITextRun, ITextStyle, Nullable } from '@univerjs/core';
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ISheetSkeletonManagerParam } from '@univerjs/sheets';
+import {
+    createDocumentModelWithStyle,
+    createParagraphId,
+    CustomRangeType,
+    DEFAULT_WORKSHEET_ROW_HEIGHT,
+    generateRandomId,
+    getNumfmtParseValueFilter,
+    isDefaultFormat,
+    isSafeUrl,
+    numfmt,
+    ObjectMatrix,
+    skipParseTagNames,
+} from '@univerjs/core';
+import { handleStringToStyle, textTrim } from '@univerjs/ui';
 import type {
     ICellDataWithSpanInfo,
     IClipboardPropertyItem,
@@ -26,8 +40,6 @@ import type {
     IUniverSheetCopyDataModel,
 } from '../type';
 import type { IAfterProcessRule, IPastePlugin } from './paste-plugins/type';
-import { createDocumentModelWithStyle, createParagraphId, CustomRangeType, DEFAULT_WORKSHEET_ROW_HEIGHT, generateRandomId, getNumfmtParseValueFilter, isDefaultFormat, isSafeUrl, numfmt, ObjectMatrix, skipParseTagNames } from '@univerjs/core';
-import { handleStringToStyle, textTrim } from '@univerjs/ui';
 import { extractNodeStyle } from './parse-node-style';
 import parseToDom, { convertToCellStyle, generateParagraphs } from './utils';
 
@@ -190,9 +202,10 @@ export class HtmlToUSMService {
                 } else {
                     cellDataStream = `${dataStream.substring(starts[i], starts[i + 1] - 1)}\r\n`;
                 }
+                const end = starts[i + 1] ?? dataStream.length;
                 const cellTextRuns: ITextRun[] = [];
                 textRuns?.forEach((t) => {
-                    if (t.st >= starts[i] && t.ed <= starts[i + 1]) {
+                    if (t.st >= starts[i] && t.ed <= end) {
                         cellTextRuns.push({
                             st: t.st - starts[i],
                             ed: t.ed - starts[i],
@@ -202,7 +215,7 @@ export class HtmlToUSMService {
                 });
                 const cellCustomRanges: ICustomRange[] = [];
                 customRanges?.forEach((c) => {
-                    if (c.startIndex >= starts[i] && c.endIndex <= starts[i + 1]) {
+                    if (c.startIndex >= starts[i] && c.endIndex <= end) {
                         cellCustomRanges.push({
                             ...c,
                             startIndex: c.startIndex - starts[i],
@@ -238,14 +251,13 @@ export class HtmlToUSMService {
                     customRanges,
                 };
 
-                if (!customRanges?.length) {
-                    valueMatrix.setValue(0, 0, convertToCellStyle({ v: dataStream }, dataStream, textRuns));
-                } else {
-                    const p = this._generateDocumentDataModelSnapshot({
+                const cell: ICellDataWithSpanInfo = { v: dataStream };
+                if (textRuns?.length || customRanges?.length) {
+                    cell.p = this._generateDocumentDataModelSnapshot({
                         body: singleDocBody,
                     });
-                    valueMatrix.setValue(0, 0, convertToCellStyle({ v: dataStream, p }, dataStream, textRuns));
                 }
+                valueMatrix.setValue(0, 0, convertToCellStyle(cell, dataStream, textRuns));
 
                 rowProperties.push({}); // TODO@yuhongz
             }
@@ -427,7 +439,12 @@ export class HtmlToUSMService {
                             i--;
                         }
                     }
-                    if (value?.richTextParma?.p?.body?.textRuns?.length === 0) {
+                    if (
+                        value?.richTextParma?.p?.body?.textRuns?.length === 0 &&
+                        (value.richTextParma.p.body.paragraphs?.length ?? 0) < 2 &&
+                        !value.richTextParma.p.body.customRanges?.length &&
+                        !value.richTextParma.p.body.customBlocks?.length
+                    ) {
                         value.content = value?.richTextParma?.v;
                         delete value.richTextParma;
                     }
@@ -488,6 +505,7 @@ export class HtmlToUSMService {
                 let cellStyle = '';
                 const rowSpan = Number(cell.getAttribute('rowSpan')) || 1;
                 const colSpan = Number(cell.getAttribute('colSpan')) || 1;
+                const ignoreColSpan = isIgnoredColSpan(cell);
 
                 cellStyle = this._getStyle(cell as HTMLElement, rowStyle);
 
@@ -560,7 +578,8 @@ export class HtmlToUSMService {
 
                 const cellValue = {
                     rowSpan,
-                    colSpan,
+                    // Excel uses ignored spans for text overflow. Keep their layout width without creating a merge.
+                    colSpan: ignoreColSpan ? 1 : colSpan,
                     content: cellText,
                     style: cellStyle,
                     richTextParma: {
@@ -685,7 +704,7 @@ export class HtmlToUSMService {
         let cellText = '';
         let cellRichStyle;
         const isRichText = /<[^>]+>/.test(cellHtml);
-        if (isRichText && skeleton) {
+        if (isRichText && (skeleton || /<br\b/i.test(cellHtml))) {
             const newDocBody: IDocumentBody = {
                 dataStream: '',
                 textRuns: [],
@@ -956,12 +975,6 @@ function parseColGroup(raw: string): IClipboardPropertyItem[] | null {
     return colProperties;
 }
 
-function childNodeToHTML(node: ChildNode) {
-    const serializer = new XMLSerializer();
-    const htmlString = serializer.serializeToString(node);
-    return htmlString;
-}
-
 function decodeHTMLEntities(input: string): string {
     const entities: { [key: string]: string } = {
         '&lt;': '<',
@@ -972,11 +985,45 @@ function decodeHTMLEntities(input: string): string {
         '&nbsp;': ' ',
     };
 
-    return input.replace(/&lt;|&gt;|&amp;|&quot;|&#39;|&nbsp;|<br>/g, (match) => entities[match]);
+    return input.replace(/&lt;|&gt;|&amp;|&quot;|&#39;|&nbsp;|<br\s*\/?>/gi, (match) => {
+        if (/^<br/i.test(match)) {
+            return '\r';
+        }
+        return entities[match];
+    });
 }
 
 function normalizePlainCellText(input: string): string {
     return input.replace(/[\r\n]/g, '').replace(/\u00A0/g, ' ');
+}
+
+/**
+ * Excel marks text-overflow spans with `mso-ignore:colspan`, meaning the span only keeps the
+ * visual width and must not become a merged range. `mso-*` declarations are dropped by CSSOM,
+ * so the raw attribute is the only place the marker survives.
+ */
+function isIgnoredColSpan(cell: Element): boolean {
+    const style = cell.getAttribute('style');
+    if (!style) {
+        return false;
+    }
+
+    return style.split(';').some((declaration) => {
+        const separator = declaration.indexOf(':');
+        if (separator === -1) {
+            return false;
+        }
+
+        // Compare the whole name so the `--mso-ignore` custom property does not match.
+        if (textTrim(declaration.slice(0, separator)).toLowerCase() !== 'mso-ignore') {
+            return false;
+        }
+
+        return textTrim(declaration.slice(separator + 1))
+            .toLowerCase()
+            .split(/[,\s]+/)
+            .some((property) => property === 'colspan');
+    });
 }
 
 function extractStyleProperty(styleString?: string, propertyName?: string) {

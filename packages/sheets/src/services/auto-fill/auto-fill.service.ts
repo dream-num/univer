@@ -14,20 +14,46 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IDisposable, IMutationInfo, IRange, IRowAutoHeightInfo, Nullable, Workbook, Worksheet } from '@univerjs/core';
+import type {
+    IAccessor,
+    IDisposable,
+    IMutationInfo,
+    IRange,
+    Nullable,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import type { ISetRangeValuesMutationParams } from '../../commands/mutations/set-range-values.mutation';
-import type { ISetWorksheetRowAutoHeightMutationParams } from '../../commands/mutations/set-worksheet-row-height.mutation';
-import type { IAutoFillLocation, IAutoFillRule, ISheetAutoFillHook } from './type';
-import { createIdentifier, Direction, Disposable, ICommandService, Inject, Injector, IUndoRedoService, IUniverInstanceService, ObjectMatrix, RANGE_TYPE, Rectangle, toDisposable, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    createIdentifier,
+    Direction,
+    Disposable,
+    ICommandService,
+    Inject,
+    Injector,
+    IUndoRedoService,
+    IUniverInstanceService,
+    ObjectMatrix,
+    RANGE_TYPE,
+    Rectangle,
+    toDisposable,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
+import type { ISetRangeValuesMutationParams } from '../../commands/mutations/set-range-values.mutation';
+import type {
+    ISetWorksheetRowAutoHeightMutationParams,
+} from '../../commands/mutations/set-worksheet-row-height.mutation';
+import type { IAutoFillLocation, IAutoFillRule, ISheetAutoFillHook } from './type';
 import { discreteRangeToRange, rangeToDiscreteRange } from '../../basics/utils';
 import { AutoClearContentCommand } from '../../commands/commands/auto-fill.command';
 import { AFFECT_LAYOUT_STYLES } from '../../commands/commands/set-style.command';
 import { getPrimaryForRange } from '../../commands/commands/utils/selection-utils';
 import { SetRangeValuesMutation } from '../../commands/mutations/set-range-values.mutation';
-import { SetWorksheetRowAutoHeightMutation, SetWorksheetRowAutoHeightMutationFactory } from '../../commands/mutations/set-worksheet-row-height.mutation';
+import { SetWorksheetRowAutoHeightMutation } from '../../commands/mutations/set-worksheet-row-height.mutation';
 import { SetSelectionsOperation } from '../../commands/operations/selection.operation';
+import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import AutoFillRules from './rules';
 import { AUTO_FILL_APPLY_TYPE, AUTO_FILL_HOOK_TYPE } from './type';
 
@@ -66,7 +92,7 @@ export interface IAutoFillService {
     registerRule(rule: IAutoFillRule): void;
 
     getAllHooks(): ISheetAutoFillHook[];
-    getActiveHooks(): ISheetAutoFillHook[];
+    getActiveHooks(applyType?: AUTO_FILL_APPLY_TYPE): ISheetAutoFillHook[];
     addHook(hook: ISheetAutoFillHook): IDisposable;
     fillData(applyType: AUTO_FILL_APPLY_TYPE): boolean;
 
@@ -147,6 +173,12 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         this._isFillingStyle = true;
     }
 
+    private _getSkeletonService(): SheetSkeletonService | undefined {
+        if (this._injector.has(SheetSkeletonService)) {
+            return this._injector.get(SheetSkeletonService);
+        }
+    }
+
     private _getOneByPriority(items: ISheetAutoFillHook[]) {
         if (items.length <= 0) {
             return [];
@@ -164,6 +196,10 @@ export class AutoFillService extends Disposable implements IAutoFillService {
 
     // eslint-disable-next-line max-lines-per-function, complexity
     async triggerAutoFill(unitId: string, subUnitId: string, source: IRange, selection: IRange, manualApplyType?: AUTO_FILL_APPLY_TYPE) {
+        const skeletons = this._getSkeletonService();
+        if (skeletons?.isDisplayProjectionPending(unitId, subUnitId)) {
+            return false;
+        }
         // if source range === dest range, do nothing;
         if (
             source.startColumn === selection.startColumn &&
@@ -227,12 +263,16 @@ export class AutoFillService extends Disposable implements IAutoFillService {
             return false;
         }
 
+        // A new drag replaces the cached fill session; its old menu must not survive a rejected preparation.
+        this.setShowMenu(false);
         this.direction = direction;
 
-        const autoFillSource = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(source, accessor, unitId, subUnitId));
-        const autoFillTarget = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(target, accessor, unitId, subUnitId));
+        const displaySkeleton = skeletons?.getDisplaySkeleton(unitId, subUnitId);
+        const isRowFiltered = displaySkeleton ? (row: number) => displaySkeleton.getRowFiltered(row) : undefined;
+        const autoFillSource = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(source, accessor, unitId, subUnitId, isRowFiltered));
+        const autoFillTarget = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(target, accessor, unitId, subUnitId, isRowFiltered));
 
-        if (!autoFillSource || !autoFillTarget) {
+        if (!autoFillSource?.rows.length || !autoFillTarget?.rows.length) {
             return false;
         }
 
@@ -314,13 +354,13 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         return this._hooks;
     }
 
-    getActiveHooks() {
+    getActiveHooks(applyType = this.applyType) {
         const { source, target, unitId, subUnitId } = this.autoFillLocation || {};
         if (!source || !target || !unitId || !subUnitId) {
             return [];
         }
         const enabledHooks = this._hooks.filter(
-            (h) => !h.disable?.({ source, target, unitId, subUnitId }, this._direction, this.applyType) === true
+            (h) => !h.disable?.({ source, target, unitId, subUnitId }, this._direction, applyType) === true
         );
         const onlyHooks = enabledHooks.filter((h) => h.type === AUTO_FILL_HOOK_TYPE.ONLY);
         if (onlyHooks.length > 0) {
@@ -390,7 +430,6 @@ export class AutoFillService extends Disposable implements IAutoFillService {
 
     // eslint-disable-next-line max-lines-per-function
     fillData(applyType: AUTO_FILL_APPLY_TYPE) {
-        this.applyType = applyType;
         const activeWorkbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
         const activeUnitId = activeWorkbook?.getUnitId();
         const activeSubUnitId = activeWorkbook?.getActiveSheet()?.getSheetId();
@@ -399,13 +438,28 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         if (!source || !target || !unitId || !subUnitId) {
             return false;
         }
+        if (this._getSkeletonService()?.isDisplayProjectionPending(unitId, subUnitId)) {
+            return false;
+        }
 
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-        if (!workbook) return false;
+        if (!workbook) {
+            return false;
+        }
         const worksheet = workbook.getSheetBySheetId(subUnitId);
-        if (!worksheet) return false;
+        if (!worksheet) {
+            return false;
+        }
 
         const direction = this.direction;
+        const activeHooks = this.getActiveHooks(applyType);
+        // Prepare and validate before updating the apply type, undoing a previous fill or changing the selection.
+        const fillCallbacks = activeHooks.map((hook) => hook.onPrepareFillData?.(
+            { source, target, unitId, subUnitId },
+            direction,
+            applyType
+        ) ?? (() => hook.onFillData?.({ source, target, unitId, subUnitId }, direction, applyType)));
+        this.applyType = applyType;
 
         if (this._prevUndos.length > 0) {
             this._prevUndos.forEach((undo) => {
@@ -415,7 +469,6 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         this._prevUndos = [];
 
         const selection = Rectangle.union(discreteRangeToRange(source), discreteRangeToRange(target));
-        const activeHooks = this.getActiveHooks();
 
         // If filling the active sheet, update the selection immediately
         if (unitId === activeUnitId && subUnitId === activeSubUnitId) {
@@ -441,9 +494,8 @@ export class AutoFillService extends Disposable implements IAutoFillService {
 
         const undos: IMutationInfo[] = [];
         const redos: IMutationInfo[] = [];
-        activeHooks.forEach((hook) => {
-            const { undos: hookUndos, redos: hookRedos } =
-                hook.onFillData?.({ source, target, unitId, subUnitId }, direction, applyType) || {};
+        fillCallbacks.forEach((fill) => {
+            const { undos: hookUndos, redos: hookRedos } = fill() || {};
             if (hookUndos) {
                 undos.push(...hookUndos);
             }
@@ -479,8 +531,7 @@ export class AutoFillService extends Disposable implements IAutoFillService {
             return { undos: [], redos: [] };
         }
 
-        const rowsAutoHeightInfo: IRowAutoHeightInfo[] = [];
-        const defaultRowHeight = worksheet.getConfig().defaultRowHeight;
+        const expandedRowHeights = new Map<number, number>();
         const rowManager = worksheet.getRowManager();
 
         executedRedos.forEach((m) => {
@@ -490,29 +541,33 @@ export class AutoFillService extends Disposable implements IAutoFillService {
                 matrix.forValue((row, col, value) => {
                     const style = Object.keys(workbook.getStyles().get(value?.s) || {});
                     if (value?.p || (style.length && AFFECT_LAYOUT_STYLES.some((s) => style.includes(s)))) {
-                        const cellHeight = worksheet.getCellHeight(row, col);
                         const rowData = rowManager.getRow(row);
-                        if ((!rowData && cellHeight !== defaultRowHeight) || (rowData && cellHeight !== rowManager.getRowHeight(row))) {
-                            rowsAutoHeightInfo.push({
-                                row,
-                                autoHeight: cellHeight,
-                            });
+                        const hasFixedHeight = rowData?.h != null && rowData.ia == null && rowData.ah == null;
+                        if (rowData?.ia === BooleanNumber.FALSE || hasFixedHeight) {
+                            return;
+                        }
+                        const cellHeight = worksheet.getCellHeight(row, col);
+                        if (cellHeight > (expandedRowHeights.get(row) ?? rowManager.getRowHeight(row))) {
+                            expandedRowHeights.set(row, cellHeight);
                         }
                     }
                 });
             }
         });
 
-        if (rowsAutoHeightInfo.length === 0) {
+        if (expandedRowHeights.size === 0) {
             return { undos: [], redos: [] };
         }
 
         const redoParams: ISetWorksheetRowAutoHeightMutationParams = {
             unitId: workbook.getUnitId(),
             subUnitId: worksheet.getSheetId(),
-            rowsAutoHeightInfo,
+            rowsAutoHeightInfo: Array.from(expandedRowHeights, ([row, autoHeight]) => ({ row, autoHeight })),
         };
-        const undoParams = SetWorksheetRowAutoHeightMutationFactory(redoParams, worksheet);
+        const undoParams: ISetWorksheetRowAutoHeightMutationParams = {
+            ...redoParams,
+            rowsAutoHeightInfo: Array.from(expandedRowHeights.keys(), (row) => ({ row, autoHeight: rowManager.getRow(row)?.ah })),
+        };
 
         const redo = {
             id: SetWorksheetRowAutoHeightMutation.id,

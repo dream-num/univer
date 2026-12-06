@@ -16,9 +16,23 @@
 
 import type { ICommandInfo } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
-import { DrawingTypeEnum, UniverInstanceType } from '@univerjs/core';
-import { getDrawingShapeKeyByDrawingSearch, SetDrawingSelectedOperation } from '@univerjs/drawing';
-import { DRAWING_OBJECT_LAYER_INDEX, Rect } from '@univerjs/engine-render';
+import { BooleanNumber, DrawingTypeEnum, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    DrawingManagerService,
+    getDrawingShapeKeyByDrawingSearch,
+    IDrawingManagerService,
+    SetDrawingSelectedOperation,
+} from '@univerjs/drawing';
+import {
+    CanvasColorService,
+    DRAWING_OBJECT_LAYER_INDEX,
+    DrawingGroupObject,
+    Group,
+    ICanvasColorService,
+    IRenderManagerService,
+    Rect,
+    RenderManagerService,
+} from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AlignType, SetDrawingAlignOperation } from '../../commands/operations/drawing-align.operation';
@@ -71,7 +85,7 @@ function createHarness() {
         clearControlByIds: vi.fn(),
     };
 
-    const zIndexShape = { setProps: vi.fn(), makeDirty: vi.fn() };
+    const zIndexShape = { zIndex: 5, makeDirty: vi.fn() };
     const disposeShape = { dispose: vi.fn() };
     const showHideShape = { show: vi.fn(), hide: vi.fn() };
     const transformShape = { layer: { zIndex: DRAWING_OBJECT_LAYER_INDEX }, transformByState: vi.fn(), setClipBounds: vi.fn(), show: vi.fn(), hide: vi.fn() };
@@ -143,6 +157,7 @@ function createHarness() {
         }),
         getDrawingOKey: vi.fn((oKey: string) => ({ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: oKey, drawingType: DrawingTypeEnum.DRAWING_IMAGE, transform: { left: 0, top: 0, width: 10, height: 10, angle: 0 } })),
         getDrawingOrder: vi.fn(() => ['drawing-z']),
+        getDrawingsByGroup: vi.fn(() => []),
         getFocusDrawings: vi.fn(() => [
             { unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-a', drawingType: DrawingTypeEnum.DRAWING_IMAGE },
             { unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-b', drawingType: DrawingTypeEnum.DRAWING_IMAGE },
@@ -183,6 +198,7 @@ function createHarness() {
         drawingManagerService,
         drawingParams,
         group$,
+        ungroup$,
         order$,
         refreshTransform$,
         remove$,
@@ -203,6 +219,113 @@ function createHarness() {
 }
 
 describe('DrawingUpdateController', () => {
+    it('refreshes indexed header images without requesting another image load', () => {
+        const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+            .mockReturnValue(new Proxy({}, { get: () => () => {} }) as CanvasRenderingContext2D);
+        const univer = new Univer();
+        try {
+            const injector = univer.__getInjector();
+            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+            injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+            injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
+            injector.add([DrawingUpdateController]);
+            const unitId = 'header-doc';
+            univer.createUnit(UniverInstanceType.UNIVER_DOC, { id: unitId, body: { dataStream: '\r\n' } });
+            const render = injector.get(IRenderManagerService).createRender(unitId);
+            render.deactivate();
+            const manager = injector.get(IDrawingManagerService);
+            injector.get(DrawingUpdateController);
+            const drawing = {
+                unitId,
+                subUnitId: unitId,
+                drawingId: 'logo',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                isMultiTransform: BooleanNumber.TRUE,
+                hidden: false,
+                transform: { left: 20, top: 30, width: 40, height: 30 },
+                transforms: [
+                    { left: 20, top: 30, width: 40, height: 30 },
+                    { left: 20, top: 530, width: 40, height: 30 },
+                ],
+            };
+            manager.setDrawingData(unitId, unitId, { logo: drawing });
+            const images = drawing.transforms.map((transform, index) => {
+                const image = new Rect(getDrawingShapeKeyByDrawingSearch(drawing, index), transform);
+                render.scene.addObject(image);
+                return image;
+            });
+            const add = vi.spyOn(manager, 'addNotification');
+
+            const update = { ...drawing, transforms: drawing.transforms.map((transform) => ({ ...transform, left: 50 })) };
+            manager.refreshTransform([update]);
+            expect(add).not.toHaveBeenCalled();
+            expect(images.map((image) => image.left)).toEqual([50, 50]);
+
+            manager.refreshTransform([{ ...update, hidden: true }]);
+            expect(images.every((image) => !image.visible)).toBe(true);
+            manager.refreshTransform([update]);
+            expect(images.every((image) => image.visible)).toBe(true);
+            expect(add).not.toHaveBeenCalled();
+
+            images[1].dispose();
+            manager.refreshTransform([update]);
+            expect(add).toHaveBeenCalledTimes(1);
+        } finally {
+            univer.dispose();
+            canvas.mockRestore();
+        }
+    });
+
+    it.each([{ GroupType: Group }, { GroupType: DrawingGroupObject }])('arranges $GroupType.name and repeated instances without interrupting other drawings', ({ GroupType }) => {
+        const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+            return { canvas: this, setTransform: vi.fn(), clearRect: vi.fn() } as unknown as CanvasRenderingContext2D;
+        });
+        const univer = new Univer();
+        try {
+            const injector = univer.__getInjector();
+            injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
+            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+            injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+            injector.add([DrawingUpdateController]);
+
+            const unitId = 'arrange-unit';
+            const subUnitId = 'arrange-subunit';
+            const { scene } = injector.get(IRenderManagerService).createRender(unitId);
+            const drawingManagerService = injector.get(IDrawingManagerService);
+            injector.get(DrawingUpdateController);
+
+            const groupSearch = { unitId, subUnitId, drawingId: 'group' };
+            const child = new Rect('child', { zIndex: 7 });
+            const group = new GroupType(getDrawingShapeKeyByDrawingSearch(groupSearch), child);
+            const repeatedGroup = new GroupType(getDrawingShapeKeyByDrawingSearch(groupSearch, 0));
+            const shape = new Rect(getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'shape' }));
+            scene.addObjects([group, repeatedGroup, shape], DRAWING_OBJECT_LAYER_INDEX);
+
+            for (const order of [['shape', 'group'], ['group', 'shape']]) {
+                group.makeDirty(false);
+                repeatedGroup.makeDirty(false);
+                shape.makeDirty(false);
+                drawingManagerService.setDrawingOrder(unitId, subUnitId, order);
+                drawingManagerService.orderUpdateNotification({ unitId, subUnitId, drawingIds: ['group', 'shape'] });
+
+                expect(group.zIndex).toBe(order.indexOf('group'));
+                expect(repeatedGroup.zIndex).toBe(group.zIndex);
+                expect(shape.zIndex).toBe(order.indexOf('shape'));
+                expect(group.isDirty()).toBe(true);
+                expect(repeatedGroup.isDirty()).toBe(true);
+                expect(shape.isDirty()).toBe(true);
+                expect(scene.getAllObjectsByOrder()).toEqual(
+                    order[0] === 'group' ? [group, repeatedGroup, shape] : [shape, group, repeatedGroup]
+                );
+                expect(group.getObjects()).toEqual([child]);
+                expect(child.zIndex).toBe(7);
+            }
+        } finally {
+            univer.dispose();
+            getContextSpy.mockRestore();
+        }
+    });
+
     it('syncs selection on transform start and persists transform changes on end', () => {
         const harness = createHarness();
 
@@ -244,7 +367,7 @@ describe('DrawingUpdateController', () => {
         const harness = createHarness();
 
         harness.order$.next({ unitId: 'unit-1', subUnitId: 'sheet-1', drawingIds: ['drawing-z'] });
-        expect(harness.zIndexShape.setProps).toHaveBeenCalledWith({ zIndex: 0 });
+        expect(harness.zIndexShape.zIndex).toBe(0);
         expect(harness.zIndexShape.makeDirty).toHaveBeenCalledTimes(1);
 
         const drawingId = 'drawing-transform';
@@ -500,4 +623,156 @@ describe('DrawingUpdateController', () => {
 
         harness.controller.dispose();
     });
+
+    it('applies full transform to nested DrawingGroupObject children during group and ungroup', () => {
+        const harness = createHarness();
+        const unitId = 'unit-1';
+        const subUnitId = 'sheet-1';
+        const innerKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'inner-group' });
+        const siblingKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'drawing-a' });
+        const outerKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'outer-group' });
+
+        const innerGroup = new DrawingGroupObject(innerKey);
+        innerGroup.setBaseBound({ left: 100, top: 100, width: 160, height: 100 });
+        innerGroup.transformByState({ left: 100, top: 100, width: 160, height: 100, angle: 90 });
+
+        const siblingRect = new Rect(siblingKey, { left: 300, top: 100, width: 60, height: 40, angle: 0 });
+        let outerGroup: DrawingGroupObject | undefined;
+
+        harness.scene.getObjectIncludeInGroup.mockImplementation((key: string) => {
+            if (key === innerKey) return innerGroup;
+            if (key === siblingKey) return siblingRect;
+            return null;
+        });
+        harness.scene.getObject.mockImplementation((key: string) => {
+            if (key === outerKey) return outerGroup;
+            return null;
+        });
+        harness.scene.addObject.mockImplementation((object: unknown) => {
+            if (object instanceof DrawingGroupObject && object.oKey === outerKey) {
+                outerGroup = object;
+                outerGroup.parent = { getParent: () => null, removeObject: harness.scene.removeObject };
+            }
+            return { attachTransformerTo: vi.fn() };
+        });
+
+        harness.group$.next([{
+            parent: {
+                unitId,
+                subUnitId,
+                drawingId: 'outer-group',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                transform: { left: 100, top: 70, width: 260, height: 160, angle: 0 },
+                groupBaseBound: { left: 100, top: 70, width: 260, height: 160 },
+            },
+            children: [
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'inner-group',
+                    drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                    transform: { left: 110, top: 120, width: 140, height: 90, angle: 90 },
+                    groupId: 'outer-group',
+                },
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'drawing-a',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    transform: { left: 300, top: 100, width: 60, height: 40, angle: 0 },
+                    groupId: 'outer-group',
+                },
+            ],
+        }]);
+
+        expect(innerGroup.left).toBe(110);
+        expect(innerGroup.top).toBe(120);
+        expect(innerGroup.width).toBe(140);
+        expect(innerGroup.height).toBe(90);
+        expect(innerGroup.angle).toBe(90);
+
+        harness.ungroup$.next([{
+            parent: {
+                unitId,
+                subUnitId,
+                drawingId: 'outer-group',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                transform: { left: 100, top: 70, width: 520, height: 80, angle: 30 },
+                groupBaseBound: { left: 100, top: 70, width: 260, height: 160 },
+            },
+            children: [
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'inner-group',
+                    drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                    transform: { left: 196.346, top: -51.25, width: 67.5, height: 170, angle: 120 },
+                    groupId: undefined,
+                },
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'drawing-a',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    transform: { left: 457.179, top: 176.507, width: 120, height: 20, angle: 30 },
+                    groupId: undefined,
+                },
+            ],
+        }]);
+
+        expect(innerGroup.left).toBeCloseTo(196.346, 6);
+        expect(innerGroup.top).toBeCloseTo(-51.25, 6);
+        expect(innerGroup.width).toBeCloseTo(67.5, 6);
+        expect(innerGroup.height).toBeCloseTo(170, 6);
+        expect(innerGroup.angle).toBe(120);
+        expect(innerGroup.isInGroup).toBe(false);
+
+        harness.controller.dispose();
+    });
+});
+
+describe('drawing removal with real render selection', () => {
+    it.each([DrawingTypeEnum.DRAWING_IMAGE, DrawingTypeEnum.DRAWING_SHAPE, DrawingTypeEnum.DRAWING_CHART]
+        .flatMap((drawingType) => [false, true].map((otherSelected) => ({ drawingType, otherSelected }))))(
+        'clears stale controls for type $drawingType with other selection=$otherSelected',
+        ({ drawingType, otherSelected }) => {
+            const context = new Proxy({}, { get: () => () => {} });
+            const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+            const univer = new Univer();
+            const injector = univer.__getInjector();
+            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+            injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+            injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
+            injector.add([DrawingUpdateController]);
+            univer.createUnit(UniverInstanceType.UNIVER_DOC, { id: 'delete-doc', body: { dataStream: '\r\n' } });
+            const render = injector.get(IRenderManagerService).createRender('delete-doc');
+            render.deactivate();
+            injector.get(DrawingUpdateController);
+            const manager = injector.get(IDrawingManagerService);
+            const search = { unitId: 'delete-doc', subUnitId: 'delete-doc', drawingId: 'deleted', drawingType };
+            const key = getDrawingShapeKeyByDrawingSearch(search);
+            const objects = [key, `${key}#-#0`, ...(otherSelected ? ['unrelated'] : [])]
+                .map((id) => new Rect(id, { left: 10, top: 10, width: 40, height: 30 }));
+            const transformer = render.scene.getTransformerByCreate();
+            const cleared = vi.fn();
+            const subscription = transformer.clearControl$.subscribe(cleared);
+            try {
+                for (const object of objects) {
+                    render.scene.addObject(object);
+                    transformer.setSelectedControl(object);
+                }
+                render.scene.removeObjects(objects.slice(0, 2));
+                cleared.mockClear();
+                manager.removeNotification([search]);
+                expect([...transformer.getSelectedObjectMap().keys()]).toEqual(otherSelected ? ['unrelated'] : []);
+                expect(cleared).toHaveBeenCalledTimes(otherSelected ? 0 : 1);
+                expect(render.scene.getAllObjects().some((object) => object.oKey.includes(key))).toBe(false);
+            } finally {
+                subscription.unsubscribe();
+                objects.forEach((object) => object.dispose());
+                univer.dispose();
+                canvas.mockRestore();
+            }
+        }
+    );
 });

@@ -20,7 +20,8 @@ import type {
     ISetFormulaCalculationNotificationMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
 import type { IFormulaDirtyData } from './current-data.service';
-import { Disposable, ICommandService, Rectangle } from '@univerjs/core';
+import { Disposable, getRegionLocale, ICommandService, Optional, Rectangle, RegionService } from '@univerjs/core';
+import { distinctUntilChanged, map, skip } from 'rxjs';
 import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationStartMutation,
@@ -49,10 +50,12 @@ export class FormulaCalculationTriggerService extends Disposable {
     private _executionInProgress = false;
     private _hasPendingCalculation = false;
     private _stopRequested = false;
+    private _suppressed = false;
 
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
-        @IActiveDirtyManagerService private readonly _activeDirtyManagerService: IActiveDirtyManagerService
+        @IActiveDirtyManagerService private readonly _activeDirtyManagerService: IActiveDirtyManagerService,
+        @Optional(RegionService) private readonly _regionService?: RegionService
     ) {
         super();
         this._registerGenericDirtyConversions();
@@ -65,7 +68,30 @@ export class FormulaCalculationTriggerService extends Disposable {
         }
 
         this._started = true;
+        if (this._regionService) {
+            this.disposeWithMe(this._regionService.currentRegion$.pipe(
+                map((region) => getRegionLocale(region)?.baseName ?? region),
+                distinctUntilChanged(),
+                skip(1)
+            ).subscribe(() => {
+                if (this._suppressed) return;
+                this._pendingDirtyData.dirtyCalculationRegion = true;
+                this._hasPendingCalculation = true;
+                this._scheduleFlush();
+            }));
+        }
         this._scheduleFlush();
+    }
+
+    /** Snapshot reconstruction calculates these synchronous mutations in its isolated runtime. */
+    runWithoutTriggering<T>(operation: () => T): T {
+        const previous = this._suppressed;
+        this._suppressed = true;
+        try {
+            return operation();
+        } finally {
+            this._suppressed = previous;
+        }
     }
 
     override dispose(): void {
@@ -89,7 +115,7 @@ export class FormulaCalculationTriggerService extends Disposable {
             }
 
             const conversion = this._activeDirtyManagerService.get(command.id);
-            if (!conversion) {
+            if (!conversion || this._suppressed) {
                 return;
             }
             if (conversion.shouldTrigger?.(command, options) === false) {
@@ -150,9 +176,10 @@ export class FormulaCalculationTriggerService extends Disposable {
         this._hasPendingCalculation = false;
         this._executionInProgress = true;
         this._stopRequested = false;
+        const region = this._regionService?.getCurrentRegion();
         this._commandService.executeCommand(
             SetFormulaCalculationStartMutation.id,
-            { ...this._runningDirtyData },
+            { ...this._runningDirtyData, ...(region === undefined ? {} : { region }) },
             LOCAL_ONLY
         );
     }
@@ -213,7 +240,7 @@ function createEmptyDirtyData(): IFormulaDirtyData {
     };
 }
 
-function mergeDirtyData(left: IFormulaDirtyData, right: Partial<IFormulaDirtyData>): IFormulaDirtyData {
+export function mergeDirtyData(left: Partial<IFormulaDirtyData>, right: Partial<IFormulaDirtyData>): IFormulaDirtyData {
     const result = createEmptyDirtyData();
     const rangeKeys = new Set<string>();
     appendDirtyData(result, left, rangeKeys);
@@ -223,6 +250,13 @@ function mergeDirtyData(left: IFormulaDirtyData, right: Partial<IFormulaDirtyDat
 
 // The accumulator owns its nested maps; command payloads and running sessions stay unchanged.
 function appendDirtyData(target: IFormulaDirtyData, source: Partial<IFormulaDirtyData>, rangeKeys: Set<string>): void {
+    if (source.dirtyCalculationRegion) target.dirtyCalculationRegion = true;
+    if (source.dirtyIterationUnits?.length) {
+        target.dirtyIterationUnits = Array.from(new Set([...(target.dirtyIterationUnits ?? []), ...source.dirtyIterationUnits]));
+    }
+    if (source.dirtyReferenceUnits?.length) {
+        target.dirtyReferenceUnits = Array.from(new Set([...(target.dirtyReferenceUnits ?? []), ...source.dirtyReferenceUnits]));
+    }
     mergeDirtyRanges(target.dirtyRanges, source.dirtyRanges ?? [], rangeKeys);
     mergeDirtyUnitStringMap(target.dirtyNameMap, source.dirtyNameMap);
     mergeDirtyUnitStringMap(target.dirtyDefinedNameMap, source.dirtyDefinedNameMap);
@@ -263,7 +297,9 @@ function mergeDirtyUnitNestedMap(target: IDirtyUnitFeatureMap, right?: IDirtyUni
 }
 
 function hasDirtyData(dirtyData: IFormulaDirtyData): boolean {
-    return dirtyData.forceCalculation ||
+    return dirtyData.forceCalculation || dirtyData.dirtyCalculationRegion ||
+        Boolean(dirtyData.dirtyIterationUnits?.length) ||
+        Boolean(dirtyData.dirtyReferenceUnits?.length) ||
         dirtyData.dirtyRanges.length > 0 ||
         hasNestedValue(dirtyData.dirtyNameMap) ||
         hasNestedValue(dirtyData.dirtyDefinedNameMap) ||
@@ -284,7 +320,7 @@ function hasNestedValue(value: unknown): boolean {
 }
 
 function dirtyDataIntersects(left: IFormulaDirtyData, right: IFormulaDirtyData): boolean {
-    if (left.forceCalculation || right.forceCalculation) {
+    if (left.dirtyCalculationRegion || right.dirtyCalculationRegion || left.forceCalculation || right.forceCalculation || left.dirtyReferenceUnits?.length || right.dirtyReferenceUnits?.length || left.dirtyIterationUnits?.length || right.dirtyIterationUnits?.length) {
         return true;
     }
 

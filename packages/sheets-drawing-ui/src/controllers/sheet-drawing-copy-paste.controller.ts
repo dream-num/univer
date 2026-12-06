@@ -14,54 +14,57 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, Nullable } from '@univerjs/core';
+import type { IMutationInfo, IRange, Nullable, Workbook } from '@univerjs/core';
 import type { IDrawingJsonUndo1 } from '@univerjs/drawing';
 import type { IDiscreteRange } from '@univerjs/sheets';
 import type { IRemoveSheetDrawingCommandParams, ISheetDrawing, ISheetImage } from '@univerjs/sheets-drawing';
 import type { IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
-import { DrawingTypeEnum, generateRandomId, ICommandService, ImageSourceType, Inject, RxDisposable } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CustomCommandExecutionError,
+    DrawingTypeEnum,
+    generateRandomId,
+    ICommandService,
+    ImageSourceType,
+    Inject,
+    IUniverInstanceService,
+    RxDisposable,
+    SheetTypes,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import { writeImageSourceToClipboard } from '@univerjs/drawing-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { attachRangeWithCoord, discreteRangeToRange, SheetSkeletonService } from '@univerjs/sheets';
+import {
+    attachRangeWithCoord,
+    discreteRangeToRange,
+    SheetPermissionCheckController,
+    SheetSkeletonService,
+    WorkbookCopyPermission,
+    WorkbookEditablePermission,
+    WorksheetCopyPermission,
+    WorksheetEditPermission,
+} from '@univerjs/sheets';
 import {
     DrawingApplyType,
     RemoveSheetDrawingCommand,
     SetDrawingApplyMutation,
     SheetDrawingAnchorType,
+    transformDrawingsToChartSheet,
     transformToAxisAlignPosition,
-    transformToDrawingPosition,
 } from '@univerjs/sheets-drawing';
 import {
     COPY_TYPE,
     ISheetClipboardService,
     PREDEFINED_HOOK_NAME_PASTE,
+    SHEET_VIEW_KEY,
+    SheetPasteCommand,
     virtualizeDiscreteRanges,
 } from '@univerjs/sheets-ui';
 import { IClipboardInterfaceService } from '@univerjs/ui';
 import { takeUntil, timer } from 'rxjs';
 import { InsertFloatImageCommand } from '../commands/commands/insert-image.command';
-
-const IMAGE_PNG_MIME_TYPE = 'image/png';
-
-function base64ToBlob(base64: string) {
-    const arr = base64.split(',');
-    const binStr = atob(arr[1]);
-    const len = binStr.length;
-    const bytes = new Uint8Array(len);
-
-    for (let i = 0; i < len; i++) {
-        bytes[i] = binStr.charCodeAt(i);
-    }
-
-    return new Blob([bytes], { type: IMAGE_PNG_MIME_TYPE });
-}
-
-function copyBase64ToClipboard(base64: string) {
-    const item = new ClipboardItem({ [IMAGE_PNG_MIME_TYPE]: base64ToBlob(base64) });
-    navigator.clipboard.write([item]).catch((err) => {
-        console.error('Could not copy image using clipboard API: ', err);
-    });
-}
 
 function focusDocument() {
     function createInputElement() {
@@ -96,6 +99,11 @@ const specialPastes: IPasteHookValueType[] = [
 ];
 
 export class SheetsDrawingCopyPasteController extends RxDisposable {
+    override dispose(): void {
+        this._copyInfo = null;
+        super.dispose();
+    }
+
     private _copyInfo: Nullable<{
         drawings: ISheetDrawing[];
         copyRange?: IRange;
@@ -109,7 +117,9 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         @Inject(SheetSkeletonService) private readonly _sheetSkeletonService: SheetSkeletonService,
         @IDrawingManagerService private readonly _drawingService: IDrawingManagerService,
         @IClipboardInterfaceService private readonly _clipboardInterfaceService: IClipboardInterfaceService,
-        @ICommandService private readonly _commandService: ICommandService
+        @ICommandService private readonly _commandService: ICommandService,
+        @IUniverInstanceService private readonly _instanceService: IUniverInstanceService,
+        @Inject(SheetPermissionCheckController) private readonly _permissions: SheetPermissionCheckController
     ) {
         super();
         this._initCopyPaste();
@@ -123,9 +133,8 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         this.disposeWithMe(this._sheetClipboardService.addClipboardHook({
             id: 'SHEET_IMAGE_UI_PLUGIN',
 
-            onBeforeCopyFocusedObject: (unitId, _subUnitId, copyType) => {
+            onBeforeCopyFocusedObject: (unitId, subUnitId, copyType) => {
                 this._copyInfo = null;
-
                 const drawings = this._focusedDrawings.filter((drawing) => drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE);
                 if (drawings.length === 0) {
                     return false;
@@ -134,6 +143,12 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
                 const [drawing] = drawings;
 
                 if (copyType === COPY_TYPE.CUT) {
+                    const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)?.getSheetBySheetId(subUnitId);
+                    // Image CUT deletes immediately and then replaces the clipboard with native image data.
+                    // Chart Sheet cannot consume that fallback, so reject before removing the source image.
+                    if (worksheet?.getConfig().type === SheetTypes.CHART) {
+                        return false;
+                    }
                     const params: IRemoveSheetDrawingCommandParams = {
                         unitId,
                         drawings,
@@ -147,7 +162,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
                     const dispose = focusDocument();
                     if (drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE
                         && (drawing as ISheetImage).imageSourceType === ImageSourceType.BASE64) {
-                        copyBase64ToClipboard((drawing as ISheetImage).source);
+                        void writeImageSourceToClipboard((drawing as ISheetImage).source);
                     } else {
                         this._clipboardInterfaceService.writeText('');
                     }
@@ -290,6 +305,10 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         }
 
         const { unitId, subUnitId, range } = pasteTo;
+        const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)?.getSheetBySheetId(subUnitId);
+        if (worksheet?.getConfig().type === SheetTypes.CHART) {
+            return this._generateChartSheetImagePasteMutations(pasteTo);
+        }
         const pasteToSkeleton = this._sheetSkeletonService.getSkeleton(unitId, subUnitId);
         if (!pasteToSkeleton) {
             return { redos: [], undos: [] };
@@ -314,7 +333,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
             unitId,
             subUnitId,
             isCut: copyType === COPY_TYPE.CUT,
-            getTransform: (transform, sheetTransform) => {
+            getTransform: (transform, axisAlignSheetTransform) => {
                 const pasteRect = attachRangeWithCoord(pasteToSkeleton, {
                     startRow: pasteRange.startRow,
                     endRow: pasteRange.endRow,
@@ -334,9 +353,48 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
 
                 return {
                     transform: newTransform,
-                    sheetTransform: transformToDrawingPosition(newTransform, pasteToSkeleton) ?? sheetTransform,
-                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, pasteToSkeleton) ?? sheetTransform,
+                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, pasteToSkeleton) ?? axisAlignSheetTransform,
                 };
+            },
+        });
+    }
+
+    private _generateChartSheetImagePasteMutations(pasteTo: ISheetDiscreteRangeLocation) {
+        const { unitId, subUnitId } = pasteTo;
+        const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId(subUnitId)!;
+        if (!this._permissions.permissionCheckWithoutRange({
+            workbookTypes: [WorkbookEditablePermission],
+            worksheetTypes: [WorksheetEditPermission],
+        }, unitId, subUnitId)) {
+            throw new CustomCommandExecutionError(SheetPasteCommand.id);
+        }
+        const source = this._copyInfo!;
+        if (!this._permissions.permissionCheckWithoutRange({
+            workbookTypes: [WorkbookCopyPermission],
+            worksheetTypes: [WorksheetCopyPermission],
+        }, source.unitId, source.subUnitId) || source.drawings.some((drawing) =>
+            !Tools.diffValue(drawing, this._drawingService.getDrawingByParam(drawing)))) {
+            throw new CustomCommandExecutionError(SheetPasteCommand.id);
+        }
+        const frame = this._renderManagerService.getRenderUnitById(unitId)?.components.get(SHEET_VIEW_KEY.CHART_PAGE);
+        const originals = this._copyInfo!.drawings;
+        const placed = frame && transformDrawingsToChartSheet(originals, {
+            left: frame.left,
+            top: frame.top,
+            width: frame.width,
+            height: frame.height,
+        }, worksheet.getConfig().rightToLeft === BooleanNumber.TRUE);
+        if (!placed) {
+            return { redos: [], undos: [] };
+        }
+        const copies = new Map(placed.map((drawing) => [drawing.drawingId, drawing]));
+        return this._generateMutations(originals, {
+            unitId,
+            subUnitId,
+            isCut: false,
+            getTransform: (_transform, _axisAlignSheetTransform, drawing) => {
+                const copy = copies.get(drawing.drawingId)!;
+                return { anchorType: copy.anchorType, transform: copy.transform, axisAlignSheetTransform: copy.axisAlignSheetTransform };
             },
         });
     }
@@ -344,10 +402,10 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
     private _generateMutations(drawings: ISheetDrawing[], payload: {
         unitId: string;
         subUnitId: string;
-        getTransform: (transform: ISheetDrawing['transform'], sheetTransform: ISheetDrawing['sheetTransform']) => {
+        getTransform: (transform: ISheetDrawing['transform'], axisAlignSheetTransform: ISheetDrawing['axisAlignSheetTransform'], drawing: ISheetDrawing) => {
+            anchorType?: SheetDrawingAnchorType;
             transform: ISheetDrawing['transform'];
-            sheetTransform: ISheetDrawing['sheetTransform'];
-            axisAlignSheetTransform: ISheetDrawing['sheetTransform'];
+            axisAlignSheetTransform: ISheetDrawing['axisAlignSheetTransform'];
         };
         isCut: boolean;
     }) {
@@ -364,19 +422,17 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         const { _drawingService } = this;
 
         drawings.forEach((drawing) => {
-            const { transform, sheetTransform } = drawing;
+            const { transform, axisAlignSheetTransform } = drawing;
             if (!transform) {
                 return;
             }
-            const transformContext = getTransform(transform, sheetTransform);
+            const transformContext = getTransform(transform, axisAlignSheetTransform, drawing);
             const drawingObject: Partial<ISheetDrawing> = {
                 ...drawing,
+                ...transformContext,
+                drawingId: isCut ? drawing.drawingId : generateRandomId(),
                 unitId,
                 subUnitId,
-                drawingId: isCut ? drawing.drawingId : generateRandomId(),
-                transform: transformContext.transform,
-                sheetTransform: transformContext.sheetTransform,
-                axisAlignSheetTransform: transformContext.axisAlignSheetTransform,
             };
 
             if (isCut) {
@@ -411,7 +467,6 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         return { redos, undos };
     }
 
-    // eslint-disable-next-line max-lines-per-function
     private _generateRangeDrawingsPasteMutations(
         pasteContext: {
             unitId: string;
@@ -479,13 +534,11 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
 
         const leftOffset = pasteRect.startX - copyRect.startX;
         const topOffset = pasteRect.startY - copyRect.startY;
-        const rowOffset = pasteRow - copyRow;
-        const columnOffset = pasteCol - copyCol;
 
         return this._generateMutations(drawings, {
             unitId: toUnitId,
             subUnitId: toSubUnitId,
-            getTransform: (transform, sheetTransform) => {
+            getTransform: (transform, axisAlignSheetTransform) => {
                 const newTransform = {
                     ...transform,
                     left: (transform?.left ?? 0) + leftOffset,
@@ -494,20 +547,18 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
 
                 return {
                     transform: newTransform,
-                    sheetTransform: {
-                        ...sheetTransform,
-                        to: {
-                            ...sheetTransform.to,
-                            row: sheetTransform.to.row + rowOffset,
-                            column: sheetTransform.to.column + columnOffset,
-                        },
+                    axisAlignSheetTransform: axisAlignSheetTransform && {
                         from: {
-                            ...sheetTransform.from,
-                            row: sheetTransform.from.row + rowOffset,
-                            column: sheetTransform.from.column + columnOffset,
+                            ...axisAlignSheetTransform.from,
+                            row: axisAlignSheetTransform.from.row + pasteRow - copyRow,
+                            column: axisAlignSheetTransform.from.column + pasteCol - copyCol,
+                        },
+                        to: {
+                            ...axisAlignSheetTransform.to,
+                            row: axisAlignSheetTransform.to.row + pasteRow - copyRow,
+                            column: axisAlignSheetTransform.to.column + pasteCol - copyCol,
                         },
                     },
-                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, toSkeleton) ?? sheetTransform,
                 };
             },
             isCut: copyType === COPY_TYPE.CUT,

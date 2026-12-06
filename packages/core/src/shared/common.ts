@@ -17,13 +17,14 @@
 import type { CellValue, ICellData, ICellDataForSheetInterceptor, ICellWithCoord, IRange, IRangeWithCoord, ISelectionCell } from '../sheets/typedef';
 import type { Worksheet } from '../sheets/worksheet';
 import type { IDocumentData } from '../types/interfaces/i-document-data';
-import type { IColorStyle, IStyleData } from '../types/interfaces/i-style-data';
+import type { IColorStyle, IStyleBase, IStyleData } from '../types/interfaces/i-style-data';
 import type { IObjectMatrixPrimitiveType } from './object-matrix';
 import type { Nullable } from './types';
 import { isCellV, isICellData, RANGE_TYPE } from '../sheets/typedef';
 import { THEME_COLORS } from '../types/const/theme-color-map';
 import {
     BaselineOffset,
+    BooleanNumber,
     BorderStyleTypes,
     HorizontalAlign,
     TextDirection,
@@ -181,6 +182,9 @@ export function isFormulaId(value: any): boolean {
  * @returns
  */
 
+// The lines already written: `text-decoration-line: …`, or the `text-decoration: …` shorthand that underline uses.
+const TEXT_DECORATION_LINE_REGEX = /(text-decoration(?:-line)?:\s*[^;]+)(?=;)/;
+
 // eslint-disable-next-line max-lines-per-function
 export function handleStyleToString(style: IStyleData, isCell: boolean = false) {
     let str = '';
@@ -231,8 +235,8 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
             () => {
                 if (style.ul?.s) {
                     // If there are existing lines, add new lines
-                    if (str.indexOf('text-decoration-line') > -1) {
-                        str = str.replace(/(text-decoration-line:\s*[^;]+)(?=;)/g, (_, p1) => `${p1} underline`);
+                    if (TEXT_DECORATION_LINE_REGEX.test(str)) {
+                        str = str.replace(TEXT_DECORATION_LINE_REGEX, (_, p1) => `${p1} underline`);
                     } else {
                         str += 'text-decoration: underline; ';
                     }
@@ -240,7 +244,7 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
                         str += `text-decoration-color: ${getColorStyle(style.ul.cl)}; `;
                     }
                     if (style.ul.t && str.indexOf('text-decoration-style') === -1) {
-                        str += `text-decoration-style: ${style.ul.t} `;
+                        str += `text-decoration-style: ${style.ul.t}; `;
                     }
                 }
             },
@@ -249,8 +253,8 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
             'st',
             () => {
                 if (style.st?.s) {
-                    if (str.indexOf('text-decoration-line') > -1) {
-                        str = str.replace(/(text-decoration-line:\s*[^;]+)(?=;)/g, (_, p1) => `${p1} line-through`);
+                    if (TEXT_DECORATION_LINE_REGEX.test(str)) {
+                        str = str.replace(TEXT_DECORATION_LINE_REGEX, (_, p1) => `${p1} line-through`);
                     } else {
                         str += 'text-decoration-line: line-through; ';
                     }
@@ -258,7 +262,7 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
                         str += `text-decoration-color: ${getColorStyle(style.st.cl)}; `;
                     }
                     if (style.st.t && str.indexOf('text-decoration-style') === -1) {
-                        str += `text-decoration-style: ${style.st.t} `;
+                        str += `text-decoration-style: ${style.st.t}; `;
                     }
                 }
             },
@@ -267,8 +271,8 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
             'ol',
             () => {
                 if (style.ol?.s) {
-                    if (str.indexOf('text-decoration-line') > -1) {
-                        str = str.replace(/(text-decoration-line:\s*[^;]+)(?=;)/g, (_, p1) => `${p1} overline`);
+                    if (TEXT_DECORATION_LINE_REGEX.test(str)) {
+                        str = str.replace(TEXT_DECORATION_LINE_REGEX, (_, p1) => `${p1} overline`);
                     } else {
                         str += 'text-decoration-line: overline; ';
                     }
@@ -276,7 +280,7 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
                         str += `text-decoration-color: ${getColorStyle(style.ol.cl)}; `;
                     }
                     if (style.ol.t && str.indexOf('text-decoration-style') === -1) {
-                        str += `text-decoration-style: ${style.ol.t} `;
+                        str += `text-decoration-style: ${style.ol.t}; `;
                     }
                 }
             },
@@ -420,6 +424,27 @@ export function handleStyleToString(style: IStyleData, isCell: boolean = false) 
     return str;
 }
 
+/**
+ * Mark every line a `text-decoration` value names on a style object.
+ *
+ * A single `text-decoration` can name several lines at once, e.g. `underline line-through`,
+ * so every line has to be read instead of only the first one. Existing data of a line, such
+ * as its color or line style, is kept.
+ */
+export function setTextDecorationLines(style: Pick<IStyleBase, 'ul' | 'st' | 'ol'>, value: string) {
+    const lines = value.split(/\s+/);
+
+    if (lines.includes('underline')) {
+        style.ul = { ...style.ul, s: BooleanNumber.TRUE };
+    }
+    if (lines.includes('line-through')) {
+        style.st = { ...style.st, s: BooleanNumber.TRUE };
+    }
+    if (lines.includes('overline')) {
+        style.ol = { ...style.ol, s: BooleanNumber.TRUE };
+    }
+}
+
 function getBorderStyle(type: BorderStyleTypes) {
     let str = '';
     if (type === BorderStyleTypes.NONE) {
@@ -552,7 +577,32 @@ export function cellToRange(row: number, col: number): IRange {
 }
 
 /**
+ * Writing content replaces the target formula, and writing a new formula disassociates the target
+ * from its shared formula id. The formula controller performs both removals for the current client
+ * with an `onlyLocal` mutation, which never reaches a collaboration changeset, so they have to be
+ * part of the write itself.
+ * @param {ICellData} cell - The cell data to normalize.
+ * @returns {ICellData} The same instance when no formula identity has to be removed.
+ */
+function withFormulaIdentityCleared(cell: ICellData): ICellData {
+    if (cell.si !== undefined) {
+        return cell;
+    }
+
+    if (cell.f !== undefined) {
+        return { ...cell, si: null };
+    }
+
+    if (cell.v === undefined && cell.p === undefined) {
+        return cell;
+    }
+
+    return { ...cell, f: null, si: null };
+}
+
+/**
  * Covert cell value to cell data.
+ * A formula or content value also clears the shared formula id of the cell it replaces.
  * @param {CellValue | ICellData} value - The cell value.
  * @returns {ICellData} The cell data.
  */
@@ -562,6 +612,7 @@ export function covertCellValue(value: CellValue | ICellData): ICellData {
             f: value as string,
             v: null,
             p: null,
+            si: null,
         };
     }
     if (isCellV(value)) {
@@ -573,6 +624,7 @@ export function covertCellValue(value: CellValue | ICellData): ICellData {
                     v: parseData.v as number,
                     p: null,
                     f: null,
+                    si: null,
                     s: {
                         n: {
                             pattern: parseData.z || DEFAULT_NUMBER_FORMAT,
@@ -586,10 +638,11 @@ export function covertCellValue(value: CellValue | ICellData): ICellData {
             v: value as Nullable<CellValue>,
             p: null,
             f: null,
+            si: null,
         };
     }
     if (isICellData(value)) {
-        return value;
+        return withFormulaIdentityCleared(value);
     }
 
     // maybe {}

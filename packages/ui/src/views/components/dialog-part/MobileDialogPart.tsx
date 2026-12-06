@@ -15,17 +15,18 @@
  */
 
 import type { ReactNode } from 'react';
-import type { LocaleKey } from '../../../locale/types';
-import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
-import type { MobileDrawerSnap } from '../mobile-drawer/MobileDrawer';
-import type { IDialogPartMethodOptions } from './interface';
 import { LocaleService } from '@univerjs/core';
 import { Button, ConfigContext, MobileActionRowGroup } from '@univerjs/design';
 import { CloseIcon } from '@univerjs/icons';
 import { useContext, useMemo, useRef, useState } from 'react';
+import type { LocaleKey } from '../../../locale/types';
+import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
+import type { MobileDrawerSnap } from '../mobile-drawer/MobileDrawer';
+import type { IDialogPartMethodOptions } from './interface';
 import { IDialogService } from '../../../services/dialog/dialog.service';
 import { useDependency, useObservable } from '../../../utils/di';
 import { CustomLabel } from '../../custom-label/CustomLabel';
+import { useStableId } from '../../hooks/use-stable-id';
 import { MobileDrawer } from '../mobile-drawer/MobileDrawer';
 
 export interface IMobileDialogPartMethodOptions extends IDialogPartMethodOptions {
@@ -49,6 +50,7 @@ function toMobileDialogOptions(options: IMobileDialogPartMethodOptions): IMobile
 }
 
 export function MobileDialogPart() {
+    const titleId = useStableId();
     const dialogService = useDependency(IDialogService);
     const localeService = useDependency(LocaleService);
     const { locale } = useContext(ConfigContext);
@@ -69,8 +71,8 @@ export function MobileDialogPart() {
     const footer = options.footer ?? (options.showOk || options.showCancel
         ? (
             <>
-                {options.showCancel && <Button onClick={options.onCancel}>{locale?.Confirm.cancel}</Button>}
-                {options.showOk && <Button variant="primary" onClick={options.onOk}>{locale?.Confirm.confirm}</Button>}
+                {options.showCancel && <Button onClick={options.onCancel} size="middle">{locale?.Confirm.cancel}</Button>}
+                {options.showOk && <Button variant="primary" onClick={options.onOk} size="middle">{locale?.Confirm.confirm}</Button>}
             </>
         )
         : null);
@@ -93,7 +95,7 @@ export function MobileDialogPart() {
                     aria-label={localeService.t<LocaleKey>('ui.sidebar.close')}
                     className="
                       univer-pointer-events-auto univer-absolute univer-inset-0 univer-m-0 univer-appearance-none
-                      univer-rounded-none univer-border-0 univer-bg-black/35 univer-p-0
+                      univer-rounded-none univer-border-0 univer-bg-gray-1000 univer-p-0 univer-opacity-[0.35]
                     "
                     onPointerDown={options.maskClosable === false
                         ? undefined
@@ -118,6 +120,7 @@ export function MobileDialogPart() {
             <MobileDrawer
                 layerRef={layerRef}
                 layout={options.layout}
+                autoHeight={options.layout !== 'canvas'}
                 componentName="mobile-dialog-drawer"
                 snap={snapOverride?.id === options.id ? snapOverride.snap : defaultSnap}
                 expandLabel={localeService.t<LocaleKey>('ui.sidebar.resize')}
@@ -125,23 +128,30 @@ export function MobileDialogPart() {
                 onSnapChange={(snap) => setSnapOverride({ id: options.id, snap })}
                 onClose={close}
                 role="dialog"
+                keyboard={options.keyboard}
+                ariaLabelledBy={options.title ? titleId : undefined}
                 panelClassName="
                       univer-bg-gray-0 univer-text-gray-900
                       dark:!univer-bg-gray-900 dark:!univer-text-gray-0
                     "
-                contentClassName="univer-min-h-0 univer-px-4 univer-pb-4"
+                contentClassName="univer-min-h-0"
                 header={(
                     <header
                         className="
-                          univer-flex univer-h-12 univer-flex-1 univer-items-center univer-justify-between univer-px-4
+                          univer-flex univer-h-12 univer-flex-1 univer-items-center univer-justify-between univer-px-3
                         "
                     >
-                        <div className="univer-min-w-0 univer-truncate univer-text-base univer-font-semibold">{options.title}</div>
+                        <div
+                            id={titleId}
+                            className="univer-min-w-0 univer-truncate univer-text-base univer-font-semibold"
+                        >
+                            {options.title}
+                        </div>
                         {options.closable !== false && (
                             <button
                                 type="button"
                                 className="
-                                  univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center
+                                  univer-flex univer-size-11 univer-shrink-0 univer-items-center univer-justify-center
                                   univer-rounded-full univer-border-0 univer-bg-transparent univer-text-xl
                                   univer-text-gray-600 univer-outline-none
                                   active:univer-bg-gray-100
@@ -161,7 +171,7 @@ export function MobileDialogPart() {
                         <footer
                             className="
                               univer-shrink-0 univer-border-0 univer-border-t univer-border-solid univer-border-gray-200
-                              univer-p-4
+                              univer-p-3
                               dark:!univer-border-gray-700
                             "
                         >

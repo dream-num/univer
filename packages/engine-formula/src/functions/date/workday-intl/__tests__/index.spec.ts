@@ -15,18 +15,48 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { WorkdayIntl } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { WorkdayIntl } from '../index';
 
 describe('Test workday.intl function', () => {
-    const testFunction = new WorkdayIntl(FUNCTION_NAMES_DATE.WORKDAY_INTL);
+    let testFunction: WorkdayIntl;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATE.WORKDAY_INTL);
+    });
 
     describe('WorkdayIntl', () => {
+        it.each(['1', '000001', '00000110', '00000001', '00000|1', '0000011x', '0000011\n'])('rejects invalid weekend mask %j', (weekend) => {
+            const startDate = NumberValueObject.create(45000);
+
+            for (const days of [1, -1]) {
+                const result = testFunction.calculate(startDate, NumberValueObject.create(days), StringValueObject.create(weekend));
+                expect(result.getValue()).toBe(ErrorType.VALUE);
+            }
+        });
+
+        it('returns the start date for zero workdays even with an invalid weekend mask', () => {
+            const result = testFunction.calculate(NumberValueObject.create(45000), NumberValueObject.create(0), StringValueObject.create('11111111'));
+            expect(result.getValue()).toBe(45000);
+        });
+
+        it('preserves valid masks and numeric weekend codes', () => {
+            const startDate = NumberValueObject.create(45000);
+            const days = NumberValueObject.create(3);
+
+            expect(testFunction.calculate(startDate, days, StringValueObject.create('0000011')).getValue()).toBe(45005);
+            expect(testFunction.calculate(startDate, days, NumberValueObject.create(1)).getValue()).toBe(45005);
+            expect(testFunction.calculate(startDate, days, NumberValueObject.create(11)).getValue()).toBe(45003);
+            expect(testFunction.calculate(startDate, days, StringValueObject.create('0000000')).getValue()).toBe(45003);
+            expect(testFunction.calculate(startDate, days, StringValueObject.create('1111111')).getValue()).toBe(ErrorType.VALUE);
+        });
+
         it('Value is all normal', () => {
             const startDate = StringValueObject.create('2008-10-1');
             const days = NumberValueObject.create(151);
@@ -109,7 +139,7 @@ describe('Test workday.intl function', () => {
             const days3 = NumberValueObject.create(151);
             const weekend3 = NullValueObject.create();
             const result3 = testFunction.calculate(startDate3, days3, weekend3);
-            expect(result3.getValue()).toStrictEqual(ErrorType.NUM);
+            expect(result3.getValue()).toStrictEqual(39933);
 
             const startDate4 = StringValueObject.create('2008-10-1');
             const days4 = NumberValueObject.create(151);
@@ -159,7 +189,7 @@ describe('Test workday.intl function', () => {
             const days3 = NumberValueObject.create(151);
             const weekend3 = ErrorValueObject.create(ErrorType.NAME);
             const result3 = testFunction.calculate(startDate3, days3, weekend3);
-            expect(result3.getValue()).toStrictEqual(ErrorType.NAME);
+            expect(result3.getValue()).toStrictEqual(ErrorType.NUM);
 
             const startDate4 = StringValueObject.create('2008-10-1');
             const days4 = NumberValueObject.create(151);

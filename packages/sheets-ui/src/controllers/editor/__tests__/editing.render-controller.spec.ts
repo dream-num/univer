@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Dependency, ICellData, IDocumentBody } from '@univerjs/core';
+import type { Dependency, ICellData, IDocumentBody, IDocumentData } from '@univerjs/core';
 import {
     BooleanNumber,
     CellValueType,
@@ -34,24 +34,32 @@ import {
     IContextService,
     ILogService,
     Injector,
+    isNullCell,
     IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
+    RedoCommand,
     Styles,
     Tools,
+    UndoCommand,
     UndoCommandId,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, DocStateChangeManagerService, DocStateEmitService, InsertTextCommand, RichTextEditingMutation } from '@univerjs/docs';
-import { IEditorService, InnerPasteCommand, MoveCursorOperation, MoveSelectionOperation, SetDocInputStyleCommand, VIEWPORT_KEY } from '@univerjs/docs-ui';
-import { FunctionService, IFunctionService, LexerTreeBuilder } from '@univerjs/engine-formula';
+import { DocSelectionManagerService, DocSkeletonManagerService, DocStateChangeManagerService, DocStateEmitService, InsertTextCommand, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSelectionRenderService, IEditorService, InnerPasteCommand, MoveCursorOperation, MoveSelectionOperation, SetDocInputStyleCommand, VIEWPORT_KEY } from '@univerjs/docs-ui';
+import { IFunctionService, LexerTreeBuilder } from '@univerjs/engine-formula';
 import { DeviceInputEventType, IRenderManagerService, NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
-import { SetRangeValuesCommand, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    SetRangeValuesCommand,
+    SetRangeValuesMutation,
+    SetSelectionsOperation,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { KeyCode } from '@univerjs/ui';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import { MoveSelectionCommand, MoveSelectionEnterAndTabCommand } from '../../../commands/commands/set-selection.command';
 import { IEditorBridgeService } from '../../../services/editor-bridge.service';
 import { ICellEditorManagerService } from '../../../services/editor/cell-editor-manager.service';
@@ -66,7 +74,7 @@ afterEach(() => {
 
 describe('imported formula metadata when editing', () => {
     it.each([BooleanNumber.FALSE, BooleanNumber.TRUE])('clears copied metadata on edits and keeps unchanged formulas (fd=%s)', (fd) => {
-        const testBed = createTestBed(undefined, [[LexerTreeBuilder], [IFunctionService, { useClass: FunctionService }]]);
+        const testBed = createTestBed();
         try {
             const localeService = testBed.get(LocaleService);
             localeService.setLocale(LocaleType.EN_US);
@@ -85,6 +93,138 @@ describe('imported formula metadata when editing', () => {
             const unchanged = { ...previous };
             expect(parseInput(previous.f!, unchanged)).toBeNull();
             expect(unchanged).toMatchObject({ f: previous.f, ft: previous.ft, fd });
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+});
+
+describe('clearing cell editor content', () => {
+    const cases: Array<{ name: string; cell: ICellData; body?: IDocumentBody }> = [
+        { name: 'number', cell: { v: 1, t: CellValueType.NUMBER } },
+        { name: 'text', cell: { v: 'text', t: CellValueType.STRING } },
+        { name: 'typed empty string', cell: { v: '', t: CellValueType.STRING } },
+        { name: 'text-formatted value', cell: { v: '001', t: CellValueType.STRING, s: { n: { pattern: '@' }, bl: 1 } } },
+        { name: 'formula', cell: { f: '=1', v: 1, t: CellValueType.NUMBER } },
+        { name: 'formula without a cached value', cell: { f: '=1' } },
+        { name: 'shared formula without a cached value', cell: { si: 'shared', ft: FormulaType.SHARED } },
+        {
+            name: 'rich text',
+            cell: { p: { id: 'rich-text', body: { dataStream: 'rich text\r\n', textRuns: [{ st: 0, ed: 4, ts: { bl: 1 } }] }, documentStyle: {} } },
+            body: { dataStream: '\r\n', paragraphs: [{ startIndex: 0, paragraphId: 'first' }, { startIndex: 1, paragraphId: 'last' }] },
+        },
+    ];
+
+    it.each(cases)('clears $name without removing cell formatting', ({ cell, body }) => {
+        const testBed = createTestBed();
+        try {
+            const worksheet = testBed.sheet.getSheetBySheetId('sheet1')!;
+            const previous: ICellData = { s: { bl: 1, n: { pattern: '0.00' } }, ...cell };
+            worksheet.getCellMatrix().setValue(0, 0, Tools.deepClone(previous));
+            const incoming = getCellDataByInput(
+                Tools.deepClone(previous),
+                { id: 'editor', body: body ?? { dataStream: '\r\n' }, documentStyle: {} },
+                testBed.get(LexerTreeBuilder),
+                testBed.get(LocaleService),
+                testBed.get(IFunctionService),
+                testBed.sheet.getStyles()
+            );
+            const commands = testBed.get(ICommandService);
+            commands.registerCommand(SetRangeValuesMutation);
+            if (incoming) {
+                commands.syncExecuteCommand(SetRangeValuesMutation.id, {
+                    unitId: testBed.sheet.getUnitId(),
+                    subUnitId: worksheet.getSheetId(),
+                    cellValue: { 0: { 0: incoming } },
+                });
+            }
+
+            const stored = worksheet.getCellRaw(0, 0);
+            expect(isNullCell(stored)).toBe(true);
+            expect(stored?.v).toBeUndefined();
+            expect(stored?.t).toBeUndefined();
+            expect(testBed.sheet.getStyles().getStyleByCell(stored)).toEqual(previous.s);
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it('restores a styled value on Undo and clears it again on Redo', async () => {
+        const testBed = createTestBed();
+        try {
+            const worksheet = testBed.sheet.getSheetBySheetId('sheet1')!;
+            const previous: ICellData = { v: 2, t: CellValueType.NUMBER, s: { bl: 1 } };
+            worksheet.getCellMatrix().setValue(0, 0, Tools.deepClone(previous));
+            const incoming = getCellDataByInput(
+                Tools.deepClone(previous),
+                { id: 'editor', body: { dataStream: '\r\n' }, documentStyle: {} },
+                testBed.get(LexerTreeBuilder),
+                testBed.get(LocaleService),
+                testBed.get(IFunctionService),
+                testBed.sheet.getStyles()
+            );
+            expect(incoming).not.toBeNull();
+
+            const commands = testBed.get(ICommandService);
+            commands.registerCommand(SetRangeValuesCommand);
+            commands.registerCommand(SetRangeValuesMutation);
+            commands.registerCommand(SetSelectionsOperation);
+            expect(commands.syncExecuteCommand(SetRangeValuesCommand.id, {
+                unitId: testBed.sheet.getUnitId(),
+                subUnitId: worksheet.getSheetId(),
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+                value: incoming,
+            })).toBe(true);
+            expect(isNullCell(worksheet.getCellRaw(0, 0))).toBe(true);
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 2, t: CellValueType.NUMBER });
+            expect(testBed.sheet.getStyles().getStyleByCell(worksheet.getCellRaw(0, 0))).toEqual(previous.s);
+
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            expect(isNullCell(worksheet.getCellRaw(0, 0))).toBe(true);
+            expect(testBed.sheet.getStyles().getStyleByCell(worksheet.getCellRaw(0, 0))).toEqual(previous.s);
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it.each([
+        { name: 'empty-string formula', input: '=""', expected: { f: '=""', v: null } },
+        { name: 'explicit empty text', input: "'", expected: { v: '', t: CellValueType.FORCE_STRING } },
+        { name: 'whitespace', input: ' ', expected: { v: ' ' } },
+    ])('preserves $name', ({ input, expected }) => {
+        const testBed = createTestBed();
+        try {
+            const incoming = getCellDataByInput(
+                { v: 1, t: CellValueType.NUMBER },
+                { id: 'editor', body: { dataStream: `${input}\r\n` }, documentStyle: {} },
+                testBed.get(LexerTreeBuilder),
+                testBed.get(LocaleService),
+                testBed.get(IFunctionService),
+                testBed.sheet.getStyles()
+            );
+
+            expect(incoming).toMatchObject(expected);
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it('preserves an in-cell image with no text', () => {
+        const testBed = createTestBed();
+        try {
+            const snapshot: IDocumentData = { id: 'editor', body: { dataStream: '\r\n' }, documentStyle: {}, drawingsOrder: ['image'] };
+            const incoming = getCellDataByInput(
+                {},
+                snapshot,
+                testBed.get(LexerTreeBuilder),
+                testBed.get(LocaleService),
+                testBed.get(IFunctionService),
+                testBed.sheet.getStyles()
+            );
+
+            expect(incoming?.p).toEqual(snapshot);
         } finally {
             testBed.univer.dispose();
         }
@@ -164,7 +304,8 @@ describe('emptyBody', () => {
 function createController(initialDataStream = 'new value\r\n', isPercentFormat = false, isInArrayFormulaRange = false) {
     const worksheet = {
         getSheetId: vi.fn(() => 'sheet-1'),
-        getCellRaw: vi.fn(() => ({ v: 'old' })),
+        getConfig: vi.fn(() => ({})),
+        getCellRaw: vi.fn((): ICellData => ({ v: 'old' })),
         getComposedCellStyleWithoutSelf: vi.fn(() => ({})),
     };
     const styles = new Styles();
@@ -290,7 +431,7 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
                     : null),
                 resetCursor: vi.fn(),
             },
-            with: vi.fn(() => ({ getSkeleton: () => skeleton, getViewModel: () => viewModel })),
+            with: vi.fn(() => ({ getSkeleton: () => skeleton, getViewModel: () => viewModel, cancelPointerSelection: vi.fn() })),
         })),
     };
     injector.add([IConfigService, { useClass: ConfigService }]);
@@ -367,6 +508,43 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
 }
 
 describe('EditingRenderController business methods', () => {
+    it.each([
+        { content: 'hello world', percent: false, offset: 5, scale: 1, expected: 'hello! world' },
+        { content: 'hello world', percent: false, offset: 5, scale: 2, expected: 'hello! world' },
+        { content: '25%', percent: true, offset: 1, scale: 1, expected: '2!5%' },
+        { content: '=SUM(A1:A3)', percent: false, offset: 4, scale: 1, expected: '=SUM!(A1:A3)' },
+        { content: 'hello\rworld', percent: false, offset: 7, scale: 1, expected: 'hello\rw!orld' },
+    ])('inserts text at the double-click position in "$content" after layout (scale=$scale)', ({ content, percent, offset, scale, expected }) => {
+        const { controller, commandService, docModel, selectionManager } = createController(`${content}\r\n`, percent);
+        const visible = {
+            visible: true,
+            eventType: DeviceInputEventType.Dblclick,
+            unitId: 'unit-1',
+            pointerPosition: { x: 100 + 45 * scale, y: 200 + 30 * scale },
+        };
+        controller._editorBridgeService.isVisible.mockReturnValue(visible);
+        controller._sheetCellEditorResizeService.fitTextSize.mockImplementation(() => undefined);
+        const render = controller._renderManagerService.getRenderUnitById(DOCS_NORMAL_EDITOR_UNIT_ID_KEY);
+        const setCursorManually = vi.fn(() => selectionManager.replaceDocRanges([
+            { startOffset: offset, endOffset: offset, collapsed: true },
+        ], { unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, subUnitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY }));
+        render.engine = { width: 300, height: 100, getCanvasElement: () => ({ getBoundingClientRect: () => ({ left: 100, top: 200, width: 300 * scale, height: 100 * scale }) }) };
+        const originalWith = render.with;
+        render.with = (token: unknown) => token === DocSelectionRenderService ? { setCursorManually } : originalWith(token);
+        controller._renderManagerService.getRenderUnitById.mockReturnValue(render);
+
+        controller._editorBridgeService.visible$.next(visible);
+        controller._sheetCellEditorResizeService.fitTextSize.mock.calls.at(-1)[0]();
+        commandService.syncExecuteCommand(InsertTextCommand.id, {
+            unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+            body: { dataStream: '!' },
+            range: selectionManager.getActiveTextRange(),
+        });
+
+        expect(docModel.getBody()?.dataStream).toBe(`${expected}\r\n`);
+        expect(setCursorManually).toHaveBeenCalledWith(45, 30, true, true, { strict: false });
+    });
+
     it('bypasses parsing, interceptors, and commands when the editor is clean', async () => {
         const { controller, worksheet } = createController();
         controller._editorBridgeService.getEditorDirty.mockReturnValue(false);
@@ -380,6 +558,15 @@ describe('EditingRenderController business methods', () => {
         expect(worksheet.getCellRaw).not.toHaveBeenCalled();
         expect(controller._sheetInterceptorService.onWriteCell).not.toHaveBeenCalled();
         expect(controller._commandService.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+
+    it.each<ICellData>([{}, { s: { bl: 1 } }, { s: { n: { pattern: '@' } } }])('does not submit an empty edit to an already blank cell (%j)', async (cell) => {
+        const { controller, worksheet, commandService, docModel } = createController('\r\n');
+        worksheet.getCellRaw.mockReturnValue(cell);
+
+        await controller.submitCellData(docModel);
+
+        expect(commandService.syncExecuteCommand).not.toHaveBeenCalled();
     });
 
     it('reuses an empty cell style for the next editor input', () => {
@@ -512,6 +699,23 @@ describe('EditingRenderController business methods', () => {
         expect(controller._editorBridgeService.refreshEditCellState).toHaveBeenCalledTimes(1);
     });
 
+    it('commits the draft when a pointer click closes the editor', async () => {
+        const { controller } = createController();
+
+        await controller._handleEditorInvisible({
+            visible: false,
+            eventType: DeviceInputEventType.PointerDown,
+            unitId: 'unit-1',
+        });
+
+        expect(controller._commandService.syncExecuteCommand).toHaveBeenCalledWith(SetRangeValuesCommand.id, expect.objectContaining({
+            unitId: 'unit-1',
+            subUnitId: 'sheet-1',
+            range: { startRow: 2, startColumn: 3, endRow: 2, endColumn: 3 },
+            value: expect.objectContaining({ v: 'new value' }),
+        }));
+    });
+
     it('moves the cursor inside the editor and resets editor state on exit', () => {
         const { controller, formulaBarEditor } = createController();
 
@@ -603,6 +807,65 @@ describe('EditingRenderController business methods', () => {
         expect(getNormalSnapshot().body?.dataStream).toBe('\r\n');
     });
 
+    it.each([
+        { eventType: DeviceInputEventType.PointerDown },
+        { eventType: DeviceInputEventType.Dblclick },
+        { eventType: DeviceInputEventType.Keyboard, keycode: KeyCode.F2 },
+    ])('opens an empty editor for inherited spill formulas (event=$eventType, key=$keycode)', (event) => {
+        const { controller, getNormalSnapshot, getFormulaSnapshot } = createController('=A1:B10\r\n', false, true);
+
+        controller._handleEditorVisible({ visible: true, unitId: 'unit-1', ...event });
+
+        expect(getNormalSnapshot().body?.dataStream).toBe('\r\n');
+        expect(getFormulaSnapshot().body?.dataStream).toBe('\r\n');
+        expect(controller._editorBridgeService.changeEditorDirty).toHaveBeenCalledTimes(
+            event.eventType === DeviceInputEventType.Dblclick ? 1 : 0
+        );
+    });
+
+    it('cancels the inherited formula pointer anchor before clearing the formula bar', () => {
+        const { controller, selectionManager, getFormulaSnapshot } = createController('=A1:B10\r\n', false, true);
+        const cancelPointerSelection = vi.fn(() => {
+            expect(getFormulaSnapshot().body?.dataStream).toBe('=A1:B10\r\n');
+        });
+        const render = controller._renderManagerService.getRenderUnitById(DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY);
+        const formulaSkeleton = render.with(DocSkeletonManagerService).getSkeleton();
+        formulaSkeleton.calculate.mockImplementation(() => {
+            expect(getFormulaSnapshot().body?.dataStream).toBe('\r\n');
+        });
+        const originalWith = render.with;
+        render.with = vi.fn((service) => service === DocSelectionRenderService
+            ? { cancelPointerSelection }
+            : originalWith(service));
+        const originalGetRender = controller._renderManagerService.getRenderUnitById;
+        const cellRender = originalGetRender(DOCS_NORMAL_EDITOR_UNIT_ID_KEY);
+        const cancelCellPointerSelection = vi.fn();
+        const originalCellWith = cellRender.with;
+        cellRender.with = vi.fn((service) => service === DocSelectionRenderService
+            ? { cancelPointerSelection: cancelCellPointerSelection }
+            : originalCellWith(service));
+        controller._renderManagerService.getRenderUnitById.mockImplementation((id: string) =>
+            id === DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY ? render : cellRender
+        );
+        controller._contextService.getContextValue.mockImplementation((key: string) => key === FOCUSING_FX_BAR_EDITOR);
+
+        controller._handleEditorVisible({
+            visible: true,
+            unitId: 'unit-1',
+            eventType: DeviceInputEventType.PointerDown,
+        });
+
+        expect(cancelPointerSelection).toHaveBeenCalledOnce();
+        expect(formulaSkeleton.calculate).toHaveBeenCalledOnce();
+        expect(cancelCellPointerSelection).not.toHaveBeenCalled();
+        expect(selectionManager.getDocRanges({
+            unitId: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+            subUnitId: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+        })).toEqual([expect.objectContaining({ startOffset: 0, endOffset: 0, collapsed: true, isActive: true })]);
+        expect(getFormulaSnapshot().body?.dataStream).toBe('\r\n');
+        expect(controller._editorBridgeService.changeEditorDirty).not.toHaveBeenCalled();
+    });
+
     it('keeps full-clear behavior for array formula cells', () => {
         const { controller, getNormalSnapshot } = createController('25%\r\n', true, true);
 
@@ -618,17 +881,17 @@ describe('EditingRenderController business methods', () => {
     });
 
     it.each([
-        { content: '25%', percent: true, input: '3', expected: '3%' },
-        { content: '25%', percent: true, input: '7%', expected: '7%' },
-        { content: '-12.5%', percent: true, input: '3', expected: '3%' },
-        { content: 'hello world', percent: false, input: '3', expected: '3' },
-        { content: '=SUM(A1:A3)', percent: false, input: '=2+3', expected: '=2+3' },
-        { content: '=1/4', percent: true, input: '=2+3', expected: '=2+3' },
-        { content: '=25%', percent: true, input: '=30%', expected: '=30%' },
-        { content: 'hello\rworld', percent: false, input: '3', expected: '3' },
-        { content: '25%', percent: false, input: '3', expected: '3' },
+        { content: '25%', percent: true, input: '3', expected: '253%' },
+        { content: '25%', percent: true, input: '7%', expected: '257%' },
+        { content: '-12.5%', percent: true, input: '3', expected: '-12.53%' },
+        { content: 'hello world', percent: false, input: '3', expected: 'hello world3' },
+        { content: '=SUM(A1:A3)', percent: false, input: '+1', expected: '=SUM(A1:A3)+1' },
+        { content: '=1/4', percent: true, input: '+1', expected: '=1/4+1' },
+        { content: '=25%', percent: true, input: '+1', expected: '=25%+1' },
+        { content: 'hello\rworld', percent: false, input: '3', expected: 'hello\rworld3' },
+        { content: '25%', percent: false, input: '3', expected: '25%3' },
         { content: '', percent: false, input: '3', expected: '3' },
-    ])('replaces the editable content of "$content" on double click', ({ content, percent, input, expected }) => {
+    ])('keeps an insertion caret for "$content" when editing starts without a pointer position', ({ content, percent, input, expected }) => {
         const { controller, commandService, docModel, selectionManager } = createController(`${content}\r\n`, percent);
 
         controller._editorBridgeService.visible$.next({
@@ -668,11 +931,11 @@ describe('EditingRenderController business methods', () => {
     });
 
     it.each([
-        { content: '25%', percent: true, input: '7%', expected: '7%' },
-        { content: '25%', percent: true, input: '7', expected: '7%' },
-        { content: '=25%', percent: true, input: '=30%', expected: '=30%' },
-        { content: '25%', percent: false, input: '7%', expected: '7%' },
-    ])('pastes "$input" over the double-click selection of "$content" (percent=$percent)', ({ content, percent, input, expected }) => {
+        { content: '25%', percent: true, input: '7%', expected: '257%' },
+        { content: '25%', percent: true, input: '7', expected: '257%' },
+        { content: '=25%', percent: true, input: '+30%', expected: '=25%+30%' },
+        { content: '25%', percent: false, input: '7%', expected: '25%7%' },
+    ])('pastes "$input" at the insertion caret in "$content" (percent=$percent)', ({ content, percent, input, expected }) => {
         const { controller, commandService, docModel } = createController(`${content}\r\n`, percent);
         controller._editorBridgeService.visible$.next({
             visible: true,
@@ -691,8 +954,8 @@ describe('EditingRenderController business methods', () => {
     });
 
     it.each([
-        { eventType: DeviceInputEventType.Dblclick, percent: false, expected: '3' },
-        { eventType: DeviceInputEventType.Dblclick, percent: true, expected: '3%' },
+        { eventType: DeviceInputEventType.Dblclick, percent: false, expected: 'hello3' },
+        { eventType: DeviceInputEventType.Dblclick, percent: true, expected: '253%' },
         { eventType: DeviceInputEventType.Keyboard, percent: false, expected: 'hello3' },
         { eventType: DeviceInputEventType.Keyboard, percent: true, expected: '253%' },
     ])('preserves the host Docs selection when opening an embedded cell editor ($eventType, percent=$percent)', ({ eventType, percent, expected }) => {
@@ -721,7 +984,7 @@ describe('EditingRenderController business methods', () => {
         expect(selectionManager.getTextRanges(host)).toEqual([hostRange]);
     });
 
-    it('keeps percentage replacement after undoing a paste inside the editor', () => {
+    it('restores the insertion caret after undoing a percentage paste inside the editor', () => {
         const { controller, commandService, docModel, docStateEmitService, selectionManager } = createController('25%\r\n', true);
         const emit = vi.spyOn(docStateEmitService, 'emitStateChangeInfo');
         controller._editorBridgeService.visible$.next({
@@ -747,7 +1010,7 @@ describe('EditingRenderController business methods', () => {
             range: selectionManager.getActiveTextRange(),
         });
 
-        expect(docModel.getBody()?.dataStream).toBe('3%\r\n');
+        expect(docModel.getBody()?.dataStream).toBe('253%\r\n');
     });
 
     it('keeps one percent suffix when typing a complete percentage after double click', () => {
@@ -764,7 +1027,7 @@ describe('EditingRenderController business methods', () => {
                 range: selectionManager.getActiveTextRange(),
             });
         }
-        expect(docModel.getBody()?.dataStream).toBe('3%\r\n');
+        expect(docModel.getBody()?.dataStream).toBe('253%\r\n');
     });
 
     it('inserts percent operators inside a formula without overtyping an existing operator', () => {
@@ -847,5 +1110,41 @@ describe('EditingRenderController business methods', () => {
 
         expect(cellEditorSelectionSync).toHaveBeenCalledTimes(1);
         expect(hostSelectionSync).not.toHaveBeenCalled();
+    });
+
+    it('keeps the hidden editor input on the selected cell before editing starts', () => {
+        const { controller, documentModel } = createController();
+        const currentEditCellState$ = new Subject<unknown>();
+        const cellEditorSelectionRender = { canFocusing: true, activate: vi.fn(), setInputPosition: vi.fn() };
+        const disposableCollection = { add: vi.fn() };
+
+        controller._editorBridgeService.currentEditCellState$ = currentEditCellState$;
+        controller._editorBridgeService.getEditCellState.mockReturnValue({
+            unitId: 'unit-1',
+            sheetId: 'sheet-1',
+            row: 2,
+            column: 3,
+            documentLayoutObject: { documentModel },
+            editorUnitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+            position: { startX: 120, startY: 80, endX: 220, endY: 100 },
+            canvasOffset: { left: 30, top: 20 },
+            scaleX: 1,
+            scaleY: 1,
+        });
+        controller._renderManagerService.getRenderUnitById.mockImplementation((unitId: string) => {
+            if (unitId === 'unit-1') {
+                return { engine: { width: 800, height: 600 } };
+            }
+
+            return {
+                with: vi.fn(() => unitId === DOCS_NORMAL_EDITOR_UNIT_ID_KEY ? cellEditorSelectionRender : { canFocusing: false }),
+            };
+        });
+
+        controller._subscribeToCurrentCell(disposableCollection);
+        currentEditCellState$.next({ unitId: 'unit-1' });
+
+        expect(cellEditorSelectionRender.activate).toHaveBeenCalledWith(150, 100, true);
+        expect(cellEditorSelectionRender.setInputPosition).not.toHaveBeenCalled();
     });
 });

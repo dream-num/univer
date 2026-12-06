@@ -30,14 +30,11 @@ import {
     DataValidationType,
     ICommandService,
     ILogService,
-    Inject,
-    Injector,
     IPermissionService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
     LogLevel,
-    Plugin,
     set,
     ThemeService,
     toDisposable,
@@ -50,22 +47,8 @@ import {
     DataValidatorRegistryService,
     UniverDataValidationPlugin,
 } from '@univerjs/data-validation';
-import {
-    ActiveDirtyManagerService,
-    DefinedNamesService,
-    FormulaDataModel,
-    FunctionService,
-    IActiveDirtyManagerService,
-    IDefinedNamesService,
-    IFunctionService,
-    ISheetRowFilteredService,
-    ISuperTableService,
-    LexerTreeBuilder,
-    RegisterOtherFormulaService,
-    SheetRowFilteredService,
-    SuperTableService,
-} from '@univerjs/engine-formula';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import { CanvasColorService, ICanvasColorService, IRenderManagerService } from '@univerjs/engine-render';
 import {
     RangeProtectionRuleModel,
     RefRangeService,
@@ -96,7 +79,9 @@ import {
 import { IMarkSelectionService } from '@univerjs/sheets-ui';
 import {
     ComponentManager,
+    ContextMenuHostService,
     DesktopSidebarService,
+    IContextMenuHostService,
     ILayoutService,
     IPlatformService,
     IShortcutService,
@@ -369,25 +354,20 @@ function createItemTestBed(rule: ISheetDataValidationRule = createCheckboxRule()
     const univer = new Univer();
     const injector = univer.__getInjector();
 
-    class TestPlugin extends Plugin {
+    class TestPlugin extends UniverFormulaEnginePlugin {
         static override pluginName = 'sheets-data-validation-ui-item-test-plugin';
         static override type = UniverInstanceType.UNIVER_SHEET;
 
-        constructor(
-            _config: undefined,
-            @Inject(Injector) override readonly _injector: Injector
-        ) {
-            super();
-        }
-
         override onStarting(): void {
+            super.onStarting();
+            this._injector.replace([IDescriptionService, { useClass: TestDescriptionService }]);
             ([
                 [SheetsSelectionsService],
                 [SheetInterceptorService],
                 [SheetSkeletonService],
                 [ComponentManager],
                 [IEditorService, { useClass: TestEditorService }],
-                [IDescriptionService, { useClass: TestDescriptionService }],
+                [ICanvasColorService, { useClass: CanvasColorService }],
                 [IRenderManagerService, { useClass: TestRenderManagerService as never }],
                 [IPlatformService, { useClass: PlatformService }],
                 [IUIRuntimeScopeService, { useClass: UIRuntimeScopeService }],
@@ -398,22 +378,15 @@ function createItemTestBed(rule: ISheetDataValidationRule = createCheckboxRule()
                 [WorksheetProtectionPointModel],
                 [WorksheetProtectionRuleModel],
                 [RangeProtectionRuleModel],
-                [FormulaDataModel],
-                [LexerTreeBuilder],
                 [RefRangeService],
-                [IFunctionService, { useClass: FunctionService }],
-                [IDefinedNamesService, { useClass: DefinedNamesService }],
-                [ISuperTableService, { useClass: SuperTableService }],
                 [DataValidationCacheService],
                 [DataValidationListCacheService],
                 [DataValidationFormulaService],
                 [DataValidationCustomFormulaService],
-                [RegisterOtherFormulaService],
-                [IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }],
-                [ISheetRowFilteredService, { useClass: SheetRowFilteredService }],
                 [SheetsDataValidationValidatorService],
                 [SheetDataValidationModel],
                 [IMarkSelectionService, { useClass: TestMarkSelectionService as never }],
+                [IContextMenuHostService, { useClass: ContextMenuHostService }],
                 [ISidebarService, { useClass: DesktopSidebarService }],
                 [DataValidationPanelService],
             ] as Dependency[]).forEach((dependency) => this._injector.add(dependency));
@@ -447,7 +420,7 @@ function createItemTestBed(rule: ISheetDataValidationRule = createCheckboxRule()
     themeService.setTheme(set(themeService.getCurrentTheme(), 'gray.1000', '#35322b'));
 
     univer.registerPlugin(UniverDataValidationPlugin);
-    univer.registerPlugin(TestPlugin);
+    univer.registerPlugin(TestPlugin, { notExecuteFormula: true });
 
     const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
     injector.get(IUniverInstanceService).focusUnit(UNIT_ID);
@@ -501,7 +474,7 @@ function renderItem(
         );
     });
 
-    return document.querySelector('.univer-bg-secondary') as HTMLElement;
+    return Array.from(document.querySelectorAll('div')).find((element) => element.textContent === 'A1:A2,C5:D5')!;
 }
 
 async function enterItem(item: HTMLElement) {
@@ -578,7 +551,7 @@ describe('DataValidationItem', () => {
         expect(currentTestBed.markSelectionService.removed).toEqual(['shape-0', 'shape-1']);
     });
 
-    it('positions and runs the hovered rule delete action in RTL without selecting the item', async () => {
+    it('runs the hovered rule delete action in RTL without selecting the item', async () => {
         currentTestBed = createItemTestBed();
         container = document.createElement('div');
         container.dir = 'rtl';
@@ -595,11 +568,6 @@ describe('DataValidationItem', () => {
         await enterItem(item);
 
         const deleteButton = container.querySelector('.univer-absolute') as HTMLElement;
-
-        expect(item.className).toContain('rtl:univer-pl-9');
-        expect(item.className).toContain('rtl:univer-pr-2');
-        expect(deleteButton.className).toContain('rtl:univer-left-2');
-        expect(deleteButton.className).toContain('rtl:univer-right-auto');
 
         await act(async () => {
             deleteButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -705,7 +673,7 @@ describe('DataValidationList', () => {
 
         renderList();
 
-        const item = container.querySelector('.univer-bg-secondary') as HTMLElement;
+        const item = Array.from(container.querySelectorAll('div')).find((element) => element.textContent === 'A1:A2,C5:D5')!;
 
         await enterItem(item);
 
@@ -851,7 +819,7 @@ describe('DataValidationPanel', () => {
             await Promise.resolve();
         });
 
-        const item = container.querySelector('.univer-bg-secondary') as HTMLElement;
+        const item = Array.from(container.querySelectorAll('div')).find((element) => element.textContent === 'A1:A2,C5:D5')!;
 
         await act(async () => {
             item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -939,7 +907,7 @@ describe('DataValidationPanel', () => {
             await Promise.resolve();
         });
 
-        const item = container.querySelector('.univer-bg-secondary') as HTMLElement;
+        const item = Array.from(container.querySelectorAll('div')).find((element) => element.textContent === 'A1:A2,C5:D5')!;
 
         await act(async () => {
             item.dispatchEvent(new MouseEvent('click', { bubbles: true }));

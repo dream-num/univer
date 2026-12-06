@@ -41,8 +41,9 @@ export {
 } from './basics/drawing-effect';
 export type { IResolvedDrawingShadow } from './basics/drawing-effect';
 export { getOffsetRectForDom } from './basics/position';
+export { getFontStyleString, resolveDocumentDefaultFont } from './basics/tools';
 export * from './canvas';
-export * from './components';
+export * from './components/component';
 export type { DocsCustomBlockRenderViewportProvider, IDocsCustomBlockRenderViewport, IDocsCustomBlockRenderViewportInput } from './components/docs/custom-block-render-viewport';
 export { getDocsCustomBlockRenderViewport, setDocsCustomBlockRenderViewportProvider } from './components/docs/custom-block-render-viewport';
 export {
@@ -55,6 +56,7 @@ export type {
     IDocCustomGlyphRenderInput,
 } from './components/docs/custom-glyph-renderer';
 export { DocBackground } from './components/docs/doc-background';
+export type { IDocumentsConfig } from './components/docs/doc-component';
 export { DOCS_EXTENSION_TYPE } from './components/docs/doc-extension';
 export { Documents } from './components/docs/document';
 export type { IDocumentGlyphPaint, IDocumentOffsetConfig, IPageRenderConfig } from './components/docs/document';
@@ -68,6 +70,11 @@ export type {
     IDocumentLayoutTextRun,
     IDocumentLayoutTextStyle,
 } from './components/docs/document-layout-presentation';
+export type { IDocumentReferenceLayoutPage, IDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
+export { getDocumentReferenceLayoutResolver, hasDocumentReferenceLayout, registerDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
+export type { DocumentHeaderFooterReferenceResolver, IDocumentHeaderFooterReferencePage } from './components/docs/header-footer-reference';
+export { getDocumentHeaderFooterReferenceResolver, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
+export { resolveDocumentParagraphNumbering } from './components/docs/layout/block/paragraph/linebreaking';
 export { getTableIdAndSliceIndex } from './components/docs/layout/block/table';
 export {
     measureDocumentNoWrapTextRangeWidth,
@@ -90,7 +97,8 @@ export type {
     IDocumentLayoutProtectedPageRange,
     IDocumentLayoutProtectedRange,
 } from './components/docs/layout/document-layout-types';
-export { invalidateDocumentFontMetrics } from './components/docs/layout/shaping-engine/font-cache';
+export { formatNoteNumber, resolveNoteReferences } from './components/docs/layout/note-numbering';
+export { FontCache, invalidateDocumentFontMetrics } from './components/docs/layout/shaping-engine/font-cache';
 export {
     compareDocumentSkeletonNestedPagePathOrder,
     documentSkeletonLineIterator,
@@ -122,7 +130,29 @@ export { DataStreamTreeNode } from './components/docs/view-model/data-stream-tre
 export { DocumentViewModel } from './components/docs/view-model/document-view-model';
 export { DocumentEditArea } from './components/docs/view-model/document-view-model';
 export { parseDataStreamToTree } from './components/docs/view-model/document-view-model';
-export { DEFAULT_PADDING_DATA } from './components/sheets/sheet.render-skeleton';
+export * from './components/extension';
+export * from './components/sheets/column-header';
+export * from './components/sheets/constants';
+export * from './components/sheets/extensions/background';
+export * from './components/sheets/extensions/border';
+export * from './components/sheets/extensions/column-header-layout';
+export * from './components/sheets/extensions/custom';
+export * from './components/sheets/extensions/font';
+export * from './components/sheets/extensions/marker';
+export * from './components/sheets/extensions/row-header-layout';
+export * from './components/sheets/extensions/sheet-extension';
+export * from './components/sheets/interfaces';
+export * from './components/sheets/row-header';
+export { SheetCellDocumentViewModel } from './components/sheets/sheet-cell-document-view-model';
+export * from './components/sheets/sheet-component';
+export * from './components/sheets/sheet.render-skeleton';
+export { RENDER_RAW_FORMULA_KEY } from './components/sheets/sheet.render-skeleton';
+export * from './components/sheets/spreadsheet';
+export { calculateCellImageRect } from './components/sheets/util';
+export type { ICellImageRectConfig } from './components/sheets/util';
+export * from './components/sheets/watermark/type';
+export * from './components/sheets/watermark/util';
+export * from './components/sheets/watermark/watermark-layer';
 export type { IUniverEngineRenderConfig } from './config/config';
 export * from './context';
 export * from './custom';
@@ -134,6 +164,7 @@ export * from './layer';
 export { UniverRenderEnginePlugin } from './plugin';
 export {
     getCurrentTypeOfRenderer,
+    getFocusedRenderForUnit,
     IRenderManagerService,
     RenderManagerService,
     withCurrentTypeOfRenderer,
@@ -146,8 +177,9 @@ export * from './scene-viewer';
 export { type IChangeObserverConfig } from './scene.transformer';
 export * from './scroll-timer';
 export { CanvasColorService, DumbCanvasColorService, ICanvasColorService } from './services/canvas-color.service';
+
 export * from './shape';
+export { CanvasIconShape } from './shape/canvas-icon-shape';
 export * from './viewport';
 
-export { DocumentLayoutSession } from './worker-layout';
 export type { IDocumentLayoutSessionStartOptions, IDocumentLayoutStepResult } from './worker-layout';

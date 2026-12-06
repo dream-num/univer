@@ -14,216 +14,42 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Match } from '../index';
 
-describe('Test match', () => {
-    const testFunction = new Match(FUNCTION_NAMES_LOOKUP.MATCH);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'LookupArray asc, default matchType', args: [5, [[2, 3, 6, 7]]], expected: 2 },
+    { label: 'LookupArray asc, matchType is -1', args: [5, [[2, 3, 6, 7]], -1], expected: { error: ErrorType.NA } },
+    { label: 'LookupArray asc, matchType is 0', args: [5, [[2, 3, 6, 7]], 0], expected: { error: ErrorType.NA } },
+    { label: 'LookupArray asc, matchType is 1', args: [5, [[2, 3, 6, 7]], 1], expected: 2 },
+    { label: 'LookupArray desc, matchType is -1', args: [5, [[7, 6, 3, 2]], -1], expected: 2 },
+    { label: 'LookupArray desc, matchType is 1', args: [5, [[7, 6, 3, 2]], 1], expected: { error: ErrorType.NA } },
+    {
+        label: 'LookupArray has blank cell',
+        args: [null, [[1, 2, 3, null, 4, 5]], 0],
+        expected: { error: ErrorType.NA },
+    },
+    { label: 'LookupArray has blank cell', args: ['', [[1, 2, 3, null, 4, 5]], 0], expected: { error: ErrorType.NA } },
+    { label: 'LookupArray has blank cell', args: [0, [[1, 2, 3, null, 4, 5]], 0], expected: { error: ErrorType.NA } },
+    { label: 'lookupValue is blank cell', args: [null, [[1, 2, 3, 0, 4, 5]], 0], expected: 4 },
+    {
+        label: 'treats an empty third argument as exact match',
+        args: [true, [[false, false, false]], null],
+        expected: { error: ErrorType.NA },
+    },
+    { label: 'treats an empty third argument as exact match', args: [true, [[false, false, false]]], expected: 3 },
+    {
+        label: 'uses strict numeric equality for exact match',
+        args: [5530.857777777778, [[5530.857777777777, 5530.857777777777, 5530.857777777778]], 0],
+        expected: 3,
+    },
+];
 
-    describe('The value of the match', () => {
-        it('LookupArray asc, default matchType', async () => {
-            const lookupValue = NumberValueObject.create(5);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [2, 3, 6, 7],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray);
-            expect(resultObject.getValue()).toBe(2);
-        });
-
-        it('treats an empty third argument as exact match', async () => {
-            const lookupValue = BooleanValueObject.create(true);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [false, false, false],
-                ]),
-                rowCount: 1,
-                columnCount: 3,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-
-            const emptyThirdArgument = NullValueObject.create();
-            const exactResult = testFunction.calculate(lookupValue, lookupArray, emptyThirdArgument);
-            const omittedResult = testFunction.calculate(lookupValue, lookupArray);
-
-            expect(exactResult.getValue()).toBe(ErrorType.NA);
-            expect(omittedResult.getValue()).toBe(3);
-        });
-
-        it('LookupArray asc, matchType is 1', async () => {
-            const lookupValue = NumberValueObject.create(5);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [2, 3, 6, 7],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(1);
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-            expect(resultObject.getValue()).toBe(2);
-        });
-        it('LookupArray desc, matchType is 1', async () => {
-            const lookupValue = NumberValueObject.create(5);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [7, 6, 3, 2],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(1);
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-
-            // FIXME: fix this test
-            // expect(resultObject.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('LookupArray asc, matchType is 0', async () => {
-            const lookupValue = NumberValueObject.create(5);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [2, 3, 6, 7],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(0);
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-            expect(resultObject.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('uses strict numeric equality for exact match', async () => {
-            const lookupValue = NumberValueObject.create(5530.857777777778);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [5530.857777777777, 5530.857777777777, 5530.857777777778],
-                ]),
-                rowCount: 1,
-                columnCount: 3,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(0);
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-            expect(resultObject.getValue()).toBe(3);
-        });
-
-        it('LookupArray asc, matchType is -1', async () => {
-            const lookupValue = NumberValueObject.create(5);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [2, 3, 6, 7],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(-1);
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-
-             // FIXME: fix this test
-            // expect(resultObject.getValue()).toBe(ErrorType.NA);
-        });
-        it('LookupArray desc, matchType is -1', async () => {
-            const lookupValue = NumberValueObject.create(5);
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [7, 6, 3, 2],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(-1);
-
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-
-            expect(resultObject.getValue()).toBe(2);
-        });
-
-        it('LookupArray has blank cell', async () => {
-            const lookupValue = NullValueObject.create();
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, 2, 3, null, 4, 5],
-                ]),
-                rowCount: 1,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(0);
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-            expect(resultObject.getValue()).toBe(ErrorType.NA);
-
-            const lookupValue2 = StringValueObject.create('');
-            const resultObject2 = testFunction.calculate(lookupValue2, lookupArray, matchType);
-            expect(resultObject2.getValue()).toBe(ErrorType.NA);
-
-            const lookupValue3 = NumberValueObject.create(0); ;
-            const resultObject3 = testFunction.calculate(lookupValue3, lookupArray, matchType);
-            expect(resultObject3.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('lookupValue is blank cell', async () => {
-            const lookupValue = NullValueObject.create();
-            const lookupArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, 2, 3, 0, 4, 5],
-                ]),
-                rowCount: 1,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const matchType = NumberValueObject.create(0);
-            const resultObject = testFunction.calculate(lookupValue, lookupArray, matchType);
-            expect(resultObject.getValue()).toBe(4);
-        });
+describe('MATCH', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_LOOKUP.MATCH, testCase);
     });
 });

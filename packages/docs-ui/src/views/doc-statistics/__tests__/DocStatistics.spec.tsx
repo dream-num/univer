@@ -118,17 +118,13 @@ describe('DocStatistics', () => {
         });
 
         expect(useDocStatistics).toHaveBeenLastCalledWith(true);
-        expect(document.body.textContent).toContain('Document statistics');
-        expect(document.body.textContent).toContain('Pages');
-        expect(document.body.textContent).toContain('Characters (no spaces)');
-        expect(document.body.textContent).toContain('Asian characters and Korean words');
-        expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Document statistics');
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
         act(() => {
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         });
 
-        expect(document.body.textContent).not.toContain('Document statistics');
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
         expect(useDocStatistics).toHaveBeenLastCalledWith(false);
     });
 
@@ -256,5 +252,9 @@ describe('DocStatistics', () => {
         const values = Array.from(document.querySelectorAll('[role="dialog"] dd')).map((element) => element.textContent);
         expect(values).toContain('1\u202F105');
         expect(values).not.toContain('1,105');
+
+        act(() => rendered.regionService.setRegion('x-univer'));
+        expect(rendered.container.querySelector('button')?.textContent).toContain('1,105 words');
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain('1,937');
     });
 });

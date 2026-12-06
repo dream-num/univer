@@ -15,12 +15,6 @@
  */
 
 import type { MobileDrawerSnap } from '@univerjs/ui';
-import type { LocaleKey } from '../../locale/types';
-import type {
-    ByColorsModel,
-    ByConditionsModel,
-    ByValuesModel,
-} from '../../services/sheets-filter-panel.service';
 import { ICommandService, IContextService, LocaleService, Tools } from '@univerjs/core';
 import {
     Button,
@@ -32,20 +26,30 @@ import {
 } from '@univerjs/design';
 import { MoreLeftIcon, MoreRightIcon } from '@univerjs/icons';
 import { FilterBy, SheetsFilterSyncController } from '@univerjs/sheets-filter';
+import { SheetsUIPart } from '@univerjs/sheets-ui';
 import {
+    ComponentContainer,
     IMessageService,
     MobileDrawer,
+    useComponentsOfPart,
     useDependency,
     useObservable,
 } from '@univerjs/ui';
 import { useRef, useState } from 'react';
 import { map, of } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
+import type {
+    ByColorsModel,
+    ByConditionsModel,
+    ByValuesModel,
+} from '../../services/sheets-filter-panel.service';
 import {
     ChangeFilterByOperation,
     CloseFilterPanelOperation,
     FILTER_PANEL_OPENED_KEY,
 } from '../../commands/operations/sheets-filter.operation';
 import { ISheetsFilterPanelService } from '../../services/sheets-filter-panel.service';
+import { useWorkbookEditable } from '../components/use-workbook-editable';
 import { MobileFilterByColor } from './MobileFilterByColor';
 import { MobileFilterByCondition } from './MobileFilterByCondition';
 import { MobileFilterByValue } from './MobileFilterByValue';
@@ -60,10 +64,11 @@ function MobileFilterSyncSwitch() {
     const localeService = useDependency(LocaleService);
     const messageService = useDependency(IMessageService);
     const filterSyncController = useDependency(SheetsFilterSyncController);
+    const editable = useWorkbookEditable();
     const visible = useObservable(filterSyncController.visible$, false, true);
     const enabled = useObservable(filterSyncController.enabled$, true, true);
 
-    if (!visible) {
+    if (!visible || !editable) {
         return null;
     }
 
@@ -96,6 +101,7 @@ function MobileFilterSyncSwitch() {
                 </div>
             </div>
             <Switch
+                aria-label={localeService.t<LocaleKey>('sheets-filter-ui.sync.title')}
                 defaultChecked={enabled}
                 onChange={(checked) => {
                     filterSyncController.setEnabled(checked);
@@ -125,6 +131,7 @@ export function MobileSheetsFilterPanel() {
 }
 
 function MobileSheetsFilterPanelContent() {
+    const filterPanelEmbedPointPart = useComponentsOfPart(SheetsUIPart.FILTER_PANEL_EMBED_POINT);
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const panelService = useDependency(ISheetsFilterPanelService);
@@ -196,7 +203,7 @@ function MobileSheetsFilterPanelContent() {
                 role="dialog"
                 ariaLabel={title}
                 panelClassName="univer-pointer-events-auto"
-                contentClassName="univer-min-h-0 univer-px-4 univer-pb-4"
+                contentClassName="univer-min-h-0"
                 header={(
                     <div
                         className="
@@ -230,13 +237,14 @@ function MobileSheetsFilterPanelContent() {
                             "
                         >
                             <MobileActionRowGroup>
-                                <Button onClick={() => closePanel().catch(() => undefined)}>
+                                <Button onClick={() => closePanel().catch(() => undefined)} size="middle">
                                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.cancel')}
                                 </Button>
                                 <Button
                                     variant="primary"
                                     disabled={!canApply || !filterByModel}
                                     onClick={() => applyFilter().catch(() => undefined)}
+                                    size="middle"
                                 >
                                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.confirm')}
                                 </Button>
@@ -245,6 +253,18 @@ function MobileSheetsFilterPanelContent() {
                     )
                     : undefined}
             >
+                {!detailOpen && (
+                    <ComponentContainer
+                        components={filterPanelEmbedPointPart}
+                        sharedProps={{
+                            range: filterRange,
+                            colIndex: col,
+                            unitId: panelService.filterModel?.unitId,
+                            subUnitId: panelService.filterModel?.subUnitId,
+                            onClose: closePanel,
+                        }}
+                    />
+                )}
                 {detailOpen
                     ? (
                         <div className="univer-flex univer-min-h-full univer-flex-col">
@@ -263,12 +283,14 @@ function MobileSheetsFilterPanelContent() {
                                     <Button
                                         disabled={!filterRange || col <= filterRange.startColumn}
                                         onClick={() => changeColumn(-1)}
+                                        size="middle"
                                     >
                                         {localeService.t<LocaleKey>('sheets-filter-ui.panel.mobile.previous-column')}
                                     </Button>
                                     <Button
                                         disabled={!filterRange || col >= filterRange.endColumn}
                                         onClick={() => changeColumn(1)}
+                                        size="middle"
                                     >
                                         {localeService.t<LocaleKey>('sheets-filter-ui.panel.mobile.next-column')}
                                     </Button>
@@ -311,7 +333,7 @@ function MobileSheetsFilterPanelContent() {
                             </div>
                             <MobileFilterSyncSwitch />
                             <Button
-                                size="large"
+                                size="middle"
                                 disabled={!hasCriteria || !filterByModel}
                                 onClick={() => clearFilter().catch(() => undefined)}
                             >

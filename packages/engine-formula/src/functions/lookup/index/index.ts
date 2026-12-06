@@ -15,10 +15,13 @@
  */
 
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
+import type { MultiAreaValue } from '../../../engine/reference-object/multi-area-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import type { CubeValueObject } from '../../../engine/value-object/cube-value-object';
+import { RANGE_TYPE } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -38,7 +41,19 @@ export class Index extends BaseFunction {
 
     override maxParams = 4;
 
+    override lazyIfReferenceArrayArgumentIndexes = [0];
+
     override needsReferenceObject = true;
+
+    private _isExplicitDynamicArray?: () => boolean;
+
+    override bindExplicitDynamicArrayFormula(isExplicit: () => boolean): void {
+        this._isExplicitDynamicArray = isExplicit;
+    }
+
+    override preservesReferenceInRangeEndpointArgument(argumentIndex: number): boolean {
+        return argumentIndex === 0;
+    }
 
     // eslint-disable-next-line max-lines-per-function, complexity
     override calculate(
@@ -49,6 +64,24 @@ export class Index extends BaseFunction {
     ): BaseValueObject | BaseReferenceObject {
         if (reference.isError()) {
             return reference;
+        }
+
+        let areas: (BaseReferenceObject | ErrorValueObject)[] | undefined;
+        if (reference.isReferenceObject()) {
+            if (reference instanceof MultiAreaReferenceObject && !reference.isArrayOfReferences()) {
+                areas = reference.getAreas().flat();
+            }
+        } else if ((reference as BaseValueObject).isCube()) {
+            areas = (reference as CubeValueObject).getCubeReferences();
+        }
+        if (areas) {
+            const first = areas.find((area) => area.isReferenceObject()) as BaseReferenceObject | undefined;
+            if (first && areas.some((area) => area.isReferenceObject() && (
+                (area as BaseReferenceObject).getUnitId() !== first.getUnitId() ||
+                (area as BaseReferenceObject).getSheetId() !== first.getSheetId()
+            ))) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
         }
 
         const referenceRowColumnCounts = this._getReferenceCounts(reference);
@@ -87,7 +120,12 @@ export class Index extends BaseFunction {
 
         // If maxRowLength and maxColumnLength are both 1, pick the value from the reference array
         // Otherwise, filter the results from the reference according to the specified rowNum/columnNum/areaNum, take the upper left corner cell value of each result array, and then form an array with maxRowLength row number and maxColumnLength column number.
-        if (maxRowLength === 1 && maxColumnLength === 1) {
+        const referenceGrid = reference instanceof MultiAreaReferenceObject && reference.isArrayOfReferences();
+        const hasArraySelector = rowNum.isArray() || columnNum?.isArray() || areaNum?.isArray();
+        const singleSelector = maxRowLength === 1 && maxColumnLength === 1;
+        // A one-element array selector still selects one cell in a marked dynamic formula.
+        const explicitArraySelector = (!singleSelector || hasArraySelector) && this._isExplicitDynamicArray?.();
+        if (singleSelector && !(referenceGrid && hasArraySelector) && !explicitArraySelector) {
             return this._handleSingleObject(
                 reference,
                 _rowNum.isArray()
@@ -110,16 +148,36 @@ export class Index extends BaseFunction {
             const columnNumArray = _columnNum ? expandArrayValueObject(maxRowLength, maxColumnLength, _columnNum as BaseValueObject, ErrorValueObject.create(ErrorType.NA)) : [];
             const areaNumArray = expandArrayValueObject(maxRowLength, maxColumnLength, _areaNum as BaseValueObject, ErrorValueObject.create(ErrorType.NA));
 
-            return rowNumArray.mapValue((rowNumObject, rowIndex, columnIndex) => {
+            const select = (rowNumObject: BaseValueObject, rowIndex: number, columnIndex: number) => {
                 const columnNumObject = _columnNum ? (columnNumArray as ArrayValueObject).get(rowIndex, columnIndex) as BaseValueObject : undefined;
                 const areaNumObject = areaNumArray.get(rowIndex, columnIndex) as BaseValueObject;
+                return this._handleSingleObject(reference, rowNumObject, columnNumObject, areaNumObject, referenceRowColumnCounts);
+            };
 
-                const result = this._handleSingleObject(reference, rowNumObject, columnNumObject, areaNumObject, referenceRowColumnCounts);
+            if (referenceGrid) {
+                const areas: MultiAreaValue[][] = [];
+                for (let row = 0; row < maxRowLength; row++) {
+                    const references: MultiAreaValue[] = [];
+                    for (let column = 0; column < maxColumnLength; column++) {
+                        const result = select(rowNumArray.get(row, column) as BaseValueObject, row, column);
+                        references.push(result instanceof MultiAreaReferenceObject
+                            ? result.getAreas()[0][0]
+                            : result as MultiAreaValue);
+                    }
+                    areas.push(references);
+                }
+                return new MultiAreaReferenceObject('', areas);
+            }
 
+            return rowNumArray.mapValue((rowNumObject, rowIndex, columnIndex) => {
+                const result = select(rowNumObject, rowIndex, columnIndex);
                 if (result.isReferenceObject()) {
                     return (result as BaseReferenceObject).getCellByPosition();
                 }
 
+                if (explicitArraySelector && result.isArray()) {
+                    return (result as ArrayValueObject).get(0, 0) ?? ErrorValueObject.create(ErrorType.REF);
+                }
                 return result as BaseValueObject;
             });
         }
@@ -159,7 +217,7 @@ export class Index extends BaseFunction {
 
         const areaNumValue = Math.floor(+_areaNum.getValue());
 
-        if (areaNumValue < 0) {
+        if (areaNumValue < 1) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
@@ -176,6 +234,9 @@ export class Index extends BaseFunction {
         // =INDEX(A6:B6,2) equals =INDEX(A6:B6,1,2)
         if (referenceRowColumnCount.rowCount === 1 && !columnNum) {
             columnNumValue = Math.floor(+_rowNum.getValue());
+            if (columnNumValue > 0) {
+                rowNumValue = 1;
+            }
         } else {
             rowNumValue = Math.floor(+_rowNum.getValue());
 
@@ -192,10 +253,21 @@ export class Index extends BaseFunction {
             return ErrorValueObject.create(ErrorType.REF);
         }
 
-        let _reference = reference;
+        const _reference = this._getReferenceArea(reference, areaNumValue);
 
-        if (areaNumValue > 1) {
-            _reference = (reference as CubeValueObject).getCubeValues()[areaNumValue - 1];
+        if (_reference.isError()) {
+            return _reference;
+        }
+
+        if (_reference instanceof MultiAreaReferenceObject && _reference.isArrayOfReferences()) {
+            const areas = _reference.getAreas();
+            if (rowNumValue > 0 && columnNumValue > 0) {
+                return areas[rowNumValue - 1][columnNumValue - 1];
+            }
+            const rows = rowNumValue > 0 ? [areas[rowNumValue - 1]] : areas;
+            return new MultiAreaReferenceObject('', columnNumValue > 0
+                ? rows.map((row) => [row[columnNumValue - 1]])
+                : rows);
         }
 
         if (
@@ -215,6 +287,17 @@ export class Index extends BaseFunction {
         return this._calculateArrayObject(_reference as BaseValueObject, rowNumValue, columnNumValue);
     }
 
+    private _getReferenceArea(reference: FunctionVariantType, areaNum: number): FunctionVariantType {
+        if (reference instanceof MultiAreaReferenceObject && !reference.isArrayOfReferences()) {
+            return reference.getAreas().flat()[areaNum - 1];
+        }
+        if (!reference.isReferenceObject() && (reference as BaseValueObject).isCube()) {
+            const cube = reference as CubeValueObject;
+            return cube.getCubeReferences()?.[areaNum - 1] ?? cube.getCubeValues()[areaNum - 1];
+        }
+        return reference;
+    }
+
     private _getReferenceCounts(reference: FunctionVariantType): { rowCount: number; columnCount: number }[] {
         let referenceRowColumnCounts = [
             {
@@ -223,7 +306,14 @@ export class Index extends BaseFunction {
             },
         ];
 
-        if (reference.isReferenceObject()) {
+        if (reference instanceof MultiAreaReferenceObject && !reference.isArrayOfReferences()) {
+            referenceRowColumnCounts = reference.getAreas().flat().map((area) => {
+                if (area instanceof ErrorValueObject) {
+                    return { rowCount: 1, columnCount: 1 };
+                }
+                return { rowCount: area.getRowCount(), columnCount: area.getColumnCount() };
+            });
+        } else if (reference.isReferenceObject()) {
             referenceRowColumnCounts = [
                 {
                     rowCount: (reference as BaseReferenceObject).getRowCount(),
@@ -273,6 +363,26 @@ export class Index extends BaseFunction {
 
         if (referenceStartRow > endRow || referenceStartColumn > endColumn) {
             return ErrorValueObject.create(ErrorType.REF);
+        }
+
+        const sourceType = reference.getRangeData().rangeType;
+        if (sourceType === RANGE_TYPE.ROW && columnNum === 0) {
+            return this.createReferenceObject(reference, {
+                startRow: referenceStartRow,
+                endRow: referenceEndRow,
+                startColumn: Number.NaN,
+                endColumn: Number.NaN,
+                rangeType: RANGE_TYPE.ROW,
+            });
+        }
+        if (sourceType === RANGE_TYPE.COLUMN && rowNum === 0) {
+            return this.createReferenceObject(reference, {
+                startRow: Number.NaN,
+                endRow: Number.NaN,
+                startColumn: referenceStartColumn,
+                endColumn: referenceEndColumn,
+                rangeType: RANGE_TYPE.COLUMN,
+            });
         }
 
         const range = {

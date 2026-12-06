@@ -14,34 +14,40 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imcot } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imcot } from '../index';
 
 describe('Test imcot function', () => {
-    const testFunction = new Imcot(FUNCTION_NAMES_ENGINEERING.IMCOT);
+    let testFunction: Imcot;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMCOT);
+    });
 
     describe('Imcot', () => {
         it('Value is normal number', () => {
             const inumber = StringValueObject.create('5+12i');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe('-4.10750577681088e-11-0.999999999936648i');
+            expect(result.getValue()).toBe('-4.10750577681088E-11-0.999999999936648i');
         });
 
         it('Value is large numbers', () => {
             const inumber = NumberValueObject.create(25698432);
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(-9.06359967954937);
+            expect(result.getValue()).toBe('-9.06359967954937');
         });
 
         it('Value is number string', () => {
             const inumber = StringValueObject.create('1.5');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(0.0709148443026525);
+            expect(result.getValue()).toBe('0.0709148443026524');
         });
 
         it('Value is normal string', () => {
@@ -92,7 +98,10 @@ describe('Test imcot function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['0.642092615934331', ErrorType.NUM, '0.354633101676602', ErrorType.VALUE, ErrorType.VALUE, ErrorType.NUM],
+                [ErrorType.NUM, '-1.70295691942647', '-0.968124441410143', ErrorType.NUM, '7.01525255143453', ErrorType.NAME],
+            ]);
         });
     });
 });

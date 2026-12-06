@@ -18,7 +18,6 @@ import type { IUnitRangeName, Nullable } from '@univerjs/core';
 import type { Editor, IRichTextEditorProps } from '@univerjs/docs-ui';
 import type { ISelectionWithStyle, ISetSelectionsOperationParams } from '@univerjs/sheets';
 import type { RefObject } from 'react';
-import type { LocaleKey } from '../../locale/types';
 import { ICommandService, LocaleService, RichTextBuilder } from '@univerjs/core';
 import { Button, clsx, Dialog, Input, scrollbarClassName, Tooltip } from '@univerjs/design';
 import { IEditorService, RichTextEditor } from '@univerjs/docs-ui';
@@ -34,6 +33,7 @@ import { DeleteIcon, IncreaseIcon, SelectRangeIcon } from '@univerjs/icons';
 import { SetSelectionsOperation } from '@univerjs/sheets';
 import { useDependency, useEvent } from '@univerjs/ui';
 import { useEffect, useRef, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
 import { useStateRef } from '../formula-editor/hooks/use-state-ref';
 import { useRangesHighlight } from './hooks/use-ranges-highlight';
 import { useRangeSelectorSelectionChange } from './hooks/use-selection-change';
@@ -200,6 +200,7 @@ export function RangeSelectorDialog(props: IRangeSelectorDialogProps) {
                     />
                     {ranges.length > 1 && (
                         <button
+                            aria-label={localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.removeRange', String(index + 1))}
                             type="button"
                             className="
                               univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center
@@ -283,6 +284,7 @@ export function RangeSelector(props: IRangeSelectorProps) {
     } = props;
     const [focusing, setFocusing] = useState(autoFocus ?? false);
     const [popupVisible, setPopupVisible] = useState(false);
+    const [tooltipVisible, setTooltipVisible] = useState(false);
     const [rangeSelectorRanges, setRangeSelectorRanges] = useState<IUnitRangeName[]>([]);
     const editorService = useDependency(IEditorService);
     const { sequenceNodes } = useRangesHighlight(editor, focusing, unitId, subUnitId);
@@ -297,6 +299,7 @@ export function RangeSelector(props: IRangeSelectorProps) {
     });
 
     const handleOpenModal = useEvent(() => {
+        setTooltipVisible(false);
         blurEditor();
         setRangeSelectorRanges(parseRanges(editor?.getDocumentDataModel()?.getPlainText() ?? ''));
         setPopupVisible(true);
@@ -316,6 +319,7 @@ export function RangeSelector(props: IRangeSelectorProps) {
             blur: blurEditor,
             verify: () => verifyRange(sequenceNodesRef.current),
             showDialog: (ranges) => {
+                setTooltipVisible(false);
                 blurEditor();
                 setRangeSelectorRanges(ranges);
                 setPopupVisible(true);
@@ -369,7 +373,12 @@ export function RangeSelector(props: IRangeSelectorProps) {
                             onClickOutside?.();
                         }}
                         icon={(
-                            <Tooltip title={localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.buttonTooltip')} placement="bottom">
+                            <Tooltip
+                                title={localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.buttonTooltip')}
+                                placement="bottom"
+                                visible={tooltipVisible && !popupVisible}
+                                onVisibleChange={(visible) => setTooltipVisible(visible && !popupVisible)}
+                            >
                                 <SelectRangeIcon
                                     className={`
                                       -univer-translate-y-0.5 univer-cursor-pointer
@@ -408,6 +417,7 @@ export function RangeSelector(props: IRangeSelectorProps) {
                 keepSheetReference={keepSheetReference}
                 onShowBySelection={(ranges: IUnitRangeName[]) => {
                     if (focusing || forceShowDialogWhenSelectionChanged) {
+                        setTooltipVisible(false);
                         setRangeSelectorRanges(ranges);
                         setPopupVisible(true);
                         return false;

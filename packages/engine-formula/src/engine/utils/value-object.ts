@@ -15,26 +15,30 @@
  */
 
 import type { ICellData, Nullable } from '@univerjs/core';
+import { CellValueType, moveRangeByOffset } from '@univerjs/core';
+import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { BaseReferenceObject, FunctionVariantType } from '../reference-object/base-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
-import { CellValueType } from '@univerjs/core';
 import { ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
 import { compareToken } from '../../basics/token';
 import { CellReferenceObject } from '../reference-object/cell-reference-object';
 import { ColumnReferenceObject } from '../reference-object/column-reference-object';
+import { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
+import { RangeReferenceObject } from '../reference-object/range-reference-object';
 import { RowReferenceObject } from '../reference-object/row-reference-object';
-import { ArrayValueObject } from '../value-object/array-value-object';
+import { ArrayValueObject, rangeCacheIdentity } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../value-object/primitive-object';
-import { expandArrayValueObject } from './array-object';
+import { createNewArray, expandArrayValueObject } from './array-object';
 import { isWildcard, normalizeTextForComparison } from './compare';
-import { stripErrorMargin } from './math-kit';
+import { numericComparisonKey } from './math-kit';
 import {
     booleanObjectIntersection,
     createCriteriaValueObject,
     findCompareToken,
     valueObjectCompare,
 } from './object-compare';
+import { copyReferenceContext } from './three-dimensional-reference';
 
 export function convertTonNumber(valueObject: BaseValueObject) {
     const currentValue = valueObject.getValue();
@@ -43,6 +47,56 @@ export function convertTonNumber(valueObject: BaseValueObject) {
         result = 1;
     }
     return NumberValueObject.create(result);
+}
+
+export function mapReferenceGridCriteria(
+    range: BaseReferenceObject,
+    criteria: BaseValueObject,
+    target: BaseReferenceObject | undefined,
+    evaluate: (range: BaseReferenceObject, criteria: BaseValueObject, target?: BaseReferenceObject) => BaseValueObject
+): BaseValueObject {
+    const missing = ErrorValueObject.create(ErrorType.NA);
+    const source = referenceGridReader(range, missing);
+    const destination = referenceGridReader(target, missing);
+    const criteriaGrid = criteria.isArray() ? criteria as ArrayValueObject : undefined;
+    const criteriaRows = criteriaGrid?.getRowCount() ?? 1;
+    const criteriaColumns = criteriaGrid?.getColumnCount() ?? 1;
+    const rows = Math.max(source.rows, destination.rows, criteriaRows);
+    const columns = Math.max(source.columns, destination.columns, criteriaColumns);
+    const cells: BaseValueObject[][] = [];
+    for (let row = 0; row < rows; row++) {
+        const values: BaseValueObject[] = [];
+        for (let column = 0; column < columns; column++) {
+            const rangeCell = source.read(row, column);
+            const targetCell = destination.read(row, column);
+            const criteriaCell = criteriaGrid
+                ? criteriaGrid.get(criteriaRows === 1 ? 0 : row, criteriaColumns === 1 ? 0 : column)
+                : criteria;
+            if (rangeCell instanceof ErrorValueObject) {
+                values.push(rangeCell);
+            } else if (targetCell instanceof ErrorValueObject) {
+                values.push(targetCell);
+            } else {
+                values.push(criteriaCell == null ? missing : evaluate(rangeCell, criteriaCell, targetCell));
+            }
+        }
+        cells.push(values);
+    }
+    return rows === 1 && columns === 1 ? cells[0][0] : createNewArray(cells, rows, columns);
+}
+
+function referenceGridReader<T extends BaseReferenceObject | undefined>(reference: T, missing: ErrorValueObject) {
+    if (!(reference instanceof MultiAreaReferenceObject) || !reference.isArrayOfReferences()) {
+        return { rows: 1, columns: 1, read: (_row: number, _column: number) => reference };
+    }
+    const entries = reference.getAreas();
+    const rows = entries.length;
+    const columns = reference.getColumnCount();
+    return {
+        rows,
+        columns,
+        read: (row: number, column: number) => entries[rows === 1 ? 0 : row]?.[columns === 1 ? 0 : column] ?? missing,
+    };
 }
 
 export function isSingleValueObject(valueObject: FunctionVariantType) {
@@ -102,6 +156,9 @@ export function objectValueToCellValue(objectValue: Nullable<BaseValueObject>): 
             v: null,
             ...cellWithStyle,
         };
+    }
+    if (objectValue.isLambda()) {
+        return { v: ErrorType.CALC, t: CellValueType.STRING };
     }
     if (objectValue.isError()) {
         return {
@@ -181,6 +238,9 @@ export function calculateMaxDimensions(variants: BaseValueObject[]) {
 
     return { maxRowLength, maxColumnLength };
 }
+
+// SUMIFS, AVERAGEIFS, MINIFS and MAXIFS accept a target followed by up to 127 range/criteria pairs.
+export const TARGET_AND_CRITERIA_RANGE_ARGUMENT_INDEXES = [0, ...Array.from({ length: 127 }, (_, index) => 2 * index + 1)];
 
 /**
  * Parse the paired range and criteria in functions like COUNTIFS, SUMIFS, etc.
@@ -326,13 +386,51 @@ function getEqualityValueKeys(value: BaseValueObject): Array<string | number> {
 
     const number = value.isNumber() ? value : createCriteriaValueObject(String(value.getValue()), value.getDateSystem());
     if (number.isNumber() && Number.isFinite(Number(number.getValue()))) {
-        keys.push(stripErrorMargin(Number(number.getValue())));
+        keys.push(numericComparisonKey(Number(number.getValue())));
     }
     return keys;
 }
 
-function buildEqualityIndex(range: ArrayValueObject): Map<string | number, Array<[number, number]>> {
-    const index = new Map<string | number, Array<[number, number]>>();
+type EqualityIndex = Map<string | number, Array<[number, number]>>;
+
+// A range version is reusable only while its backing matrix is private and its calculation is live.
+const passEqualityIndexes = new WeakMap<FormulaCalculationCache, WeakMap<object, EqualityIndex>>();
+
+function getOrBuildEqualityIndex(
+    range: ArrayValueObject,
+    localIndexes: Map<ArrayValueObject, EqualityIndex>
+): EqualityIndex {
+    const calculationCache = range.getCalculationCache();
+    const identity = calculationCache && !calculationCache.closed && range[rangeCacheIdentity]();
+    if (!identity) {
+        let index = localIndexes.get(range);
+        if (index === undefined) {
+            index = buildEqualityIndex(range);
+            localIndexes.set(range, index);
+        }
+        return index;
+    }
+
+    let indexes = passEqualityIndexes.get(calculationCache);
+    if (indexes === undefined) {
+        indexes = new WeakMap();
+        passEqualityIndexes.set(calculationCache, indexes);
+        calculationCache.disposeWithMe(() => {
+            passEqualityIndexes.delete(calculationCache);
+        });
+    }
+
+    let index = indexes.get(identity);
+    if (index === undefined) {
+        index = buildEqualityIndex(range);
+        indexes.set(identity, index);
+    }
+
+    return index;
+}
+
+function buildEqualityIndex(range: ArrayValueObject): EqualityIndex {
+    const index: EqualityIndex = new Map();
     range.iterator((value, row, column) => {
         if (!value) {
             return;
@@ -351,7 +449,7 @@ function buildEqualityIndex(range: ArrayValueObject): Map<string | number, Array
 }
 
 function getIndexedPositions(
-    index: Map<string | number, Array<[number, number]>>,
+    index: EqualityIndex,
     keys: Array<string | number>,
     range: ArrayValueObject
 ): Array<[number, number]> | undefined {
@@ -365,6 +463,15 @@ function getIndexedPositions(
         return buckets[0];
     }
     return Array.from(new Set(buckets.flat())).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+export function createEqualityCandidateReader() {
+    const localIndexes = new Map<ArrayValueObject, EqualityIndex>();
+    return (range: ArrayValueObject, operand: BaseValueObject): Array<[number, number]> | undefined => {
+        const keys = getEqualityValueKeys(operand);
+        if (keys.length === 0) return;
+        return getIndexedPositions(getOrBuildEqualityIndex(range, localIndexes), keys, range);
+    };
 }
 
 function pickRangePositions(range: ArrayValueObject, positions: Array<[number, number]>): ArrayValueObject {
@@ -400,31 +507,61 @@ function getExactCriteriaKeys(criteria: Nullable<BaseValueObject>): Array<string
     return keys.length > 0 ? keys : undefined;
 }
 
-function getCriteriaCacheKey(criteria: Array<Nullable<BaseValueObject>>): string | number | undefined {
-    if (criteria.length === 0 || criteria.some((value) => getExactCriteriaKeys(value) === undefined)) {
-        return undefined;
+/**
+ * Upper bound of the repeated-criteria cache. Repeated criteria are few in practice
+ * (blank cells, a handful of keys); the bound guards against a criteria array that is
+ * entirely made of distinct values.
+ */
+const MAX_REPEATED_CRITERIA_RESULTS = 4096;
+
+/**
+ * Build a cache key for one tuple of criteria values.
+ *
+ * Every value kind gets its own tagged key instead of requiring an exact equality
+ * match, so repeated criteria — typically the trailing blank cells of a whole-column
+ * criteria reference — reuse a single evaluation instead of rescanning the range once
+ * per cell.
+ */
+function getCriteriaCacheKey(criteria: Array<Nullable<BaseValueObject>>): string {
+    let key = '';
+    for (const value of criteria) {
+        const segment = getCriteriaKeySegment(value);
+        // Length-prefix every segment: criteria text may contain the separator, and an
+        // ambiguous join would let two different tuples share one cache entry.
+        key += `${segment.length}:${segment}`;
     }
-    const values = criteria.map((value) => value!.getValue());
-    return values.length === 1 ? values[0] as string | number : JSON.stringify(values);
+    return key;
+}
+
+function getCriteriaKeySegment(value: Nullable<BaseValueObject>): string {
+    if (value == null || value.isNull()) {
+        return 'n';
+    }
+    if (value.isBoolean()) {
+        return `b:${value.getValue()}`;
+    }
+    if (value.isNumber()) {
+        return `#:${value.getValue()}`;
+    }
+    if (value.isError()) {
+        return `e:${value.getValue()}`;
+    }
+    // Text criteria may be parsed as dates, which depends on the date system.
+    return `s:${value.getDateSystem()}:${value.getValue()}`;
 }
 
 function getCriteriaPositions(
     pairs: Array<{ range: ArrayValueObject; criteriaArray: ArrayValueObject }>,
-    indexes: Map<ArrayValueObject, Map<string | number, Array<[number, number]>>>,
     row: number,
-    column: number
+    column: number,
+    localIndexes: Map<ArrayValueObject, EqualityIndex>
 ): Array<[number, number]> | undefined {
     for (const { range, criteriaArray } of pairs) {
         const keys = getExactCriteriaKeys(criteriaArray.get(row, column));
         if (!keys) {
             continue;
         }
-        let index = indexes.get(range);
-        if (!index) {
-            index = buildEqualityIndex(range);
-            indexes.set(range, index);
-        }
-        const positions = getIndexedPositions(index, keys, range);
+        const positions = getIndexedPositions(getOrBuildEqualityIndex(range, localIndexes), keys, range);
         // ponytail: stop at the first selective index; compare all criteria on its candidates.
         if (positions !== undefined) {
             return positions;
@@ -434,20 +571,13 @@ function getCriteriaPositions(
 
 function getConditionalAggregateResult(
     formulaName: string,
-    comparison: ArrayValueObject,
-    targetRange?: ArrayValueObject
+    matchedCount: number,
+    picked?: ArrayValueObject
 ): BaseValueObject | undefined {
     if (formulaName === 'COUNTIFS') {
-        let count = 0;
-        comparison.iterator((value) => {
-            if (value?.isBoolean() && value.getValue() === true) {
-                count++;
-            }
-        });
-        return NumberValueObject.create(count);
+        return NumberValueObject.create(matchedCount);
     }
 
-    const picked = targetRange?.pick(comparison);
     switch (formulaName) {
         case 'SUMIFS':
             return picked!.sum();
@@ -507,9 +637,12 @@ export function getPairedRangeAndCriteriaResult(
         return criteria.isArray() &&
             (criteria as ArrayValueObject).getRowCount() * (criteria as ArrayValueObject).getColumnCount() > 1;
     });
-    const useEqualityIndex = isNumberSensitive && maxRowLength * maxColumnLength > 1 && arrayPairs.length > 0;
-    const repeatedResults = new Map<string | number, BaseValueObject>();
-    const equalityIndexes = new Map<ArrayValueObject, Map<string | number, Array<[number, number]>>>();
+    const hasArrayResult = maxRowLength * maxColumnLength > 1;
+    const useEqualityIndex = isNumberSensitive && hasArrayResult && arrayPairs.length > 0;
+    // A single cell result is evaluated once, so caching repeated criteria only pays off for arrays.
+    const useRepeatedCriteria = hasArrayResult && arrayPairs.length > 0;
+    const repeatedResults = new Map<string, BaseValueObject>();
+    const localIndexes = new Map<ArrayValueObject, EqualityIndex>();
 
     /**
      * Iterate through all criteria values for each dimension, calculate the comparison result with the corresponding range, and then calculate the Boolean intersection of all comparison results as the final result for that dimension criteria value.
@@ -521,18 +654,18 @@ export function getPairedRangeAndCriteriaResult(
     firstPair.criteriaArray.iterator((_, rowIndex, columnIndex) => {
         let finalCompareResult: ArrayValueObject | undefined;
         let positions: Array<[number, number]> | undefined;
-        const cacheKey = useEqualityIndex
+        const cacheKey = useRepeatedCriteria
             ? getCriteriaCacheKey(arrayPairs.map(({ criteriaArray }) => criteriaArray.get(rowIndex, columnIndex)))
             : undefined;
         const cached = cacheKey === undefined ? undefined : repeatedResults.get(cacheKey);
-        if (cached) {
+        if (cached !== undefined) {
             results[rowIndex] ??= [];
             results[rowIndex][columnIndex] = cached;
             return;
         }
 
         if (useEqualityIndex) {
-            positions = getCriteriaPositions(arrayPairs, equalityIndexes, rowIndex, columnIndex);
+            positions = getCriteriaPositions(arrayPairs, rowIndex, columnIndex, localIndexes);
             if (positions?.length === 0) {
                 results[rowIndex] ??= [];
                 results[rowIndex][columnIndex] = formulaName === 'AVERAGEIFS'
@@ -540,6 +673,21 @@ export function getPairedRangeAndCriteriaResult(
                     : NumberValueObject.create(0);
                 return;
             }
+        }
+
+        /**
+         * Indexed positions already are the match set, so a single pair can be aggregated
+         * without materializing the comparison mask or picking through it.
+         */
+        if (positions !== undefined && rangeAndCriteriaArrays.length === 1) {
+            const picked = targetRange ? pickRangePositions(targetRange, positions) : undefined;
+            const result = getConditionalAggregateResult(formulaName, positions.length, picked);
+            results[rowIndex] ??= [];
+            results[rowIndex][columnIndex] = result as BaseValueObject;
+            if (cacheKey !== undefined && result && repeatedResults.size < MAX_REPEATED_CRITERIA_RESULTS) {
+                repeatedResults.set(cacheKey, result);
+            }
+            return;
         }
 
         rangeAndCriteriaArrays.forEach(({ range: sourceRange, criteriaArray }) => {
@@ -568,14 +716,25 @@ export function getPairedRangeAndCriteriaResult(
         });
 
         const aggregateRange = positions === undefined || !targetRange ? targetRange : pickRangePositions(targetRange, positions);
-        const result = getConditionalAggregateResult(formulaName, finalCompareResult as ArrayValueObject, aggregateRange);
+        let matchedCount = 0;
+        if (formulaName === 'COUNTIFS') {
+            (finalCompareResult as ArrayValueObject).iterator((value) => {
+                if (value?.isBoolean() && value.getValue() === true) {
+                    matchedCount++;
+                }
+            });
+        }
+        const picked = formulaName === 'COUNTIFS' || aggregateRange === undefined
+            ? undefined
+            : aggregateRange.pick(finalCompareResult as ArrayValueObject);
+        const result = getConditionalAggregateResult(formulaName, matchedCount, picked);
 
         if (!results[rowIndex]) {
             results[rowIndex] = [];
         }
 
         results[rowIndex][columnIndex] = result as BaseValueObject;
-        if (cacheKey !== undefined && result) {
+        if (cacheKey !== undefined && result && repeatedResults.size < MAX_REPEATED_CRITERIA_RESULTS) {
             repeatedResults.set(cacheKey, result);
         }
     });
@@ -753,6 +912,17 @@ export enum ReferenceObjectType {
     ROW,
 }
 
+export function getScalarRangeEndpointSelector(value: FunctionVariantType): BaseValueObject {
+    if (value.isReferenceObject()) {
+        const reference = value as BaseReferenceObject;
+        if (!reference.isMultiArea() && reference.getRowCount() === 1 && reference.getColumnCount() === 1) {
+            return reference.getCellByPosition();
+        }
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+    return value.isArray() ? ErrorValueObject.create(ErrorType.VALUE) : value as BaseValueObject;
+}
+
 export function getReferenceObjectFromCache(trimToken: string, type: ReferenceObjectType) {
     let referenceObject: BaseReferenceObject;
     switch (type) {
@@ -774,8 +944,12 @@ export function getReferenceObjectFromCache(trimToken: string, type: ReferenceOb
 
 export function getRangeReferenceObjectFromCache(variant1: BaseReferenceObject, variant2: BaseReferenceObject) {
     let referenceObject: FunctionVariantType;
-    if (variant1.isCell() && variant2.isCell()) {
+    if (variant1 instanceof MultiAreaReferenceObject || variant2 instanceof MultiAreaReferenceObject) {
+        referenceObject = mergeMultiAreaRangeEndpoints(variant1, variant2);
+    } else if (variant1.isCell() && variant2.isCell()) {
         referenceObject = variant1.unionBy(variant2) as BaseReferenceObject;
+    } else if ((variant1.isCell() || variant1.isRange()) && (variant2.isCell() || variant2.isRange())) {
+        referenceObject = mergeRectangularReferences(variant1, variant2);
     } else if (variant1.isRow() && variant2.isRow()) {
         referenceObject = variant1.unionBy(variant2) as BaseReferenceObject;
     } else if (variant1.isColumn() && variant2.isColumn()) {
@@ -784,4 +958,81 @@ export function getRangeReferenceObjectFromCache(variant1: BaseReferenceObject, 
         referenceObject = ErrorValueObject.create(ErrorType.NAME);
     }
     return referenceObject;
+}
+
+function mergeMultiAreaRangeEndpoints(left: BaseReferenceObject, right: BaseReferenceObject) {
+    let source: BaseReferenceObject | undefined;
+    const bounds = {
+        startRow: Number.POSITIVE_INFINITY,
+        startColumn: Number.POSITIVE_INFINITY,
+        endRow: Number.NEGATIVE_INFINITY,
+        endColumn: Number.NEGATIVE_INFINITY,
+    };
+    for (const endpoint of [left, right]) {
+        if (endpoint instanceof MultiAreaReferenceObject && endpoint.isSheetSpan) {
+            return ErrorValueObject.create(ErrorType.NAME);
+        }
+        if (endpoint instanceof MultiAreaReferenceObject && endpoint.isArrayOfReferences()) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        const rows = endpoint instanceof MultiAreaReferenceObject ? endpoint.getAreas() : [[endpoint]];
+        for (const row of rows) {
+            for (const area of row) {
+                if (area instanceof ErrorValueObject) {
+                    return area;
+                }
+                if (area.isMultiArea()) {
+                    return ErrorValueObject.create(ErrorType.VALUE);
+                }
+                if (area.getForcedSheetName() && !area.getForcedSheetId()) {
+                    return ErrorValueObject.create(ErrorType.VALUE);
+                }
+                source ??= area;
+                if (area.getUnitId() !== source.getUnitId() || area.getSheetId() !== source.getSheetId()) {
+                    return ErrorValueObject.create(ErrorType.VALUE);
+                }
+                const { x, y } = area.getRefOffset();
+                // Preserve the open axis for whole-row and whole-column references.
+                const range = moveRangeByOffset(area.getRangeData(), x, y);
+                bounds.startRow = Math.min(bounds.startRow, range.startRow);
+                bounds.startColumn = Math.min(bounds.startColumn, range.startColumn);
+                bounds.endRow = Math.max(bounds.endRow, range.endRow);
+                bounds.endColumn = Math.max(bounds.endColumn, range.endColumn);
+            }
+        }
+    }
+    if (!source) {
+        return ErrorValueObject.create(ErrorType.REF);
+    }
+    const reference = new RangeReferenceObject(bounds, source.getSheetId(), source.getUnitId());
+    copyReferenceContext(source, reference);
+    reference.setRefOffset(0, 0);
+    return reference;
+}
+
+function mergeRectangularReferences(variant1: BaseReferenceObject, variant2: BaseReferenceObject) {
+    const first = variant1.getRangePosition();
+    const last = variant2.getRangePosition();
+    const firstUnit = variant1.getForcedUnitId();
+    const lastUnit = variant2.getForcedUnitId();
+    const firstSheet = variant1.getForcedSheetId();
+    const lastSheet = variant2.getForcedSheetId();
+    if ((variant1.getForcedSheetName() && !firstSheet) || (variant2.getForcedSheetName() && !lastSheet)) {
+        return ErrorValueObject.create(ErrorType.NAME);
+    }
+    if ((firstUnit && lastUnit && firstUnit !== lastUnit) || (firstSheet && lastSheet && firstSheet !== lastSheet)) {
+        return ErrorValueObject.create(ErrorType.REF);
+    }
+
+    const source = variant1.getForcedSheetName() ? variant1 : variant2;
+    const range = new RangeReferenceObject({
+        startRow: Math.min(first.startRow, last.startRow),
+        endRow: Math.max(first.endRow, last.endRow),
+        startColumn: Math.min(first.startColumn, last.startColumn),
+        endColumn: Math.max(first.endColumn, last.endColumn),
+    }, firstSheet || lastSheet, firstUnit || lastUnit);
+    copyReferenceContext(source, range);
+    range.setForcedSheetName(source.getForcedSheetName());
+    range.setRefOffset(0, 0);
+    return range;
 }

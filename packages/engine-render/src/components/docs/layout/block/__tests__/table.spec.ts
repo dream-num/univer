@@ -15,7 +15,6 @@
  */
 
 import type { ITable } from '@univerjs/core';
-import type { ILayoutContext } from '../../tools';
 import {
     BooleanNumber,
     DocumentFlavor,
@@ -28,6 +27,7 @@ import {
     VerticalAlignmentType,
 } from '@univerjs/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ILayoutContext } from '../../tools';
 import { BreakType, DocumentSkeletonPageType } from '../../../../../basics/i-document-skeleton-cached';
 import { getDocumentCompatibilityPolicy } from '../../../document-compatibility';
 import {
@@ -177,7 +177,65 @@ function useDocumentFlavor(sectionBreakConfig: Record<string, unknown>, document
 }
 
 describe('table utilities', () => {
+    it.each([false, true].flatMap((traditional) => [false, true].flatMap((omittedColumn) => [false, true]
+        .map((directOverride) => ({ traditional, omittedColumn, directOverride })))))('resolves editable table and row border defaults ($traditional/$omittedColumn/$directOverride)', ({ traditional, omittedColumn, directOverride }) => {
+        const border = (width: number) => ({ color: { rgb: '#123456' }, width: { v: width } });
+        const cells = [directOverride ? { borderTop: border(7), borderLeft: border(0) } : {}];
+        if (!omittedColumn) {
+            cells.push({});
+        }
+        const table = createMockTable({
+            tableColumns: [0, 1].map(() => ({ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } })),
+            borderDefaults: { top: border(1), left: border(1), bottom: border(1), right: border(1), insideHorizontal: border(1), insideVertical: border(1) },
+            tableRows: [
+                { trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO }, tableCells: [{}, {}] },
+                {
+                    trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    gridBefore: omittedColumn ? 1 : 0,
+                    borderDefaults: { top: border(2), left: border(3), bottom: border(4), right: border(0), insideHorizontal: border(5), insideVertical: border(6) },
+                    tableCells: cells,
+                },
+                { trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO }, tableCells: [{}, {}] },
+            ],
+        });
+        const before = JSON.stringify(table);
+        const resolved = resolveTableLayoutColumns(table, 400, traditional);
+        const row = resolved.tableRows[1];
+        expect(row.tableCells[0].borderTop?.width).toEqual({ v: directOverride ? 7 : 5 });
+        expect(row.tableCells[0].borderTop?.tableTopBorder?.width).toEqual(directOverride ? undefined : { v: 2 });
+        expect(row.tableCells[0].borderLeft?.width).toEqual({ v: directOverride ? 0 : omittedColumn ? 6 : 3 });
+        expect(row.tableCells[0].borderBottom?.tableBottomBorder?.width).toEqual({ v: 4 });
+        expect(row.tableCells[row.tableCells.length - 1].borderRight?.width).toEqual({ v: 0 });
+        expect(resolved.tableRows[0].tableCells[0].borderTop?.width).toEqual({ v: 1 });
+        expect(JSON.stringify(table)).toBe(before);
+        expect(resolveTableLayoutColumns(resolved, 400, traditional)).toBe(resolved);
+    });
+
     describe('resolveTableLayoutColumns', () => {
+        it.each([TableSizeType.SPECIFIED, TableSizeType.UNSPECIFIED])('fills omitted grid widths from percentage cells (table type: %s)', (type) => {
+            const table = createMockTable({
+                size: { type, width: { v: 100, u: NumberUnitType.PERCENT } },
+                tableColumns: [{}, {}, {}] as ITable['tableColumns'],
+                tableRows: [{ trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO }, tableCells: [
+                    { size: { type: TableSizeType.SPECIFIED, width: { v: 200 / 3 } }, tcWidthType: 'pct' },
+                    { size: { type: TableSizeType.SPECIFIED, width: { v: 800 / 3 } }, tcWidthType: 'pct', columnSpan: 2 },
+                ] }] as ITable['tableRows'],
+            });
+            const snapshot = JSON.stringify(table);
+            const resolved = resolveTableLayoutColumns(table, 600);
+            expect(resolved.tableColumns.map((column) => column.size.width.v)).toEqual([120, 240, 240]);
+            expect(JSON.stringify(table)).toBe(snapshot);
+        });
+
+        it('allocates remaining width to unspecified columns after an omitted leading grid cell', () => {
+            const table = createMockTable({
+                size: { type: TableSizeType.SPECIFIED, width: { v: 600 } },
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }, {}, {}] as ITable['tableColumns'],
+                tableRows: [{ gridBefore: 1, tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }, {}] }] as ITable['tableRows'],
+            });
+            expect(resolveTableLayoutColumns(table, 900).tableColumns.map((column) => column.size.width.v)).toEqual([100, 200, 300]);
+        });
+
         it('scales imported percentage table grids to the current page or parent-cell width', () => {
             const table = createMockTable({
                 size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
@@ -224,6 +282,18 @@ describe('table utilities', () => {
     });
 
     describe('getTableLeft', () => {
+        it.each([TableAlignmentType.CENTER, TableAlignmentType.END])('allows margin overflow only when requested (alignment: %s)', (align) => {
+            const expected = align === TableAlignmentType.CENTER ? -29 : -58;
+            expect(getTableLeft(554, 612, align, { v: 0 }, true)).toBe(expected);
+            expect(getTableLeft(554, 612, align)).toBe(0);
+            expect(getTableLeft(554, 612, align, { v: 0 }, false)).toBe(0);
+        });
+
+        it.each([TableAlignmentType.START, TableAlignmentType.CENTER, TableAlignmentType.END])('preserves tables that fit the column (alignment: %s)', (align) => {
+            expect(getTableLeft(554, 120, align, { v: 8 }, true))
+                .toBe(getTableLeft(554, 120, align, { v: 8 }));
+        });
+
         it('centers a table within the supplied column width', () => {
             expect(getTableLeft(243, 243, TableAlignmentType.CENTER)).toBe(0);
             expect(261 + getTableLeft(243, 120, TableAlignmentType.CENTER)).toBe(322.5);
@@ -311,6 +381,51 @@ describe('docs table layout', () => {
         expect(tables[0].width).toBe(160);
         const secondRow = tables.flatMap((table) => table.rows).find((row) => row.index === 1)!;
         expect(secondRow.cells[0].left).toBe(0);
+        expect(JSON.stringify(tableSource)).toBe(source);
+    });
+
+    it.each(
+        [DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN, DocumentFlavor.UNSPECIFIED, undefined].flatMap((flavor) =>
+            [TableAlignmentType.CENTER, TableAlignmentType.END].flatMap((align) =>
+                [false, true].flatMap((sliced) => [false, true].map((incremental) => ({ flavor, align, sliced, incremental })))
+            )
+        )
+    )('positions oversized tables with the compatibility policy ($flavor, $align, sliced: $sliced, incremental: $incremental)', ({ flavor, align, sliced, incremental }) => {
+        const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
+        curPage.pageWidth = 100;
+        tableSource.align = align;
+        tableSource.size = { type: TableSizeType.SPECIFIED, width: { v: 120 } };
+        if (flavor != null) {
+            sectionBreakConfig.documentCompatibilityPolicy = getDocumentCompatibilityPolicy(flavor);
+        }
+        const source = JSON.stringify(tableSource);
+        let tables;
+        if (sliced) {
+            if (incremental) {
+                const state = startTableSkeletonsBuild(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 35)!;
+                while (!stepTableSkeletonsBuild(state)) {
+                    // Complete the resumable pagination path.
+                }
+                tables = state.result!.skeTables;
+            } else {
+                tables = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 35).skeTables;
+            }
+        } else if (incremental) {
+            const state = startTableSkeletonBuild(ctx, curPage, viewModel, tableNode, sectionBreakConfig)!;
+            while (!stepTableSkeletonBuild(state)) {
+                // Complete the resumable single-table path.
+            }
+            tables = [state.tableSkeleton];
+        } else {
+            tables = [createTableSkeleton(ctx, curPage, viewModel, tableNode, sectionBreakConfig)!];
+        }
+        expect(tables.length).toBeGreaterThanOrEqual(sliced ? 2 : 1);
+        const alignmentLeft = align === TableAlignmentType.CENTER ? -20 : -40;
+        const expectedLeft = flavor === DocumentFlavor.TRADITIONAL ? alignmentLeft : 0;
+        for (const table of tables) {
+            expect(table.width).toBe(120);
+            expect(table.left).toBe(expectedLeft);
+        }
         expect(JSON.stringify(tableSource)).toBe(source);
     });
 

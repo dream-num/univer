@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Уведомления',
+            clearInput: 'Очистить поле',
             closeBadge: 'Закрыть метку',
             close: 'Закрыть',
             menu: 'Меню',
@@ -64,19 +66,23 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Цветовой тон',
+            opacity: 'Непрозрачность',
+            spectrum: 'Цветовой спектр',
             more: 'Больше цветов',
-            cancel: 'отмена',
-            confirm: 'ок',
+            cancel: 'Отмена',
+            confirm: 'ОК',
         },
         GradientColorPicker: {
-            linear: 'линейный',
-            radial: 'радиальный',
-            angular: 'угловой',
-            diamond: 'ромбовидный',
-            offset: 'смещение',
-            angle: 'угол',
-            delete: 'удалить',
-            transparency: 'прозрачность',
+            add: 'Добавить точку градиента',
+            linear: 'Линейный',
+            radial: 'Радиальный',
+            angular: 'Угловой',
+            diamond: 'Ромбовидный',
+            offset: 'Смещение',
+            angle: 'Угол',
+            delete: 'Удалить',
+            transparency: 'Прозрачность',
         },
     },
 };

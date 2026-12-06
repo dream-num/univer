@@ -1,6 +1,6 @@
 {
     "name": "@univerjs/design",
-    "version": "1.0.2",
+    "version": "1.7.0-alpha.0",
     "private": false,
     "description": "Shared React design components, styles, and locale resources for Univer UI packages.",
     "author": "DreamNum Co., Ltd. <developer@univer.ai>",
@@ -27,7 +27,8 @@
     "exports": {
         ".": "./src/index.ts",
         "./*": "./src/*",
-        "./locale/*": "./src/locale/*.ts"
+        "./locale/*": "./src/locale/*.ts",
+        "./compat/*": "./compat/*"
     },
     "main": "./src/index.ts",
     "types": "./lib/types/index.d.ts",
@@ -51,6 +52,7 @@
                 "require": "./lib/cjs/locale/*.js",
                 "types": "./lib/types/locale/*.d.ts"
             },
+            "./compat/*": "./compat/*",
             "./lib/*": "./lib/*"
         }
     },
@@ -58,6 +60,7 @@
         "lib": "lib"
     },
     "files": [
+        "compat",
         "lib"
     ],
     "scripts": {
@@ -65,9 +68,9 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "coverage": "vitest run --coverage",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsrs --noEmit",
         "build:bundle": "univer-cli build",
-        "build:types": "tsc -p tsconfig.node.json",
+        "build:types": "tsrs -p tsconfig.node.json",
         "build": "pnpm run build:bundle && pnpm run build:types"
     },
     "peerDependencies": {
@@ -75,29 +78,27 @@
         "react-dom": "^16.9.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc"
     },
     "dependencies": {
-        "@radix-ui/react-dialog": "^1.1.23",
-        "@radix-ui/react-direction": "^1.1.4",
-        "@radix-ui/react-dropdown-menu": "^2.1.24",
-        "@radix-ui/react-hover-card": "^1.1.23",
-        "@radix-ui/react-popover": "^1.1.23",
-        "@radix-ui/react-separator": "^1.1.15",
-        "@radix-ui/react-slot": "^1.3.3",
-        "@univerjs/icons": "1.43.1",
-        "class-variance-authority": "^0.7.1",
-        "cmdk": "1.1.1",
-        "sonner": "^2.0.8"
+        "@radix-ui/react-dialog": "^1.3.1",
+        "@radix-ui/react-direction": "^1.2.0",
+        "@radix-ui/react-dropdown-menu": "^2.2.1",
+        "@radix-ui/react-hover-card": "^1.2.1",
+        "@radix-ui/react-popover": "^1.3.1",
+        "@radix-ui/react-separator": "^1.2.0",
+        "@radix-ui/react-slot": "^1.5.0",
+        "@univerjs/icons": "1.52.0",
+        "class-variance-authority": "^0.7.1"
     },
     "devDependencies": {
         "@testing-library/jest-dom": "7.0.1",
         "@testing-library/react": "^16.3.3",
         "@univerjs-infra/shared": "workspace:*",
-        "postcss": "^8.5.28",
+        "postcss": "^8.5.34",
         "react": "18.3.1",
         "react-dom": "18.3.1",
         "tailwind-merge": "2.6.0",
         "tailwindcss": "3.4.18",
         "tailwindcss-animate": "^1.0.7",
-        "typescript": "^6.0.3",
-        "vitest": "^5.0.0"
+        "tsrs": "7.1.0-beta.tsrs6",
+        "vitest": "^5.1.2"
     }
 }

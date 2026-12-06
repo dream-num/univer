@@ -19,6 +19,7 @@ import type {
     GridType,
     IDocStyleBase,
     IDocumentLayout,
+    IDocumentStyle,
     IOffset,
     IReferenceSource,
     IScale,
@@ -95,6 +96,7 @@ export interface IFontLocale {
 }
 
 export interface IDocsConfig extends IReferenceSource, IDocumentLayout {
+    lineGap?: number;
     localeService: LocaleService;
     documentTextStyle?: IDocumentLayoutTextStyle;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
@@ -123,6 +125,8 @@ export interface ISectionBreakConfig extends IDocStyleBase, ISectionBreakBase, I
     cellHiddenEndMarkIndex?: number;
     cellPageHeights?: readonly number[];
     fontFamilyFallbacks?: Record<string, string>;
+    fontFamilyClasses?: IDocumentStyle['fontFamilyClasses'];
+    eastAsiaFontScheme?: IDocumentStyle['eastAsiaFontScheme'];
     headerIds?: IHeaderIds;
     footerIds?: IFooterIds;
     useFirstPageHeaderFooter?: BooleanNumber;
@@ -142,6 +146,7 @@ export interface IParagraphConfig {
     isInsideTable?: boolean;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
     useWordStyleLineHeight?: boolean;
+    paragraphMarkNormalLineHeight?: number;
     usePptxFontSizeLineHeight?: boolean;
     usePptxNominalFontLineHeight?: boolean;
     usePptxCompatibleLineSpacing?: boolean;
@@ -163,15 +168,17 @@ export interface IParagraphConfig {
     paragraphStyle?: IDocumentLayoutParagraphStyle;
     borderTopSpace?: number;
     borderBottomSpace?: number;
-    skeHeaders: Map<string, Map<number, IDocumentSkeletonHeaderFooter>>;
-    skeFooters: Map<string, Map<number, IDocumentSkeletonHeaderFooter>>;
+    skeHeaders: Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>>;
+    skeFooters: Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>>;
     pDrawingAnchor?: Map<number, IDocumentSkeletonDrawingAnchor>;
     // sectionBreakConfig: ISectionBreakConfig;
 }
 
 export interface IFontCreateConfig {
+    stackedText?: boolean;
     fontStyle: IDocumentSkeletonFontStyle;
     textStyle: IDocumentLayoutTextStyle;
+    eastAsiaFontScheme?: IDocumentStyle['eastAsiaFontScheme'];
     charSpace: number;
     snapToGrid: BooleanNumber;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
@@ -194,6 +201,8 @@ export interface IFontCreateConfig {
 
 export interface INodeInfo {
     node: IDocumentSkeletonGlyph;
+    /** The pointer is inside the glyph's content box, excluding line spacing and paragraph margins. */
+    isInsideGlyph?: boolean;
     ratioX: number;
     ratioY: number;
     segmentId: string;
@@ -209,6 +218,7 @@ export interface INodeSearch {
     page: number;
     segmentPage: number; // The index of the page where the header and footer reside.
     pageType: DocumentSkeletonPageType;
+    segmentId?: string;
     path: (string | number)[];
 }
 

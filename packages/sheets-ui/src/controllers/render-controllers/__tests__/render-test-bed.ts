@@ -206,6 +206,7 @@ export interface IFakeScene {
     makeDirtyForScrolling(): void;
     isDirty(): boolean;
     isScrollRenderPending(): boolean;
+    isViewportCacheReusePending(): boolean;
     getLayers(): Array<{ getObjectsByOrder(): Array<{ isDirty(): boolean }> }>;
     getViewport(key: unknown): IFakeViewport | null;
     getMainViewport(): IFakeViewport;
@@ -266,6 +267,7 @@ export function createFakeScene(
         makeDirtyForScrolling: () => { },
         isDirty: () => false,
         isScrollRenderPending: () => false,
+        isViewportCacheReusePending: () => false,
         getLayers: () => Array.from(layers.values()) as Array<{ getObjectsByOrder(): Array<{ isDirty(): boolean }> }>,
         getViewport: (key) => viewportMap.get(key) ?? null,
         getMainViewport: () => viewportMap.get(SHEET_VIEWPORT_KEY.VIEW_MAIN)!,
@@ -506,7 +508,7 @@ export function createRenderTestBed(options?: { workbookData?: IWorkbookData; de
 
     const localeService = injector.get(LocaleService);
     localeService.setLocale(LocaleType.EN_US);
-    localeService.load({ enUS });
+    localeService.load({ 'en-US': enUS });
 
     injector.get(ILogService).setLogLevel(LogLevel.SILENT);
 
@@ -569,6 +571,7 @@ export function createRenderTestBed(options?: { workbookData?: IWorkbookData; de
         getCurrentParam: () => ({ unitId: sheet.getUnitId(), sheetId: 'sheet1', skeleton }),
         getCurrentSkeleton: () => skeleton,
         getSkeletonParam: (_sheetId: string) => ({ skeleton }),
+        isProjectionPending: () => false,
         attachRangeWithCoord: (range: { startRow: number; startColumn: number; endRow: number; endColumn: number; rangeType?: unknown }) => {
             const { startRow, startColumn, endRow, endColumn, rangeType } = range;
             const startCell = skeleton.getNoMergeCellWithCoordByIndex(startRow, startColumn);

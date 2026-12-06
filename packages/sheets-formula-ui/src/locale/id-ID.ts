@@ -18,13 +18,28 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-formula-ui': {
+        calculation: {
+            circularTitle: 'Referensi Sirkular',
+            title: 'Opsi perhitungan',
+            enable: 'Aktifkan perhitungan iteratif',
+            iterations: 'Iterasi maksimum (1–{0})',
+            change: 'Perubahan maksimum',
+            workbook: 'Pengaturan ini berlaku untuk buku kerja saat ini.',
+            invalidIterations: 'Iterasi maksimum harus berupa bilangan bulat dari 1 hingga {0}.',
+            invalidChange: 'Perubahan maksimum harus berupa bilangan positif yang terbatas.',
+            cancel: 'Batal',
+            confirm: 'OK',
+            circular: 'Rumus ini berisi referensi melingkar. Buka Opsi Perhitungan untuk mengaktifkan perhitungan iteratif.',
+            action: 'Perhitungan iteratif',
+        },
+
         shortcut: {
-            'quick-sum': 'Jumlah Cepat',
+            'quick-sum': 'Jumlah cepat',
         },
 
         insert: {
             tooltip: 'Fungsi',
-            common: 'Fungsi Umum',
+            common: 'Fungsi umum',
         },
         prompt: {
             helpExample: 'CONTOH',
@@ -50,10 +65,10 @@ const locale: typeof enUS = {
 
         functionType: {
             financial: 'Keuangan',
-            date: 'Tanggal & Waktu',
-            math: 'Matematika & Trigonometri',
+            date: 'Tanggal & waktu',
+            math: 'Matematika & trigonometri',
             statistical: 'Statistik',
-            lookup: 'Pencarian & Referensi',
+            lookup: 'Pencarian & referensi',
             database: 'Database',
             text: 'Teks',
             logical: 'Logika',
@@ -64,15 +79,15 @@ const locale: typeof enUS = {
             web: 'Web',
             array: 'Array',
             univer: 'Univer',
-            user: 'Ditetapkan Pengguna',
-            definedname: 'Nama Ditetapkan',
+            user: 'Ditetapkan pengguna',
+            definedname: 'Nama ditetapkan',
         },
         moreFunctions: {
             confirm: 'Konfirmasi',
             prev: 'Sebelumnya',
             next: 'Berikutnya',
             searchFunctionPlaceholder: 'Cari fungsi',
-            allFunctions: 'Semua Fungsi',
+            allFunctions: 'Semua fungsi',
             syntax: 'SINTAKS',
         },
         mobileFunction: {
@@ -85,12 +100,13 @@ const locale: typeof enUS = {
             close: 'Tutup',
         },
         operation: {
-            copyFormulaOnly: 'Salin Hanya Rumus',
-            pasteFormula: 'Tempel Rumus',
+            copyFormulaOnly: 'Salin hanya rumus',
+            pasteFormula: 'Tempel rumus',
         },
 
         rangeSelector: {
             title: 'Pilih rentang data',
+            removeRange: 'Hapus rentang {0}',
             addAnotherRange: 'Tambah rentang',
             buttonTooltip: 'Pilih rentang data',
             placeHolder: 'Pilih rentang atau ketik.',

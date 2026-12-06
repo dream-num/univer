@@ -18,6 +18,21 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-formula-ui': {
+        calculation: {
+            circularTitle: 'Odwołanie cykliczne',
+            title: 'Opcje obliczeń',
+            enable: 'Włącz obliczenia iteracyjne',
+            iterations: 'Maksymalna liczba iteracji (1–{0})',
+            change: 'Maksymalna zmiana',
+            workbook: 'Ustawienia dotyczą bieżącego skoroszytu.',
+            invalidIterations: 'Maksymalna liczba iteracji musi być liczbą całkowitą od 1 do {0}.',
+            invalidChange: 'Maksymalna zmiana musi być skończoną liczbą dodatnią.',
+            cancel: 'Anuluj',
+            confirm: 'OK',
+            circular: 'Formuła zawiera odwołanie cykliczne. Otwórz opcje obliczeń, aby włączyć obliczenia iteracyjne.',
+            action: 'Obliczenia iteracyjne',
+        },
+
         shortcut: {
             'quick-sum': 'Szybka suma',
         },
@@ -61,7 +76,7 @@ const locale: typeof enUS = {
             engineering: 'Inżynierskie',
             cube: 'Wielowymiarowe',
             compatibility: 'Zgodność',
-            web: 'Sieć Web',
+            web: 'Sieć web',
             array: 'Tablicowe',
             univer: 'Univer',
             user: 'Zdefiniowane przez użytkownika',
@@ -91,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Wybierz zakres danych',
+            removeRange: 'Usuń zakres {0}',
             addAnotherRange: 'Dodaj zakres',
             buttonTooltip: 'Wybierz zakres danych',
             placeHolder: 'Wybierz zakres lub wpisz.',

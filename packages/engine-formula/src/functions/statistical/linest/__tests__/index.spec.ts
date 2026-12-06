@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Linest } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Linest } from '../index';
 
 describe('Test linest function', () => {
-    const testFunction = new Linest(FUNCTION_NAMES_STATISTICAL.LINEST);
+    let testFunction: Linest;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.LINEST);
+    });
 
     describe('Linest', () => {
         it('Value is normal', () => {
@@ -147,11 +152,11 @@ describe('Test linest function', () => {
             const stats = BooleanValueObject.create(true);
             const result = testFunction.calculate(knownYs, knownXs, constb, stats);
             expect(getObjectValue(result, true)).toStrictEqual([
-                [204.080843005, -3407.54648311873, 12743.5528364872, -127.712022706613, 303849.431233932],
-                [651.098478042223, 27243.5182021205, 20457.1543147677, 281.254697108, 634296.647114014],
+                [204.080843005, -3407.5464831188, 12743.5528364872, -127.712022706612, 303849.431233929],
+                [651.098478042223, 27243.5182021205, 20457.1543147678, 281.254697108, 634296.647114014],
                 [0.107464822024, 49689.6546787527, ErrorType.NA, ErrorType.NA, ErrorType.NA],
                 [0.180606027654, 6, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-                [1783709761.98333, 14814370692.5621, ErrorType.NA, ErrorType.NA, ErrorType.NA],
+                [1783709761.98332, 14814370692.5621, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);
 
             const constb2 = BooleanValueObject.create(false);
@@ -167,7 +172,7 @@ describe('Test linest function', () => {
             const stats2 = BooleanValueObject.create(false);
             const result3 = testFunction.calculate(knownYs, knownXs, constb, stats2);
             expect(getObjectValue(result3, true)).toStrictEqual([
-                [204.080843005, -3407.54648311873, 12743.5528364872, -127.712022706613, 303849.431233932],
+                [204.080843005, -3407.5464831188, 12743.5528364872, -127.712022706612, 303849.431233929],
             ]);
         });
 
@@ -205,16 +210,16 @@ describe('Test linest function', () => {
                 [0, 0, 0, 0, 0],
                 [1, 0, ErrorType.NA, ErrorType.NA, ErrorType.NA],
                 [ErrorType.NUM, 0, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-                [152301876.8, 2.64699020724e-23, ErrorType.NA, ErrorType.NA, ErrorType.NA],
+                [152301876.8, 0, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);
 
             const constb2 = BooleanValueObject.create(false);
             const result2 = testFunction.calculate(knownYs, knownXs, constb2, stats);
             expect(getObjectValue(result2, true)).toStrictEqual([
-                [0.254604259712, 0.000585979662783, 0.176345792867, 0.549325164445, 0],
+                [0.254604259712, 0.000585979662784, 0.176345792867, 0.549325164445, 0],
                 [0.0772515108466, 0.00105259093653, 0.127124989335, 0.0480042052851, ErrorType.NA],
                 [0.999999999828, 0.188820411979, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-                [1451320007.4257, 1, ErrorType.NA, ErrorType.NA, ErrorType.NA],
+                [1451320007.4258, 1, ErrorType.NA, ErrorType.NA, ErrorType.NA],
                 [206976507.964347, 0.03565314798, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);
         });
@@ -441,7 +446,7 @@ describe('Test linest function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(knownYs, knownXs);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toBe(ErrorType.NAME);
 
             const knownYs2 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
@@ -466,7 +471,7 @@ describe('Test linest function', () => {
                 column: 0,
             });
             const result2 = testFunction.calculate(knownYs2, knownXs2);
-            expect(getObjectValue(result2)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
         });
 
         it('More test1', () => {
@@ -496,7 +501,7 @@ describe('Test linest function', () => {
             const stats = BooleanValueObject.create(true);
             const result = testFunction.calculate(knownYs, knownXs, constb, stats);
             expect(getObjectValue(result)).toStrictEqual([
-                [0, 2],
+                [-0, 2],
                 [0, 0],
                 [1, 0],
                 [ErrorType.NUM, 0],

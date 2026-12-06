@@ -19,7 +19,7 @@ import emojiLocale from './emoji-locale/en-US.generated';
 const locale = {
     ui: {
         clearFormatting: 'Clear formatting',
-        formatPainter: 'Format Painter',
+        formatPainter: 'Format painter',
         accessibility: {
             menu: 'Menu',
             zoom: 'Zoom',
@@ -116,7 +116,7 @@ const locale = {
             heading: {
                 normal: 'Normal',
                 title: 'Title',
-                subTitle: 'Sub Title',
+                subTitle: 'Subtitle',
                 1: 'Heading 1',
                 2: 'Heading 2',
                 3: 'Heading 3',
@@ -138,6 +138,22 @@ const locale = {
             others: 'Others',
             othersDesc: 'Other functions and settings.',
             more: 'More',
+            groups: {
+                clipboard: 'Clipboard',
+                font: 'Font',
+                layout: 'Alignment and layout',
+                number: 'Number format',
+                tools: 'Tools',
+                editing: 'Editing',
+                media: 'Media',
+                cells: 'Cells',
+                formulas: 'Formulas',
+                rules: 'Rules',
+                organization: 'Data organization',
+                analysis: 'Data analysis',
+                display: 'Display',
+                visibility: 'Visibility',
+            },
         },
         fontFamily: {
             'not-supported': 'No such font found in the system, using default font.',
@@ -154,7 +170,7 @@ const locale = {
             'shortcut-panel': 'Toggle Shortcut Panel',
         },
         'common-edit': 'Common Editing Shortcuts',
-        'toggle-shortcut-panel': 'Toggle Shortcut Panel',
+        'toggle-shortcut-panel': 'Toggle shortcut panel',
         navigation: {
             back: 'Back',
             previous: 'Previous',

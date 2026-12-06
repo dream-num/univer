@@ -18,6 +18,21 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-formula-ui': {
+        calculation: {
+            circularTitle: '循環参照',
+            title: '計算オプション',
+            enable: '反復計算を有効にする',
+            iterations: '最大反復回数（1～{0}）',
+            change: '最大変化量',
+            workbook: 'この設定は現在のブックに適用されます。',
+            invalidIterations: '最大反復回数は 1～{0} の整数である必要があります。',
+            invalidChange: '最大変化量は有限の正の数である必要があります。',
+            cancel: 'キャンセル',
+            confirm: 'OK',
+            circular: 'この数式には循環参照があります。計算オプションで反復計算を有効にしてください。',
+            action: '反復計算',
+        },
+
         shortcut: {
             'quick-sum': 'クイック合計',
         },
@@ -91,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'データ範囲の選択',
+            removeRange: '範囲 {0} を削除',
             addAnotherRange: '範囲を追加',
             buttonTooltip: 'データ範囲を選択',
             placeHolder: '範囲を選択または入力してください。',

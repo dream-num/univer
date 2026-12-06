@@ -18,12 +18,12 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-conditional-formatting-ui': {
-        title: 'Format Bersyarat',
+        title: 'Format bersyarat',
         menu: {
-            manageConditionalFormatting: 'Kelola Format Bersyarat',
-            createConditionalFormatting: 'Buat Format Bersyarat',
-            clearRangeRules: 'Hapus Aturan untuk Rentang yang Dipilih',
-            clearWorkSheetRules: 'Hapus Aturan untuk Seluruh Lembar',
+            manageConditionalFormatting: 'Kelola format bersyarat',
+            createConditionalFormatting: 'Buat format bersyarat',
+            clearRangeRules: 'Hapus aturan untuk rentang yang dipilih',
+            clearWorkSheetRules: 'Hapus aturan untuk seluruh lembar',
 
         },
         form: {
@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Hentikan Jika Benar',
             createRule: 'Buat Aturan',
             clear: 'Hapus Semua Aturan',
             range: 'Terapkan Rentang',
@@ -63,8 +64,8 @@ const locale: typeof enUS = {
             styleRule: 'Aturan Gaya',
             isNotBottom: 'Atas',
             isBottom: 'Bawah',
-            greaterThanAverage: 'Lebih Besar dari Rata-rata',
-            lessThanAverage: 'Lebih Kecil dari Rata-rata',
+            greaterThanAverage: 'Lebih besar dari rata-rata',
+            lessThanAverage: 'Lebih kecil dari rata-rata',
             medianValue: 'Nilai Median',
             fillType: 'Jenis Isian',
             pureColor: 'Warna Solid',
@@ -72,8 +73,8 @@ const locale: typeof enUS = {
             colorSet: 'Set Warna',
             positive: 'Positif',
             native: 'Negatif',
-            workSheet: 'Seluruh Lembar',
-            selectedRange: 'Rentang yang Dipilih',
+            workSheet: 'Seluruh lembar',
+            selectedRange: 'Rentang yang dipilih',
             managerRuleSelect: 'Kelola {0} Aturan',
             onlyShowDataBar: 'Tampilkan Bilah Data Saja',
         },
@@ -140,17 +141,17 @@ const locale: typeof enUS = {
             today: 'Hari Ini',
         },
         ruleType: {
-            highlightCell: 'Sorot Sel',
-            dataBar: 'Bilah Data',
-            colorScale: 'Skala Warna',
-            formula: 'Rumus Kustom',
-            iconSet: 'Set Ikon',
+            highlightCell: 'Sorot sel',
+            dataBar: 'Bilah data',
+            colorScale: 'Skala warna',
+            formula: 'Rumus kustom',
+            iconSet: 'Set ikon',
         },
         subRuleType: {
-            uniqueValues: 'Nilai Unik',
-            duplicateValues: 'Nilai Duplikat',
+            uniqueValues: 'Nilai unik',
+            duplicateValues: 'Nilai duplikat',
             text: 'Teks',
-            timePeriod: 'Periode Waktu',
+            timePeriod: 'Periode waktu',
             number: 'Angka',
             average: 'Rata-rata',
         },
@@ -167,11 +168,6 @@ const locale: typeof enUS = {
             notBlank: 'Kondisi tidak boleh kosong',
             formulaError: 'Rumus salah',
             rangeError: 'Pilihan buruk',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Rentang ini dilindungi, dan Anda tidak memiliki izin untuk mengatur gaya. Untuk mengatur gaya, silakan hubungi pembuatnya.',
-            },
         },
     },
 };

@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import type { IRange } from '@univerjs/core';
+import type { IRange, Worksheet } from '@univerjs/core';
 import type { IDiscreteRange } from '@univerjs/sheets';
+import { RANGE_TYPE } from '@univerjs/core';
 
 interface ILine {
     start: number;
@@ -64,7 +65,21 @@ function projectLine(values: number[], start: number, end: number): ILine | null
     return { start: first, end: low - 1 };
 }
 
-export function virtualizeDiscreteRanges(ranges: IDiscreteRange[]): {
+// A clipboard projection can contain gaps. Keep an open axis only when its physical
+// coverage is the entire worksheet, both when projecting the source and mapping the target.
+function wholeAxisType(type: RANGE_TYPE | undefined, fullHeight: boolean, fullWidth: boolean) {
+    const column = fullHeight && (type === RANGE_TYPE.COLUMN || type === RANGE_TYPE.ALL);
+    const row = fullWidth && (type === RANGE_TYPE.ROW || type === RANGE_TYPE.ALL);
+    if (column && row) {
+        return { rangeType: RANGE_TYPE.ALL };
+    }
+    if (column || row) {
+        return { rangeType: column ? RANGE_TYPE.COLUMN : RANGE_TYPE.ROW };
+    }
+    return {};
+}
+
+export function virtualizeDiscreteRanges(ranges: IDiscreteRange[], worksheet?: Worksheet): {
     ranges: IRange[];
     mapFunc: (row: number, col: number) => { row: number; col: number };
     mapRange: (range: IRange) => IRange[];
@@ -104,6 +119,7 @@ export function virtualizeDiscreteRanges(ranges: IDiscreteRange[]): {
             const rowGroups = groupConsecutive(totalRows, range.startRow, range.endRow);
             const columnGroups = groupConsecutive(totalCols, range.startColumn, range.endColumn);
             return rowGroups.flatMap((row) => columnGroups.map((column) => ({
+                ...wholeAxisType(range.rangeType, row.start === 0 && row.end + 1 === worksheet?.getRowCount(), column.start === 0 && column.end + 1 === worksheet?.getColumnCount()),
                 startRow: row.start,
                 endRow: row.end,
                 startColumn: column.start,
@@ -114,7 +130,13 @@ export function virtualizeDiscreteRanges(ranges: IDiscreteRange[]): {
             const row = projectLine(totalRows, range.startRow, range.endRow);
             const column = projectLine(totalCols, range.startColumn, range.endColumn);
             return row && column
-                ? { startRow: row.start, endRow: row.end, startColumn: column.start, endColumn: column.end }
+                ? {
+                    ...wholeAxisType(range.rangeType, row.end - row.start + 1 === worksheet?.getRowCount(), column.end - column.start + 1 === worksheet?.getColumnCount()),
+                    startRow: row.start,
+                    endRow: row.end,
+                    startColumn: column.start,
+                    endColumn: column.end,
+                }
                 : null;
         },
     };

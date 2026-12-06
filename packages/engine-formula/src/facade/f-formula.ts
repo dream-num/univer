@@ -33,10 +33,9 @@ import type {
     ISetFormulaStringBatchCalculationResultMutation,
     ISetQueryFormulaDependencyAllResultMutation,
 } from '@univerjs/engine-formula';
-import { ICommandService, IConfigService, Inject, Injector } from '@univerjs/core';
+import { ICommandService, IConfigService, Inject, Injector, Optional, RegionService } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import {
-    ENGINE_FORMULA_CYCLE_REFERENCE_COUNT,
     ENGINE_FORMULA_RETURN_DEPENDENCY_TREE,
     FormulaCalculationSessionService,
     IDefinedNamesService,
@@ -71,7 +70,8 @@ export class FFormula extends FBase {
         @IConfigService protected readonly _configService: IConfigService,
         @IFunctionService private readonly _functionService: IFunctionService,
         @IDefinedNamesService private readonly _definedNamesService: IDefinedNamesService,
-        @ISuperTableService private readonly _superTableService: ISuperTableService
+        @ISuperTableService private readonly _superTableService: ISuperTableService,
+        @Optional(RegionService) private readonly _regionService?: RegionService
 
     ) {
         super();
@@ -263,22 +263,6 @@ export class FFormula extends FBase {
     }
 
     /**
-     * When a formula contains a circular reference, set the maximum number of iterations for the formula calculation.
-     * @param {number} maxIteration The maximum number of iterations. The default value is 1.
-     *
-     * @example
-     * ```ts
-     * // Set the maximum number of iterations for the formula calculation to 5.
-     * // The default value is 1.
-     * const formulaEngine = univerAPI.getFormula();
-     * formulaEngine.setMaxIteration(5);
-     * ```
-     */
-    setMaxIteration(maxIteration: number): void {
-        this._configService.setConfig(ENGINE_FORMULA_CYCLE_REFERENCE_COUNT, maxIteration);
-    }
-
-    /**
      * Execute a batch of formulas asynchronously and receive computed results.
      *
      * Each formula cell is represented as a string array:
@@ -374,9 +358,10 @@ export class FFormula extends FBase {
                 reject(new Error('Formula batch calculation timeout'));
             }, timeout);
 
+            const region = this._regionService?.getCurrentRegion();
             this._commandService.executeCommand(
                 SetFormulaStringBatchCalculationMutation.id,
-                { formulas },
+                { formulas, ...(region === undefined ? {} : { region }) },
                 { onlyLocal: true }
             );
         });

@@ -21,10 +21,6 @@ import type {
     ITableFilterItem,
 } from '@univerjs/sheets-table';
 import type { MobileDrawerSnap } from '@univerjs/ui';
-import type { ITableFilterPanelInfo } from '../../controllers/sheet-table-component.controller';
-import type { LocaleKey } from '../../locale/types';
-import type { ITableFilterColorList } from '../../types';
-import type { IConditionInfo } from './type';
 import { generateRandomId, ICommandService, IPermissionService, IUndoRedoService, LocaleService } from '@univerjs/core';
 import { Button, MobileActionRow, MobileActionRowGroup, resetButtonClassName } from '@univerjs/design';
 import {
@@ -37,7 +33,7 @@ import {
     RightInsertColumnDoubleIcon,
 } from '@univerjs/icons';
 import { WorkbookEditablePermission } from '@univerjs/sheets';
-import { SortRangeCommand, SortType } from '@univerjs/sheets-sort';
+import { SheetsSortService, SortRangeCommand, SortType } from '@univerjs/sheets-sort';
 import {
     SetSheetTableSortStateCommand,
     SheetsTableSortStateEnum,
@@ -47,9 +43,14 @@ import {
     TableDateCompareTypeEnum,
     TableManager,
 } from '@univerjs/sheets-table';
-import { MobileDrawer, useDependency } from '@univerjs/ui';
+import { SheetsUIPart } from '@univerjs/sheets-ui';
+import { ComponentContainer, MobileDrawer, useComponentsOfPart, useDependency, useObservable } from '@univerjs/ui';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { ITableFilterPanelInfo } from '../../controllers/sheet-table-component.controller';
+import type { LocaleKey } from '../../locale/types';
+import type { ITableFilterColorList } from '../../types';
+import type { IConditionInfo } from './type';
 import { SheetsTableMobileComponentController } from '../../controllers/mobile/sheet-table-component.controller';
 import { SheetsTableUiService } from '../../services/sheets-table-ui.service';
 import { FilterByEnum } from '../../types';
@@ -80,12 +81,15 @@ interface IMobileSheetTableFilterPanelContentProps {
 
 function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelContentProps) {
     const { tableFilterPanelInfo } = props;
+    const filterPanelEmbedPointPart = useComponentsOfPart(SheetsUIPart.FILTER_PANEL_EMBED_POINT);
     const localeService = useDependency(LocaleService);
     const tableUiService = useDependency(SheetsTableUiService);
     const tableManager = useDependency(TableManager);
     const commandService = useDependency(ICommandService);
     const permissionService = useDependency(IPermissionService);
     const undoRedoService = useDependency(IUndoRedoService);
+    const sortService = useDependency(SheetsSortService);
+    useObservable(sortService.sortGuardsChanged$);
     const sheetsTableComponentController = useDependency(SheetsTableMobileComponentController);
     const [detailFilterBy, setDetailFilterBy] = useState<FilterByEnum | null>(null);
     const [drawerSnap, setDrawerSnap] = useState<MobileDrawerSnap>('expanded');
@@ -115,6 +119,7 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
         () => tableUiService.getTableFilterColors(unitId, subUnitId, tableId, columnIndex)
     );
     const tableRange = currentTable.getRange();
+    const canSort = sortService.canSort({ unitId, subUnitId, range: currentTable.getTableFilterRange() });
     const canDeleteColumn = tableRange.endColumn > tableRange.startColumn;
     const absoluteColumn = tableFilterPanelInfo.column;
     const editable = permissionService.getPermissionPoint(new WorkbookEditablePermission(unitId).id)?.value;
@@ -271,7 +276,7 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
                     role="dialog"
                     ariaLabel={detailTitle}
                     panelClassName="univer-pointer-events-auto"
-                    contentClassName="univer-min-h-0 univer-px-4 univer-pb-4"
+                    contentClassName="univer-min-h-0"
                     header={(
                         <header
                             className="
@@ -303,10 +308,10 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
                             "
                         >
                             <MobileActionRowGroup>
-                                <Button onClick={closeDetail}>
+                                <Button onClick={closeDetail} size="middle">
                                     {localeService.t<LocaleKey>('sheets-table-ui.filter.cancel')}
                                 </Button>
-                                <Button variant="primary" onClick={() => applyFilter().catch(() => undefined)}>
+                                <Button variant="primary" onClick={() => applyFilter().catch(() => undefined)} size="middle">
                                     {localeService.t<LocaleKey>('sheets-table-ui.filter.confirm')}
                                 </Button>
                             </MobileActionRowGroup>
@@ -345,6 +350,10 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
     return (
         <>
             <div className="univer-flex univer-flex-col univer-gap-2">
+                <ComponentContainer
+                    components={filterPanelEmbedPointPart}
+                    sharedProps={{ range: tableRange, colIndex: absoluteColumn, unitId, subUnitId, tableId, onClose: closePanel }}
+                />
                 {editable && (
                     <>
                         <MobileActionRow
@@ -370,12 +379,14 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
                             variant="subtle"
                             icon={<AscendingIcon />}
                             title={localeService.t<LocaleKey>('sheets-table-ui.sort.sort-asc')}
+                            disabled={!canSort}
                             onClick={() => applySort(true).catch(() => undefined)}
                         />
                         <MobileActionRow
                             variant="subtle"
                             icon={<DescendingIcon />}
                             title={localeService.t<LocaleKey>('sheets-table-ui.sort.sort-desc')}
+                            disabled={!canSort}
                             onClick={() => applySort(false).catch(() => undefined)}
                         />
                     </>

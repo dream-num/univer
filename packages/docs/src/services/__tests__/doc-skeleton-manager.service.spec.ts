@@ -14,12 +14,17 @@
  * limitations under the License.
  */
 
-import type { IDocLayoutExecutor } from '../doc-layout-executor.service';
 import {
+    BooleanNumber,
+    CellValueType,
     CommandService,
     ConfigService,
     ContextService,
+    createInternalEditorID,
+    CustomRangeType,
     DesktopLogService,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
+    DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentDataModel,
     DocumentFlavor,
@@ -30,11 +35,13 @@ import {
     Injector,
     IUniverInstanceService,
     LocaleService,
+    SHEET_TEXT_LINE_GAP,
     UniverInstanceService,
     UniverInstanceType,
 } from '@univerjs/core';
-import { registerDocumentLayoutPresentation } from '@univerjs/engine-render';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FontCache, registerDocumentHeaderFooterReferenceResolver, registerDocumentLayoutPresentation } from '@univerjs/engine-render';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IDocLayoutExecutor } from '../doc-layout-executor.service';
 import {
     DocLayoutExecutorService,
     DocLayoutExecutorType,
@@ -42,8 +49,14 @@ import {
 } from '../doc-layout-executor.service';
 import { DocSkeletonManagerService } from '../doc-skeleton-manager.service';
 
+let testInjector: Injector;
+beforeEach(() => {
+    testInjector = new Injector();
+});
+afterEach(() => testInjector.dispose());
+
 function createDocument(options?: { documentFlavor?: DocumentFlavor; id?: string }) {
-    return new DocumentDataModel({
+    return testInjector.createInstance(DocumentDataModel, {
         id: options?.id ?? 'doc-1',
         body: {
             dataStream: 'Hello\r\n',
@@ -89,8 +102,8 @@ function createExecutor(): IDocLayoutExecutor {
     };
 }
 
-function createService(document: DocumentDataModel, registerExecutor = false) {
-    const injector = new Injector();
+function createService(document: DocumentDataModel, registerExecutor = false, textLineGap = 0) {
+    const injector = testInjector.createChild();
     injector.add([IContextService, { useClass: ContextService }]);
     injector.add([IConfigService, { useClass: ConfigService }]);
     injector.add([ICommandService, { useClass: CommandService }]);
@@ -98,17 +111,21 @@ function createService(document: DocumentDataModel, registerExecutor = false) {
     injector.add([LocaleService]);
     injector.add([IUniverInstanceService, { useClass: UniverInstanceService }]);
     injector.add([DocLayoutExecutorService]);
+    injector.get(IConfigService).setConfig(SHEET_TEXT_LINE_GAP, textLineGap);
     const univerInstanceService = injector.get(IUniverInstanceService) as UniverInstanceService;
     univerInstanceService.__addUnit(document);
     if (registerExecutor) {
         injector.get(DocLayoutExecutorService).register(createExecutor());
     }
 
-    return injector.createInstance(DocSkeletonManagerService, {
-        unit: document,
-        unitId: document.getUnitId(),
-        type: UniverInstanceType.UNIVER_DOC,
-    });
+    injector.add([DocSkeletonManagerService, {
+        useFactory: () => injector.createInstance(DocSkeletonManagerService, {
+            unit: document,
+            unitId: document.getUnitId(),
+            type: UniverInstanceType.UNIVER_DOC,
+        }),
+    }]);
+    return injector.get(DocSkeletonManagerService);
 }
 
 describe('DocSkeletonManagerService', () => {
@@ -157,10 +174,10 @@ describe('DocSkeletonManagerService', () => {
     });
 
     it.each([
-        ['internal editor', createDocument({ id: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, documentFlavor: DocumentFlavor.UNSPECIFIED })],
-        ['unspecified document', createDocument({ id: 'unspecified-doc', documentFlavor: DocumentFlavor.UNSPECIFIED })],
-    ])('calculates %s synchronously before publishing', (_label, document) => {
-        const service = createService(document);
+        ['internal editor', { id: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, documentFlavor: DocumentFlavor.UNSPECIFIED }],
+        ['unspecified document', { id: 'unspecified-doc', documentFlavor: DocumentFlavor.UNSPECIFIED }],
+    ] as const)('calculates %s synchronously before publishing', (_label, options) => {
+        const service = createService(createDocument(options));
 
         expect(service.getSkeleton().getSkeletonData()).not.toBeNull();
         expect(service.supportsIncrementalLayout()).toBe(false);
@@ -210,5 +227,125 @@ describe('DocSkeletonManagerService', () => {
 
         expect(service.supportsIncrementalLayout()).toBe(false);
         expect(service.getSkeleton().getSkeletonData()).not.toBeNull();
+    });
+
+    it.each([
+        [DOCS_NORMAL_EDITOR_UNIT_ID_KEY, 4],
+        [DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, 4],
+        [DOCS_COMMENT_EDITOR_UNIT_ID_KEY, 0],
+        ['ordinary-document', 0],
+    ])('applies sheet line gaps only to the cell and formula editors: %s', (id, heightChange) => {
+        const injector = testInjector;
+        const document = injector.createInstance(DocumentDataModel, {
+            id,
+            body: {
+                dataStream: 'one\rtwo\rthree\r\n',
+                paragraphs: [{ startIndex: 3, paragraphId: 'one' }, { startIndex: 7, paragraphId: 'two' }, { startIndex: 13, paragraphId: 'three' }],
+                sectionBreaks: [{ startIndex: 14, sectionId: 'section' }],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.UNSPECIFIED, pageSize: { width: 400, height: Infinity } },
+        });
+        const baseline = createService(document);
+        const spaced = createService(document, false, 2);
+        try {
+            const oldPage = baseline.getSkeleton().getSkeletonData()!.pages[0];
+            const newPage = spaced.getSkeleton().getSkeletonData()!.pages[0];
+            expect(newPage.height).toBeCloseTo(oldPage.height + heightChange);
+            const oldLines = oldPage.sections[0].columns[0].lines;
+            const newLines = newPage.sections[0].columns[0].lines;
+            expect(newLines).toHaveLength(3);
+            newLines.forEach((line, index) => {
+                expect(line.top + line.marginTop - oldLines[index].top - oldLines[index].marginTop).toBeCloseTo(index * heightChange / 2);
+            });
+        } finally {
+            spaced.dispose();
+            baseline.dispose();
+            injector.dispose();
+        }
+    });
+
+    it.each([
+        { id: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, initial: ['오늘 전략', '을'], resized: ['오늘 전', '략을'] },
+        { id: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, initial: ['오늘 전략', '을'], resized: ['오늘 전', '략을'] },
+        { id: 'ordinary-document', initial: ['오늘 ', '전략을'], resized: ['오늘 ', '전략을'] },
+        { id: createInternalEditorID('shape-word-wrap'), initial: ['오늘 ', '전략을'], resized: ['오늘 ', '전략을'] },
+    ])('keeps host wrapping when alignment metadata is cleared and the editor is resized: $id', ({ id, initial, resized }) => {
+        const measure = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text) => ({
+            width: text.length * 10,
+            fontBoundingBoxAscent: 10,
+            fontBoundingBoxDescent: 2,
+            actualBoundingBoxAscent: 10,
+            actualBoundingBoxDescent: 2,
+        }));
+        const injector = new Injector();
+        const document = injector.createInstance(DocumentDataModel, {
+            id,
+            body: {
+                dataStream: '오늘 전략을\r\n',
+                paragraphs: [{ startIndex: 6, paragraphId: 'korean', paragraphStyle: { snapToGrid: BooleanNumber.FALSE } }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.UNSPECIFIED,
+                textStyle: { lang: 'ko-KR' },
+                pageSize: { width: 50, height: Infinity },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+                renderConfig: { cellValueType: CellValueType.STRING, zeroWidthParagraphBreak: BooleanNumber.TRUE },
+            },
+        });
+        const before = JSON.stringify(document.getSnapshot());
+        const service = createService(document);
+        const lines = () => {
+            const pages = service.getSkeleton().getSkeletonData()!.pages;
+            return pages
+                .flatMap((page) => page.sections)
+                .flatMap((section) => section.columns)
+                .flatMap((column) => column.lines)
+                .map((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content)).join('').replace(/\r$/, ''));
+        };
+        try {
+            expect(lines()).toEqual(initial);
+            expect(JSON.stringify(document.getSnapshot())).toBe(before);
+            document.updateDocumentRenderConfig({ cellValueType: undefined });
+            document.updateDocumentDataPageSize(40, Infinity);
+            const resizedSnapshot = JSON.stringify(document.getSnapshot());
+            service.recalculate();
+            expect(lines()).toEqual(resized);
+            expect(JSON.stringify(document.getSnapshot())).toBe(resizedSnapshot);
+        } finally {
+            service.dispose();
+            injector.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it.each(['STYLEREF', 'PAGE'])('keeps only host-resolved reference stories on their live model (%s)', (fieldType) => {
+        const data = createDocument().getSnapshot();
+        const document = testInjector.createInstance(DocumentDataModel, {
+            ...data,
+            documentStyle: { ...data.documentStyle, defaultHeaderId: 'header' },
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: '\u001Fcached\u001E\r\n',
+                        paragraphs: [{ paragraphId: 'header-paragraph', startIndex: 8 }],
+                        customRanges: [{ rangeId: 'field', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 7, properties: { fieldType, instruction: `${fieldType} Title`, cachedResult: 'cached' } }],
+                    },
+                },
+            },
+        });
+        const registration = registerDocumentHeaderFooterReferenceResolver(document, () => undefined);
+        const service = createService(document, true);
+        expect(service.supportsIncrementalLayout()).toBe(fieldType === 'PAGE');
+        if (fieldType === 'STYLEREF') {
+            expect(service.getSkeleton().getSkeletonData()).toBeTruthy();
+        }
+        registration.dispose();
+        expect(service.supportsIncrementalLayout()).toBe(true);
+        service.dispose();
+        document.dispose();
     });
 });

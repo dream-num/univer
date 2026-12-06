@@ -17,6 +17,8 @@
 const locale = {
     design: {
         Accessibility: {
+            notifications: 'Notifications',
+            clearInput: 'Clear input',
             closeBadge: 'Close badge',
             close: 'Close',
             menu: 'Menu',
@@ -62,11 +64,15 @@ const locale = {
             },
         },
         ColorPicker: {
+            hue: 'Hue',
+            opacity: 'Opacity',
+            spectrum: 'Color spectrum',
             more: 'More Colors',
-            cancel: 'cancel',
-            confirm: 'ok',
+            cancel: 'Cancel',
+            confirm: 'OK',
         },
         GradientColorPicker: {
+            add: 'Add gradient stop',
             linear: 'Linear',
             radial: 'Radial',
             angular: 'Angular',

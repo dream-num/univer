@@ -236,7 +236,11 @@ export const menuSchema: MenuSchemaType = {
                 menuItemFactory: PasteRibbonMenuItemFactory,
                 [SheetPasteCommand.name]: {
                     order: 0,
-                    menuItemFactory: (accessor) => ({ ...PasteMenuItemFactory(accessor), icon: undefined }),
+                    menuItemFactory: (accessor) => ({
+                        ...PasteMenuItemFactory(accessor),
+                        id: SheetPasteCommand.id,
+                        icon: undefined,
+                    }),
                 },
                 [SheetPasteValueCommand.id]: {
                     order: 1,
@@ -259,7 +263,7 @@ export const menuSchema: MenuSchemaType = {
         [RibbonStartGroup.FORMAT]: {
             [SetRangeFontFamilyCommand.id]: {
                 order: 1,
-                gridLayout: { row: 1, column: 1, columnSpan: 4, width: 180 },
+                gridLayout: { row: 1, column: 1, columnSpan: 4, width: 180, minWidth: 120 },
                 menuItemFactory: FontFamilySelectorMenuItemFactory,
             },
             [SetRangeFontSizeCommand.id]: {
@@ -386,20 +390,20 @@ export const menuSchema: MenuSchemaType = {
             },
             [ZOOM_RATIO_MENU_ID]: {
                 order: 1,
-                gridLayout: { row: 1, column: 2, width: 112 },
+                gridLayout: { row: 1, column: 2 },
                 menuItemFactory: ZoomRatioMenuItemFactory,
-            },
-            [ToggleFullscreenOperation.id]: {
-                order: 2,
-                gridLayout: { row: 2, column: 2, showLabel: true, width: 112 },
-                menuItemFactory: FullscreenMenuItemFactory,
             },
         },
         [RibbonViewGroup.VISIBILITY]: {
             [ToggleGridlinesCommand.id]: {
                 order: 0,
-                gridLayout: { row: 1, column: 1, showLabel: true },
+                gridLayout: { row: 1, column: 1 },
                 menuItemFactory: ToggleGridlinesMenuFactory,
+            },
+            [ToggleFullscreenOperation.id]: {
+                order: 1,
+                gridLayout: { row: 2, column: 1 },
+                menuItemFactory: FullscreenMenuItemFactory,
             },
         },
     },

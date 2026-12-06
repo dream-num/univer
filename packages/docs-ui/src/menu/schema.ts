@@ -15,7 +15,14 @@
  */
 
 import type { MenuSchemaType } from '@univerjs/ui';
-import { ContextMenuGroup, ContextMenuPosition, RibbonInsertGroup, RibbonStartGroup } from '@univerjs/ui';
+import {
+    ContextMenuGroup,
+    ContextMenuPosition,
+    RibbonInsertGroup,
+    RibbonStartGroup,
+    RibbonViewGroup,
+    ToggleFullscreenOperation,
+} from '@univerjs/ui';
 import {
     DocCopyCommand,
     DocCopyCurrentParagraphCommand,
@@ -78,7 +85,10 @@ import {
 import { DocCreateTableOperation } from '../commands/operations/doc-create-table.operation';
 import { DocParagraphSettingPanelOperation } from '../commands/operations/doc-paragraph-setting-panel.operation';
 import { DocSectionSettingPanelOperation } from '../commands/operations/doc-section-setting-panel.operation';
-import { InsertDocumentColumnBreakOperation } from '../commands/operations/insert-break.operation';
+import {
+    DOCUMENT_SECTION_BREAK_MENU_OPERATIONS,
+    InsertDocumentColumnBreakOperation,
+} from '../commands/operations/insert-break.operation';
 import { DocOpenPageSettingCommand } from '../commands/operations/open-page-setting.operation';
 import { OpenDocParagraphPermissionOperation } from '../commands/operations/paragraph-permission.operation';
 import { OpenDocPermissionPanelOperation } from '../commands/operations/permission-panel.operation';
@@ -103,6 +113,7 @@ import {
     TableDeleteMenuItemFactory,
     TableInsertMenuItemFactory,
 } from './context-menu';
+import { DOC_ZOOM_RATIO_MENU_ID, DocFullscreenMenuItemFactory, DocZoomRatioMenuItemFactory } from './display.menu';
 import {
     AlignCenterMenuItemFactory,
     AlignJustifyMenuItemFactory,
@@ -117,11 +128,6 @@ import {
     DOC_BREAKS_MENU_ID,
     DOC_INSERT_EMOJI_MENU_ID,
     DOC_INSERT_SYMBOL_MENU_ID,
-    DOC_SECTION_BREAK_CONTINUOUS_MENU_ID,
-    DOC_SECTION_BREAK_EVEN_PAGE_MENU_ID,
-    DOC_SECTION_BREAK_NEXT_COLUMN_MENU_ID,
-    DOC_SECTION_BREAK_NEXT_PAGE_MENU_ID,
-    DOC_SECTION_BREAK_ODD_PAGE_MENU_ID,
     EmojiPickerMenuItemFactory,
     FLOAT_TEXT_STYLE_MENU_ID,
     FLOAT_TOOLBAR_MENU_POSITION,
@@ -244,52 +250,52 @@ export const menuSchema: MenuSchemaType = {
     [RibbonStartGroup.FORMAT]: {
         [SetInlineFormatBoldCommand.id]: {
             order: 0,
-            gridLayout: { row: 2, column: 1 },
+            gridLayout: { row: 2, column: 1, width: 32, minWidth: 28 },
             menuItemFactory: BoldMenuItemFactory,
         },
         [SetInlineFormatItalicCommand.id]: {
             order: 1,
-            gridLayout: { row: 2, column: 2 },
+            gridLayout: { row: 2, column: 2, width: 32, minWidth: 28 },
             menuItemFactory: ItalicMenuItemFactory,
         },
         [SetInlineFormatUnderlineCommand.id]: {
             order: 2,
-            gridLayout: { row: 2, column: 3 },
+            gridLayout: { row: 2, column: 3, width: 32, minWidth: 28 },
             menuItemFactory: UnderlineMenuItemFactory,
         },
         [SetInlineFormatStrikethroughCommand.id]: {
             order: 3,
-            gridLayout: { row: 2, column: 4 },
+            gridLayout: { row: 2, column: 4, width: 32, minWidth: 28 },
             menuItemFactory: StrikeThroughMenuItemFactory,
         },
         [SetInlineFormatSubscriptCommand.id]: {
             order: 4,
-            gridLayout: { row: 2, column: 5 },
+            gridLayout: { row: 2, column: 6, width: 32, minWidth: 28 },
             menuItemFactory: SubscriptMenuItemFactory,
         },
         [SetInlineFormatSuperscriptCommand.id]: {
             order: 5,
-            gridLayout: { row: 2, column: 6 },
+            gridLayout: { row: 2, column: 5, width: 32, minWidth: 28 },
             menuItemFactory: SuperscriptMenuItemFactory,
         },
         [SetParagraphNamedStyleCommand.id]: {
             order: 5.5,
-            gridLayout: { row: 1, column: 1, columnSpan: 2, width: 100 },
+            gridLayout: { row: 1, column: 1, columnSpan: 2, width: 80, minWidth: 72 },
             menuItemFactory: HeadingSelectorMenuItemFactory,
         },
         [SetInlineFormatFontSizeCommand.id]: {
             order: 6,
-            gridLayout: { row: 1, column: 7, width: 64 },
+            gridLayout: { row: 1, column: 7, columnSpan: 2, width: 84, minWidth: 80 },
             menuItemFactory: FontSizeSelectorMenuItemFactory,
         },
         [SetInlineFormatFontFamilyCommand.id]: {
             order: 7,
-            gridLayout: { row: 1, column: 3, columnSpan: 4, width: 160 },
+            gridLayout: { row: 1, column: 3, columnSpan: 4, width: 140, minWidth: 124 },
             menuItemFactory: FontFamilySelectorMenuItemFactory,
         },
         [SetInlineFormatTextColorCommand.id]: {
             order: 8,
-            gridLayout: { row: 2, column: 7 },
+            gridLayout: { row: 2, column: 8, width: 40, minWidth: 38 },
             menuItemFactory: TextColorSelectorMenuItemFactory,
             [ResetInlineFormatTextColorCommand.id]: {
                 order: 0,
@@ -298,7 +304,7 @@ export const menuSchema: MenuSchemaType = {
         },
         [SetInlineFormatTextBackgroundColorCommand.id]: {
             order: 9,
-            gridLayout: { row: 2, column: 8 },
+            gridLayout: { row: 2, column: 7, width: 40, minWidth: 38 },
             menuItemFactory: BackgroundColorSelectorMenuItemFactory,
             [ResetInlineFormatTextBackgroundColorCommand.id]: {
                 order: 0,
@@ -332,15 +338,6 @@ export const menuSchema: MenuSchemaType = {
             gridLayout: { row: 1, column: 3, rowSpan: 2, showLabel: true },
             menuItemFactory: HeaderFooterMenuItemFactory,
         },
-        // [SwitchDocModeCommand.id]: {
-        //     order: 11,
-        //     menuItemFactory: DocSwitchModeMenuItemFactory,
-        // },
-        [DocOpenPageSettingCommand.id]: {
-            order: 12,
-            gridLayout: { row: 1, column: 4, rowSpan: 2, showLabel: true },
-            menuItemFactory: PageSettingMenuItemFactory,
-        },
     },
     [RibbonInsertGroup.MEDIA]: {
         [TABLE_MENU_ID]: {
@@ -365,23 +362,23 @@ export const menuSchema: MenuSchemaType = {
                 order: 0,
                 menuItemFactory: InsertColumnBreakMenuFactory,
             },
-            [DOC_SECTION_BREAK_NEXT_PAGE_MENU_ID]: {
+            [DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.nextPage.id]: {
                 order: 1,
                 menuItemFactory: InsertNextPageSectionBreakMenuFactory,
             },
-            [DOC_SECTION_BREAK_CONTINUOUS_MENU_ID]: {
+            [DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.continuous.id]: {
                 order: 2,
                 menuItemFactory: InsertContinuousSectionBreakMenuFactory,
             },
-            [DOC_SECTION_BREAK_NEXT_COLUMN_MENU_ID]: {
+            [DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.nextColumn.id]: {
                 order: 3,
                 menuItemFactory: InsertNextColumnSectionBreakMenuFactory,
             },
-            [DOC_SECTION_BREAK_EVEN_PAGE_MENU_ID]: {
+            [DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.evenPage.id]: {
                 order: 4,
                 menuItemFactory: InsertEvenPageSectionBreakMenuFactory,
             },
-            [DOC_SECTION_BREAK_ODD_PAGE_MENU_ID]: {
+            [DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.oddPage.id]: {
                 order: 5,
                 menuItemFactory: InsertOddPageSectionBreakMenuFactory,
             },
@@ -395,6 +392,23 @@ export const menuSchema: MenuSchemaType = {
             order: 6,
             gridLayout: { row: 2, column: 3 },
             menuItemFactory: SymbolPickerMenuItemFactory,
+        },
+    },
+    [RibbonViewGroup.DISPLAY]: {
+        [DocOpenPageSettingCommand.id]: {
+            order: 0,
+            gridLayout: { row: 1, column: 1, rowSpan: 2, showLabel: true },
+            menuItemFactory: PageSettingMenuItemFactory,
+        },
+        [DOC_ZOOM_RATIO_MENU_ID]: {
+            order: 1,
+            gridLayout: { row: 1, column: 2 },
+            menuItemFactory: DocZoomRatioMenuItemFactory,
+        },
+        [ToggleFullscreenOperation.id]: {
+            order: 2,
+            gridLayout: { row: 2, column: 2 },
+            menuItemFactory: DocFullscreenMenuItemFactory,
         },
     },
     [ContextMenuPosition.MAIN_AREA]: {

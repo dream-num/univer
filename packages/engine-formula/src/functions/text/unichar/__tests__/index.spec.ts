@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Unicode } from '../../unicode';
+import type { Unichar } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Unichar } from '../index';
 
 describe('Test unichar function', () => {
-    const testFunction = new Unichar(FUNCTION_NAMES_TEXT.UNICHAR);
+    let testFunction: Unichar;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.UNICHAR);
+    });
 
     describe('Unichar', () => {
         it('Value is normal', () => {
@@ -46,6 +52,37 @@ describe('Test unichar function', () => {
             const number2 = NumberValueObject.create(1114112);
             const result2 = testFunction.calculate(number2);
             expect(getObjectValue(result2)).toStrictEqual(ErrorType.VALUE);
+        });
+
+        it('Number is a code point above U+FFFF', () => {
+            // Excel 2016+ and Google Sheets (executed 2026-08-29) return the supplementary-plane character.
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(128512)))).toStrictEqual('\u{1F600}');
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(65601)))).toStrictEqual('\u{10041}');
+        });
+
+        it('Number is a surrogate code point', () => {
+            // Excel documents #N/A for partial surrogates.
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(55296)))).toStrictEqual(ErrorType.NA);
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(57343)))).toStrictEqual(ErrorType.NA);
+        });
+
+        it('Number is a non-character code point', () => {
+            // Excel 2024 (build 20026), verified 2026-06-23: #N/A for Unicode noncharacters.
+            const nonCharacters = [0xFDD0, 0xFDEF, 0xFFFE, 0xFFFF, 0x10FFFE, 0x10FFFF];
+
+            nonCharacters.forEach((codePoint) => {
+                expect(getObjectValue(testFunction.calculate(NumberValueObject.create(codePoint)))).toStrictEqual(ErrorType.NA);
+            });
+
+            expect(getObjectValue(testFunction.calculate(NumberValueObject.create(0x10FFFD)))).toStrictEqual('\u{10FFFD}');
+        });
+
+        it('Round trips a code point above U+FFFF through UNICODE', () => {
+            const unicode = getRegisteredFunction<InstanceType<typeof Unicode>>(FUNCTION_NAMES_TEXT.UNICODE);
+            const character = testFunction.calculate(NumberValueObject.create(128512));
+
+            const result = unicode.calculate(character);
+            expect(result instanceof NumberValueObject && result.getValue()).toBe(128512);
         });
 
         it('Value is array', () => {

@@ -14,22 +14,28 @@
  * limitations under the License.
  */
 
-import type { Injector, Univer, Workbook } from '@univerjs/core';
-import type { ISheetDrawing } from '../../../services/sheet-drawing.service';
+import type { ICommandService, Injector, Univer, Workbook } from '@univerjs/core';
 import {
     ArrangeTypeEnum,
     DrawingTypeEnum,
-    ICommandService,
     ImageSourceType,
     IUndoRedoService,
     IUniverInstanceService,
     RedoCommand,
+    Tools,
     UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DRAWING_COPY_CONTEXT_KEY, IDrawingManagerService } from '@univerjs/drawing';
-import { CopySheetCommand, RemoveSheetCommand, SetWorksheetActivateCommand, SheetInterceptorService } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    CopySheetCommand,
+    RemoveSheetCommand,
+    SetWorksheetActivateCommand,
+    SheetInterceptorService,
+} from '@univerjs/sheets';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { ISheetDrawing } from '../../../services/sheet-drawing.service';
+import type { IRemoveSheetDrawingCommandParams } from '../remove-sheet-drawing.command';
 import { createSheetsDrawingTestBed } from '../../../__tests__/create-sheets-drawing-test-bed';
 import { resolveSheetDrawingRotateEnabled } from '../../../common/rotate-enabled';
 import { ISheetDrawingService } from '../../../services/sheet-drawing.service';
@@ -47,31 +53,8 @@ function createSheetDrawing(drawingId: string, subUnitId = 'sheet1'): ISheetDraw
         drawingType: DrawingTypeEnum.DRAWING_IMAGE,
         imageSourceType: ImageSourceType.URL,
         source: `https://example.com/${drawingId}.png`,
-        sheetTransform: {
-            angle: 0,
-            flipX: false,
-            flipY: false,
-            skewX: 0,
-            skewY: 0,
-            from: {
-                row: 1,
-                rowOffset: 0,
-                column: 1,
-                columnOffset: 0,
-            },
-            to: {
-                row: 4,
-                rowOffset: 0,
-                column: 3,
-                columnOffset: 0,
-            },
-        },
+        transform: createSheetDrawingTransform(),
         axisAlignSheetTransform: {
-            angle: 0,
-            flipX: false,
-            flipY: false,
-            skewX: 0,
-            skewY: 0,
             from: {
                 row: 1,
                 rowOffset: 0,
@@ -111,14 +94,6 @@ function createGroupSheetDrawing(drawingId: string, angle = 0): ISheetDrawing {
         drawingType: DrawingTypeEnum.DRAWING_GROUP,
         transform: createSheetDrawingTransform(angle),
         groupBaseBound: createSheetDrawingTransform(angle),
-        sheetTransform: {
-            ...drawing.sheetTransform,
-            angle,
-        },
-        axisAlignSheetTransform: {
-            ...drawing.axisAlignSheetTransform,
-            angle,
-        },
     } as ISheetDrawing;
 }
 
@@ -160,15 +135,15 @@ describe('sheet drawing integration', () => {
         expect(sheetDrawingService.getDrawingOrder('test', 'sheet1')).toEqual(['drawing-1']);
     });
 
-    it('removes an inserted drawing through the real command pipeline', async () => {
+    it('keeps ordinary image removal scoped to the input and restores it through history', async () => {
         const drawing = createSheetDrawing('drawing-2');
-
-        await commandService.executeCommand(InsertSheetDrawingCommand.id, {
+        const unrelated = createSheetDrawing('unrelated-image');
+        expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
             unitId: 'test',
-            drawings: [drawing],
-        });
-
-        expect(await commandService.executeCommand(RemoveSheetDrawingCommand.id, {
+            drawings: [drawing, unrelated],
+        })).toBe(true);
+        get(IUndoRedoService).clearUndoRedo('test');
+        const params = {
             unitId: 'test',
             drawings: [{
                 unitId: 'test',
@@ -176,14 +151,35 @@ describe('sheet drawing integration', () => {
                 drawingId: 'drawing-2',
                 drawingType: DrawingTypeEnum.DRAWING_IMAGE,
             }],
-        })).toBe(true);
-
+        };
+        const beforeParams = Tools.deepClone(params);
+        let intercepted: IRemoveSheetDrawingCommandParams | undefined;
+        const registration = get(SheetInterceptorService).interceptCommand({
+            getMutations: (command) => {
+                if (command.id === RemoveSheetDrawingCommand.id) {
+                    intercepted = Tools.deepClone(command.params as IRemoveSheetDrawingCommandParams);
+                }
+                return { preRedos: [], redos: [], preUndos: [], undos: [] };
+            },
+        });
+        onTestFinished(() => registration.dispose());
+        expect(await commandService.executeCommand(RemoveSheetDrawingCommand.id, params)).toBe(true);
+        expect(params).toEqual(beforeParams);
+        expect(intercepted).toEqual(beforeParams);
         const sheetDrawingService = get(ISheetDrawingService);
         const drawingManagerService = get(IDrawingManagerService);
-
-        expect(sheetDrawingService.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'drawing-2' })).toBeUndefined();
-        expect(drawingManagerService.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'drawing-2' })).toBeUndefined();
-        expect(sheetDrawingService.getDrawingOrder('test', 'sheet1')).toEqual([]);
+        expect(sheetDrawingService.getDrawingByParam(drawing)).toBeUndefined();
+        expect(drawingManagerService.getDrawingByParam(drawing)).toBeUndefined();
+        expect(sheetDrawingService.getDrawingByParam(unrelated)).toEqual(unrelated);
+        expect(drawingManagerService.getDrawingByParam(unrelated)).toEqual(unrelated);
+        expect(sheetDrawingService.getDrawingOrder('test', 'sheet1')).toEqual(['unrelated-image']);
+        expect(get(IUndoRedoService).getUndoRedoStatus('test')).toEqual({ undos: 1, redos: 0 });
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(sheetDrawingService.getDrawingByParam(drawing)).toEqual(drawing);
+        expect(drawingManagerService.getDrawingByParam(drawing)).toEqual(drawing);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(sheetDrawingService.getDrawingByParam(drawing)).toBeUndefined();
+        expect(sheetDrawingService.getDrawingByParam(unrelated)).toEqual(unrelated);
     });
 
     it('skips remove sheet drawing when no drawing objects are resolved', async () => {
@@ -193,57 +189,63 @@ describe('sheet drawing integration', () => {
         })).toBe(false);
     });
 
-    it('removes and restores a grouped drawing graph including chart children', async () => {
-        await commandService.executeCommand(InsertSheetDrawingCommand.id, {
-            unitId: 'test',
-            drawings: [
-                createGroupSheetDrawing('group-delete'),
-                {
-                    ...createSheetDrawing('image-child'),
-                    groupId: 'group-delete',
-                    transform: createSheetDrawingTransform(),
-                },
-                {
-                    ...createSheetDrawing('chart-child'),
-                    drawingType: DrawingTypeEnum.DRAWING_CHART,
-                    groupId: 'group-delete',
-                    transform: createSheetDrawingTransform(),
-                } as ISheetDrawing,
-            ],
-        });
-
-        expect(await commandService.executeCommand(RemoveSheetDrawingCommand.id, {
-            unitId: 'test',
-            drawings: [{
-                unitId: 'test',
-                subUnitId: 'sheet1',
-                drawingId: 'group-delete',
+    it('deletes nested group members through one command-local removal list', async () => {
+        const graph = [
+            createGroupSheetDrawing('group-delete'),
+            { ...createSheetDrawing('image-child'), groupId: 'group-delete', transform: createSheetDrawingTransform() },
+            {
+                ...createSheetDrawing('chart-child'),
                 drawingType: DrawingTypeEnum.DRAWING_GROUP,
-            }],
+                groupId: 'group-delete',
+                transform: createSheetDrawingTransform(),
+            } as ISheetDrawing,
+            {
+                ...createSheetDrawing('relative-image'),
+                groupId: 'chart-child',
+            },
+        ];
+        const unrelated = createSheetDrawing('outside-group');
+        expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
+            unitId: 'test',
+            drawings: [...graph, unrelated],
         })).toBe(true);
-
+        const beforeGraph = graph.map((drawing) => Tools.deepClone(get(ISheetDrawingService).getDrawingByParam(drawing)!));
+        beforeGraph.forEach((drawing) => expect(drawing).not.toHaveProperty('sheetTransform'));
+        get(IUndoRedoService).clearUndoRedo('test');
+        const params = { unitId: 'test', drawings: [graph[0], graph[2]] };
+        const beforeParams = Tools.deepClone(params);
+        let intercepted: IRemoveSheetDrawingCommandParams | undefined;
+        const registration = get(SheetInterceptorService).interceptCommand({
+            getMutations: (command) => {
+                if (command.id === RemoveSheetDrawingCommand.id) {
+                    intercepted = Tools.deepClone(command.params as IRemoveSheetDrawingCommandParams);
+                }
+                return { preRedos: [], redos: [], preUndos: [], undos: [] };
+            },
+        });
+        onTestFinished(() => registration.dispose());
+        expect(await commandService.executeCommand(RemoveSheetDrawingCommand.id, params)).toBe(true);
+        expect(params).toEqual(beforeParams);
+        expect(intercepted!.drawings.map((drawing) => drawing.drawingId).sort()).toEqual(graph.map((drawing) => drawing.drawingId).sort());
         const sheetDrawingService = get(ISheetDrawingService);
         const drawingManagerService = get(IDrawingManagerService);
-        const drawingSearches = ['group-delete', 'image-child', 'chart-child'].map((drawingId) => ({ unitId: 'test', subUnitId: 'sheet1', drawingId }));
-
-        drawingSearches.forEach((drawingSearch) => {
-            expect(sheetDrawingService.getDrawingByParam(drawingSearch)).toBeUndefined();
-            expect(drawingManagerService.getDrawingByParam(drawingSearch)).toBeUndefined();
-        });
-        expect(sheetDrawingService.getDrawingOrder('test', 'sheet1')).toEqual([]);
-
+        for (const drawing of graph) {
+            expect(sheetDrawingService.getDrawingByParam(drawing)).toBeUndefined();
+            expect(drawingManagerService.getDrawingByParam(drawing)).toBeUndefined();
+        }
+        expect(sheetDrawingService.getDrawingByParam(unrelated)).toEqual(unrelated);
+        expect(sheetDrawingService.getDrawingOrder('test', 'sheet1')).toEqual(['outside-group']);
+        expect(get(IUndoRedoService).getUndoRedoStatus('test')).toEqual({ undos: 1, redos: 0 });
         expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
-
-        expect(sheetDrawingService.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'group-delete' })).toMatchObject({
-            drawingType: DrawingTypeEnum.DRAWING_GROUP,
-        });
-        expect(sheetDrawingService.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'image-child' })).toMatchObject({
-            groupId: 'group-delete',
-        });
-        expect(sheetDrawingService.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'chart-child' })).toMatchObject({
-            drawingType: DrawingTypeEnum.DRAWING_CHART,
-            groupId: 'group-delete',
-        });
+        for (const drawing of beforeGraph) {
+            expect(sheetDrawingService.getDrawingByParam(drawing)).toEqual(drawing);
+            expect(drawingManagerService.getDrawingByParam(drawing)).toEqual(drawing);
+        }
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        for (const drawing of graph) {
+            expect(sheetDrawingService.getDrawingByParam(drawing)).toBeUndefined();
+        }
+        expect(sheetDrawingService.getDrawingByParam(unrelated)).toEqual(unrelated);
     });
 
     it('updates an existing drawing through the real command pipeline', async () => {
@@ -257,12 +259,7 @@ describe('sheet drawing integration', () => {
             drawings: [{
                 ...createSheetDrawing('drawing-update'),
                 source: 'https://example.com/updated.png',
-                sheetTransform: {
-                    angle: 0,
-                    flipX: false,
-                    flipY: false,
-                    skewX: 0,
-                    skewY: 0,
+                axisAlignSheetTransform: {
                     from: {
                         row: 2,
                         rowOffset: 1,
@@ -284,7 +281,7 @@ describe('sheet drawing integration', () => {
 
         expect(sheetDrawingService.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'drawing-update' })).toMatchObject({
             source: 'https://example.com/updated.png',
-            sheetTransform: {
+            axisAlignSheetTransform: {
                 from: {
                     row: 2,
                     column: 2,
@@ -342,14 +339,6 @@ describe('sheet drawing integration', () => {
                     height: 45,
                     angle: 60,
                 },
-                sheetTransform: {
-                    ...createSheetDrawing('group-with-chart').sheetTransform,
-                    angle: 60,
-                },
-                axisAlignSheetTransform: {
-                    ...createSheetDrawing('group-with-chart').axisAlignSheetTransform,
-                    angle: 60,
-                },
             }],
         })).toBe(true);
 
@@ -361,8 +350,6 @@ describe('sheet drawing integration', () => {
                 height: 45,
                 angle: 30,
             },
-            sheetTransform: expect.objectContaining({ angle: 30 }),
-            axisAlignSheetTransform: expect.objectContaining({ angle: 30 }),
         });
 
         expect(await commandService.executeCommand(SetSheetDrawingCommand.id, {
@@ -386,8 +373,6 @@ describe('sheet drawing integration', () => {
                 height: 45,
                 angle: 30,
             },
-            sheetTransform: expect.objectContaining({ angle: 30 }),
-            axisAlignSheetTransform: expect.objectContaining({ angle: 30 }),
         });
     });
 
@@ -397,8 +382,6 @@ describe('sheet drawing integration', () => {
             ...drawing,
             drawingType: DrawingTypeEnum.DRAWING_CHART,
             transform: withoutAngle(createSheetDrawingTransform()),
-            sheetTransform: withoutAngle(drawing.sheetTransform),
-            axisAlignSheetTransform: withoutAngle(drawing.axisAlignSheetTransform),
         } as ISheetDrawing;
 
         await commandService.executeCommand(InsertSheetDrawingCommand.id, {
@@ -414,14 +397,6 @@ describe('sheet drawing integration', () => {
                 drawingId: 'chart-without-angle',
                 drawingType: DrawingTypeEnum.DRAWING_CHART,
                 transform: createSheetDrawingTransform(45),
-                sheetTransform: {
-                    ...drawing.sheetTransform,
-                    angle: 45,
-                },
-                axisAlignSheetTransform: {
-                    ...drawing.axisAlignSheetTransform,
-                    angle: 45,
-                },
             }],
         })).toBe(true);
 
@@ -432,26 +407,11 @@ describe('sheet drawing integration', () => {
         })!;
 
         expect(Object.prototype.hasOwnProperty.call(restoredChart.transform ?? {}, 'angle')).toBe(false);
-        expect(Object.prototype.hasOwnProperty.call(restoredChart.sheetTransform, 'angle')).toBe(false);
+        expect(restoredChart.sheetTransform).toBeUndefined();
         expect(Object.prototype.hasOwnProperty.call(restoredChart.axisAlignSheetTransform, 'angle')).toBe(false);
     });
 
-    it('keeps angle updates unchanged when the current drawing is missing', () => {
-        const commandServiceMock = { syncExecuteCommand: vi.fn(() => true) };
-        const undoRedoServiceMock = { pushUndoRedo: vi.fn() };
-        const sheetDrawingServiceMock = {
-            getDrawingByParam: vi.fn(() => undefined),
-            getBatchUpdateOp: vi.fn((drawings: ISheetDrawing[]) => ({
-                unitId: 'test',
-                subUnitId: 'sheet1',
-                undo: null,
-                redo: null,
-                objects: drawings.map(({ unitId, subUnitId, drawingId }) => ({ unitId, subUnitId, drawingId })),
-            })),
-        };
-        const sheetInterceptorServiceMock = {
-            onCommandExecute: vi.fn(() => ({ redos: [], undos: [] })),
-        };
+    it('preserves missing-drawing angle updates when an owner rejects the command before writing', () => {
         const drawing = {
             unitId: 'test',
             subUnitId: 'sheet1',
@@ -459,28 +419,22 @@ describe('sheet drawing integration', () => {
             drawingType: DrawingTypeEnum.DRAWING_CHART,
             transform: { angle: 45 },
         };
-        const accessor = {
-            get: vi.fn((token) => {
-                if (token === ICommandService) return commandServiceMock;
-                if (token === IUndoRedoService) return undoRedoServiceMock;
-                if (token === ISheetDrawingService) return sheetDrawingServiceMock;
-                if (token === SheetInterceptorService) return sheetInterceptorServiceMock;
-                throw new Error('unexpected dependency');
-            }),
-        };
-
-        expect(SetSheetDrawingCommand.handler(accessor as never, {
+        let checked: unknown;
+        const registration = get(IDrawingManagerService).registerCommandCheck(({ id, params }) => {
+            if (id !== SetSheetDrawingCommand.id) {
+                return true;
+            }
+            checked = params;
+            return false;
+        });
+        onTestFinished(() => registration.dispose());
+        expect(commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
             unitId: 'test',
             drawings: [drawing],
-        })).toBe(true);
-        expect(sheetDrawingServiceMock.getBatchUpdateOp).toHaveBeenCalledWith([drawing]);
-        expect(sheetInterceptorServiceMock.onCommandExecute).toHaveBeenCalledWith({
-            id: SetSheetDrawingCommand.id,
-            params: {
-                unitId: 'test',
-                drawings: [drawing],
-            },
-        });
+        })).toBe(false);
+        expect(checked).toEqual({ unitId: 'test', drawings: [drawing] });
+        expect(get(ISheetDrawingService).getDrawingByParam(drawing)).toBeUndefined();
+        expect(get(IUndoRedoService).getUndoRedoStatus('test')).toEqual({ undos: 0, redos: 0 });
     });
 
     it('arranges drawing order through the real command pipeline', async () => {

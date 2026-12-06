@@ -15,12 +15,16 @@
  */
 
 import type { ReactElement } from 'react';
-import type { IDialogPartMethodOptions } from '../interface';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DesktopLogService, ILogService, Injector, LocaleService, LocaleType } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IDialogPartMethodOptions } from '../interface';
 import { ComponentManager } from '../../../../common/component-manager';
 import { IconManager } from '../../../../common/icon-manager';
+import {
+    ContextMenuHostService,
+    IContextMenuHostService,
+} from '../../../../services/contextmenu/contextmenu-host.service';
 import { DesktopDialogService } from '../../../../services/dialog/desktop-dialog.service';
 import { IDialogService } from '../../../../services/dialog/dialog.service';
 import { IUIPartsService, UIPartsService } from '../../../../services/parts/parts.service';
@@ -32,6 +36,7 @@ import { DialogPart } from '../DialogPart';
 function renderWithDependencies(element: ReactElement) {
     const injector = new Injector();
     injector.add([IUIPartsService, { useClass: UIPartsService }]);
+    injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
     injector.add([IDialogService, { useClass: DesktopDialogService }]);
     injector.add([ILogService, { useClass: DesktopLogService }]);
     injector.add([LocaleService]);
@@ -96,20 +101,47 @@ describe('DialogPart', () => {
         }
     });
 
+    it('returns to More when the ribbon collapses the opener into its overflow', async () => {
+        const rendered = renderWithDependencies(
+            <>
+                <div role="toolbar">
+                    <button type="button">Search features</button>
+                    <button type="button" data-u-comp="ribbon-overflow-trigger">More</button>
+                </div>
+                <DialogPart />
+            </>
+        );
+        try {
+            const service = rendered.injector.get(IDialogService);
+            const opener = screen.getByRole('button', { name: 'Search features' });
+            const more = screen.getByRole('button', { name: 'More' });
+            opener.focus();
+            act(() => service.open({ id: 'search', title: { title: 'Search' } }));
+            await screen.findByRole('dialog');
+            opener.remove();
+            act(() => service.close('search'));
+            await waitFor(() => expect(document.activeElement).toBe(more));
+        } finally {
+            rendered.dispose();
+        }
+    });
+
     it('leaves composing Escape to the candidate window, then closes on ordinary Escape', async () => {
         const rendered = renderWithDependencies(<DialogPart />);
         try {
             const dialogService = rendered.injector.get(IDialogService);
             const onClose = vi.fn(() => dialogService.close('editing'));
+            const onKeyDown = vi.fn();
             act(() => dialogService.open({
                 id: 'editing',
                 title: { title: 'Editing' },
-                children: { title: <input aria-label="Dialog draft" /> },
+                children: { title: <input aria-label="Dialog draft" onKeyDown={onKeyDown} /> },
                 onClose,
             }));
             const input = screen.getByRole('textbox', { name: 'Dialog draft' });
             fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
             expect(onClose).not.toHaveBeenCalled();
+            expect(onKeyDown).toHaveBeenCalledOnce();
             expect(screen.getByRole('dialog').contains(input)).toBe(true);
             fireEvent.keyDown(input, { key: 'Escape' });
             expect(onClose).toHaveBeenCalledOnce();

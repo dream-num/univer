@@ -14,44 +14,57 @@
  * limitations under the License.
  */
 
-import type { ChangeEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { borderClassName } from '../../helper/class-utilities';
+import type { IInputProps } from '../input/Input';
 import { clsx } from '../../helper/clsx';
+import { Input } from '../input/Input';
 import { hexToHsv, hsvToHex, hsvToRgb, rgbToHsv } from './color-conversion';
 
 interface IColorInputProps {
     hsv: [number, number, number];
     alpha: number;
     format: 'hex' | 'rgba';
+    size?: IInputProps['size'];
     onChange: (h: number, s: number, v: number, a?: number) => void;
 }
 
-interface IInputProps {
+interface IColorChannelInputProps {
+    size?: IInputProps['size'];
     hsv: [number, number, number];
     alpha?: number;
     format?: 'hex' | 'rgba';
     onChange?: (h: number, s: number, v: number, a?: number) => void;
 }
 
-function HexInput({ hsv, onChange }: IInputProps) {
+const CHANNEL_LABEL_CLASS = `
+  univer-select-none univer-text-center univer-text-xs univer-font-medium univer-leading-none univer-text-gray-500
+  dark:!univer-text-gray-300
+`;
+
+function HexInput({ hsv, size, onChange }: IColorChannelInputProps) {
     const [inputValue, setInputValue] = useState('');
     const hexValue = useMemo(() => hsvToHex(hsv[0], hsv[1], hsv[2]), [hsv]);
 
     useEffect(() => {
-        setInputValue(hexValue.replace(/^#/, ''));
+        const value = hexValue.replace(/^#/, '');
+        setInputValue((current) => current.toLowerCase() === value.toLowerCase() ? current : value);
     }, [hexValue]);
 
     const isValidHex = (hex: string) => {
         return /^[0-9A-Fa-f]{6}$/.test(hex);
     };
 
-    const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-        const newValue = e.target.value.trim();
+    const handleChange = (value: string) => {
+        const newValue = value.trim();
 
-        if (newValue.length > 6) return;
+        if (newValue.length > 6) {
+            return;
+        }
 
-        if (newValue !== '' && !/^[0-9A-Fa-f]*$/.test(newValue)) return;
+        if (newValue !== '' && !/^[0-9A-Fa-f]*$/.test(newValue)) {
+            return;
+        }
 
         setInputValue(newValue);
 
@@ -70,51 +83,90 @@ function HexInput({ hsv, onChange }: IInputProps) {
     };
 
     return (
-        <>
-            <input
-                className={clsx(`
-                  univer-w-full univer-px-2 !univer-pl-4 univer-uppercase
-                  focus:univer-border-primary-500 focus:univer-outline-none
-                  rtl:!univer-pl-2 rtl:!univer-pr-4
-                  dark:!univer-text-gray-0
-                `, borderClassName)}
-                value={inputValue}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                maxLength={6}
-                spellCheck={false}
-            />
-            <span
-                className={`
-                  univer-absolute univer-left-1.5 univer-top-1/2 -univer-translate-y-1/2 univer-text-sm
-                  univer-text-gray-400
-                  rtl:univer-left-auto rtl:univer-right-1.5
-                `}
-            >
-                #
-            </span>
-        </>
+        <div className="univer-flex univer-min-w-0 univer-flex-col univer-gap-1">
+            <div className="univer-relative univer-min-w-0">
+                <Input
+                    size={size}
+                    className="univer-min-w-0"
+                    inputClass={`
+                      !univer-pl-5 !univer-pr-1.5 univer-tabular-nums univer-uppercase
+                      rtl:!univer-pl-1.5 rtl:!univer-pr-5
+                    `}
+                    value={inputValue}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    onPaste={(event) => {
+                        const pastedValue = event.clipboardData.getData('text').trim();
+                        const match = /^#?([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/.exec(pastedValue);
+                        if (!match) {
+                            return;
+                        }
+                        event.preventDefault();
+                        const raw = match[1];
+                        const hex = raw.length === 3
+                            ? raw.split('').map((c) => c + c).join('')
+                            : raw;
+                        setInputValue(hex);
+                        onChange?.(...hexToHsv(hex));
+                    }}
+                    maxLength={6}
+                    aria-label="HEX"
+                    spellCheck={false}
+                />
+                <span
+                    aria-hidden="true"
+                    className={`
+                      univer-pointer-events-none univer-absolute univer-left-2 univer-top-1/2 -univer-translate-y-1/2
+                      univer-select-none univer-text-xs univer-text-gray-500
+                      rtl:univer-left-auto rtl:univer-right-2
+                      dark:!univer-text-gray-300
+                    `}
+                >
+                    #
+                </span>
+            </div>
+            <span aria-hidden="true" className={CHANNEL_LABEL_CLASS}>HEX</span>
+        </div>
     );
 }
 
-function RgbInput({ hsv, alpha, format, onChange }: IInputProps) {
+function RgbInput({ hsv, alpha, format, size, onChange }: IColorChannelInputProps) {
     const [localValues, setLocalValues] = useState({ r: 0, g: 0, b: 0, a: 1 });
+    const [alphaDraft, setAlphaDraft] = useState<string>(() => String(alpha ?? 1));
 
     useEffect(() => {
         const [r, g, b] = hsvToRgb(hsv[0], hsv[1], hsv[2]);
+        const nextAlpha = alpha ?? 1;
         setLocalValues({
             r: Math.round(r),
             g: Math.round(g),
             b: Math.round(b),
-            a: alpha ?? 1,
+            a: nextAlpha,
+        });
+        setAlphaDraft((current) => {
+            const parsed = Number.parseFloat(current);
+            if (current.endsWith('.') && Number.isFinite(parsed) && parsed === nextAlpha) {
+                return current;
+            }
+            return String(nextAlpha);
         });
     }, [hsv, alpha]);
 
     const handleChange = (color: 'r' | 'g' | 'b' | 'a', value: string) => {
         if (color === 'a') {
             if (value !== '' && !/^\d*\.?\d*$/.test(value)) return;
-            const numValue = value === '' ? 0 : Number.parseFloat(value);
-            if (numValue > 1) return;
+            if (value === '.') {
+                return;
+            }
+            if (value === '') {
+                setAlphaDraft('');
+                setLocalValues((prev) => ({ ...prev, a: 0 }));
+                onChange?.(hsv[0], hsv[1], hsv[2], 0);
+                return;
+            }
+            const numValue = Number.parseFloat(value);
+            if (!Number.isFinite(numValue) || numValue > 1) return;
+            setAlphaDraft(value);
             const newValues = { ...localValues, a: numValue };
             setLocalValues(newValues);
             if (onChange) {
@@ -133,76 +185,131 @@ function RgbInput({ hsv, alpha, format, onChange }: IInputProps) {
         setLocalValues(newValues);
 
         if (onChange) {
-            const hsv = rgbToHsv(newValues.r, newValues.g, newValues.b);
-            onChange(...hsv, localValues.a);
+            const nextHsv = rgbToHsv(newValues.r, newValues.g, newValues.b);
+            onChange(...nextHsv, localValues.a);
+        }
+    };
+
+    const handleChannelKeyDown = (color: 'r' | 'g' | 'b' | 'a', e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
+            return;
+        }
+        e.preventDefault();
+        const direction = e.key === 'ArrowUp' ? 1 : -1;
+
+        if (color === 'a') {
+            const step = e.shiftKey ? 0.1 : 0.01;
+            const nextAlpha = Math.max(0, Math.min(1, Math.round((localValues.a + direction * step) * 100) / 100));
+            setAlphaDraft(String(nextAlpha));
+            setLocalValues((prev) => ({ ...prev, a: nextAlpha }));
+            onChange?.(hsv[0], hsv[1], hsv[2], nextAlpha);
+            return;
+        }
+
+        const step = e.shiftKey ? 10 : 1;
+        const nextVal = Math.max(0, Math.min(255, localValues[color] + direction * step));
+        const newValues = { ...localValues, [color]: nextVal };
+        setLocalValues(newValues);
+        if (onChange) {
+            const nextHsv = rgbToHsv(newValues.r, newValues.g, newValues.b);
+            onChange(...nextHsv, localValues.a);
         }
     };
 
     const handleBlur = () => {
         const [r, g, b] = hsvToRgb(hsv[0], hsv[1], hsv[2]);
+        const nextAlpha = alpha ?? 1;
         setLocalValues({
             r: Math.round(r),
             g: Math.round(g),
             b: Math.round(b),
-            a: alpha ?? 1,
+            a: nextAlpha,
         });
+        setAlphaDraft(String(nextAlpha));
     };
 
+    const channelInputClass = '!univer-px-1 univer-text-center univer-tabular-nums';
+
     return (
-        <div
-            className={`
-              univer-flex univer-items-center univer-gap-2
-              [&>input]:univer-w-11 [&>input]:univer-border-gray-200
-              [&>input]:focus:univer-border-primary-500
-              dark:[&>input]:!univer-border-gray-600 dark:[&>input]:!univer-text-gray-0
-            `}
-        >
-            <input
-                value={localValues.r}
-                onChange={(e) => handleChange('r', e.target.value)}
-                onBlur={handleBlur}
-                maxLength={3}
-            />
-            <input
-                value={localValues.g}
-                onChange={(e) => handleChange('g', e.target.value)}
-                onBlur={handleBlur}
-                maxLength={3}
-            />
-            <input
-                value={localValues.b}
-                onChange={(e) => handleChange('b', e.target.value)}
-                onBlur={handleBlur}
-                maxLength={3}
-            />
-            {format === 'rgba' && (
-                <input
-                    value={localValues.a}
-                    onChange={(e) => handleChange('a', e.target.value)}
+        <>
+            <div className="univer-flex univer-min-w-0 univer-flex-col univer-gap-1">
+                <Input
+                    size={size}
+                    className="univer-min-w-0"
+                    inputClass={channelInputClass}
+                    inputMode="numeric"
+                    aria-label="R"
+                    value={String(localValues.r)}
+                    onChange={(value) => handleChange('r', value)}
+                    onKeyDown={(e) => handleChannelKeyDown('r', e)}
                     onBlur={handleBlur}
-                    maxLength={4}
+                    maxLength={3}
                 />
+                <span aria-hidden="true" className={CHANNEL_LABEL_CLASS}>R</span>
+            </div>
+            <div className="univer-flex univer-min-w-0 univer-flex-col univer-gap-1">
+                <Input
+                    size={size}
+                    className="univer-min-w-0"
+                    inputClass={channelInputClass}
+                    inputMode="numeric"
+                    aria-label="G"
+                    value={String(localValues.g)}
+                    onChange={(value) => handleChange('g', value)}
+                    onKeyDown={(e) => handleChannelKeyDown('g', e)}
+                    onBlur={handleBlur}
+                    maxLength={3}
+                />
+                <span aria-hidden="true" className={CHANNEL_LABEL_CLASS}>G</span>
+            </div>
+            <div className="univer-flex univer-min-w-0 univer-flex-col univer-gap-1">
+                <Input
+                    size={size}
+                    className="univer-min-w-0"
+                    inputClass={channelInputClass}
+                    inputMode="numeric"
+                    aria-label="B"
+                    value={String(localValues.b)}
+                    onChange={(value) => handleChange('b', value)}
+                    onKeyDown={(e) => handleChannelKeyDown('b', e)}
+                    onBlur={handleBlur}
+                    maxLength={3}
+                />
+                <span aria-hidden="true" className={CHANNEL_LABEL_CLASS}>B</span>
+            </div>
+            {format === 'rgba' && (
+                <div className="univer-flex univer-min-w-0 univer-flex-col univer-gap-1">
+                    <Input
+                        size={size}
+                        className="univer-min-w-0"
+                        inputClass={channelInputClass}
+                        inputMode="decimal"
+                        aria-label="A"
+                        value={alphaDraft}
+                        onChange={(value) => handleChange('a', value)}
+                        onKeyDown={(e) => handleChannelKeyDown('a', e)}
+                        onBlur={handleBlur}
+                        maxLength={4}
+                    />
+                    <span aria-hidden="true" className={CHANNEL_LABEL_CLASS}>A</span>
+                </div>
             )}
-        </div>
+        </>
     );
 }
 
-export function ColorInput({ hsv, alpha, format, onChange }: IColorInputProps) {
+export function ColorInput({ hsv, alpha, format, size = 'mini', onChange }: IColorInputProps) {
     return (
         <div
-            className={`
-              dark:![&_input]:univer-border-gray-600 dark:![&_input]:univer-text-gray-0
-              univer-flex univer-gap-2
-              [&_input]:univer-box-border [&_input]:univer-flex [&_input]:univer-h-7 [&_input]:univer-items-center
-              [&_input]:univer-rounded [&_input]:univer-border [&_input]:univer-border-solid
-              [&_input]:univer-border-gray-200 [&_input]:univer-bg-transparent [&_input]:univer-px-1.5
-              [&_input]:univer-text-sm [&_input]:univer-text-gray-700 [&_input]:univer-outline-none
-            `}
+            className={clsx(
+                'univer-grid univer-w-full univer-gap-1.5',
+                format === 'rgba'
+                    ? 'univer-grid-cols-[minmax(0,1.55fr)_repeat(4,minmax(0,1fr))]'
+                    : 'univer-grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))]'
+            )}
         >
-            <div className="univer-relative univer-flex univer-flex-1 univer-gap-2">
-                <HexInput hsv={hsv} onChange={onChange} />
-                <RgbInput hsv={hsv} alpha={alpha} format={format} onChange={onChange} />
-            </div>
+            <HexInput hsv={hsv} size={size} onChange={onChange} />
+            <RgbInput hsv={hsv} alpha={alpha} format={format} size={size} onChange={onChange} />
         </div>
     );
 }

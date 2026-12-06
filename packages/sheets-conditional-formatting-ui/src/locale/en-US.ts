@@ -16,12 +16,12 @@
 
 const locale = {
     'sheets-conditional-formatting-ui': {
-        title: 'Conditional Formatting',
+        title: 'Conditional formatting',
         menu: {
-            manageConditionalFormatting: 'Manage Conditional Formatting',
-            createConditionalFormatting: 'Create Conditional Formatting',
-            clearRangeRules: 'Clear Rules for Selected Range',
-            clearWorkSheetRules: 'Clear Rules for Entire Sheet',
+            manageConditionalFormatting: 'Manage conditional formatting',
+            createConditionalFormatting: 'Create conditional formatting',
+            clearRangeRules: 'Clear rules for selected range',
+            clearWorkSheetRules: 'Clear rules for entire sheet',
 
         },
         form: {
@@ -51,6 +51,7 @@ const locale = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Stop If True',
             createRule: 'Create Rule',
             clear: 'Clear All Rules',
             range: 'Apply Range',
@@ -61,8 +62,8 @@ const locale = {
             styleRule: 'Style Rule',
             isNotBottom: 'Top',
             isBottom: 'Bottom',
-            greaterThanAverage: 'Greater Than Average',
-            lessThanAverage: 'Less Than Average',
+            greaterThanAverage: 'Greater than average',
+            lessThanAverage: 'Less than average',
             medianValue: 'Median Value',
             fillType: 'Fill Type',
             pureColor: 'Solid Color',
@@ -70,8 +71,8 @@ const locale = {
             colorSet: 'Color Set',
             positive: 'Positive',
             native: 'Negative',
-            workSheet: 'Entire Sheet',
-            selectedRange: 'Selected Range',
+            workSheet: 'Entire sheet',
+            selectedRange: 'Selected range',
             managerRuleSelect: 'Manage {0} Rules',
             onlyShowDataBar: 'Only Show Data Bars',
         },
@@ -138,17 +139,17 @@ const locale = {
             today: 'Today',
         },
         ruleType: {
-            highlightCell: 'Highlight Cell',
-            dataBar: 'Data Bar',
-            colorScale: 'Color Scale',
-            formula: 'Custom Formula',
-            iconSet: 'Icon Set',
+            highlightCell: 'Highlight cell',
+            dataBar: 'Data bar',
+            colorScale: 'Color scale',
+            formula: 'Custom formula',
+            iconSet: 'Icon set',
         },
         subRuleType: {
-            uniqueValues: 'Unique Values',
-            duplicateValues: 'Duplicate Values',
+            uniqueValues: 'Unique values',
+            duplicateValues: 'Duplicate values',
             text: 'Text',
-            timePeriod: 'Time Period',
+            timePeriod: 'Time period',
             number: 'Number',
             average: 'Average',
         },
@@ -165,11 +166,6 @@ const locale = {
             notBlank: 'Condition can not be empty',
             formulaError: 'Wrong formula',
             rangeError: 'Bad selection',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'The range is protected, and you do not have permission to set styles. To set styles, please contact the creator.',
-            },
         },
     },
 };

@@ -14,101 +14,20 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { calculateDDB } from '../../../basics/financial';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
-import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ExcelDepreciationFunction } from '../excel-depreciation';
 
-export class Ddb extends BaseFunction {
+export class Ddb extends ExcelDepreciationFunction {
     override minParams = 4;
 
     override maxParams = 5;
 
-    override needsLocale = true;
-
-    override calculate(cost: BaseValueObject, salvage: BaseValueObject, life: BaseValueObject, period: BaseValueObject, factor?: BaseValueObject): BaseValueObject {
-        let _factor = factor ?? NumberValueObject.create(2);
-
-        if (_factor.isNull()) {
-            _factor = NumberValueObject.create(2);
+    protected _calculateValue([cost, salvage, life, period, factor = 2]: number[]): number | ErrorValueObject {
+        if (cost < 0 || salvage < 0 || life <= 0 || period <= 0 || period > life || factor <= 0) {
+            return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        const maxRowLength = Math.max(
-            cost.isArray() ? (cost as ArrayValueObject).getRowCount() : 1,
-            salvage.isArray() ? (salvage as ArrayValueObject).getRowCount() : 1,
-            life.isArray() ? (life as ArrayValueObject).getRowCount() : 1,
-            period.isArray() ? (period as ArrayValueObject).getRowCount() : 1,
-            _factor.isArray() ? (_factor as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            cost.isArray() ? (cost as ArrayValueObject).getColumnCount() : 1,
-            salvage.isArray() ? (salvage as ArrayValueObject).getColumnCount() : 1,
-            life.isArray() ? (life as ArrayValueObject).getColumnCount() : 1,
-            period.isArray() ? (period as ArrayValueObject).getColumnCount() : 1,
-            _factor.isArray() ? (_factor as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const costArray = expandArrayValueObject(maxRowLength, maxColumnLength, cost, ErrorValueObject.create(ErrorType.NA));
-        const salvageArray = expandArrayValueObject(maxRowLength, maxColumnLength, salvage, ErrorValueObject.create(ErrorType.NA));
-        const lifeArray = expandArrayValueObject(maxRowLength, maxColumnLength, life, ErrorValueObject.create(ErrorType.NA));
-        const periodArray = expandArrayValueObject(maxRowLength, maxColumnLength, period, ErrorValueObject.create(ErrorType.NA));
-        const factorArray = expandArrayValueObject(maxRowLength, maxColumnLength, _factor, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = costArray.map((costObject, rowIndex, columnIndex) => {
-            const salvageObject = salvageArray.get(rowIndex, columnIndex) as BaseValueObject;
-            const lifeObject = lifeArray.get(rowIndex, columnIndex) as BaseValueObject;
-            const periodObject = periodArray.get(rowIndex, columnIndex) as BaseValueObject;
-            const factorObject = factorArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(costObject, salvageObject, lifeObject, periodObject, factorObject);
-
-            if (isError) {
-                return errorObject as ErrorValueObject;
-            }
-
-            const [_costObject, _salvageObject, _lifeObject, _periodObject, _factorObject] = variants as BaseValueObject[];
-
-            const costValue = +_costObject.getValue();
-            const salvageValue = +_salvageObject.getValue();
-            const lifeValue = +_lifeObject.getValue();
-            const periodValue = +_periodObject.getValue();
-            const factorValue = +_factorObject.getValue();
-
-            if (
-                costValue < 0 ||
-                salvageValue < 0 ||
-                lifeValue <= 0 ||
-                periodValue <= 0 ||
-                periodValue > lifeValue ||
-                factorValue <= 0
-            ) {
-                return ErrorValueObject.create(ErrorType.NUM);
-            }
-
-            const result = calculateDDB(costValue, salvageValue, lifeValue, periodValue, factorValue);
-
-            if (Number.isNaN(result) || !Number.isFinite(result)) {
-                return ErrorValueObject.create(ErrorType.NUM);
-            }
-
-            if (rowIndex === 0 && columnIndex === 0) {
-                return NumberValueObject.create(result, getCurrencyFormat(this.getLocale()));
-            }
-
-            return NumberValueObject.create(result);
-        });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
+        return calculateDDB(cost, salvage, life, Math.max(period, 1), factor);
     }
 }

@@ -14,16 +14,45 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelConcatenate } from '../../../text/concatenate';
+import type { Xlookup } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { Concatenate } from '../../../text/concatenate';
 import { FUNCTION_NAMES_TEXT } from '../../../text/function-names';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Xlookup } from '../index';
+
+describe('XLOOKUP Excel regex and option validation', () => {
+    let testFunction: Xlookup;
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    });
+
+    it.each([
+        { pattern: '^G', match: 3, search: 1, expected: 1 },
+        { pattern: '^G', match: 3, search: -1, expected: 3 },
+        { pattern: '^g', match: 3, search: 1, expected: 2 },
+        { pattern: '(?i)^g', match: 3, search: -1, expected: 3 },
+        { pattern: '[', match: 3, search: 1, expected: ErrorType.VALUE },
+        { pattern: '^G', match: 3, search: 2, expected: ErrorType.VALUE },
+        { pattern: 'Gizmo', match: 5, search: 1, expected: ErrorType.VALUE },
+        { pattern: 'Gizmo', match: 0, search: 5, expected: ErrorType.VALUE },
+    ])('matches Excel for $pattern / $match / $search', ({ pattern, match, search, expected }) => {
+        const result = testFunction.calculate(
+            StringValueObject.create(pattern),
+            ArrayValueObject.create('{"Gizmo";"gadget";"GADGET"}'),
+            ArrayValueObject.create('{1;2;3}'),
+            NullValueObject.create(),
+            NumberValueObject.create(match),
+            NumberValueObject.create(search)
+        );
+        expect(getObjectValue(result)).toBe(expected);
+    });
+});
 
 const arrayValueObject1 = ArrayValueObject.create(/*ts*/ `{
     1, "First", 100, 89;
@@ -76,7 +105,366 @@ const arrayValueObject5 = ArrayValueObject.create(/*ts*/ `{
 }`);
 
 describe('Test xlookup', () => {
-    const testFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    let testFunction: Xlookup;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    });
+
+    describe('Not-found handling', () => {
+        it.each([
+            [0, 1],
+            [0, -1],
+            [-1, 1],
+            [1, -1],
+            [0, 2],
+            [0, -2],
+            [-1, 2],
+            [1, -2],
+        ])('preserves matched errors with match_mode %i and search_mode %i', (matchMode, searchMode) => {
+            const lookupArray = ArrayValueObject.create(searchMode === -2 ? '{3;2;1}' : '{1;2;3}');
+            for (const error of [ErrorType.DIV_BY_ZERO, ErrorType.NA]) {
+                const returnArray = ArrayValueObject.create(`{${error};${error};${error}}`);
+                for (const fallback of [undefined, StringValueObject.create('missing')]) {
+                    const result = testFunction.calculate(
+                        NumberValueObject.create(2),
+                        lookupArray,
+                        returnArray,
+                        fallback,
+                        NumberValueObject.create(matchMode),
+                        NumberValueObject.create(searchMode)
+                    );
+                    expect(result.isError()).toBe(true);
+                    expect(result.getValue()).toBe(error);
+                }
+            }
+        });
+
+        it('preserves errors returned by an approximate match rather than an exact match', () => {
+            const result = testFunction.calculate(
+                NumberValueObject.create(2),
+                ArrayValueObject.create('{1;3}'),
+                ArrayValueObject.create('{10;#DIV/0!}'),
+                StringValueObject.create('missing'),
+                NumberValueObject.create(1)
+            );
+            expect(result.getValue()).toBe(ErrorType.DIV_BY_ZERO);
+        });
+
+        it('reads ? and * as ordinary characters in exact match mode', () => {
+            const lookupArray = ArrayValueObject.create('{"ab";"a?";"banana";"b*"}');
+            const returnArray = ArrayValueObject.create('{1;2;3;4}');
+            const cases: [string, number, number | string][] = [
+                ['a?', 0, 2],
+                ['A?', 0, 2],
+                ['b*', 0, 4],
+                ['c*', 0, 'missing'],
+                ['a?', 2, 1],
+                ['b*', 2, 3],
+            ];
+            for (const [lookup, matchMode, expected] of cases) {
+                const result = testFunction.calculate(
+                    StringValueObject.create(lookup),
+                    lookupArray,
+                    returnArray,
+                    StringValueObject.create('missing'),
+                    NumberValueObject.create(matchMode)
+                );
+                expect(result.getValue()).toBe(expected);
+            }
+        });
+
+        it('reads ? and * as ordinary characters in the exact part of match modes -1 and 1', () => {
+            const lookupArray = ArrayValueObject.create('{"ab";"a?";"banana";"b*"}');
+            const returnArray = ArrayValueObject.create('{1;2;3;4}');
+            const cases: [string, number, ArrayValueObject, ArrayValueObject, number | string][] = [
+                ['a?', -1, lookupArray, returnArray, 2],
+                ['a?', 1, lookupArray, returnArray, 2],
+                ['B*', -1, lookupArray, returnArray, 4],
+                ['b*', 1, lookupArray, returnArray, 4],
+                // No literal "b*": "apple" is the next smaller item, and "banana" is not an exact match.
+                ['b*', -1, ArrayValueObject.create('{"apple";"banana"}'), ArrayValueObject.create('{1;2}'), 1],
+            ];
+            for (const [lookup, matchMode, lookups, returns, expected] of cases) {
+                const result = testFunction.calculate(
+                    StringValueObject.create(lookup),
+                    lookups,
+                    returns,
+                    StringValueObject.create('missing'),
+                    NumberValueObject.create(matchMode)
+                );
+                expect(result.getValue()).toBe(expected);
+            }
+        });
+
+        it('orders the fallback candidates of match modes -1 and 1 by value', () => {
+            const cases: [string, number, ArrayValueObject, ArrayValueObject, number | string][] = [
+                // The nearest smaller or larger item by text order, not the first candidate found.
+                ['c', -1, ArrayValueObject.create('{"a";"b"}'), ArrayValueObject.create('{1;2}'), 2],
+                ['c', 1, ArrayValueObject.create('{"a";"b"}'), ArrayValueObject.create('{1;2}'), 'missing'],
+                ['dog', -1, ArrayValueObject.create('{"ant";"cat"}'), ArrayValueObject.create('{1;2}'), 2],
+                // ? and * are ordinary characters, and "b!" < "b?" < "b0" in text order.
+                ['b?', -1, ArrayValueObject.create('{"b!";"b0"}'), ArrayValueObject.create('{1;2}'), 1],
+                ['b?', 1, ArrayValueObject.create('{"b!";"b0"}'), ArrayValueObject.create('{1;2}'), 2],
+                ['b?', -1, ArrayValueObject.create('{"b0";"b!"}'), ArrayValueObject.create('{1;2}'), 2],
+                ['b?', 1, ArrayValueObject.create('{"b0";"b1"}'), ArrayValueObject.create('{1;2}'), 1],
+                ['b?', -1, ArrayValueObject.create('{"b0";"b1"}'), ArrayValueObject.create('{1;2}'), 'missing'],
+                ['c*', -1, ArrayValueObject.create('{"a";"b"}'), ArrayValueObject.create('{1;2}'), 2],
+                ['a*', -1, ArrayValueObject.create('{"ab";"zz"}'), ArrayValueObject.create('{1;2}'), 'missing'],
+                ['a*c', -1, ArrayValueObject.create('{"abc";"abd"}'), ArrayValueObject.create('{1;2}'), 'missing'],
+            ];
+            for (const [lookup, matchMode, lookups, returns, expected] of cases) {
+                const result = testFunction.calculate(
+                    StringValueObject.create(lookup),
+                    lookups,
+                    returns,
+                    StringValueObject.create('missing'),
+                    NumberValueObject.create(matchMode)
+                );
+                expect(result.getValue()).toBe(expected);
+            }
+        });
+
+        it('reads a single wildcard character and a tilde literally, and keeps match mode 2 wildcards', () => {
+            const cases: [string, string, number | string][] = [
+                ['?', '{"a";"?"}', 2],
+                ['~*', '{"*";"~*"}', 2],
+                ['a?c', '{"abc";"a?c"}', 2],
+                ['b*', '{"apple";"banana"}', 'missing'],
+            ];
+            for (const [lookup, lookups, expected] of cases) {
+                const result = testFunction.calculate(
+                    StringValueObject.create(lookup),
+                    ArrayValueObject.create(lookups),
+                    ArrayValueObject.create('{1;2}'),
+                    StringValueObject.create('missing')
+                );
+                expect(result.getValue()).toBe(expected);
+            }
+
+            // Match mode 2 still reads a tilde escape as the wildcard character.
+            const wildcard = testFunction.calculate(
+                StringValueObject.create('~*'),
+                ArrayValueObject.create('{"*";"~*"}'),
+                ArrayValueObject.create('{1;2}'),
+                StringValueObject.create('missing'),
+                NumberValueObject.create(2)
+            );
+            expect(wildcard.getValue()).toBe(1);
+        });
+
+        it('keeps the first fallback candidate in the search direction', () => {
+            const lookupArray = ArrayValueObject.create('{"b";"b"}');
+            const returnArray = ArrayValueObject.create('{1;2}');
+            const forward = testFunction.calculate(
+                StringValueObject.create('c'),
+                lookupArray,
+                returnArray,
+                StringValueObject.create('missing'),
+                NumberValueObject.create(-1)
+            );
+            expect(forward.getValue()).toBe(1);
+
+            const reverse = testFunction.calculate(
+                StringValueObject.create('c'),
+                lookupArray,
+                returnArray,
+                StringValueObject.create('missing'),
+                NumberValueObject.create(-1),
+                NumberValueObject.create(-1)
+            );
+            expect(reverse.getValue()).toBe(2);
+        });
+
+        it('preserves errors returned by a wildcard match', () => {
+            const lookupArray = ArrayValueObject.create('{"alpha";"beta"}');
+            const returnArray = ArrayValueObject.create('{#DIV/0!;#N/A}');
+            for (const [lookup, expected] of [['a*', ErrorType.DIV_BY_ZERO], ['b*', ErrorType.NA]]) {
+                const result = testFunction.calculate(
+                    StringValueObject.create(lookup),
+                    lookupArray,
+                    returnArray,
+                    StringValueObject.create('missing'),
+                    NumberValueObject.create(2)
+                );
+                expect(result.getValue()).toBe(expected);
+            }
+        });
+
+        it.each([
+            [false, -1],
+            [false, 1],
+            [true, -1],
+            [true, 1],
+        ] as const)('returns zero for an approximate match to a blank, horizontal=%s and match_mode=%i', (horizontal, matchMode) => {
+            const lookupArray = ArrayValueObject.create(horizontal ? '{1,3}' : '{1;3}');
+            const returnArray = ArrayValueObject.createByArray(horizontal ? [[null, null]] : [[null], [null]]);
+            for (const fallback of [undefined, StringValueObject.create('missing'), ErrorValueObject.create(ErrorType.REF)]) {
+                const result = testFunction.calculate(
+                    NumberValueObject.create(2),
+                    lookupArray,
+                    returnArray,
+                    fallback,
+                    NumberValueObject.create(matchMode)
+                );
+                expect(result.isNumber()).toBe(true);
+                expect(result.getValue()).toBe(0);
+            }
+        });
+
+        it.each([
+            [0, 1, 4],
+            [0, -1, 4],
+            [-1, 1, 0],
+            [1, -1, 4],
+            [0, 2, 4],
+            [0, -2, 4],
+            [-1, 2, 0],
+            [1, -2, 4],
+        ])('applies fallback only on a miss with match_mode %i and search_mode %i', (matchMode, searchMode, lookup) => {
+            const lookupArray = ArrayValueObject.create(searchMode === -2 ? '{3;2;1}' : '{1;2;3}');
+            const returnArray = ArrayValueObject.create('{10;20;30}');
+            for (const fallback of [undefined, StringValueObject.create('missing')]) {
+                const result = testFunction.calculate(
+                    NumberValueObject.create(lookup),
+                    lookupArray,
+                    returnArray,
+                    fallback,
+                    NumberValueObject.create(matchMode),
+                    NumberValueObject.create(searchMode)
+                );
+                expect(result.getValue()).toBe(fallback?.getValue() ?? ErrorType.NA);
+            }
+        });
+
+        it.each([false, true])('handles matched errors and misses with a multi-cell return, horizontal=%s', (horizontal) => {
+            const lookupArray = ArrayValueObject.create(horizontal ? '{1,2}' : '{1;2}');
+            const returnArray = ArrayValueObject.create(horizontal ? '{#DIV/0!,20;#N/A,200}' : '{#DIV/0!,#N/A;20,200}');
+            const result = testFunction.calculate(NumberValueObject.create(1), lookupArray, returnArray, StringValueObject.create('missing'));
+            expect(getObjectValue(result)).toStrictEqual(horizontal ? [[ErrorType.DIV_BY_ZERO], [ErrorType.NA]] : [[ErrorType.DIV_BY_ZERO, ErrorType.NA]]);
+
+            for (const fallback of [undefined, StringValueObject.create('missing'), ErrorValueObject.create(ErrorType.REF)]) {
+                const missing = testFunction.calculate(NumberValueObject.create(3), lookupArray, returnArray, fallback);
+                expect(missing.getValue()).toBe(fallback?.getValue() ?? ErrorType.NA);
+            }
+        });
+
+        it.each(['{1;2;3;4}', '{1,2;3,4}'])('handles errors and misses within lookup arrays %s', (lookup) => {
+            const result = testFunction.calculate(
+                ArrayValueObject.create(lookup),
+                ArrayValueObject.create('{1;2;3}'),
+                ArrayValueObject.create('{#DIV/0!;20;#N/A}'),
+                StringValueObject.create('missing')
+            );
+            expect(getObjectValue(result)).toStrictEqual(lookup.includes(',')
+                ? [[ErrorType.DIV_BY_ZERO, 20], [ErrorType.NA, 'missing']]
+                : [[ErrorType.DIV_BY_ZERO], [20], [ErrorType.NA], ['missing']]);
+        });
+
+        it('propagates errors in the lookup values instead of using fallback', () => {
+            const result = testFunction.calculate(
+                ArrayValueObject.create('{1;#REF!}'),
+                ArrayValueObject.create('{1;2}'),
+                ArrayValueObject.create('{10;20}'),
+                StringValueObject.create('missing')
+            );
+            expect(getObjectValue(result)).toStrictEqual([[10], [ErrorType.REF]]);
+        });
+
+        it.each([false, true])('propagates lookup errors from a scalar or single-cell array, array=%s', (asArray) => {
+            for (const error of [ErrorType.REF, ErrorType.NA, ErrorType.DIV_BY_ZERO]) {
+                const lookup = asArray ? ArrayValueObject.create(`{${error}}`) : ErrorValueObject.create(error);
+                const result = testFunction.calculate(
+                    lookup,
+                    ArrayValueObject.create('{1;2}'),
+                    ArrayValueObject.create('{10;20}'),
+                    StringValueObject.create('missing')
+                );
+                expect(result.isError()).toBe(true);
+                expect(result.getValue()).toBe(error);
+            }
+        });
+
+        it.each([2, -2])('uses the matched column in a horizontal binary search, search_mode=%i', (searchMode) => {
+            const lookupArray = ArrayValueObject.create(searchMode === 2 ? '{1,2,3}' : '{3,2,1}');
+            const returnArray = ArrayValueObject.create(searchMode === 2
+                ? '{10,#DIV/0!,30;100,#N/A,300}'
+                : '{30,#DIV/0!,10;300,#N/A,100}');
+            const fallback = StringValueObject.create('missing');
+            const matchMode = NumberValueObject.create(0);
+            const search = NumberValueObject.create(searchMode);
+
+            const scalarResult = testFunction.calculate(NumberValueObject.create(1), lookupArray, returnArray.slice([0, 1])!, fallback, matchMode, search);
+            expect(scalarResult.getValue()).toBe(10);
+            const scalarError = testFunction.calculate(NumberValueObject.create(2), lookupArray, returnArray.slice([0, 1])!, fallback, matchMode, search);
+            expect(scalarError.getValue()).toBe(ErrorType.DIV_BY_ZERO);
+
+            const expandedResult = testFunction.calculate(NumberValueObject.create(1), lookupArray, returnArray, fallback, matchMode, search);
+            expect(getObjectValue(expandedResult)).toStrictEqual([[10], [100]]);
+            const expandedError = testFunction.calculate(NumberValueObject.create(2), lookupArray, returnArray, fallback, matchMode, search);
+            expect(getObjectValue(expandedError)).toStrictEqual([[ErrorType.DIV_BY_ZERO], [ErrorType.NA]]);
+
+            for (const ifNotFound of [undefined, fallback]) {
+                const missing = testFunction.calculate(NumberValueObject.create(4), lookupArray, returnArray, ifNotFound, matchMode, search);
+                expect(missing.getValue()).toBe(ifNotFound?.getValue() ?? ErrorType.NA);
+            }
+        });
+
+        it('preserves the lookup vector shape when searching a horizontal array', () => {
+            const result = testFunction.calculate(
+                ArrayValueObject.create('{3,1,4,2}'),
+                ArrayValueObject.create('{1,2,3}'),
+                ArrayValueObject.create('{10,#DIV/0!,30;100,200,300}'),
+                StringValueObject.create('missing')
+            );
+            expect(getObjectValue(result)).toStrictEqual([[30, 10, 'missing', ErrorType.DIV_BY_ZERO]]);
+        });
+
+        it.each([
+            [0, 1],
+            [0, 2],
+            [-1, 1],
+        ])('returns zero for a matched native null return value, match_mode=%i and search_mode=%i', (matchMode, searchMode) => {
+            const returnArray = ArrayValueObject.createByArray([[10], [20], [30]]);
+            returnArray.set(1, 0, null);
+            const result = testFunction.calculate(
+                NumberValueObject.create(2),
+                ArrayValueObject.create('{1;2;3}'),
+                returnArray,
+                StringValueObject.create('missing'),
+                NumberValueObject.create(matchMode),
+                NumberValueObject.create(searchMode)
+            );
+            expect(result.isNumber()).toBe(true);
+            expect(result.getValue()).toBe(0);
+        });
+
+        it('uses the default forward direction for an explicitly blank search mode', () => {
+            const result = testFunction.calculate(
+                NumberValueObject.create(1),
+                ArrayValueObject.create('{1;1}'),
+                ArrayValueObject.create('{10;20}'),
+                StringValueObject.create('missing'),
+                NumberValueObject.create(0),
+                NullValueObject.create()
+            );
+            expect(result.getValue()).toBe(10);
+        });
+
+        it.each([
+            ['{1,2;3,4}', '{10,20;30,40}'],
+            ['{1,2}', '{10,20,30}'],
+            ['{1;2}', '{10;20;30}'],
+        ])('rejects incompatible lookup and return ranges: %s / %s', (lookup, result) => {
+            const value = testFunction.calculate(
+                NumberValueObject.create(1),
+                ArrayValueObject.create(lookup),
+                ArrayValueObject.create(result),
+                StringValueObject.create('missing')
+            );
+            expect(value.getValue()).toBe(ErrorType.VALUE);
+        });
+    });
 
     describe('The value of the lookup', () => {
         it('Search normal', async () => {
@@ -192,7 +580,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived lookup array should use legacy implicit intersection', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', 2, 5);
 
             const lookupValue = ArrayValueObject.createByArray([
@@ -224,8 +612,29 @@ describe('Test xlookup', () => {
             expect(getObjectValue(resultObject)).toBe(20);
         });
 
+        it.each([
+            ['{1,2,3}', 8, 2, 20],
+            ['{1,2;3,4}', 2, 2, 40],
+            ['{1,2;3,4}', 3, 3, ErrorType.VALUE],
+        ] as const)('uses legacy implicit intersection for a positioned lookup %s at (%i, %i)', (lookup, row, column, expected) => {
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            positionedFunction.setRefInfo('unit', 'summary', row, column);
+            const lookupValue = ArrayValueObject.create(lookup);
+            lookupValue.setUnitId('unit');
+            lookupValue.setSheetId('source');
+            lookupValue.setCurrent(1, 1);
+
+            const result = positionedFunction.calculate(
+                lookupValue,
+                ArrayValueObject.create('{1;2;3;4}'),
+                ArrayValueObject.create('{10;20;30;40}'),
+                StringValueObject.create('missing')
+            );
+            expect(result.getValue()).toBe(expected);
+        });
+
         it('Reference-derived lookup array should stay an array in a dynamic array formula', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', 2, 5, 3, 1);
 
             const lookupValue = ArrayValueObject.createByArray([
@@ -262,7 +671,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived single-cell lookup value should use the cell value directly', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'summary', 8, 6);
 
             const lookupValue = ArrayValueObject.createByArray([['B']]);
@@ -288,7 +697,7 @@ describe('Test xlookup', () => {
         });
 
         it('Reference-derived concatenated lookup array should use legacy implicit intersection', async () => {
-            const positionedFunction = new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+            const positionedFunction = getRegisteredFunction<Xlookup>(FUNCTION_NAMES_LOOKUP.XLOOKUP);
             positionedFunction.setRefInfo('unit', 'scorecard', 1, 3);
 
             const laneIds = ArrayValueObject.createByArray([
@@ -309,7 +718,7 @@ describe('Test xlookup', () => {
             modes.setSheetId('shipments');
             modes.setCurrent(1, 6);
 
-            const concatenateFunction = new Concatenate(FUNCTION_NAMES_TEXT.CONCATENATE);
+            const concatenateFunction = getRegisteredFunction<ExcelConcatenate>(FUNCTION_NAMES_TEXT.CONCATENATE);
             const lookupValue = concatenateFunction.calculate(
                 concatenateFunction.calculate(laneIds, StringValueObject.create('|')),
                 modes

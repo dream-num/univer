@@ -45,6 +45,8 @@ import {
     isInternalEditorID,
     IUniverInstanceService,
     JSON1,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
     PositionedObjectLayoutType,
     RxDisposable,
     TextXActionType,
@@ -481,7 +483,8 @@ export function doesDocMutationRequireLayout(
     }
 
     for (const [drawingId, transition] of transitions) {
-        const currentLayoutType = drawings?.[drawingId]?.layoutType;
+        const currentDrawing = drawings?.[drawingId];
+        const currentLayoutType = currentDrawing?.layoutType;
         const before = transition.before ?? currentLayoutType;
         const after = transition.after ?? currentLayoutType;
         if (
@@ -490,6 +493,12 @@ export function doesDocMutationRequireLayout(
             before !== PositionedObjectLayoutType.WRAP_NONE ||
             after !== PositionedObjectLayoutType.WRAP_NONE
         ) {
+            return true;
+        }
+        // Only physical page coordinates are resolved directly from the current model by the drawing renderer.
+        // Other references still require a fresh skeleton position, even without text wrapping.
+        if (currentDrawing?.docTransform?.positionH.relativeFrom !== ObjectRelativeFromH.PAGE ||
+            currentDrawing?.docTransform?.positionV.relativeFrom !== ObjectRelativeFromV.PAGE) {
             return true;
         }
     }
@@ -543,6 +552,28 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         this._initCommandListener();
         this._initInteractionLayoutProtection();
         this._initThemeListener();
+    }
+
+    async prepareForPrint(): Promise<boolean> {
+        if (this._disposed) {
+            return false;
+        }
+
+        const layoutRequestId = ++this._layoutRequestId;
+        // Interactive publications must not replace the complete geometry while print builds its page slices.
+        this._cancelWorkerHandoff();
+        this._layoutCoordinator.cancel();
+        const initialization = this._docLayoutExecutorService.getExecutor()?.renderingFontsReady;
+        await initialization;
+        if (this._disposed || layoutRequestId !== this._layoutRequestId) {
+            return false;
+        }
+
+        this._fontInitialization = initialization ?? null;
+        const skeleton = this._docSkeletonManagerService.getSkeleton();
+        skeleton.makeDirty(true);
+        this._docSkeletonManagerService.recalculate();
+        return true;
     }
 
     private _scheduleVisualFrame(callback: () => void): () => void {
@@ -841,9 +872,18 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             skeleton,
             options.invalidation
         );
+        const viewport = this._context.scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
+        const docsComponent = this._context.mainComponent;
+        const minimumPublicationHeight = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN &&
+            viewport != null && docsComponent instanceof Documents
+            ? Math.max(0, viewport.calcViewportInfo().viewBound.bottom - docsComponent.getOffsetConfig().docsTop)
+            : undefined;
         this._layoutCoordinator.schedule(skeleton, {
             ...options,
             anchor: interactionAnchor,
+            ...(minimumPublicationHeight != null && Number.isFinite(minimumPublicationHeight) && minimumPublicationHeight > 0
+                ? { minimumPublicationHeight }
+                : {}),
             ...(foregroundEndOffset == null ? {} : { foregroundEndOffset }),
             preserveInteractionWindow: interactionAnchor != null && interactionAnchor !== options.anchor,
             // The authoritative Worker recomputes the suffix after the protected
@@ -937,7 +977,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         refreshCompleteSelection: boolean,
         preserveInactiveViewportAnchor: boolean,
         layoutRequestId: number | undefined,
-        deferCompleteDuringInteraction: boolean
+        deferCompleteDuringInteraction: boolean,
+        retryFullWorkerPublication?: () => void
     ): DocLayoutCoordinatorCallbacks {
         const isInitialLayout = options.reason === 'initial';
         return {
@@ -952,7 +993,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 refreshCompleteSelection,
                 preserveInactiveViewportAnchor,
                 layoutRequestId,
-                deferCompleteDuringInteraction
+                deferCompleteDuringInteraction,
+                retryFullWorkerPublication
             ),
         };
     }
@@ -968,7 +1010,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         refreshCompleteSelection: boolean,
         preserveInactiveViewportAnchor: boolean,
         layoutRequestId: number | undefined,
-        deferCompleteDuringInteraction: boolean
+        deferCompleteDuringInteraction: boolean,
+        retryFullWorkerPublication?: () => void
     ): void {
         if (!progress.didPublish) {
             return;
@@ -993,7 +1036,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     refreshCompleteSelection,
                     preserveInactiveViewportAnchor,
                     layoutRequestId,
-                    false
+                    false,
+                    retryFullWorkerPublication
                 ),
                 true
             );
@@ -1006,6 +1050,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             preserveInactiveViewportAnchor
         );
         const applyResult = this._applyLayoutPublication(unitId, skeleton, publication, progress);
+        if (applyResult?.requiresFullPublication) {
+            retryFullWorkerPublication?.();
+            return;
+        }
 
         const editorRenderConfig = this._editorService.getEditorRenderConfig(unitId);
         if (editorRenderConfig && !editorRenderConfig.scrollBar) {
@@ -1098,17 +1146,46 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         mainThreadCallbacks: DocLayoutCoordinatorCallbacks,
         preserveInactiveViewportAnchor: boolean,
         allowRecovery = true,
-        preserveCompletedLayout = false
+        preserveCompletedLayout = false,
+        forceFullPublication = false
     ): void {
         if (layoutRequestId !== this._layoutRequestId) {
             return;
         }
 
+        const acknowledgedLayoutVersion = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN
+            ? skeleton.getAppliedContinuousLayoutVersion()
+            : undefined;
+        const canUseAppliedBase = !forceFullPublication;
+        const retryFullWorkerPublication = () => {
+            this._layoutCoordinator.cancel();
+            this._queueWorkerHandoff(layoutRequestId, () => this._scheduleWorkerLayout(
+                layoutRequestId,
+                unitId,
+                skeleton,
+                options,
+                workerOptions,
+                protectedRange,
+                mainThreadCallbacks,
+                preserveInactiveViewportAnchor,
+                allowRecovery,
+                preserveCompletedLayout,
+                true
+            ));
+        };
         this._layoutCoordinator.scheduleWorker(
             unitId,
             skeleton,
             this._docLayoutExecutorService,
-            workerOptions,
+            {
+                ...workerOptions,
+                ...(acknowledgedLayoutVersion == null
+                    ? {}
+                    : {
+                        acknowledgedLayoutVersion,
+                        ...(canUseAppliedBase ? { appliedLayoutVersion: acknowledgedLayoutVersion } : {}),
+                    }),
+            },
             protectedRange,
             {
                 ...this._createLayoutCallbacks(
@@ -1119,7 +1196,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     false,
                     preserveInactiveViewportAnchor,
                     layoutRequestId,
-                    true
+                    true,
+                    retryFullWorkerPublication
                 ),
                 onComplete: () => {
                     if (layoutRequestId === this._layoutRequestId) {
@@ -1161,8 +1239,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        if (!allowRecovery) {
-            this._logService.error('[DocRenderController]: Worker layout failed; using main-thread layout.', error);
+        if (!allowRecovery || this._docLayoutExecutorService.getExecutor() == null) {
+            // Without a registered executor there is nothing to recover: an earlier initialization
+            // failure already unregistered it, so retrying here only adds a misleading error.
+            this._logService.error(
+                allowRecovery
+                    ? '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
+                    : '[DocRenderController]: Worker layout failed; using main-thread layout.',
+                error
+            );
             this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
             return;
         }

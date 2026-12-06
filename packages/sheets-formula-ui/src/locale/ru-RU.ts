@@ -18,6 +18,21 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-formula-ui': {
+        calculation: {
+            circularTitle: 'Циклическая ссылка',
+            title: 'Параметры вычислений',
+            enable: 'Включить итеративные вычисления',
+            iterations: 'Максимум итераций (1–{0})',
+            change: 'Максимальное изменение',
+            workbook: 'Настройки применяются к текущей книге.',
+            invalidIterations: 'Максимальное число итераций должно быть целым числом от 1 до {0}.',
+            invalidChange: 'Максимальное изменение должно быть конечным положительным числом.',
+            cancel: 'Отмена',
+            confirm: 'ОК',
+            circular: 'Формула содержит циклическую ссылку. Откройте параметры вычислений, чтобы включить итерации.',
+            action: 'Итеративные вычисления',
+        },
+
         shortcut: {
             'quick-sum': 'Быстрая сумма',
         },
@@ -86,11 +101,12 @@ const locale: typeof enUS = {
         },
         operation: {
             copyFormulaOnly: 'Копировать только формулу',
-            pasteFormula: 'Вставить Формулу',
+            pasteFormula: 'Вставить формулу',
         },
 
         rangeSelector: {
             title: 'Выберите диапазон данных',
+            removeRange: 'Удалить диапазон {0}',
             addAnotherRange: 'Добавить диапазон',
             buttonTooltip: 'Выбрать диапазон данных',
             placeHolder: 'Выберите диапазон или введите.',

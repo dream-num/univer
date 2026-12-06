@@ -48,15 +48,17 @@ import {
     DeleteCommentCommand,
     DeleteCommentMutation,
     DeleteCommentTreeCommand,
+    IThreadCommentAuthzService,
     IThreadCommentDataSourceService,
     ResolveCommentCommand,
     ResolveCommentMutation,
+    ThreadCommentAuthzService,
     ThreadCommentDataSourceService,
     ThreadCommentModel,
     UpdateCommentCommand,
     UpdateCommentMutation,
 } from '@univerjs/thread-comment';
-import { IShortcutService, ISidebarService, RediContext } from '@univerjs/ui';
+import { ComponentManager, IShortcutService, ISidebarService, RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
@@ -66,6 +68,7 @@ import { ThreadCommentPanelService } from '../../services/thread-comment-panel.s
 import { MobileThreadCommentPanel } from '../mobile/MobileThreadCommentPanel';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
 import { ThreadCommentPanel } from '../ThreadCommentPanel';
+import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -136,6 +139,14 @@ class TestEditor {
 
     isFocus() {
         return this._record.focused;
+    }
+
+    get docSelectionRenderService() {
+        return {
+            isFocusing: this.isFocus(),
+            getAllTextRanges: () => this.getSelectionRanges(),
+            getAllRectRanges: () => [],
+        };
     }
 
     focus(): void {
@@ -321,6 +332,10 @@ class TestUniverInstanceService {
         return new BehaviorSubject({ id: 'workbook' });
     }
 
+    getUnitType() {
+        return UniverInstanceType.UNIVER_SHEET;
+    }
+
     setCurrentUnitForType(): void {
     }
 }
@@ -361,9 +376,11 @@ function createPanelTestBed() {
         [IShortcutService, { useClass: TestShortcutService as never }],
         [ISidebarService, { useClass: TestSidebarService as never }],
         [IUniverInstanceService, { useClass: TestUniverInstanceService as never }],
+        [IThreadCommentAuthzService, { useClass: ThreadCommentAuthzService }],
         [IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }],
         [LifecycleService],
         [UserManagerService],
+        [ComponentManager],
         [ThreadCommentModel],
         [ThreadCommentPanelService],
     ];
@@ -568,7 +585,7 @@ describe('ThreadCommentPanel', () => {
         root = rendered.root;
         container = rendered.container;
 
-        expect(container.textContent).toContain('thread-comment-ui.editor.placeholder');
+        expect(testBed.injector.get(IEditorService).getAllEditor().size).toBe(1);
         expect(testBed.panelService.activeCommentId).toEqual({
             unitId: UNIT_ID,
             subUnitId: SHEET_ID,
@@ -654,7 +671,7 @@ describe('ThreadCommentPanel', () => {
         root = rendered.root;
         container = rendered.container;
 
-        expect(container.textContent).not.toContain('thread-comment-ui.editor.placeholder');
+        expect(testBed.injector.get(IEditorService).getAllEditor().size).toBe(0);
         expect(onTempCommentClose).toHaveBeenCalledTimes(1);
     });
 
@@ -683,6 +700,54 @@ describe('ThreadCommentPanel', () => {
         });
 
         expect(testBed.panelService.activeCommentId).toBeUndefined();
+    });
+
+    it.each([
+        { unitId: UNIT_ID, subUnitId: SHEET_ID, id: 'open-thread', keepsActive: true },
+        { unitId: 'other-unit', subUnitId: SHEET_ID, id: 'open-thread', keepsActive: false },
+        { unitId: UNIT_ID, subUnitId: 'other-sheet', id: 'open-thread', keepsActive: false },
+        { unitId: UNIT_ID, subUnitId: SHEET_ID, id: 'other-thread', keepsActive: false },
+    ])('handles editor canvas clicks in cell popup $unitId/$subUnitId/$id', (popup) => {
+        const testBed = createPanelTestBed();
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'open-thread', ref: 'A1' }));
+        ({ container, root } = renderPanel(
+            testBed.injector,
+            <>
+                <ThreadCommentPanel
+                    unitId={UNIT_ID}
+                    subUnitId$={new BehaviorSubject<string | undefined>(SHEET_ID)}
+                    type={UniverInstanceType.UNIVER_SHEET}
+                    onAdd={() => undefined}
+                    getSubUnitName={(subUnitId) => subUnitId}
+                />
+                <ThreadCommentTree
+                    unitId={popup.unitId}
+                    subUnitId={popup.subUnitId}
+                    id={popup.id}
+                    location={ThreadCommentTreeLocation.CELL}
+                    type={UniverInstanceType.UNIVER_SHEET}
+                    getSubUnitName={(subUnitId) => subUnitId}
+                />
+            </>
+        ));
+        act(() => {
+            getPanelItem(container!, 'open-thread').click();
+        });
+        const activeComment = testBed.panelService.activeCommentId;
+        expect(activeComment?.commentId).toBe('open-thread');
+
+        const popupElement = document.getElementById(
+            `${ThreadCommentTreeLocation.CELL}-${popup.unitId}-${popup.subUnitId}-${popup.id}`
+        );
+        expect(popupElement).not.toBeNull();
+        // The editor service boundary does not create a renderer canvas in this test.
+        const canvas = document.createElement('canvas');
+        popupElement!.appendChild(canvas);
+        act(() => {
+            canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+        });
+
+        expect(testBed.panelService.activeCommentId).toEqual(popup.keepsActive ? activeComment : undefined);
     });
 
     it('clears the active comment when the primary pointer hits a blank area', () => {

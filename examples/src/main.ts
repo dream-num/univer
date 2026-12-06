@@ -1,3 +1,4 @@
+import { LOCALE_META } from '@univerjs/core';
 import type { ExampleLoader } from './mount-example';
 import type {
     WorkbenchDevice,
@@ -15,7 +16,6 @@ import {
     getDefaultWorkbenchSettings,
     getWorkbenchTheme,
     readWorkbenchSettings,
-    WORKBENCH_LOCALE_META,
     writeWorkbenchSettings,
 } from './workbench-settings';
 import { renderWorkbenchSettingsControl, unmountWorkbenchSettingsControl } from './workbench-settings-control';
@@ -24,7 +24,6 @@ import './global.css';
 const loaders = {
     docs: () => import('./docs/mount'),
     sheets: () => import('./sheets/mount'),
-    slides: () => import('./slides/mount'),
 } satisfies Record<string, ExampleLoader>;
 
 type ExampleName = keyof typeof loaders;
@@ -58,7 +57,7 @@ if (location.search) {
 
 function getExampleName(): ExampleName {
     const name = location.hash.slice(1);
-    if (Object.hasOwn(loaders, name)) {
+    if (Object.prototype.hasOwnProperty.call(loaders, name)) {
         return name as ExampleName;
     }
 
@@ -82,14 +81,13 @@ function getMountOptions(currentSettings = settings) {
 function renderWorkbenchSettings(currentSettings = settings) {
     const theme = getWorkbenchTheme(currentSettings.theme);
 
-    document.documentElement.lang = WORKBENCH_LOCALE_META[currentSettings.locale].tag;
+    document.documentElement.lang = LOCALE_META[currentSettings.locale].tag;
     document.documentElement.dir = currentSettings.direction;
     document.documentElement.dataset.theme = currentSettings.theme;
     document.documentElement.classList.toggle('univer-dark', currentSettings.darkMode);
     document.documentElement.style.setProperty('--workbench-accent', theme.primary[600]);
     renderWorkbenchSettingsControl(settingsContainer, {
         settings: currentSettings,
-        supportsMobile: getExampleName() !== 'slides',
         onDeviceChange,
         onLocaleChange,
         onRegionChange,
@@ -188,7 +186,7 @@ async function onLocaleChange(locale: WorkbenchLocale) {
     await updateWorkbenchSettings({
         ...settings,
         locale,
-        direction: WORKBENCH_LOCALE_META[locale].direction,
+        direction: LOCALE_META[locale].direction,
     });
 }
 

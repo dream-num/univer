@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'توقف در صورت درست بودن',
             createRule: 'ایجاد قانون',
             clear: 'پاک کردن همه قوانین',
             range: 'اعمال محدوده',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: 'شرط نمی‌تواند خالی باشد',
             formulaError: 'فرمول اشتباه',
             rangeError: 'انتخاب نامعتبر',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'محدوده محافظت شده است و شما مجوز تنظیم سبک‌ها را ندارید. برای تنظیم سبک‌ها، لطفا با سازنده تماس بگیرید.',
-            },
         },
     },
 };

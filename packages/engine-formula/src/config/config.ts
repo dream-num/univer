@@ -14,15 +14,10 @@
  * limitations under the License.
  */
 
-import type { Ctor } from '@univerjs/core';
-import type { IFunctionNames } from '../basics/function';
-import type { BaseFunction } from '../functions/base-function';
+import type { FunctionDefinition } from '../functions/base-function';
+import type { IFunctionRegistration } from '../services/function.service';
 
 export const ENGINE_FORMULA_PLUGIN_CONFIG_KEY = 'engine-formula.config';
-
-export const DEFAULT_CYCLE_REFERENCE_COUNT = 1;
-
-export const ENGINE_FORMULA_CYCLE_REFERENCE_COUNT = 'CYCLE_REFERENCE_COUNT';
 
 export const ENGINE_FORMULA_RETURN_DEPENDENCY_TREE = 'RETURN_DEPENDENCY_TREE';
 
@@ -30,7 +25,9 @@ export const configSymbol = Symbol(ENGINE_FORMULA_PLUGIN_CONFIG_KEY);
 
 export interface IUniverEngineFormulaConfig {
     notExecuteFormula?: boolean;
-    function?: Array<[Ctor<BaseFunction>, IFunctionNames]>;
+    function?: FunctionDefinition[];
+    /** Complete registry bootstrap for an isolated calculation context, including built-in functions. */
+    functionRegistry?: readonly IFunctionRegistration[];
 
     /**
      * The formula calculation quantity interval for waiting for the main thread message in the worker. Each time the formula calculates the `intervalCount` quantity, it will receive a main thread message to support stopping the calculation. Default is 500

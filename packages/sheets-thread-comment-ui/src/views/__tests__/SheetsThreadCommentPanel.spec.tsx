@@ -50,15 +50,17 @@ import {
     AddCommentMutation,
     DeleteCommentMutation,
     DeleteCommentTreeCommand,
+    IThreadCommentAuthzService,
     IThreadCommentDataSourceService,
     ResolveCommentCommand,
     ResolveCommentMutation,
+    ThreadCommentAuthzService,
     ThreadCommentDataSourceService,
     ThreadCommentModel,
 } from '@univerjs/thread-comment';
 import { SetActiveCommentOperation, ThreadCommentDraftService, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
 import threadCommentEnUS from '@univerjs/thread-comment-ui/locale/en-US';
-import { IShortcutService, ISidebarService, RediContext } from '@univerjs/ui';
+import { ComponentManager, IShortcutService, ISidebarService, RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
@@ -285,6 +287,14 @@ class TestEditor {
         return this._record.focused;
     }
 
+    get docSelectionRenderService() {
+        return {
+            isFocusing: this.isFocus(),
+            getAllTextRanges: () => this.getSelectionRanges(),
+            getAllRectRanges: () => [],
+        };
+    }
+
     focus(): void {
         this._record.focused = true;
         this.focus$.next(undefined);
@@ -474,6 +484,8 @@ function createTestBed(testWorkbookData: IWorkbookData = workbookData) {
     const injector = univer.__getInjector();
     const get = injector.get.bind(injector) as Injector['get'];
 
+    injector.add([ComponentManager]);
+    injector.add([IThreadCommentAuthzService, { useClass: ThreadCommentAuthzService }]);
     injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
     injector.add([ThreadCommentModel]);
     injector.add([SheetsThreadCommentModel]);
@@ -559,15 +571,6 @@ function dispatchMouseEvent(element: Element, type: string) {
     act(() => {
         element.dispatchEvent(new MouseEvent(type, { bubbles: true }));
     });
-}
-
-function getRootDeleteAction(panelItem: Element) {
-    const header = panelItem.firstElementChild;
-    const controls = header?.lastElementChild;
-    const action = controls?.lastElementChild;
-    expect(action).toBeInstanceOf(HTMLElement);
-
-    return action as HTMLElement;
 }
 
 function waitForTreeRefresh() {
@@ -925,7 +928,7 @@ describe('SheetsThreadCommentPanel', () => {
         root = rendered.root;
         container = rendered.container;
 
-        const addButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Add Comment'));
+        const addButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Add comment'));
         expect(addButton).toBeInstanceOf(HTMLButtonElement);
 
         act(() => {
@@ -1005,8 +1008,11 @@ describe('SheetsThreadCommentPanel', () => {
         dispatchMouseEvent(panelThread!, 'mouseover');
         expect(TestState.shapes).toHaveLength(1);
 
+        const deleteButton = panelThread!.querySelector<HTMLButtonElement>(
+            `button[aria-label="${threadCommentEnUS['thread-comment-ui'].item.delete}"]`
+        )!;
         await act(async () => {
-            getRootDeleteAction(panelThread!).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            deleteButton.click();
             await waitForTreeRefresh();
         });
 
@@ -1159,13 +1165,11 @@ describe('SheetsThreadCommentPanel', () => {
             col: 3,
         });
 
-        const editorPlaceholder = Array.from(container.querySelectorAll('div')).reverse().find((element) => element.textContent === 'Reply or add others with @');
+        const editorPlaceholder = Array.from(container.querySelectorAll('div')).reverse().find((element) => element.textContent === threadCommentEnUS['thread-comment-ui'].panel.addComment);
         expect(editorPlaceholder).toBeInstanceOf(HTMLElement);
-        const editorSurface = editorPlaceholder!.parentElement?.parentElement?.parentElement;
-        expect(editorSurface).toBeInstanceOf(HTMLElement);
 
         await act(async () => {
-            editorSurface!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+            editorPlaceholder!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
             await Promise.resolve();
         });
 

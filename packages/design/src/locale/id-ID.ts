@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Notifikasi',
+            clearInput: 'Hapus input',
             closeBadge: 'Tutup lencana',
             close: 'Tutup',
             menu: 'Menu',
@@ -64,11 +66,15 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Rona',
+            opacity: 'Opasitas',
+            spectrum: 'Spektrum warna',
             more: 'Warna Lainnya',
             cancel: 'Batal',
             confirm: 'OK',
         },
         GradientColorPicker: {
+            add: 'Tambahkan titik gradien',
             linear: 'Linear',
             radial: 'Radial',
             angular: 'Angular',

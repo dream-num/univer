@@ -8,9 +8,9 @@
 
 ## Package Overview
 
-| Package | UMD global | CSS | Locales | Facade entry |
-| --- | --- | :---: | :---: | :---: |
-| `@univerjs/docs` | `UniverDocs` | No | No | Yes |
+| Package | UMD global | CSS | Locales | Facade entry | Worker entry |
+| --- | --- | :---: | :---: | :---: | :---: |
+| `@univerjs/docs` | `UniverDocs` | No | No | Yes | Yes |
 
 ## Installation
 
@@ -20,15 +20,31 @@ pnpm add @univerjs/docs
 npm install @univerjs/docs
 ```
 
-Keep all `@univerjs/*` packages on the same version.
-
 ## Usage
+
+Start with the [integration setup](https://docs.univer.ai/) for your document type, including its required plugins, styles, and locale resources. The snippet below assumes that setup is complete.
 
 ```ts
 import { UniverDocsPlugin } from '@univerjs/docs';
 
 univer.registerPlugin(UniverDocsPlugin);
 ```
+
+### Worker usage
+
+On the main thread, import `UniverDocsLayoutWorkerPlugin` from `@univerjs/docs`. Register it alongside `UniverDocsPlugin` and set `workerFactory` to a function that creates the layout worker.
+
+In the worker entry, import `UniverDocsWorkerPlugin` from `@univerjs/docs/worker`:
+
+```ts
+import { UniverDocsWorkerPlugin } from '@univerjs/docs/worker';
+
+univer.registerPlugin(UniverDocsWorkerPlugin);
+```
+
+## Integration Notes
+
+- Import `@univerjs/docs/facade` when using this package through Univer Facade APIs.
 
 ## Resources
 

@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelXor } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Xor } from '../index';
 
 describe('Test xor function', () => {
-    const textFunction = new Xor(FUNCTION_NAMES_LOGICAL.XOR);
+    let textFunction: ExcelXor;
+
+    beforeEach(() => {
+        textFunction = getRegisteredFunction(FUNCTION_NAMES_LOGICAL.XOR);
+    });
 
     describe('Xor', () => {
         it('logical1 string', () => {

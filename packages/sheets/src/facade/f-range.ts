@@ -21,6 +21,7 @@ import type {
     CellValue,
     CustomData,
     ICellData,
+    ICellInterceptor,
     IColorStyle,
     IDocumentData,
     IObjectMatrixPrimitiveType,
@@ -47,10 +48,9 @@ import type {
     IStyleTypeValue,
     SplitDelimiterEnum,
 } from '@univerjs/sheets';
-import type { IFacadeClearOptions } from './f-worksheet';
-import type { FHorizontalAlignment, FVerticalAlignment } from './utils';
 import {
     BooleanNumber,
+    CellValueType,
     covertCellValue,
     covertCellValues,
     DEFAULT_STYLES,
@@ -62,6 +62,7 @@ import {
     Inject,
     Injector,
     isNullCell,
+    isRealNum,
     Rectangle,
     RichTextValue,
     TextStyleValue,
@@ -79,9 +80,11 @@ import {
     DeleteRangeMoveUpCommand,
     DeleteWorksheetRangeThemeStyleCommand,
     getAddMergeMutationRangeByType,
+    getCellValue,
     getPrimaryForRange,
     InsertRangeMoveDownCommand,
     InsertRangeMoveRightCommand,
+    isCellImage,
     RemoveWorksheetMergeCommand,
     SetBorderBasicCommand,
     SetHorizontalTextAlignCommand,
@@ -97,6 +100,8 @@ import {
     SheetRangeThemeService,
     SplitTextToColumnsCommand,
 } from '@univerjs/sheets';
+import type { IFacadeClearOptions } from './f-worksheet';
+import type { FHorizontalAlignment, FVerticalAlignment } from './utils';
 import { SHEETS_CUSTOM_FIELD_WARNING_MESSAGE } from './const';
 import { FWorkbook } from './f-workbook';
 import { FWorksheet } from './f-worksheet';
@@ -107,6 +112,8 @@ import {
     transformFacadeHorizontalAlignment,
     transformFacadeVerticalAlignment,
 } from './utils';
+
+const EFFECTIVE_CELL_VALUE_INTERCEPTOR_KEY = 'facade.effective-cell-value';
 
 export type FontLine = 'none' | 'underline' | 'line-through';
 export type FontStyle = 'normal' | 'italic';
@@ -419,6 +426,9 @@ export class FRange extends FBaseInitialable {
     /**
      * Return first cell style in this range.
      *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getCellStyles} once instead of calling this method for each cell.
+     *
      * @param {GetStyleType} [type] - The type of the style to get. 'row' means get the composed style of row, col and
      * default worksheet style. 'col' means get the composed style of col, row and default worksheet style.
      * 'cell' means get the style of cell without merging row style, col style and default worksheet style.
@@ -458,7 +468,7 @@ export class FRange extends FBaseInitialable {
      * ```
      */
     getCellStyles(type: GetStyleType = 'row'): Array<Array<TextStyleValue | null>> {
-        const cells = this.getCellDatas();
+        const cells = this.getCellDataGrid();
         return cells.map((row, rowIndex) => row.map((cell, colIndex) => {
             if (!cell) return null;
             const style = type !== 'cell'
@@ -471,8 +481,14 @@ export class FRange extends FBaseInitialable {
     }
 
     /**
-     * Return first cell value in this range
-     * @returns {CellValue | null} The cell value
+     * Returns the unformatted value of the top-left cell, including calculated results and plain text from rich text.
+     * Boolean cells return `true` or `false`. Use {@link FRange.getRawValue} for their stored `1` or `0`.
+     * Use {@link FRange.getDisplayValue} for formatted text.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getValues} once instead of calling this method for each cell.
+     *
+     * @returns {CellValue | null} The cell value, or `null` for an empty cell.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -488,7 +504,11 @@ export class FRange extends FBaseInitialable {
      */
     getValue(): CellValue | null;
     /**
-     * Return first cell value in this range
+     * Returns the unformatted value of the top-left cell in the range or its rich-text content.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getValues} once instead of calling this method for each cell.
+     *
      * @param {true} includeRichText Pass `true` to return a `RichTextValue` for rich-text content instead of plain text.
      * @returns {CellValue | RichTextValue | null} The cell value
      * @example
@@ -510,15 +530,15 @@ export class FRange extends FBaseInitialable {
      */
     getValue(includeRichText: true): Nullable<CellValue | RichTextValue>;
     getValue(includeRichText?: boolean): Nullable<CellValue | RichTextValue> {
-        if (includeRichText) {
-            return this.getValueAndRichTextValue();
-        }
-
-        return this._worksheet.getCell(this._range.startRow, this._range.startColumn)?.v ?? null;
+        return this._getEffectiveCellValue(this._range.startRow, this._range.startColumn, includeRichText);
     }
 
     /**
      * Returns the raw value of the top-left cell in the range. Empty cells return `null`.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getRawValues} once instead of calling this method for each cell.
+     *
      * @returns {Nullable<CellValue>} The raw value of the cell. Returns `null` if the cell is empty.
      * @example
      * ```ts
@@ -544,6 +564,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Returns the displayed value of the top-left cell in the range. The value is a String. Empty cells return an empty string.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getDisplayValues} once instead of calling this method for each cell.
+     *
      * @returns {string} The displayed value of the cell. Returns an empty string if the cell is empty.
      * @example
      * ```ts
@@ -568,8 +592,9 @@ export class FRange extends FBaseInitialable {
     }
 
     /**
-     * Returns the cell values for the cells in the range.
-     * @returns {Nullable<CellValue>[][]} A two-dimensional array of cell values.
+     * Returns the effective values for the cells in the range, using the same rules as {@link FRange.getValue}.
+     * Use {@link FRange.getDisplayValues} for formatted text.
+     * @returns {Nullable<CellValue>[][]} A two-dimensional array of cell values. Empty cells return `null`.
      * @example
      * ```ts
      * // Get plain values
@@ -582,7 +607,7 @@ export class FRange extends FBaseInitialable {
      */
     getValues(): Nullable<CellValue>[][];
     /**
-     * Returns the cell values for the cells in the range.
+     * Returns the effective values or rich-text content for the cells in the range.
      * @param {true} includeRichText Pass `true` to return `RichTextValue` entries for rich-text content instead of plain text.
      * @returns {Nullable<RichTextValue | CellValue>[][]} A two-dimensional array of cell values.
      * @example
@@ -597,23 +622,46 @@ export class FRange extends FBaseInitialable {
      */
     getValues(includeRichText: true): (Nullable<RichTextValue | CellValue>)[][];
     getValues(includeRichText?: true): (Nullable<RichTextValue | CellValue>)[][] {
-        if (includeRichText) {
-            return this.getValueAndRichTextValues();
-        }
-
         const { startRow, endRow, startColumn, endColumn } = this._range;
-        const range: Array<Array<Nullable<CellValue>>> = [];
+        const range: Nullable<CellValue | RichTextValue>[][] = [];
 
         for (let r = startRow; r <= endRow; r++) {
-            const row: Array<Nullable<CellValue>> = [];
+            const row: Nullable<CellValue | RichTextValue>[] = [];
 
             for (let c = startColumn; c <= endColumn; c++) {
-                row.push(this._worksheet.getCell(r, c)?.v ?? null);
+                row.push(this._getEffectiveCellValue(r, c, includeRichText));
             }
 
             range.push(row);
         }
         return range;
+    }
+
+    private _getEffectiveCellValue(row: number, column: number, includeRichText?: boolean): Nullable<CellValue | RichTextValue> {
+        const cell = this._worksheet.getCellWithFilteredInterceptors(
+            row,
+            column,
+            EFFECTIVE_CELL_VALUE_INTERCEPTOR_KEY,
+            (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
+        );
+        if (cell?.p) {
+            if (includeRichText) {
+                return new RichTextValue(cell.p);
+            }
+            if (cell.p.body && !isCellImage(cell.p)) {
+                return getOriginCellValue(cell);
+            }
+        }
+
+        const value = cell?.v;
+        if (cell?.t === CellValueType.BOOLEAN && value != null) {
+            return getCellValue(CellValueType.BOOLEAN, cell) === BooleanNumber.TRUE;
+        }
+        // Older snapshots can store a numeric cell's value as a string.
+        if (cell?.t === CellValueType.NUMBER && typeof value === 'string' && isRealNum(value)) {
+            return Number(value);
+        }
+        return includeRichText ? value : (value ?? null);
     }
 
     /**
@@ -742,8 +790,13 @@ export class FRange extends FBaseInitialable {
     }
 
     /**
-     * Return first cell model data in this range
-     * @returns {ICellData | null} The cell model data
+     * Returns the stored cell data of the top-left cell, using the same raw data as {@link FRange.getCellDataGrid}.
+     * Use {@link FRange.getValue} for the effective value or {@link FRange.getDisplayValue} for formatted text.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getCellDataGrid} once instead of calling this method for each cell.
+     *
+     * @returns {ICellData | null} The stored cell data, or `null` if there is no stored record.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -754,28 +807,20 @@ export class FRange extends FBaseInitialable {
      * ```
      */
     getCellData(): ICellData | null {
-        return this._worksheet.getCell(this._range.startRow, this._range.startColumn) ?? null;
+        return this._worksheet.getCellRaw(this._range.startRow, this._range.startColumn) ?? null;
     }
 
     /**
-     * Alias for getCellDataGrid.
-     * @returns {Nullable<ICellData>[][]} A two-dimensional array of cell data.
-     * @example
-     * ```ts
-     * const fWorkbook = univerAPI.getActiveWorkbook();
-     * const fWorksheet = fWorkbook.getSheetByName('Sheet1');
-     * if (!fWorksheet) return;
-     * const fRange = fWorksheet.getRange('A1:B2');
-     * console.log(fRange.getCellDatas());
-     * ```
+     * @deprecated Use {@link FRange.getCellDataGrid} instead.
+     * @returns {Nullable<ICellData>[][]} A two-dimensional array of stored cell data.
      */
     getCellDatas(): Nullable<ICellData>[][] {
         return this.getCellDataGrid();
     }
 
     /**
-     * Returns the cell data for the cells in the range.
-     * @returns {Nullable<ICellData>[][]} A two-dimensional array of cell data.
+     * Returns the stored cell data for the cells in the range.
+     * @returns {Nullable<ICellData>[][]} A two-dimensional array of stored cell data.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -842,27 +887,8 @@ export class FRange extends FBaseInitialable {
     }
 
     /**
-     * Returns the value and rich text value for the cell at the start of this range.
-     * @returns {Nullable<CellValue | RichTextValue>} The value and rich text value
-     * @internal
-     * @beta
-     * @example
-     * ```ts
-     * const fWorkbook = univerAPI.getActiveWorkbook();
-     * const fWorksheet = fWorkbook.getSheetByName('Sheet1');
-     * if (!fWorksheet) return;
-     * const fRange = fWorksheet.getRange('A1:B2');
-     * console.log(fRange.getValueAndRichTextValue());
-     * ```
-     */
-    private getValueAndRichTextValue(): Nullable<CellValue | RichTextValue> {
-        const cell = this.getCellData();
-        return cell?.p ? new RichTextValue(cell.p) : cell?.v;
-    }
-
-    /**
-     * Returns the value and rich text value for the cells in the range.
-     * @returns {Nullable<CellValue | RichTextValue>[][]} A two-dimensional array of value and rich text value
+     * Returns the effective values or rich-text content for the cells in the range.
+     * @returns {Nullable<CellValue | RichTextValue>[][]} A two-dimensional array of values.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -873,12 +899,15 @@ export class FRange extends FBaseInitialable {
      * ```
      */
     getValueAndRichTextValues(): Nullable<CellValue | RichTextValue>[][] {
-        const dataGrid = this.getCellDatas();
-        return dataGrid.map((row) => row.map((data) => data?.p ? new RichTextValue(data.p) : data?.v));
+        return this.getValues(true);
     }
 
     /**
      * Returns the formula (A1 notation) of the top-left cell in the range, or an empty string if the cell is empty or doesn't contain a formula.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getFormulas} once instead of calling this method for each cell.
+     *
      * @returns {string} The formula for the cell.
      * @example
      * ```ts
@@ -933,6 +962,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Gets whether text wrapping is enabled for top-left cell in the range.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getWraps} once instead of calling this method for each cell.
+     *
      * @returns {boolean} whether text wrapping is enabled for the cell.
      * @example
      * ```ts
@@ -969,7 +1002,7 @@ export class FRange extends FBaseInitialable {
      * ```
      */
     getWraps(): boolean[][] {
-        const cells = this.getCellDatas();
+        const cells = this.getCellDataGrid();
         const styles = this._workbook.getStyles();
         return cells.map((row) => row.map((cell) => styles.getStyleByCell(cell)?.tb === WrapStrategy.WRAP));
     }
@@ -993,6 +1026,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Returns the horizontal alignment of the top-left cell as `left`, `center`, or `normal` (right alignment).
      * Default and other core alignment values return `general`, which is not accepted by `setHorizontalAlignment()`.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getHorizontalAlignments} once instead of calling this method for each cell.
+     *
      * @returns {string} The horizontal alignment of the text in the cell.
      * @example
      * ```ts
@@ -1029,6 +1066,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Returns `top`, `middle`, or `bottom` for the top-left cell; unspecified alignment returns `general`.
      * `general` is a getter result and is not accepted by `setVerticalAlignment()`.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getVerticalAlignments} once instead of calling this method for each cell.
+     *
      * @returns {string} The vertical alignment of the text in the cell.
      * @example
      * ```ts
@@ -1062,7 +1103,12 @@ export class FRange extends FBaseInitialable {
     }
 
     /**
-     * Set custom meta data for first cell in current range.
+     * Set the same custom metadata for every cell in the current range.
+     *
+     * For the same metadata across multiple cells, call this method once on the entire target range.
+     * For different metadata per cell, prefer {@link FRange.setCustomMetaDatas} with a two-dimensional
+     * array matching the range dimensions instead of calling this method for each cell.
+     *
      * @param {CustomData} data The custom meta data
      * @returns {FRange} This range, for chaining
      * @example
@@ -1126,6 +1172,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Returns the custom meta data for the cell at the start of this range.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getCustomMetaDatas} once instead of calling this method for each cell.
+     *
      * @returns {CustomData | null} The custom meta data
      * @example
      * ```ts
@@ -1164,6 +1214,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets basic border properties for the current range.
+     *
+     * For borders on multiple cells, call this method once on the full target range. Border types such as
+     * outer and inner are relative to that range, so applying them to each cell can produce different borders.
+     *
      * @param {BorderType} type The type of border to apply
      * @param {BorderStyleTypes} style The border style
      * @param {string} [color] Optional border color in CSS notation
@@ -1195,6 +1249,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Returns the background color of the top-left cell in the range.
+     *
+     * For multiple cells, create the target range with {@link FWorksheet.getRange} and call
+     * {@link FRange.getBackgrounds} once instead of calling this method for each cell.
+     *
      * @returns {string} The color code of the background.
      * @example
      * ```ts
@@ -1229,6 +1287,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Set background color for current range.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {string} color The background color
      * @returns {FRange} This range, for chaining
      * @example
@@ -1257,6 +1319,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Set background color for current range.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {string} color The background color
      * @returns {FRange} This range, for chaining
      * @example
@@ -1275,6 +1341,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Set rotation for text in current range.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {number} rotation - The rotation angle in degrees
      * @returns This range, for chaining
      * @example
@@ -1299,6 +1369,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Sets the value or specified cell properties for every cell in this range.
      *
+     * For the same value or cell-data update across multiple cells, call this method once on the entire
+     * target range. For different values or updates per cell, prefer {@link FRange.setValues} with a
+     * two-dimensional array or sparse matrix instead of calling this method for each cell.
+     *
      * There are two input modes:
      *
      * - `CellValue` (`number`, `string`, or `boolean`): replaces the cell content. A string starting
@@ -1310,10 +1384,12 @@ export class FRange extends FBaseInitialable {
      * - `ICellData`: updates cell-data fields directly, for explicit control over `v` (value),
      *   `f` (formula), `p` (rich text), `t` (value type), and `s` (style). The object bypasses the
      *   formula and formatted-number parsing above: `{ v: '=SUM(A1:A2)' }` does not set a formula;
-     *   use `{ f: '=SUM(A1:A2)', v: null, p: null }` instead. Omitted content fields are not
-     *   automatically cleared, so use `f: null` and `p: null` when replacing a formula or rich text
-     *   with `v`. Use `v: null` to clear the stored value. Supplied style properties are merged into
-     *   the existing style; `s: null` clears the style.
+     *   use `{ f: '=SUM(A1:A2)', v: null, p: null }` instead. Writing `v` or `p` without `f` and
+     *   `si` replaces the target formula, as writing a scalar value does, and writing `f` without
+     *   `si` disassociates the cell from its previous shared formula. Rich text is still not
+     *   cleared by a value write, so pass `p: null` when replacing rich text with `v`. Use
+     *   `v: null` to clear the stored value. Supplied style properties are merged into the existing
+     *   style; `s: null` clears the style.
      *
      * In both modes, the stored value is converted according to its cell type. Unless an `ICellData`
      * input supplies `t`, the type is inferred from the value, number format, and existing cell type.
@@ -1368,6 +1444,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Sets the value or specified cell properties of the top-left cell in this range.
      * Uses the same scalar parsing and cell-data update rules as {@link FRange.setValue}.
+     *
+     * For multiple cells, prefer {@link FRange.setValues} on the target range with a two-dimensional array
+     * or sparse matrix. To apply the same value to the entire range, use {@link FRange.setValue} once.
+     *
      * @param {CellValue | ICellData} value  The scalar content or cell-data update to apply to the top-left cell only.
      * @returns {FRange} This range, for chaining
      * @example
@@ -1406,6 +1486,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Set the rich text value for the cell at the start of this range.
+     *
+     * For multiple cells, prefer {@link FRange.setRichTextValues} on the target range with a two-dimensional
+     * array matching its dimensions instead of calling this method for each cell.
+     *
      * @param {RichTextValue | IDocumentData} value The rich text value
      * @returns {FRange} The range
      * @example
@@ -1484,6 +1568,10 @@ export class FRange extends FBaseInitialable {
      * Set the cell wrap of the given range.
      * Pass `true` to set `WrapStrategy.WRAP`, or `false` to reset to `WrapStrategy.UNSPECIFIED`.
      * Use `setWrapStrategy()` to explicitly select clipping or overflow behavior.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {boolean} isWrapEnabled Whether to enable wrap
      * @returns {FRange} this range, for chaining
      * @example
@@ -1509,6 +1597,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets whether cells shrink their font size to fit the cell width.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {boolean} enabled Whether to enable shrink-to-fit for this range.
      * @returns {FRange} This range, for chaining.
      * @example
@@ -1529,6 +1621,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the text wrapping strategy for the cells in the range.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {WrapStrategy} strategy The text wrapping strategy
      * @returns {FRange} this range, for chaining
      * @example
@@ -1554,6 +1650,12 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Set the vertical (top to bottom) alignment for the given range (top/middle/bottom).
+     *
+     * In a fixed-height merged cell, overflowing unrotated rich text is clipped to the portion that fits after alignment.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {FVerticalAlignment} alignment The vertical alignment
      * @returns {FRange} this range, for chaining
      * @example
@@ -1579,6 +1681,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Sets the horizontal alignment for the range using `left`, `center`, or `normal`.
      * These parameter names follow Google Apps Script. In Univer, `normal` means right alignment; `right` is not accepted.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {FHorizontalAlignment} alignment The horizontal alignment: `left`, `center`, or `normal` (right alignment).
      * @returns {FRange} this range, for chaining
      * @example
@@ -1604,6 +1710,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Sets cell values or specified cell properties using an array or a sparse matrix.
      * Each entry follows the scalar parsing and cell-data update rules of {@link FRange.setValue}.
+     *
+     * For multiple cells, pass all values or cell-data updates in one call instead of calling this method
+     * on individual cell ranges. Use a matching two-dimensional array for a rectangle, or a sparse matrix
+     * with absolute worksheet coordinates for non-contiguous cells.
      *
      * A two-dimensional array is relative to this range's top-left cell and must match its dimensions.
      * A sparse matrix uses absolute, zero-based worksheet row and column keys. Only supplied entries
@@ -1649,6 +1759,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the font weight for the given range (normal/bold),
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {FontWeight|null} fontWeight The font weight, either 'normal' or 'bold'; a null value resets the font weight.
      * @returns {FRange} This range, for chaining
      * @example
@@ -1691,6 +1805,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the font style for the given range ('italic' or 'normal').
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {FontStyle|null} fontStyle The font style, either 'italic' or 'normal'; a null value resets the font style.
      * @returns {FRange} This range, for chaining
      * @example
@@ -1733,6 +1851,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the font line style of the given range ('underline', 'line-through', or 'none').
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {FontLine|null} fontLine The font line style, either 'underline', 'line-through', or 'none'; a null value resets the font line style.
      * @returns {FRange} This range, for chaining
      * @example
@@ -1811,6 +1933,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the font family, such as "Arial" or "Helvetica".
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {string|null} fontFamily The font family to set; a null value resets the font family.
      * @returns {FRange} This range, for chaining
      * @example
@@ -1841,6 +1967,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the font size, with the size being the point size to use.
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {number|null} size A font size in point size. A null value resets the font size.
      * @returns {FRange} This range, for chaining
      * @example
@@ -1871,6 +2001,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Sets the font color in CSS notation (such as '#ffffff' or 'white').
+     *
+     * To apply the same setting to multiple cells, create the full target range with {@link FWorksheet.getRange}
+     * and call this method once instead of calling it on each cell separately.
+     *
      * @param {string|null} color The font color in CSS notation (such as '#ffffff' or 'white'); a null value resets the color.
      * @returns {FRange} This range, for chaining
      * @example
@@ -2414,6 +2548,10 @@ export class FRange extends FBaseInitialable {
     /**
      * Clears the range content and formatting, or only one of them as specified by the options.
      * Both content and formatting are cleared when both flags are true or both are false.
+     *
+     * To clear multiple cells, create the full target range with {@link FWorksheet.getRange} and call this
+     * method once instead of clearing each cell separately.
+     *
      * @param {IFacadeClearOptions} [options] - Options for clearing the range. If not provided, the contents and formatting are cleared both.
      * @param {boolean} [options.contentsOnly] - If true, the contents of the range are cleared. Effective only when `formatOnly` is false. Defaults to false.
      * @param {boolean} [options.formatOnly] - Clears only formatting when true and `contentsOnly` is false. Defaults to false.
@@ -2452,6 +2590,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Clears content of the range, while preserving formatting information.
+     *
+     * To clear multiple cells, create the full target range with {@link FWorksheet.getRange} and call this
+     * method once instead of clearing each cell separately.
+     *
      * @returns {FRange} This range, for chaining.
      * @example
      * ```typescript
@@ -2475,6 +2617,10 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Clears formatting information of the range, while preserving contents.
+     *
+     * To clear multiple cells, create the full target range with {@link FWorksheet.getRange} and call this
+     * method once instead of clearing each cell separately.
+     *
      * @returns {FRange} This range, for chaining.
      * @example
      * ```typescript
@@ -2635,6 +2781,7 @@ export class FRange extends FBaseInitialable {
      * Returns a copy of the range expanded `Direction.UP` and `Direction.DOWN` if the specified dimension is `Dimension.ROWS`, or `Direction.NEXT` and `Direction.PREVIOUS` if the dimension is `Dimension.COLUMNS`.
      * The expansion of the range is based on detecting data next to the range that is organized like a table.
      * The expanded range covers all adjacent cells with data in them along the specified dimension including the table boundaries.
+     * Cells connected only diagonally do not cause the range to expand.
      * If the original range is surrounded by empty cells along the specified dimension, the range itself is returned.
      * @param {Dimension} [dimension] - The dimension along which to expand the range. If not provided, the range will be expanded in both dimensions.
      * @returns {FRange} The range's data region or a range covering each column or each row spanned by the original range.
@@ -2655,7 +2802,7 @@ export class FRange extends FBaseInitialable {
      * fWorksheet.getRange('D3').setValue(100);
      * fWorksheet.getRange('C4').setValue(100);
      *
-     * // Get C3 data region along the rows dimension, the range will be C2:D4
+     * // Get C3 data region along the rows dimension, the range will be C2:C4
      * const range = fWorksheet.getRange('C3').getDataRegion(univerAPI.Enum.Dimension.ROWS);
      * console.log(range.getA1Notation()); // C2:C4
      *
@@ -2669,78 +2816,57 @@ export class FRange extends FBaseInitialable {
      * ```
      */
     getDataRegion(dimension?: Dimension): FRange {
-        const { startRow, startColumn, endRow, endColumn } = this._range;
+        let { startRow, startColumn, endRow, endColumn } = this._range;
         const maxRows = this._worksheet.getMaxRows();
         const maxColumns = this._worksheet.getMaxColumns();
         const cellMatrix = this._worksheet.getCellMatrix();
-
-        // If the original range is surrounded by empty cells along the specified dimension, the range itself is returned.
-        let newStartRow = startRow;
-        let newStartColumn = startColumn;
-        let newEndRow = endRow;
-        let newEndColumn = endColumn;
-
-        // Four directions or dimension rows
-        if (dimension !== Dimension.COLUMNS) {
-            let topRowHasValue = false;
-            let bottomRowHasValue = false;
-
+        const rowHasData = (row: number): boolean => {
             for (let c = startColumn; c <= endColumn; c++) {
-                if (startRow > 0 && !isNullCell(cellMatrix.getValue(startRow - 1, c))) {
-                    topRowHasValue = true;
-                }
-
-                if (endRow < maxRows - 1 && !isNullCell(cellMatrix.getValue(endRow + 1, c))) {
-                    bottomRowHasValue = true;
-                }
-
-                if (topRowHasValue && bottomRowHasValue) {
-                    break;
+                if (!isNullCell(cellMatrix.getValue(row, c))) {
+                    return true;
                 }
             }
-
-            if (topRowHasValue) {
-                newStartRow = startRow - 1;
-            }
-
-            if (bottomRowHasValue) {
-                newEndRow = endRow + 1;
-            }
-        }
-
-        // Four directions or dimension columns
-        if (dimension !== Dimension.ROWS) {
-            let leftColumnHasValue = false;
-            let rightColumnHasValue = false;
-
+            return false;
+        };
+        const columnHasData = (column: number): boolean => {
             for (let r = startRow; r <= endRow; r++) {
-                if (startColumn > 0 && !isNullCell(cellMatrix.getValue(r, startColumn - 1))) {
-                    leftColumnHasValue = true;
-                }
-
-                if (endColumn < maxColumns - 1 && !isNullCell(cellMatrix.getValue(r, endColumn + 1))) {
-                    rightColumnHasValue = true;
-                }
-
-                if (leftColumnHasValue && rightColumnHasValue) {
-                    break;
+                if (!isNullCell(cellMatrix.getValue(r, column))) {
+                    return true;
                 }
             }
+            return false;
+        };
 
-            if (leftColumnHasValue) {
-                newStartColumn = startColumn - 1;
+        let expanded = true;
+        while (expanded) {
+            expanded = false;
+
+            while (dimension !== Dimension.COLUMNS && startRow > 0 && rowHasData(startRow - 1)) {
+                startRow--;
+                expanded = true;
             }
 
-            if (rightColumnHasValue) {
-                newEndColumn = endColumn + 1;
+            while (dimension !== Dimension.COLUMNS && endRow < maxRows - 1 && rowHasData(endRow + 1)) {
+                endRow++;
+                expanded = true;
+            }
+
+            while (dimension !== Dimension.ROWS && startColumn > 0 && columnHasData(startColumn - 1)) {
+                startColumn--;
+                expanded = true;
+            }
+
+            while (dimension !== Dimension.ROWS && endColumn < maxColumns - 1 && columnHasData(endColumn + 1)) {
+                endColumn++;
+                expanded = true;
             }
         }
 
         return this._injector.createInstance(FRange, this._workbook, this._worksheet, {
-            startRow: newStartRow,
-            startColumn: newStartColumn,
-            endRow: newEndRow,
-            endColumn: newEndColumn,
+            startRow,
+            startColumn,
+            endRow,
+            endColumn,
         });
     }
 
@@ -2865,6 +2991,11 @@ export class FRange extends FBaseInitialable {
 
     /**
      * Updates the formula for this range. The given formula must be in A1 notation.
+     *
+     * For the same formula string across multiple cells, call this method once on the entire target range.
+     * For different formulas per cell, prefer {@link FRange.setFormulas} with a two-dimensional array
+     * matching the range dimensions instead of calling this method for each cell.
+     *
      * @param {string} formula - A string representing the formula to set for the cell.
      * @returns {FRange} This range instance for chaining.
      * @example

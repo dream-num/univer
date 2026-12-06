@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'الإيقاف إذا تحقق الشرط',
             createRule: 'إنشاء قاعدة',
             clear: 'مسح كل القواعد',
             range: 'نطاق التطبيق',
@@ -167,11 +168,6 @@ const locale: typeof enUS = {
             notBlank: 'لا يمكن أن يكون الشرط فارغًا',
             formulaError: 'صيغة خاطئة',
             rangeError: 'تحديد غير صالح',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'النطاق محمي، وليس لديك الإذن بتعيين الأنماط. لتعيين الأنماط، يُرجى التواصل مع المنشئ.',
-            },
         },
     },
 };

@@ -230,7 +230,7 @@ describe('ImageUpdateController', () => {
         controller.dispose();
     });
 
-    it('applies refreshed transform, clip bounds, and behind-text layer to existing images', () => {
+    it.each([DrawingTypeEnum.DRAWING_IMAGE, DrawingTypeEnum.DRAWING_OLE])('updates geometry while loading bitmap sources only for images (type: %s)', (drawingType) => {
         const add$ = new Subject();
         const update$ = new Subject<Array<{ unitId: string; subUnitId: string; drawingId: string }>>();
         const transform = {
@@ -244,9 +244,10 @@ describe('ImageUpdateController', () => {
         const imageParam = {
             behindText: true,
             drawingId: 'shape-3',
-            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            drawingType,
             imageSourceType: ImageSourceType.BASE64,
             source: 'data:image/png;base64,Zm9v',
+            opacity: 0.4,
             srcRect: { bottom: 0, left: 0, right: 0, top: 0 },
             subUnitId: 'sheet-1',
             transform,
@@ -258,6 +259,7 @@ describe('ImageUpdateController', () => {
             setClipBounds: vi.fn(),
             setPrstGeom: vi.fn(),
             setSrcRect: vi.fn(),
+            setOpacity: vi.fn(),
             transformByState: vi.fn(),
         };
         const scene = {
@@ -280,7 +282,11 @@ describe('ImageUpdateController', () => {
             drawingManagerService as never,
             {} as never,
             {} as never,
-            { getUnit: vi.fn(() => createSheetUnit()), getFocusedUnit: vi.fn(() => createSheetUnit()) } as never,
+            {
+                getUnit: vi.fn(() => createSheetUnit()),
+                getFocusedUnit: vi.fn(() => createSheetUnit()),
+                getUnitType: vi.fn(() => UniverInstanceType.UNIVER_SHEET),
+            } as never,
             { renderImages: vi.fn() } as never
         );
 
@@ -300,6 +306,8 @@ describe('ImageUpdateController', () => {
             width: 100,
         });
         expect(imageShape.setClipBounds).toHaveBeenCalledWith(transform.clipBounds);
+        expect(imageShape.setOpacity).toHaveBeenCalledWith(0.4);
+        expect(imageShape.changeSource.mock.calls).toEqual(drawingType === DrawingTypeEnum.DRAWING_IMAGE ? [[imageParam.source]] : []);
         expect(scene.removeObject).toHaveBeenCalledWith(imageShape);
         expect(scene.addObject).toHaveBeenCalledWith(imageShape, DOC_DRAWING_BEHIND_TEXT_LAYER_INDEX);
     });

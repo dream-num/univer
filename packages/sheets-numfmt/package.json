@@ -1,6 +1,6 @@
 {
     "name": "@univerjs/sheets-numfmt",
-    "version": "1.0.2",
+    "version": "1.7.0-alpha.0",
     "private": false,
     "description": "Number format services and commands for Univer Sheets.",
     "author": "DreamNum Co., Ltd. <developer@univer.ai>",
@@ -26,6 +26,7 @@
     ],
     "exports": {
         ".": "./src/index.ts",
+        "./locale/*": "./src/locale/*.ts",
         "./*": "./src/*",
         "./facade": "./src/facade/index.ts"
     },
@@ -45,6 +46,11 @@
                 "import": "./lib/es/*",
                 "require": "./lib/cjs/*",
                 "types": "./lib/types/index.d.ts"
+            },
+            "./locale/*": {
+                "import": "./lib/es/locale/*.js",
+                "require": "./lib/cjs/locale/*.js",
+                "types": "./lib/types/locale/*.d.ts"
             },
             "./facade": {
                 "import": "./lib/es/facade.js",
@@ -69,9 +75,9 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "coverage": "vitest run --coverage",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsrs --noEmit",
         "build:bundle": "univer-cli build",
-        "build:types": "tsc -p tsconfig.node.json",
+        "build:types": "tsrs -p tsconfig.node.json",
         "build": "pnpm run build:bundle && pnpm run build:types"
     },
     "peerDependencies": {
@@ -84,8 +90,8 @@
     },
     "devDependencies": {
         "@univerjs-infra/shared": "workspace:*",
-        "rxjs": "^7.8.2",
-        "typescript": "^6.0.3",
-        "vitest": "^5.0.0"
+        "rxjs": "7.8.2",
+        "tsrs": "7.1.0-beta.tsrs6",
+        "vitest": "^5.1.2"
     }
 }

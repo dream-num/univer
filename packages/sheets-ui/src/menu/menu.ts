@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IColorStyle, Nullable, Workbook } from '@univerjs/core';
+import type { IAccessor, IColorStyle, IStyleData, Nullable, Workbook } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import {
     BooleanNumber,
     composeStyles,
@@ -38,7 +37,7 @@ import {
     WrapStrategy,
 } from '@univerjs/core';
 import { SetTextSelectionsOperation } from '@univerjs/docs';
-import { SetInlineFormatCommand } from '@univerjs/docs-ui';
+import { EditorColorPicker, SetInlineFormatCommand } from '@univerjs/docs-ui';
 import {
     RangeProtectionPermissionEditPoint,
     RangeProtectionPermissionViewPoint,
@@ -74,7 +73,6 @@ import {
     WorksheetSetRowStylePermission,
 } from '@univerjs/sheets';
 import {
-    COLOR_PICKER_COMPONENT,
     CutCommand,
     FONT_FAMILY_COMPONENT,
     FONT_FAMILY_ITEM_COMPONENT,
@@ -83,6 +81,7 @@ import {
     MenuItemType,
 } from '@univerjs/ui';
 import { combineLatest, combineLatestWith, map, Observable, startWith } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import {
     SheetCopyCommand,
     SheetCutCommand,
@@ -109,7 +108,7 @@ import {
 import { SetWorksheetColAutoWidthCommand } from '../commands/commands/set-worksheet-auto-col-width.command';
 import { ISheetClipboardService } from '../services/clipboard/clipboard.service';
 import { FormatPainterStatus, IFormatPainterService } from '../services/format-painter/format-painter.service';
-import { MENU_ITEM_INPUT_COMPONENT } from '../views/menu-item-input/index';
+import { MENU_ITEM_INPUT_COMPONENT } from '../views/menu-item-input/interface';
 import { deriveStateFromActiveSheet$, getCurrentRangeDisable$, getObservableWithExclusiveRange$ } from './menu-util';
 import { getFontStyleAtCursor } from './utils';
 
@@ -169,7 +168,7 @@ export function BoldMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Locale
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }, true),
+        }, true, true),
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
@@ -238,6 +237,7 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
                 worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
                 rangeTypes: [RangeProtectionPermissionEditPoint],
             },
+            true,
             true
         ),
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
@@ -334,7 +334,7 @@ export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<L
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }, true),
+        }, true, true),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }
@@ -355,7 +355,7 @@ export function StrikeThroughMenuItemFactory(accessor: IAccessor): IMenuButtonIt
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }, true),
+        }, true, true),
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
@@ -411,7 +411,7 @@ export function FontFamilySelectorMenuItemFactory(accessor: IAccessor): IMenuSel
         workbookTypes: [WorkbookEditablePermission],
         worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
         rangeTypes: [RangeProtectionPermissionEditPoint],
-    }, true);
+    }, true, true);
 
     return {
         id: SetRangeFontFamilyCommand.id,
@@ -490,7 +490,7 @@ export function ResetTextColorMenuItemFactory(accessor: IAccessor): IMenuButtonI
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }, true),
+        }, true, true),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }
@@ -508,7 +508,7 @@ export function TextColorSelectorMenuItemFactory(accessor: IAccessor): IMenuSele
         selections: [
             {
                 label: {
-                    name: COLOR_PICKER_COMPONENT,
+                    name: EditorColorPicker.componentKey,
                     hoverable: false,
                     selectable: false,
                 },
@@ -541,7 +541,7 @@ export function TextColorSelectorMenuItemFactory(accessor: IAccessor): IMenuSele
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
-        }, true),
+        }, true, true),
     };
 }
 
@@ -572,7 +572,7 @@ export function BackgroundColorSelectorMenuItemFactory(accessor: IAccessor): IMe
         selections: [
             {
                 label: {
-                    name: COLOR_PICKER_COMPONENT,
+                    name: EditorColorPicker.componentKey,
                     hoverable: false,
                     selectable: false,
                 },
@@ -627,6 +627,16 @@ export const HORIZONTAL_ALIGN_CHILDREN = [
         label: 'sheets-ui.align.right',
         icon: 'RightJustifyingIcon',
         value: HorizontalAlign.RIGHT,
+    },
+    {
+        label: 'sheets-ui.align.justified',
+        icon: 'AlignTextBothIcon',
+        value: HorizontalAlign.JUSTIFIED,
+    },
+    {
+        label: 'sheets-ui.align.distributed',
+        icon: 'DistributedAlignIcon',
+        value: HorizontalAlign.DISTRIBUTED,
     },
 ];
 
@@ -798,7 +808,7 @@ export function WrapTextMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<
         value$: deriveStateFromActiveSheet$<WrapStrategy>(univerInstanceService, defaultValue, ({ worksheet }) => new Observable((subscriber) => {
             const disposable = accessor.get(ICommandService).onCommandExecuted((c) => {
                 const id = c.id;
-                if (id !== SetTextWrapCommand.id && id !== SetSelectionsOperation.id && id !== SetWorksheetActiveOperation.id) {
+                if (id !== SetRangeValuesMutation.id && id !== SetSelectionsOperation.id && id !== SetWorksheetActiveOperation.id) {
                     return;
                 }
 
@@ -841,6 +851,20 @@ export function ShrinkToFitMenuItemFactory(accessor: IAccessor): IMenuButtonItem
     const commandService = accessor.get(ICommandService);
     const univerInstanceService = accessor.get(IUniverInstanceService);
     const selectionManagerService = accessor.get(SheetsSelectionsService);
+    const style$ = deriveStateFromActiveSheet$<IStyleData>(univerInstanceService, {}, ({ worksheet }) => new Observable((subscriber) => {
+        const update = () => {
+            const primary = selectionManagerService.getCurrentLastSelection()?.primary;
+            subscriber.next(primary != null ? worksheet.getComposedCellStyle(primary.startRow, primary.startColumn) ?? {} : {});
+        };
+        const disposable = commandService.onCommandExecuted((command) => {
+            if ([SetRangeValuesMutation.id, SetSelectionsOperation.id, SetWorksheetActiveOperation.id].includes(command.id)) {
+                update();
+            }
+        });
+
+        update();
+        return disposable.dispose;
+    }));
 
     return {
         id: SetShrinkToFitCommand.id,
@@ -848,25 +872,15 @@ export function ShrinkToFitMenuItemFactory(accessor: IAccessor): IMenuButtonItem
         icon: 'ShrinkToFitIcon',
         title: 'sheets-ui.toolbar.shrinkToFit',
         tooltip: 'sheets-ui.toolbar.shrinkToFit',
-        activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
-            const update = () => {
-                const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                subscriber.next(primary != null && worksheet.getComposedCellStyle(primary.startRow, primary.startColumn)?.stf === BooleanNumber.TRUE);
-            };
-            const disposable = commandService.onCommandExecuted((command) => {
-                if ([SetRangeValuesMutation.id, SetSelectionsOperation.id, SetWorksheetActiveOperation.id].includes(command.id)) {
-                    update();
-                }
-            });
-
-            update();
-            return disposable.dispose;
-        })),
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
+        activated$: style$.pipe(map((style) => style.stf === BooleanNumber.TRUE && style.tb !== WrapStrategy.WRAP)),
+        disabled$: combineLatest([
+            getCurrentRangeDisable$(accessor, {
+                workbookTypes: [WorkbookEditablePermission],
+                worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
+                rangeTypes: [RangeProtectionPermissionEditPoint],
+            }),
+            style$,
+        ]).pipe(map(([disabled, style]) => disabled || style.tb === WrapStrategy.WRAP)),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }
@@ -1063,6 +1077,7 @@ export function PasteRibbonMenuItemFactory(accessor: IAccessor): IMenuSelectorIt
     return {
         ...PasteSpacialMenuItemFactory(accessor),
         id: PASTE_RIBBON_MENU_ID,
+        icon: 'DocPasteOptionsIcon',
         title: 'sheets-ui.rightClick.paste',
         hidden$: combineLatest([
             getObservableWithExclusiveRange$(accessor, getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)),
@@ -1153,9 +1168,8 @@ export function FitContentMenuItemFactory(accessor: IAccessor): IMenuButtonItem<
         icon: 'AutoHeightDoubleIcon',
         title: 'sheets-ui.rightClick.fitContent',
         disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetSetRowStylePermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetRowStylePermission],
         }),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
@@ -1168,9 +1182,8 @@ export function ColAutoWidthMenuItemFactory(accessor: IAccessor): IMenuButtonIte
         icon: 'AutoWidthDoubleIcon',
         title: 'sheets-ui.rightClick.fitContent',
         disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetSetRowStylePermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetColumnStylePermission],
         }),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
@@ -1292,7 +1305,7 @@ export function SetRowHeightMenuItemFactory(accessor: IAccessor): IMenuButtonIte
     const univerInstanceService = accessor.get(IUniverInstanceService);
     const selectionManagerService = accessor.get(SheetsSelectionsService);
 
-    const min = 2;
+    const min = 0;
 
     return {
         id: SetRowHeightCommand.id,
@@ -1325,9 +1338,8 @@ export function SetRowHeightMenuItemFactory(accessor: IAccessor): IMenuButtonIte
             return disposable.dispose;
         })),
         hidden$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetSetRowStylePermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetRowStylePermission],
         }),
     };
 }
@@ -1337,7 +1349,7 @@ export function SetColWidthMenuItemFactory(accessor: IAccessor): IMenuButtonItem
     const univerInstanceService = accessor.get(IUniverInstanceService);
     const selectionManagerService = accessor.get(SheetsSelectionsService);
 
-    const min = 2;
+    const min = 0;
 
     return {
         id: SetColWidthCommand.id,
@@ -1371,9 +1383,8 @@ export function SetColWidthMenuItemFactory(accessor: IAccessor): IMenuButtonItem
             return disposable.dispose;
         })),
         hidden$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetSetColumnStylePermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetColumnStylePermission],
         }),
     };
 }

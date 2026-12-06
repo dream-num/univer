@@ -18,12 +18,15 @@
 
 import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
 import type { IDocLayoutMountIdentity } from '@univerjs/docs';
+import type { DocumentSkeleton } from '@univerjs/engine-render';
 import {
     CustomDecorationType,
     CustomRangeType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
     JSONX,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
     PositionedObjectLayoutType,
     TextXActionType,
 } from '@univerjs/core';
@@ -174,6 +177,7 @@ function createControllerFixture(options?: {
     selectionIsEditing?: boolean;
     drawings?: Record<string, {
         layoutType: PositionedObjectLayoutType;
+        docTransform?: { positionH: { relativeFrom: ObjectRelativeFromH }; positionV: { relativeFrom: ObjectRelativeFromV } };
     }>;
     snapshot?: Partial<IDocumentData>;
     hasCompleteLayout?: boolean;
@@ -246,7 +250,8 @@ function createControllerFixture(options?: {
         cancelIncrementalLayout: vi.fn(),
         beginExternalLayout: vi.fn(),
         cancelExternalLayout: vi.fn(),
-        applyLayoutPublication: vi.fn(() => {
+        getAppliedContinuousLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
+        applyLayoutPublication: vi.fn((): ReturnType<DocumentSkeleton['applyLayoutPublication']> => {
             publicationApplied = true;
             return { didReplaceProtectedPages: options?.workerReplacesProtectedPages ?? false };
         }),
@@ -716,6 +721,10 @@ describe('doc render controller', () => {
             drawings: {
                 'drawing-1': {
                     layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
                 },
             },
         });
@@ -734,6 +743,38 @@ describe('doc render controller', () => {
 
         expect(skeletonManager.getSkeleton().startIncrementalLayout).not.toHaveBeenCalled();
         expect(skeletonManager.recalculate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [ObjectRelativeFromH.MARGIN, ObjectRelativeFromV.PAGE],
+        [ObjectRelativeFromH.COLUMN, ObjectRelativeFromV.PAGE],
+        [ObjectRelativeFromH.PAGE, ObjectRelativeFromV.MARGIN],
+        [ObjectRelativeFromH.PAGE, ObjectRelativeFromV.LINE],
+        [ObjectRelativeFromH.PAGE, ObjectRelativeFromV.PARAGRAPH],
+    ])('refreshes the skeleton when a relative overlay moves (%s, %s)', (horizontal, vertical) => {
+        const { commandCallbacks, skeletonManager } = createControllerFixture({
+            drawings: {
+                'drawing-1': {
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        positionH: { relativeFrom: horizontal as ObjectRelativeFromH },
+                        positionV: { relativeFrom: vertical as ObjectRelativeFromV },
+                    },
+                },
+            },
+        });
+        commandCallbacks[0]({
+            id: RichTextEditingMutation.id,
+            params: {
+                unitId: 'doc-unit',
+                actions: JSONX.getInstance().replaceOp(
+                    ['drawings', 'drawing-1', 'docTransform', 'positionV', 'posOffset'],
+                    10,
+                    20
+                ),
+            },
+        } satisfies ICommandInfo);
+        expect(skeletonManager.getSkeleton().startIncrementalLayout).toHaveBeenCalledTimes(1);
     });
 
     it('does not start document layout when only the drawing stacking order changes', () => {
@@ -1210,6 +1251,7 @@ describe('doc render controller', () => {
             })),
         });
         const skeleton = skeletonManager.getSkeleton();
+        skeleton.getAppliedContinuousLayoutVersion.mockReturnValue('complete-worker-layout');
 
         commandCallbacks[0]({
             id: RichTextEditingMutation.id,
@@ -1231,6 +1273,10 @@ describe('doc render controller', () => {
             });
         });
         expect(layoutExecutorService.startLayout).toHaveBeenCalledTimes(1);
+        expect(layoutExecutorService.startLayout.mock.calls[0][1]).toMatchObject({
+            acknowledgedLayoutVersion: 'complete-worker-layout',
+            appliedLayoutVersion: 'complete-worker-layout',
+        });
 
         controller.dispose();
     });

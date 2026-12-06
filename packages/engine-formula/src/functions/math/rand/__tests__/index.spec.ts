@@ -14,12 +14,17 @@
  * limitations under the License.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Rand } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Rand } from '../index';
 
 describe('Test rand function', () => {
-    const testFunction = new Rand(FUNCTION_NAMES_MATH.RAND);
+    let testFunction: Rand;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.RAND);
+    });
 
     describe('Rand', () => {
         it('function is normal', () => {

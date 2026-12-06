@@ -22,6 +22,7 @@ import type {
     IRange,
     IRowData,
     IUnitRange,
+    IWorkbookCalculationSettings,
     Nullable,
     ObjectMatrix,
     Styles,
@@ -37,6 +38,9 @@ export const ASYNC_OBJECT_CLASS_TYPE = 'asyncObject';
 export const REFERENCE_OBJECT_CLASS_TYPE = 'referenceObject';
 
 export const VALUE_OBJECT_CLASS_TYPE = 'valueObject';
+
+// Remove a worksheet cache value while keeping any newly calculated spill value visible.
+export const CLEAR_IMPORTED_SPILL_CELL: ICellData = { v: null, t: null };
 
 export enum BooleanValue {
     FALSE = 'FALSE',
@@ -112,7 +116,6 @@ export interface IFormulaExternalReferenceBinding {
 }
 
 export interface IFormulaExternalReferenceResource {
-    schemaVersion: number;
     references: Record<string, IFormulaExternalReferenceBinding>;
 }
 
@@ -232,6 +235,10 @@ export interface ISuperTable {
     showFooter?: boolean;
 }
 
+export interface ISuperTableData extends Omit<ISuperTable, 'titleMap'> {
+    titleMap: Record<string, number>;
+}
+
 export enum TableOptionType {
     ALL = '#All',
     DATA = '#Data',
@@ -246,10 +253,21 @@ export interface IUnitExcludedCell {
 
 export interface IUnitRowData {
     // Calculation transport only: distinguish filter exclusions from manually hidden rows in Workers.
-    [unitId: string]: Nullable<{ [sheetId: string]: IObjectArrayPrimitiveType<Partial<IRowData> & { filtered?: boolean }> }>;
+    [unitId: string]: Nullable<{ [sheetId: string]: IObjectArrayPrimitiveType<Partial<IRowData> & { filtered?: boolean; subtotalFiltered?: boolean }> }>;
 }
 
 export interface IFormulaDatasetConfig {
+    /** Effective region captured for this calculation request. */
+    region?: string;
+    /** Sheet metadata changed; rebind and calculate affected references without forcing all formulas. */
+    dirtyReferenceUnits?: string[];
+    /** Recalculate iteration-sensitive groups and their dependents in these workbooks. */
+    dirtyCalculationRegion?: boolean;
+    dirtyIterationUnits?: string[];
+    /** Snapshot replay limits calculation to affected cycles and their required precedents. */
+    calculateCircularOnly?: boolean;
+    /** Finalize replay by calculating ordinary formulas without advancing complete circular caches. */
+    preserveCircularUnits?: string[];
     formulaData: IFormulaData;
     arrayFormulaCellData: IArrayFormulaUnitCellType;
     arrayFormulaRange: IArrayFormulaRangeType;
@@ -267,9 +285,11 @@ export interface IFormulaDatasetConfig {
     unitSheetNameMap?: IUnitSheetNameMap;
     unitNameMap?: IFormulaUnitNameMap;
     externalReferences?: IFormulaExternalReferences;
-    maxIteration?: number;
+    calculationSettings?: Record<string, IWorkbookCalculationSettings>;
     isCalculateTreeModel?: boolean;
     rowData?: IUnitRowData; // Include rows hidden by filters
+    /** Effective filter exclusions by workbook and sheet. An empty array overrides public filters. */
+    filteredOutRows?: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>>;
 }
 
 export enum ConcatenateType {

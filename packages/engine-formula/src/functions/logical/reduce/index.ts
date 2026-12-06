@@ -52,11 +52,6 @@ export class Reduce extends BaseFunction {
             _arrayReference = null;
         }
 
-        if (_initialValue.isArray()) {
-            return _initialValue.mapValue((initialValueObject) =>
-                this._handleSingleValueObject(initialValueObject, _array, lambda, _initialValueReference, _arrayReference));
-        }
-
         return this._handleSingleValueObject(_initialValue, _array, lambda, _initialValueReference, _arrayReference);
     }
 
@@ -67,10 +62,6 @@ export class Reduce extends BaseFunction {
         _initialValue_reference: Nullable<BaseReferenceObject>,
         _array_reference: Nullable<BaseReferenceObject>
     ): BaseValueObject {
-        if (initialValue.isError()) {
-            return initialValue;
-        }
-
         if (array.isError()) {
             return array;
         }
@@ -98,10 +89,6 @@ export class Reduce extends BaseFunction {
             for (let c = 0; c < columnCount; c++) {
                 let valueObject: FunctionVariantType = array.isArray() ? (array as ArrayValueObject).get(r, c) as BaseValueObject : array;
 
-                if (valueObject.isError()) {
-                    return valueObject;
-                }
-
                 if (_array_reference) {
                     const { startRow, startColumn } = _array_reference.getRangePosition();
                     const range: IRange = {
@@ -115,10 +102,6 @@ export class Reduce extends BaseFunction {
                 }
 
                 let value = _lambda.execute(accumulator, valueObject) as BaseValueObject;
-
-                if (value.isError()) {
-                    return value;
-                }
 
                 if (value.isNull()) {
                     value = NumberValueObject.create(0);

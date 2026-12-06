@@ -18,10 +18,11 @@ import type { VariantProps } from 'class-variance-authority';
 import type { InputHTMLAttributes } from 'react';
 import { CloseIcon } from '@univerjs/icons';
 import { cva } from 'class-variance-authority';
-import { forwardRef, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { borderClassName } from '../../helper/class-utilities';
+import { forwardRef, useContext, useEffect, useRef, useState } from 'react';
+import { borderClassName, inputStateClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
 import { ConfigContext } from '../config-provider/ConfigProvider';
+import { FormLayoutContext } from '../form-layout/FormLayout';
 
 type InputProps = InputHTMLAttributes<HTMLInputElement>;
 
@@ -29,10 +30,10 @@ export const inputVariants = cva(
     `
       univer-box-border univer-w-full univer-rounded-md univer-bg-gray-0 univer-text-gray-900 univer-transition-colors
       univer-duration-200
-      placeholder:univer-text-gray-400
-      focus:univer-border-primary-600 focus:univer-outline-none focus:univer-ring-2 focus:univer-ring-primary-50
+      placeholder:univer-text-gray-500
+      motion-reduce:univer-transition-none
       dark:!univer-bg-gray-700 dark:!univer-text-gray-0
-      dark:focus:!univer-ring-primary-900
+      dark:placeholder:univer-text-gray-300
     `,
     {
         variants: {
@@ -49,7 +50,7 @@ export const inputVariants = cva(
     }
 );
 
-export interface IInputProps extends Pick<InputProps, 'dir' | 'onFocus' | 'onBlur'>,
+export interface IInputProps extends Omit<InputProps, 'onChange' | 'size' | 'slot' | 'value'>,
     VariantProps<typeof inputVariants> {
     autoFocus?: boolean;
     className?: string;
@@ -75,7 +76,7 @@ export const Input = forwardRef<HTMLInputElement, IInputProps>(
         type = 'text',
         placeholder,
         value,
-        size = 'small',
+        size,
         allowClear = false,
         disabled = false,
         onClick,
@@ -88,55 +89,73 @@ export const Input = forwardRef<HTMLInputElement, IInputProps>(
         inputStyle,
         ...props
     }, ref) => {
-        const { direction } = useContext(ConfigContext);
+        const { direction, locale } = useContext(ConfigContext);
+        const invalid = useContext(FormLayoutContext);
+        const inputRef = useRef<HTMLInputElement>(null);
+
+        const mergedRef = (node: HTMLInputElement | null) => {
+            if (ref) {
+                if (typeof ref === 'function') {
+                    ref(node);
+                } else {
+                    ref.current = node;
+                }
+            }
+            inputRef.current = node;
+        };
 
         const handleClear = (e: React.MouseEvent) => {
             e.stopPropagation();
             onChange?.('');
+            inputRef.current?.focus();
         };
 
         const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
             onChange?.(e.target.value);
         };
 
-        const hasSlotContent = useMemo(() => {
-            return (allowClear && value && !disabled) || slot;
-        }, [allowClear, disabled, slot, value]);
+        const showClearButton = Boolean(allowClear && value && !disabled);
+        const hasSlotContent = showClearButton || Boolean(slot);
 
-        const [paddingRight, setPaddingRight] = useState(0);
+        const [slotPadding, setSlotPadding] = useState(0);
         const slotRef = useRef<HTMLDivElement>(null);
 
         useEffect(() => {
-            let observer: MutationObserver | null = null;
-            if (slot && slotRef.current) {
-                observer = new MutationObserver(() => {
-                    if (slotRef.current) {
-                        setPaddingRight(slotRef.current.offsetWidth + 4 * 2);
-                    }
-                });
-
-                observer.observe(slotRef.current, { childList: true, subtree: true });
-
-                setPaddingRight(slotRef.current.offsetWidth + 4 * 2);
+            if (!slot || !slotRef.current) {
+                return;
             }
 
-            return () => observer?.disconnect();
-        }, [slotRef.current]);
+            const slotEl = slotRef.current;
+            const updatePadding = () => {
+                const width = slotEl.offsetWidth;
+                setSlotPadding(width > 0 ? width + 12 : 0);
+            };
 
-        useEffect(() => {
-            if (allowClear && !(slot && slotRef.current)) setPaddingRight(26);
-        }, []); // only enough for init, otherwise it works again when you click it
+            const mutationObserver = new MutationObserver(updatePadding);
+            mutationObserver.observe(slotEl, { childList: true, subtree: true });
 
-        const shouldOmitDefaultPadding = direction === 'rtl' && paddingRight === 0;
-        const mergedInputStyle = shouldOmitDefaultPadding
-            ? inputStyle
-            : direction === 'rtl'
-                ? { ...inputStyle, paddingLeft: paddingRight }
-                : { ...inputStyle, paddingRight };
+            const resizeObserver = typeof ResizeObserver !== 'undefined'
+                ? new ResizeObserver(updatePadding)
+                : null;
+            resizeObserver?.observe(slotEl);
+
+            updatePadding();
+
+            return () => {
+                mutationObserver.disconnect();
+                resizeObserver?.disconnect();
+            };
+        }, [slot]);
+
+        const paddingSide = direction === 'rtl' ? 'paddingLeft' : 'paddingRight';
+        const mergedInputStyle = slot && slotPadding > 0
+            ? { [paddingSide]: slotPadding, ...inputStyle }
+            : inputStyle;
 
         return (
             <div
                 data-u-comp="input"
+                dir={direction}
                 className={clsx(
                     'univer-relative univer-inline-flex univer-w-full univer-items-center univer-rounded-md',
                     disabled && 'univer-cursor-not-allowed',
@@ -145,16 +164,24 @@ export const Input = forwardRef<HTMLInputElement, IInputProps>(
                 style={style}
             >
                 <input
-                    ref={ref}
+                    ref={mergedRef}
                     type={type}
                     className={clsx(
                         inputVariants({ size }),
                         borderClassName,
+                        inputStateClassName,
+                        !disabled && `
+                          hover:univer-border-gray-300
+                          dark:hover:!univer-border-gray-500
+                        `,
                         disabled && `
                           univer-cursor-not-allowed univer-bg-gray-50 univer-text-gray-400
-                          dark:!univer-text-gray-500
+                          dark:!univer-bg-gray-800 dark:!univer-text-gray-500
                         `,
-                        (allowClear && !slot) && (direction === 'rtl' ? 'univer-pl-8' : 'univer-pr-8'),
+                        allowClear && !slot && `
+                          univer-pr-8
+                          rtl:univer-pl-8 rtl:univer-pr-2
+                        `,
                         inputClass
                     )}
                     placeholder={placeholder}
@@ -168,29 +195,38 @@ export const Input = forwardRef<HTMLInputElement, IInputProps>(
                     onBlur={onBlur}
                     style={mergedInputStyle}
                     {...props}
+                    aria-invalid={props['aria-invalid'] ?? (invalid || undefined)}
                 />
                 {hasSlotContent && (
                     <div
-                        className={clsx(
-                            'univer-absolute univer-flex univer-items-center univer-gap-1 univer-rounded-full',
-                            direction === 'rtl' ? 'univer-left-2' : 'univer-right-2'
-                        )}
+                        className={`
+                          univer-absolute univer-right-2 univer-flex univer-items-center univer-gap-1
+                          univer-rounded-full
+                          rtl:univer-left-2 rtl:univer-right-auto
+                        `}
                         ref={slotRef}
                     >
                         {slot}
-                        {allowClear && value && !disabled && (
+                        {showClearButton && (
                             <button
                                 type="button"
+                                aria-label={locale?.Accessibility.clearInput}
+                                onMouseDown={(e) => e.preventDefault()}
                                 onClick={handleClear}
                                 className={`
                                   univer-flex univer-size-4 univer-cursor-pointer univer-items-center
-                                  univer-rounded-full univer-border-none univer-bg-transparent univer-p-1
-                                  univer-text-gray-400 univer-transition-colors univer-duration-200
-                                  hover:univer-text-gray-500
-                                  focus:univer-outline-none
+                                  univer-justify-center univer-rounded-full univer-border-none univer-bg-transparent
+                                  univer-p-0 univer-text-gray-500 univer-outline-none univer-transition-colors
+                                  univer-duration-200
+                                  hover:univer-bg-gray-100 hover:univer-text-gray-900
+                                  focus-visible:univer-ring-2 focus-visible:univer-ring-primary-600
+                                  motion-reduce:univer-transition-none
+                                  dark:!univer-text-gray-300
+                                  dark:hover:!univer-bg-gray-600 dark:hover:!univer-text-gray-0
+                                  dark:focus-visible:!univer-ring-primary-300
                                 `}
                             >
-                                <CloseIcon className="univer-size-3" />
+                                <CloseIcon aria-hidden="true" className="univer-size-3" />
                             </button>
                         )}
                     </div>
@@ -199,3 +235,5 @@ export const Input = forwardRef<HTMLInputElement, IInputProps>(
         );
     }
 );
+
+Input.displayName = 'Input';

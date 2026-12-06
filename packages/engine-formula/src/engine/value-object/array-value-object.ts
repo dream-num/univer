@@ -14,26 +14,57 @@
  * limitations under the License.
  */
 
+import type { NumericTuple } from '@flatten-js/interval-tree';
 import type { Nullable } from '@univerjs/core';
-import type { callbackMapFnType, IArrayValueObject } from './base-value-object';
 import { DateSystem, isRealNum } from '@univerjs/core';
+import type { ColumnValueIndex } from '../../basics/inverted-index-cache';
+import type { FormulaCalculationCache } from '../../services/formula-cache.service';
+import type { callbackMapFnType, IArrayValueObject } from './base-value-object';
+import { reverseCompareOperator } from '../../basics/calculate';
 import { BooleanValue } from '../../basics/common';
 import { ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
-import { CELL_INVERTED_INDEX_CACHE } from '../../basics/inverted-index-cache';
+import { UNGROUPED_VALUE_KEY } from '../../basics/inverted-index-cache';
 import { regexTestArrayValue } from '../../basics/regex';
 import { compareToken } from '../../basics/token';
-import { ArrayBinarySearchType, ArrayOrderSearchType, getCompare, isWildcard } from '../utils/compare';
+import {
+    ArrayBinarySearchType,
+    ArrayOrderSearchType,
+    compareLiteralStrings,
+    getCompare,
+    isLiteralTextMatch,
+    isWildcard,
+    normalizeTextForComparison,
+} from '../utils/compare';
 import { stringIsNumberPattern } from '../utils/numfmt-kit';
-import { BaseValueObject, ErrorValueObject } from './base-value-object';
+import { arithmeticOperandError, BaseValueObject, ErrorValueObject } from './base-value-object';
 import {
     BooleanValueObject,
     createBooleanValueObjectByRawValue,
     createNumberValueObjectByRawValue,
     createStringValueObjectByRawValue,
+    getLastNumberWrite,
     NullValueObject,
+    numberChangedSince,
     NumberValueObject,
     StringValueObject,
 } from './primitive-object';
+
+function containsIndexedRow(intervals: NumericTuple[], row: number): boolean {
+    let low = 0;
+    let high = intervals.length - 1;
+    while (low <= high) {
+        const middle = Math.floor((low + high) / 2);
+        const [start, end] = intervals[middle];
+        if (row < start) {
+            high = middle - 1;
+        } else if (row > end) {
+            low = middle + 1;
+        } else {
+            return true;
+        }
+    }
+    return false;
+}
 
 enum BatchOperatorType {
     MINUS,
@@ -51,11 +82,129 @@ enum BatchOperatorType {
     ATAN2,
 }
 
+const NUMERIC_BATCH_OPERATORS = new Set([
+    BatchOperatorType.PLUS,
+    BatchOperatorType.MINUS,
+    BatchOperatorType.MULTIPLY,
+    BatchOperatorType.DIVIDED,
+    BatchOperatorType.POW,
+]);
+
+const compareFormulaArray = Symbol('compareFormulaArray');
+export const rangeCacheIdentity = Symbol('rangeCacheIdentity');
+export const worksheetComparisonIndex = Symbol('worksheetComparisonIndex');
+export const createOwnedArray = Symbol('createOwnedArray');
+
+export function compareFormulaValues(left: BaseValueObject, right: BaseValueObject, operator: compareToken): BaseValueObject {
+    if (left instanceof ArrayValueObject && left.compare === ArrayValueObject.prototype.compare) {
+        return left[compareFormulaArray](right, operator);
+    }
+    if (right instanceof ArrayValueObject && right.compare === ArrayValueObject.prototype.compare &&
+        (left.compare === NumberValueObject.prototype.compare || left.compare === StringValueObject.prototype.compare ||
+            left.compare === BooleanValueObject.prototype.compare || left.compare === NullValueObject.prototype.compare)) {
+        return right[compareFormulaArray](left, reverseCompareOperator(operator));
+    }
+    return compareFormulaScalars(left, right, operator);
+}
+
+function compareFormulaScalars(left: BaseValueObject, right: BaseValueObject, operator: compareToken) {
+    if (right.isString() && (left.compare === StringValueObject.prototype.compare || left.compare === NullValueObject.prototype.compare)) {
+        const text = left.isNull() ? '' : normalizeTextForComparison(String(left.getValue()));
+        return BooleanValueObject.create(compareLiteralStrings(text, normalizeTextForComparison(String(right.getValue())), operator));
+    }
+    return left.compare(right, operator);
+}
+
+function evaluateScalarOperator(
+    left: Nullable<BaseValueObject>,
+    right: Nullable<BaseValueObject>,
+    operation: BatchOperatorType,
+    operator?: compareToken,
+    isCaseSensitive?: boolean,
+    literalText?: boolean
+): BaseValueObject {
+    if (!left || !right) {
+        return ErrorValueObject.create(ErrorType.NA);
+    }
+    if (left.isError()) {
+        return left;
+    }
+    if (right.isError()) {
+        return NUMERIC_BATCH_OPERATORS.has(operation) ? arithmeticOperandError(left) ?? right : right;
+    }
+    switch (operation) {
+        case BatchOperatorType.COMPARE:
+            if (!operator) return ErrorValueObject.create(ErrorType.VALUE);
+            return literalText ? compareFormulaScalars(left, right, operator) : left.compare(right, operator, isCaseSensitive);
+        case BatchOperatorType.PLUS:
+            return left.plus(right);
+        case BatchOperatorType.MINUS:
+            return left.minus(right);
+        case BatchOperatorType.MULTIPLY:
+            return left.multiply(right);
+        case BatchOperatorType.DIVIDED:
+            return left.divided(right);
+        case BatchOperatorType.MOD:
+            return left.mod(right);
+        case BatchOperatorType.CONCATENATE_FRONT:
+            return left.concatenateFront(right);
+        case BatchOperatorType.CONCATENATE_BACK:
+            return left.concatenateBack(right);
+        case BatchOperatorType.POW:
+            return left.pow(right);
+        case BatchOperatorType.ROUND:
+            return left.round(right);
+        case BatchOperatorType.FLOOR:
+            return left.floor(right);
+        case BatchOperatorType.ATAN2:
+            return left.atan2(right);
+        case BatchOperatorType.CEIL:
+            return left.ceil(right);
+    }
+}
+
 enum ArrayCalculateType {
     PRODUCT,
     ROW,
     COLUMN,
     SINGLE,
+}
+
+/** Literal text order: case-insensitive, and ? and * are ordinary characters rather than wildcards. */
+function compareTextOrder(left: string, right: string): number {
+    const leftText = normalizeTextForComparison(left);
+    const rightText = normalizeTextForComparison(right);
+
+    if (leftText === rightText) {
+        return 0;
+    }
+
+    return leftText.localeCompare(rightText) < 0 ? -1 : 1;
+}
+
+/**
+ * Order two values for the next smaller or larger item that XLOOKUP and XMATCH match modes -1
+ * and 1 fall back to. Text compares as text, so ? and * inside an array item are ordinary
+ * characters, and the other types keep the order of the value objects.
+ */
+function compareOrderValues(left: BaseValueObject, right: BaseValueObject): number {
+    if (left.isString() && right.isString()) {
+        return compareTextOrder(String(left.getValue()), String(right.getValue()));
+    }
+
+    if (left.isEqual(right).getValue() === true) {
+        return 0;
+    }
+
+    if (left.isLessThan(right).getValue() === true) {
+        return -1;
+    }
+
+    if (left.isGreaterThan(right).getValue() === true) {
+        return 1;
+    }
+
+    return 0;
 }
 
 export function transformToValueObject(
@@ -86,7 +235,7 @@ export function transformToValue(array: Nullable<BaseValueObject>[][] = []) {
     const arrayValueList: Array<Array<string | number | boolean | null>> = [];
 
     for (let r = 0; r < array.length; r++) {
-        const row = array[r];
+        const row = array[r] ?? [];
 
         if (arrayValueList[r] == null) {
             arrayValueList[r] = [];
@@ -109,6 +258,18 @@ export function transformToValue(array: Nullable<BaseValueObject>[][] = []) {
 }
 
 export class ArrayValueObject extends BaseValueObject {
+    private _calculationCache: FormulaCalculationCache | undefined;
+
+    withCalculationCache(cache: FormulaCalculationCache | undefined): this {
+        if (this._calculationCache && cache !== this._calculationCache) this._clearCache();
+        this._calculationCache = cache;
+        return this;
+    }
+
+    getCalculationCache() {
+        return this._calculationCache;
+    }
+
     /**
      * Create an array value object based on the string or IArrayValueObject data.
      * @param rawValue
@@ -116,6 +277,16 @@ export class ArrayValueObject extends BaseValueObject {
      */
     static create(rawValue: string | IArrayValueObject, dateSystem?: DateSystem) {
         return new ArrayValueObject(rawValue, dateSystem);
+    }
+
+    static [createOwnedArray](data: IArrayValueObject, dateSystem?: DateSystem) {
+        const array = new ArrayValueObject(data, dateSystem);
+        array._matrixExposed = false;
+        array._canReadWorksheetIndex = data.useInvertedIndexCache === true;
+        if (array._canReadWorksheetIndex && getLastNumberWrite().version !== 0) {
+            array._checkedNumberVersion = getLastNumberWrite().version;
+        }
+        return array;
     }
 
     /**
@@ -135,10 +306,27 @@ export class ArrayValueObject extends BaseValueObject {
             column: -1,
         };
 
-        return new ArrayValueObject(arrayValueObjectData);
+        return ArrayValueObject[createOwnedArray](arrayValueObjectData);
     }
 
     private _values: Nullable<BaseValueObject>[][] = [];
+
+    private _matrixExposed = false;
+
+    // Only an unmodified, engine-owned worksheet snapshot shares the coordinate index.
+    private _canReadWorksheetIndex = false;
+
+    private _rangeCacheIdentity?: object;
+    declare private _checkedNumberVersion?: number;
+    declare private _unrelatedWriters?: WeakSet<object>;
+
+    [rangeCacheIdentity]() {
+        // A caller holding the raw matrix can edit it without going through set().
+        if (!this._matrixExposed) {
+            this._checkSharedNumberWrites();
+            return this._rangeCacheIdentity ??= {};
+        }
+    }
 
     private _rowCount: number = -1;
 
@@ -163,7 +351,7 @@ export class ArrayValueObject extends BaseValueObject {
     /**
      * The default value of the array, null values in comparison results support setting to false
      */
-    private _defaultValue: Nullable<BaseValueObject> = null;
+    private _defaultValue: Nullable<BaseValueObject>;
 
     private _flattenPosition: Nullable<{
         stringArray: BaseValueObject[];
@@ -176,6 +364,8 @@ export class ArrayValueObject extends BaseValueObject {
         super(dateSystem);
 
         this._values = this._formatValue(rawValue, dateSystem);
+        // A public matrix input is already a writable alias, even before getArrayValue().
+        this._matrixExposed = typeof rawValue !== 'string';
     }
 
     override dispose(): void {
@@ -185,9 +375,11 @@ export class ArrayValueObject extends BaseValueObject {
         //     });
         // });
 
+        this._calculationCache = undefined;
         this._values = [];
 
         this._defaultValue = null;
+        this._matrixExposed = false;
 
         this._flattenPosition = null;
 
@@ -205,6 +397,17 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     setRowCount(rowCount: number) {
+        if (rowCount === this._rowCount) return;
+        this._clearCache();
+        if (this._defaultValue && rowCount >= 0) {
+            if (rowCount < this._values.length) {
+                this._values.length = rowCount;
+            } else if (this._matrixExposed) {
+                for (let r = this._rowCount; r < rowCount; r++) {
+                    this._values[r] = new Array(this._columnCount).fill(this._defaultValue);
+                }
+            }
+        }
         this._rowCount = rowCount;
     }
 
@@ -213,15 +416,32 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     setColumnCount(columnCount: number) {
+        if (columnCount === this._columnCount) return;
+        this._clearCache();
+        if (this._defaultValue && columnCount >= 0) {
+            if (columnCount < this._columnCount) {
+                this._values.forEach((row) => {
+                    if (row && row.length > columnCount) row.length = columnCount;
+                });
+            } else if (this._matrixExposed) {
+                for (let r = 0; r < this._rowCount; r++) {
+                    const row = this._values[r] ??= new Array(this._columnCount).fill(null);
+                    row.length = columnCount;
+                    row.fill(this._defaultValue, this._columnCount);
+                }
+            }
+        }
         this._columnCount = columnCount;
     }
 
     setCurrent(row: number, column: number) {
+        if (row !== this._currentRow || column !== this._currentColumn) this._clearCache();
         this._currentRow = row;
         this._currentColumn = column;
     }
 
     setUnitId(unitId: string) {
+        if (unitId !== this._unitId) this._clearCache();
         this._unitId = unitId;
     }
 
@@ -230,6 +450,7 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     setSheetId(sheetId: string) {
+        if (sheetId !== this._sheetId) this._clearCache();
         this._sheetId = sheetId;
     }
 
@@ -246,7 +467,41 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     usesInvertedIndexCache() {
-        return this._useInvertedIndexCache;
+        return this._useInvertedIndexCache && this._calculationCache != null && !this._calculationCache.closed;
+    }
+
+    [worksheetComparisonIndex]() {
+        if (this._canReadWorksheetIndex && this.usesInvertedIndexCache()) {
+            this._checkSharedNumberWrites();
+            if (this._canReadWorksheetIndex) return this._calculationCache!.invertedIndex;
+        }
+    }
+
+    private _checkSharedNumberWrites() {
+        const previous = this._checkedNumberVersion ?? 0;
+        const writer = getLastNumberWrite();
+        if (previous === writer.version) return;
+        this._checkedNumberVersion = writer.version;
+        if (!this._canReadWorksheetIndex && !this._rangeCacheIdentity) return;
+        // An intervening write to another cell requires checking all changes since the last lookup.
+        if (writer.since <= previous + 1 && this._unrelatedWriters?.has(writer)) return;
+        if (this._containsChangedNumber(previous)) {
+            this._canReadWorksheetIndex = false;
+            this._rangeCacheIdentity = undefined;
+        } else {
+            (this._unrelatedWriters ??= new WeakSet()).add(writer);
+        }
+    }
+
+    private _containsChangedNumber(version: number) {
+        if (numberChangedSince(this._defaultValue, version)) return true;
+        for (const row of this._values) {
+            if (!row) continue;
+            for (const cell of row) {
+                if (numberChangedSince(cell, version)) return true;
+            }
+        }
+        return false;
     }
 
     usesLegacyImplicitForAggregate() {
@@ -257,12 +512,31 @@ export class ArrayValueObject extends BaseValueObject {
         this._legacyImplicitForAggregate = value;
     }
 
+    private _fillMissingValues(fallback = this._defaultValue) {
+        if (!this._defaultValue) {
+            return;
+        }
+        for (let r = 0; r < this._rowCount; r++) {
+            const row = this._values[r] ??= new Array(this._columnCount);
+            for (let c = 0; c < this._columnCount; c++) {
+                row[c] ??= fallback;
+            }
+        }
+    }
+
     override getArrayValue() {
+        if (!this._matrixExposed) {
+            this._fillMissingValues();
+            // Callers can mutate the returned matrix after a subsequent slice or flatten.
+            this._clearCache();
+            this._matrixExposed = true;
+        }
         return this._values;
     }
 
     override setArrayValue(value: BaseValueObject[][]) {
         this._clearCache();
+        this._matrixExposed = true;
         this._values = value;
     }
 
@@ -271,48 +545,34 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     setDefaultValue(value: Nullable<BaseValueObject>) {
+        if (value === this._defaultValue) return;
+        // Keep the declared shape when clearing the fallback on a sparse result.
+        if (value == null) this._fillMissingValues(null);
+        this._clearCache();
         this._defaultValue = value;
     }
 
     get(row: number, column: number) {
-        // const rowValues = this._values[row];
-        // if (rowValues == null) {
-        //     return null;
-        // }
-
-        // const v = rowValues[column];
-        // if (v == null) {
-        //     return null;
-        // }
-        return this._values[row]?.[column] || this._defaultValue;
+        return this._values[row]?.[column] ?? this._defaultValue ?? null;
     }
 
     getRealValue(row: number, column: number) {
-        const rowValues = this._values[row];
-        if (rowValues == null) {
-            return null;
-        }
-
-        const v = rowValues[column];
-        if (v == null) {
-            return null;
-        }
-        return v;
+        return this._values[row]?.[column] ?? null;
     }
 
     getValueOrDefault(row: number, column: number) {
-        return this.get(row, column) || this._defaultValue;
+        return this.get(row, column);
     }
 
     set(row: number, column: number, value: Nullable<BaseValueObject>) {
-        if (row >= this._rowCount || column >= this._columnCount) {
+        if (row < 0 || column < 0 || row >= this._rowCount || column >= this._columnCount) {
             console.error('Exceeding array bounds.');
             return;
         }
 
         this._clearCache();
 
-        this._values[row][column] = value;
+        (this._values[row] ??= [])[column] = value;
     }
 
     getRangePosition() {
@@ -334,11 +594,12 @@ export class ArrayValueObject extends BaseValueObject {
     ) {
         const { startRow, endRow, startColumn, endColumn } = this.getRangePosition();
 
-        const valueList = this.getArrayValue();
+        const fallback = this._defaultValue ?? null;
 
         for (let r = startRow; r <= endRow; r++) {
+            const row = this._values[r];
             for (let c = startColumn; c <= endColumn; c++) {
-                if (callback(valueList[r]?.[c] || this._defaultValue, r, c) === false) {
+                if (callback(row?.[c] ?? fallback, r, c) === false) {
                     return;
                 }
             }
@@ -350,11 +611,12 @@ export class ArrayValueObject extends BaseValueObject {
     ) {
         const { startRow, endRow, startColumn, endColumn } = this.getRangePosition();
 
-        const valueList = this.getArrayValue();
+        const fallback = this._defaultValue ?? null;
 
         for (let r = endRow; r >= startRow; r--) {
+            const row = this._values[r];
             for (let c = endColumn; c >= startColumn; c--) {
-                if (callback(valueList[r]?.[c] || this._defaultValue, r, c) === false) {
+                if (callback(row?.[c] ?? fallback, r, c) === false) {
                     return;
                 }
             }
@@ -453,7 +715,7 @@ export class ArrayValueObject extends BaseValueObject {
      * https://numpy.org/doc/stable/reference/generated/numpy.chararray.flatten.html#numpy.chararray.flatten
      */
     flatten() {
-        if (this._flattenCache != null) {
+        if (!this._matrixExposed && this._flattenCache != null) {
             return this._flattenCache;
         }
 
@@ -471,7 +733,7 @@ export class ArrayValueObject extends BaseValueObject {
 
         arrayV.setDefaultValue(this._defaultValue);
 
-        this._flattenCache = arrayV;
+        if (!this._matrixExposed) this._flattenCache = arrayV;
 
         return arrayV;
     }
@@ -481,7 +743,7 @@ export class ArrayValueObject extends BaseValueObject {
      * In Excel, errors and blank cells are ignored, which results in a binary search that cannot strictly adhere to the number of cells.
      */
     flattenPosition() {
-        if (this._flattenPosition != null) {
+        if (!this._matrixExposed && this._flattenPosition != null) {
             return this._flattenPosition;
         }
 
@@ -519,7 +781,7 @@ export class ArrayValueObject extends BaseValueObject {
             numberPosition,
         };
 
-        this._flattenPosition = result;
+        if (!this._matrixExposed) this._flattenPosition = result;
 
         return result;
     }
@@ -558,9 +820,9 @@ export class ArrayValueObject extends BaseValueObject {
 
         const cacheKey = `${rowStart}_${rowStop}_${rowStep}_${columnStart}_${columnStop}_${columnStep}`;
 
-        const cache = this._sliceCache.get(cacheKey);
+        const cache = !this._matrixExposed && this._sliceCache.get(cacheKey);
 
-        if (cache != null) {
+        if (cache) {
             return cache;
         }
 
@@ -568,28 +830,14 @@ export class ArrayValueObject extends BaseValueObject {
 
         const array = this._values;
 
-        let result_row_index = 0;
-        let result_column_index = 0;
         for (let r = rowStart; r < rowStop; r += rowStep) {
-            result_column_index = 0;
-            if (result[result_row_index] == null) {
-                result[result_row_index] = [];
-            }
+            const row = array[r];
+            if (!row && (!this._defaultValue || r < 0 || r >= this._rowCount)) return;
+            const selected: BaseValueObject[] = [];
             for (let c = columnStart; c < columnStop; c += columnStep) {
-                if (!array[r]) {
-                    return;
-                };
-
-                let cell = array[r][c] || this._defaultValue;
-
-                if (cell == null) {
-                    cell = NullValueObject.create();
-                }
-
-                result[result_row_index][result_column_index] = cell;
-                result_column_index++;
+                selected.push(row?.[c] ?? this._defaultValue ?? NullValueObject.create());
             }
-            result_row_index++;
+            result.push(selected);
         }
 
         if (result.length === 0 || result[0].length === 0) {
@@ -612,23 +860,33 @@ export class ArrayValueObject extends BaseValueObject {
         // Synchronize defaultValue
         newResultArray.setDefaultValue(this._defaultValue);
 
-        this._sliceCache.set(cacheKey, newResultArray);
+        if (!this._matrixExposed) {
+            this._sliceCache.set(cacheKey, newResultArray);
+        }
 
         return newResultArray;
     }
 
     sortByRow(index: number) {
-        // new Intl.Collator('zh', { numeric: true }).compare;
+        this._fillMissingValues();
         const result: Nullable<BaseValueObject>[][] = this._transposeArray(this._values);
 
         result.sort(this._sort(index));
 
         this._clearCache();
 
-        this._values = this._transposeArray(result);
+        const sorted = this._transposeArray(result);
+        if (this._matrixExposed) {
+            for (let r = 0; r < sorted.length; r++) {
+                this._values[r] = sorted[r];
+            }
+        } else {
+            this._values = sorted;
+        }
     }
 
     sortByColumn(index: number) {
+        this._fillMissingValues();
         this._clearCache();
         this._values.sort(this._sort(index));
     }
@@ -649,6 +907,10 @@ export class ArrayValueObject extends BaseValueObject {
      * Due to the inability to effectively utilize the cache,
      * the sequential matching approach is only used for special matches in XLOOKUP and XMATCH.
      * For example, when match_mode is set to 1 and -1 for an exact match. If not found, it returns the next smaller item.
+     *
+     * With literalText, the exact match and the next smaller or larger fallback read ? and * in a text value as
+     * ordinary characters, as XLOOKUP and XMATCH do outside match mode 2. MATCH leaves it off, because its exact
+     * match accepts wildcards.
      */
 
     orderSearch(
@@ -656,8 +918,12 @@ export class ArrayValueObject extends BaseValueObject {
         searchType: ArrayOrderSearchType = ArrayOrderSearchType.MIN,
         isDesc = false,
         isFuzzyMatching = false,
-        keepFirstNearest = false
+        keepFirstNearest = false,
+        literalText = false
     ) {
+        const literalPattern = literalText && valueObject.isString() && isWildcard(String(valueObject.getValue()))
+            ? String(valueObject.getValue())
+            : null;
         let result: Nullable<BaseValueObject>;
         let maxOrMin: Nullable<BaseValueObject>;
         let resultPosition: Nullable<{ row: number; column: number }>;
@@ -665,11 +931,45 @@ export class ArrayValueObject extends BaseValueObject {
         let maxOrMinPosition: Nullable<{ row: number; column: number }>;
 
         const _isNearer = (itemValue: BaseValueObject, currentValue: BaseValueObject) => {
-            const distance = itemValue.minus(valueObject).abs();
-            const currentDistance = currentValue.minus(valueObject).abs();
-            return keepFirstNearest
-                ? distance.isLessThan(currentDistance).getValue() === true
-                : distance.isLessThanOrEqual(currentDistance).getValue() === true;
+            if (literalText === false) {
+                // MATCH keeps the fallback it had. XLOOKUP and XMATCH order candidates by value
+                // instead, because subtracting text does not produce a usable distance.
+                const distance = itemValue.minus(valueObject).abs();
+                const currentDistance = currentValue.minus(valueObject).abs();
+                return keepFirstNearest
+                    ? distance.isLessThan(currentDistance).getValue() === true
+                    : distance.isLessThanOrEqual(currentDistance).getValue() === true;
+            }
+
+            const comparison = compareOrderValues(itemValue, currentValue);
+            if (comparison !== 0) {
+                // Candidates are on the same side of the lookup value: for MAX the smaller one is
+                // nearer, and for MIN the larger one is.
+                return searchType === ArrayOrderSearchType.MAX ? comparison < 0 : comparison > 0;
+            }
+
+            return keepFirstNearest === false;
+        };
+
+        /**
+         * The order of an item against the lookup value for the next smaller or larger fallback.
+         * With literalText, text is ordered as text, so ? and * in the lookup value are not a
+         * wildcard pattern.
+         */
+        const _compareWithLookup = (itemValue: BaseValueObject) => {
+            if (literalText && itemValue.isString() && valueObject.isString()) {
+                return compareTextOrder(String(itemValue.getValue()), String(valueObject.getValue()));
+            }
+
+            if (itemValue.isLessThan(valueObject).getValue() === true) {
+                return -1;
+            }
+
+            if (itemValue.isGreaterThan(valueObject).getValue() === true) {
+                return 1;
+            }
+
+            return 0;
         };
 
         const _handleMatch = (itemValue: Nullable<BaseValueObject>, row: number, column: number) => {
@@ -681,6 +981,8 @@ export class ArrayValueObject extends BaseValueObject {
             let matchObject: Nullable<BaseValueObject>;
             if (isFuzzyMatching === true) {
                 matchObject = itemValue.compare(valueObject as StringValueObject, compareToken.EQUALS);
+            } else if (literalPattern !== null) {
+                matchObject = BooleanValueObject.create(itemValue.isString() && isLiteralTextMatch(String(itemValue.getValue()), literalPattern));
             } else if (searchType === ArrayOrderSearchType.NORMAL && itemValue.isNumber() && valueObject.isNumber()) {
                 matchObject = BooleanValueObject.create(Number(itemValue.getValue()) === Number(valueObject.getValue()));
             } else {
@@ -693,8 +995,10 @@ export class ArrayValueObject extends BaseValueObject {
                 return false;
             }
 
+            const comparison = _compareWithLookup(itemValue);
+
             if (searchType === ArrayOrderSearchType.MAX) {
-                if (itemValue.isGreaterThan(valueObject).getValue() === true) {
+                if (comparison > 0) {
                     if (
                         maxOrMin == null ||
                         _isNearer(itemValue, maxOrMin)
@@ -704,7 +1008,7 @@ export class ArrayValueObject extends BaseValueObject {
                     }
                 }
             } else if (searchType === ArrayOrderSearchType.MIN) {
-                if (itemValue.isLessThan(valueObject).getValue() === true) {
+                if (comparison < 0) {
                     if (
                         maxOrMin == null ||
                         _isNearer(itemValue, maxOrMin)
@@ -735,7 +1039,12 @@ export class ArrayValueObject extends BaseValueObject {
         }
     }
 
-    binarySearch(valueObject: BaseValueObject, searchType: ArrayBinarySearchType = ArrayBinarySearchType.MIN, matchType: ArrayOrderSearchType = ArrayOrderSearchType.MIN) {
+    binarySearch(
+        valueObject: BaseValueObject,
+        searchType: ArrayBinarySearchType = ArrayBinarySearchType.MIN,
+        matchType: ArrayOrderSearchType = ArrayOrderSearchType.MIN,
+        preferLastMatch = false
+    ) {
         if (valueObject.isError()) {
             return;
         }
@@ -743,10 +1052,10 @@ export class ArrayValueObject extends BaseValueObject {
         const { stringArray, stringPosition, numberArray, numberPosition } = this.flattenPosition();
 
         if (valueObject.isString()) {
-            return this._binarySearch(valueObject, stringArray, stringPosition, searchType, matchType);
+            return this._binarySearch(valueObject, stringArray, stringPosition, searchType, matchType, preferLastMatch);
         }
 
-        const result = this._binarySearch(valueObject, numberArray, numberPosition, searchType, matchType);
+        const result = this._binarySearch(valueObject, numberArray, numberPosition, searchType, matchType, preferLastMatch);
         // if (result == null) {
         //     result = this._binarySearch(valueObject, stringArray, stringPosition, searchType);
         // }
@@ -774,8 +1083,9 @@ export class ArrayValueObject extends BaseValueObject {
         valueObject: BaseValueObject,
         searchArray: BaseValueObject[],
         positionArray: number[],
-        searchType: ArrayBinarySearchType = ArrayBinarySearchType.MIN,
-        matchType: ArrayOrderSearchType = ArrayOrderSearchType.MIN
+        searchType: ArrayBinarySearchType,
+        matchType: ArrayOrderSearchType,
+        preferLastMatch: boolean
     ) {
         const compareFunc = getCompare();
 
@@ -812,9 +1122,10 @@ export class ArrayValueObject extends BaseValueObject {
             }
 
             if (compareResult === 0) {
-                // Exact match found
                 exactMatchIndex = middle;
-                break;
+                if (!preferLastMatch) break;
+                start = middle + 1;
+                continue;
             }
 
             if (compareResult < 0) {
@@ -961,11 +1272,11 @@ export class ArrayValueObject extends BaseValueObject {
         return accumulatorAll;
     }
 
-    override withDateSystem(dateSystem: DateSystem): this {
+    override withDateSystem(dateSystem: DateSystem, readRegion?: () => string): this {
         super.withDateSystem(dateSystem);
         // Child values read their own date system during parsing and formatting.
-        this._values.forEach((row) => row.forEach((valueObject) => valueObject?.withDateSystem(dateSystem)));
-        this._defaultValue?.withDateSystem(dateSystem);
+        this._values.forEach((row) => row.forEach((valueObject) => valueObject?.withDateSystem(dateSystem, readRegion)));
+        this._defaultValue?.withDateSystem(dateSystem, readRegion);
         return this;
     }
 
@@ -1012,6 +1323,10 @@ export class ArrayValueObject extends BaseValueObject {
 
     override compare(valueObject: BaseValueObject, operator: compareToken, isCaseSensitive?: boolean): ArrayValueObject {
         return this._batchOperator(valueObject, BatchOperatorType.COMPARE, operator, isCaseSensitive);
+    }
+
+    [compareFormulaArray](valueObject: BaseValueObject, operator: compareToken): ArrayValueObject {
+        return this._batchOperator(valueObject, BatchOperatorType.COMPARE, operator, false, true);
     }
 
     override concatenateFront(valueObject: BaseValueObject): ArrayValueObject {
@@ -1281,8 +1596,7 @@ export class ArrayValueObject extends BaseValueObject {
     override var(ddof: number = 0): BaseValueObject {
         const mean = this.mean();
 
-        // let isError = null;
-        const squaredDifferences: BaseValueObject[][] = [[]];
+        const squaredDifferences: number[] = [];
         this.iterator((valueObject: Nullable<BaseValueObject>) => {
             if (valueObject == null || valueObject.isError() || valueObject.isString() || valueObject.isBoolean() || valueObject.isNull()) {
                 return;
@@ -1294,22 +1608,15 @@ export class ArrayValueObject extends BaseValueObject {
                 return;
             }
 
-            squaredDifferences[0].push(baseValueObject);
+            squaredDifferences.push(Number(baseValueObject.getValue()));
         });
 
-        const { _unitId, _sheetId, _currentRow, _currentColumn } = this;
-
-        const squaredDifferencesArrayObject = ArrayValueObject.create({
-            calculateValueList: squaredDifferences,
-            rowCount: 1,
-            columnCount: squaredDifferences[0].length,
-            unitId: _unitId,
-            sheetId: _sheetId,
-            row: _currentRow,
-            column: _currentColumn,
-        });
-
-        return squaredDifferencesArrayObject.mean(ddof);
+        const divisor = squaredDifferences.length - ddof;
+        if (divisor === 0) {
+            return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+        }
+        const sum = squaredDifferences.reduce((total, difference) => total + difference, 0);
+        return NumberValueObject.create(ddof === 0 ? sum * (1 / divisor) : sum / divisor);
     }
 
     /**
@@ -1406,10 +1713,25 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     toValue() {
-        return transformToValue(this._values);
+        if (!this._defaultValue) return transformToValue(this._values);
+        const result = new Array<Array<string | number | boolean | null>>(this._rowCount);
+        const fallback = this._defaultValue.getValue();
+        for (let r = 0; r < this._rowCount; r++) {
+            const row = this._values[r];
+            const output = result[r] = new Array(this._columnCount);
+            for (let c = 0; c < this._columnCount; c++) {
+                const cell = row?.[c];
+                output[c] = cell ? cell.getValue() : fallback;
+            }
+        }
+        return result;
     }
 
     private _clearCache() {
+        this._canReadWorksheetIndex = false;
+        this._rangeCacheIdentity = undefined;
+        if (this._unrelatedWriters) this._unrelatedWriters = undefined;
+        this._flattenPosition = null;
         this._flattenCache = null;
         this._sliceCache.clear();
     }
@@ -1421,14 +1743,14 @@ export class ArrayValueObject extends BaseValueObject {
             const columnB = b[index];
 
             if (columnA == null) {
-                return 1;
+                return columnB == null ? 0 : 1;
             }
 
             if (columnB == null) {
                 return -1;
             }
 
-            if (columnA.isError() && columnA.isError()) {
+            if (columnA.isError() && columnB.isError()) {
                 return 0;
             }
             if (columnA.isError()) {
@@ -1446,8 +1768,10 @@ export class ArrayValueObject extends BaseValueObject {
 
     private _transposeArray(array: Nullable<BaseValueObject>[][]) {
         // Create a new 2D array as the transposed matrix
-        const rows = array.length;
-        const cols = array[0].length;
+        const source = array === this._values;
+        const rows = source ? this._rowCount : array.length;
+        const cols = source ? this._columnCount : array[0]?.length ?? 0;
+        const fallback = source ? this._defaultValue : null;
         const transposedArray: Nullable<BaseValueObject>[][] = [];
 
         // Traverse the columns of the original two-dimensional array
@@ -1458,7 +1782,7 @@ export class ArrayValueObject extends BaseValueObject {
             // Traverse the rows of the original two-dimensional array
             for (let row = 0; row < rows; row++) {
                 // Assign elements to new rows
-                transposedArray[col][row] = array[row][col];
+                transposedArray[col][row] = array[row]?.[col] ?? fallback ?? null;
             }
         }
 
@@ -1469,7 +1793,8 @@ export class ArrayValueObject extends BaseValueObject {
         valueObject: BaseValueObject,
         batchOperatorType: BatchOperatorType,
         operator?: compareToken,
-        isCaseSensitive?: boolean
+        isCaseSensitive?: boolean,
+        literalText?: boolean
     ): ArrayValueObject {
         const valueList: BaseValueObject[] = [];
 
@@ -1491,17 +1816,12 @@ export class ArrayValueObject extends BaseValueObject {
                 for (let c = 0; c < columnCount; c++) {
                     valueList.push(v);
                 }
-            } else if (valueRowCount === 1 && this._columnCount > 1) {
-                const list = (valueObject as ArrayValueObject).getArrayValue();
+            } else if (valueRowCount === 1 && this._columnCount > 1 && valueColumnCount === this._columnCount) {
                 for (let c = 0; c < columnCount; c++) {
-                    if (list[0] && list[0][c]) {
-                        valueList.push(list[0][c] as BaseValueObject);
-                    } else {
-                        valueList.push(NullValueObject.create());
-                    }
+                    valueList.push((valueObject as ArrayValueObject).get(0, c) ?? NullValueObject.create());
                 }
             } else {
-                return this._batchOperatorArray(valueObject, batchOperatorType, operator, isCaseSensitive);
+                return this._batchOperatorArray(valueObject, batchOperatorType, operator, isCaseSensitive, literalText);
             }
         } else {
             for (let c = 0; c < columnCount; c++) {
@@ -1519,25 +1839,27 @@ export class ArrayValueObject extends BaseValueObject {
                 result,
                 batchOperatorType,
                 operator,
-                isCaseSensitive
+                isCaseSensitive,
+                literalText
             );
         }
 
         const newArray = this._createNewArray(result, rowCount, columnCount);
 
-        // Mark empty values in the array as false
-        newArray.setDefaultValue(BooleanValueObject.create(false));
+        if (batchOperatorType === BatchOperatorType.COMPARE) {
+            newArray._defaultValue = BooleanValueObject.create(false);
+        }
         return newArray;
     }
 
-    // eslint-disable-next-line max-lines-per-function
     private _batchOperatorValue(
         valueObject: BaseValueObject,
         column: number,
         result: BaseValueObject[][],
         batchOperatorType: BatchOperatorType,
         operator?: compareToken,
-        isCaseSensitive?: boolean
+        isCaseSensitive?: boolean,
+        literalText?: boolean
     ) {
         const rowCount = this._rowCount;
 
@@ -1545,247 +1867,158 @@ export class ArrayValueObject extends BaseValueObject {
         const sheetId = this.getSheetId();
         const startRow = this.getCurrentRow();
         const startColumn = this.getCurrentColumn();
-        const isWildcardComparison = batchOperatorType === BatchOperatorType.COMPARE &&
-            valueObject.isString() &&
-            isWildcard(String(valueObject.getValue()));
-        /**
-         * If comparison operations are conducted for a single numerical value,
-         * then retrieve the judgment from the inverted index. This enhances performance.
-         */
-        if (batchOperatorType === BatchOperatorType.COMPARE && this._useInvertedIndexCache && !isWildcardComparison) {
-            const { rowsInCache, rowsNotInCache } = CELL_INVERTED_INDEX_CACHE.canUseCache(
-                unitId,
-                sheetId,
-                column + startColumn,
-                startRow,
-                startRow + rowCount - 1
-            );
-
-            if (rowsInCache.length > 0) {
-                if (operator === compareToken.EQUALS && !(valueObject.isString() && isWildcard(valueObject.getValue() as string))) {
-                    const rowPositions = CELL_INVERTED_INDEX_CACHE.getCellPositions(
-                        unitId,
-                        sheetId,
-                        column + startColumn,
-                        valueObject.isNull() ? null : valueObject.getValue(),
-                        rowsInCache
-                    );
-
-                    if (rowPositions !== undefined && rowPositions.errorType === null) {
-                        rowPositions.matchingRows.forEach((row) => {
-                            if (row < startRow || row > startRow + rowCount - 1) {
-                                return;
-                            }
-
-                            const r = row - startRow;
-                            if (result[r] == null) {
-                                result[r] = [];
-                            }
-                            result[r][column] = BooleanValueObject.create(true);
-                        });
-                    }
+        const index = this[worksheetComparisonIndex]();
+        const absoluteColumn = column + startColumn;
+        const scan = (start: number, end: number, populate = true) => {
+            const writeIndex = populate ? index : undefined;
+            for (let row = start; row <= end; row++) {
+                const relativeRow = row - startRow;
+                const left = this.getValueOrDefault(relativeRow, column);
+                const output = evaluateScalarOperator(left, valueObject, batchOperatorType, operator, isCaseSensitive, literalText);
+                if (this._columnCount === 1) {
+                    result[relativeRow] = [output];
                 } else {
-                    const rowValuePositions = CELL_INVERTED_INDEX_CACHE.getCellValuePositions(
-                        unitId,
-                        sheetId,
-                        column + startColumn
-                    );
-
-                    if (rowValuePositions != null) {
-                        rowValuePositions.forEach((rowPositions, rowValue) => {
-                            let currentValue: Nullable<BaseValueObject> = NullValueObject.create(); // handle blank cell
-                            if (ERROR_TYPE_SET.has(rowValue as ErrorType)) {
-                                currentValue = ErrorValueObject.create(rowValue as ErrorType);
-                            } else if (typeof rowValue === 'string') {
-                                currentValue = StringValueObject.create(rowValue);
-                            } else if (typeof rowValue === 'number') {
-                                currentValue = NumberValueObject.create(rowValue);
-                            } else if (typeof rowValue === 'boolean') {
-                                currentValue = BooleanValueObject.create(rowValue);
-                            }
-
-                            let matchResult;
-                            if (currentValue.isError()) {
-                                matchResult = currentValue;
-                            } else if (valueObject.isError()) {
-                                matchResult = valueObject;
-                            } else {
-                                matchResult = currentValue.compare(valueObject, operator as compareToken, isCaseSensitive);
-                            }
-
-                            rowPositions.forEach((index) => {
-                                if (index >= startRow && index <= startRow + rowCount - 1) {
-                                    if (result[index - startRow] == null) {
-                                        result[index - startRow] = [];
-                                    }
-                                    result[index - startRow][column] = matchResult;
-                                }
-                            });
-                        });
+                    (result[relativeRow] ??= [])[column] = output;
+                }
+                writeIndex?.set(unitId, sheetId, absoluteColumn, left ?? ErrorValueObject.create(ErrorType.NA), row);
+            }
+            writeIndex?.setContinueBuildingCache(unitId, sheetId, absoluteColumn, start, end);
+        };
+        if (index) {
+            const { rowsInCache, rowsNotInCache } = index.canUseCache(unitId, sheetId, absoluteColumn, startRow, startRow + rowCount - 1);
+            if (rowsInCache.length) {
+                const groups = batchOperatorType === BatchOperatorType.COMPARE && operator
+                    ? index.getCellValuePositions(unitId, sheetId, absoluteColumn)
+                    : undefined;
+                if (groups && operator) {
+                    this._compareIndexedColumn(groups, rowsInCache, column, result, valueObject, operator, isCaseSensitive, literalText);
+                } else {
+                    for (const [start, end] of rowsInCache) {
+                        scan(start, end, false);
                     }
                 }
-
-                // handle the not in cache rows
-                if (rowsNotInCache.length > 0) {
-                    for (const interval of rowsNotInCache) {
-                        const [start, end] = interval;
-
-                        for (let r = start; r <= end; r++) {
-                            this.__batchOperatorRowValue(
-                                valueObject,
-                                column,
-                                result,
-                                batchOperatorType,
-                                r - startRow,
-                                unitId,
-                                sheetId,
-                                startRow,
-                                startColumn,
-                                operator,
-                                isCaseSensitive
-                            );
-                        }
-
-                        if (this._useInvertedIndexCache) {
-                            CELL_INVERTED_INDEX_CACHE.setContinueBuildingCache(
-                                unitId,
-                                sheetId,
-                                column + startColumn,
-                                start,
-                                end
-                            );
-                        }
-                    }
+                for (const [start, end] of rowsNotInCache) {
+                    scan(start, end);
                 }
-
                 return;
             }
         }
-
-        for (let r = 0; r < rowCount; r++) {
-            this.__batchOperatorRowValue(
-                valueObject,
-                column,
-                result,
-                batchOperatorType,
-                r,
-                unitId,
-                sheetId,
-                startRow,
-                startColumn,
-                operator,
-                isCaseSensitive
-            );
-        }
-
-        if (this._useInvertedIndexCache) {
-            CELL_INVERTED_INDEX_CACHE.setContinueBuildingCache(
-                unitId,
-                sheetId,
-                column + startColumn,
-                startRow,
-                startRow + rowCount - 1
-            );
-        }
+        scan(startRow, startRow + rowCount - 1);
     }
 
-    // eslint-disable-next-line
-    private __batchOperatorRowValue(
-        valueObject: BaseValueObject,
+    private _compareIndexedColumn(
+        groups: ColumnValueIndex,
+        intervals: NumericTuple[],
         column: number,
         result: BaseValueObject[][],
-        batchOperatorType: BatchOperatorType,
-        r: number,
-        unitId: string,
-        sheetId: string,
-        startRow: number,
-        startColumn: number,
-        operator?: compareToken,
-        isCaseSensitive?: boolean
+        right: BaseValueObject,
+        operator: compareToken,
+        isCaseSensitive?: boolean,
+        literalText?: boolean
     ) {
-        const currentValue = this.getValueOrDefault(r, column);
-
-        if (result[r] == null) {
-            result[r] = [];
-        }
-
-        if (currentValue && valueObject) {
-            if (currentValue.isError()) {
-                result[r][column] = currentValue as ErrorValueObject;
-            } else if (valueObject.isError()) {
-                // 1 + #NAME? gets #NAME?
-                result[r][column] = valueObject;
-            } else {
-                switch (batchOperatorType) {
-                    case BatchOperatorType.PLUS:
-                        result[r][column] = currentValue.plus(valueObject);
-                        break;
-                    case BatchOperatorType.MINUS:
-                        result[r][column] = currentValue.minus(valueObject);
-                        break;
-                    case BatchOperatorType.MULTIPLY:
-                        result[r][column] = currentValue.multiply(valueObject);
-                        break;
-                    case BatchOperatorType.DIVIDED:
-                        result[r][column] = currentValue.divided(valueObject);
-                        break;
-                    case BatchOperatorType.MOD:
-                        result[r][column] = currentValue.mod(valueObject);
-                        break;
-                    case BatchOperatorType.COMPARE:
-                        if (!operator) {
-                            result[r][column] = ErrorValueObject.create(ErrorType.VALUE);
-                        } else {
-                            result[r][column] = currentValue.compare(valueObject, operator as compareToken, isCaseSensitive);
-                        }
-                        break;
-                    case BatchOperatorType.CONCATENATE_FRONT:
-                        result[r][column] = currentValue.concatenateFront(valueObject);
-                        break;
-                    case BatchOperatorType.CONCATENATE_BACK:
-                        result[r][column] = currentValue.concatenateBack(valueObject);
-                        break;
-                    case BatchOperatorType.POW:
-                        result[r][column] = currentValue.pow(valueObject);
-                        break;
-                    case BatchOperatorType.ROUND:
-                        result[r][column] = currentValue.round(valueObject);
-                        break;
-                    case BatchOperatorType.FLOOR:
-                        result[r][column] = currentValue.floor(valueObject);
-                        break;
-                    case BatchOperatorType.ATAN2:
-                        result[r][column] = currentValue.atan2(valueObject);
-                        break;
-                    case BatchOperatorType.CEIL:
-                        result[r][column] = currentValue.ceil(valueObject);
-                        break;
+        const startRow = this._currentRow;
+        const singleColumn = this._columnCount === 1;
+        const [start, end] = intervals[0];
+        const full = intervals.length === 1 && groups.firstRow >= start && groups.lastRow <= end;
+        const raw = right.getValue();
+        if (full && singleColumn && operator === compareToken.EQUALS && typeof raw === 'number' && right.isNumber() &&
+            groups.canLookupNumberDirectly(raw)) {
+            const rows = groups.get(raw);
+            if (rows) {
+                const match = BooleanValueObject.create(true);
+                for (const row of rows) {
+                    result[row - startRow] = [match];
                 }
             }
-        } else {
-            result[r][column] = ErrorValueObject.create(ErrorType.NA);
+            return;
         }
 
-        if (this._useInvertedIndexCache) {
-            CELL_INVERTED_INDEX_CACHE.set(
-                unitId,
-                sheetId,
-                column + startColumn,
-                currentValue?.isNull() ? null : currentValue?.getValue(),
-                r + startRow
-            );
+        const compareRow = (row: number) => evaluateScalarOperator(
+            this.getValueOrDefault(row - startRow, column),
+            right,
+            BatchOperatorType.COMPARE,
+            operator,
+            isCaseSensitive,
+            literalText
+        );
+        const write = (row: number, value: BaseValueObject) => {
+            if (singleColumn) {
+                result[row - startRow] = [value];
+            } else {
+                (result[row - startRow] ??= [])[column] = value;
+            }
+        };
+
+        const wildcard = !literalText && right.isString() && isWildcard(String(right.getValue()));
+        const sparse = operator === compareToken.EQUALS && !wildcard &&
+            (right.isNumber() || right.isString() || right.isBoolean() || right.isNull());
+        const covered = intervals.reduce((sum, [start, end]) => sum + end - start + 1, 0);
+        const keys = groups.comparisonKeys(covered, right, sparse);
+        if (!keys) {
+            for (const [start, end] of intervals) {
+                for (let row = start; row <= end; row++) {
+                    write(row, compareRow(row));
+                }
+            }
+            return;
+        }
+
+        const includes = intervals.length === 1
+            ? (row: number) => row >= start && row <= end
+            : (row: number) => containsIndexedRow(intervals, row);
+        if (!sparse && singleColumn) {
+            result.length = this._rowCount;
+        }
+
+        for (const key of keys) {
+            const rows = groups.get(key);
+            if (!rows) {
+                continue;
+            }
+            const perRow = key === UNGROUPED_VALUE_KEY || (typeof key === 'string' && (isCaseSensitive || wildcard));
+            if (perRow) {
+                for (const row of rows) {
+                    if (full || includes(row)) {
+                        write(row, compareRow(row));
+                    }
+                }
+                continue;
+            }
+            let match: BaseValueObject | undefined;
+            if (full) {
+                match = compareRow(rows.values().next().value!);
+                if (sparse && match.getValue() === false) {
+                    continue;
+                }
+                for (const row of rows) {
+                    write(row, match);
+                }
+            } else {
+                for (const row of rows) {
+                    if (!includes(row)) {
+                        continue;
+                    }
+                    match ??= compareRow(row);
+                    if (sparse && match.getValue() === false) {
+                        break;
+                    }
+                    write(row, match);
+                }
+            }
         }
     }
 
-    // eslint-disable-next-line max-lines-per-function, complexity
     private _batchOperatorArray(
         valueObject: BaseValueObject,
         batchOperatorType: BatchOperatorType,
         operator?: compareToken,
-        isCaseSensitive?: boolean
+        isCaseSensitive?: boolean,
+        literalText?: boolean
     ): ArrayValueObject {
         let rowCount = (valueObject as ArrayValueObject).getRowCount();
         let columnCount = (valueObject as ArrayValueObject).getColumnCount();
+        const valueRowCount = rowCount;
+        const valueColumnCount = columnCount;
 
         if (rowCount < this._rowCount) {
             rowCount = this._rowCount;
@@ -1800,10 +2033,17 @@ export class ArrayValueObject extends BaseValueObject {
         const currentCalculateType = this._checkArrayCalculateType(this as ArrayValueObject);
 
         const opCalculateType = this._checkArrayCalculateType(valueObject as ArrayValueObject);
+        let missing: ErrorValueObject | undefined;
 
         for (let r = 0; r < rowCount; r++) {
             const rowList: BaseValueObject[] = [];
             for (let c = 0; c < columnCount; c++) {
+                if ((this._rowCount > 1 && r >= this._rowCount) || (this._columnCount > 1 && c >= this._columnCount) ||
+                    (valueRowCount > 1 && r >= valueRowCount) || (valueColumnCount > 1 && c >= valueColumnCount)) {
+                    rowList[c] = missing ??= ErrorValueObject.create(ErrorType.NA);
+                    continue;
+                }
+
                 let currentValue: Nullable<BaseValueObject>;
                 if (currentCalculateType === ArrayCalculateType.SINGLE) {
                     currentValue = this.getValueOrDefault(0, 0);
@@ -1826,73 +2066,15 @@ export class ArrayValueObject extends BaseValueObject {
                     opValue = (valueObject as ArrayValueObject).getValueOrDefault(r, c);
                 }
 
-                if (currentValue && opValue) {
-                    if (currentValue.isError()) {
-                        rowList[c] = currentValue as ErrorValueObject;
-                    } else if (opValue.isError()) {
-                        rowList[c] = opValue as ErrorValueObject;
-                    } else {
-                        switch (batchOperatorType) {
-                            case BatchOperatorType.PLUS:
-                                rowList[c] = currentValue.plus(opValue);
-                                break;
-                            case BatchOperatorType.MINUS:
-                                rowList[c] = currentValue.minus(opValue);
-                                break;
-                            case BatchOperatorType.MULTIPLY:
-                                rowList[c] = currentValue.multiply(opValue);
-                                break;
-                            case BatchOperatorType.DIVIDED:
-                                rowList[c] = currentValue.divided(opValue);
-                                break;
-                            case BatchOperatorType.MOD:
-                                rowList[c] = currentValue.mod(opValue);
-                                break;
-                            case BatchOperatorType.COMPARE:
-                                if (!operator) {
-                                    rowList[c] = ErrorValueObject.create(ErrorType.VALUE);
-                                } else {
-                                    rowList[c] = currentValue.compare(opValue, operator as compareToken, isCaseSensitive);
-                                }
-                                break;
-                            case BatchOperatorType.CONCATENATE_FRONT:
-                                rowList[c] = currentValue.concatenateFront(opValue);
-                                break;
-                            case BatchOperatorType.CONCATENATE_BACK:
-                                rowList[c] = currentValue.concatenateBack(opValue);
-                                break;
-                            case BatchOperatorType.POW:
-                                rowList[c] = currentValue.pow(opValue);
-                                break;
-                            case BatchOperatorType.ROUND:
-                                rowList[c] = currentValue.round(opValue);
-                                break;
-                            case BatchOperatorType.ATAN2:
-                                rowList[c] = currentValue.atan2(opValue);
-                                break;
-                            case BatchOperatorType.FLOOR:
-                                rowList[c] = currentValue.floor(opValue);
-                                break;
-                            case BatchOperatorType.CEIL:
-                                rowList[c] = currentValue.ceil(opValue);
-                                break;
-                        }
-                    }
-                }
-                // else if (currentValue) {
-                //     rowList[c] = currentValue;
-                // } else if (opValue) {
-                //     rowList[c] = opValue;
-                // }
-                else {
-                    rowList[c] = ErrorValueObject.create(ErrorType.NA);
-                }
+                rowList[c] = evaluateScalarOperator(currentValue, opValue, batchOperatorType, operator, isCaseSensitive, literalText);
             }
             result.push(rowList);
         }
 
         const newArray = this._createNewArray(result, rowCount, columnCount);
-        if (batchOperatorType === BatchOperatorType.PLUS) {
+        if (batchOperatorType === BatchOperatorType.COMPARE) {
+            newArray._defaultValue = BooleanValueObject.create(false);
+        } else if (batchOperatorType === BatchOperatorType.PLUS) {
             newArray.setLegacyImplicitForAggregate(true);
         }
 
@@ -1937,13 +2119,12 @@ export class ArrayValueObject extends BaseValueObject {
             return rawValue.calculateValueList;
         }
         rawValue = rawValue.slice(1, -1) as string;
-        const rowArray = rawValue.split(';');
+        const rowArray = splitArrayConstant(rawValue);
         const rowArrayCount = rowArray.length;
         const result: BaseValueObject[][] = [];
         let maxColumnCount = 0;
         for (let r = 0; r < rowArrayCount; r++) {
-            const columnRaw = rowArray[r];
-            const columnArray = columnRaw.split(',');
+            const columnArray = rowArray[r];
             const columnArrayCount = columnArray.length;
 
             if (maxColumnCount < columnArrayCount) {
@@ -1953,7 +2134,10 @@ export class ArrayValueObject extends BaseValueObject {
             const row: BaseValueObject[] = [];
             for (let c = 0; c < columnArrayCount; c++) {
                 const cellRaw = columnArray[c].trim();
-                row.push(ValueObjectFactory.create(cellRaw, false, dateSystem));
+                row.push(
+                    ValueObjectFactory.createNumberLiteral(cellRaw, dateSystem) ??
+                    ValueObjectFactory.create(cellRaw, false, dateSystem)
+                );
             }
             result.push(row);
         }
@@ -1987,9 +2171,11 @@ export class ArrayValueObject extends BaseValueObject {
             column,
         };
 
-        return ArrayValueObject.create(arrayValueObjectData, this.getDateSystem());
+        return ArrayValueObject[createOwnedArray](arrayValueObjectData, this.getDateSystem()).withCalculationCache(this._calculationCache);
     }
 }
+
+const NUMBER_LITERAL_REGEX = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 export class ValueObjectFactory {
     static create(
@@ -2032,7 +2218,7 @@ export class ValueObjectFactory {
 
             const rawValueSingleLine = rawValue.replace(/\n/g, '').replace(/\r/g, '');
             if (!isStringWrappedByDoubleQuotes(rawValueSingleLine) && regexTestArrayValue(rawValueSingleLine)) {
-                return ArrayValueObject.create(rawValueSingleLine, dateSystem);
+                return ArrayValueObject.create(rawValue, dateSystem);
             }
 
             return createStringValueObjectByRawValue(rawValue).withDateSystem(dateSystem);
@@ -2042,6 +2228,61 @@ export class ValueObjectFactory {
         }
         return ErrorValueObject.create(ErrorType.VALUE);
     }
+
+    /**
+     * Create a number from a number literal written in formula source, such as `12.50`, `.5`, `007` or `1E3`.
+     * Unlike cell text, where "000123456" must stay a string, a number literal in a formula is always a number.
+     *
+     * @param token The unquoted token from the formula source.
+     * @param dateSystem The workbook date system.
+     * @returns The number value object, a NUM error on overflow, or null when the token is not a number literal.
+     */
+    static createNumberLiteral(token: string, dateSystem: DateSystem = DateSystem.Date1900): Nullable<BaseValueObject> {
+        const tokenTrim = token.trim();
+        if (!NUMBER_LITERAL_REGEX.test(tokenTrim)) {
+            return null;
+        }
+
+        let literal = tokenTrim;
+        if (literal.length > 15) {
+            let significantDigits = 0;
+            let inExponent = false;
+            literal = literal.replace(/[0-9eE]/g, (character) => {
+                if (character === 'e' || character === 'E') {
+                    inExponent = true;
+                    return character;
+                }
+                if (inExponent || (significantDigits === 0 && character === '0')) return character;
+                significantDigits++;
+                return significantDigits > 15 ? '0' : character;
+            });
+        }
+        return createNumberValueObjectByRawValue(Number(literal)).withDateSystem(dateSystem);
+    }
+}
+
+function splitArrayConstant(value: string): string[][] {
+    const rows: string[][] = [[]];
+    let start = 0;
+    let inQuotes = false;
+    for (let index = 0; index <= value.length; index++) {
+        const character = value[index];
+        if (character === '"') {
+            if (inQuotes && value[index + 1] === '"') {
+                index++;
+                continue;
+            }
+            inQuotes = !inQuotes;
+        }
+        if (index === value.length || (!inQuotes && (character === ',' || character === ';'))) {
+            rows[rows.length - 1].push(value.slice(start, index));
+            start = index + 1;
+            if (character === ';') {
+                rows.push([]);
+            }
+        }
+    }
+    return rows;
 }
 
 function isStringWrappedByDoubleQuotes(input: string) {

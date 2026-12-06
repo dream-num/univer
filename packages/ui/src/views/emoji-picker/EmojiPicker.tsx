@@ -15,9 +15,6 @@
  */
 
 import type { KeyboardEvent, ReactElement, UIEvent } from 'react';
-import type { LocaleKey } from '../../locale/types';
-import type { IPopup } from '../../services/popup/canvas-popup.service';
-import type { EmojiCategory, EmojiSkinTone, IEmojiItem, IEmojiVariant } from './emoji-picker-utils';
 import { ILocalStorageService, LocaleService } from '@univerjs/core';
 import { borderTopClassName, Button, clsx, Dropdown, Input, scrollbarClassName } from '@univerjs/design';
 import {
@@ -33,8 +30,12 @@ import {
     SearchIcon,
     SymbolsIcon,
 } from '@univerjs/icons';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
+import type { IPopup } from '../../services/popup/canvas-popup.service';
+import type { EmojiCategory, EmojiSkinTone, IEmojiItem, IEmojiVariant } from './emoji-picker-utils';
 import { useDependency, useObservable } from '../../utils/di';
+import { useDeferredValue } from '../hooks/use-deferred-value';
 import { useVirtualList } from '../hooks/virtual-list';
 import {
     applyEmojiSkinTone,
@@ -75,6 +76,7 @@ interface IEmojiPickerPopupProps {
 
 export interface IEmojiPickerProps {
     embedded?: boolean;
+    horizontalPadding?: boolean;
     onChange?: (emoji: string) => void;
     popup?: IPopup<IEmojiPickerPopupProps>;
     DropdownComponent?: typeof Dropdown;
@@ -88,7 +90,8 @@ type EmojiVirtualRow =
     | { items: IEmojiItem[]; key: string; type: 'emojis' };
 
 export function EmojiPicker(props: IEmojiPickerProps) {
-    const { DropdownComponent = Dropdown } = props;
+    const { DropdownComponent = Dropdown, horizontalPadding = true } = props;
+    const contentInset = horizontalPadding && 'univer-px-2.5';
     const extraProps = props.popup?.extraProps;
     const localeService = useDependency(LocaleService);
     const localStorageService = useDependency(ILocalStorageService);
@@ -105,12 +108,42 @@ export function EmojiPicker(props: IEmojiPickerProps) {
     const deferredQuery = useDeferredValue(query);
     const emojiLocaleData = getEmojiLocaleData(localeService);
     const searchResults = useMemo(
-        () => searchEmojis(deferredQuery, emojiLocaleData.emojiSearchIndex),
+        () => searchEmojis(deferredQuery, emojiLocaleData),
         [deferredQuery, emojiLocaleData]
     );
     const recentStorageKey = extraProps?.recentStorageKey ?? RECENTS_STORAGE_KEY;
     const isSearching = deferredQuery.trim().length > 0;
     const { rows, sectionPositions } = useMemo(() => {
+        function createEmojiVirtualRows(sections: IEmojiSection[], locale: string): {
+            rows: EmojiVirtualRow[];
+            sectionPositions: IEmojiSectionPosition[];
+        } {
+            const rows: EmojiVirtualRow[] = [];
+            const sectionPositions: IEmojiSectionPosition[] = [];
+            let top = 0;
+
+            sections.forEach((section) => {
+                if (!section.emojis.length) {
+                    return;
+                }
+
+                sectionPositions.push({ key: section.key, rowIndex: rows.length, top });
+                rows.push({ key: `${locale}-${section.key}-header`, title: section.title, type: 'header' });
+                top += EMOJI_SECTION_HEADER_HEIGHT;
+
+                for (let start = 0; start < section.emojis.length; start += EMOJI_COLUMN_COUNT) {
+                    rows.push({
+                        items: section.emojis.slice(start, start + EMOJI_COLUMN_COUNT),
+                        key: `${locale}-${section.key}-${start / EMOJI_COLUMN_COUNT}`,
+                        type: 'emojis',
+                    });
+                    top += EMOJI_ROW_HEIGHT;
+                }
+            });
+
+            return { rows, sectionPositions };
+        }
+
         const normalSections: IEmojiSection[] = [
             { key: 'recent', title: localeService.t<LocaleKey>('ui.emojiPicker.recents'), emojis: recents },
             ...EMOJI_CATEGORIES.map((category) => ({
@@ -131,7 +164,7 @@ export function EmojiPicker(props: IEmojiPickerProps) {
     }, [currentLocale, isSearching, localeService, recents, searchResults, skinTone]);
     const [virtualRows, { containerProps, scrollTo, wrapperStyle }] = useVirtualList(rows, {
         containerTarget: scrollRef,
-        itemHeight: getEmojiVirtualRowHeight,
+        itemHeight: (_index, row) => row.type === 'header' ? EMOJI_SECTION_HEADER_HEIGHT : EMOJI_ROW_HEIGHT,
         overscan: EMOJI_VIRTUAL_OVERSCAN,
     });
 
@@ -182,6 +215,24 @@ export function EmojiPicker(props: IEmojiPickerProps) {
         pendingSectionRef.current = null;
     }, [isSearching, scrollTo, sectionPositions]);
 
+    function writeStorageItem<T>(localStorageService: ILocalStorageService, storageKey: string, value: T): void {
+        localStorageService
+            .setItem(storageKey, value)
+            .catch(() => undefined);
+    }
+
+    function getActiveSectionByScrollTop(sectionPositions: IEmojiSectionPosition[], scrollTop: number): EmojiSectionKey {
+        let active: EmojiSectionKey = 'recent';
+
+        sectionPositions.forEach((position) => {
+            if (position.top <= scrollTop + ACTIVE_SECTION_SCROLL_OFFSET) {
+                active = position.key;
+            }
+        });
+
+        return active;
+    }
+
     const handleSelect = (item: IEmojiItem, options?: { keepOpen?: boolean }) => {
         const nextRecents = promoteRecentEmoji(recents, item);
         setActiveEmoji(item.emoji);
@@ -230,15 +281,17 @@ export function EmojiPicker(props: IEmojiPickerProps) {
                 setSkinToneMenuOpen(false);
             }}
             className={clsx(
-                'univer-flex univer-h-[340px] univer-w-[420px] univer-flex-col univer-overflow-hidden',
-                !props.embedded && `
-                  univer-rounded-[10px] univer-border univer-border-solid univer-border-gray-200 univer-bg-gray-0
-                  univer-shadow-lg
-                  dark:!univer-border-gray-600 dark:!univer-bg-gray-900
-                `
+                'univer-flex univer-h-[340px] univer-max-w-full univer-flex-col univer-overflow-hidden',
+                props.embedded
+                    ? 'univer-w-[min(420px,calc(100vw-2px))]'
+                    : `
+                      univer-w-[min(420px,calc(100vw-16px))] univer-rounded-md univer-border univer-border-solid
+                      univer-border-gray-200 univer-bg-gray-0 univer-shadow-md
+                      dark:!univer-border-gray-600 dark:!univer-bg-gray-900
+                    `
             )}
         >
-            <div className="univer-flex univer-items-center univer-gap-1 univer-px-3 univer-pb-2 univer-pt-3">
+            <div className={clsx('univer-flex univer-items-center univer-gap-1 univer-pb-2 univer-pt-2.5', contentInset)}>
                 <Input
                     aria-label={localeService.t<LocaleKey>('ui.emojiPicker.search')}
                     placeholder={localeService.t<LocaleKey>('ui.emojiPicker.search')}
@@ -279,7 +332,8 @@ export function EmojiPicker(props: IEmojiPickerProps) {
             <div
                 ref={scrollRef}
                 className={clsx(
-                    'univer-relative univer-min-h-0 univer-flex-1 univer-overflow-y-auto univer-px-3',
+                    'univer-relative univer-min-h-0 univer-flex-1 univer-overflow-y-auto',
+                    contentInset,
                     scrollbarClassName
                 )}
                 onScroll={handleScroll}
@@ -328,10 +382,10 @@ export function EmojiPicker(props: IEmojiPickerProps) {
 
             <div
                 className={clsx(`
-                  univer-flex univer-h-10 univer-shrink-0 univer-items-center univer-border-gray-200 univer-px-2.5
+                  univer-flex univer-h-10 univer-shrink-0 univer-items-center univer-border-gray-200
                   dark:!univer-border-gray-600
                   [&_svg]:univer-size-5
-                `, borderTopClassName)}
+                `, borderTopClassName, contentInset)}
             >
                 <CategoryButton
                     selected={!isSearching && activeTab === 'recent'}
@@ -406,8 +460,9 @@ function EmojiButton(props: {
             title={title}
             className={clsx(
                 `
-                  univer-flex univer-size-7 univer-cursor-pointer univer-items-center univer-justify-center
-                  univer-rounded-lg univer-border-0 univer-bg-transparent univer-p-0 univer-text-lg
+                  univer-flex univer-size-7 univer-max-w-full univer-cursor-pointer univer-items-center
+                  univer-justify-center univer-rounded-lg univer-border-0 univer-bg-transparent univer-p-0
+                  univer-text-lg
                   focus-visible:univer-outline-none focus-visible:univer-ring-1 focus-visible:univer-ring-primary-600
                   dark:!univer-text-gray-200
                 `,
@@ -433,7 +488,7 @@ function EmojiButton(props: {
 
     const variants = getEmojiFamilyVariants(props.item.emoji);
     return (
-        <div className="univer-relative univer-size-7">
+        <div className="univer-relative univer-size-7 univer-max-w-full">
             {button}
             <props.DropdownComponent
                 align="end"
@@ -464,15 +519,13 @@ function EmojiButton(props: {
                     aria-label={`${title}, ${props.moreTitle}`}
                     title={`${title}, ${props.moreTitle}`}
                     className="
-                      univer-bg-gray-0/90
-                      dark:!univer-bg-gray-800/90
                       univer-absolute univer-bottom-0 univer-right-0 univer-flex univer-size-3 univer-cursor-pointer
-                      univer-items-center univer-justify-center univer-rounded-sm univer-border-0 univer-p-0
-                      univer-text-gray-500
+                      univer-items-center univer-justify-center univer-rounded-sm univer-border-0 univer-bg-gray-0
+                      univer-p-0 univer-text-gray-500
                       hover:univer-bg-gray-100 hover:univer-text-gray-700
                       focus-visible:univer-outline-none focus-visible:univer-ring-1
                       focus-visible:univer-ring-primary-600
-                      dark:!univer-text-gray-300
+                      dark:!univer-bg-gray-800 dark:!univer-text-gray-300
                       dark:hover:!univer-bg-gray-700
                     "
                 >
@@ -642,58 +695,6 @@ function CategoryButton(props: { children: ReactElement; onClick: () => void; se
             {props.children}
         </button>
     );
-}
-
-function writeStorageItem<T>(localStorageService: ILocalStorageService, storageKey: string, value: T): void {
-    localStorageService
-        .setItem(storageKey, value)
-        .catch(() => undefined);
-}
-
-function createEmojiVirtualRows(sections: IEmojiSection[], locale: string): {
-    rows: EmojiVirtualRow[];
-    sectionPositions: IEmojiSectionPosition[];
-} {
-    const rows: EmojiVirtualRow[] = [];
-    const sectionPositions: IEmojiSectionPosition[] = [];
-    let top = 0;
-
-    sections.forEach((section) => {
-        if (!section.emojis.length) {
-            return;
-        }
-
-        sectionPositions.push({ key: section.key, rowIndex: rows.length, top });
-        rows.push({ key: `${locale}-${section.key}-header`, title: section.title, type: 'header' });
-        top += EMOJI_SECTION_HEADER_HEIGHT;
-
-        for (let start = 0; start < section.emojis.length; start += EMOJI_COLUMN_COUNT) {
-            rows.push({
-                items: section.emojis.slice(start, start + EMOJI_COLUMN_COUNT),
-                key: `${locale}-${section.key}-${start / EMOJI_COLUMN_COUNT}`,
-                type: 'emojis',
-            });
-            top += EMOJI_ROW_HEIGHT;
-        }
-    });
-
-    return { rows, sectionPositions };
-}
-
-function getEmojiVirtualRowHeight(_index: number, row: EmojiVirtualRow): number {
-    return row.type === 'header' ? EMOJI_SECTION_HEADER_HEIGHT : EMOJI_ROW_HEIGHT;
-}
-
-function getActiveSectionByScrollTop(sectionPositions: IEmojiSectionPosition[], scrollTop: number): EmojiSectionKey {
-    let active: EmojiSectionKey = 'recent';
-
-    sectionPositions.forEach((position) => {
-        if (position.top <= scrollTop + ACTIVE_SECTION_SCROLL_OFFSET) {
-            active = position.key;
-        }
-    });
-
-    return active;
 }
 
 function CategoryIcon(props: { category: EmojiCategory }) {

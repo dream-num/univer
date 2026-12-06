@@ -17,15 +17,15 @@
 import type { Nullable } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import type { Observable } from 'rxjs';
-import type { LocaleKey } from '../locale/types';
-import type { ThreadCommentPanelSection } from './thread-comment-panel/util';
-import type { IThreadCommentTreeProps } from './ThreadCommentTree';
 import { ICommandService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { ActionRow, Button, Select } from '@univerjs/design';
 import { IncreaseIcon } from '@univerjs/icons';
 import { ThreadCommentModel } from '@univerjs/thread-comment';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { LocaleKey } from '../locale/types';
+import type { ThreadCommentPanelSection } from './thread-comment-panel/util';
+import type { IThreadCommentTreeProps } from './ThreadCommentTree';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { ThreadCommentPanelService } from '../services/thread-comment-panel.service';
 import { getThreadCommentPanelItemKey, isSameThreadCommentTarget, shouldClearThreadCommentTarget } from './thread-comment-panel/util';
@@ -48,6 +48,8 @@ export interface IThreadCommentPanelProps {
     onAfterDeleteComment?: IThreadCommentTreeProps['onAfterDeleteComment'];
     showComments?: string[];
     formatRef?: (comment: IThreadComment) => string;
+    /** Hides threads the current user is not allowed to read, such as comments in a protected range. */
+    filterComment?: (comment: IThreadComment) => boolean;
     onTempCommentClose?: () => void;
     autoFocusActiveComment?: boolean;
 }
@@ -74,6 +76,7 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
         onAfterDeleteComment,
         showComments,
         formatRef,
+        filterComment,
         onTempCommentClose,
         autoFocusActiveComment = false,
     } = props;
@@ -105,7 +108,8 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
             : unitComments.filter((i) => i.subUnitId === subUnitId);
 
         const sort = sortComments ?? ((a) => a);
-        const res: IThreadCommentWithUsers[] = allComments.map((i) => ({ ...i.root, children: i.children ?? [], users: i.relativeUsers }));
+        const visibleComments = filterComment ? allComments.filter((i) => filterComment(i.root)) : allComments;
+        const res: IThreadCommentWithUsers[] = visibleComments.map((i) => ({ ...i.root, children: i.children ?? [], users: i.relativeUsers }));
 
         if (showComments) {
             const map = new Map<string, IThreadCommentWithUsers>();
@@ -117,7 +121,7 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
         } else {
             return sort(res) as IThreadCommentWithUsers[];
         }
-    }, [showComments, unit, unitComments, sortComments, subUnitId, type]);
+    }, [showComments, unit, unitComments, sortComments, subUnitId, type, filterComment]);
 
     const commentsSorted = useMemo(() => [
         ...comments.filter((comment) => !comment.resolved),
@@ -181,11 +185,14 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
                 return;
             }
 
-            const activeElement = document.getElementById(
-                `${location}-${activeComment.unitId}-${activeComment.subUnitId}-${activeComment.commentId}`
-            );
+            const isInsideActiveComment = Object.values(ThreadCommentTreeLocation).some((commentLocation) => {
+                const activeElement = document.getElementById(
+                    `${commentLocation}-${activeComment.unitId}-${activeComment.subUnitId}-${activeComment.commentId}`
+                );
+                return activeElement?.contains(target);
+            });
             if (
-                activeElement?.contains(target) ||
+                isInsideActiveComment ||
                 target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="menu"], [role="menuitem"], [role="option"], [role="listbox"], [role="combobox"], [role="separator"]')
             ) {
                 return;
@@ -199,7 +206,7 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
 
         document.addEventListener('pointerdown', handlePointerDown, true);
         return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-    }, [activeCommentId, commandService, location, onTempCommentClose, panelService, scopedTempComment]);
+    }, [activeCommentId, commandService, onTempCommentClose, panelService, scopedTempComment]);
 
     useEffect(() => {
         if (!activeCommentId) {
@@ -269,7 +276,7 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
     );
 
     return (
-        <div className="univer-flex univer-min-h-full univer-flex-col univer-pb-3">
+        <div className="univer-box-border univer-flex univer-min-h-full univer-flex-col univer-pb-3">
             <div className="univer-mt-3 univer-flex univer-flex-row univer-justify-between">
                 {type === UniverInstanceType.UNIVER_SHEET
                     ? (

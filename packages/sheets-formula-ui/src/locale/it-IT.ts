@@ -18,6 +18,21 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-formula-ui': {
+        calculation: {
+            circularTitle: 'Riferimento circolare',
+            title: 'Opzioni di calcolo',
+            enable: 'Abilita calcolo iterativo',
+            iterations: 'Iterazioni massime (1–{0})',
+            change: 'Variazione massima',
+            workbook: 'Queste impostazioni si applicano alla cartella di lavoro corrente.',
+            invalidIterations: 'Il numero massimo di iterazioni deve essere un intero da 1 a {0}.',
+            invalidChange: 'La variazione massima deve essere un numero positivo e finito.',
+            cancel: 'Annulla',
+            confirm: 'OK',
+            circular: 'La formula contiene un riferimento circolare. Aprire le opzioni di calcolo per abilitare il calcolo iterativo.',
+            action: 'Calcolo iterativo',
+        },
+
         shortcut: {
             'quick-sum': 'Somma rapida',
         },
@@ -91,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Seleziona un intervallo di dati',
+            removeRange: 'Rimuovi intervallo {0}',
             addAnotherRange: 'Aggiungi intervallo',
             buttonTooltip: 'Seleziona intervallo di dati',
             placeHolder: 'Seleziona intervallo o digita.',

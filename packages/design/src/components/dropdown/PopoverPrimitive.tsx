@@ -16,8 +16,10 @@
 
 import type { ComponentProps } from 'react';
 import { Anchor, Content, Portal, Root, Trigger } from '@radix-ui/react-popover';
+import { useContext } from 'react';
 import { borderClassName, scrollbarClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { ConfigContext } from '../config-provider/ConfigProvider';
 
 function PopoverPrimitive({
     ...props
@@ -37,15 +39,17 @@ function PopoverContent({
     sideOffset = 4,
     ...props
 }: ComponentProps<typeof Content>) {
+    const { mountContainer, direction } = useContext(ConfigContext);
+
     return (
-        <Portal>
+        <Portal container={mountContainer}>
             <Content
                 data-slot="popover-content"
+                dir={direction}
                 align={align}
                 sideOffset={sideOffset}
                 className={clsx(
                     `
-                      univer-outline-hidden
                       data-[state=open]:univer-animate-in data-[state=open]:univer-fade-in-0
                       data-[state=open]:univer-zoom-in-95
                       data-[state=closed]:univer-animate-out data-[state=closed]:univer-fade-out-0
@@ -54,10 +58,12 @@ function PopoverContent({
                       data-[side=left]:univer-slide-in-from-right-2
                       data-[side=right]:univer-slide-in-from-left-2
                       data-[side=top]:univer-slide-in-from-bottom-2
-                      univer-z-[1080] univer-max-h-[--radix-popper-available-height] univer-overflow-y-auto
-                      univer-rounded-md univer-bg-gray-0 univer-text-gray-900 univer-shadow-md
+                      univer-z-[1080] univer-box-border univer-max-h-[--radix-popper-available-height]
+                      univer-max-w-[--radix-popper-available-width] univer-overflow-y-auto univer-rounded-md
+                      univer-bg-gray-0 univer-text-gray-900 univer-shadow-md univer-outline-none
                       data-[state=closed]:univer-pointer-events-none
-                      dark:!univer-bg-gray-900 dark:!univer-text-gray-0
+                      motion-reduce:univer-animate-none
+                      dark:!univer-bg-gray-700 dark:!univer-text-gray-0
                       dark:focus-visible:!univer-border-gray-600
                     `,
                     borderClassName,

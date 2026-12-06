@@ -15,9 +15,9 @@
  */
 
 import type { IPosition } from '@univerjs/core';
+import { BorderStyleTypes } from '@univerjs/core';
 import type { UniverRenderingContext } from '../context';
 import type { IDocumentSkeletonLine } from './i-document-skeleton-cached';
-import { BorderStyleTypes } from '@univerjs/core';
 import { BORDER_TYPE, ORIENTATION_TYPE } from './const';
 import { createCanvasElement } from './tools';
 import { Vector2 } from './vector2';
@@ -74,7 +74,7 @@ export function drawLineByBorderType(ctx: UniverRenderingContext, type: BORDER_T
     } else if (type === BORDER_TYPE.BOTTOM) {
         drawStartX = startX - lineWidthBuffer;
         drawStartY = endY;
-        drawEndX = endX - lineWidthBuffer;
+        drawEndX = endX + lineWidthBuffer;
         drawEndY = endY;
     } else if (type === BORDER_TYPE.LEFT) {
         drawStartX = startX;
@@ -264,7 +264,8 @@ export function setLineType(ctx: UniverRenderingContext, style: BorderStyleTypes
     } else if (style === BorderStyleTypes.DASHED || style === BorderStyleTypes.MEDIUM_DASHED) {
         ctx.setLineDash([3]);
     } else {
-        ctx.setLineDash([0]);
+        // WebKit retains the preceding dash pattern when given an all-zero list.
+        ctx.setLineDash([]);
     }
 }
 
@@ -308,7 +309,7 @@ export function calculateRectRotate(
 
     const finalXY = newVector.rotateByPoint(finalAngle, rotationVector);
 
-    const newXY = finalXY.add(offsetPoint).transformCoordinateOnRotate(finalAngle);
+    const newXY = finalXY.addInPlace(offsetPoint).transformCoordinateOnRotate(finalAngle);
 
     return newXY;
 }

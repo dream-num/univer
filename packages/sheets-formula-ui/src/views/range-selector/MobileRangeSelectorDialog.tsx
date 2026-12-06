@@ -15,8 +15,6 @@
  */
 
 import type { MobileDrawerSnap } from '@univerjs/ui';
-import type { LocaleKey } from '../../locale/types';
-import type { IRangeSelectorDialogProps } from './index';
 import { LocaleService } from '@univerjs/core';
 import { Button, clsx, ConfigContext, Input, MobileActionRowGroup, scrollbarClassName } from '@univerjs/design';
 import {
@@ -30,6 +28,8 @@ import { DeleteIcon, IncreaseIcon } from '@univerjs/icons';
 import { MobileDrawer, useDependency } from '@univerjs/ui';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { LocaleKey } from '../../locale/types';
+import type { IRangeSelectorDialogProps } from './index';
 import { useRangeSelectorSelectionChange } from './hooks/use-selection-change';
 import { rangePreProcess } from './utils/range-pre-process';
 
@@ -139,19 +139,21 @@ export function MobileRangeSelectorDialog(props: IRangeSelectorDialogProps) {
         return (
             <div key={index} className="univer-mb-2 univer-flex univer-items-center univer-gap-2">
                 <Input
-                    className={clsx('univer-box-border univer-h-10 univer-w-full', {
+                    className={clsx('univer-box-border univer-w-full', {
                         'univer-border-primary-600': focusIndex === index,
                     })}
                     placeholder={localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.placeHolder')}
                     onFocus={() => setFocusIndex(index)}
                     value={text}
                     onChange={(value) => handleRangeInput(index, value)}
+                    size="small"
                 />
                 {ranges.length > 1 && (
                     <button
+                        aria-label={localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.removeRange', String(index + 1))}
                         type="button"
                         className="
-                          univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center
+                          univer-flex univer-size-11 univer-shrink-0 univer-items-center univer-justify-center
                           univer-rounded-lg univer-border-0 univer-bg-transparent univer-text-gray-600
                           active:univer-bg-gray-100
                           dark:!univer-text-gray-300
@@ -189,7 +191,7 @@ export function MobileRangeSelectorDialog(props: IRangeSelectorDialogProps) {
                   univer-pointer-events-auto univer-bg-gray-0 univer-text-gray-900
                   dark:!univer-bg-gray-900 dark:!univer-text-gray-0
                 "
-                contentClassName="univer-min-h-0 univer-px-4"
+                contentClassName="univer-min-h-0"
                 header={(
                     <header
                         className="
@@ -203,10 +205,10 @@ export function MobileRangeSelectorDialog(props: IRangeSelectorDialogProps) {
                 footer={(
                     <footer className="univer-box-border univer-shrink-0 univer-p-4">
                         <MobileActionRowGroup>
-                            <Button onClick={onClose}>
+                            <Button onClick={onClose} size="middle">
                                 {localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.cancel')}
                             </Button>
-                            <Button variant="primary" onClick={confirmRanges}>
+                            <Button variant="primary" onClick={confirmRanges} size="middle">
                                 {localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.confirm')}
                             </Button>
                         </MobileActionRowGroup>
@@ -221,12 +223,13 @@ export function MobileRangeSelectorDialog(props: IRangeSelectorDialogProps) {
                     {ranges.map(renderRangeInput)}
                     {ranges.length < maxRangeCount && (
                         <Button
-                            className="univer-h-10 univer-w-full"
+                            className="univer-w-full"
                             variant="link"
                             onClick={() => {
                                 setRanges([...ranges, '']);
                                 setFocusIndex(ranges.length);
                             }}
+                            size="middle"
                         >
                             <IncreaseIcon />
                             <span>{localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.addAnotherRange')}</span>

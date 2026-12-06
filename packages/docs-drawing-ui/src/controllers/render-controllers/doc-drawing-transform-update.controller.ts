@@ -14,20 +14,28 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommandInfo, IDocDrawingBase, IDrawingParam, IExecutionOptions, ITransformState } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    ICommandInfo,
+    IDisposable,
+    IDocDrawingBase,
+    IDrawingParam,
+    IExecutionOptions,
+    ITransformState,
+} from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type {
     DocumentSkeleton,
     IDocsCustomBlockRenderViewport,
     IDocsTableRenderViewport,
     IDocumentLayoutProgress,
+    IDocumentsConfig,
     IDocumentSkeletonCached,
     IDocumentSkeletonDrawing,
     IDocumentSkeletonHeaderFooter,
     IDocumentSkeletonPage,
     IDocumentSkeletonRow,
     IDocumentSkeletonTable,
-    Image,
     IRenderContext,
     IRenderModule,
 } from '@univerjs/engine-render';
@@ -46,20 +54,23 @@ import {
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    toDisposable,
+    Tools,
 } from '@univerjs/core';
 import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { collectDocDrawings } from '@univerjs/docs-drawing';
 import { IEditorService, SetDocZoomRatioOperation } from '@univerjs/docs-ui';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import {
     Documents,
     DocumentSkeletonPageType,
     getDocsTableRenderViewport,
     getTableIdAndSliceIndex,
+    hasDocumentReferenceLayout,
     Liquid,
     TRANSFORM_CHANGE_OBSERVABLE_TYPE,
 } from '@univerjs/engine-render';
-import { animationFrames, debounceTime, EMPTY, filter, map, merge, startWith, switchMap, take } from 'rxjs';
+import { animationFrames, debounceTime, EMPTY, filter, map, merge, startWith, Subscription, switchMap, take } from 'rxjs';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
 import { getDocMutationAffectedDrawingIds } from './doc-drawing-mutation';
 
@@ -106,9 +117,13 @@ function mergePublishedDrawing(
 
 interface IDrawingTransformStateWithClipBounds extends ITransformState {
     clipBounds?: IDrawingClipBounds;
+    pageFieldContext?: IDocumentsConfig['pageFieldContext'];
 }
 
-type DrawingRefreshParam = Partial<IDrawingParam & IDrawingParamsWithBehindText>;
+type DrawingRefreshParam = Partial<IDrawingParam> & {
+    behindText?: boolean;
+    customBlockRenderViewport?: IDrawingParamsWithBehindText['customBlockRenderViewport'];
+};
 
 function isSameTransformValue(left: unknown, right: unknown): boolean {
     return left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -165,7 +180,7 @@ export function getDocsOverlayRuntimeDrawing(
 
 export type DocumentDrawingPublicationProgress = Pick<
     IDocumentLayoutProgress,
-    'generation' | 'didPublish' | 'complete' | 'publishedPageCount' | 'reason' | 'didPublishAnchor'
+    'generation' | 'didPublish' | 'complete' | 'publishedPageCount' | 'reason' | 'didPublishAnchor' | 'didPublishEmbeddedGeometry'
 >;
 
 interface IDocumentDrawingPublicationNestedPage {
@@ -182,13 +197,16 @@ interface IDocumentDrawingPublicationNestedPage {
 interface IDocumentDrawingPublicationPage extends IDocumentDrawingPublicationNestedPage {
     headerId: string;
     footerId: string;
+    headerLayoutKey?: number | string;
+    footerLayoutKey?: number | string;
     pageWidth: number;
 }
 
-type DocumentDrawingPublicationSkeletonData = Pick<
-    IDocumentSkeletonCached,
-    'skeHeaders' | 'skeFooters'
-> & { pages: IDocumentDrawingPublicationPage[] };
+interface IDocumentDrawingPublicationSkeletonData {
+    pages: IDocumentDrawingPublicationPage[];
+    skeHeaders: ReadonlyMap<string, ReadonlyMap<number | string, IDocumentDrawingPublicationNestedPage>>;
+    skeFooters: ReadonlyMap<string, ReadonlyMap<number | string, IDocumentDrawingPublicationNestedPage>>;
+}
 
 export class DocDrawingPublicationTracker {
     private _generation = -1;
@@ -203,7 +221,7 @@ export class DocDrawingPublicationTracker {
 
     shouldRefresh(
         skeleton: {
-            getSkeletonData: () => DocumentDrawingPublicationSkeletonData | null | undefined | void;
+            getSkeletonData: () => IDocumentDrawingPublicationSkeletonData | null | undefined | void;
         },
         progress: DocumentDrawingPublicationProgress
     ): boolean {
@@ -230,9 +248,11 @@ export class DocDrawingPublicationTracker {
         const drawingOccurrenceCount = countPublishedDrawingOccurrences(skeletonData, publishedPageCount);
         const didDrawingOccurrencesChange = !(isNewGeneration && progress.reason === 'edit') &&
             drawingOccurrenceCount !== this._drawingOccurrenceCount;
+        const didReplaceDrawingGeometry = progress.didPublishEmbeddedGeometry === true &&
+            (drawingOccurrenceCount > 0 || this._drawingOccurrenceCount > 0);
         this._drawingOccurrenceCount = drawingOccurrenceCount;
 
-        if (progress.complete || progress.didPublishAnchor || didDrawingOccurrencesChange) {
+        if (progress.complete || progress.didPublishAnchor || didDrawingOccurrencesChange || didReplaceDrawingGeometry) {
             return true;
         }
         if (isNewGeneration && progress.reason === 'edit') {
@@ -314,30 +334,39 @@ export function getDocsDrawingClipPage(config: {
 }
 
 export function getDocsPageRelativeDrawingLeft(config: {
-    hostPage: Pick<IDocumentSkeletonPage, 'pageWidth'>;
+    hostPage: Pick<IDocumentSkeletonPage, 'pageWidth'> & Partial<Pick<IDocumentSkeletonPage, 'marginLeft' | 'marginRight'>>;
     positionH: {
         align?: AlignTypeH;
         posOffset?: number;
+        percent?: number;
         relativeFrom?: ObjectRelativeFromH;
     };
     width: number;
 }): number | undefined {
     const { hostPage, positionH, width } = config;
-    if (positionH.relativeFrom !== ObjectRelativeFromH.PAGE) {
+    if (positionH.relativeFrom !== ObjectRelativeFromH.PAGE && positionH.relativeFrom !== ObjectRelativeFromH.MARGIN) {
         return;
     }
 
+    const left = positionH.relativeFrom === ObjectRelativeFromH.MARGIN ? hostPage.marginLeft ?? 0 : 0;
+    const availableWidth = positionH.relativeFrom === ObjectRelativeFromH.MARGIN
+        ? hostPage.pageWidth - left - (hostPage.marginRight ?? 0)
+        : hostPage.pageWidth;
+
     if (positionH.align === AlignTypeH.RIGHT) {
-        return hostPage.pageWidth - width;
+        return left + availableWidth - width;
     }
     if (positionH.align === AlignTypeH.CENTER) {
-        return hostPage.pageWidth / 2 - width / 2;
+        return left + availableWidth / 2 - width / 2;
+    }
+    if (positionH.align != null) {
+        return left;
     }
     if (positionH.posOffset != null) {
-        return positionH.posOffset;
+        return left + positionH.posOffset;
     }
 
-    return 0;
+    return left + (positionH.percent ? positionH.percent * availableWidth : 0);
 }
 
 export function getDocsPageRelativeDrawingTop(config: {
@@ -345,12 +374,14 @@ export function getDocsPageRelativeDrawingTop(config: {
     positionV: {
         align?: AlignTypeV;
         posOffset?: number;
+        percent?: number;
         relativeFrom?: ObjectRelativeFromV;
     };
     height: number;
 }): number | undefined {
     const { hostPage, positionV, height } = config;
-    if (positionV.relativeFrom !== ObjectRelativeFromV.PAGE) {
+    // A continuous page has no physical top to replace the measured flow position.
+    if (positionV.relativeFrom !== ObjectRelativeFromV.PAGE || !Number.isFinite(hostPage.pageHeight)) {
         return;
     }
 
@@ -360,11 +391,14 @@ export function getDocsPageRelativeDrawingTop(config: {
     if (positionV.align === AlignTypeV.CENTER) {
         return hostPage.pageHeight / 2 - height / 2;
     }
+    if (positionV.align != null) {
+        return 0;
+    }
     if (positionV.posOffset != null) {
         return positionV.posOffset;
     }
 
-    return 0;
+    return positionV.percent ? positionV.percent * hostPage.pageHeight : 0;
 }
 
 export function getDocsPageRelativeDrawingAnchorPage(config: {
@@ -406,10 +440,11 @@ export function getDocsTableCellDrawingOffset(
     unitId: string,
     table: IDocumentSkeletonTable,
     row: IDocumentSkeletonRow,
-    cell: IDocumentSkeletonPage
+    cell: IDocumentSkeletonPage,
+    useViewport = true
 ) {
     const sourceTableId = getTableIdAndSliceIndex(table.tableId).tableId;
-    const viewport = getDocsTableRenderViewport(unitId, sourceTableId);
+    const viewport = useViewport ? getDocsTableRenderViewport(unitId, sourceTableId) : undefined;
     const hasHorizontalViewport = hasHorizontalTableViewport(viewport);
     const scrollLeft = hasHorizontalViewport ? viewport.scrollLeft : 0;
 
@@ -471,7 +506,7 @@ function countSkeletonPageDrawings(page: IDocumentDrawingPublicationNestedPage):
 }
 
 function countPublishedDrawingOccurrences(
-    skeletonData: DocumentDrawingPublicationSkeletonData,
+    skeletonData: IDocumentDrawingPublicationSkeletonData,
     publishedPageCount: number
 ): number {
     let count = 0;
@@ -481,14 +516,14 @@ function countPublishedDrawingOccurrences(
 
         const header = page.headerId == null
             ? undefined
-            : skeletonData.skeHeaders.get(page.headerId)?.get(page.pageWidth);
+            : skeletonData.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth);
         if (header != null) {
             count += countSkeletonPageDrawings(header);
         }
 
         const footer = page.footerId == null
             ? undefined
-            : skeletonData.skeFooters.get(page.footerId)?.get(page.pageWidth);
+            : skeletonData.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth);
         if (footer != null) {
             count += countSkeletonPageDrawings(footer);
         }
@@ -497,7 +532,7 @@ function countPublishedDrawingOccurrences(
 }
 
 function hasNewPublishedPageDrawings(
-    skeletonData: DocumentDrawingPublicationSkeletonData,
+    skeletonData: IDocumentDrawingPublicationSkeletonData,
     startPageIndex: number,
     publishedPageCount: number
 ): boolean {
@@ -509,14 +544,14 @@ function hasNewPublishedPageDrawings(
 
         const header = page.headerId == null
             ? undefined
-            : skeletonData.skeHeaders.get(page.headerId)?.get(page.pageWidth);
+            : skeletonData.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth);
         if (header != null && hasSkeletonPageDrawings(header)) {
             return true;
         }
 
         const footer = page.footerId == null
             ? undefined
-            : skeletonData.skeFooters.get(page.footerId)?.get(page.pageWidth);
+            : skeletonData.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth);
         if (footer != null && hasSkeletonPageDrawings(footer)) {
             return true;
         }
@@ -525,8 +560,12 @@ function hasNewPublishedPageDrawings(
 }
 
 export class DocDrawingTransformUpdateController extends Disposable implements IRenderModule {
+    private _referenceDrawings?: Map<string, { original?: IDrawingParam; projected: IDocDrawingBase }>;
     private _liquid = new Liquid();
+    private _printPage?: { page: IDocumentSkeletonPage; count: number };
     private _changesetDrawingRefreshScheduled = false;
+    private _pendingMultiDrawingSelection = new Set<string>();
+    private _pendingMultiDrawingSelectionSubscription?: IDisposable;
     private readonly _publicationTracker = new DocDrawingPublicationTracker();
 
     constructor(
@@ -544,6 +583,10 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         this._initialize();
 
         this._commandExecutedListener();
+        this.disposeWithMe(toDisposable(() => this._clearPendingMultiDrawingSelection()));
+        this.disposeWithMe(toDisposable(() => {
+            this._synchronizeReferenceDrawings();
+        }));
     }
 
     private _initialize() {
@@ -637,7 +680,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                         return;
                     }
 
-                    this._refreshCurrentDrawing(drawingIds ?? undefined);
+                    this._refreshCurrentDrawing(drawingIds ?? undefined, command.id === RichTextEditingMutation.id);
                 }
             })
         );
@@ -656,12 +699,12 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                     return;
                 }
 
-                this._refreshCurrentDrawing();
+                this._refreshCurrentDrawing(undefined, true);
             });
         });
     }
 
-    private _refreshCurrentDrawing(drawingIds?: ReadonlySet<string>): void {
+    private _refreshCurrentDrawing(drawingIds?: ReadonlySet<string>, forceRecreateMultiDrawings = false): void {
         const skeleton = this._docSkeletonManagerService.getSkeleton();
         if (skeleton == null) {
             return;
@@ -674,7 +717,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             return;
         }
 
-        this._refreshDrawing(skeleton, drawingIds);
+        this._refreshDrawing(skeleton, drawingIds, forceRecreateMultiDrawings);
     }
 
     private _initTransformRefresh() {
@@ -698,7 +741,82 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         );
     }
 
-    private _refreshDrawing(skeleton: DocumentSkeleton, drawingIds?: ReadonlySet<string>) {
+    private _synchronizeReferenceDrawings(skeleton?: DocumentSkeleton): ReadonlySet<string> {
+        const changed = new Set<string>();
+        const { unit, unitId } = this._context;
+        const snapshot = skeleton && hasDocumentReferenceLayout(unit) ? skeleton.getLayoutSnapshot() : undefined;
+        if (!snapshot && !this._referenceDrawings?.size) {
+            return changed;
+        }
+        const current = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId];
+        if (!current) {
+            this._referenceDrawings = undefined;
+            return changed;
+        }
+        const original = unit.getSnapshot();
+        const source = collectDocDrawings(original).drawings;
+        const projected = snapshot && collectDocDrawings(snapshot).drawings;
+        const changes = new Map(Object.entries(projected ?? {}).filter(([id, drawing]) =>
+            drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE && !Tools.diffValue(source[id], drawing)));
+        if (!changes.size && !this._referenceDrawings?.size && (!snapshot || snapshot === original)) {
+            return changed;
+        }
+
+        // Refresh assigns runtime transforms and visibility; source drawing objects may be shared.
+        const data = Object.fromEntries(Object.entries(current.data).map(([id, drawing]) => [id, { ...drawing }]));
+        const remove = new Set<string>();
+        const drop = new Set<string>();
+        for (const [id, previous] of this._referenceDrawings ?? []) {
+            if (changes.has(id)) {
+                continue;
+            }
+            remove.add(id);
+            changed.add(id);
+            const restored = source[id] ?? previous.original;
+            if (restored) {
+                data[id] = { ...previous.original, ...restored, unitId, subUnitId: unitId };
+            } else {
+                delete data[id];
+                drop.add(id);
+            }
+        }
+        const registrations = new Map<string, { original?: IDrawingParam; projected: IDocDrawingBase }>();
+        for (const [id, drawing] of changes) {
+            const previous = this._referenceDrawings?.get(id);
+            if (!previous || !Tools.diffValue(previous.projected, drawing)) {
+                changed.add(id);
+                if (current.data[id]) {
+                    remove.add(id);
+                }
+            }
+            registrations.set(id, { original: previous ? previous.original : current.data[id], projected: drawing });
+            const reference = {
+                ...data[id],
+                ...drawing,
+                unitId,
+                subUnitId: unitId,
+                allowTransform: false,
+                selectable: false,
+                hidden: data[id]?.hidden ?? true,
+            };
+            data[id] = reference;
+        }
+        this._drawingManagerService.setDrawingData(unitId, unitId, data);
+        this._drawingManagerService.setDrawingOrder(unitId, unitId, [
+            ...new Set([...current.order.filter((id) => !drop.has(id)), ...changes.keys()]),
+        ]);
+        this._referenceDrawings = registrations.size ? registrations : undefined;
+        if (remove.size) {
+            this._drawingManagerService.removeNotification([...remove].map((drawingId) => ({ unitId, subUnitId: unitId, drawingId })));
+        }
+        return changed;
+    }
+
+    private _refreshDrawing(
+        skeleton: DocumentSkeleton,
+        drawingIds?: ReadonlySet<string>,
+        forceRecreateMultiDrawings = false
+    ) {
         const skeletonData = skeleton?.getSkeletonData();
         const { mainComponent, unitId } = this._context;
         const documentComponent = mainComponent as Documents;
@@ -712,6 +830,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             return;
         }
 
+        const referenceChanges = this._synchronizeReferenceDrawings(skeleton);
         const { pages, skeHeaders, skeFooters } = skeletonData;
         const updateDrawingMap: Record<string, IDrawingParamsWithBehindText> = {}; // IFloatingObjectManagerParam
 
@@ -738,14 +857,18 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             .filter((drawing) => affectedDrawingIds == null || affectedDrawingIds.has(drawing.drawingId));
 
         for (const drawing of updateDrawings) {
-            drawing.hidden = false;
+            const reference = this._referenceDrawings?.get(drawing.drawingId);
+            drawing.hidden = reference?.projected.hidden === true;
+            if (reference) {
+                drawing.selectable = false;
+            }
         }
 
         const staleNonMultiDrawings = this._getStaleNonMultiDrawings(unitId, updateDrawingMap, affectedDrawingIds);
         const nonMultiDrawings = updateDrawings
             .filter((drawing) => !drawing.isMultiTransform)
             .concat(staleNonMultiDrawings)
-            .filter((drawing) => shouldRefreshDocDrawingTransform(
+            .filter((drawing) => referenceChanges.has(drawing.drawingId) || shouldRefreshDocDrawingTransform(
                 this._drawingManagerService.getDrawingByParam({
                     unitId,
                     subUnitId: unitId,
@@ -761,11 +884,15 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             updateDrawingMap[drawingId]?.isMultiTransform === BooleanNumber.TRUE ||
             this._drawingManagerService.getDrawingByParam({ unitId, subUnitId: unitId, drawingId })?.isMultiTransform === BooleanNumber.TRUE);
         if (affectedDrawingIds == null || targetedMultiDrawing) {
-            // Multi-transform drawings are recreated as a group so repeated
-            // header/footer occurrences stay consistent.
             const allMultiDrawings = Object.values(updateDrawingMap)
                 .filter((drawing) => drawing.isMultiTransform);
-            this._handleMultiDrawingsTransform(allMultiDrawings as unknown as IDrawingParam[]);
+            // Partial Worker layouts can temporarily omit previously published header/footer occurrences.
+            const removeMissingDrawings = skeleton.getLayoutProgress()?.complete !== false;
+            this._handleMultiDrawingsTransform(
+                allMultiDrawings as unknown as IDrawingParam[],
+                forceRecreateMultiDrawings,
+                removeMissingDrawings
+            );
         }
     }
 
@@ -787,6 +914,31 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         return affected;
     }
 
+    getPrintPageDrawingPositions(
+        unitId: string,
+        skeleton: DocumentSkeleton,
+        pageIndex: number,
+        origin: { left: number; top: number }
+    ): Record<string, IDrawingParamsWithBehindText> {
+        const data = skeleton.getSkeletonData();
+        const page = data?.pages[pageIndex];
+        if (!data || !page) {
+            return {};
+        }
+        const editorLiquid = this._liquid;
+        const previousPrintPage = this._printPage;
+        this._liquid = new Liquid();
+        this._printPage = { page, count: data.pages.length };
+        try {
+            const positions: Record<string, IDrawingParamsWithBehindText> = {};
+            this._collectPublishedPageDrawingPositions(unitId, page, data.skeHeaders, data.skeFooters, origin.left, origin.top, positions);
+            return positions;
+        } finally {
+            this._liquid = editorLiquid;
+            this._printPage = previousPrintPage;
+        }
+    }
+
     private _collectPublishedPageDrawingPositions(
         unitId: string,
         page: IDocumentSkeletonPage,
@@ -798,7 +950,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
     ): void {
         const selectable = !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder;
         const { headerId, footerId, pageWidth } = page;
-        const headerPage = headerId ? skeHeaders.get(headerId)?.get(pageWidth) : undefined;
+        const headerPage = headerId ? skeHeaders.get(headerId)?.get(page.headerLayoutKey ?? pageWidth) : undefined;
         if (headerPage != null) {
             this._collectSegmentDrawingPositions(
                 unitId,
@@ -813,7 +965,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             );
         }
 
-        const footerPage = footerId ? skeFooters.get(footerId)?.get(pageWidth) : undefined;
+        const footerPage = footerId ? skeFooters.get(footerId)?.get(page.footerLayoutKey ?? pageWidth) : undefined;
         if (footerPage != null) {
             const footerTop = page.pageHeight - footerPage.height - footerPage.marginBottom;
             this._collectSegmentDrawingPositions(
@@ -936,41 +1088,131 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             } as IDrawingParamsWithBehindText));
     }
 
-    private _handleMultiDrawingsTransform(multiDrawings: IDrawingParam[]) {
+    private _handleMultiDrawingsTransform(
+        multiDrawings: IDrawingParam[],
+        forceRecreate = false,
+        removeMissingDrawings = true
+    ) {
         const { scene, unitId } = this._context;
-        const transformer = scene.getTransformerByCreate();
+        const changedDrawings = multiDrawings.filter((drawing) => forceRecreate || shouldRefreshDocDrawingTransform(
+            this._drawingManagerService.getDrawingByParam(drawing) ?? undefined,
+            drawing
+        ));
+        const publishedDrawingIds = new Set(multiDrawings.map((drawing) => drawing.drawingId));
+        const removedDrawings = Object.values(this._drawingManagerService.getDrawingData(unitId, unitId))
+            .filter((drawing) => drawing.isMultiTransform === BooleanNumber.TRUE &&
+                (forceRecreate || (removeMissingDrawings && !publishedDrawingIds.has(drawing.drawingId) && drawing.hidden !== true)));
+        if (changedDrawings.length === 0 && removedDrawings.length === 0) {
+            return;
+        }
 
-        // Step 1: Update data in drawingManagerService.
-        multiDrawings.forEach((updateParam) => {
+        const transformer = scene.getTransformer();
+        const selectedObjectKeys = forceRecreate
+            ? [...new Set([...this._pendingMultiDrawingSelection, ...(transformer?.getSelectedObjectMap().keys() ?? [])])]
+            : [];
+        if (forceRecreate) {
+            this._clearPendingMultiDrawingSelection();
+        }
+        changedDrawings.forEach((updateParam) => {
             const param = this._drawingManagerService.getDrawingByParam(updateParam);
             if (param == null) {
                 return;
             }
 
+            // Keep published instances alive while later pages are added or rematerialized.
+            for (let index = updateParam.transforms?.length ?? 0; index < (param.transforms?.length ?? 0); index++) {
+                const key = getDrawingShapeKeyByDrawingSearch(param, index);
+                transformer?.clearControlByIds([key]);
+                scene.getObjectIncludeInGroup(key)?.dispose();
+            }
             // A segment drawing may have been hidden before its first layout publication.
             Object.assign(param, updateParam);
         });
 
-        // Step 2: remove all drawing shapes.
-        const selectedObjectMap = transformer.getSelectedObjectMap();
-        const selectedObjectKeys = [...selectedObjectMap.keys()];
-
-        const allMultiDrawings = Object.values(this._drawingManagerService.getDrawingData(unitId, unitId)).filter((drawing) => drawing.isMultiTransform === BooleanNumber.TRUE);
-
-        this._drawingManagerService.removeNotification(allMultiDrawings);
-        // Step 3: create new drawing shapes.
-        if (multiDrawings.length > 0) {
-            this._drawingManagerService.addNotification(multiDrawings);
-        }
-
-        // Step 4: reSelect previous shapes and focus previous drawings.
-        for (const key of selectedObjectKeys) {
-            const drawingShape = scene.getObject(key) as Image;
-
-            if (drawingShape) {
-                transformer.setSelectedControl(drawingShape);
+        if (removedDrawings.length > 0) {
+            this._drawingManagerService.removeNotification(removedDrawings);
+            for (const drawing of removedDrawings) {
+                if (!publishedDrawingIds.has(drawing.drawingId)) {
+                    drawing.hidden = true;
+                }
             }
         }
+        if (changedDrawings.length > 0) {
+            if (forceRecreate) {
+                // Appearance edits must reach renderers that only apply metadata when creating instances.
+                this._drawingManagerService.addNotification(changedDrawings);
+            } else {
+                this._drawingManagerService.refreshTransform(changedDrawings);
+            }
+        }
+        if (forceRecreate) {
+            this._restoreMultiDrawingSelection(selectedObjectKeys);
+        } else if (this._pendingMultiDrawingSelection.size > 0) {
+            this._restoreMultiDrawingSelection([...this._pendingMultiDrawingSelection]);
+        } else {
+            transformer?.refreshControls();
+        }
+    }
+
+    private _clearPendingMultiDrawingSelection(): void {
+        this._pendingMultiDrawingSelectionSubscription?.dispose();
+        this._pendingMultiDrawingSelectionSubscription = undefined;
+        this._pendingMultiDrawingSelection.clear();
+    }
+
+    private _restoreMultiDrawingSelection(selectedKeys: readonly string[]): void {
+        this._clearPendingMultiDrawingSelection();
+        const { scene, unitId } = this._context;
+        const transformer = scene.getTransformer();
+        if (!transformer || this._disposed) {
+            return;
+        }
+
+        const publishedKeys = new Set(Object.values(this._drawingManagerService.getDrawingData(unitId, unitId))
+            .filter((drawing) => drawing.isMultiTransform === BooleanNumber.TRUE && drawing.hidden !== true && drawing.selectable !== false)
+            .flatMap((drawing) => (drawing.transforms ?? []).map((_, index) => getDrawingShapeKeyByDrawingSearch(drawing, index))));
+        for (const key of selectedKeys) {
+            const drawingShape = scene.getObjectIncludeInGroup(key);
+            if (drawingShape?.visible && drawingShape.evented) {
+                transformer.setSelectedControl(drawingShape);
+            } else if (!drawingShape && publishedKeys.has(key)) {
+                this._pendingMultiDrawingSelection.add(key);
+            }
+        }
+        transformer.refreshControls();
+        if (this._pendingMultiDrawingSelection.size === 0) {
+            return;
+        }
+
+        // Image additions are buffered and may load asynchronously. Restore only once their real instances exist.
+        const subscriptions = new Subscription();
+        this._pendingMultiDrawingSelectionSubscription = this.disposeWithMe(subscriptions);
+        const allowedSelectionKeys = new Set([...selectedKeys, ...transformer.getSelectedObjectMap().keys()]);
+        const pendingDrawingIds = this._includeGroupChildren(new Set([...this._pendingMultiDrawingSelection].flatMap((key) => {
+            const drawing = this._drawingManagerService.getDrawingOKey(key);
+            return drawing ? [drawing.drawingId] : [];
+        })));
+        subscriptions.add(this._drawingManagerService.refreshTransform$.subscribe((drawings) => {
+            if (drawings.some((drawing) => drawing.unitId === unitId && pendingDrawingIds?.has(drawing.drawingId))) {
+                this._restoreMultiDrawingSelection([...this._pendingMultiDrawingSelection]);
+            }
+        }));
+        subscriptions.add(this._drawingManagerService.remove$.subscribe((drawings) => {
+            const removedKeys = drawings.map((drawing) => getDrawingShapeKeyByDrawingSearch(drawing));
+            const remainingKeys = [...this._pendingMultiDrawingSelection]
+                .filter((key) => !removedKeys.some((removedKey) => key === removedKey || key.startsWith(`${removedKey}#-#`)));
+            if (remainingKeys.length !== this._pendingMultiDrawingSelection.size) {
+                this._restoreMultiDrawingSelection(remainingKeys);
+            }
+        }));
+        subscriptions.add(merge(transformer.clearControl$, transformer.changeStart$).subscribe(() => {
+            this._clearPendingMultiDrawingSelection();
+        }));
+        subscriptions.add(transformer.createControl$.subscribe(() => {
+            if ([...transformer.getSelectedObjectMap().keys()].some((key) => !allowedSelectionKeys.has(key))) {
+                this._clearPendingMultiDrawingSelection();
+            }
+        }));
     }
 
     private _calculateDrawingPosition(
@@ -1068,10 +1310,22 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 positionV: runtimeDrawing.docTransform.positionV,
                 height,
             });
+        const measuredPositionV = drawingOrigin.docTransform.positionV;
+        const currentPositionV = runtimeDrawing.docTransform.positionV;
+        let drawingTop = aTop;
+        if (!Number.isFinite(context.page.pageHeight) &&
+            measuredPositionV.relativeFrom === ObjectRelativeFromV.PAGE &&
+            currentPositionV.relativeFrom === ObjectRelativeFromV.PAGE &&
+            measuredPositionV.align == null && currentPositionV.align == null &&
+            measuredPositionV.percent == null && currentPositionV.percent == null) {
+            // Keep the measured continuous flow origin while overlay offsets change.
+            drawingTop += (currentPositionV.posOffset ?? context.page.marginTop) -
+                (measuredPositionV.posOffset ?? context.page.marginTop);
+        }
         const transform: IDrawingTransformStateWithClipBounds = {
             left: (pageRelativeLeft ?? aLeft) + context.docsLeft +
                 (pageRelativeLeft == null ? this._liquid.x : context.pageOffsetLeft),
-            top: (pageRelativeTop ?? aTop) + context.docsTop +
+            top: (pageRelativeTop ?? drawingTop) + context.docsTop +
                 (pageRelativeTop == null ? this._liquid.y : context.pageOffsetTop),
             width,
             height,
@@ -1079,6 +1333,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             flipX: runtimeDrawing.docTransform.flipX,
             flipY: runtimeDrawing.docTransform.flipY,
             clipBounds,
+            pageFieldContext: this._getShapePageFieldContext(context, runtimeDrawing.drawingType),
         };
         mergePublishedDrawing(context.updateDrawingMap, {
             unitId: context.unitId,
@@ -1094,6 +1349,18 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         if (runtimeDrawing.drawingType === DrawingTypeEnum.DRAWING_GROUP) {
             this._collectGroupChildren(drawingId, context, behindText, isMultiTransform, new Set([drawingId]));
         }
+    }
+
+    private _getShapePageFieldContext(context: IDrawingPositionContext, drawingType?: DrawingTypeEnum): IDocumentsConfig['pageFieldContext'] {
+        const page = this._printPage?.page ?? context.hostPage ?? context.page;
+        if (drawingType !== DrawingTypeEnum.DRAWING_SHAPE || !Number.isFinite(page.pageHeight) || page.pageNumber == null) {
+            return undefined;
+        }
+        return {
+            pageNumber: page.pageNumber,
+            pageNumberFormat: page.pageNumberFormat,
+            pageCount: this._printPage?.count ?? this._docSkeletonManagerService.getSkeleton()?.getSkeletonData()?.pages.length ?? 1,
+        };
     }
 
     private _collectGroupChildren(
@@ -1118,6 +1385,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 angle,
                 flipX,
                 flipY,
+                pageFieldContext: this._getShapePageFieldContext(context, child.drawingType),
             };
             mergePublishedDrawing(context.updateDrawingMap, {
                 unitId: context.unitId,
@@ -1155,7 +1423,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                         return;
                     }
 
-                    const cellOffset = getDocsTableCellDrawingOffset(unitId, table, row, cell);
+                    const cellOffset = getDocsTableCellDrawingOffset(unitId, table, row, cell, this._printPage == null);
                     const marginTop = baseMarginTop + cellOffset.top;
                     const marginLeft = baseMarginLeft + cellOffset.left;
 

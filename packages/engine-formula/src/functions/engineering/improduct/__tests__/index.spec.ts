@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Improduct } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Improduct } from '../index';
 
 describe('Test improduct function', () => {
-    const testFunction = new Improduct(FUNCTION_NAMES_ENGINEERING.IMPRODUCT);
+    let testFunction: Improduct;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMPRODUCT);
+    });
 
     describe('Improduct', () => {
         it('Value is normal number', () => {
@@ -75,7 +80,7 @@ describe('Test improduct function', () => {
             });
             const inumber2 = StringValueObject.create('5+12i');
             const result = testFunction.calculate(inumber1, inumber2);
-            expect(result.getValue()).toBe(0);
+            expect(result.getValue()).toBe('0');
         });
 
         it('Value is error', () => {

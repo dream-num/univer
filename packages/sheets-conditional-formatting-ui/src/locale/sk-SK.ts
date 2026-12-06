@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Zastaviť, ak je pravda',
             createRule: 'Vytvoriť pravidlo',
             clear: 'Vymazať všetky pravidlá',
             range: 'Rozsah použitia',
@@ -167,11 +168,6 @@ const locale: typeof enUS = {
             notBlank: 'Podmienka nemôže byť prázdna',
             formulaError: 'Nesprávny vzorec',
             rangeError: 'Nesprávny výber',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Rozsah je chránený a nemáte oprávnenie nastavovať štýly. Ak chcete nastavovať štýly, kontaktujte autora.',
-            },
         },
     },
 };

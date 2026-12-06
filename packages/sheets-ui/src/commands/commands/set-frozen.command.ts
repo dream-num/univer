@@ -17,7 +17,7 @@
 import type { ICommand } from '@univerjs/core';
 import type { ISetFrozenMutationParams } from '@univerjs/sheets';
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, RANGE_TYPE } from '@univerjs/core';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine-render';
 import { getSheetCommandTarget, SetFrozenMutation, SetFrozenMutationFactory, SheetsSelectionsService } from '@univerjs/sheets';
 import { SheetScrollManagerService } from '../../services/scroll-manager.service';
 
@@ -36,13 +36,14 @@ export interface ISetSelectionFrozenCommandParams {
 export const SetSelectionFrozenCommand: ICommand<ISetSelectionFrozenCommandParams> = {
     type: CommandType.COMMAND,
     id: 'sheet.command.set-selection-frozen',
-    // eslint-disable-next-line max-lines-per-function
     handler: async (accessor, params) => {
         const { type } = params || {};
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const undoRedoService = accessor.get(IUndoRedoService);
         const target = getSheetCommandTarget(univerInstanceService);
-        if (!target) return false;
+        if (!target) {
+            return false;
+        }
 
         const { unitId, subUnitId } = target;
         const commandService = accessor.get(ICommandService);
@@ -53,8 +54,8 @@ export const SetSelectionFrozenCommand: ICommand<ISetSelectionFrozenCommandParam
         }
 
         const renderManagerSrv = accessor.get(IRenderManagerService);
-        const scrollManagerService = renderManagerSrv.getRenderUnitById(unitId)!.with(SheetScrollManagerService);
-        const { sheetViewStartRow = 0, sheetViewStartColumn = 0 } = scrollManagerService.getCurrentScrollState() || {};
+        const scrollManagerService = getFocusedRenderForUnit(renderManagerSrv, unitId)?.with(SheetScrollManagerService);
+        const { sheetViewStartRow = 0, sheetViewStartColumn = 0 } = scrollManagerService?.getCurrentScrollState() || {};
 
         let startRow;
         let startColumn;
@@ -62,7 +63,7 @@ export const SetSelectionFrozenCommand: ICommand<ISetSelectionFrozenCommandParam
         let freezedColCount;
 
         if (type === SetSelectionFrozenType.FirstRow) {
-            startRow = sheetViewStartRow + 1; ;
+            startRow = sheetViewStartRow + 1;
             freezedRowCount = 1;
             startColumn = -1;
             freezedColCount = 0;
@@ -82,7 +83,7 @@ export const SetSelectionFrozenCommand: ICommand<ISetSelectionFrozenCommandParam
             if (selectColumn === 0) {
                 selectColumn = 1;
             }
-            const rangeType = range.rangeType;
+            const rangeType = range.rangeType ?? RANGE_TYPE.NORMAL;
 
             if (rangeType === RANGE_TYPE.ROW || type === SetSelectionFrozenType.Row) {
                 // Frozen to Row
@@ -127,7 +128,7 @@ export const SetSelectionFrozenCommand: ICommand<ISetSelectionFrozenCommandParam
             });
             return true;
         }
-        return true;
+        return false;
     },
 };
 

@@ -16,13 +16,14 @@
 
 import { defaultTheme } from '@univerjs/themes';
 import { BehaviorSubject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ILocales } from '../shared/locale';
 import { Inject, Injector } from '../common/di';
 import { UnitModel, UniverInstanceType } from '../common/unit';
 import { COMMAND_LOG_EXECUTION_CONFIG_KEY } from '../services/command/command.service';
 import { IConfigService } from '../services/config/config.service';
 import { IUniverInstanceService } from '../services/instance/instance.service';
+import { LifecycleService } from '../services/lifecycle/lifecycle.service';
 import { LocaleService } from '../services/locale/locale.service';
 import { LogLevel } from '../services/log/log.service';
 import { Plugin } from '../services/plugin/plugin.service';
@@ -140,19 +141,20 @@ describe('Univer', () => {
         univer.dispose();
     });
 
-    it('should support add/remove dispose callbacks', () => {
-        const univer = new Univer();
-        const removedCallback = vi.fn();
-        const activeCallback = vi.fn();
-
-        const disposable = univer.onDispose(removedCallback);
-        univer.onDispose(activeCallback);
-        disposable.dispose();
+    it('allows mounted consumers to read their injected locale until they release the UI', () => {
+        const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: { title: 'Workbook' } } });
+        const injector = univer.__getInjector();
+        const locale = injector.get(LocaleService);
+        const cleanup: string[] = [];
+        univer.onDispose(() => cleanup.push('owner'));
+        const cancelled = univer.onDispose(() => cleanup.push('cancelled'));
+        cancelled.dispose();
+        injector.get(LifecycleService).onDispose(() => cleanup.push(locale.t('title')));
 
         univer.dispose();
+        univer.dispose();
 
-        expect(removedCallback).not.toHaveBeenCalled();
-        expect(activeCallback).toHaveBeenCalledTimes(1);
+        expect(cleanup).toEqual(['owner', 'Workbook']);
     });
 
     it('creates slide units using the constructor registered when the plugin starts', () => {

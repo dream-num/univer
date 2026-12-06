@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: '알림',
             clearInput: '입력 지우기',
             closeBadge: '배지 닫기',
             close: '닫기',

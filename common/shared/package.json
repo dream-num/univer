@@ -50,7 +50,7 @@
         "vitest": "^5.1.1"
     },
     "devDependencies": {
-        "@univerjs/icons": "1.50.0",
+        "@univerjs/icons": "1.51.0",
         "@univerjs/icons-svg": "1.50.0",
         "tsrs": "7.1.0-beta.tsrs2",
         "typescript": "^6.0.3",

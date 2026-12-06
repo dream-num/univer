@@ -81,7 +81,7 @@ describe('Message', () => {
             expect(screen.getByText('loading icon content')).toBeTruthy();
         });
 
-        const toastNode = screen.getByText('loading icon content').closest('[data-sonner-toast]');
+        const toastNode = screen.getByText('loading icon content').closest('li');
         expect(toastNode?.querySelector('[data-icon] svg')).toBeTruthy();
     });
 });

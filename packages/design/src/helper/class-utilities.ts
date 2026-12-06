@@ -40,9 +40,9 @@ export const inputStateClassName = `
 `;
 
 export const notificationClassName = `
-  [&_[data-sonner-toast]]:!univer-rounded-lg [&_[data-sonner-toast]]:!univer-border-gray-200
-  [&_[data-sonner-toast]]:!univer-bg-gray-0 [&_[data-sonner-toast]]:!univer-shadow-md
-  dark:[&_[data-sonner-toast]]:!univer-border-gray-600 dark:[&_[data-sonner-toast]]:!univer-bg-gray-700
+  [&>li]:!univer-rounded-lg [&>li]:!univer-border-gray-200
+  [&>li]:!univer-bg-gray-0 [&>li]:!univer-shadow-md
+  dark:[&>li]:!univer-border-gray-600 dark:[&>li]:!univer-bg-gray-700
   [&_[data-title]]:!univer-text-sm [&_[data-title]]:!univer-text-gray-900
   dark:[&_[data-title]]:!univer-text-gray-0
   [&_[data-description]]:!univer-text-sm [&_[data-description]]:!univer-text-gray-600

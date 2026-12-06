@@ -1717,3 +1717,198 @@ button.sidik-baris:disabled {
     border-top: 1px solid var(--garis);
     background: var(--permukaan);
 }
+
+/* ---------- Account screens (Pengguna, Akun Menunggu, Pelanggan): one table, one form dialog ---------- */
+
+.sidik-kelola {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sidik-kelola-kepala {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.sidik-kelola-kepala .sidik-cari {
+    width: 280px;
+}
+
+.sidik-kelola-kepala .sidik-cari input {
+    height: 36px;
+}
+
+.sidik-kelola-kepala .sidik-cari svg {
+    top: 9px;
+}
+
+.sidik-kelola-saring select,
+.sidik-isian select {
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-kelola-spanduk {
+    align-items: center;
+}
+
+.sidik-kelola-spanduk-teks {
+    flex: 1;
+}
+
+.sidik-spanduk-ok {
+    border-inline-start-color: var(--lulus);
+    background: var(--lulus-tipis);
+}
+
+.sidik-spanduk-ok svg {
+    color: var(--lulus);
+}
+
+.sidik-kelola-badan {
+    min-height: 0;
+    flex: 1;
+}
+
+.sidik-tabel-bungkus {
+    overflow-x: auto;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-tabel {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.sidik-tabel th,
+.sidik-tabel td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--garis);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.sidik-tabel th {
+    color: var(--teks2);
+    background: var(--permukaan-rendah);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.sidik-tabel tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.sidik-tabel tbody tr:hover {
+    background: color-mix(in srgb, var(--teks) 3%, transparent);
+}
+
+.sidik-tabel-aksi {
+    display: flex;
+    min-width: 200px;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sidik-tombol-garis-bahaya {
+    border-color: var(--gagal);
+    color: var(--gagal);
+}
+
+.sidik-form {
+    display: flex;
+    max-height: 60vh;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+}
+
+.sidik-isian {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sidik-isian label {
+    color: var(--teks2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sidik-isian input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-isian input:focus,
+.sidik-isian select:focus,
+.sidik-kelola-saring select:focus {
+    border-color: var(--primer);
+    box-shadow: 0 0 0 1px var(--primer);
+    outline: none;
+}
+
+.sidik-isian-salah input,
+.sidik-isian-salah select {
+    border-color: var(--gagal);
+}
+
+.sidik-isian-galat {
+    color: var(--gagal);
+}
+
+.sidik-isian-cari {
+    display: flex;
+    gap: 8px;
+}
+
+.sidik-isian-cari input {
+    min-width: 0;
+    flex: 1;
+}
+
+.sidik-dialog-isian {
+    max-width: 480px;
+}
+
+/* A dialog opens by scaling in and fading; no blur, no bounce. Closing is immediate, so it is faster than opening. */
+.sidik-dialog {
+    animation: sidik-dialog-masuk 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sidik-dialog-masuk {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidik-dialog,
+    .sidik-app * {
+        transition: none !important;
+        animation: none !important;
+    }
+}

@@ -45,6 +45,7 @@ import { bacaKesehatan } from './api/kesehatan';
 import { alamatApi } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { muatMasterLengkap } from './master-loader';
+import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createAlat } from './ui/alat';
 import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
@@ -53,6 +54,8 @@ import { createData } from './ui/data';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createPanggung } from './ui/panggung';
+import { createPelanggan } from './ui/pelanggan';
+import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
 import { adalahRiwayat } from './workbook-daftar';
@@ -189,13 +192,25 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         buatUniver: buatUniverData,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const pengguna = createPengguna({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
+    const akunMenunggu = createAkunMenunggu({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
+    const pelanggan = createPelanggan({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pelanggan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -254,6 +269,18 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 tampilkanHalaman(alat, cariBagian(kunci).label);
                 // The same as the Data screen: the grid needs its place on screen first. The screen refuses a role that is not Super Admin.
                 alat.aktif();
+                break;
+            case 'kelolaPengguna':
+                tampilkanHalaman(pengguna, cariBagian(kunci).label);
+                pengguna.aktif();
+                break;
+            case 'akunMenunggu':
+                tampilkanHalaman(akunMenunggu, cariBagian(kunci).label);
+                akunMenunggu.aktif();
+                break;
+            case 'kelolaPelanggan':
+                tampilkanHalaman(pelanggan, cariBagian(kunci).label);
+                pelanggan.aktif();
                 break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);

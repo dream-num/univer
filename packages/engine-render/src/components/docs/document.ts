@@ -16,6 +16,7 @@
 
 import type {
     DocumentDataModel,
+    IColorStyle,
     ICustomRange,
     IDisposable,
     IParagraphBorder,
@@ -30,6 +31,7 @@ import {
     ColumnSeparatorType,
     DashStyleType,
     DocumentFlavor,
+    getColorStyle,
     HorizontalAlign,
     mergeIntervals,
     TableTextWrapType,
@@ -56,6 +58,7 @@ import type { Transform } from '../../basics/transform';
 import type { IBoundRectNoAngle } from '../../basics/vector2';
 import type { UniverRenderingContext } from '../../context';
 import type { Scene } from '../../scene';
+import type { ICanvasColorService } from '../../services/canvas-color.service';
 import type { ComponentExtension, IDrawInfo, IExtensionConfig } from '../extension';
 import type { IDocumentRenderBounds, IDocumentsConfig, IPageMarginLayout } from './doc-component';
 import type { IDocumentLayoutRenderConfig } from './document-layout-presentation';
@@ -85,7 +88,13 @@ import { getTextHorizontalScale } from './layout/model/glyph';
 import { getPlainTextLineInkBounds } from './layout/model/line';
 import { resolvePageReferenceGlyphs } from './layout/page-reference-glyphs';
 import { FontCache } from './layout/shaping-engine/font-cache';
-import { getColorStyleForCanvas } from './layout/style/color';
+import {
+    getColorStyleForCanvas,
+    getWordAutomaticTextColor,
+    getWordShadingLuminance,
+    WORD_DEFAULT_PAGE_COLOR,
+    WORD_DEFAULT_PAGE_LUMA,
+} from './layout/style/color';
 import {
     getCellBorderWidth,
     getTableCellSpacing,
@@ -1304,6 +1313,20 @@ export class Documents extends DocComponent {
         const { asc = 0, lineHeight = 0 } = line;
         const maxLineAscSin = asc * Math.sin(centerAngle);
         const maxLineAscCos = asc * Math.cos(centerAngle);
+        const traditional = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
+        const canvasColorService = traditional ? this.getScene()?.getEngine()?.canvasColorService : undefined;
+        const pageLuminance = getWordShadingLuminance(
+            canvasColorService ? WORD_DEFAULT_PAGE_COLOR : undefined,
+            WORD_DEFAULT_PAGE_LUMA,
+            canvasColorService
+        );
+        const lightTextOnPage = canvasColorService != null &&
+            getWordShadingLuminance(COLOR_BLACK_RGB, 0, canvasColorService) >= pageLuminance;
+        const lineLuminance = traditional
+            ? this._getWordLineShadingLuminance(line, pageLuminance, canvasColorService)
+            : pageLuminance;
+        const defaultTextColor = traditional ? getWordAutomaticTextColor(lineLuminance, lightTextOnPage) : undefined;
+        const textColorsByShading = traditional ? new Map<IColorStyle, string>() : undefined;
 
         const horizontal = centerAngle === 0 && vertexAngle === 0;
         for (const glyph of glyphGroup) {
@@ -1343,6 +1366,20 @@ export class Documents extends DocComponent {
                 alignOffset,
                 renderConfig,
             };
+
+            const background = glyph.ts?.bg;
+            if (background && textColorsByShading) {
+                let textColor = textColorsByShading.get(background);
+                if (!textColor) {
+                    // Character shading is painted from getColorStyle in Background.
+                    const luminance = getWordShadingLuminance(getColorStyle(background), lineLuminance, canvasColorService);
+                    textColor = getWordAutomaticTextColor(luminance, lightTextOnPage);
+                    textColorsByShading.set(background, textColor);
+                }
+                extensionOffset.autoTextColor = textColor;
+            } else {
+                extensionOffset.autoTextColor = defaultTextColor;
+            }
 
             this._paintGlyph(ctx, parentScale, glyph, extensionOffset, extensions, drawInfo);
         }
@@ -1667,6 +1704,23 @@ export class Documents extends DocComponent {
         const documentFlavor = skeleton?.getViewModel?.()?.getSnapshot?.()?.documentStyle?.documentFlavor;
 
         return documentFlavor;
+    }
+
+    private _getWordLineShadingLuminance(
+        line: IDocumentSkeletonLine,
+        pageLuminance: number,
+        canvasColorService?: ICanvasColorService
+    ): number {
+        const page = line.parent?.parent?.parent;
+        let cellLuminance = pageLuminance;
+        if (page?.type === DocumentSkeletonPageType.CELL) {
+            const row = page.parent as IDocumentSkeletonRow;
+            const column = row.cells.indexOf(page);
+            const cell = row.rowSource.tableCells[column];
+            const paintedCell = cell?.rowSpan === 0 ? this._getVerticalMergeStart(row, column)?.cell : cell;
+            cellLuminance = getWordShadingLuminance(paintedCell?.backgroundColor?.rgb, pageLuminance, canvasColorService);
+        }
+        return getWordShadingLuminance(line.backgroundColor?.rgb, cellLuminance, canvasColorService);
     }
 
     private _drawLineBackground(
@@ -2229,6 +2283,22 @@ export class Documents extends DocComponent {
         return row?.rowSource.tableCells[column] ?? null;
     }
 
+    private _getVerticalMergeStart(row: IDocumentSkeletonRow, column: number) {
+        const rows = row.parent?.tableSource.tableRows;
+        if (!rows) {
+            return;
+        }
+        let index = row.index - 1;
+        while (index >= 0 && rows[index]?.tableCells[column]?.rowSpan === 0) {
+            index -= 1;
+        }
+        const cell = rows[index]?.tableCells[column];
+        const span = cell?.rowSpan ?? 0;
+        if (cell && span > 1) {
+            return { cell, index, span };
+        }
+    }
+
     /**
      * A vertically merged cell is painted once, by the cell that starts the merge. A page break can
      * cut that cell in two, and then the start cell only covers the first page: the covered cells on
@@ -2243,23 +2313,15 @@ export class Documents extends DocComponent {
         drawBackground: boolean,
         bounds: { x: number; y: number; pageWidth: number; pageHeight: number }
     ) {
-        const tableRows = tableSke?.tableSource?.tableRows;
         const cellSource = rowSke.rowSource.tableCells[column];
-        if (!tableRows || !cellSource) {
+        const mergeStart = this._getVerticalMergeStart(rowSke, column);
+        const tableRows = tableSke?.tableSource?.tableRows;
+        if (!cellSource || !mergeStart || !tableRows) {
             return;
         }
 
+        const { cell: startCell, index: startRowIndex, span: rowSpan } = mergeStart;
         const rowSourceIndex = rowSke.index ?? 0;
-        let startRowIndex = rowSourceIndex - 1;
-        while (startRowIndex >= 0 && tableRows[startRowIndex]?.tableCells[column]?.rowSpan === 0) {
-            startRowIndex -= 1;
-        }
-
-        const startCell = startRowIndex >= 0 ? tableRows[startRowIndex]?.tableCells[column] : undefined;
-        const rowSpan = startCell?.rowSpan ?? 0;
-        if (!startCell || rowSpan <= 1) {
-            return;
-        }
 
         // The page that owns the merge start already paints the whole merged cell box. Repeated
         // header rows are copied from row 0, so compare against the first body row of this page.

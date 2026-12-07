@@ -265,6 +265,10 @@ export function getNominalFontLineHeight(fontSize: number, policy?: IDocumentCom
     return policy?.mode === 'drawingml' && fontSize > 0 ? fontSize * 1.2 * (96 / 72) : undefined;
 }
 
+export function isLegacyWordCompatibilityMode(mode: number): boolean {
+    return mode >= 11 && mode < 15;
+}
+
 export function isTraditionalDocumentCompatibility(policy?: IDocumentCompatibilityPolicy): boolean {
     return policy?.mode === 'traditional';
 }

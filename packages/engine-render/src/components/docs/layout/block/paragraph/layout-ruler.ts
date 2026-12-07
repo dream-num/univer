@@ -60,6 +60,7 @@ import { getDocsCustomBlockRenderViewport } from '../../../custom-block-render-v
 import {
     getDocumentCompatibilityPolicy,
     getNominalFontLineHeight,
+    isLegacyWordCompatibilityMode,
     isTraditionalDocumentCompatibility,
     shouldAllowImportedTableMarginOverflow,
 } from '../../../document-compatibility';
@@ -203,7 +204,7 @@ function isGlyphGroupBeyondDivideWidth(
             hanging = punctuationGlyph.width;
         } else if (hangingPunctuation && punctuationGlyph && /^[.,]$/.test(punctuationGlyph.content) &&
             (punctuationLanguage == null || /^(?:ja|zh|ko)(?:-|$)/i.test(punctuationLanguage) ||
-                (wordCompatibilityMode != null && wordCompatibilityMode >= 11 && wordCompatibilityMode < 15))) {
+                (wordCompatibilityMode != null && isLegacyWordCompatibilityMode(wordCompatibilityMode)))) {
             // Word 2003–2010 also hangs Latin punctuation with the authored overflow flag.
             hanging = punctuationGlyph.width * 0.8;
         }
@@ -500,6 +501,14 @@ function _divideOperator(
         const { preOffsetLeft } = fit;
         const { hyphenationZone } = sectionBreakConfig;
         if (fit.beyondWidth) {
+            if (fit.alignmentTab && !shouldKeepOverflowingTextOnLine(sectionBreakConfig)) {
+                const retry = moveOrAlignWordTab(divide, glyphGroup, fit.alignmentTab);
+                if (retry) {
+                    updateDivideInfo(divide, { isFull: true });
+                    _divideOperator(ctx, retry, pages, sectionBreakConfig, paragraphConfig, isParagraphFirstShapedText, breakPointType, defaultSpanMetrics);
+                    return;
+                }
+            }
             _appendOverflowingGlyphs(
                 ctx,
                 glyphGroup,
@@ -571,13 +580,13 @@ function _fitGlyphsToDivide(
     const wordCompatibilityMode = Number(ctx.dataModel.documentStyle.compatibilitySettings?.compatibilityMode);
     // Word 2013 compatibility uses the exact column edge for authored tab stops.
     const columnTabTolerance = wordCompatibilityMode >= 15 ? 0 : 1 / 15;
-    const legacyWordLayout = wordCompatibilityMode >= 11 && wordCompatibilityMode < 15;
+    const legacyWordLayout = isLegacyWordCompatibilityMode(wordCompatibilityMode);
     _adjustExplicitTabStop(divide, glyphGroup, paragraphConfig, tabStops, columnTabTolerance, legacyWordLayout);
     const lastGlyph = divide?.glyphGroup?.[divide.glyphGroup.length - 1];
     const lastWidth = lastGlyph?.width || 0;
     const lastLeft = lastGlyph?.left || 0;
     const preOffsetLeft = lastWidth + lastLeft;
-    _adjustIncomingTabStops(divide, glyphGroup, preOffsetLeft, sectionBreakConfig, paragraphConfig, tabStops, columnTabTolerance, legacyWordLayout);
+    const wrapIncomingTab = _adjustIncomingTabStops(divide, glyphGroup, preOffsetLeft, sectionBreakConfig, paragraphConfig, tabStops, columnTabTolerance, legacyWordLayout);
     const fitOffsetLeft = preOffsetLeft + getGlyphPairKerningAdjustment(lastGlyph, glyphGroup[0]) -
         (lastGlyph?.kerningAdjustment ?? 0);
     const drawingML = sectionBreakConfig.documentCompatibilityPolicy?.mode === 'drawingml';
@@ -627,7 +636,10 @@ function _fitGlyphsToDivide(
         allowLineCompression,
         preserveWordSpacing,
         lineWrapTolerance,
-        beyondWidth,
+        beyondWidth: wrapIncomingTab || beyondWidth,
+        alignmentTab: wrapIncomingTab || beyondWidth
+            ? getLastWordAlignmentTab(divide, paragraphConfig, tabStops, columnTabTolerance)
+            : undefined,
         wordCompatibilityMode,
     };
 }
@@ -1121,7 +1133,7 @@ function _getLegacyParagraphWrapSpacing(
     spaceBelow: number = 0
 ): number {
     const mode = Number(ctx.dataModel.documentStyle.compatibilitySettings?.compatibilityMode);
-    return paragraphEnd && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) && mode >= 11 && mode < 15
+    return paragraphEnd && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) && isLegacyWordCompatibilityMode(mode)
         ? Math.max(0, spaceBelow)
         : 0;
 }
@@ -1149,10 +1161,75 @@ function getParagraphTabStops(
     return [...(stops ?? []), { offset, alignment: TabStopAlignment.START }];
 }
 
-function canCollapseOverrunTabStop(stop: ITabStop, glyph: IDocumentSkeletonGlyph): boolean {
-    // Word's numeric end tabs can wrap the tab together with its page label.
-    return stop.alignment === TabStopAlignment.CENTER ||
-        (stop.alignment === TabStopAlignment.END && glyph.tabAlignedNumberWidth == null);
+function isAlignmentTabStop(stop: ITabStop): boolean {
+    return stop.alignment === TabStopAlignment.CENTER || stop.alignment === TabStopAlignment.END;
+}
+
+function getNextExplicitTabStop(tabStops: ITabStop[] | undefined, position: number): ITabStop | undefined {
+    return tabStops?.filter((stop) => !stop.clear && stop.offset > position)
+        .sort((left, right) => left.offset - right.offset)[0];
+}
+
+function getLastWordAlignmentTab(
+    divide: IDocumentSkeletonDivide,
+    paragraphConfig: IParagraphConfig,
+    tabStops: ITabStop[] | undefined,
+    columnTabTolerance: number
+) {
+    if (!tabStops?.length || paragraphConfig.paragraphStyle?.fixedTabStops === BooleanNumber.TRUE ||
+        !isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)) {
+        return;
+    }
+    const index = divide.glyphGroup.findLastIndex((glyph) => glyph.glyphType === GlyphType.TAB);
+    const tab = divide.glyphGroup[index];
+    if (!tab || tab.ts?.positionedTab) {
+        return;
+    }
+    const origin = divide.left + divide.paddingLeft;
+    const start = origin + tab.left;
+    const stop = getNextExplicitTabStop(tabStops, start);
+    if (stop && isAlignmentTabStop(stop)) {
+        const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, start, stop, columnTabTolerance);
+        return { index, start, stop, boundary };
+    }
+}
+
+function moveOrAlignWordTab(
+    divide: IDocumentSkeletonDivide,
+    followingGlyphs: IDocumentSkeletonGlyph[],
+    alignmentTab: NonNullable<ReturnType<typeof getLastWordAlignmentTab>>
+): IDocumentSkeletonGlyph[] | undefined {
+    const { index, start, stop, boundary } = alignmentTab;
+    const glyphs = divide.glyphGroup;
+    const tab = glyphs[index];
+    let last = glyphs.length - 1;
+    while (last > index && (glyphs[last].width === 0 || !glyphs[last].content.trim())) {
+        last -= 1;
+    }
+    if (last === index) {
+        // The break is before the tab, provided the old divide has something to
+        // keep. On an empty line the usual long-word fallback makes progress.
+        const hasTextBefore = glyphs.slice(0, index).some((glyph) => glyph.width > 0);
+        const hasTextAfter = followingGlyphs.some((glyph) => glyph.width > 0 && glyph.content.trim());
+        if (hasTextBefore && hasTextAfter) {
+            return [...glyphs.splice(index), ...followingGlyphs];
+        }
+        return;
+    }
+
+    if (tab.tabAlignedNumberWidth != null) {
+        return;
+    }
+    // Only the part of the field that stayed in this divide contributes to alignment.
+    const lastGlyph = glyphs[last];
+    const visibleWidth = lastGlyph.left + lastGlyph.width - tab.left - tab.width;
+    const width = Math.max(0, getWordAlignmentTabOffset(stop, start, visibleWidth, boundary) - start);
+    const delta = width - tab.width;
+    tab.width = width;
+    tab.bBox.width = width;
+    for (let indexAfterTab = index + 1; indexAfterTab < glyphs.length; indexAfterTab++) {
+        glyphs[indexAfterTab].left += delta;
+    }
 }
 
 function _adjustIncomingTabStops(
@@ -1164,17 +1241,20 @@ function _adjustIncomingTabStops(
     tabStops: ITabStop[] | undefined,
     columnTabTolerance: number,
     allowNumericTabOverflow: boolean
-): void {
+): boolean {
     if (!isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) ||
         !glyphs.some((glyph) => glyph.glyphType === GlyphType.TAB)) {
-        return;
+        return false;
     }
     const { charSpace, defaultTabStop } = getCharSpaceConfig(sectionBreakConfig, paragraphConfig);
     const step = getCharSpaceApply(charSpace, defaultTabStop, sectionBreakConfig.gridType, paragraphConfig.paragraphStyle?.snapToGrid);
     if (!Number.isFinite(step) || step <= 0) {
-        return;
+        return false;
     }
-    let position = divide.left + divide.paddingLeft + offsetLeft;
+    const origin = divide.left + divide.paddingLeft;
+    const allowWordAlignment = paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE;
+    let wrapTab = false;
+    let position = origin + offsetLeft;
     for (const glyph of glyphs) {
         const positionedWidth = glyph.ts?.positionedTab == null
             ? undefined
@@ -1183,17 +1263,20 @@ function _adjustIncomingTabStops(
             glyph.width = positionedWidth;
             glyph.bBox.width = positionedWidth;
         } else if (glyph.glyphType === GlyphType.TAB && glyph.ts?.positionedTab == null) {
-            const stop = tabStops?.filter((stop) => !stop.clear && stop.offset > position)
-                .sort((left, right) => left.offset - right.offset)[0];
+            const stop = getNextExplicitTabStop(tabStops, position);
             // Resolve before fitting: a provisional default-width tab can create a false line break.
             if (stop) {
                 const followingWidth = glyph.tabAlignedTextWidth ?? 0;
-                const origin = divide.left + divide.paddingLeft;
-                const width = getExplicitTabOffset(divide, paragraphConfig, origin, position, stop, followingWidth, columnTabTolerance, glyph.tabAlignedNumberWidth, allowNumericTabOverflow) - position;
-                if (width > 0 || canCollapseOverrunTabStop(stop, glyph) ||
-                    (width === 0 && stop.alignment === TabStopAlignment.END && glyph.tabAlignedNumberWidth != null)) {
+                const width = getExplicitTabOffset(divide, paragraphConfig, origin, position, stop, followingWidth, columnTabTolerance, glyph, allowNumericTabOverflow) - position;
+                const wordAlignment = allowWordAlignment && isAlignmentTabStop(stop);
+                if (width > 0 || wordAlignment) {
                     glyph.width = Math.max(0, width);
                     glyph.tabLeader = stop.leader;
+                }
+                if (wordAlignment && width <= 0 && glyph.tabFirstTokenWidth && position > origin &&
+                    !(allowNumericTabOverflow && glyph.tabAlignedNumberWidth != null)) {
+                    const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, position, stop, columnTabTolerance);
+                    wrapTab ||= position + glyph.tabFirstTokenWidth > Math.max(origin + divide.width, boundary);
                 }
             } else {
                 // Default stops are a grid measured from the column/cell origin, not fixed-width spaces.
@@ -1203,6 +1286,7 @@ function _adjustIncomingTabStops(
         }
         position += glyph.width;
     }
+    return wrapTab;
 }
 
 function getPositionedTabWidth(divide: IDocumentSkeletonDivide, tabGlyph: IDocumentSkeletonGlyph, offset: number): number | undefined {
@@ -1250,27 +1334,48 @@ function getExplicitTabOffset(
     stop: ITabStop,
     followingWidth: number,
     columnTabTolerance: number,
-    numberWidth: number | undefined,
+    tab: IDocumentSkeletonGlyph,
     allowNumericTabOverflow: boolean
 ): number {
+    const { tabAlignedNumberWidth: numberWidth, tabFirstTokenWidth: firstTokenWidth } = tab;
     const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, tabStart, stop, columnTabTolerance);
     const target = Math.min(stop.offset, boundary);
-    if (stop.alignment === TabStopAlignment.END) {
-        if (numberWidth != null && numberWidth > 0 && numberWidth <= divide.width &&
-            isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
-            paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE &&
-            tabStart <= target && target - followingWidth < tabStart) {
-            // A page list can wrap after its first number when the whole list cannot align to the stop.
-            if (allowNumericTabOverflow || tabStart + numberWidth <= boundary + 1e-6) {
-                return Math.max(tabStart, target - numberWidth);
-            }
+    if (stop.alignment === TabStopAlignment.END && allowNumericTabOverflow &&
+        numberWidth != null && numberWidth > 0 && numberWidth <= divide.width &&
+        isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE &&
+        tabStart <= target && target - followingWidth < tabStart) {
+        // A page list can wrap after its first number when the whole list cannot align to the stop.
+        return Math.max(tabStart, target - numberWidth);
+    }
+    if (isAlignmentTabStop(stop) && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE) {
+        if (stop.alignment === TabStopAlignment.END && firstTokenWidth != null &&
+            tabStart + firstTokenWidth < target && tabStart + followingWidth > target &&
+            tabStart + followingWidth <= boundary && target + followingWidth - firstTokenWidth > boundary) {
+            // The whole field fits unaligned, but aligning its first breakable
+            // group sends the remaining words past the line edge (#8139).
+            return target - firstTokenWidth;
         }
+        return getWordAlignmentTabOffset(stop, tabStart, followingWidth, boundary);
+    }
+    if (stop.alignment === TabStopAlignment.END) {
         return target - followingWidth;
     }
     if (stop.alignment === TabStopAlignment.CENTER) {
         return Math.min(target - followingWidth / 2, boundary - followingWidth);
     }
     return target;
+}
+
+function getWordAlignmentTabOffset(stop: ITabStop, tabStart: number, fieldWidth: number, boundary: number): number {
+    const alignmentWidth = stop.alignment === TabStopAlignment.CENTER ? fieldWidth / 2 : fieldWidth;
+    // The column boundary remains the usable stop for imported positions just
+    // outside the column, including the permitted legacy twip roundoff.
+    const offset = Math.min(stop.offset, boundary) - alignmentWidth;
+    return stop.offset < boundary && offset + fieldWidth > boundary && offset > tabStart
+        ? boundary - fieldWidth
+        : offset;
 }
 
 function getExplicitTabFitWidth(
@@ -1306,8 +1411,7 @@ function getExplicitTabFitWidth(
         return divide.width;
     }
     const tabStart = tabLeft;
-    const stop = tabStops?.filter((stop) => !stop.clear && stop.offset > tabStart)
-        .sort((left, right) => left.offset - right.offset)[0];
+    const stop = getNextExplicitTabStop(tabStops, tabStart);
     if (stop == null) {
         return divide.width;
     }
@@ -1372,12 +1476,11 @@ function _adjustExplicitTabStop(
     const followingWidth = tabGlyph.tabAlignedTextWidth
         ?? followingGlyphs.reduce((width, glyph) => width + glyph.width, 0);
 
-    const width = getExplicitTabOffset(divide, paragraphConfig, origin, tabLeft, tabStop, followingWidth, columnTabTolerance, tabGlyph.tabAlignedNumberWidth, allowNumericTabOverflow) - tabLeft;
+    const width = getExplicitTabOffset(divide, paragraphConfig, origin, tabLeft, tabStop, followingWidth, columnTabTolerance, tabGlyph, allowNumericTabOverflow) - tabLeft;
     const canCollapse = usesFixedTabStops ||
         (isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
-            canCollapseOverrunTabStop(tabStop, tabGlyph));
-    const fitsNumericEndTab = width === 0 && tabStop.alignment === TabStopAlignment.END && tabGlyph.tabAlignedNumberWidth != null;
-    if (width <= 0 && !canCollapse && !fitsNumericEndTab) {
+            isAlignmentTabStop(tabStop));
+    if (width <= 0 && !canCollapse) {
         return;
     }
 
@@ -2711,7 +2814,7 @@ function _updateAndPositionTable(
         top + height <= page.pageHeight - page.marginTop + LINE_LAYOUT_OVERFLOW_TOLERANCE;
     const documentStyle = ctx.dataModel?.documentStyle;
     const wordCompatibilityMode = Number(documentStyle?.compatibilitySettings?.compatibilityMode);
-    const legacyWordLayout = wordCompatibilityMode >= 11 && wordCompatibilityMode < 15;
+    const legacyWordLayout = isLegacyWordCompatibilityMode(wordCompatibilityMode);
     const floating = tableSource.textWrap === TableTextWrapType.WRAP;
     // Keep an already split Word table on its anchor page when there is room
     // for its first rows. Choose the row break using the current layout.

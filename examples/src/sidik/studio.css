@@ -2077,3 +2077,16 @@ button.sidik-baris:disabled {
     width: 20px;
     height: 20px;
 }
+
+/* Data Acuan: banner and save bar stay in view while a long table scrolls. */
+.sidik-acuan .sidik-kelola-spanduk:not([hidden]) {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+}
+
+.sidik-acuan-simpan {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+}

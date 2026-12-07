@@ -559,3 +559,18 @@ describe('sidik Data Acuan client', () => {
         await expect(client.suntingSelAcuan(42, { lembar: 'k', kunci_baris: '0', kolom: 'n', nilai: 1, alasan: 'abc', base_isi_sha256: HASH_A, konfirmasi_kolom: false })).rejects.toMatchObject({ kind: 'kontrak' });
     });
 });
+
+describe('ringkasHasilKirim sentence ending', () => {
+    it('never ends a summary with two dots', () => {
+        const langkah = { kunci: 'k', label: 'Sel A' } as never;
+        const hasil = {
+            disimpan: [],
+            sudahSama: [],
+            ditolak: [],
+            belumDikirim: [],
+            berhenti: { langkah, error: new Error('x'), penjelasan: { pesan: 'Draf berubah sejak dimuat.', muatUlang: true, mungkinTersimpan: false } },
+        } as never;
+        expect(ringkasHasilKirim(hasil).endsWith('..')).toBe(false);
+        expect(ringkasHasilKirim(hasil).endsWith('.')).toBe(true);
+    });
+});

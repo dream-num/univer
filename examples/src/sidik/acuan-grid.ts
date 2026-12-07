@@ -642,7 +642,11 @@ export function ringkasHasilKirim(h: IHasilKirimAcuan): string {
         const sisa = h.belumDikirim.length;
         bagian.push(`berhenti di "${h.berhenti.langkah.label}": ${h.berhenti.penjelasan.pesan}${h.berhenti.penjelasan.mungkinTersimpan ? ' Sel ini mungkin sudah tersimpan; periksa setelah memuat ulang.' : ''}${sisa > 0 ? ` ${sisa} sel belum dikirim.` : ''}`);
     }
-    return bagian.length === 0 ? 'Tidak ada yang dikirim.' : `${bagian.join(', ')}.`;
+    if (bagian.length === 0) {
+        return 'Tidak ada yang dikirim.';
+    }
+    const teks = bagian.join(', ');
+    return teks.endsWith('.') ? teks : `${teks}.`;
 }
 
 // ---------- versions and words ----------

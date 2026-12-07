@@ -156,7 +156,7 @@ export function createStandar(opsi: IStandarOpsi): IDaftarKelola<IStandar> {
         judul: JUDUL_LAYAR_STANDAR,
         pengantar: PENGANTAR_LAYAR_STANDAR,
         satuan: 'standar',
-        labelCari: 'Cari nama, merk, model, atau nomor seri',
+        labelCari: 'Cari nama, merk, atau seri',
         tombolUtama: { label: 'Tambah standar', jalankan: () => void tambah() },
         nama: (s) => s.nama,
         kunci: (s) => s.id,

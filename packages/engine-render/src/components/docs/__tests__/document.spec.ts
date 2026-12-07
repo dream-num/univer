@@ -462,6 +462,52 @@ describe('documents render', () => {
         }
     });
 
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('renders automatic text against the painted cell shading in %s documents', (documentFlavor) => {
+        const bed = createParagraphLayoutTestBed('Outside', { documentStyle: { documentFlavor } });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const documents = bed.injector.createInstance(Documents, 'cell-auto-text-color', skeleton);
+        try {
+            skeleton.calculate();
+            const bodyPage = skeleton.getSkeletonData()!.pages[0];
+            attachTable(bodyPage);
+            const table = bodyPage.skeTables.get('table-1')!;
+            const row = table.rows[0];
+            const cellSource = row.rowSource.tableCells[0];
+            cellSource.backgroundColor = { rgb: '#c00000' };
+            const textLine = row.cells[0].sections[0].columns[0].lines[1];
+            const [auto, explicit] = textLine.divides[0].glyphGroup;
+            auto.ts = documentFlavor === DocumentFlavor.TRADITIONAL ? undefined : { cl: { rgb: 'auto' } };
+            explicit.ts = { cl: { rgb: '#000000' } };
+            const whiteBackground = createGlyph('C', 36, 16, '#ffffff');
+            delete whiteBackground.ts.cl;
+            whiteBackground.parent = textLine.divides[0];
+            textLine.divides[0].glyphGroup.push(whiteBackground);
+
+            scene.addObject(documents, 1);
+            const ctx = canvas.getContext();
+            const textColors = new Map<string, string>();
+            vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
+                textColors.set(String(text), String(ctx.fillStyle));
+            });
+            documents.draw(ctx);
+            expect(textColors.get('A')).toBe(documentFlavor === DocumentFlavor.TRADITIONAL ? '#ffffff' : '#000000');
+            expect(textColors.get('B')).toBe('#000000');
+            expect(textColors.get('C')).toBe('#000000');
+
+            if (documentFlavor === DocumentFlavor.TRADITIONAL) {
+                cellSource.backgroundColor = { th: 0 };
+                textColors.clear();
+                documents.draw(ctx);
+                expect(textColors.get('A')).toBe('#000000');
+            }
+        } finally {
+            documents.dispose();
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
     it.each([1, 2])('renders text on a narrow translated print page at scale %s', (scale) => {
         const bed = createParagraphLayoutTestBed('Visible text', {
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 300, height: 240 }, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 },
@@ -2316,9 +2362,10 @@ describe('documents render', () => {
     });
 
     it.each([
-        { name: 'paints them when the merge starts on a previous page', split: true, expected: [4, 4, 4] },
-        { name: 'leaves them to the merge start cell on the same page', split: false, expected: [] },
-    ])('draws the merged cell side borders across a page break: $name', ({ split, expected }) => {
+        { name: 'paints the top and side edges on a new page', split: true, rowIndex: 5, expected: [6, 4, 4] },
+        { name: 'paints the bottom edge at the end of the merge', split: true, rowIndex: 9, expected: [4, 6, 4] },
+        { name: 'leaves them to the merge start cell on the same page', split: false, rowIndex: 5, expected: [] },
+    ])('draws the merged cell borders across a page break: $name', ({ split, rowIndex, expected }) => {
         const skeleton = { getSkeletonData: () => ({ pages: [] }) } as any;
         const documents = new Documents('docs-merged-border', skeleton, {
             pageLayoutType: PageLayoutType.VERTICAL,
@@ -2337,7 +2384,7 @@ describe('documents render', () => {
         const startCell = {
             rowSpan: 6,
             borderTop: visible,
-            borderBottom: visible,
+            borderBottom: { ...visible, width: { v: 6 } },
             borderLeft: visible,
             borderRight: visible,
         };
@@ -2347,7 +2394,7 @@ describe('documents render', () => {
         }));
 
         const row = {
-            index: 5,
+            index: rowIndex,
             cells: [cell],
             rowSource: { tableCells: [coveredCell] },
         } as any;

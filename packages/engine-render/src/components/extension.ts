@@ -29,6 +29,7 @@ export interface IExtensionConfig {
     centerPoint?: Vector2;
     alignOffset?: Vector2;
     renderConfig?: IDocumentLayoutRenderConfig;
+    autoTextColor?: string; // docs
 }
 
 export interface IDrawInfo {

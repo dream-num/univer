@@ -1093,11 +1093,40 @@ describe('layout-ruler', () => {
         expect(alignment === TabStopAlignment.END ? end : (start + end) / 2).toBeCloseTo(offset);
     });
 
+    it.each(['ABCDEF', '123456'])('moves an overflowing end tab with its first token %s and realigns it on the next line', (token) => {
+        const prefix = 'ax'.repeat(24);
+        const content = `${prefix}\t${token}`;
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                pageSize: { width: 400, height: 800 },
+                marginLeft: 0,
+                marginRight: 0,
+                defaultTabStop: 5,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset: 395, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        const lineGlyphs = lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup));
+        expect(lineGlyphs.map((glyphs) => glyphs.map((glyph) => glyph.content).join('').replace(/\r$/, ''))).toEqual([prefix, `\t${token}`]);
+        const lastLetter = lineGlyphs[1].findLast((glyph) => glyph.content.trim().length > 0)!;
+        expect(lastLetter.left + lastLetter.width).toBeCloseTo(395);
+    });
+
     it.each([
         { mode: '14', count: 49, offset: 400, suffix: '93', ends: ['93'] },
         { mode: '15', count: 49, offset: 400, suffix: '93', ends: ['b', '93'] },
         { mode: '15', count: 44, offset: 384, suffix: '93, 94', ends: ['93,', '94'] },
-    ])('matches Word numeric end-tab wrapping in compatibility mode $mode ($suffix)', ({ mode, count, offset, suffix, ends }) => {
+        { mode: '15', count: 44, offset: 384, suffix: 'AB, CD', ends: ['AB,', 'CD'] },
+    ])('matches Word end-tab wrapping in compatibility mode $mode ($suffix)', ({ mode, count, offset, suffix, ends }) => {
         const content = `${'ax'.repeat(Math.floor(count / 2))}${count % 2 ? 'b' : ''}\t${suffix}`;
         const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
             documentStyle: {

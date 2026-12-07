@@ -72,7 +72,7 @@ describe('SheetTableAutoExpandController', () => {
         injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
         injector.add([SheetTableAutoExpandService]);
         const locale = injector.get(LocaleService);
-        locale.load({ enUS });
+        locale.load({ [LocaleType.EN_US]: enUS });
         locale.setLocale(LocaleType.EN_US);
         locale.setDirection('ltr');
         workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
@@ -217,7 +217,7 @@ describe('Table auto expansion plugin lifecycle', () => {
         const app = new Univer();
         try {
             const locale = app.__getInjector().get(LocaleService);
-            locale.load({ enUS });
+            locale.load({ [LocaleType.EN_US]: enUS });
             locale.setLocale(LocaleType.EN_US);
             locale.setDirection('ltr');
             app.registerPlugin(UniverFormulaEnginePlugin);

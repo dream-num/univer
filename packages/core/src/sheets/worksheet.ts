@@ -644,6 +644,15 @@ export class Worksheet {
     }
 
     /**
+     * Whether row filters may hide rows on this worksheet. Row filtering is owned by the
+     * interceptor chain; layout skips the per-row chain when no registered filter can hide a row.
+     * @internal
+     */
+    mayFilterRows(): boolean {
+        return this._viewModel.mayFilterRows();
+    }
+
+    /**
      * Get the filtered out rows in a given range. used for remove rows operation, etc.
      * @param range - The range to get filtered rows from.
      * @returns {number[]} An array of row indices that are filtered out within the specified range.

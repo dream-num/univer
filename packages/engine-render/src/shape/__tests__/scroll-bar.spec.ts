@@ -284,6 +284,20 @@ describe('ScrollBar', () => {
         scrollBar.dispose();
     });
 
+    it('still lays out the vertical axis when only the viewport width is zero', () => {
+        const scrollBar = ScrollBar.attachTo(viewport, {
+            enableHorizontal: true,
+            enableVertical: true,
+        });
+
+        scrollBar.resize(0, 200, 640, 480);
+
+        expect(scrollBar.verticalTrackHeight).toBeGreaterThan(120);
+        expect(scrollBar.limitY).toBeGreaterThan(0);
+
+        scrollBar.dispose();
+    });
+
     it('supports single-axis scrollbars and no-op resize guards', () => {
         const horizontalOnly = new ScrollBar(viewport, {
             enableHorizontal: true,

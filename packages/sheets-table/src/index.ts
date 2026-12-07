@@ -53,6 +53,7 @@ export { compileTableRecordFilter, getTableRecordValue } from './models/filter-u
 export { TableManager } from './models/table-manager';
 export { UniverSheetsTablePlugin } from './plugin';
 export { SheetTableAutoExpandService } from './services/table-auto-expand.service';
+export { getOrCreateTableCopyIdMap } from './services/table-copy-plan';
 export { SheetTableService } from './services/table.service';
 export type { ITableAutoExpandCandidate, ITableAutoExpandContribution, ITableAutoExpandPatch, ITableAutoExpandState } from './types/auto-expand';
 export {
@@ -93,4 +94,5 @@ export {
     isRecordTableFilter,
 } from './util';
 export { validateSheetTableName } from './util/table-name';
+
 export type { ISheetTableNameValidationResult, SheetTableNameValidationReason } from './util/table-name';

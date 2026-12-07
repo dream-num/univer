@@ -31,15 +31,18 @@ import {
     LifecycleService,
     LifecycleStages,
     LocaleService,
+    LocaleType,
     ThemeService,
     UniverInstanceService,
 } from '@univerjs/core';
 import { ConfigContext } from '@univerjs/design';
+import designEnUS from '@univerjs/design/locale/en-US';
 import { connectInjector } from '@wendellhu/redi/react-bindings';
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import enUS from '../../../locale/en-US';
 import { BuiltInUIPart, IUIPartsService, UIPartsService } from '../../../services/parts/parts.service';
 import { ISidebarService } from '../../../services/sidebar/sidebar.service';
 import { ThemeSwitcherService } from '../../../services/theme-switcher/theme-switcher.service';
@@ -71,15 +74,7 @@ describe('MobileWorkbench keyboard positioning', () => {
         const removeWindowListener = vi.spyOn(window, 'removeEventListener');
         const injector = new Injector([
             [LifecycleService, { useValue: { lifecycle$: of(LifecycleStages.Ready), stage: LifecycleStages.Ready } }],
-            [LocaleService, {
-                useValue: {
-                    direction$: of('ltr'),
-                    getDirection: () => 'ltr',
-                    getLocales: () => ({ design: {} }),
-                    localeChanged$: new Subject<void>(),
-                    t: (key: string) => key,
-                },
-            }],
+            [LocaleService],
             [ThemeService, {
                 useValue: {
                     currentTheme$: of({}),
@@ -105,6 +100,10 @@ describe('MobileWorkbench keyboard positioning', () => {
                 },
             }],
         ]);
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: { ...designEnUS, ...enUS } });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
         const partsService = injector.get(IUIPartsService);
         partsService.registerComponent(BuiltInUIPart.FOOTER, () => KeyboardBar);
         const portal = document.createElement('div');

@@ -305,7 +305,7 @@ describe('EditorService', () => {
         const registrations = ['pdf-editor', 'ordinary-doc-editor'].map((id) => service.register({
             initialSnapshot: { id, body: { dataStream: 'Ink\r\n' }, documentStyle: {} },
             cancelDefaultResizeListener: true,
-            renderConfig: id === 'pdf-editor' ? { workbenchHostUnitId: 'pdf', ...{ renderParentInjector: scope } } : undefined,
+            renderConfig: id === 'pdf-editor' ? { workbenchHostUnitId: 'pdf', renderParentInjector: scope } : undefined,
         }, root));
         try {
             for (const dark of [false, true, false]) {

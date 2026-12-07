@@ -53,7 +53,7 @@ function createAccessor(pairs: Array<[unknown, unknown]>) {
         injector.add([SheetInterceptorService]);
         map.set(SheetInterceptorService, injector.get(SheetInterceptorService));
         const locale = injector.get(LocaleService);
-        locale.load({ enUS });
+        locale.load({ [LocaleType.EN_US]: enUS });
         locale.setLocale(LocaleType.EN_US);
         locale.setDirection('ltr');
         map.set(LocaleService, locale);

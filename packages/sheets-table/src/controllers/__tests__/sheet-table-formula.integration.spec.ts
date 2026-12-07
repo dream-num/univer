@@ -135,7 +135,7 @@ function createFacadeTestBed(workbookData: IWorkbookData, dependencies: Dependen
         override onReady(): void {}
     }
 
-    injector.get(LocaleService).load({ 'zh-CN': zhCN, 'en-US': enUS });
+    injector.get(LocaleService).load({ [LocaleType.ZH_CN]: zhCN, [LocaleType.EN_US]: enUS });
 
     const themeService = injector.get(ThemeService);
     const theme = themeService.getCurrentTheme();

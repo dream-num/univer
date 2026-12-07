@@ -53,7 +53,7 @@ describe('NumfmtTableAutoExpandController', () => {
         injector.get(NumfmtTableAutoExpandController);
         injector.add([SheetTableAutoExpandService]);
         const locale = injector.get(LocaleService);
-        locale.load({ enUS });
+        locale.load({ [LocaleType.EN_US]: enUS });
         locale.setLocale(LocaleType.EN_US);
         locale.setDirection('ltr');
         workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {

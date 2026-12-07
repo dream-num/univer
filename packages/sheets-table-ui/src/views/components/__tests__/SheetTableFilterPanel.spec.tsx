@@ -35,6 +35,8 @@ import { DefinedNamesService, FormulaDataModel, IDefinedNamesService, LexerTreeB
 import { CanvasColorService, ICanvasColorService, IRenderManagerService } from '@univerjs/engine-render';
 import {
     AddRangeThemeMutation,
+    ExclusiveRangeService,
+    IExclusiveRangeService,
     RemoveRangeThemeMutation,
     ReorderRangeCommand,
     ReorderRangeMutation,
@@ -488,6 +490,7 @@ function createTestBed(): ITestBed {
                 [SheetsTableUiService],
                 [SheetsSortService, { useClass: SheetsSortService }],
                 [SheetsSortController, { useClass: SheetsSortController }],
+                [IExclusiveRangeService, { useClass: ExclusiveRangeService }],
                 [FormulaDataModel, { useClass: FormulaDataModel }],
                 [SheetRangeThemeModel],
                 [SheetTableThemeUIController],

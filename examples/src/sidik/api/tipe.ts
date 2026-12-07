@@ -402,6 +402,49 @@ export interface IIsiSetujuiAkun {
     role?: string;
 }
 
+/** A customer the server suggests for a claimed company name (`saran_pelanggan` of a request). */
+export interface ISaranPelanggan {
+    id: number;
+    nama: string;
+    alamat: string | null;
+    sama_persis: boolean;
+}
+
+/** One request of the old customer-account flow, as `PengajuanAkunResource` answers it. */
+export interface IPengajuanAkun {
+    id: number;
+    /** `menunggu`, `disetujui` or `ditolak`. Kept as text: the server owns this vocabulary. */
+    status: string;
+    diajukan_pada: string | null;
+    nama_perusahaan: string | null;
+    alamat_perusahaan: string | null;
+    jabatan: string | null;
+    pemohon: { id: number; nama: string; email: string | null; telepon: string | null; status: string | null } | null;
+    /** Null while the request waits. */
+    keputusan: { oleh: string | null; pada: string | null; alasan_tolak: string | null; customer_id: number | null } | null;
+    saran_pelanggan: ISaranPelanggan[];
+}
+
+export interface IQueryPengajuanAkun {
+    /** `menunggu` (the server default), `disetujui` or `ditolak`. */
+    status?: string;
+    page?: number;
+    /** The server reads no `per_page` here (fixed 20 a page); it is sent anyway and ignored. */
+    per_page?: number;
+}
+
+/** Body of `POST /studio/admin/pengajuan-akun/{id}/setujui`: exactly one of the two. */
+export interface IIsiSetujuiPengajuan {
+    customer_id?: number;
+    pelanggan_baru?: {
+        nama: string;
+        alamat?: string;
+        contact_person?: string;
+        telepon?: string;
+        email?: string;
+    };
+}
+
 /** One customer company as `CustomerResource` answers it. */
 export interface IPelanggan {
     id: number;

@@ -42,6 +42,7 @@ import type {
     IIsiPelanggan,
     IIsiPengguna,
     IIsiSetujuiAkun,
+    IIsiSetujuiPengajuan,
     IIsiStandar,
     IIsiSuntingSel,
     IKemampuan,
@@ -54,6 +55,7 @@ import type {
     IPelanggan,
     IPelangganAlat,
     IPenetapanParameter,
+    IPengajuanAkun,
     IPengguna,
     IPenggunaStudio,
     IPilihanParameter,
@@ -61,10 +63,12 @@ import type {
     IQueryAlat,
     IQueryKemampuan,
     IQueryPelanggan,
+    IQueryPengajuanAkun,
     IQueryPengguna,
     IRingkasanImpor,
     IRiwayatSelAcuan,
     IRiwayatWorkbook,
+    ISaranPelanggan,
     ISelKanonik,
     ISesiStudio,
     ISkemaAcuan,
@@ -154,6 +158,12 @@ export interface IStudioClient {
     setujuiAkunMenunggu: (id: number, isi: IIsiSetujuiAkun) => Promise<string>;
     /** `POST /studio/akun-menunggu/{id}/tolak` with an optional reason. */
     tolakAkunMenunggu: (id: number, alasan?: string) => Promise<string>;
+    /** `GET /studio/admin/pengajuan-akun`: requests of the old customer-account flow, oldest first. */
+    pengajuanAkun: (query?: IQueryPengajuanAkun) => Promise<IHalamanServer<IPengajuanAkun>>;
+    /** `POST /studio/admin/pengajuan-akun/{id}/setujui`: `customer_id` OR `pelanggan_baru`. Returns the server sentence. */
+    setujuiPengajuanAkun: (id: number, isi: IIsiSetujuiPengajuan) => Promise<string>;
+    /** `POST /studio/admin/pengajuan-akun/{id}/tolak`: the reason is required. Returns the server sentence. */
+    tolakPengajuanAkun: (id: number, alasan: string) => Promise<string>;
     /** `GET /studio/customers`: one page of customer companies. */
     pelanggan: (query?: IQueryPelanggan) => Promise<IHalamanServer<IPelanggan>>;
     tambahPelanggan: (isi: IIsiPelanggan) => Promise<IPelanggan>;
@@ -688,6 +698,58 @@ export function parseAkunMenunggu(raw: unknown, ctx: string): IAkunMenunggu {
         created_at: optStr(raw, 'created_at', ctx),
         role: optStr(raw, 'role', ctx),
         lewat_google: raw.lewat_google === true,
+    };
+}
+
+function parseSaranPelanggan(raw: unknown, ctx: string): ISaranPelanggan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        alamat: optStr(raw, 'alamat', ctx),
+        sama_persis: raw.sama_persis === true,
+    };
+}
+
+/** One request of `PengajuanAkunResource`: `klaim`, `pemohon`, `keputusan` (null while waiting) and `saran_pelanggan`. */
+export function parsePengajuanAkun(raw: unknown, ctx: string): IPengajuanAkun {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const klaim = isRec(raw.klaim) ? raw.klaim : {};
+    const pemohon = isRec(raw.pemohon)
+        ? {
+            id: reqNum(raw.pemohon, 'id', `${ctx}.pemohon`),
+            nama: reqStr(raw.pemohon, 'nama', `${ctx}.pemohon`),
+            email: optStr(raw.pemohon, 'email', `${ctx}.pemohon`),
+            telepon: optStr(raw.pemohon, 'telepon', `${ctx}.pemohon`),
+            status: optStr(raw.pemohon, 'status', `${ctx}.pemohon`),
+        }
+        : null;
+    const keputusan = isRec(raw.keputusan)
+        ? {
+            oleh: optStr(raw.keputusan, 'oleh', `${ctx}.keputusan`),
+            pada: optStr(raw.keputusan, 'pada', `${ctx}.keputusan`),
+            alasan_tolak: optStr(raw.keputusan, 'alasan_tolak', `${ctx}.keputusan`),
+            customer_id: optNum(raw.keputusan, 'customer_id', `${ctx}.keputusan`),
+        }
+        : null;
+    const saran = raw.saran_pelanggan;
+    if (saran !== undefined && saran !== null && !Array.isArray(saran)) {
+        throw kontrakGalat(`${ctx}.saran_pelanggan bukan daftar`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        status: reqStr(raw, 'status', ctx),
+        diajukan_pada: optStr(raw, 'diajukan_pada', ctx),
+        nama_perusahaan: optStr(klaim, 'nama_perusahaan', `${ctx}.klaim`),
+        alamat_perusahaan: optStr(klaim, 'alamat_perusahaan', `${ctx}.klaim`),
+        jabatan: optStr(klaim, 'jabatan', `${ctx}.klaim`),
+        pemohon,
+        keputusan,
+        saran_pelanggan: (saran ?? []).map((x, i) => parseSaranPelanggan(x, `${ctx}.saran_pelanggan[${i}]`)),
     };
 }
 
@@ -1259,6 +1321,21 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         async tolakAkunMenunggu(id, alasan) {
             const json = alasan !== undefined && alasan.trim() !== '' ? { alasan: alasan.trim() } : undefined;
             return pesanJawaban(await kirimJson('POST', JALUR_AKUN.akunMenungguAksi(id, 'tolak'), { json }));
+        },
+
+        async pengajuanAkun(query = {}) {
+            const body = await kirimJson('GET', JALUR_AKUN.pengajuanAkun, {
+                query: { status: query.status, page: query.page, per_page: query.per_page },
+            });
+            return parseHalamanServer(body, query.page ?? 1, parsePengajuanAkun);
+        },
+
+        async setujuiPengajuanAkun(id, isi) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.pengajuanAkunAksi(id, 'setujui'), { json: isi }));
+        },
+
+        async tolakPengajuanAkun(id, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.pengajuanAkunAksi(id, 'tolak'), { json: { alasan: alasan.trim() } }));
         },
 
         async pelanggan(query = {}) {

@@ -14,10 +14,12 @@
  * limitations under the License.
  */
 
+import type { KunciLencanaAngka } from '../akun-logika';
 import type { IKesehatanServer } from '../api/kesehatan';
 import type { IIzinStudio, IPenggunaStudio } from '../api/tipe';
 import type { KunciBagian } from '../bagian';
 import type { ModeTema } from './tema';
+import { teksLencanaAngka } from '../akun-logika';
 import { ringkasVersiApi } from '../api/kesehatan';
 import {
     BAGIAN_STUDIO,
@@ -53,6 +55,8 @@ export interface ICangkang {
     readonly halaman: HTMLElement;
     setAktif: (kunci: KunciBagian) => void;
     setJudul: (teks: string) => void;
+    /** Count badge of a sidebar item. `null` (unknown, a failed read) or zero hides it. */
+    setLencanaAngka: (kunci: KunciLencanaAngka, jumlah: number | null) => void;
     setTema: (mode: ModeTema) => void;
     /** Reads the server health again and redraws the status bar and the account menu. */
     periksaServer: () => Promise<void>;
@@ -96,6 +100,7 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
     const daftar = el('nav', 'sidik-sisi-daftar');
     daftar.setAttribute('aria-label', 'Bagian Studio');
     const itemPerKunci = new Map<KunciBagian, HTMLButtonElement>();
+    const angkaPerKunci = new Map<KunciLencanaAngka, HTMLElement>();
 
     for (const bagian of BAGIAN_STUDIO) {
         if (!bolehBagian(bagian, boleh, opsi.izin.role)) {
@@ -116,6 +121,12 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
             if (lencana !== null) {
                 item.append(el('span', 'sidik-lencana-tahap', lencana));
             }
+        }
+        if (bagian.kunci === 'akunMenunggu' || bagian.kunci === 'pengajuanAkun') {
+            const angka = el('span', 'sidik-lencana-angka');
+            angka.hidden = true;
+            item.append(angka);
+            angkaPerKunci.set(bagian.kunci, angka);
         }
         itemPerKunci.set(bagian.kunci, item);
         daftar.append(item);
@@ -363,6 +374,22 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
         setAktif,
         setJudul(teks) {
             judul.textContent = teks;
+        },
+        setLencanaAngka(kunci, jumlah) {
+            const angka = angkaPerKunci.get(kunci);
+            if (angka === undefined) {
+                return;
+            }
+            const teks = teksLencanaAngka(jumlah);
+            angka.hidden = teks === null;
+            angka.textContent = teks ?? '';
+            const item = itemPerKunci.get(kunci);
+            const nama = BAGIAN_STUDIO.find((b) => b.kunci === kunci)?.label ?? '';
+            if (teks === null) {
+                item?.removeAttribute('aria-label');
+            } else {
+                item?.setAttribute('aria-label', `${nama}, ${teks} menunggu`);
+            }
         },
         setTema(mode) {
             tema = mode;

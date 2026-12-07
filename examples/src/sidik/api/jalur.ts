@@ -45,6 +45,8 @@ export const JALUR_AKUN = {
     penggunaAksi: (id: number, aksi: AksiPengguna): string => `/studio/users/${id}/${AKSI_PENGGUNA[aksi]}`,
     akunMenunggu: '/studio/akun-menunggu',
     akunMenungguAksi: (id: number, aksi: AksiAkunMenunggu): string => `/studio/akun-menunggu/${id}/${AKSI_AKUN_MENUNGGU[aksi]}`,
+    pengajuanAkun: '/studio/admin/pengajuan-akun',
+    pengajuanAkunAksi: (id: number, aksi: 'setujui' | 'tolak'): string => `/studio/admin/pengajuan-akun/${id}/${aksi}`,
     pelanggan: '/studio/customers',
     pelangganSatu: (id: number): string => `/studio/customers/${id}`,
     pelangganPulihkan: (id: number): string => `/studio/customers/${id}/pulihkan`,
@@ -67,6 +69,17 @@ export const STATUS_PENGGUNA: ReadonlyArray<{ nilai: string; label: string }> = 
     { nilai: 'pending', label: 'Menunggu' },
     { nilai: 'nonaktif', label: 'Nonaktif' },
 ];
+
+/** Status filter of the request list: the value of `?status=` and its label. The server default is `menunggu`. */
+export const STATUS_PENGAJUAN: ReadonlyArray<{ nilai: string; label: string }> = [
+    { nilai: 'menunggu', label: 'Menunggu' },
+    { nilai: 'disetujui', label: 'Disetujui' },
+    { nilai: 'ditolak', label: 'Ditolak' },
+];
+
+/** Reason of a rejection: `TolakPengajuanRequest` asks for 10 to 500 characters. */
+export const MIN_ALASAN_TOLAK_PENGAJUAN = 10;
+export const MAKS_ALASAN_TOLAK_PENGAJUAN = 500;
 
 /** Kind filter of the pending list: the value of `?jenis=` and its label. */
 export const JENIS_AKUN: ReadonlyArray<{ nilai: string; label: string }> = [

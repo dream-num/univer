@@ -41,6 +41,7 @@ import type { ModeTema } from './ui/tema';
 import type { IHalaman, StateMasuk } from './ui/tipe';
 import { applyWorkbenchUIChrome, createUniverDisposer } from '../mount-example';
 import { getEffectiveWorkbenchRegion } from '../workbench-settings';
+import { bacaTotalLencana, bolehKelolaAkun } from './akun-logika';
 import { bacaKesehatan } from './api/kesehatan';
 import { alamatApi } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
@@ -58,6 +59,7 @@ import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKemampuan } from './ui/kemampuan';
 import { createPanggung } from './ui/panggung';
 import { createPelanggan } from './ui/pelanggan';
+import { createPengajuanAkun } from './ui/pengajuan-akun';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
 import { createStandar } from './ui/standar';
@@ -203,6 +205,12 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     const akunMenunggu = createAkunMenunggu({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBerubah: () => void muatLencana(),
+    });
+    const pengajuanAkun = createPengajuanAkun({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBerubah: () => void muatLencana(),
     });
     const pelanggan = createPelanggan({
         client: controller.client,
@@ -230,7 +238,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pelanggan, kemampuan, standar, acuan, fitur];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pengajuanAkun, pelanggan, kemampuan, standar, acuan, fitur];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -297,6 +305,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'akunMenunggu':
                 tampilkanHalaman(akunMenunggu, cariBagian(kunci).label);
                 akunMenunggu.aktif();
+                break;
+            case 'pengajuanAkun':
+                tampilkanHalaman(pengajuanAkun, cariBagian(kunci).label);
+                pengajuanAkun.aktif();
                 break;
             case 'kelolaPelanggan':
                 tampilkanHalaman(pelanggan, cariBagian(kunci).label);
@@ -595,9 +607,33 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         perbaruiDialog(next);
     }
 
+    /**
+     * The two count badges of the sidebar (waiting accounts, waiting requests): one call each with `per_page=1`, read from
+     * `meta.total`. No timer. Only a Super Admin calls; a failed read hides its badge and nothing else waits on it.
+     */
+    let urutanLencana = 0;
+    async function muatLencana(): Promise<void> {
+        if (disposed || !bolehKelolaAkun(state.izin)) {
+            return;
+        }
+        urutanLencana += 1;
+        const saya = urutanLencana;
+        const tangani = (error: unknown): boolean => controller.tanganiKedaluwarsa(error);
+        const [akun, pengajuan] = await Promise.all([
+            bacaTotalLencana(() => controller.client.akunMenunggu({ per_page: 1 }), tangani),
+            bacaTotalLencana(() => controller.client.pengajuanAkun({ status: 'menunggu', per_page: 1 }), tangani),
+        ]);
+        if (disposed || saya !== urutanLencana) {
+            return;
+        }
+        cangkang.setLencanaAngka('akunMenunggu', akun);
+        cangkang.setLencanaAngka('pengajuanAkun', pengajuan);
+    }
+
     bukaBagian(bagianAktif);
     perbarui(state);
     void cangkang.periksaServer();
+    void muatLencana();
 
     return {
         el: cangkang.el,

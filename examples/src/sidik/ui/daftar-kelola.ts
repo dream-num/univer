@@ -73,6 +73,8 @@ export interface IOpsiDaftarKelola<T> {
     teksGagal: string;
     /** 401 and 426 move the whole Studio to the sign in or the update screen. Returns true when it did. */
     tanganiKedaluwarsa: (error: unknown) => boolean;
+    /** The user pressed "Muat ulang" (a screen may read a count that sits outside the list). */
+    onMuatUlang?: () => void;
 }
 
 export interface IDaftarKelola<T> extends IHalaman {
@@ -380,6 +382,7 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
     muatUlang.addEventListener('click', () => {
         setSpanduk(undefined);
         void muat();
+        opsi.onMuatUlang?.();
     });
     utama?.addEventListener('click', () => opsi.tombolUtama?.jalankan());
     sebelum.addEventListener('click', () => {

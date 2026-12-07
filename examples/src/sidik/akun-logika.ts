@@ -28,15 +28,18 @@ import type {
     IIsiPelanggan,
     IIsiPengguna,
     IIsiSetujuiAkun,
+    IIsiSetujuiPengajuan,
     IIsiStandar,
     IIzinStudio,
     IKemampuan,
     IPelanggan,
+    IPengajuanAkun,
     IPengguna,
     IStandar,
 } from './api/tipe';
 import type { NadaBadge } from './dom';
 import { isApiError } from './api/galat';
+import { MAKS_ALASAN_TOLAK_PENGAJUAN, MIN_ALASAN_TOLAK_PENGAJUAN } from './api/jalur';
 import { pesanGalat } from './server-controller';
 
 const PERAN_KELOLA_AKUN = 'super_admin';
@@ -279,6 +282,150 @@ export function periksaSetujuiAkun(jenis: string, nilai: NilaiForm): IHasilForm<
     }
     const role = teks(nilai, 'role');
     return role === '' ? { galat: { role: 'Pilih peran lebih dulu.' } } : { galat: {}, isi: { role } };
+}
+
+// ---------- customer-account requests (the old flow) ----------
+
+export const KOLOM_PELANGGAN_BARU = ['alamat', 'contact_person', 'telepon', 'email'] as const;
+
+/**
+ * The body of an approval of a request: an existing customer (`customer_id`) OR a new one (`pelanggan_baru`), never
+ * both and never none, as `SetujuiPengajuanRequest` asks. The form names are the API field names so a 422 of the server
+ * lands under the right field. Lengths follow the server (255, phone 50); the server still decides the rest (unique name,
+ * email format).
+ */
+export function periksaSetujuiPengajuan(nilai: NilaiForm): IHasilForm<IIsiSetujuiPengajuan> {
+    const id = teks(nilai, 'customer_id');
+    const nama = teks(nilai, 'pelanggan_baru.nama');
+    const lain = KOLOM_PELANGGAN_BARU.filter((k) => teks(nilai, `pelanggan_baru.${k}`) !== '');
+    const pilihLama = id !== '';
+    const pilihBaru = nama !== '' || lain.length > 0;
+    if (pilihLama && pilihBaru) {
+        return { galat: { customer_id: 'Pilih pelanggan yang sudah ada ATAU buat baru, jangan dua-duanya. Kosongkan salah satunya.' } };
+    }
+    if (!pilihLama && !pilihBaru) {
+        return { galat: { customer_id: 'Pilih pelanggan yang sudah ada, atau isi data pelanggan baru di bawahnya.' } };
+    }
+    if (pilihLama) {
+        if (!/^\d+$/.test(id)) {
+            return { galat: { customer_id: 'Pilih pelanggan lebih dulu.' } };
+        }
+        return { galat: {}, isi: { customer_id: Number(id) } };
+    }
+    const galat: Record<string, string> = {};
+    if (nama === '') {
+        galat['pelanggan_baru.nama'] = 'Nama pelanggan baru wajib diisi.';
+    } else if (nama.length > 255) {
+        galat['pelanggan_baru.nama'] = 'Nama maksimal 255 karakter.';
+    }
+    for (const k of KOLOM_PELANGGAN_BARU) {
+        const batas = k === 'telepon' ? 50 : 255;
+        if (teks(nilai, `pelanggan_baru.${k}`).length > batas) {
+            galat[`pelanggan_baru.${k}`] = `Maksimal ${batas} karakter.`;
+        }
+    }
+    if (Object.keys(galat).length > 0) {
+        return { galat };
+    }
+    const baru: NonNullable<IIsiSetujuiPengajuan['pelanggan_baru']> = { nama };
+    for (const k of KOLOM_PELANGGAN_BARU) {
+        const v = teks(nilai, `pelanggan_baru.${k}`);
+        if (v !== '') {
+            baru[k] = v;
+        }
+    }
+    return { galat: {}, isi: { pelanggan_baru: baru } };
+}
+
+/** A rejection needs a reason of 10 to 500 characters (counted as the server counts: characters, not code units). */
+export function periksaTolakPengajuan(nilai: NilaiForm): IHasilForm<{ alasan: string }> {
+    const alasan = teks(nilai, 'alasan');
+    if (alasan === '') {
+        return { galat: { alasan: 'Alasan wajib diisi. Pemohon membacanya apa adanya.' } };
+    }
+    const panjang = [...alasan].length;
+    if (panjang < MIN_ALASAN_TOLAK_PENGAJUAN) {
+        return { galat: { alasan: `Alasan minimal ${MIN_ALASAN_TOLAK_PENGAJUAN} karakter.` } };
+    }
+    if (panjang > MAKS_ALASAN_TOLAK_PENGAJUAN) {
+        return { galat: { alasan: `Alasan maksimal ${MAKS_ALASAN_TOLAK_PENGAJUAN} karakter (sekarang ${panjang}).` } };
+    }
+    return { galat: {}, isi: { alasan } };
+}
+
+export function labelStatusPengajuan(status: string): { label: string; nada: NadaBadge } {
+    switch (status) {
+        case 'menunggu':
+            return { label: 'Menunggu', nada: 'awas' };
+        case 'disetujui':
+            return { label: 'Disetujui', nada: 'lulus' };
+        case 'ditolak':
+            return { label: 'Ditolak', nada: 'redup' };
+        default:
+            return { label: status, nada: 'netral' };
+    }
+}
+
+/** Only a waiting request is decided; a decided one is read-only (the server answers 409 otherwise). */
+export function bisaPutuskanPengajuan(p: Pick<IPengajuanAkun, 'status'>): boolean {
+    return p.status === 'menunggu';
+}
+
+/** The suggestions of a request as one line, the exact match first: "PT Contoh (sama persis), PT Contoh Dua". */
+export function teksSaranPelanggan(p: Pick<IPengajuanAkun, 'saran_pelanggan'>): string {
+    if (p.saran_pelanggan.length === 0) {
+        return TEKS_KOSONG;
+    }
+    return [...p.saran_pelanggan]
+        .sort((a, b) => Number(b.sama_persis) - Number(a.sama_persis))
+        .map((s) => (s.sama_persis ? `${s.nama} (sama persis)` : s.nama))
+        .join(', ');
+}
+
+/** What the "decision" column of a decided request says. */
+export function teksKeputusanPengajuan(p: Pick<IPengajuanAkun, 'status' | 'keputusan'>): string {
+    const k = p.keputusan;
+    if (k === null) {
+        return TEKS_KOSONG;
+    }
+    const oleh = k.oleh === null ? '' : `oleh ${k.oleh}`;
+    if (p.status === 'ditolak') {
+        return [oleh, k.alasan_tolak === null ? '' : `alasan: ${k.alasan_tolak}`].filter((x) => x !== '').join(' · ') || TEKS_KOSONG;
+    }
+    return [oleh, k.customer_id === null ? '' : `pelanggan #${k.customer_id}`].filter((x) => x !== '').join(' · ') || TEKS_KOSONG;
+}
+
+export const PENGANTAR_PENGAJUAN_AKUN
+    = 'Alur pengajuan lama pelanggan, tetap dipertahankan. Pendaftar mandiri (akun baru lewat Google atau daftar lab) ada di “Akun Menunggu”. Setiap keputusan tercatat di audit.';
+
+export const TEKS_TOLAK_PENGAJUAN = 'Pemohon dikabari beserta alasannya dan membacanya apa adanya. Alasan 10 sampai 500 karakter, tercatat di audit.';
+
+// ---------- the count badge of the sidebar ----------
+
+/** The counts shown on the sidebar items. `null` is "not known": the badge stays hidden. */
+export type KunciLencanaAngka = 'akunMenunggu' | 'pengajuanAkun';
+
+/** The text of a count badge: hidden (null) for zero, a missing or a broken number; "99+" above 99. */
+export function teksLencanaAngka(jumlah: number | null | undefined): string | null {
+    if (jumlah === null || jumlah === undefined || !Number.isFinite(jumlah) || jumlah <= 0) {
+        return null;
+    }
+    const bulat = Math.floor(jumlah);
+    return bulat > 99 ? '99+' : String(bulat);
+}
+
+/** Runs one count call; any failure gives `null` (badge hidden) and never throws, so a menu never waits on a badge. */
+export async function bacaTotalLencana(
+    baca: () => Promise<IHalamanServer<unknown>>,
+    tanganiKedaluwarsa?: (error: unknown) => boolean
+): Promise<number | null> {
+    try {
+        const halaman = await baca();
+        return halaman.total;
+    } catch (error) {
+        tanganiKedaluwarsa?.(error);
+        return null;
+    }
 }
 
 // ---------- questions before a change that is hard to undo ----------

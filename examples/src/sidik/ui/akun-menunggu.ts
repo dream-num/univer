@@ -27,6 +27,8 @@ import { createDaftarKelola } from './daftar-kelola';
 export interface IAkunMenungguOpsi {
     client: Pick<IStudioClient, 'akunMenunggu' | 'setujuiAkunMenunggu' | 'tolakAkunMenunggu' | 'pelanggan'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
+    /** The count of waiting accounts may have changed (a decision was made, or the list was read again). */
+    onBerubah?: () => void;
 }
 
 export const JUDUL_LAYAR_AKUN_MENUNGGU = 'Akun Menunggu';
@@ -42,6 +44,7 @@ export function createAkunMenunggu(opsi: IAkunMenungguOpsi): IDaftarKelola<IAkun
     function selesai(teks: string): void {
         daftar.setSpanduk(teks, 'ok');
         void daftar.muat();
+        opsi.onBerubah?.();
     }
 
     async function cariPerusahaan(teks: string): Promise<ReadonlyArray<{ nilai: string; label: string }>> {
@@ -128,6 +131,7 @@ export function createAkunMenunggu(opsi: IAkunMenungguOpsi): IDaftarKelola<IAkun
         teksKosong: 'Tidak ada akun yang menunggu keputusan.',
         teksGagal: 'Daftar akun menunggu gagal dimuat.',
         tanganiKedaluwarsa: opsi.tanganiKedaluwarsa,
+        onMuatUlang: opsi.onBerubah,
     });
 
     return {

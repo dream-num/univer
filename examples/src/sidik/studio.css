@@ -2043,3 +2043,37 @@ button.sidik-baris:disabled {
     margin: 0;
     padding-inline-start: 18px;
 }
+
+/* ---------- Saklar fitur: the reason and the effect under the table ---------- */
+
+.sidik-fitur-alasan {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-fitur-alasan textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+    resize: vertical;
+}
+
+.sidik-fitur-dampak {
+    margin: 0;
+    font-weight: 600;
+}
+
+.sidik-fitur .sidik-tabel input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+}

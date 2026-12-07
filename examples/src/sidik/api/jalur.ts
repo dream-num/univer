@@ -92,3 +92,6 @@ export const JALUR_ACUAN = {
     buangDraf: (id: number): string => `/studio/data-acuan/versi/${id}`,
     hash: (id: number): string => `/studio/data-acuan/versi/${id}/hash`,
 } as const;
+
+/** The feature switches of the lab (`GET` and `PUT`; the server reads and changes the lab of the token only). */
+export const JALUR_FITUR = '/studio/fitur';

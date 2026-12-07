@@ -20,9 +20,11 @@ import type {
     IAkunMenunggu,
     IAlat,
     ICatatPenetapan,
+    IDaftarFitur,
     IDampakKemampuan,
     IEditSel,
     IFilterDaftar,
+    IFiturSaklar,
     IGambarLembar,
     IHalamanAlat,
     IHalamanSel,
@@ -31,9 +33,11 @@ import type {
     IHasilCatatPenetapan,
     IHasilHitung,
     IHasilLogin,
+    IHasilSimpanFitur,
     IHasilSuntingSel,
     IHasilUbahKemampuan,
     IIsiAlat,
+    IIsiFitur,
     IIsiKemampuan,
     IIsiPelanggan,
     IIsiPengguna,
@@ -75,7 +79,7 @@ import type {
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_FITUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -171,6 +175,10 @@ export interface IStudioClient {
     ubahKemampuan: (id: number, isi: IIsiKemampuan) => Promise<IHasilUbahKemampuan>;
     /** `DELETE /studio/kemampuan/{id}` with a reason. The server refuses while equipment still uses the name. */
     hapusKemampuan: (id: number, alasan: string, konfirmasiLampiran: boolean) => Promise<string>;
+    /** `GET /studio/fitur`: every feature switch of the lab with its state. */
+    daftarFitur: () => Promise<IDaftarFitur>;
+    /** `PUT /studio/fitur`: replaces the whole list of features that are off; the reason goes to the audit trail. */
+    simpanFitur: (isi: IIsiFitur) => Promise<IHasilSimpanFitur>;
     /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
     paketAcuan: () => Promise<IPaketAcuan[]>;
     /** `GET /data-acuan/paket/{kode}`: one package with its schema, active version and counts. */
@@ -776,6 +784,54 @@ function pesanJawaban(body: unknown): string {
     return isRec(body) && typeof body.message === 'string' ? body.message : '';
 }
 
+function parseFiturSaklar(raw: unknown, ctx: string): IFiturSaklar {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    if (typeof raw.aktif !== 'boolean') {
+        throw kontrakGalat(`${ctx}.aktif bukan boolean`);
+    }
+    return {
+        kode: reqStr(raw, 'kode', ctx),
+        label: reqStr(raw, 'label', ctx),
+        deskripsi: optStr(raw, 'deskripsi', ctx) ?? '',
+        aktif: raw.aktif,
+    };
+}
+
+/** The `data` of `GET` and `PUT /studio/fitur`. The list of off codes must agree with the `aktif` of the rows. */
+export function parseDaftarFitur(raw: unknown, ctx: string): IDaftarFitur {
+    if (!isRec(raw) || !Array.isArray(raw.fitur) || !Array.isArray(raw.fitur_nonaktif)) {
+        throw kontrakGalat(`${ctx} tanpa daftar fitur dan fitur_nonaktif`);
+    }
+    const fitur = raw.fitur.map((f, i) => parseFiturSaklar(f, `${ctx}.fitur[${i}]`));
+    const nonaktif = raw.fitur_nonaktif.map((k, i) => {
+        if (typeof k !== 'string') {
+            throw kontrakGalat(`${ctx}.fitur_nonaktif[${i}] bukan teks`);
+        }
+        return k;
+    });
+    for (const f of fitur) {
+        if (f.aktif === nonaktif.includes(f.kode)) {
+            throw kontrakGalat(`${ctx}: status ${f.kode} tidak cocok dengan fitur_nonaktif`);
+        }
+    }
+    return { fitur, fitur_nonaktif: nonaktif };
+}
+
+export function parseHasilSimpanFitur(body: unknown): IHasilSimpanFitur {
+    if (!isRec(body)) {
+        throw kontrakGalat('jawaban simpan fitur bukan objek');
+    }
+    const perubahan = isRec(body.perubahan) ? body.perubahan : {};
+    return {
+        pesan: pesanJawaban(body),
+        dimatikan: parseDaftarTeks(perubahan.dimatikan),
+        dinyalakan: parseDaftarTeks(perubahan.dinyalakan),
+        daftar: parseDaftarFitur(unwrapData(body), 'data'),
+    };
+}
+
 // ---------- Data Acuan ----------
 
 /** An id or a version number the server may send as a number or as text. */
@@ -1260,6 +1316,14 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             return pesanJawaban(await kirimJson('DELETE', JALUR_AKUN.kemampuanSatu(id), {
                 json: konfirmasiLampiran ? { alasan, konfirmasi_lampiran: true } : { alasan },
             }));
+        },
+
+        async daftarFitur() {
+            return parseDaftarFitur(unwrapData(await kirimJson('GET', JALUR_FITUR)), 'data');
+        },
+
+        async simpanFitur(isi) {
+            return parseHasilSimpanFitur(await kirimJson('PUT', JALUR_FITUR, { json: isi }));
         },
 
         async paketAcuan() {

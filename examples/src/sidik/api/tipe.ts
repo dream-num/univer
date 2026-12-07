@@ -636,3 +636,31 @@ export interface IHasilSuntingSel {
     kunci_baris: string;
     kolom: string;
 }
+
+/** One feature switch of the lab as `GET /studio/fitur` answers it. Core features are never in this list. */
+export interface IFiturSaklar {
+    kode: string;
+    label: string;
+    deskripsi: string;
+    /** True when the feature is ON for every user of this lab. */
+    aktif: boolean;
+}
+
+export interface IDaftarFitur {
+    fitur: IFiturSaklar[];
+    /** Codes of the features that are OFF, as the server holds them. */
+    fitur_nonaktif: string[];
+}
+
+/** Body of `PUT /studio/fitur`: the WHOLE list of features that are off (it replaces the list), plus a reason of 5 to 400 characters. */
+export interface IIsiFitur {
+    fitur_nonaktif: string[];
+    alasan: string;
+}
+
+export interface IHasilSimpanFitur {
+    pesan: string;
+    dimatikan: string[];
+    dinyalakan: string[];
+    daftar: IDaftarFitur;
+}

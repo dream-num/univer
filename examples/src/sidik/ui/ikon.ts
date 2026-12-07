@@ -58,6 +58,7 @@ export const IKON = {
     unggah: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     tutup: '<path d="M6 6l12 12M18 6 6 18"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    sakelar: '<rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/>',
     jam: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 } as const;
 
@@ -72,6 +73,7 @@ export const IKON_BAGIAN: Readonly<Record<KunciBagian, string>> = {
     kelolaKemampuan: IKON.fungsi,
     kelolaStandar: IKON.sah,
     dataAcuan: IKON.dataset,
+    saklarFitur: IKON.sakelar,
     workbookAlat: IKON.grid,
     lembarHitung: IKON.fungsi,
     pengesahan: IKON.sah,

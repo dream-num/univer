@@ -1683,7 +1683,15 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.TOP_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
-            // TODO
+            const { pageHeight, marginTop = 0, marginBottom = 0 } = page;
+            const bottomAlignedTop = pageHeight - marginTop - marginBottom - objectHeight;
+            if (align === AlignTypeV.BOTTOM) {
+                return bottomAlignedTop;
+            }
+            if (align === AlignTypeV.CENTER) {
+                return bottomAlignedTop / 2;
+            }
+            return 0;
         } else if (relativeFrom === ObjectRelativeFromV.BOTTOM_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.INSIDE_MARGIN) {

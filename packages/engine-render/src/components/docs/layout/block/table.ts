@@ -56,11 +56,14 @@ import {
 } from '../model/page';
 import { resolveTableAutoFitColumns } from '../table-auto-fit';
 import { getCellBorderWidth, getTableCellSpacing, getTableOuterBorder, hasTableCellSpacing, resolveTableCellSpacing } from '../table-cell-spacing';
+import { getLastNotFullColumnInfo, getLastSection } from '../tools';
+
+const tableLayoutWidths = new WeakMap<IDocumentSkeletonTable, number>();
 // Body, header and footer streams can share both table IDs and character offsets.
 const precomputedTableSkeletons = new WeakMap<ILayoutContext, WeakMap<DataStreamTreeNode, IDocumentSkeletonTable>>();
 const precomputedSlicedTableSkeletons = new WeakMap<
     ILayoutContext,
-    WeakMap<DataStreamTreeNode, { availableHeight: number; result: ISlicedTableSkeletonParams }>
+    WeakMap<DataStreamTreeNode, { availableWidth: number; availableHeight: number; result: ISlicedTableSkeletonParams }>
 >();
 
 export interface ITableSkeletonBuildState {
@@ -71,6 +74,7 @@ export interface ITableSkeletonBuildState {
     sectionBreakConfig: ISectionBreakConfig;
     table: ITable;
     tableSkeleton: IDocumentSkeletonTable;
+    availableWidth: number;
     rowIndex: number;
     rowTop: number;
     tableWidth: number;
@@ -97,7 +101,10 @@ export function startTableSkeletonBuild(
         console.warn(`Table not found when creating table skeleton at index ${tableNode.startIndex}`);
         return null;
     }
-    const table = resolveTableForLayout(ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource);
+    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
+    const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
+    const tableSkeleton = getNullTableSkeleton(tableNode.startIndex, tableNode.endIndex, table);
+    tableLayoutWidths.set(tableSkeleton, availableWidth);
 
     return {
         ctx,
@@ -106,7 +113,8 @@ export function startTableSkeletonBuild(
         tableNode,
         sectionBreakConfig,
         table,
-        tableSkeleton: getNullTableSkeleton(tableNode.startIndex, tableNode.endIndex, table),
+        tableSkeleton,
+        availableWidth,
         rowIndex: 0,
         rowTop: 0,
         tableWidth: 0,
@@ -217,7 +225,7 @@ export function createTableSkeleton(
     tableNode: DataStreamTreeNode,
     sectionBreakConfig: ISectionBreakConfig
 ): Nullable<IDocumentSkeletonTable> {
-    const cached = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    const cached = getPrecomputedTableSkeleton(ctx, tableNode, getTableAvailableWidth(curPage, sectionBreakConfig));
     if (cached != null) {
         return cached;
     }
@@ -231,6 +239,22 @@ export function createTableSkeleton(
     }
 
     return state.tableSkeleton;
+}
+
+export function remeasureTableForColumn(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    tableNode: DataStreamTreeNode,
+    config: ISectionBreakConfig,
+    table: IDocumentSkeletonTable
+): IDocumentSkeletonTable {
+    const measuredWidth = tableLayoutWidths.get(table);
+    if (measuredWidth == null || measuredWidth === getTableAvailableWidth(page, config)) {
+        return table;
+    }
+
+    const viewModel = ctx.viewModel.getSelfOrHeaderFooterViewModel(page.segmentId);
+    return createTableSkeleton(ctx, page, viewModel, tableNode, config) ?? table;
 }
 
 function getOmittedGridWidth(table: ITable, row: number, edge: 'before' | 'after'): number {
@@ -379,7 +403,7 @@ function _finishUnslicedTableRow(state: ITableSkeletonBuildState): void {
 }
 
 function _finishTableSkeletonBuild(state: ITableSkeletonBuildState): void {
-    const { curPage, table, tableSkeleton } = state;
+    const { availableWidth, table, tableSkeleton } = state;
     applyMergedCellContentHeights(tableSkeleton, state.mergedCellContentHeights);
     tableSkeleton.width = state.tableWidth;
     tableSkeleton.height = tableSkeleton.rows.reduce((height, row) => {
@@ -396,9 +420,8 @@ function _finishTableSkeletonBuild(state: ITableSkeletonBuildState): void {
         _verticalAlignInCell(rowSkeleton, table.tableRows[rowSkeleton.index]);
     }
 
-    const { pageWidth, marginLeft = 0, marginRight = 0 } = curPage;
     tableSkeleton.left = getTableLeft(
-        pageWidth - marginLeft - marginRight,
+        availableWidth,
         tableSkeleton.width,
         table.align,
         table.indent,
@@ -590,7 +613,9 @@ export interface ISlicedTableSkeletonBuildState {
     tableNode: DataStreamTreeNode;
     sectionBreakConfig: ISectionBreakConfig;
     availableHeight: number;
+    availableWidth: number;
     table: ITable;
+    precomputedTable?: IDocumentSkeletonTable;
     skeTables: IDocumentSkeletonTable[];
     createCache: ICreateTableCache;
     rowIndex: number;
@@ -626,8 +651,9 @@ export function startTableSkeletonsBuild(
     if (tableSource == null) {
         return null;
     }
-    const table = resolveTableForLayout(ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource);
-
+    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
+    const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
+    const precomputedTable = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     const skeTables = [getNullTableSkeleton(startIndex, endIndex, table)];
     return {
         ctx,
@@ -636,11 +662,13 @@ export function startTableSkeletonsBuild(
         tableNode,
         sectionBreakConfig,
         availableHeight,
+        availableWidth,
         table,
+        precomputedTable,
         skeTables,
         createCache: {
             rowTop: 0,
-            tableWidth: Math.max(0, (precomputedTableSkeletons.get(ctx)?.get(tableNode)?.width ?? 0) - getTableHorizontalBorderInset(table)),
+            tableWidth: Math.max(0, (precomputedTable?.width ?? 0) - getTableHorizontalBorderInset(table)),
             remainHeight: availableHeight,
             repeatRows: getLeadingRepeatHeaderRows(table, rowNodes),
             repeatRowsHeight: 0,
@@ -819,6 +847,7 @@ export function refitMergedTableSlice(
 export function cachePrecomputedSlicedTableSkeletons(
     ctx: ILayoutContext,
     tableNode: DataStreamTreeNode,
+    availableWidth: number,
     availableHeight: number,
     result: ISlicedTableSkeletonParams
 ): void {
@@ -827,7 +856,7 @@ export function cachePrecomputedSlicedTableSkeletons(
         cache = new WeakMap();
         precomputedSlicedTableSkeletons.set(ctx, cache);
     }
-    cache.set(tableNode, { availableHeight, result });
+    cache.set(tableNode, { availableWidth, availableHeight, result });
 }
 
 function _finishTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): void {
@@ -856,9 +885,11 @@ export function createTableSkeletons(
 ): ISlicedTableSkeletonParams {
     const skeTables: IDocumentSkeletonTable[] = [];
     const { startIndex, endIndex, children: rowNodes } = tableNode;
+    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
     const precomputedSliced = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
     if (
         precomputedSliced != null &&
+        precomputedSliced.availableWidth === availableWidth &&
         Math.abs(precomputedSliced.availableHeight - availableHeight) < 0.01
     ) {
         precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
@@ -890,10 +921,10 @@ export function createTableSkeletons(
             fromCurrentPage: false,
         };
     }
-    const table = resolveTableForLayout(ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource);
+    const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
 
     const repeatRows = getLeadingRepeatHeaderRows(table, rowNodes);
-    const precomputedTable = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    const precomputedTable = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     precomputedTableSkeletons.get(ctx)?.delete(tableNode);
     const curTableSkeleton = getNullTableSkeleton(startIndex, endIndex, table);
 
@@ -931,7 +962,7 @@ export function createTableSkeletons(
         } while (cellPageHeights);
     }
 
-    updateTableSkeletonsPosition(createCache, curPage, skeTables, table, sectionBreakConfig);
+    updateTableSkeletonsPosition(createCache, availableWidth, skeTables, table, sectionBreakConfig);
     skeTables.forEach((table, index) => applyTableOuterBorderSpacing(table, sectionBreakConfig, index > 0, index < skeTables.length - 1));
 
     const documentCompatibilityPolicy = sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
@@ -947,15 +978,14 @@ export function createTableSkeletons(
 
 function updateTableSkeletonsPosition(
     cache: ICreateTableCache,
-    curPage: IDocumentSkeletonPage,
+    availableWidth: number,
     skeTables: IDocumentSkeletonTable[],
     table: ITable,
     sectionBreakConfig: ISectionBreakConfig
 ) {
-    const { pageWidth, marginLeft = 0, marginRight = 0 } = curPage;
     const { tableWidth } = cache;
     const tableLeft = getTableLeft(
-        pageWidth - marginLeft - marginRight,
+        availableWidth,
         tableWidth + getTableHorizontalBorderInset(table),
         table.align,
         table.indent,
@@ -1743,29 +1773,48 @@ function isCoveredTableCell(cellConfig: ITableCell | undefined): boolean {
     return cellConfig?.rowSpan === 0 || cellConfig?.columnSpan === 0;
 }
 
-function getTableAvailableWidth(page: IDocumentSkeletonPage): number {
+function getTableAvailableWidth(page: IDocumentSkeletonPage, config: ISectionBreakConfig): number {
+    if (page.type === DocumentSkeletonPageType.BODY) {
+        const columns = getLastSection(page)?.columns;
+        if (columns && columns.length > 1) {
+            // When all the columns are full, the table starts in the first column of the next page.
+            return getLastNotFullColumnInfo(page)?.column.width ?? columns[0].width;
+        }
+        if (columns == null && config.columnProperties && config.columnProperties.length > 1) {
+            return config.columnProperties[0].width;
+        }
+    }
     return Math.max(0, page.pageWidth - (page.marginLeft ?? 0) - (page.marginRight ?? 0));
+}
+
+function getPrecomputedTableSkeleton(
+    ctx: ILayoutContext,
+    tableNode: DataStreamTreeNode,
+    availableWidth: number
+): IDocumentSkeletonTable | undefined {
+    const measured = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    return measured != null && tableLayoutWidths.get(measured) === availableWidth ? measured : undefined;
 }
 
 function resolveTableForLayout(
     ctx: ILayoutContext,
-    page: IDocumentSkeletonPage,
     viewModel: DocumentViewModel,
     tableNode: DataStreamTreeNode,
     config: ISectionBreakConfig,
-    source: ITable
+    source: ITable,
+    availableWidth: number
 ): ITable {
     const table = resolveTableLayoutColumns(
         source,
-        getTableAvailableWidth(page),
+        availableWidth,
         isTraditionalDocumentCompatibility(config.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy()),
         viewModel.getSnapshot?.()
     );
-    const measured = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    const measured = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     if (measured) {
         return { ...table, tableColumns: measured.tableSource.tableColumns };
     }
-    return resolveTableAutoFitColumns(ctx, viewModel, tableNode, config, table, getTableAvailableWidth(page));
+    return resolveTableAutoFitColumns(ctx, viewModel, tableNode, config, table, availableWidth);
 }
 
 export function resolveTableLayoutColumns(

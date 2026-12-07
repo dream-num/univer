@@ -107,7 +107,7 @@ import {
     reachesNextDocumentGridLine,
     resolveParagraphCharacterIndents,
 } from '../../tools';
-import { cachePrecomputedTableSkeleton, createTableSkeletons, getTableLeft } from '../table';
+import { cachePrecomputedTableSkeleton, createTableSkeletons, getTableLeft, remeasureTableForColumn } from '../table';
 
 const LINE_LAYOUT_OVERFLOW_TOLERANCE = 2;
 const FLOAT_OBJECT_RELAYOUT_LIMIT = 5;
@@ -1143,6 +1143,12 @@ function getParagraphTabStops(
     return [...(stops ?? []), { offset, alignment: TabStopAlignment.START }];
 }
 
+function canCollapseOverrunTabStop(stop: ITabStop, glyph: IDocumentSkeletonGlyph): boolean {
+    // Word's numeric end tabs can wrap the tab together with its page label.
+    return stop.alignment === TabStopAlignment.CENTER ||
+        (stop.alignment === TabStopAlignment.END && glyph.tabAlignedNumberWidth == null);
+}
+
 function _adjustIncomingTabStops(
     divide: IDocumentSkeletonDivide,
     glyphs: IDocumentSkeletonGlyph[],
@@ -1178,8 +1184,9 @@ function _adjustIncomingTabStops(
                 const followingWidth = glyph.tabAlignedTextWidth ?? 0;
                 const origin = divide.left + divide.paddingLeft;
                 const width = getExplicitTabOffset(divide, paragraphConfig, origin, position, stop, followingWidth, columnTabTolerance, glyph.tabAlignedNumberWidth, allowNumericTabOverflow) - position;
-                if (width > 0 || (width === 0 && stop.alignment === TabStopAlignment.END && glyph.tabAlignedNumberWidth != null)) {
-                    glyph.width = width;
+                if (width > 0 || canCollapseOverrunTabStop(stop, glyph) ||
+                    (width === 0 && stop.alignment === TabStopAlignment.END && glyph.tabAlignedNumberWidth != null)) {
+                    glyph.width = Math.max(0, width);
                     glyph.tabLeader = stop.leader;
                 }
             } else {
@@ -1360,19 +1367,19 @@ function _adjustExplicitTabStop(
         ?? followingGlyphs.reduce((width, glyph) => width + glyph.width, 0);
 
     const width = getExplicitTabOffset(divide, paragraphConfig, origin, tabLeft, tabStop, followingWidth, columnTabTolerance, tabGlyph.tabAlignedNumberWidth, allowNumericTabOverflow) - tabLeft;
-    if (width < 0 || (width === 0 && (tabStop.alignment !== TabStopAlignment.END || tabGlyph.tabAlignedNumberWidth == null))) {
-        if (usesFixedTabStops) {
-            tabGlyph.width = 0;
-            tabGlyph.bBox.width = 0;
-            tabGlyph.tabLeader = tabStop.leader;
-        }
+    const canCollapse = usesFixedTabStops ||
+        (isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+            canCollapseOverrunTabStop(tabStop, tabGlyph));
+    const fitsNumericEndTab = width === 0 && tabStop.alignment === TabStopAlignment.END && tabGlyph.tabAlignedNumberWidth != null;
+    if (width <= 0 && !canCollapse && !fitsNumericEndTab) {
         return;
     }
 
-    tabGlyph.width = width;
-    tabGlyph.bBox.width = width;
+    const tabWidth = Math.max(0, width);
+    tabGlyph.width = tabWidth;
+    tabGlyph.bBox.width = tabWidth;
     tabGlyph.tabLeader = tabStop.leader;
-    shiftTrailingRangeMarkers(divide.glyphGroup, tabIndex, width - previousWidth);
+    shiftTrailingRangeMarkers(divide.glyphGroup, tabIndex, tabWidth - previousWidth);
 }
 
 function isCustomRangeMarker(glyph: IDocumentSkeletonGlyph | undefined): boolean {
@@ -1712,7 +1719,6 @@ function _getParagraphContentMetrics(
         paddingBottom,
         contentHeight,
         lineSpacingApply,
-        wordAutoLeading,
     };
 }
 
@@ -1754,7 +1760,6 @@ function _getParagraphLineMetrics(
         isEmptyFramedParagraph,
         isStandalonePageBoundary,
         isEmptyContinuousSectionParagraph,
-        wordAutoLeading,
     } = metrics;
     let { paddingTop, paddingBottom, contentHeight, lineSpacingApply } = metrics;
 
@@ -1862,7 +1867,6 @@ function _getParagraphLineMetrics(
         borderTopSpace,
         borderBottomSpace,
         minimumLineLeading,
-        wordAutoLeading: Math.min(wordAutoLeading, Math.max(0, paddingBottom - borderBottomSpace)),
     };
 }
 
@@ -2054,7 +2058,7 @@ function _getLineOverflowHeight(
     metrics: ReturnType<typeof _getParagraphLineMetrics>,
     lineHeight: number
 ): number {
-    const { paragraphStyle, paragraphEnd, spaceBelowApply, borderBottomSpace, wordAutoLeading } = metrics;
+    const { paragraphStyle, paragraphEnd, spaceBelowApply, borderBottomSpace, spacingRule, paddingBottom } = metrics;
     // Empty paragraphs and a wrapped paragraph's final continuation carry their
     // after-spacing with the mark. Short sibling cells can end at the page edge.
     const cellParagraphEndSpace = lastPage.type === DocumentSkeletonPageType.CELL &&
@@ -2064,9 +2068,14 @@ function _getLineOverflowHeight(
             (!isParagraphFirstShapedText && paragraphEnd && paragraphStyle.afterAutoSpacing !== BooleanNumber.TRUE))
         ? Math.max(0, spaceBelowApply)
         : 0;
-    // Blank multiple-line leading can hang below the last body line. Keep cell
-    // height and painted paragraph borders inside their full layout extent.
-    const trailingLeading = lastPage.type === DocumentSkeletonPageType.BODY && borderBottomSpace === 0 ? wordAutoLeading : 0;
+    // Blank auto-spacing leading may hang below the body margin. Keep the
+    // full line box for explicit minimum and exact heights or painted borders.
+    const trailingLeading = lastPage.type === DocumentSkeletonPageType.BODY &&
+        borderBottomSpace === 0 &&
+        isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        spacingRule === SpacingRule.AUTO
+        ? Math.max(0, paddingBottom)
+        : 0;
     return lineHeight - trailingLeading + cellParagraphEndSpace;
 }
 
@@ -2630,7 +2639,11 @@ function _updateAndPositionTable(
         return false;
     }
 
-    const { tableId, table, tableNode } = firstUnPositionedTable;
+    const { tableId, tableNode } = firstUnPositionedTable;
+    if (!firstUnPositionedTable.isSlideTable && section.columns.length > 1) {
+        firstUnPositionedTable.table = remeasureTableForColumn(ctx, page, tableNode, sectionBreakConfig, firstUnPositionedTable.table);
+    }
+    const { table } = firstUnPositionedTable;
     const { tableSource } = table;
 
     if (firstUnPositionedTable.isSlideTable === false || tableSource.textWrap === TableTextWrapType.NONE) {
@@ -2744,6 +2757,15 @@ function _updateAndPositionTable(
             sectionBreakConfig,
             availableHeight
         );
+        if (!fromCurrentPage && skeTables.length > 0 && section.columns.length > 1 && column.lines.length > 0) {
+            const nextColumn = section.columns[section.columns.indexOf(column) + 1] ?? section.columns[0];
+            if (nextColumn.width !== column.width) {
+                // No slice was placed here, so the table starts with the next column's width.
+                skeTablesInParagraph.push(firstUnPositionedTable);
+                return true;
+            }
+        }
+
         // Reset the position of the first table.
         skeTables.forEach((table, i) => {
             table.top = i === 0 && fromCurrentPage ? top : 0;

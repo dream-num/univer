@@ -493,6 +493,25 @@ describe('docs table layout', () => {
         expect(state?.tableSkeleton.rows).toHaveLength(2);
     });
 
+    it('measures a percentage table again when the active column width differs', () => {
+        const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
+        curPage.type = DocumentSkeletonPageType.BODY;
+        curPage.sections = [{ columns: [{ width: 100, isFull: false }, { width: 260, isFull: false }] }];
+        tableSource.size = { type: TableSizeType.SPECIFIED, width: { v: 50, u: NumberUnitType.PERCENT } };
+        tableSource.tableColumns = [25, 25].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }));
+        createSkeletonCellPagesMock.mockImplementation((_ctx, _viewModel, _node, _section, table: ITable, _row, col: number) => [
+            makeCellPage(table.tableColumns[col].size.width.v, 16),
+        ]);
+
+        const firstColumnTable = createTableSkeleton(ctx, curPage, viewModel, tableNode, sectionBreakConfig)!;
+        expect(firstColumnTable.width).toBe(50);
+        cachePrecomputedTableSkeleton(ctx, tableNode, firstColumnTable);
+
+        curPage.sections[0].columns[0].isFull = true;
+        const secondColumnTables = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90).skeTables;
+        expect(secondColumnTables.map((table) => table.width)).toEqual([130]);
+    });
+
     it('reuses incrementally precomputed rows when a table is split', () => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig } = createContextAndTable();
         const state = startTableSkeletonBuild(ctx, curPage, viewModel, tableNode, sectionBreakConfig)!;
@@ -526,7 +545,7 @@ describe('docs table layout', () => {
         }
         expect(state.result).not.toBeNull();
 
-        cachePrecomputedSlicedTableSkeletons(ctx, tableNode, 90, state.result!);
+        cachePrecomputedSlicedTableSkeletons(ctx, tableNode, state.availableWidth, 90, state.result!);
         const callsBeforeConsume = createSkeletonCellPagesMock.mock.calls.length;
         const result = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
 
@@ -576,6 +595,7 @@ describe('docs table layout', () => {
         cachePrecomputedSlicedTableSkeletons(
             ctx,
             tableNode,
+            state.availableWidth,
             request!.availableHeight,
             state.result!
         );

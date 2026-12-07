@@ -18,7 +18,12 @@ import type { ICellData, Injector, Nullable, Univer, Workbook } from '@univerjs/
 import { ICommandService, IUniverInstanceService } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { DefinedNamesService, IDefinedNamesService } from '@univerjs/engine-formula';
-import { ReorderRangeCommand, ReorderRangeMutation, SetSelectionsOperation } from '@univerjs/sheets';
+import {
+    IExclusiveRangeService,
+    ReorderRangeCommand,
+    ReorderRangeMutation,
+    SetSelectionsOperation,
+} from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import { SheetsSortService } from '../../services/sheets-sort.service';
@@ -51,6 +56,29 @@ describe('sheets-sort facade', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it.each(['range', 'worksheet'])('preserves read-only output through the %s Facade', (target) => {
+        const worksheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const range = { startRow: 0, endRow: 5, startColumn: 0, endColumn: 2 };
+        const values = () => Array.from({ length: 6 }, (_, row) => [0, 1, 2].map((col) => getData(row, col)?.v));
+        const before = values();
+        const exclusiveRanges = get(IExclusiveRangeService);
+        exclusiveRanges.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'report',
+            readOnly: true,
+            range: { startRow: 1, endRow: 1, startColumn: 2, endColumn: 2 },
+        }]);
+        const sort = () => target === 'range'
+            ? worksheet.getRange('A1:C6').sort({ column: 0, ascending: false })
+            : worksheet.sort(0, false);
+        sort();
+        expect(values()).toEqual(before);
+
+        exclusiveRanges.clearExclusiveRanges('test', 'sheet1', 'third-party');
+        exclusiveRanges.addExclusiveRange('test', 'sheet1', 'SHEET_TABLE', [{ groupId: 'table', range }]);
+        sort();
+        expect(values()).toEqual(before.reverse());
     });
 
     it('sorts a public Facade range by relative columns even when UI sorting is blocked', () => {

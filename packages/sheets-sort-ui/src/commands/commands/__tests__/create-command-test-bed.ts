@@ -17,7 +17,13 @@
 import type { Dependency, Injector, IWorkbookData, Workbook } from '@univerjs/core';
 import { ILogService, IUniverInstanceService, LocaleService, LocaleType, LogLevel, Tools, Univer, UniverInstanceType } from '@univerjs/core';
 import { FormulaCurrentConfigService, FormulaRuntimeService, IFormulaCurrentConfigService, IFormulaRuntimeService, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
-import { SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    ExclusiveRangeService,
+    IExclusiveRangeService,
+    SheetInterceptorService,
+    SheetSkeletonService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { FormulaReorderController } from '@univerjs/sheets-formula';
 import { SheetsSortService } from '@univerjs/sheets-sort';
 import { SheetsSortController } from '@univerjs/sheets-sort/controllers/sheets-sort.controller.js';
@@ -141,6 +147,8 @@ export function createCommandTestBed(workbookData?: IWorkbookData, dependencies?
             super.onStarting();
             const injector = this._injector;
             injector.add([SheetsSelectionsService]);
+            injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
+            injector.add([SheetSkeletonService]);
             injector.add([SheetInterceptorService]);
             injector.add([IFormulaRuntimeService, { useClass: FormulaRuntimeService }]);
             injector.add([IFormulaCurrentConfigService, { useClass: FormulaCurrentConfigService }]);

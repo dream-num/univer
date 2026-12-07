@@ -388,11 +388,11 @@ export interface IReportUnitRoutingStatsResponse {
 }
 
 export interface ISnapshotService {
-    ReadPdfReviewCheckpoint(
+    ReadPdfReviewCheckpoint?(
         request: IReadPdfReviewCheckpointRequest,
         metadata?: Metadata,
     ): Observable<IReadPdfReviewCheckpointResponse>;
-    CompareAndSwapPdfReviewCheckpoint(
+    CompareAndSwapPdfReviewCheckpoint?(
         request: ICompareAndSwapPdfReviewCheckpointRequest,
         metadata?: Metadata,
     ): Observable<ICompareAndSwapPdfReviewCheckpointResponse>;

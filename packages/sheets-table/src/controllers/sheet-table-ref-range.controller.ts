@@ -194,6 +194,7 @@ export class SheetTableRefRangeController extends Disposable {
                                 rowColType: IRowColTypeEnum.Col,
                                 index: range.startColumn,
                                 count: insertColCount,
+                                columnsJson: this._tableManager.createInsertedColumns(table, insertColCount),
                             },
                         },
                     },

@@ -152,7 +152,16 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
                 index: rowColOperation.index,
                 count: rowColOperation.count,
             };
-            newTableConfig.rowColOperation = rowColOperation;
+            newTableConfig.rowColOperation = { ...rowColOperation };
+            if (rowColOperation.rowColType === 'column') {
+                const { index, count, columnsJson } = rowColOperation;
+                if (rowColOperation.operationType === IRangeOperationTypeEnum.Insert) {
+                    newTableConfig.rowColOperation.columnsJson = tableManager.createInsertedColumns(table, count, columnsJson);
+                } else {
+                    const first = index - table.getRange().startColumn;
+                    oldTableConfig.rowColOperation.columnsJson = table.getTableInfo().columns.slice(first, first + count);
+                }
+            }
         }
 
         if (updateRange) {

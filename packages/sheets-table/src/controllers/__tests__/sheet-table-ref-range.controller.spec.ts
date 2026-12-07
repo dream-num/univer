@@ -40,6 +40,7 @@ import {
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
+import { SheetTableInsertColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
 import { SetSheetTableFilterCommand } from '../../commands/commands/set-table-filter.command';
 import enUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
@@ -91,6 +92,22 @@ async function createTableTestBed(range: IRange, options?: ITableOptions) {
 }
 
 describe('SheetTableRefRangeController', () => {
+    it.each([InsertColCommand, SheetTableInsertColumnAtCommand])('replays the original inserted field identities for $id', async (command) => {
+        const { commands, table } = await createTableTestBed({ startRow: 0, endRow: 3, startColumn: 1, endColumn: 3 });
+        const original = table().columns;
+        const params = command.id === InsertColCommand.id
+            ? { unitId, subUnitId, direction: Direction.LEFT, range: { startRow: 0, endRow: 19, startColumn: 2, endColumn: 3 } }
+            : { unitId, subUnitId, tableId: 'table', index: 2, count: 2 };
+        expect(await commands.executeCommand(command.id, params)).toBe(true);
+        const inserted = table().columns;
+        expect(inserted).toHaveLength(original.length + 2);
+        expect(new Set(inserted.map((column) => column.id)).size).toBe(inserted.length);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(table().columns).toEqual(original);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(table().columns).toEqual(inserted);
+    });
+
     it.each(['rows', 'columns'])('preserves table bounds and field IDs for every contiguous deletion on eight %s', async (axis) => {
         const range = { startColumn: 2, endColumn: 4, startRow: 2, endRow: 5 };
         const { commands, injector, table } = await createTableTestBed(range);

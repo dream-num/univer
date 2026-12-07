@@ -1271,7 +1271,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         },
 
         async ubahPelanggan(id, isi) {
-            return parsePelanggan(unwrapData(await kirimJson('PATCH', JALUR_AKUN.pelangganSatu(id), { json: isi })), 'data');
+            return parsePelanggan(unwrapData(await kirimJson('PUT', JALUR_AKUN.pelangganSatu(id), { json: isi })), 'data');
         },
 
         async hapusPelanggan(id) {

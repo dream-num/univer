@@ -285,7 +285,7 @@ describe('Pelanggan calls', () => {
         expect(calls[0]).toMatchObject({ method: 'GET', path: '/api/studio/customers', search: '?search=uji&page=1' });
     });
 
-    it('creates, updates with PATCH, deletes and restores', async () => {
+    it('creates, updates with PUT, deletes and restores', async () => {
         const { client, calls } = setup((c) => {
             if (c.method === 'DELETE') {
                 return json({ message: 'Pelanggan dihapus.' });
@@ -301,7 +301,7 @@ describe('Pelanggan calls', () => {
         expect(await client.pulihkanPelanggan(5)).toBe('Pelanggan dipulihkan.');
         expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
             'POST /api/studio/customers',
-            'PATCH /api/studio/customers/5',
+            'PUT /api/studio/customers/5',
             'DELETE /api/studio/customers/5',
             'POST /api/studio/customers/5/pulihkan',
         ]);

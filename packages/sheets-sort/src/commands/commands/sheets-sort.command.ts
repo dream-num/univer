@@ -20,7 +20,7 @@
 import type { IAccessor, ICellData, ICommand, IRange, Nullable, Worksheet } from '@univerjs/core';
 import type { IReorderRangeCommandParams, ISheetCommandSharedParams } from '@univerjs/sheets';
 import { CommandType, ICommandService, IUniverInstanceService, Rectangle, sequenceExecute } from '@univerjs/core';
-import { getSheetCommandTarget, ReorderRangeCommand } from '@univerjs/sheets';
+import { getSheetCommandTarget, IExclusiveRangeService, ReorderRangeCommand } from '@univerjs/sheets';
 import type { IOrderRule, SortType } from '../../services/interface';
 import { SheetsSortService } from '../../services/sheets-sort.service';
 
@@ -60,6 +60,13 @@ export const SortRangeCommand: ICommand = {
             return false;
         }
         const { worksheet, unitId, subUnitId } = target;
+        if (accessor.get(IExclusiveRangeService).getInterestGroupId([{
+            range: { ...range, unitId, sheetId: subUnitId },
+            primary: null,
+            style: null,
+        }], true).length) {
+            return false;
+        }
         if (!options?.fromFacade && !sortService.canSort({ unitId, subUnitId, range }, true)) {
             return false;
         }

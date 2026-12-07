@@ -48,7 +48,7 @@ import {
     WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
 import { combineLatest, merge, of } from 'rxjs';
-import { debounceTime, map, shareReplay, startWith, switchMap } from 'rxjs/operators';
+import { debounceTime, filter, map, shareReplay, startWith, switchMap } from 'rxjs/operators';
 import type { IEditorBridgeServiceVisibleParam } from '../services/editor-bridge.service';
 import { IEditorBridgeService } from '../services/editor-bridge.service';
 
@@ -118,16 +118,21 @@ export function getCurrentExclusiveRangeInterest$(accessor: IAccessor, disableGr
             if (!workbook) {
                 return of(false);
             }
-            return workbook.activeSheet$.pipe(
+            return getAliveActiveSheet$(workbook).pipe(
                 switchMap((worksheet) => {
                     if (!worksheet) {
                         return of(false);
                     }
 
-                    return selectionManagerService.selectionMoveEnd$.pipe(
-                        map(() => selectionManagerService.getCurrentSelections()),
-                        startWith(selectionManagerService.getCurrentSelections()),
-                        map((selections) => {
+                    return merge(
+                        selectionManagerService.selectionChanged$,
+                        exclusiveRangeService.exclusiveRangesChange$.pipe(filter((change) =>
+                            change.unitId === workbook.getUnitId() && change.subUnitId === worksheet.getSheetId()))
+                    ).pipe(
+                        startWith(null),
+                        map(() => {
+                            const selections = selectionManagerService.getWorkbookSelections(workbook.getUnitId())
+                                .getSelectionsOfWorksheet(worksheet.getSheetId());
                             if (selections.length === 0) {
                                 return false;
                             }

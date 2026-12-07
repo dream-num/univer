@@ -1036,14 +1036,15 @@ export function PasteMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Local
         type: MenuItemType.BUTTON,
         title: 'sheets-ui.rightClick.paste',
         icon: 'PasteSpecialDoubleIcon',
-        disabled$: getObservableWithExclusiveRange$(accessor, menuClipboardDisabledObservable(accessor).pipe(
+        // Clipboard hooks distinguish object-only paste from cell writes after reading the payload.
+        disabled$: menuClipboardDisabledObservable(accessor).pipe(
             combineLatestWith(getCurrentRangeDisable$(accessor, {
                 rangeTypes: [RangeProtectionPermissionEditPoint],
                 worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission, WorksheetSetCellValuePermission],
                 workbookTypes: [WorkbookEditablePermission],
             })),
             map(([d1, d2]) => d1 || d2)
-        ), undefined, true),
+        ),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }

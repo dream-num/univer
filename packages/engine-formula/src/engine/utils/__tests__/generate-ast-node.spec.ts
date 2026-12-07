@@ -431,12 +431,14 @@ describe('generateAstNode defined name cache invalidation', () => {
                 localSheetId: 'AllDefaultWorkbook',
             });
 
-            const evalFormula = () => {
-                const ast = generateAstNode(client.unitId, '=A1*TaxRate', lexer, astTreeBuilder, config, client.sheetId);
-                return interpreter.execute(generateExecuteAstNodeData(ast));
+            const evalScalar = () => {
+                const ast = generateAstNode(client.unitId, '=TaxRate', lexer, astTreeBuilder, config, client.sheetId);
+                return { ast, value: (interpreter.execute(generateExecuteAstNodeData(ast)) as { getValue(): unknown }).getValue() };
             };
 
-            expect((evalFormula() as { getValue(): unknown }).getValue()).toBe(100);
+            const initial = evalScalar();
+            expect(initial.value).toBe(0.1);
+            const exprAst1 = generateAstNode(client.unitId, '=A1*TaxRate', lexer, astTreeBuilder, config, client.sheetId);
 
             // Update DefinedName without setting dirtyDefinedNameMap (simulates forceCalculation: true)
             definedNamesService.registerDefinedName(client.unitId, {
@@ -445,11 +447,19 @@ describe('generateAstNode defined name cache invalidation', () => {
                 formulaOrRefString: '=0.25',
                 localSheetId: 'AllDefaultWorkbook',
             });
-            expect((evalFormula() as { getValue(): unknown }).getValue()).toBe(250);
+            const updated = evalScalar();
+            expect(updated.ast).not.toBe(initial.ast);
+            expect(updated.value).toBe(0.25);
+            const exprAst2 = generateAstNode(client.unitId, '=A1*TaxRate', lexer, astTreeBuilder, config, client.sheetId);
+            expect(exprAst2).not.toBe(exprAst1);
 
             // Delete the last DefinedName without setting dirtyDefinedNameMap -> evaluates to #NAME?
             definedNamesService.removeDefinedName(client.unitId, 'tax-rate');
-            expect((evalFormula() as { getValue(): unknown }).getValue()).toBe(ErrorType.NAME);
+            const removed = evalScalar();
+            expect(removed.ast).not.toBe(updated.ast);
+            expect(removed.value).toBe(ErrorType.NAME);
+            const exprAst3 = generateAstNode(client.unitId, '=A1*TaxRate', lexer, astTreeBuilder, config, client.sheetId);
+            expect(exprAst3).not.toBe(exprAst2);
         } finally {
             client.univer.dispose();
         }

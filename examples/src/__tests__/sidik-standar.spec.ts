@@ -141,3 +141,17 @@ describe('sidik standard client', () => {
         expect(panggilan[1].isi).toEqual({ no_sertifikat: 'X' });
     });
 });
+
+describe('sidik standard number precision', () => {
+    it('refuses digits a double cannot hold, so nothing is rounded away', () => {
+        const s = standar();
+        const hasil = periksaFormStandar(form(s, { ketidakpastian: '0,12345678901234567890' }), s);
+        expect(Object.keys(hasil.galat)).toEqual(['ketidakpastian']);
+        expect(hasil.galat.ketidakpastian).toContain('tidak membulatkan');
+    });
+
+    it('still accepts a normal number with a comma', () => {
+        const s = standar();
+        expect(periksaFormStandar(form(s, { ketidakpastian: '0,0005' }), s).isi).toEqual({ ketidakpastian: 0.0005 });
+    });
+});

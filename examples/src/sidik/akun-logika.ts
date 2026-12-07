@@ -490,6 +490,37 @@ export function angkaDariTeks(t: string): number | null {
     return Number.isFinite(n) ? n : null;
 }
 
+/** Plain decimal text without sign, leading zeros of the whole part, or trailing zeros of the fraction. */
+export function kanonikDesimal(teks: string): string | null {
+    const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(teks);
+    if (m === null) {
+        return null;
+    }
+    const [, tanda, bulat, pecahan = '', eksponen = '0'] = m;
+    let digit = bulat + pecahan;
+    let titik = bulat.length + Number(eksponen);
+    if (titik < 0) {
+        digit = '0'.repeat(-titik) + digit;
+        titik = 0;
+    } else if (titik > digit.length) {
+        digit += '0'.repeat(titik - digit.length);
+    }
+    const kiri = digit.slice(0, titik).replace(/^0+/, '');
+    const kanan = digit.slice(titik).replace(/0+$/, '');
+    if (kiri === '' && kanan === '') {
+        return '0';
+    }
+    return `${tanda}${kiri === '' ? '0' : kiri}${kanan === '' ? '' : `.${kanan}`}`;
+}
+
+/** True when the number that would travel (a double) is exactly the number that was typed: nothing is rounded away. */
+export function angkaMuatTepat(t: string): boolean {
+    const n = angkaDariTeks(t);
+    return n !== null && kanonikDesimal(t.replace(',', '.')) === kanonikDesimal(JSON.stringify(n));
+}
+
+export const GALAT_PRESISI_STANDAR = 'Angka ini punya lebih banyak digit daripada yang bisa disimpan tepat. Studio tidak membulatkan; persingkat angkanya.';
+
 /** The same number as the form shows it, so "0,0004" and "0.0004" are one value and not a change. */
 export function samaAngka(baru: string, awal: string): boolean {
     const a = angkaDariTeks(baru);
@@ -637,6 +668,8 @@ export function periksaFormStandar(nilai: NilaiForm, asli: IStandar | null): IHa
         const baru = teks(nilai, kunci);
         if (baru !== '' && angkaDariTeks(baru) === null) {
             galat[kunci] = 'Isi dengan angka, atau kosongkan.';
+        } else if (baru !== '' && !angkaMuatTepat(baru)) {
+            galat[kunci] = GALAT_PRESISI_STANDAR;
         } else if (awal !== null ? !samaAngka(baru, awal[kunci]) : baru !== '') {
             isi[kunci] = baru === '' ? null : (angkaDariTeks(baru) as number);
         }
@@ -644,6 +677,8 @@ export function periksaFormStandar(nilai: NilaiForm, asli: IStandar | null): IHa
     const k = teks(nilai, 'faktor_cakupan');
     if (k !== '' && angkaDariTeks(k) === null) {
         galat.faktor_cakupan = 'Isi dengan angka, mis. 2.';
+    } else if (k !== '' && !angkaMuatTepat(k)) {
+        galat.faktor_cakupan = GALAT_PRESISI_STANDAR;
     } else if (k !== '' && (awal === null || !samaAngka(k, awal.faktor_cakupan))) {
         isi.faktor_cakupan = angkaDariTeks(k) as number;
     }

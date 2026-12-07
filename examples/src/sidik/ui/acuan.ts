@@ -283,6 +283,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
                 kontrol = input;
             }
             kontrol.setAttribute('aria-label', labelSel(lembar, kunciBaris, kolom));
+            kontrol.disabled = sibuk;
             kontrol.addEventListener('input', () => {
                 if (kontrol.value === teksSel(nilai)) {
                     edits.delete(kunci);
@@ -765,13 +766,20 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
                 labelBatal: 'Batal',
                 bahaya: true,
             });
-            if (!lanjut) {
+            if (!lanjut || disposed || sibuk || versi === undefined || !bisaDisunting(versi)) {
                 return;
             }
         }
 
         const id = versi.id;
         const alasan = inputAlasan.value.trim();
+        const dikirim = new Map(edits);
+        const hapusBilaSama = (kunci: string): void => {
+            // A cell typed over while the request was in flight keeps the newer text.
+            if (edits.get(kunci) === dikirim.get(kunci)) {
+                edits.delete(kunci);
+            }
+        };
         sibuk = true;
         setSpanduk(undefined);
         gambar();
@@ -782,11 +790,11 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         const waktu = new Date().toLocaleTimeString('id-ID');
         for (const l of hasil.disimpan) {
             jejak.unshift({ waktu, label: l.label, teks: l.nilai === null ? '(kosong)' : String(l.nilai), alasan });
-            edits.delete(l.kunci);
+            hapusBilaSama(l.kunci);
         }
         jejak.splice(MAKS_JEJAK);
         for (const l of hasil.sudahSama) {
-            edits.delete(l.kunci);
+            hapusBilaSama(l.kunci);
         }
         for (const t of hasil.ditolak) {
             galatSel.set(t.langkah.kunci, t.pesan);

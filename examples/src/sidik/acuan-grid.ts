@@ -33,7 +33,7 @@ import type {
     IVersiAcuan,
     NilaiKirimSel,
 } from './api/tipe';
-import { angkaDariTeks, jelaskanGalatAkun, samaAngka } from './akun-logika';
+import { angkaDariTeks, jelaskanGalatAkun, kanonikDesimal, samaAngka } from './akun-logika';
 import { AngkaTeks, keNilaiSel } from './api/angka-teks';
 import { isApiError } from './api/galat';
 
@@ -328,29 +328,6 @@ export function bisaDiedit(lembar: ILembarAcuan, kolom: IKolomAcuan, nilai: Nila
 }
 
 // ---------- typed text to a value ----------
-
-/** Plain decimal text without sign, leading zeros of the whole part, or trailing zeros of the fraction. */
-function kanonikDesimal(teks: string): string | null {
-    const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(teks);
-    if (m === null) {
-        return null;
-    }
-    const [, tanda, bulat, pecahan = '', eksponen = '0'] = m;
-    let digit = bulat + pecahan;
-    let titik = bulat.length + Number(eksponen);
-    if (titik < 0) {
-        digit = '0'.repeat(-titik) + digit;
-        titik = 0;
-    } else if (titik > digit.length) {
-        digit += '0'.repeat(titik - digit.length);
-    }
-    const kiri = digit.slice(0, titik).replace(/^0+/, '');
-    const kanan = digit.slice(titik).replace(/0+$/, '');
-    if (kiri === '' && kanan === '') {
-        return '0';
-    }
-    return `${tanda}${kiri === '' ? '0' : kiri}${kanan === '' ? '' : `.${kanan}`}`;
-}
 
 export type HasilAngka = { nilai: number } | { galat: string };
 

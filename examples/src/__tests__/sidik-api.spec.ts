@@ -124,6 +124,18 @@ describe('login and session', () => {
         expect(calls[0].headers[HEADER_VERSI_KLIEN]).toBe(VERSI_KLIEN);
     });
 
+    it('gates on the account role (user.role), not on the token kind the server puts in izin.role', async () => {
+        const { client } = setup(() => json(fixture.me), 'tok');
+        expect(fixture.me.data.izin.role).toBe('studio');
+        expect((await client.me()).izin.role).toBe('super_admin');
+    });
+
+    it('falls back to izin.role when the account answer carries no role', async () => {
+        const sansRole = { data: { ...fixture.me.data, user: { ...fixture.me.data.user, role: undefined } } };
+        const { client } = setup(() => json(sansRole), 'tok');
+        expect((await client.me()).izin.role).toBe('studio');
+    });
+
     it('rejects a login answer without a token as a contract error', async () => {
         const { client } = setup(() => json({ data: { user: fixture.login.data.user } }));
         const err = await client.login('a', 'b').catch((e: unknown) => e);

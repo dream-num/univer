@@ -299,8 +299,14 @@ function parseSesi(raw: unknown): ISesiStudio {
     }
     return {
         user: parsePengguna(raw.user),
-        izin: { role: reqStr(izin, 'role', 'izin'), boleh: parseDaftarTeks(izin.boleh), batasan },
+        // The server answers izin.role = 'studio' (the kind of token); the screens gate on the ACCOUNT role
+        // (user.role, e.g. 'super_admin'). Fall back to izin.role only when the account has none.
+        izin: { role: roleAkun(raw.user, reqStr(izin, 'role', 'izin')), boleh: parseDaftarTeks(izin.boleh), batasan },
     };
+}
+
+function roleAkun(user: unknown, cadangan: string): string {
+    return isRec(user) && typeof user.role === 'string' && user.role !== '' ? user.role : cadangan;
 }
 
 export function parseRingkas(raw: unknown, ctx = 'workbook'): IWorkbookRingkas {

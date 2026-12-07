@@ -17,10 +17,11 @@
                 "id": 7,
                 "nama": "Penguji Studio",
                 "email": "penguji@example.test",
-                "employee_id": "STU-0001"
+                "employee_id": "STU-0001",
+                "role": "super_admin"
             },
             "izin": {
-                "role": "super_admin",
+                "role": "studio",
                 "boleh": [
                     "workbook.lihat",
                     "workbook.impor"

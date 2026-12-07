@@ -40,6 +40,7 @@ import {
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
+import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
 import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
 import { SheetTableInsertColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
 import { SetSheetTableFilterCommand } from '../../commands/commands/set-table-filter.command';
@@ -289,11 +290,11 @@ describe('SheetTableRefRangeController', () => {
         expect(read()).toEqual(expected);
     });
 
-    it.each([1, 2])('updates bidirectional references to same-named tables when deleting %i worksheet columns', async (count) => {
+    it.each(['delete one column', 'delete both columns', 'rename table', 'delete table'])('updates bidirectional references to same-named tables on %s', async (edit) => {
         const range = { startRow: 0, endRow: 1, startColumn: 1, endColumn: 2 };
         const { commands, injector } = await createTableTestBed(range);
         const api = FUniver.newAPI(injector);
-        const local = api.getWorkbook(unitId)!.setName('Local').getActiveSheet();
+        const local = api.getWorkbook(unitId)!.setName('Local Orders').getActiveSheet();
         const remote = api.createWorkbook({
             id: 'remote-id',
             name: 'Remote',
@@ -319,27 +320,42 @@ describe('SheetTableRefRangeController', () => {
         local.getRange('C2').setValue(60);
         const own = '=SUM(Orders[Sales])';
         const outbound = '=SUM([Remote]!Orders[Sales])';
-        const inbound = '=SUM([Local.xlsx]!Orders[Sales])';
+        const inbound = '=SUM([Local Orders.xlsx]!Orders[Sales])';
         const unresolved = '=SUM([Missing]!Orders[Sales])';
         const localChecks = local.getRange('A5:A7');
-        const remoteChecks = remote.getRange('A5:A6');
+        const mixed = "=SUM('Local Orders'!Orders[Sales],Orders[Sales])";
+        const remoteChecks = remote.getRange('A5:A7');
         localChecks.setValues([[{ f: outbound }], [{ f: own }], [{ f: unresolved }]]);
-        remoteChecks.setValues([[{ f: inbound }], [{ f: own }]]);
+        remoteChecks.setValues([[{ f: inbound }], [{ f: own }], [{ f: mixed }]]);
 
         const calculator = api.getFormula();
-        async function check(deleted: boolean) {
+        async function check(edited: boolean) {
             calculator.executeCalculation();
             await calculator.onCalculationResultApplied();
-            const deletedFormula = '=SUM(#REF!)';
-            expect(localChecks.getFormulas()).toEqual([[outbound], [deleted ? deletedFormula : own], [unresolved]]);
-            expect(remoteChecks.getFormulas()).toEqual([[deleted ? deletedFormula : inbound], [own]]);
+            const renamed = edited && edit === 'rename table';
+            const deleted = edited && !renamed;
+            const field = renamed ? 'Revenue[Sales]' : 'Orders[Sales]';
+            expect(localChecks.getFormulas()).toEqual([[outbound], [deleted ? '=SUM(#REF!)' : `=SUM(${field})`], [unresolved]]);
+            expect(remoteChecks.getFormulas()).toEqual([
+                [deleted ? '=SUM(#REF!)' : `=SUM([Local Orders.xlsx]!${field})`],
+                [own],
+                [deleted ? '=SUM(#REF!,Orders[Sales])' : `=SUM('Local Orders'!${field},Orders[Sales])`],
+            ]);
             expect(localChecks.getValues()).toEqual([[600], [deleted ? '#REF!' : 60], ['#REF!']]);
-            expect(remoteChecks.getValues()).toEqual([[deleted ? '#REF!' : 60], [600]]);
+            expect(remoteChecks.getValues()).toEqual([[deleted ? '#REF!' : 60], [600], [deleted ? '#REF!' : 660]]);
         }
 
         // Also cover an edit before the first full calculation.
-        if (count === 1) await check(false);
-        local.deleteColumns(range.endColumn - count + 1, count);
+        if (edit !== 'delete both columns') await check(false);
+        const target = { unitId, subUnitId, tableId: 'table' };
+        if (edit === 'rename table') {
+            expect(await commands.executeCommand(SetSheetTableCommand.id, { ...target, name: 'Revenue' })).toBe(true);
+        } else if (edit === 'delete table') {
+            expect(await commands.executeCommand(DeleteSheetTableCommand.id, target)).toBe(true);
+        } else {
+            const count = edit === 'delete one column' ? 1 : 2;
+            local.deleteColumns(range.endColumn - count + 1, count);
+        }
         await check(true);
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         await check(false);

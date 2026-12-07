@@ -32,6 +32,7 @@ import {
     LocaleService,
     LocaleType,
     NamedStyleType,
+    NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PageOrientType,
@@ -1404,6 +1405,192 @@ describe('doc skeleton', () => {
         vi.restoreAllMocks();
         Reflect.set(FontCache, '_context', null);
         FontCache.invalidateMetrics(() => true);
+    });
+
+    it.each([GridType.LINES, GridType.LINES_AND_CHARS])('keeps Word header and footer outside the body grid (%s)', (gridType) => {
+        mockCanvasTextMetrics();
+        const story = (text: string) => ({
+            dataStream: `${text}\n`,
+            paragraphs: [...text.matchAll(/\r/g)].map((match) => ({
+                startIndex: match.index!,
+                paragraphId: `p-${match.index}`,
+                paragraphStyle: {
+                    lineSpacing: 1,
+                    spacingRule: SpacingRule.AUTO,
+                    snapToGrid: BooleanNumber.TRUE,
+                },
+            })),
+            sectionBreaks: [{ startIndex: text.length, sectionId: 'section' }],
+        });
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: 'word-story-grid',
+            body: {
+                ...story('Body\rGrid\r'),
+                sectionBreaks: [{
+                    startIndex: 'Body\rGrid\r'.length,
+                    sectionId: 'body',
+                    gridType,
+                    linePitch: 40,
+                    charSpace: 20,
+                    defaultHeaderId: 'header',
+                    defaultFooterId: 'footer',
+                }],
+            },
+            headers: { header: { headerId: 'header', body: story('Header\rText\r') } },
+            footers: { footer: { footerId: 'footer', body: story('Footer\rText\r') } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginTop: 50,
+                marginBottom: 50,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+                textStyle: { ff: 'Arial', fs: 7.5 },
+            },
+        });
+        const viewModel = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const checkStoryLayout = () => {
+                const data = skeleton.getSkeletonData()!;
+                const [page] = data.pages;
+                expect(page.marginTop).toBe(50);
+                expect(page.marginBottom).toBe(50);
+                expect(page.sections[0].columns[0].lines[1].top).toBe(40);
+                for (const story of [data.skeHeaders.get('header'), data.skeFooters.get('footer')]) {
+                    const [area] = story!.values();
+                    expect(area.sections[0].columns[0].lines).toHaveLength(2);
+                    expect(area.height).toBeLessThan(30);
+                }
+            };
+            checkStoryLayout();
+            completeIncrementalLayout(skeleton);
+            checkStoryLayout();
+        } finally {
+            skeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([TabStopAlignment.CENTER, TabStopAlignment.END])('fits text after an overrun Word tab stop (%s)', (alignment) => {
+        mockCanvasTextMetrics();
+        const univer = new Univer();
+        const text = 'XXXX\tRating';
+        const model = new DocumentDataModel({
+            id: 'overrun-tab-stop',
+            body: {
+                dataStream: `${text}\r\n`,
+                paragraphs: [{
+                    startIndex: text.length,
+                    paragraphId: 'tab',
+                    paragraphStyle: { tabStops: [{ offset: 45, alignment }] },
+                }],
+                sectionBreaks: [{ startIndex: text.length + 1, sectionId: 'section' }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                defaultTabStop: 28,
+                pageSize: { width: 126, height: 300 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const viewModel = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const checkTabLayout = () => {
+                const lines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+                expect(lines).toHaveLength(1);
+                const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+                expect(glyphs.filter((glyph) => glyph.glyphType === GlyphType.TAB).map((glyph) => glyph.width)).toEqual([0]);
+                expect(glyphs.map((glyph) => glyph.content).join('')).toBe(`${text}\r`);
+            };
+            checkTabLayout();
+            completeIncrementalLayout(skeleton);
+            checkTabLayout();
+        } finally {
+            skeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { spacingRule: SpacingRule.AUTO, lineSpacing: 3, bodyHeight: 85, expectedPage: 0 },
+        { spacingRule: SpacingRule.AUTO, lineSpacing: 3, bodyHeight: 62, expectedPage: 1 },
+        { spacingRule: SpacingRule.EXACT, lineSpacing: 80, bodyHeight: 85, expectedPage: 1 },
+    ])('fits the visible bottom of a Word grid line ($spacingRule/$bodyHeight)', ({ spacingRule, lineSpacing, bodyHeight, expectedPage }) => {
+        mockCanvasTextMetrics();
+        const univer = new Univer();
+        const first = 'First\r';
+        const second = 'Date\r';
+        const model = new DocumentDataModel({
+            id: 'grid-trailing-leading',
+            body: {
+                dataStream: `${first}${second}\n`,
+                paragraphs: [{
+                    startIndex: first.length - 1,
+                    paragraphId: 'first',
+                    paragraphStyle: { spacingRule: SpacingRule.AUTO, lineSpacing: 1 },
+                }, {
+                    startIndex: first.length + second.length - 1,
+                    paragraphId: 'date',
+                    paragraphStyle: { spacingRule, lineSpacing },
+                }],
+                sectionBreaks: [{
+                    startIndex: first.length + second.length,
+                    sectionId: 'section',
+                    gridType: GridType.LINES,
+                    linePitch: 24,
+                }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: bodyHeight + 40 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const viewModel = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const checkPagination = () => {
+                const pages = skeleton.getSkeletonData()!.pages;
+                const line = pages[expectedPage]?.sections[0].columns[0].lines.find((item) =>
+                    item.paragraphIndex === first.length + second.length - 1);
+                expect(line).toBeDefined();
+                expect(pages).toHaveLength(expectedPage + 1);
+                if (spacingRule === SpacingRule.AUTO) {
+                    expect(line!.lineHeight).toBeCloseTo(72);
+                    expect(line!.paddingTop).toBeCloseTo(line!.paddingBottom);
+                }
+            };
+            checkPagination();
+            completeIncrementalLayout(skeleton);
+            checkPagination();
+        } finally {
+            skeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            univer.dispose();
+        }
     });
 
     it.each([0, 12])('reserves Word header and footer text flow including trailing spacing (%s px)', (spaceAfter) => {
@@ -5654,6 +5841,109 @@ describe('doc skeleton', () => {
         univer.dispose();
         measureSpy.mockRestore();
     });
+
+    it.each([false, true].flatMap((incremental) => [false, true].map((movesColumn) => ({ incremental, movesColumn }))))(
+        'sizes a centered percentage table to its starting Word column (incremental: $incremental, moves: $movesColumn)',
+        ({ incremental, movesColumn }) => {
+            mockCanvasTextMetrics();
+            const T = DataStreamTreeTokenType;
+            const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+            const table = `${T.TABLE_START}${row}${T.TABLE_END}`;
+            const beforeTable = movesColumn ? 'First column\rSecond line\rThird line\r' : '';
+            const tableEnd = beforeTable.length + table.length;
+            const dataStream = movesColumn
+                ? `${beforeTable}${table}\r\n`
+                : `${table}\r${T.COLUMN_BREAK}Right column\r\n`;
+            const univer = new Univer();
+            const model = new DocumentDataModel({
+                id: 'column-percentage-table',
+                body: {
+                    dataStream,
+                    customRanges: movesColumn
+                        ? undefined
+                        : [{
+                            startIndex: table.length + 1,
+                            endIndex: table.length + 1,
+                            rangeId: 'column-break',
+                            rangeType: CustomRangeType.CUSTOM,
+                            wholeEntity: true,
+                            properties: { breakType: 'column' },
+                        }],
+                    paragraphs: [...dataStream.matchAll(/\r/g)].filter((match) => match.index !== tableEnd).map((match) => ({
+                        startIndex: match.index!,
+                        paragraphId: `p-${match.index}`,
+                    })),
+                    sectionBreaks: [
+                        { startIndex: dataStream.indexOf('\n'), sectionId: 'cell' },
+                        {
+                            startIndex: dataStream.length - 1,
+                            sectionId: 'columns',
+                            columnProperties: [{ width: 100, paddingEnd: 20 }, { width: 160, paddingEnd: 0 }],
+                        },
+                    ],
+                    tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+                },
+                tableSource: {
+                    table: {
+                        tableId: 'table',
+                        align: TableAlignmentType.CENTER,
+                        indent: { v: 0 },
+                        textWrap: TableTextWrapType.NONE,
+                        position: {
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                        },
+                        dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                        size: { type: TableSizeType.SPECIFIED, width: { v: 103.88, u: NumberUnitType.PERCENT } },
+                        tableRows: [{
+                            tableCells: [{}],
+                            cantSplit: BooleanNumber.TRUE,
+                            trHeight: { val: { v: 80 }, hRule: TableRowHeightRule.EXACT },
+                        }],
+                        tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 103.88 } } }],
+                    },
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 320, height: movesColumn ? 125 : 240 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+            });
+            const viewModel = new DocumentViewModel(model);
+            const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+            try {
+                if (incremental) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
+                }
+                const [page] = skeleton.getSkeletonData()!.pages;
+                const layout = page.skeTables.get('table')!;
+                const [, rightColumn] = page.sections[0].columns;
+                if (movesColumn) {
+                    expect(layout.width).toBeCloseTo(166.208);
+                    expect(layout.top).toBe(0);
+                    expect(layout.left).toBeCloseTo(116.896);
+                    return;
+                }
+                expect(layout.width).toBeCloseTo(103.88);
+                expect(layout.left).toBeCloseTo(-1.94);
+                expect(page.marginLeft + layout.left).toBeGreaterThan(0);
+                expect(layout.left + layout.width).toBeLessThan(rightColumn.left);
+                const firstLine = rightColumn.lines[0];
+                expect(firstLine.top).toBe(0);
+                expect(firstLine.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toContain('Right column');
+            } finally {
+                skeleton.dispose();
+                viewModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        }
+    );
 
     it.each([false, true].flatMap((incremental) => [1, 2].map((columnCount) => ({ incremental, columnCount }))))('continues after the current inline table slice ($incremental/$columnCount columns)', ({ incremental, columnCount }) => {
         mockCanvasTextMetrics();

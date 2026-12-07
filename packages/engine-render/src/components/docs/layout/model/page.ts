@@ -381,6 +381,8 @@ function _createSkeletonHeaderFooter(
     } = sectionBreakConfig;
     const pageWidth = pageSize?.width || Number.POSITIVE_INFINITY;
     const pageHeight = pageSize?.height || Number.POSITIVE_INFINITY;
+    const compatibilityPolicy = documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
+    const traditional = isTraditionalDocumentCompatibility(compatibilityPolicy);
     const headerFooterConfig: ISectionBreakConfig = {
         sectionId,
         lists,
@@ -406,9 +408,10 @@ function _createSkeletonHeaderFooter(
         consecutiveHyphenLimit,
         doNotHyphenateCaps,
         hyphenationZone,
-        charSpace,
-        linePitch,
-        gridType,
+        // Word header and footer stories do not participate in the section grid.
+        charSpace: traditional ? 0 : charSpace,
+        linePitch: traditional ? 0 : linePitch,
+        gridType: traditional ? GridType.DEFAULT : gridType,
         contentDirection,
         textDirection,
     };
@@ -447,13 +450,10 @@ function _createSkeletonHeaderFooter(
         );
     }
 
-    const traditional = isTraditionalDocumentCompatibility(
-        sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy()
-    );
     if (traditional) {
         positionUnwrappedStoryFrames(page, headerOrFooterViewModel, marginLeft);
     }
-    updateBlockIndex([page], -1, sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy());
+    updateBlockIndex([page], -1, compatibilityPolicy);
 
     // Word reserves the complete text flow, including the final paragraph's spacing,
     // but does not add the modern document's synthetic gap between stories.

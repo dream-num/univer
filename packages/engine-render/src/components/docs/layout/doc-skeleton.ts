@@ -5358,6 +5358,7 @@ export class DocumentSkeleton extends Skeleton {
                 cachePrecomputedSlicedTableSkeletons(
                     ctx,
                     pending.tableNode,
+                    pending.availableWidth,
                     pending.availableHeight,
                     pending.result
                 );

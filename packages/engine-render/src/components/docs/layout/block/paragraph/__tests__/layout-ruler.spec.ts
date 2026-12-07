@@ -54,6 +54,7 @@ import { DocumentSkeleton } from '../../../doc-skeleton';
 import { Lang } from '../../../hyphenation/lang';
 import { BreakPointType } from '../../../line-breaker/break';
 import { createSkeletonCustomBlockGlyph } from '../../../model/glyph';
+import { createSkeletonSection } from '../../../model/section';
 import { FontCache } from '../../../shaping-engine/font-cache';
 import { clearFontCreateConfigCache, updateBlockIndex, updateInlineDrawingCoordsAndBorder } from '../../../tools';
 import { createTableSkeleton } from '../../table';
@@ -2571,6 +2572,43 @@ describe('layout-ruler', () => {
         expect(gap).toBeCloseTo(documentFlavor === DocumentFlavor.DRAWINGML ? before + after : Math.max(before, after), 4);
     });
 
+    it('requires the full Word minimum line height when the line grid is disabled', () => {
+        const { ctx, curPage, sectionBreakConfig } = createParagraphLayoutTestBed('AB', {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 57 },
+                marginTop: 0,
+                marginBottom: 0,
+            },
+        });
+        const first = createGlyph('A', 10);
+        const second = createGlyph('B', 10);
+        for (const glyph of [first, second]) {
+            glyph.bBox = { ...glyph.bBox, ba: 15, bd: 5, normalLineHeight: 28 };
+        }
+        const paragraphConfig: IParagraphConfig = {
+            paragraphIndex: 0,
+            paragraphStyle: {
+                spacingRule: SpacingRule.EXACT,
+                lineSpacing: 20,
+                snapToGrid: BooleanNumber.FALSE,
+            },
+            documentCompatibilityPolicy: getDocumentCompatibilityPolicy(DocumentFlavor.TRADITIONAL),
+            useWordStyleLineHeight: true,
+            skeHeaders: ctx.skeletonResourceReference.skeHeaders,
+            skeFooters: ctx.skeletonResourceReference.skeFooters,
+        };
+        const firstPages = layoutParagraph(ctx, [first], [curPage], sectionBreakConfig, paragraphConfig, true);
+        const pages = layoutParagraph(ctx, [second], firstPages, sectionBreakConfig, {
+            ...paragraphConfig,
+            paragraphIndex: 1,
+            paragraphStyle: { ...paragraphConfig.paragraphStyle, spacingRule: SpacingRule.AT_LEAST, lineSpacing: 40 },
+        }, true);
+
+        expect(pages).toHaveLength(2);
+        expect(pages[1].sections[0].columns[0].lines[0].lineHeight).toBe(40);
+    });
+
     it('uses the font normal line height as the base for Word auto spacing', () => {
         const metrics = getLineHeightMetrics(17, 0, 24, GridType.DEFAULT, 1.5, SpacingRule.AUTO, BooleanNumber.FALSE, true, true, 18.6666666667);
 
@@ -3084,8 +3122,8 @@ describe('layout-ruler', () => {
             height: 100,
         } as any;
         const page = { skeDrawings: new Map(), skeTables: new Map() } as any;
-        const column = { left: 17, width: 554 } as any;
-        const section = { top: 0, height: 900 } as any;
+        const section = createSkeletonSection([], undefined, 0, 17, 554, 900);
+        const [column] = section.columns;
         const cache = [{ table, tableId: table.tableId, hasPositioned: false, isSlideTable: false, tableNode: {} }] as any;
         const source = JSON.stringify(table.tableSource);
         const sectionBreakConfig = flavor != null ? { documentCompatibilityPolicy: getDocumentCompatibilityPolicy(flavor) } : {};

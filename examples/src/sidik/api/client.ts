@@ -35,6 +35,7 @@ import type {
     IIsiPelanggan,
     IIsiPengguna,
     IIsiSetujuiAkun,
+    IIsiStandar,
     IKemampuan,
     ILembarMeta,
     IOpsiImpor,
@@ -54,6 +55,7 @@ import type {
     IRiwayatWorkbook,
     ISelKanonik,
     ISesiStudio,
+    IStandar,
     ITataLetak,
     IWorkbookDetail,
     IWorkbookRingkas,
@@ -143,6 +145,13 @@ export interface IStudioClient {
     hapusPelanggan: (id: number) => Promise<string>;
     /** `POST /studio/customers/{id}/pulihkan`: brings a deleted company back. */
     pulihkanPelanggan: (id: number) => Promise<string>;
+    /** `GET /studio/standards`: ALL reference standards of the lab in one answer (the server does not page them). */
+    standar: () => Promise<IHalamanServer<IStandar>>;
+    tambahStandar: (isi: IIsiStandar) => Promise<IStandar>;
+    ubahStandar: (id: number, isi: IIsiStandar) => Promise<IStandar>;
+    /** `DELETE /studio/standards/{id}`: soft delete; old sessions keep pointing at the standard. */
+    hapusStandar: (id: number) => Promise<string>;
+    pulihkanStandar: (id: number) => Promise<string>;
     /** `GET /studio/kemampuan`: one page of calibration capabilities (CMC), searchable by name and category. */
     kemampuan: (query?: IQueryKemampuan) => Promise<IHalamanServer<IKemampuan>>;
     /** `PUT /studio/kemampuan/{id}`: edits CMC columns with a reason. Issued certificates do not change. */
@@ -692,6 +701,30 @@ export function parseKemampuan(raw: unknown, ctx: string): IKemampuan {
     };
 }
 
+export function parseStandar(raw: unknown, ctx: string): IStandar {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        merk: optStr(raw, 'merk', ctx),
+        model: optStr(raw, 'model', ctx),
+        serial_number: optStr(raw, 'serial_number', ctx),
+        no_sertifikat: optStr(raw, 'no_sertifikat', ctx),
+        tertelusur_ke: optStr(raw, 'tertelusur_ke', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        masih_berlaku: raw.masih_berlaku !== false,
+        status_kalibrasi: optStr(raw, 'status_kalibrasi', ctx),
+        hari_menuju_kadaluarsa: optNum(raw, 'hari_menuju_kadaluarsa', ctx),
+        ketidakpastian: optAngkaTeks(raw, 'ketidakpastian', ctx),
+        satuan_ketidakpastian: optStr(raw, 'satuan_ketidakpastian', ctx),
+        faktor_cakupan: optAngkaTeks(raw, 'faktor_cakupan', ctx),
+        drift: optAngkaTeks(raw, 'drift', ctx),
+        punya_kurva_suhu: raw.punya_kurva_suhu === true,
+    };
+}
+
 function parseDampakKemampuan(raw: unknown): IDampakKemampuan | null {
     if (!isRec(raw)) {
         return null;
@@ -973,6 +1006,26 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async pulihkanPelanggan(id) {
             return pesanJawaban(await kirimJson('POST', JALUR_AKUN.pelangganPulihkan(id)));
+        },
+
+        async standar() {
+            return parseHalamanServer(await kirimJson('GET', JALUR_AKUN.standar), 1, parseStandar);
+        },
+
+        async tambahStandar(isi) {
+            return parseStandar(unwrapData(await kirimJson('POST', JALUR_AKUN.standar, { json: isi })), 'data');
+        },
+
+        async ubahStandar(id, isi) {
+            return parseStandar(unwrapData(await kirimJson('PUT', JALUR_AKUN.standarSatu(id), { json: isi })), 'data');
+        },
+
+        async hapusStandar(id) {
+            return pesanJawaban(await kirimJson('DELETE', JALUR_AKUN.standarSatu(id)));
+        },
+
+        async pulihkanStandar(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_AKUN.standarPulihkan(id)));
         },
 
         async kemampuan(query = {}) {

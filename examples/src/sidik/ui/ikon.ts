@@ -70,6 +70,7 @@ export const IKON_BAGIAN: Readonly<Record<KunciBagian, string>> = {
     akunMenunggu: IKON.orangTambah,
     kelolaPelanggan: IKON.gedung,
     kelolaKemampuan: IKON.fungsi,
+    kelolaStandar: IKON.sah,
     dataAcuan: IKON.dataset,
     workbookAlat: IKON.grid,
     lembarHitung: IKON.fungsi,

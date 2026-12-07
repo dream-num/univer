@@ -48,6 +48,9 @@ export const JALUR_AKUN = {
     pelanggan: '/studio/customers',
     pelangganSatu: (id: number): string => `/studio/customers/${id}`,
     pelangganPulihkan: (id: number): string => `/studio/customers/${id}/pulihkan`,
+    standar: '/studio/standards',
+    standarSatu: (id: number): string => `/studio/standards/${id}`,
+    standarPulihkan: (id: number): string => `/studio/standards/${id}/pulihkan`,
     kemampuan: '/studio/kemampuan',
     kemampuanSatu: (id: number): string => `/studio/kemampuan/${id}`,
 } as const;

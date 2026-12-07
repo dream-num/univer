@@ -478,3 +478,39 @@ export interface IHasilUbahKemampuan {
     kemampuan: IKemampuan;
     dampak: IDampakKemampuan | null;
 }
+
+/** One reference standard of the lab as `StandardResource` answers it. Numbers stay TEXT: no rounding on the way. */
+export interface IStandar {
+    id: number;
+    nama: string;
+    merk: string | null;
+    model: string | null;
+    serial_number: string | null;
+    no_sertifikat: string | null;
+    tertelusur_ke: string | null;
+    berlaku_sampai: string | null;
+    masih_berlaku: boolean;
+    status_kalibrasi: string | null;
+    hari_menuju_kadaluarsa: number | null;
+    ketidakpastian: string | null;
+    satuan_ketidakpastian: string | null;
+    faktor_cakupan: string | null;
+    drift: string | null;
+    /** True when the standard carries the three coefficients of a buffer temperature curve. They are not edited here. */
+    punya_kurva_suhu: boolean;
+}
+
+/** Body of `POST` and `PUT /studio/standards`. `null` clears a nullable column; the coefficient blocks are not part of it. */
+export interface IIsiStandar {
+    nama?: string;
+    merk?: string | null;
+    model?: string | null;
+    serial_number?: string | null;
+    no_sertifikat?: string | null;
+    tertelusur_ke?: string | null;
+    berlaku_sampai?: string | null;
+    ketidakpastian?: number | null;
+    satuan_ketidakpastian?: string | null;
+    faktor_cakupan?: number;
+    drift?: number | null;
+}

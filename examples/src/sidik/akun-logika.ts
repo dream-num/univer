@@ -28,10 +28,12 @@ import type {
     IIsiPelanggan,
     IIsiPengguna,
     IIsiSetujuiAkun,
+    IIsiStandar,
     IIzinStudio,
     IKemampuan,
     IPelanggan,
     IPengguna,
+    IStandar,
 } from './api/tipe';
 import type { NadaBadge } from './dom';
 import { isApiError } from './api/galat';
@@ -418,4 +420,110 @@ export function teksKonfirmasiHapusKemampuan(nama: string): string {
 
 export function teksKonfirmasiLampiran(nama: string): string {
     return `${nama} adalah salinan lampiran akreditasi (LK-285-IDN). Mengubah angkanya hanya sah bila lampirannya direvisi. Lanjutkan hanya bila memang itu yang terjadi.`;
+}
+
+// ---------- reference standards ----------
+
+const FIELD_STANDAR_TEKS = ['merk', 'model', 'serial_number', 'no_sertifikat', 'tertelusur_ke', 'satuan_ketidakpastian'] as const;
+const FIELD_STANDAR_ANGKA = ['ketidakpastian', 'drift'] as const;
+const TANGGAL_STANDAR = /^\d{4}-\d{2}-\d{2}$/;
+
+export const FIELD_STANDAR = [
+    'nama',
+    'merk',
+    'model',
+    'serial_number',
+    'no_sertifikat',
+    'tertelusur_ke',
+    'berlaku_sampai',
+    'ketidakpastian',
+    'satuan_ketidakpastian',
+    'faktor_cakupan',
+    'drift',
+] as const;
+
+export function nilaiAwalStandar(s: IStandar): Record<string, string> {
+    return {
+        nama: s.nama,
+        merk: s.merk ?? '',
+        model: s.model ?? '',
+        serial_number: s.serial_number ?? '',
+        no_sertifikat: s.no_sertifikat ?? '',
+        tertelusur_ke: s.tertelusur_ke ?? '',
+        berlaku_sampai: s.berlaku_sampai ?? '',
+        ketidakpastian: s.ketidakpastian ?? '',
+        satuan_ketidakpastian: s.satuan_ketidakpastian ?? '',
+        faktor_cakupan: s.faktor_cakupan ?? '',
+        drift: s.drift ?? '',
+    };
+}
+
+/**
+ * The body of a standard. An update sends only the changed columns; an emptied optional column goes as null. The
+ * coverage factor cannot be null on the server, so an empty one is left out. Ranges (k from 1 to 5, no negative
+ * uncertainty) and the unique serial are the server's to judge.
+ */
+export function periksaFormStandar(nilai: NilaiForm, asli: IStandar | null): IHasilForm<IIsiStandar> {
+    const galat: Record<string, string> = {};
+    const awal = asli === null ? null : nilaiAwalStandar(asli);
+    const isi: IIsiStandar = {};
+
+    const nama = teks(nilai, 'nama');
+    if (nama === '') {
+        galat.nama = TEKS_WAJIB;
+    } else if (awal === null || nama !== awal.nama) {
+        isi.nama = nama;
+    }
+    for (const kunci of FIELD_STANDAR_TEKS) {
+        const baru = teks(nilai, kunci);
+        if (awal !== null ? baru !== awal[kunci] : baru !== '') {
+            isi[kunci] = baru === '' ? null : baru;
+        }
+    }
+    const tanggal = teks(nilai, 'berlaku_sampai');
+    if (tanggal !== '' && !TANGGAL_STANDAR.test(tanggal)) {
+        galat.berlaku_sampai = 'Isi dengan tanggal tahun-bulan-hari, mis. 2027-03-31.';
+    } else if (awal !== null ? tanggal !== awal.berlaku_sampai : tanggal !== '') {
+        isi.berlaku_sampai = tanggal === '' ? null : tanggal;
+    }
+    for (const kunci of FIELD_STANDAR_ANGKA) {
+        const baru = teks(nilai, kunci);
+        if (baru !== '' && angkaDariTeks(baru) === null) {
+            galat[kunci] = 'Isi dengan angka, atau kosongkan.';
+        } else if (awal !== null ? !samaAngka(baru, awal[kunci]) : baru !== '') {
+            isi[kunci] = baru === '' ? null : (angkaDariTeks(baru) as number);
+        }
+    }
+    const k = teks(nilai, 'faktor_cakupan');
+    if (k !== '' && angkaDariTeks(k) === null) {
+        galat.faktor_cakupan = 'Isi dengan angka, mis. 2.';
+    } else if (k !== '' && (awal === null || !samaAngka(k, awal.faktor_cakupan))) {
+        isi.faktor_cakupan = angkaDariTeks(k) as number;
+    }
+
+    if (Object.keys(galat).length > 0) {
+        return { galat };
+    }
+    return { galat: {}, isi, tanpaPerubahan: asli !== null && Object.keys(isi).length === 0 };
+}
+
+/** Words of the validity column: the server decides expired or not, this only names it. */
+export function teksBerlakuStandar(s: IStandar): string {
+    if (s.berlaku_sampai === null) {
+        return 'Tanpa tanggal';
+    }
+    return s.masih_berlaku ? `Sampai ${s.berlaku_sampai}` : `Kedaluwarsa ${s.berlaku_sampai}`;
+}
+
+export function teksKonfirmasiHapusStandar(nama: string): string {
+    return `Hapus standar ${nama}? Standar hilang dari pilihan di lembar kerja baru. Lembar kerja dan sertifikat lama tetap menunjuk standar ini dan tidak berubah. Bisa dipulihkan.`;
+}
+
+/** Search over the whole list in the client: the server does not page or search standards. */
+export function saringStandar(daftar: readonly IStandar[], cari: string): IStandar[] {
+    const q = cari.trim().toLowerCase();
+    if (q === '') {
+        return [...daftar];
+    }
+    return daftar.filter((s) => [s.nama, s.merk, s.model, s.serial_number, s.no_sertifikat].some((t) => (t ?? '').toLowerCase().includes(q)));
 }

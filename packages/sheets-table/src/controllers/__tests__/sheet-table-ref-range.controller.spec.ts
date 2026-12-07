@@ -40,6 +40,7 @@ import {
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
+import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
 import { SheetTableInsertColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
 import { SetSheetTableFilterCommand } from '../../commands/commands/set-table-filter.command';
 import enUS from '../../locale/en-US';
@@ -176,6 +177,52 @@ describe('SheetTableRefRangeController', () => {
         await check(false);
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         await check(true);
+    });
+
+    it.each([
+        { change: 'delete a data row', row: 1, footer: true, total: 20 },
+        { change: 'delete the footer row', row: 3, footer: false, total: 30 },
+        { change: 'hide the footer without resizing', row: undefined, footer: false, total: 60 },
+    ])('publishes one consistent range and recalculates on $change, undo and redo', async ({ row, footer, total }) => {
+        const range = { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 };
+        const { commands, injector, table } = await createTableTestBed(range, { showHeader: true, showFooter: true });
+        const api = FUniver.newAPI(injector);
+        const sheet = api.getWorkbook(unitId)!.getActiveSheet();
+        sheet.getRange('B2:B4').setValues([[10], [20], [30]]);
+        const sum = sheet.getRange('D1');
+        sum.setValue({ f: '=SUM(Orders[Sales])' });
+        const calculator = api.getFormula();
+        const received: Array<{ range: IRange; showFooter?: boolean }> = [];
+        const subscription = injector.get(TableManager).tableRangeChanged$.subscribe((event) => {
+            received.push({ range: event.range, showFooter: table().options.showFooter });
+        });
+        onTestFinished(() => subscription.unsubscribe());
+        const after = row === undefined ? range : { ...range, endRow: range.endRow - 1 };
+
+        async function check(bounds: IRange, showFooter: boolean, expectedSum: number) {
+            calculator.executeCalculation();
+            await calculator.onCalculationResultApplied();
+            expect(received.splice(0)).toEqual([{ range: bounds, showFooter }]);
+            expect(table().range).toEqual(bounds);
+            expect(table().options.showHeader).toBe(true);
+            expect(sum.getValue()).toBe(expectedSum);
+        }
+
+        const params = { unitId, tableId: 'table', options: { showFooter: false } };
+        if (row === undefined) {
+            expect(await commands.executeCommand(SetSheetTableCommand.id, params)).toBe(true);
+        } else {
+            sheet.deleteRows(row, 1);
+        }
+        await check(after, footer, total);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await check(range, true, 30);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await check(after, footer, total);
+        if (row === undefined) {
+            expect(await commands.executeCommand(SetSheetTableCommand.id, params)).toBe(true);
+            expect(received).toEqual([]);
+        }
     });
 
     it.each(['columns', 'rows'])('clips a worksheet deletion crossing the table boundary (%s)', async (axis) => {

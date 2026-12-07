@@ -221,8 +221,11 @@ export class Table {
         return this._showFooter ?? false;
     }
 
-    setShowFooter(showFooter: boolean) {
+    setRowVisibility({ showHeader = this._showHeader, showFooter = this._showFooter }: Pick<ITableOptions, 'showHeader' | 'showFooter'>): boolean {
+        const changed = showHeader !== this._showHeader || showFooter !== this._showFooter;
+        this._showHeader = showHeader;
         this._showFooter = showFooter;
+        return changed;
     }
 
     isShowAutoFilter() {

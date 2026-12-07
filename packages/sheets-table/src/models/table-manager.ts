@@ -345,9 +345,6 @@ export class TableManager extends Disposable {
         if (!table) return;
         const oldRange = table.getRange();
         const newRange = config.newRange;
-        if (config.showFooter !== undefined) {
-            table.setShowFooter(config.showFooter);
-        }
         if (newRange.startColumn < oldRange.startColumn) {
             const diff = oldRange.startColumn - newRange.startColumn;
             const columnPrefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
@@ -414,6 +411,7 @@ export class TableManager extends Disposable {
         }
         const subUnitId = table.getSubunitId();
         const { name, updateRange, rowColOperation, theme, sortInfo, options, filterButtons } = config;
+        const rowVisibilityChanged = options && table.setRowVisibility(options);
         if (config.calculatedColumn) {
             const column = table.getColumn(config.calculatedColumn.columnId);
             if (column) {
@@ -448,6 +446,9 @@ export class TableManager extends Disposable {
         }
         if (updateRange) {
             this.updateTableRange(unitId, tableId, updateRange);
+        } else if (!rowColOperation && rowVisibilityChanged) {
+            // Structured references use the data rows even when the outer bounds stay the same.
+            this.updateTableRange(unitId, tableId, { newRange: table.getRange() });
         }
         if (theme) {
             const oldTheme = table.getTableStyleId() ?? 'default';
@@ -463,12 +464,6 @@ export class TableManager extends Disposable {
 
         if ('sortInfo' in config) {
             table.getTableFilters().setSortInfo(sortInfo);
-        }
-
-        if (options) {
-            if (options.showHeader !== undefined) {
-                table.setShowHeader(options.showHeader);
-            }
         }
     }
 

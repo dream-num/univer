@@ -39,7 +39,6 @@ import {
     InsertColMutation,
     InsertRowCommand,
     InsertRowMutation,
-    RefRangeService,
     RemoveColCommand,
     RemoveColMutation,
     RemoveRowCommand,
@@ -61,7 +60,6 @@ const DELETE_SHEET_TABLE_COMMAND_ID = 'sheet.command.delete-table';
 export class SheetTableRefRangeController extends Disposable {
     constructor(
         @Inject(ICommandService) private readonly _commandService: ICommandService,
-        @Inject(RefRangeService) private readonly _refRangeService: RefRangeService,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(Injector) private _injector: Injector,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
@@ -226,17 +224,13 @@ export class SheetTableRefRangeController extends Disposable {
         const undos: IMutationInfo[] = [];
         const redos: IMutationInfo[] = [];
         const preRedos: IMutationInfo[] = [];
-        const preUndos: IMutationInfo[] = [];
 
         const target = getSheetCommandTarget(this._univerInstanceService, removeParams);
         if (!target) {
-            return { undos, redos, preRedos, preUndos };
+            return { undos, redos, preRedos };
         }
         const { unitId, subUnitId } = target;
         const allSubUnitTables = this._tableManager.getTablesBySubunitId(unitId, subUnitId);
-        if (!allSubUnitTables.length) {
-            return { undos, redos, preRedos, preUndos };
-        }
         const { range } = removeParams;
         allSubUnitTables.forEach((table) => {
             const tableRange = table.getRange();
@@ -261,8 +255,8 @@ export class SheetTableRefRangeController extends Disposable {
                     config: {
                         updateRange: {
                             newRange: { ...tableRange, startRow: tableRange.startRow - shift, endRow: tableRange.endRow - shift - removed },
-                            ...(removesFooter && { showFooter: false }),
                         },
+                        ...(removesFooter && { options: { showFooter: false } }),
                     },
                 },
             });
@@ -272,12 +266,15 @@ export class SheetTableRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     tableId: table.getId(),
-                    config: { updateRange: { newRange: tableRange, ...(removesFooter && { showFooter: true }) } },
+                    config: {
+                        updateRange: { newRange: tableRange },
+                        ...(removesFooter && { options: { showFooter: true } }),
+                    },
                 },
             });
         });
 
-        return { undos, redos, preRedos, preUndos };
+        return { undos, redos, preRedos };
     }
 
     private _generateTableMutationWithRemoveCol(removeParams: IRemoveRowColCommandParams) {

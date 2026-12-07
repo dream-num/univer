@@ -211,8 +211,12 @@ export class Tools {
         return Object.prototype.toString.apply(value);
     }
 
+    static isNil<T>(value?: T | null): value is null | undefined {
+        return value === undefined || value === null;
+    }
+
     static isDefine<T>(value?: T | void): value is T {
-        return value !== undefined && value !== null;
+        return Tools.isNil(value) === false;
     }
 
     static isBlank(value: any): boolean {
@@ -245,7 +249,12 @@ export class Tools {
     }
 
     static isString(value?: any): value is string {
-        return this.getValueType(value) === '[object String]';
+        return typeof value === 'string' || (
+            !Array.isArray(value)
+            && value !== null
+            && typeof value === 'object'
+            && this.getValueType(value) === '[object String]'
+        );
     }
 
     static isNumber(value?: any): value is number {
@@ -253,7 +262,7 @@ export class Tools {
     }
 
     static isStringNumber(value?: any): boolean {
-        return !isNaN(Number.parseFloat(value)) && isFinite(value);
+        return !Number.isNaN(Number.parseFloat(value)) && isFinite(value);
     }
 
     static isObject<T>(value?: any): value is T {

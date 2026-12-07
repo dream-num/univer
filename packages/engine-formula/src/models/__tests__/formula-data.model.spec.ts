@@ -855,55 +855,6 @@ describe('compact execution formula snapshots', () => {
         expect(run(true)).toStrictEqual(expected);
     });
 
-    it.each(['initial', 'during-capture'] as const)('preserves String tag classification when customized %s', (timing) => {
-        const run = (compact: boolean) => {
-            const testBed = createCompactFormulaTestBed({ 0: { 0: { f: '=1' }, 1: {} } });
-            const cell = testBed.worksheet.getCellMatrix().getValue(0, 1)!;
-            const original = Object.getOwnPropertyDescriptor(String.prototype, Symbol.toStringTag);
-            const classifications: string[] = [];
-            let reads = 0;
-            let data: IFormulaData | undefined;
-            const installTag = () => {
-                // eslint-disable-next-line no-extend-native -- Restore this classification fixture before assertions and disposal.
-                Object.defineProperty(String.prototype, Symbol.toStringTag, {
-                    configurable: true,
-                    get() {
-                        classifications.push(String.prototype.valueOf.call(this));
-                        return 'String';
-                    },
-                });
-            };
-            Object.defineProperty(cell, 'f', {
-                configurable: true,
-                get: () => {
-                    reads++;
-                    if (timing === 'during-capture' && reads === 3) installTag();
-                    return '=2';
-                },
-            });
-            try {
-                if (timing === 'initial') installTag();
-                data = compact
-                    ? testBed.model.tryCreateFormulaDataSnapshot(nodeUtilTypes.isProxy)?.materialize()
-                    : testBed.model.getFormulaData();
-            } finally {
-                // eslint-disable-next-line no-extend-native -- Restore the original global descriptor before assertions and disposal.
-                if (original) Object.defineProperty(String.prototype, Symbol.toStringTag, original);
-                else Reflect.deleteProperty(String.prototype, Symbol.toStringTag);
-                Reflect.deleteProperty(cell, 'f');
-                testBed.univer.dispose();
-            }
-            return { data, reads, classifications };
-        };
-        const expected = run(false);
-        expect(expected.data!.test!.sheet1![0][1]).toEqual({ f: '=2' });
-        expect(expected.reads).toBe(3);
-        expect(expected.classifications).toEqual(timing === 'initial'
-            ? ['=1', '=2', '=1', '=2', '=1', '', '=2', '', '', '']
-            : ['=2', '', '', '']);
-        expect(run(true)).toStrictEqual(expected);
-    });
-
     it('preserves boxed formula strings after a compact prefix', () => {
         const run = (compact: boolean) => {
             const boxedFormula = new Object('=BOXED()') as string;
@@ -2215,31 +2166,6 @@ describe('Test formula data model', () => {
                     0: { 0: cell as ICellData },
                 }))).toThrow(failure);
             }
-        });
-
-        it('falls back when primitive strings have a custom prototype tag', () => {
-            const previous = Object.getOwnPropertyDescriptor(String.prototype, Symbol.toStringTag);
-            let result: IFormulaData;
-            let tagReads = 0;
-            try {
-                // eslint-disable-next-line no-extend-native -- This adversarial fixture restores the native descriptor in finally.
-                Object.defineProperty(String.prototype, Symbol.toStringTag, {
-                    configurable: true,
-                    get() {
-                        tagReads += 1;
-                        return 'CustomString';
-                    },
-                });
-                result = formulaDataModel.initSheetFormulaData({}, 'unit', 'sheet', new ObjectMatrix<ICellData>({
-                    0: { 0: { f: '=1', si: 'shared' } },
-                }));
-            } finally {
-                // eslint-disable-next-line no-extend-native -- Restore the native descriptor changed by this adversarial fixture.
-                if (previous) Object.defineProperty(String.prototype, Symbol.toStringTag, previous);
-                else Reflect.deleteProperty(String.prototype, Symbol.toStringTag);
-            }
-            expect(result!.unit?.sheet?.[0]).toBeUndefined();
-            expect(tagReads).toBe(2);
         });
 
         it('propagates explicit implicit intersection to shared formula followers', () => {

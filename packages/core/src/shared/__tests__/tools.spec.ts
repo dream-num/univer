@@ -57,6 +57,10 @@ describe('Tools extra coverage', () => {
     });
 
     it('should expose type guards and primitive helpers', () => {
+        expect(Tools.isNil(null)).toBe(true);
+        expect(Tools.isNil(undefined)).toBe(true);
+        expect(Tools.isNil(0)).toBe(false);
+        expect(Tools.isNil('')).toBe(false);
         expect(Tools.isDefine(0)).toBe(true);
         expect(Tools.isDefine(null)).toBe(false);
         expect(Tools.isBlank('   ')).toBe(true);
@@ -68,6 +72,13 @@ describe('Tools extra coverage', () => {
         expect(Tools.isRegExp(/a/)).toBe(true);
         expect(Tools.isArray([1])).toBe(true);
         expect(Tools.isString('x')).toBe(true);
+        expect(Tools.isString('')).toBe(true);
+        expect(Tools.isString(new Object('x'))).toBe(true);
+        expect(Tools.isString(null)).toBe(false);
+        expect(Tools.isString(undefined)).toBe(false);
+        expect(Tools.isString(1)).toBe(false);
+        expect(Tools.isString([])).toBe(false);
+        expect(Tools.isString({})).toBe(false);
         expect(Tools.isNumber(1)).toBe(true);
         expect(Tools.isStringNumber('1.2')).toBe(true);
         expect(Tools.isStringNumber('abc')).toBe(false);

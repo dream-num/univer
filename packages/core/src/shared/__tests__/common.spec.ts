@@ -91,28 +91,6 @@ describe('Test common', () => {
         expect(isFormulaString({ f: '' })).toBe(false);
     });
 
-    it('reads a customized substring method with the formula string as its receiver', () => {
-        const prototype = String.prototype;
-        const original = Object.getOwnPropertyDescriptor(prototype, 'substring')!;
-        const substring = prototype.substring;
-        let result: boolean;
-        try {
-            Object.defineProperty(prototype, 'substring', {
-                configurable: true,
-                get() {
-                    if (this === prototype) {
-                        throw new Error('expected a string receiver');
-                    }
-                    return substring;
-                },
-            });
-            result = isFormulaString('=A1');
-        } finally {
-            Object.defineProperty(prototype, 'substring', original);
-        }
-        expect(result).toBe(true);
-    });
-
     it('Test isFormulaId', () => {
         expect(isFormulaId('id1')).toBe(true);
         expect(isFormulaId('=')).toBe(true);

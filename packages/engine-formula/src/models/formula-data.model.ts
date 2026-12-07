@@ -15,7 +15,24 @@
  */
 
 import type { BaseCellValue, BaseDataModel, IBaseCellData, IBaseSnapshot, ICellData, IFieldSnapshot, IObjectArrayPrimitiveType, IObjectMatrixPrimitiveType, IRange, IRowData, ITableSnapshot, IUnitRange, Nullable, Workbook } from '@univerjs/core';
-import { BooleanNumber, CellValueType, createBaseFormulaTableNameMap, Disposable, FormulaType, getBaseFormulaTableName, Inject, isFormulaId, isFormulaString, IUniverInstanceService, ObjectMatrix, Optional, RANGE_TYPE, Styles, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CellValueType,
+    createBaseFormulaTableNameMap,
+    Disposable,
+    FormulaType,
+    getBaseFormulaTableName,
+    Inject,
+    isFormulaId,
+    isFormulaString,
+    IUniverInstanceService,
+    ObjectMatrix,
+    Optional,
+    RANGE_TYPE,
+    Styles,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
 import type {
     IArrayFormulaRangeType,
     IArrayFormulaUnitCellType,
@@ -1045,7 +1062,7 @@ export class FormulaDataModel extends Disposable {
         cellMatrix.forValue((row, column, cell) => {
             const formulaId = cell?.si;
             const formula = cell?.f;
-            if (formula != null && isFormulaString(formula) && formulaId != null && isFormulaId(formulaId)) {
+            if (!Tools.isNil(formula) && isFormulaString(formula) && !Tools.isNil(formulaId) && isFormulaId(formulaId)) {
                 const id = String(formulaId);
                 formulaIds.add(id);
                 if (formulaIdMap) formulaIdMap[id] = { f: formula!, r: row, c: column };
@@ -1056,7 +1073,7 @@ export class FormulaDataModel extends Disposable {
             const ref = (cell as (ICellData & { ref?: string }) | null)?.ref;
             const formula = cell?.f;
             const formulaId = cell?.si;
-            if (formula == null && formulaId == null) {
+            if (Tools.isNil(formula) && Tools.isNil(formulaId)) {
                 return true;
             }
             const hasOwnFormula = isFormulaString(formula);
@@ -1231,14 +1248,6 @@ function buildSheetFormulaData(
             sheetFormulaDataMatrix.setValue(r, c, { f: '', si: formulaId });
         }
     });
-
-    if (
-        compactChunks &&
-        (Object.getPrototypeOf(String.prototype) !== Object.prototype || Symbol.toStringTag in String.prototype)
-    ) {
-        materializeCompactFormulaSheet(compactChunks, sheetFormulaDataMatrix.getMatrix());
-        compactChunks = undefined;
-    }
 
     if (!compactChunks) {
         sheetFormulaDataMatrix.forValue((r, c, cell) => {

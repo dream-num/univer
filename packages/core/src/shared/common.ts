@@ -158,22 +158,14 @@ export function getColorStyle(color: Nullable<IColorStyle>): Nullable<string> {
     return null;
 }
 
-// Retain the existing classification for callers that customize a String tag.
-function hasStandardStringTag(): boolean {
-    return Object.getPrototypeOf(String.prototype) === Object.prototype && !(Symbol.toStringTag in String.prototype);
-}
-
 /**
  * A string starting with an equal sign is a formula
  * @param value
  * @returns
  */
 export function isFormulaString(value: any): boolean {
-    if (value == null) {
-        return false;
-    }
-    const isString = (typeof value === 'string' && hasStandardStringTag()) || Tools.isString(value);
-    return isString && value.substring(0, 1) === '=' && value.length > 1;
+    const isStr = typeof value === 'string' || Tools.isString(value);
+    return isStr && value.length > 1 && value.substring(0, 1) === '=';
 }
 
 /**
@@ -182,13 +174,8 @@ export function isFormulaString(value: any): boolean {
  * @returns
  */
 export function isFormulaId(value: any): boolean {
-    if (value == null) {
-        return false;
-    }
-    if (typeof value === 'string' && hasStandardStringTag()) {
-        return value.length > 0;
-    }
-    return Tools.isString(value) && value.length > 0;
+    const isStr = typeof value === 'string' || Tools.isString(value);
+    return isStr && value.length > 0;
 }
 
 /**

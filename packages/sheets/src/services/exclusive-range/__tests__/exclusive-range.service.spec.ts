@@ -55,6 +55,27 @@ describe('ExclusiveRangeService', () => {
             { groupId: 'group-b', range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } },
         ]);
     });
+    it.each(['all', 'group'])('publishes the updated registry when clearing %s ranges', (scope) => {
+        const service = injector.get(IExclusiveRangeService);
+        const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+        const selections = [{ range: { ...range, unitId: 'book', sheetId: 'sheet' }, primary: null, style: null }];
+        service.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'report', range, readOnly: true }]);
+        let remaining: string[] = ['report'];
+        const subscription = service.exclusiveRangesChange$.subscribe(() => {
+            remaining = service.getInterestGroupId(selections, true);
+        });
+        try {
+            if (scope === 'all') {
+                service.clearExclusiveRanges('book', 'sheet', 'report');
+            } else {
+                service.clearExclusiveRangesByGroupId('book', 'sheet', 'report', 'report');
+            }
+            expect(remaining).toEqual([]);
+        } finally {
+            subscription.unsubscribe();
+        }
+    });
+
     it('distinguishes writable feature ownership from read-only output', () => {
         const service = injector.get(IExclusiveRangeService);
         const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 2 };

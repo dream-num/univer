@@ -115,20 +115,19 @@ export class ExclusiveRangeService extends Disposable implements IExclusiveRange
 
     public clearExclusiveRanges(unitId: string, sheetId: string, feature: string) {
         const ranges = this.getExclusiveRanges(unitId, sheetId, feature);
-        this._exclusiveRangesChange$.next({ unitId, subUnitId: sheetId, ranges: ranges?.map((item) => item.range) || [] });
-
         this._ensureFeature(unitId, sheetId, feature);
         this._exclusiveRanges.get(unitId)!.get(sheetId)!.set(feature, []);
+        this._exclusiveRangesChange$.next({ unitId, subUnitId: sheetId, ranges: ranges?.map((item) => item.range) || [] });
     }
 
     public clearExclusiveRangesByGroupId(unitId: string, sheetId: string, feature: string, groupId: string) {
         const ranges = this.getExclusiveRanges(unitId, sheetId, feature);
-        this._exclusiveRangesChange$.next({ unitId, subUnitId: sheetId, ranges: ranges?.map((item) => item.range) || [] });
         const featureMap = this.getExclusiveRanges(unitId, sheetId, feature);
         if (featureMap) {
             const newFeatureMap = featureMap.filter((item) => item.groupId !== groupId);
             this._exclusiveRanges.get(unitId)!.get(sheetId)!.set(feature, newFeatureMap);
         }
+        this._exclusiveRangesChange$.next({ unitId, subUnitId: sheetId, ranges: ranges?.map((item) => item.range) || [] });
     }
 
     public getInterestGroupId(selections: ISelectionWithStyle[], readOnly = false): string[] {

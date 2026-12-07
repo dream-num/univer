@@ -31,6 +31,7 @@ import {
     Injector,
     IUniverInstanceService,
     LocaleService,
+    LocaleType,
     RANGE_TYPE,
     TestConfirmService,
     UniverInstanceService,
@@ -40,12 +41,15 @@ import { FormulaDataModel, LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
     ExclusiveRangeService,
     IExclusiveRangeService,
+    ReorderRangeCommand,
+    ReorderRangeMutation,
     SetSelectionsOperation,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import { SheetsSortService, SortType } from '@univerjs/sheets-sort';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import zhCN from '../../locale/zh-CN';
 import { EXTEND_TYPE, SheetsSortUIService } from '../sheets-sort-ui.service';
 
@@ -159,6 +163,73 @@ function createService(useRecordingServices = false) {
 }
 
 describe('SheetsSortUIService', () => {
+    it.each([
+        { name: 'below complete records', reportRow: 3, hasColumnDetails: true, canSort: true },
+        { name: 'between ordinary fields in the same column', reportRow: 1, hasColumnDetails: true, canSort: false },
+        { name: 'beside records with blank output cells', reportRow: 1, hasColumnDetails: false, canSort: true },
+    ])('preserves complete records when output is $name', async ({ reportRow, hasColumnDetails, canSort }) => {
+        const { univer, get, sheet } = createCommandTestBed({
+            id: 'test',
+            name: 'sort records',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.ZH_CN,
+            styles: {},
+            sheetOrder: ['sheet1'],
+            sheets: { sheet1: {
+                id: 'sheet1',
+                cellData: {
+                    0: { 0: { v: 3 }, 1: { v: 'three' }, 2: { v: 'C3' } },
+                    1: { 0: { v: 1 }, 1: { v: 'one' }, 2: { v: 'C1' } },
+                    2: { 0: { v: 2 }, 1: { v: 'two' }, 2: { v: 'C2' } },
+                    3: { 2: { v: 'report' } },
+                },
+            } },
+        }, [[IConfirmService, { useClass: TestConfirmService }]]);
+        try {
+            const commands = get(ICommandService);
+            [SetSelectionsOperation, ReorderRangeCommand, ReorderRangeMutation].forEach((command) => commands.registerCommand(command));
+            const worksheet = sheet.getActiveSheet()!;
+            if (!hasColumnDetails) {
+                [0, 1, 2, 3].forEach((row) => worksheet.getCellMatrix().setValue(row, 2, {}));
+                worksheet.getCellMatrix().setValue(reportRow, 2, { v: 'report' });
+            }
+            const values = () => [0, 1, 2, 3].map((row) => [0, 1, 2].map((col) => worksheet.getCellRaw(row, col)?.v));
+            const before = values();
+            get(IExclusiveRangeService).addExclusiveRange('test', 'sheet1', 'report', [{
+                groupId: 'report',
+                readOnly: true,
+                range: { startRow: reportRow, endRow: reportRow, startColumn: 2, endColumn: 2 },
+            }]);
+            const range = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 };
+            get(SheetsSelectionsService).addSelections([{
+                range,
+                primary: { ...range, actualRow: 0, actualColumn: 0, endRow: 0, isMerged: false, isMergedMainCell: false },
+                style: null,
+            }]);
+            expect(await get(SheetsSortUIService).triggerSortDirectly(true, true)).toBe(canSort);
+            if (!canSort) {
+                expect(values()).toEqual(before);
+                expect(get(SheetsSelectionsService).getCurrentLastSelection()?.range).toEqual(range);
+                vi.spyOn(get(IConfirmService), 'confirm').mockImplementation(async (options) => {
+                    const { children } = options as { children: { title: { props: { onChange: (value: string) => void } } } };
+                    children.title.props.onChange('1');
+                    return true;
+                });
+                expect(await get(SheetsSortUIService).triggerSortCustomize()).toBe(false);
+                expect(get(SheetsSortUIService).customSortState()).toBeNull();
+                expect(values()).toEqual(before);
+                expect(get(SheetsSelectionsService).getCurrentLastSelection()?.range).toEqual(range);
+            } else if (hasColumnDetails) {
+                expect(values().slice(0, 3)).toEqual([[1, 'one', 'C1'], [2, 'two', 'C2'], [3, 'three', 'C3']]);
+                expect(worksheet.getCellRaw(3, 2)?.v).toBe('report');
+            } else {
+                expect(values().slice(0, 3)).toEqual([[1, 'one', undefined], [2, 'two', 'report'], [3, 'three', undefined]]);
+            }
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it('keeps automatic expansion out of neighboring exclusive output and omits those sort fields', async () => {
         const { injector, service, selectionsService } = createService();
         try {

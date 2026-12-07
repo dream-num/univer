@@ -22,6 +22,7 @@ import {
     ICommandService,
     IConfirmService,
     Inject,
+    isNullCell,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -250,9 +251,12 @@ export class SheetsSortUIService extends Disposable {
         if (!selection) {
             return null;
         }
-        let range: IRange;
+        let range: Nullable<IRange>;
         if (extend === true) {
             range = this._expandSortRange(selection.range, worksheet, unitId, subUnitId);
+            if (!range) {
+                return null;
+            }
             this.setSelection(unitId, subUnitId, range);
         } else if (extend === false) {
             range = selection.range;
@@ -265,6 +269,9 @@ export class SheetsSortUIService extends Disposable {
                 range = selection.range;
             } else {
                 range = this._expandSortRange(selection.range, worksheet, unitId, subUnitId);
+                if (!range) {
+                    return null;
+                }
                 this.setSelection(unitId, subUnitId, range);
             }
         }
@@ -277,23 +284,40 @@ export class SheetsSortUIService extends Disposable {
         };
     }
 
-    private _expandSortRange(selection: IRange, worksheet: Worksheet, unitId: string, subUnitId: string): IRange {
+    private _expandSortRange(selection: IRange, worksheet: Worksheet, unitId: string, subUnitId: string): Nullable<IRange> {
         const expanded = expandToContinuousRange(selection, { up: true, down: true, left: true, right: true }, worksheet);
+        const original = { ...expanded };
         const features = this._exclusiveRangeService.getInterestGroupId([{
             range: { ...expanded, unitId, sheetId: subUnitId },
             primary: null,
             style: null,
         }], true);
+        const readOnlyRanges: IRange[] = [];
         // Stop expansion at feature output; never shrink the user's explicit selection.
         for (const feature of features) {
             for (const { range, readOnly } of this._exclusiveRangeService.getExclusiveRanges(unitId, subUnitId, feature) ?? []) {
                 if (!readOnly) continue;
+                readOnlyRanges.push(range);
                 if (!Rectangle.intersects(expanded, range)) continue;
                 if (Rectangle.intersects(selection, range)) return selection;
-                if (range.endColumn < selection.startColumn) expanded.startColumn = Math.max(expanded.startColumn, range.endColumn + 1);
-                else if (range.startColumn > selection.endColumn) expanded.endColumn = Math.min(expanded.endColumn, range.startColumn - 1);
-                else if (range.endRow < selection.startRow) expanded.startRow = Math.max(expanded.startRow, range.endRow + 1);
-                else expanded.endRow = Math.min(expanded.endRow, range.startRow - 1);
+                // Preserve complete row records when output is diagonally above or below the selection.
+                if (range.endRow < selection.startRow) expanded.startRow = Math.max(expanded.startRow, range.endRow + 1);
+                else if (range.startRow > selection.endRow) expanded.endRow = Math.min(expanded.endRow, range.startRow - 1);
+                else if (range.endColumn < selection.startColumn) expanded.startColumn = Math.max(expanded.startColumn, range.endColumn + 1);
+                else expanded.endColumn = Math.min(expanded.endColumn, range.startColumn - 1);
+            }
+        }
+        // Dropping ordinary fields in the retained rows would separate them from their records.
+        const discarded = Rectangle.subtractMulti([
+            { ...original, startRow: expanded.startRow, endRow: expanded.endRow },
+        ], [expanded, ...readOnlyRanges]);
+        for (const range of discarded) {
+            for (let row = range.startRow; row <= range.endRow; row++) {
+                for (let column = range.startColumn; column <= range.endColumn; column++) {
+                    if (!isNullCell(worksheet.getCellRaw(row, column))) {
+                        return null;
+                    }
+                }
             }
         }
         return expanded;

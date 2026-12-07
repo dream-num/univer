@@ -34,6 +34,8 @@ import {
 } from '@univerjs/core';
 import { FormulaDataModel, LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
+    ExclusiveRangeService,
+    IExclusiveRangeService,
     ReorderRangeCommand,
     ReorderRangeMutation,
     SetSelectionsOperation,
@@ -129,6 +131,7 @@ export function createSortViewTestBed() {
         override onStarting(): void {
             ([
                 [SheetsSelectionsService],
+                [IExclusiveRangeService, { useClass: ExclusiveRangeService }],
                 [SheetInterceptorService],
                 [SheetSkeletonService],
                 [FormulaDataModel],

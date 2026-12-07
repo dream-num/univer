@@ -285,7 +285,176 @@ function createFeatureDataset(): IFormulaDatasetConfig {
     };
 }
 
+class ReportCalculationExecutor extends CalculateFormulaService {
+    async refresh(config: IFormulaDatasetConfig): Promise<void> {
+        const released = this._loadFeatureDirtyRanges(config);
+        this._runtimeService.reset();
+        await this._executeStep();
+        this._runtimeService.setFormulaExecuteStage(FormulaExecuteStageType.CALCULATION_COMPLETED);
+        this._executionInProgressListener$.next(this._runtimeService.getRuntimeState());
+        await this._completeExecution();
+        this._acknowledgeReleasedRanges(released);
+        this._runtimeService.reset();
+    }
+}
+
 describe('CalculateFormulaService', () => {
+    it('retains output changes published by a calculation-completed stage listener', async () => {
+        const client = createCommandTestBed();
+        const calculation = client.get(ICalculateFormulaService);
+        const runtime = client.get(IFormulaRuntimeService);
+        const features = client.get(IFeatureCalculationManagerService);
+        const values: unknown[] = [];
+        const cells = (value: number) => ({ test: { sheet1: new ObjectMatrix({ 0: { 1: { v: value } } }) } });
+        const ranges = () => ({ test: { sheet1: [{ startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 }] } });
+        let published = false;
+        const progress = calculation.executionInProgressListener$.subscribe(() => {
+            if (!published && runtime.getFormulaExecuteStage() === FormulaExecuteStageType.CALCULATION_COMPLETED) {
+                published = true;
+                calculation.setRuntimeFeatureCellData('report', cells(42));
+                calculation.setRuntimeFeatureRange('report', ranges());
+            }
+        });
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push(data.unitData.test?.sheet1?.getValue(0, 0)?.v));
+        try {
+            features.register('test', 'sheet1', 'report', {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                dependencyRanges: [],
+                getDirtyData: () => ({ runtimeCellData: cells(10), dirtyRanges: ranges() }),
+            });
+            const config = createFeatureDataset();
+            await calculation.execute(config);
+            await calculation.execute({ ...config, dirtyUnitFeatureMap: {}, dirtyRanges: [
+                { unitId: 'test', sheetId: 'sheet1', range: { startRow: 0, endRow: 0, startColumn: 5, endColumn: 5 } },
+            ] });
+            expect(values).toEqual([10, 42]);
+        } finally {
+            progress.unsubscribe();
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
+    it.each([
+        { replacement: false, owner: 'sheet1' },
+        { replacement: true, owner: 'sheet1' },
+        { replacement: false, owner: 'sheet2' },
+        { replacement: true, owner: 'sheet2' },
+    ])('releases public output on unregister ($owner, replacement: $replacement)', async ({ replacement, owner }) => {
+        const client = createCommandTestBed();
+        const calculation = client.get(ICalculateFormulaService);
+        const features = client.get(IFeatureCalculationManagerService);
+        const values: unknown[] = [];
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push(data.unitData.test?.sheet1?.getValue(0, 0)?.v));
+        const row = replacement ? 1 : 0;
+        const config = {
+            ...createFeatureDataset(),
+            formulaData: { test: { sheet1: { 0: { 0: { f: replacement ? '=B2' : '=B1' } } } } },
+            dirtyUnitFeatureMap: { test: { [owner]: { report: true } } },
+        };
+        try {
+            features.register('test', owner, 'report', {
+                unitId: 'test',
+                subUnitId: owner,
+                dependencyRanges: [],
+                getDirtyData: (dirty) => ({
+                    runtimeCellData: replacement ? { test: { sheet1: new ObjectMatrix({ 0: { 1: { v: 10 } } }) } } : {},
+                    dirtyRanges: replacement && dirty.dirtyUnitFeatureMap.test?.[owner]?.report
+                        ? { test: { sheet1: [{ startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 }] } }
+                        : {},
+                }),
+            });
+            if (replacement) await calculation.execute(config);
+            calculation.setRuntimeFeatureCellData('report', { test: { sheet1: new ObjectMatrix({ [row]: { 1: { v: 31 } } }) } });
+            calculation.setRuntimeFeatureRange('report', { test: { sheet1: [{ startRow: row, endRow: row, startColumn: 1, endColumn: 1 }] } });
+            await calculation.execute({ ...config, dirtyUnitFeatureMap: {} });
+            expect(values.pop()).toBe(31);
+            features.remove('test', owner, ['report']);
+            await calculation.execute({ ...config, dirtyUnitFeatureMap: {}, dirtyRanges: [
+                { unitId: 'test', sheetId: 'sheet1', range: { startRow: 0, endRow: 0, startColumn: 5, endColumn: 5 } },
+            ] });
+            expect(values.pop()).toBe(replacement ? 4 : 2);
+        } finally {
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
+    it('invalidates an aggregate public snapshot when its registration ownership is ambiguous', async () => {
+        const client = createCommandTestBed();
+        const calculation = client.get(ICalculateFormulaService);
+        const features = client.get(IFeatureCalculationManagerService);
+        const values: unknown[][] = [];
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push([
+            data.unitData.test?.sheet1?.getValue(0, 0)?.v,
+            data.unitData.test?.sheet1?.getValue(1, 0)?.v,
+        ]));
+        try {
+            for (const owner of ['sheet1', 'sheet2']) {
+                features.register('test', owner, 'report', {
+                    unitId: 'test',
+                    subUnitId: owner,
+                    dependencyRanges: [],
+                    getDirtyData: () => ({ runtimeCellData: {}, dirtyRanges: {} }),
+                });
+            }
+            calculation.setRuntimeFeatureCellData('report', { test: { sheet1: new ObjectMatrix({
+                0: { 1: { v: 31 } },
+                1: { 1: { v: 42 } },
+            }) } });
+            calculation.setRuntimeFeatureRange('report', { test: { sheet1: [{ startRow: 0, endRow: 1, startColumn: 1, endColumn: 1 }] } });
+            const config = { ...createFeatureDataset(), dirtyUnitFeatureMap: {}, formulaData: { test: { sheet1: {
+                0: { 0: { f: '=B1' } },
+                1: { 0: { f: '=B2' } },
+            } } } };
+            await calculation.execute(config);
+            expect(values.pop()).toEqual([31, 42]);
+            features.remove('test', 'sheet2', ['report']);
+            await calculation.execute(config);
+            expect(values.pop()).toEqual([2, 4]);
+        } finally {
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
+    it('consumes pending feature work for a custom report executor while preserving its cached cells', async () => {
+        const client = createCommandTestBed(undefined, [[ReportCalculationExecutor]]);
+        const calculation = client.get(ReportCalculationExecutor);
+        const features = client.get(IFeatureCalculationManagerService);
+        const runtime = client.get(IFormulaRuntimeService);
+        let value = 30;
+        const values: unknown[] = [];
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push(data.unitData.test?.sheet1?.getValue(0, 0)?.v));
+        try {
+            features.register('test', 'sheet1', 'report', {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                dependencyRanges: [],
+                getDirtyData: () => ({
+                    runtimeCellData: { test: { sheet1: new ObjectMatrix({ 0: { 1: { v: value } } }) } },
+                    dirtyRanges: { test: { sheet1: [{ startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 }] } },
+                }),
+            });
+            const config = createFeatureDataset();
+            for (const next of [31, 32, 33]) {
+                value = next;
+                await calculation.refresh(config);
+                expect(values.pop()).toBe(next);
+                expect(runtime.getRuntimeFeatureCellData().report.test?.sheet1?.getValue(0, 1)?.v).toBe(next);
+                expect(runtime.getRuntimeFeatureRange().report).toBeUndefined();
+            }
+            await calculation.refresh({ ...config, dirtyUnitFeatureMap: {}, dirtyRanges: [
+                { unitId: 'test', sheetId: 'sheet1', range: { startRow: 0, endRow: 0, startColumn: 5, endColumn: 5 } },
+            ] });
+            expect(values.pop()).toBeUndefined();
+        } finally {
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
     it.each(['inside', 'after'])('releases feature output when the calculation service is disposed %s its callback', async (when) => {
         const client = createCommandTestBed();
         const calculation = client.get(ICalculateFormulaService) as CalculateFormulaService;
@@ -946,19 +1115,6 @@ describe('CalculateFormulaService', () => {
             subscription.unsubscribe();
             testBed.univer.dispose();
         }
-    });
-
-    it('should forward stop and feature runtime setters', () => {
-        const { service, mocks } = createService();
-
-        service.stopFormulaExecution();
-        expect(mocks.runtimeService.stopExecution).toHaveBeenCalledTimes(1);
-
-        service.setRuntimeFeatureCellData('feature-1', { unit: {} } as never);
-        expect(mocks.runtimeService.setRuntimeFeatureCellData).toHaveBeenCalledWith('feature-1', { unit: {} });
-
-        service.setRuntimeFeatureRange('feature-1', { unit: {} } as never);
-        expect(mocks.runtimeService.setRuntimeFeatureRange).toHaveBeenCalledWith('feature-1', { unit: {} });
     });
 
     it('should execute by cycle and notify progress/completion', async () => {

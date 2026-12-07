@@ -78,7 +78,7 @@ describe('getCurrentExclusiveRangeInterest$', () => {
             registry.addExclusiveRange('book', 'sheet', 'table', [{ groupId: 'table', range: table }]);
             registry.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'report', range: report, readOnly: true }]);
             const selections = injector.get(SheetsSelectionsService);
-            const select = (range: typeof table, subUnitId = 'sheet') => selections.setSelections('book', subUnitId, [{ range: { ...range, unitId: 'book', sheetId: subUnitId }, primary: null, style: null }], SelectionMoveType.MOVE_END);
+            const select = (range: typeof table, subUnitId = 'sheet') => selections.setSelections('book', subUnitId, [{ range: { ...range, unitId: 'book', sheetId: subUnitId }, primary: null, style: null }], SelectionMoveType.ONLY_SET);
             select(table);
             let blocked = false;
             let reserved = false;
@@ -91,12 +91,24 @@ describe('getCurrentExclusiveRangeInterest$', () => {
             try {
                 expect(blocked).toBe(false);
                 expect(reserved).toBe(true);
+                registry.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'overlay', range: table, readOnly: true }]);
+                expect(blocked).toBe(true);
+                registry.clearExclusiveRangesByGroupId('book', 'sheet', 'report', 'overlay');
+                expect(blocked).toBe(false);
                 select(report);
+                expect(blocked).toBe(true);
+                registry.clearExclusiveRanges('book', 'sheet', 'report');
+                expect(blocked).toBe(false);
+                registry.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'report', range: report, readOnly: true }]);
                 expect(blocked).toBe(true);
                 expect(injector.get(ICommandService).syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: 'book', subUnitId: 'other' })).toBe(true);
                 select(report, 'other');
                 expect(blocked).toBe(false);
                 expect(reserved).toBe(false);
+                registry.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'inactive', range: report, readOnly: true }]);
+                expect(blocked).toBe(false);
+                expect(injector.get(ICommandService).syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: 'book', subUnitId: 'sheet' })).toBe(true);
+                expect(blocked).toBe(true);
             } finally {
                 readOnly.unsubscribe();
                 all.unsubscribe();

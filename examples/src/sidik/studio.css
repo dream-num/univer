@@ -499,6 +499,9 @@
     width: 100%;
     height: 100%;
     grid-template-columns: 240px minmax(0, 1fr);
+
+    /* One row as tall as the shell: without it the row grows with the menu and the menu list never scrolls. */
+    grid-template-rows: minmax(0, 1fr);
 }
 
 .sidik-sisi {
@@ -1815,11 +1818,38 @@ button.sidik-baris:disabled {
     background: color-mix(in srgb, var(--teks) 3%, transparent);
 }
 
-.sidik-tabel-aksi {
+.sidik-tabel-aksi-isi {
     display: flex;
     min-width: 200px;
     flex-wrap: wrap;
     gap: 6px;
+}
+
+/* The Aksi column stays at the right edge while a narrow screen scrolls the table sideways. */
+.sidik-tabel td.sidik-tabel-aksi,
+.sidik-tabel th.sidik-tabel-aksi {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+}
+
+.sidik-tabel td.sidik-tabel-aksi {
+    background: var(--permukaan);
+}
+
+.sidik-tabel tbody tr:hover td.sidik-tabel-aksi {
+    background: color-mix(in srgb, var(--teks) 3%, var(--permukaan));
+}
+
+@media (max-width: 899.98px) {
+    .sidik-tabel th.sidik-tabel-aksi,
+    .sidik-tabel td.sidik-tabel-aksi {
+        box-shadow: -8px 0 8px -8px rgb(0 0 0 / 28%);
+    }
+
+    .sidik-tabel-aksi-isi {
+        min-width: 0;
+    }
 }
 
 .sidik-tombol-garis-bahaya {
@@ -2089,4 +2119,51 @@ button.sidik-baris:disabled {
     position: sticky;
     bottom: 0;
     z-index: 3;
+    box-shadow:
+        0 -8px 12px -4px color-mix(in srgb, var(--latar) 92%, transparent),
+        0 -1px 0 var(--garis);
+}
+
+.sidik-acuan-simpan::after {
+    position: absolute;
+    top: 100%;
+    right: -1px;
+    left: -1px;
+    height: 24px;
+    background: var(--latar);
+    content: '';
+}
+
+@media (max-width: 599.98px) {
+    .sidik-acuan-simpan {
+        gap: 6px 8px;
+        padding: 8px;
+    }
+
+    .sidik-acuan-simpan input {
+        min-width: 0;
+        width: 100%;
+        flex-basis: 100%;
+        height: 32px;
+    }
+}
+
+.sidik-fitur-catatan {
+    margin: 0;
+}
+
+.sidik-acuan .sidik-kelola-kepala select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* A short window (a 1024x768 laptop): tighter menu rows so every item and the user block fit; it still scrolls if not. */
+@media (min-width: 1024px) and (max-height: 800px) {
+    .sidik-item {
+        height: 34px;
+    }
+}
+
+.sidik-sisi-daftar {
+    overscroll-behavior: contain;
 }

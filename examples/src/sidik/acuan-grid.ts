@@ -193,6 +193,52 @@ export function bacaLembar(lembar: ILembarAcuan, isi: NodeJson): IBarisAcuan[] {
     return hasil;
 }
 
+const KOLASI_ALAMI = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+
+/** The part of a row key after the parent prefix (`awalan:kunci`), which is the key of the row itself. */
+function kunciSendiri(kunci: string): string {
+    return kunci.slice(kunci.lastIndexOf(':') + 1);
+}
+
+/** The parent prefix of a row key, `''` when it has none. */
+function awalanKunci(kunci: string): string {
+    const i = kunci.lastIndexOf(':');
+    return i < 0 ? '' : kunci.slice(0, i);
+}
+
+function keAngkaUrut(teks: string): number {
+    const t = teks.trim();
+    return /^[-+]?\d+(\.\d+)?$/.test(t) ? Number(t) : Number.NaN;
+}
+
+/**
+ * The rows in the order the screen shows them. Only the DISPLAY is ordered: a `baris` sheet is a map whose keys the
+ * server writes as text (`1.9, 100.0, 11.0 ...`), so it is shown in natural-numeric order (by value when every key is a
+ * number, otherwise by text with digit runs compared as numbers). A `daftar` or `objek` sheet keeps the order of the
+ * file, which means something (a list position). Keys, values and the order the edits are sent in are not touched: the
+ * input is not changed and `susunRencana` still walks `bacaLembar`.
+ */
+export function urutkanBarisTampil(lembar: Pick<ILembarAcuan, 'jenis'>, baris: readonly IBarisAcuan[]): IBarisAcuan[] {
+    const salinan = [...baris];
+    if (lembar.jenis !== 'baris') {
+        return salinan;
+    }
+    const semuaAngka = salinan.every((b) => !Number.isNaN(keAngkaUrut(kunciSendiri(b.kunci))));
+    return salinan.sort((a, b) => {
+        const induk = KOLASI_ALAMI.compare(awalanKunci(a.kunci), awalanKunci(b.kunci));
+        if (induk !== 0) {
+            return induk;
+        }
+        if (semuaAngka) {
+            const selisih = keAngkaUrut(kunciSendiri(a.kunci)) - keAngkaUrut(kunciSendiri(b.kunci));
+            if (selisih !== 0) {
+                return selisih;
+            }
+        }
+        return KOLASI_ALAMI.compare(a.kunci, b.kunci);
+    });
+}
+
 /** Every sheet of the package schema read out of one version. */
 export function bacaVersi(lembar: readonly ILembarAcuan[], isi: NodeJson): ILembarTerbaca[] {
     return lembar.map((l) => ({ lembar: l, baris: bacaLembar(l, isi) }));

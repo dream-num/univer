@@ -46,6 +46,7 @@ export interface IFitur extends IHalaman {
 
 export const JUDUL_LAYAR_FITUR = 'Saklar fitur';
 export const PENGANTAR_LAYAR_FITUR = `Mematikan fitur opsional lab tanpa deploy. ${TEKS_INTI_FITUR}`;
+export const CATATAN_SAKLAR_FITUR = 'Saklar lab: Nyala berarti lab tidak mematikannya. Fitur ini bisa tetap mati dari sisi server; server tidak memberi tahu status efektifnya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const FIELD_FORM = ['alasan', 'fitur_nonaktif'];
 
@@ -135,7 +136,7 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
         const bungkus = el('div', 'sidik-tabel-bungkus');
         const tabel = el('table', 'sidik-tabel');
         const barisKepala = el('tr');
-        for (const judul of ['Fitur', 'Status di server', 'Nyala']) {
+        for (const judul of ['Fitur', 'Saklar lab', 'Nyala']) {
             const th = el('th', undefined, judul);
             th.scope = 'col';
             barisKepala.append(th);
@@ -206,7 +207,7 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
         } else if (data !== undefined && data.fitur.length === 0) {
             badan.replaceChildren(kotakKosong(IKON.sakelar, 'Server tidak menyediakan saklar fitur.', false));
         } else if (data !== undefined) {
-            badan.replaceChildren(gambarTabel(data));
+            badan.replaceChildren(gambarTabel(data), el('p', 'sidik-kecil sidik-teks2 sidik-fitur-catatan', CATATAN_SAKLAR_FITUR));
         }
     }
 

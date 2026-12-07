@@ -41,6 +41,7 @@ import {
     teksSunting,
     teksUbahDraf,
     teksVersi,
+    urutkanBarisTampil,
     versiData,
 } from '../acuan-grid';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
@@ -366,7 +367,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         thead.append(tr);
         const tbody = el('tbody');
-        for (const b of baris) {
+        for (const b of urutkanBarisTampil(lembar, baris)) {
             const row = el('tr');
             row.append(el('th', 'sidik-acuan-kunci', b.kunci));
             for (const k of lembar.kolom) {

@@ -18,6 +18,7 @@ import {
     TEKS_PENGESAHAN_ACUAN,
     teksSel,
     teksSunting,
+    urutkanBarisTampil,
     versiData,
 } from '../sidik/acuan-grid';
 import { AngkaTeks, keNilaiSel, kePolos, keTeksJson, parseJsonAngkaTeks } from '../sidik/api/angka-teks';
@@ -572,5 +573,32 @@ describe('ringkasHasilKirim sentence ending', () => {
         } as never;
         expect(ringkasHasilKirim(hasil).endsWith('..')).toBe(false);
         expect(ringkasHasilKirim(hasil).endsWith('.')).toBe(true);
+    });
+});
+
+describe('urutkanBarisTampil', () => {
+    const baris = (...kunci: string[]) => kunci.map((k) => ({ kunci: k, sel: new Map<string, never>() }));
+    const kunciDari = (b: { kunci: string }[]) => b.map((x) => x.kunci);
+
+    it('orders a map sheet by number, not by text', () => {
+        const asal = baris('1.9', '100.0', '11.0', '2.5', '200.0', '1.25');
+        expect(kunciDari(urutkanBarisTampil({ jenis: 'baris' }, asal))).toEqual(['1.25', '1.9', '2.5', '11.0', '100.0', '200.0']);
+    });
+
+    it('compares the key of the row, not the parent prefix, and leaves the input as it was', () => {
+        const asal = baris('b:10', 'b:9', 'a:2', 'b:1');
+        const hasil = urutkanBarisTampil({ jenis: 'baris' }, asal);
+        expect(kunciDari(hasil)).toEqual(['a:2', 'b:1', 'b:9', 'b:10']);
+        expect(kunciDari(asal)).toEqual(['b:10', 'b:9', 'a:2', 'b:1']);
+        expect(hasil[0]).toBe(asal[2]);
+    });
+
+    it('uses natural text order when a key is not a number', () => {
+        expect(kunciDari(urutkanBarisTampil({ jenis: 'baris' }, baris('M10', 'M2', 'M1')))).toEqual(['M1', 'M2', 'M10']);
+    });
+
+    it('keeps the file order of a list or object sheet', () => {
+        expect(kunciDari(urutkanBarisTampil({ jenis: 'daftar' }, baris('10', '9', '1')))).toEqual(['10', '9', '1']);
+        expect(kunciDari(urutkanBarisTampil({ jenis: 'objek' }, baris('0')))).toEqual(['0']);
     });
 });

@@ -206,7 +206,7 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
             barisKepala.append(th);
         }
         if (opsi.aksi.length > 0) {
-            const th = el('th', undefined, 'Aksi');
+            const th = el('th', 'sidik-tabel-aksi', 'Aksi');
             th.scope = 'col';
             barisKepala.append(th);
         }
@@ -222,6 +222,7 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
             }
             if (opsi.aksi.length > 0) {
                 const td = el('td', 'sidik-tabel-aksi');
+                const tombolTombol = el('div', 'sidik-tabel-aksi-isi');
                 for (const a of opsi.aksi) {
                     if (a.tampil !== undefined && !a.tampil(butir)) {
                         continue;
@@ -230,8 +231,9 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
                     tombol.setAttribute('aria-label', `${a.label} ${opsi.nama(butir)}`);
                     tombol.disabled = aksiBerjalan || sibuk;
                     tombol.addEventListener('click', () => void jalankanAksi(a, butir));
-                    td.append(tombol);
+                    tombolTombol.append(tombol);
                 }
+                td.append(tombolTombol);
                 baris.append(td);
             }
             isi.append(baris);

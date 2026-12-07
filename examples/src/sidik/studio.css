@@ -1912,3 +1912,134 @@ button.sidik-baris:disabled {
         animation: none !important;
     }
 }
+
+/* ---------- Data Acuan: one table per sheet, cells that can be edited one by one ---------- */
+
+.sidik-acuan-catatan {
+    margin: 0;
+    padding: 8px 12px;
+    border-inline-start: 3px solid var(--info);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--info-tipis);
+}
+
+.sidik-acuan-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.sidik-acuan-tab-baris {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sidik-acuan-tabel th.sidik-acuan-kunci {
+    font-family: var(--mono);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.sidik-acuan-sel {
+    position: relative;
+    min-width: 120px;
+}
+
+.sidik-acuan-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 96px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font-family: var(--mono);
+    font-size: 13px;
+}
+
+.sidik-acuan-nilai {
+    font-family: var(--mono);
+    font-size: 13px;
+}
+
+.sidik-acuan-lama {
+    margin-top: 2px;
+    color: var(--teks2);
+}
+
+.sidik-acuan-lama:empty {
+    display: none;
+}
+
+.sidik-acuan-belum {
+    background: var(--awas-tipis);
+}
+
+.sidik-acuan-berubah {
+    background: var(--lulus-tipis);
+}
+
+.sidik-acuan-salah {
+    background: var(--gagal-tipis);
+}
+
+.sidik-acuan-salah .sidik-acuan-input {
+    border-color: var(--gagal);
+}
+
+.sidik-acuan-galat {
+    color: var(--gagal);
+}
+
+.sidik-acuan-riwayat {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    opacity: 0.55;
+}
+
+.sidik-acuan-riwayat:hover,
+.sidik-acuan-riwayat:focus-visible {
+    opacity: 1;
+}
+
+.sidik-acuan-simpan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-acuan-simpan input {
+    box-sizing: border-box;
+    min-width: 280px;
+    flex: 1;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-acuan-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+}
+
+.sidik-acuan-daftar {
+    margin: 0;
+    padding-inline-start: 18px;
+}

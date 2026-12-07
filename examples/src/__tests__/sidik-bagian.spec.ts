@@ -34,7 +34,7 @@ describe('Studio sections', () => {
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar', 'workbookAlat', 'impor']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar', 'dataAcuan', 'workbookAlat', 'impor']);
     });
 
     it('finds a section by key', () => {
@@ -50,16 +50,27 @@ describe('Studio section badges and tooltips', () => {
     it('shows the planned stage, or "Belum" when none is planned', () => {
         expect(labelLencana(cariBagian('pengesahan'))).toBe('S3');
         expect(labelLencana(cariBagian('pengaturan'))).toBe('S1');
-        expect(labelLencana(cariBagian('dataAcuan'))).toBe('Belum');
+        expect(labelLencana(cariBagian('dataAcuan'))).toBeNull();
+        expect(labelLencana(cariBagian('lembarHitung'))).toBe('S4');
     });
 
     it('says honestly why a section is dimmed', () => {
         expect(petunjukBelumSiap(cariBagian('lembarHitung'))).toBe('Belum tersedia. Dibangun di Tahap 4.');
-        expect(petunjukBelumSiap(cariBagian('dataAcuan'))).toBe('Belum tersedia. Bagian ini belum dijadwalkan di Studio web.');
+        // A section with no planned stage says so (no section is in that state at the moment, so the text is checked on a copy).
+        expect(petunjukBelumSiap({ ...cariBagian('lembarHitung'), tahap: undefined })).toBe('Belum tersedia. Bagian ini belum dijadwalkan di Studio web.');
     });
 });
 
 describe('Studio section access', () => {
+    it('opens Data Acuan for the Super Admin only (the writes are Super Admin only on the server)', () => {
+        const acuan = cariBagian('dataAcuan');
+        expect(bisaDibuka(acuan, [], 'super_admin')).toBe(true);
+        expect(bisaDibuka(acuan, [], 'admin')).toBe(false);
+        expect(bisaDibuka(acuan, [], 'teknisi')).toBe(false);
+        expect(bisaDibuka(acuan, null, 'super_admin')).toBe(false);
+        expect(bisaDibuka(acuan, [])).toBe(false);
+    });
+
     it('opens Beranda for any signed-in account', () => {
         expect(bolehBagian(cariBagian('beranda'), [])).toBe(true);
     });

@@ -335,7 +335,7 @@ export function nilaiAwalKemampuan(k: IKemampuan): Record<string, string> {
 }
 
 /** A typed number: digits with an optional sign and a decimal point or comma. No rounding, no thousands separator. */
-function angkaDariTeks(t: string): number | null {
+export function angkaDariTeks(t: string): number | null {
     if (!/^-?\d+([.,]\d+)?$/.test(t)) {
         return null;
     }
@@ -344,7 +344,7 @@ function angkaDariTeks(t: string): number | null {
 }
 
 /** The same number as the form shows it, so "0,0004" and "0.0004" are one value and not a change. */
-function samaAngka(baru: string, awal: string): boolean {
+export function samaAngka(baru: string, awal: string): boolean {
     const a = angkaDariTeks(baru);
     const b = angkaDariTeks(awal);
     return a !== null && b !== null ? a === b : baru === awal;

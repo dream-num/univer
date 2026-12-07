@@ -45,6 +45,7 @@ import { bacaKesehatan } from './api/kesehatan';
 import { alamatApi } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { muatMasterLengkap } from './master-loader';
+import { createAcuan } from './ui/acuan';
 import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createAlat } from './ui/alat';
 import { createBeranda } from './ui/beranda';
@@ -214,13 +215,17 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const acuan = createAcuan({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pelanggan, kemampuan, standar];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pelanggan, kemampuan, standar, acuan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -299,6 +304,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'kelolaStandar':
                 tampilkanHalaman(standar, cariBagian(kunci).label);
                 standar.aktif();
+                break;
+            case 'dataAcuan':
+                tampilkanHalaman(acuan, cariBagian(kunci).label);
+                acuan.aktif();
                 break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);

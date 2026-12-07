@@ -73,3 +73,22 @@ export const JENIS_AKUN: ReadonlyArray<{ nilai: string; label: string }> = [
     { nilai: 'pelanggan', label: 'Pelanggan' },
     { nilai: 'lab', label: 'Lab' },
 ];
+
+/**
+ * Paths of the Data Acuan screen. Reading uses the lab routes that accept a Studio token (`/data-acuan/*`); the three
+ * writes and the hash live under `/studio/data-acuan/*`. There is NO path here for submit, simulate, reject or
+ * activate: those need a second person and the server refuses a Studio token for them.
+ */
+export const JALUR_ACUAN = {
+    paket: '/data-acuan/paket',
+    paketSatu: (kode: string): string => `/data-acuan/paket/${encodeURIComponent(kode)}`,
+    paketVersi: (kode: string): string => `/data-acuan/paket/${encodeURIComponent(kode)}/versi`,
+    versi: (id: number): string => `/data-acuan/versi/${id}`,
+    /** Every part is encoded: a row key may hold `/` (`m3/h`), which must travel as `%2F`. */
+    riwayatSel: (id: number, lembar: string, kunci: string, kolom: string): string =>
+        `/data-acuan/versi/${id}/sel/${encodeURIComponent(lembar)}/${encodeURIComponent(kunci)}/${encodeURIComponent(kolom)}/riwayat`,
+    buatDraf: (kode: string): string => `/studio/data-acuan/paket/${encodeURIComponent(kode)}/draf`,
+    suntingSel: (id: number): string => `/studio/data-acuan/versi/${id}/sel`,
+    buangDraf: (id: number): string => `/studio/data-acuan/versi/${id}`,
+    hash: (id: number): string => `/studio/data-acuan/versi/${id}/hash`,
+} as const;

@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { NilaiSel, NodeJson } from './angka-teks';
+
 /**
  * Wire types of the Sidik Studio API. The source of truth is the API code on origin/main
  * (`routes/api.php` studio group, `WorkbookController`, `WorkbookMasterResource`,
@@ -513,4 +515,124 @@ export interface IIsiStandar {
     satuan_ketidakpastian?: string | null;
     faktor_cakupan?: number;
     drift?: number | null;
+}
+
+// ---------- Data Acuan (reference data: packages, versions, cells) ----------
+
+/** The short form of a version the server puts in lists and histories. */
+export interface IVersiAcuanRingkas {
+    id: number;
+    nomor: number;
+    status: string;
+    berlaku_mulai: string | null;
+    berlaku_sampai: string | null;
+    sha256: string | null;
+}
+
+export interface IKolomAcuan {
+    kode: string;
+    label: string;
+    /** `desimal`, `desimal_opsional`, `desimal_kosong`, `bulat`, `teks`, `teks_kosong`, `tanggal`, `boolean`, `angka_atau_teks`, `daftar_angka`, `daftar_teks`. */
+    tipe: string;
+    satuan: string | null;
+    asal: string | null;
+    perlu_konfirmasi: boolean;
+}
+
+export interface ILembarAcuan {
+    kode: string;
+    label: string;
+    /** Where the sheet sits in the file of the package: segments split by `/`, `*` for each element. */
+    jalur: string;
+    /** `objek` (one row), `baris` (keys of a map are the rows) or `daftar` (a list is the rows). */
+    jenis: string;
+    /** Code of the column that names a row. That column cannot be edited. */
+    kunci: string | null;
+    boleh_tambah_baris: boolean;
+    kolom: IKolomAcuan[];
+}
+
+export interface ISkemaAcuan {
+    skema_versi: string | null;
+    lembar: ILembarAcuan[];
+}
+
+/** A package of reference data. `skema` is only in the answer of one package. */
+export interface IPaketAcuan {
+    kode: string;
+    nama: string;
+    skema_versi: string | null;
+    diimpor: boolean;
+    versi_aktif: IVersiAcuanRingkas | null;
+    versi_terjadwal: IVersiAcuanRingkas[];
+    jumlah_draf: number;
+    jumlah_diajukan: number;
+    skema: ISkemaAcuan | null;
+}
+
+export interface IVersiAcuan {
+    id: number;
+    paket: string | null;
+    jenis: string;
+    nomor: number;
+    status: string;
+    skema_versi: string | null;
+    dasar_versi_id: number | null;
+    berlaku_mulai: string | null;
+    berlaku_sampai: string | null;
+    /** Null while the version is a draft. */
+    isi_sha256: string | null;
+    alasan: string | null;
+    /** The file of the package with every number as text. Only the answer of one version has it. */
+    isi: NodeJson | null;
+}
+
+export interface ISuntinganSel {
+    id: number;
+    nomor_versi: number | null;
+    nilai_lama: string | null;
+    nilai_baru: string | null;
+    sumber: string | null;
+    alasan: string | null;
+    pengguna: string | null;
+    created_at: string | null;
+}
+
+export interface IRiwayatSelAcuan {
+    versi: IVersiAcuanRingkas | null;
+    ada: boolean;
+    nilai: NilaiSel;
+    riwayat: Array<{ versi: IVersiAcuanRingkas | null; ada: boolean; nilai: NilaiSel }>;
+    suntingan: ISuntinganSel[];
+}
+
+export interface IHasilBuatDraf {
+    versi_id: number;
+    nomor: number | null;
+    status: string;
+    dasar_versi_id: number | null;
+    isi_sha256: string;
+}
+
+/** A JSON value of a cell as it is sent: a number is sent as a number, never as text. */
+export type NilaiKirimSel = number | string | boolean | null;
+
+/** Body of `PUT /studio/data-acuan/versi/{id}/sel`: one cell, one reason, the hash the screen last saw. */
+export interface IIsiSuntingSel {
+    lembar: string;
+    kunci_baris: string | null;
+    kolom: string;
+    nilai: NilaiKirimSel;
+    alasan: string;
+    base_isi_sha256: string;
+    konfirmasi_kolom: boolean;
+}
+
+export interface IHasilSuntingSel {
+    versi_id: number;
+    /** The hash of the draft after this edit; the next edit sends it as `base_isi_sha256`. */
+    isi_sha256: string;
+    lembar: string;
+    kunci_baris: string;
+    kolom: string;
 }

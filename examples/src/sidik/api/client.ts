@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { NodeJson } from './angka-teks';
 import type { ITokenStore } from './sesi';
 import type {
     IAkunMenunggu,
@@ -26,9 +27,11 @@ import type {
     IHalamanAlat,
     IHalamanSel,
     IHalamanServer,
+    IHasilBuatDraf,
     IHasilCatatPenetapan,
     IHasilHitung,
     IHasilLogin,
+    IHasilSuntingSel,
     IHasilUbahKemampuan,
     IIsiAlat,
     IIsiKemampuan,
@@ -36,9 +39,13 @@ import type {
     IIsiPengguna,
     IIsiSetujuiAkun,
     IIsiStandar,
+    IIsiSuntingSel,
     IKemampuan,
+    IKolomAcuan,
+    ILembarAcuan,
     ILembarMeta,
     IOpsiImpor,
+    IPaketAcuan,
     IParameterMetode,
     IPelanggan,
     IPelangganAlat,
@@ -52,17 +59,23 @@ import type {
     IQueryPelanggan,
     IQueryPengguna,
     IRingkasanImpor,
+    IRiwayatSelAcuan,
     IRiwayatWorkbook,
     ISelKanonik,
     ISesiStudio,
+    ISkemaAcuan,
     IStandar,
+    ISuntinganSel,
     ITataLetak,
+    IVersiAcuan,
+    IVersiAcuanRingkas,
     IWorkbookDetail,
     IWorkbookRingkas,
     NilaiAngka,
 } from './tipe';
+import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_AKUN } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -158,6 +171,24 @@ export interface IStudioClient {
     ubahKemampuan: (id: number, isi: IIsiKemampuan) => Promise<IHasilUbahKemampuan>;
     /** `DELETE /studio/kemampuan/{id}` with a reason. The server refuses while equipment still uses the name. */
     hapusKemampuan: (id: number, alasan: string, konfirmasiLampiran: boolean) => Promise<string>;
+    /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
+    paketAcuan: () => Promise<IPaketAcuan[]>;
+    /** `GET /data-acuan/paket/{kode}`: one package with its schema, active version and counts. */
+    detailPaketAcuan: (kode: string) => Promise<IPaketAcuan>;
+    /** `GET /data-acuan/paket/{kode}/versi`: the versions of a package (no `isi`). */
+    versiPaketAcuan: (kode: string) => Promise<IVersiAcuan[]>;
+    /** `GET /data-acuan/versi/{id}`: one version with its `isi`, every number kept as text. */
+    isiVersiAcuan: (id: number) => Promise<IVersiAcuan>;
+    /** `GET /data-acuan/versi/{id}/sel/{lembar}/{kunci}/{kolom}/riwayat`. */
+    riwayatSelAcuan: (id: number, lembar: string, kunci: string, kolom: string) => Promise<IRiwayatSelAcuan>;
+    /** `GET /studio/data-acuan/versi/{id}/hash`: the hash a draft edit must be based on. */
+    hashDrafAcuan: (id: number) => Promise<string>;
+    /** `POST /studio/data-acuan/paket/{kode}/draf`: a draft copied from the version in force today. */
+    buatDrafAcuan: (kode: string, alasan: string) => Promise<IHasilBuatDraf>;
+    /** `PUT /studio/data-acuan/versi/{id}/sel`: ONE cell of a draft. */
+    suntingSelAcuan: (id: number, isi: IIsiSuntingSel) => Promise<IHasilSuntingSel>;
+    /** `DELETE /studio/data-acuan/versi/{id}`: discards a draft. Rows and edits stay in the log. */
+    buangDrafAcuan: (id: number, alasan: string) => Promise<void>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -745,6 +776,185 @@ function pesanJawaban(body: unknown): string {
     return isRec(body) && typeof body.message === 'string' ? body.message : '';
 }
 
+// ---------- Data Acuan ----------
+
+/** An id or a version number the server may send as a number or as text. */
+function optIdTeks(o: Rec, key: string): string | null {
+    const v = o[key];
+    return typeof v === 'number' || typeof v === 'string' ? String(v) : null;
+}
+
+/** A column the server calls text (`nilai_lama`) even if it ever sends a number: shown as it came. */
+function optTeksAtauAngka(o: Rec, key: string): string | null {
+    const v = o[key];
+    return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null;
+}
+
+function parseVersiRingkas(raw: unknown, ctx: string): IVersiAcuanRingkas | null {
+    if (raw === null || raw === undefined) {
+        return null;
+    }
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nomor: reqNum(raw, 'nomor', ctx),
+        status: reqStr(raw, 'status', ctx),
+        berlaku_mulai: optStr(raw, 'berlaku_mulai', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        sha256: optStr(raw, 'sha256', ctx),
+    };
+}
+
+function parseKolomAcuan(raw: unknown, ctx: string): IKolomAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const kode = reqStr(raw, 'kode', ctx);
+    return {
+        kode,
+        label: optStr(raw, 'label', ctx) ?? kode,
+        tipe: reqStr(raw, 'tipe', ctx),
+        satuan: optStr(raw, 'satuan', ctx),
+        asal: optStr(raw, 'asal', ctx),
+        perlu_konfirmasi: raw.perlu_konfirmasi === true,
+    };
+}
+
+function parseLembarAcuan(raw: unknown, ctx: string): ILembarAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const kode = reqStr(raw, 'kode', ctx);
+    const kolom = raw.kolom;
+    return {
+        kode,
+        label: optStr(raw, 'label', ctx) ?? kode,
+        jalur: optStr(raw, 'jalur', ctx) ?? '',
+        jenis: reqStr(raw, 'jenis', ctx),
+        kunci: optStr(raw, 'kunci', ctx),
+        boleh_tambah_baris: raw.boleh_tambah_baris === true,
+        kolom: Array.isArray(kolom) ? kolom.map((k, i) => parseKolomAcuan(k, `${ctx}.kolom[${i}]`)) : [],
+    };
+}
+
+function parseSkemaAcuan(raw: unknown): ISkemaAcuan | null {
+    if (raw === null || raw === undefined) {
+        return null;
+    }
+    if (!isRec(raw) || !Array.isArray(raw.lembar)) {
+        throw kontrakGalat('skema bukan objek berlembar');
+    }
+    return { skema_versi: optIdTeks(raw, 'skema_versi'), lembar: raw.lembar.map((l, i) => parseLembarAcuan(l, `skema.lembar[${i}]`)) };
+}
+
+export function parsePaketAcuan(raw: unknown, ctx: string): IPaketAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const terjadwal = raw.versi_terjadwal;
+    return {
+        kode: reqStr(raw, 'kode', ctx),
+        nama: optStr(raw, 'nama', ctx) ?? reqStr(raw, 'kode', ctx),
+        skema_versi: optIdTeks(raw, 'skema_versi'),
+        diimpor: raw.diimpor !== false,
+        versi_aktif: parseVersiRingkas(raw.versi_aktif, `${ctx}.versi_aktif`),
+        versi_terjadwal: Array.isArray(terjadwal)
+            ? terjadwal.map((v, i) => parseVersiRingkas(v, `${ctx}.versi_terjadwal[${i}]`)).filter((v): v is IVersiAcuanRingkas => v !== null)
+            : [],
+        jumlah_draf: optNum(raw, 'jumlah_draf', ctx) ?? 0,
+        jumlah_diajukan: optNum(raw, 'jumlah_diajukan', ctx) ?? 0,
+        skema: parseSkemaAcuan(raw.skema),
+    };
+}
+
+export function parseVersiAcuan(raw: unknown, ctx: string, isi: NodeJson | null = null): IVersiAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        paket: optStr(raw, 'paket', ctx),
+        jenis: reqStr(raw, 'jenis', ctx),
+        nomor: reqNum(raw, 'nomor', ctx),
+        status: reqStr(raw, 'status', ctx),
+        skema_versi: optIdTeks(raw, 'skema_versi'),
+        dasar_versi_id: optNum(raw, 'dasar_versi_id', ctx),
+        berlaku_mulai: optStr(raw, 'berlaku_mulai', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        isi_sha256: optStr(raw, 'isi_sha256', ctx),
+        alasan: optStr(raw, 'alasan', ctx),
+        isi,
+    };
+}
+
+function parseSuntingan(raw: unknown, ctx: string): ISuntinganSel {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nomor_versi: optNum(raw, 'nomor_versi', ctx),
+        nilai_lama: optTeksAtauAngka(raw, 'nilai_lama'),
+        nilai_baru: optTeksAtauAngka(raw, 'nilai_baru'),
+        sumber: optStr(raw, 'sumber', ctx),
+        alasan: optStr(raw, 'alasan', ctx),
+        pengguna: isRec(raw.user) ? optStr(raw.user, 'nama', `${ctx}.user`) : null,
+        created_at: optStr(raw, 'created_at', ctx),
+    };
+}
+
+/** The answer of the cell history route. `nilai` of the cell and of each version is read from the text-number tree. */
+export function parseRiwayatSelAcuan(tree: NodeJson | undefined): IRiwayatSelAcuan {
+    if (!(tree instanceof Map)) {
+        throw kontrakGalat('data riwayat sel bukan objek');
+    }
+    const polos = kePolos(tree);
+    if (!isRec(polos)) {
+        throw kontrakGalat('data riwayat sel bukan objek');
+    }
+    const riwayatPohon = tree.get('riwayat');
+    const riwayatPolos = polos.riwayat;
+    const suntingan = polos.suntingan;
+    return {
+        versi: parseVersiRingkas(polos.versi, 'versi'),
+        ada: polos.ada === true,
+        nilai: keNilaiSel(tree.get('nilai')),
+        riwayat: Array.isArray(riwayatPolos) && Array.isArray(riwayatPohon)
+            ? riwayatPolos.map((r, i) => {
+                if (!isRec(r)) {
+                    throw kontrakGalat(`riwayat[${i}] bukan objek`);
+                }
+                const pohon = riwayatPohon[i];
+                return {
+                    versi: parseVersiRingkas(r.versi, `riwayat[${i}].versi`),
+                    ada: r.ada === true,
+                    nilai: keNilaiSel(pohon instanceof Map ? pohon.get('nilai') : undefined),
+                };
+            })
+            : [],
+        suntingan: Array.isArray(suntingan) ? suntingan.map((s, i) => parseSuntingan(s, `suntingan[${i}]`)) : [],
+    };
+}
+
+function parseHasilSuntingSel(raw: unknown): IHasilSuntingSel {
+    if (!isRec(raw) || !isRec(raw.sel)) {
+        throw kontrakGalat('data sunting sel bukan objek');
+    }
+    const hash = reqStr(raw, 'isi_sha256', 'data');
+    if (!/^[0-9a-f]{64}$/.test(hash)) {
+        throw kontrakGalat('data.isi_sha256 bukan 64 heksadesimal');
+    }
+    return {
+        versi_id: reqNum(raw, 'versi_id', 'data'),
+        isi_sha256: hash,
+        lembar: reqStr(raw.sel, 'lembar', 'data.sel'),
+        kunci_baris: reqStr(raw.sel, 'kunci_baris', 'data.sel'),
+        kolom: reqStr(raw.sel, 'kolom', 'data.sel'),
+    };
+}
+
 // ---------- client ----------
 
 export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
@@ -762,6 +972,8 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         authed?: boolean;
         /** Expect bytes, not JSON (image route). */
         biner?: boolean;
+        /** Read the answer with every number kept as text (reference data). The result is a `NodeJson`. */
+        angkaTeks?: boolean;
     }
 
     function bangunUrl(path: string, query?: IRequestInit['query']): string {
@@ -824,7 +1036,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             return undefined;
         }
         try {
-            return JSON.parse(text) as unknown;
+            return init.angkaTeks === true ? parseJsonAngkaTeks(text) : JSON.parse(text) as unknown;
         } catch {
             throw kontrakGalat('jawaban sukses bukan JSON');
         }
@@ -1048,6 +1260,79 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             return pesanJawaban(await kirimJson('DELETE', JALUR_AKUN.kemampuanSatu(id), {
                 json: konfirmasiLampiran ? { alasan, konfirmasi_lampiran: true } : { alasan },
             }));
+        },
+
+        async paketAcuan() {
+            const data = unwrapData(await kirimJson('GET', JALUR_ACUAN.paket));
+            if (!Array.isArray(data)) {
+                throw kontrakGalat('data bukan daftar');
+            }
+            return data.map((p, i) => parsePaketAcuan(p, `data[${i}]`));
+        },
+
+        async detailPaketAcuan(kode) {
+            return parsePaketAcuan(unwrapData(await kirimJson('GET', JALUR_ACUAN.paketSatu(kode))), 'data');
+        },
+
+        async versiPaketAcuan(kode) {
+            const data = unwrapData(await kirimJson('GET', JALUR_ACUAN.paketVersi(kode)));
+            if (!Array.isArray(data)) {
+                throw kontrakGalat('data bukan daftar');
+            }
+            return data.map((v, i) => parseVersiAcuan(v, `data[${i}]`));
+        },
+
+        async isiVersiAcuan(id) {
+            const pohon = await kirimJson('GET', JALUR_ACUAN.versi(id), { angkaTeks: true }) as NodeJson | undefined;
+            const data = pohon instanceof Map ? pohon.get('data') : undefined;
+            if (!(data instanceof Map)) {
+                throw kontrakGalat('tidak ada pembungkus `data`');
+            }
+            const isi = data.get('isi');
+            if (isi === undefined) {
+                throw kontrakGalat('versi tanpa `isi`');
+            }
+            return parseVersiAcuan(kePolos(new Map([...data].filter(([k]) => k !== 'isi'))), 'data', isi);
+        },
+
+        async riwayatSelAcuan(id, lembar, kunci, kolom) {
+            const pohon = await kirimJson('GET', JALUR_ACUAN.riwayatSel(id, lembar, kunci, kolom), { angkaTeks: true }) as NodeJson | undefined;
+            return parseRiwayatSelAcuan(pohon instanceof Map ? pohon.get('data') : undefined);
+        },
+
+        async hashDrafAcuan(id) {
+            const data = unwrapData(await kirimJson('GET', JALUR_ACUAN.hash(id)));
+            if (!isRec(data)) {
+                throw kontrakGalat('data hash bukan objek');
+            }
+            const hash = reqStr(data, 'isi_sha256', 'data');
+            if (!/^[0-9a-f]{64}$/.test(hash)) {
+                throw kontrakGalat('data.isi_sha256 bukan 64 heksadesimal');
+            }
+            return hash;
+        },
+
+        async buatDrafAcuan(kode, alasan) {
+            const data = unwrapData(await kirimJson('POST', JALUR_ACUAN.buatDraf(kode), { json: { alasan } }));
+            if (!isRec(data)) {
+                throw kontrakGalat('data draf bukan objek');
+            }
+            return {
+                versi_id: reqNum(data, 'versi_id', 'data'),
+                nomor: optNum(data, 'nomor', 'data'),
+                status: reqStr(data, 'status', 'data'),
+                dasar_versi_id: optNum(data, 'dasar_versi_id', 'data'),
+                isi_sha256: reqStr(data, 'isi_sha256', 'data'),
+            };
+        },
+
+        async suntingSelAcuan(id, isi) {
+            // The number in `isi.nilai` goes out as a JSON number, exactly as the contract asks.
+            return parseHasilSuntingSel(unwrapData(await kirimJson('PUT', JALUR_ACUAN.suntingSel(id), { json: isi })));
+        },
+
+        async buangDrafAcuan(id, alasan) {
+            await kirimJson('DELETE', JALUR_ACUAN.buangDraf(id), { json: { alasan } });
         },
 
         async impor(opsi) {

@@ -542,16 +542,16 @@ describe('UpdateFormulaController', () => {
             localSheetId: 'AllDefaultWorkbook',
         })).toBe(true);
 
-        expect(getFormula()).toBe('=#REF!');
-        expect(getCellFormula()).toBe('=#REF!');
+        expect(getFormula()).toBe('=RANGE_NAME');
+        expect(getCellFormula()).toBe('=RANGE_NAME');
 
         expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
         expect(getFormula()).toBe('=RANGE_NAME');
         expect(getCellFormula()).toBe('=RANGE_NAME');
 
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
-        expect(getFormula()).toBe('=#REF!');
-        expect(getCellFormula()).toBe('=#REF!');
+        expect(getFormula()).toBe('=RANGE_NAME');
+        expect(getCellFormula()).toBe('=RANGE_NAME');
     });
 
     it('should keep defined-name formulas synchronized when the defined name range changes, then undo and redo', async () => {
@@ -636,16 +636,16 @@ describe('UpdateFormulaController', () => {
             localSheetId: 'AllDefaultWorkbook',
         })).toBe(true);
 
-        expect(getFormula()).toBe('=SUM(#REF!)');
-        expect(getCellFormula()).toBe('=SUM(#REF!)');
+        expect(getFormula()).toBe('=SUM(RANGE_NAME)');
+        expect(getCellFormula()).toBe('=SUM(RANGE_NAME)');
 
         expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
         expect(getFormula()).toBe('=SUM(RANGE_NAME)');
         expect(getCellFormula()).toBe('=SUM(RANGE_NAME)');
 
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
-        expect(getFormula()).toBe('=SUM(#REF!)');
-        expect(getCellFormula()).toBe('=SUM(#REF!)');
+        expect(getFormula()).toBe('=SUM(RANGE_NAME)');
+        expect(getCellFormula()).toBe('=SUM(RANGE_NAME)');
     });
 
     it('should keep function-wrapped defined-name formulas synchronized when the defined name range changes, then undo and redo', async () => {
@@ -752,10 +752,10 @@ describe('UpdateFormulaController', () => {
             localSheetId: 'AllDefaultWorkbook',
         })).toBe(true);
 
-        expect(getSheet1Formula()).toBe('=#REF!');
-        expect(getSheet2Formula()).toBe('=#REF!');
-        expect(getSheet1CellFormula()).toBe('=#REF!');
-        expect(getSheet2CellFormula()).toBe('=#REF!');
+        expect(getSheet1Formula()).toBe('=RANGE_NAME');
+        expect(getSheet2Formula()).toBe('=RANGE_NAME');
+        expect(getSheet1CellFormula()).toBe('=RANGE_NAME');
+        expect(getSheet2CellFormula()).toBe('=RANGE_NAME');
 
         expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
         expect(getSheet1Formula()).toBe('=RANGE_NAME');
@@ -764,10 +764,10 @@ describe('UpdateFormulaController', () => {
         expect(getSheet2CellFormula()).toBe('=RANGE_NAME');
 
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
-        expect(getSheet1Formula()).toBe('=#REF!');
-        expect(getSheet2Formula()).toBe('=#REF!');
-        expect(getSheet1CellFormula()).toBe('=#REF!');
-        expect(getSheet2CellFormula()).toBe('=#REF!');
+        expect(getSheet1Formula()).toBe('=RANGE_NAME');
+        expect(getSheet2Formula()).toBe('=RANGE_NAME');
+        expect(getSheet1CellFormula()).toBe('=RANGE_NAME');
+        expect(getSheet2CellFormula()).toBe('=RANGE_NAME');
     });
 
     it('should keep multiple defined-name formulas across sheets synchronized when the defined name range changes, then undo and redo', async () => {
@@ -866,16 +866,16 @@ describe('UpdateFormulaController', () => {
             localSheetId: 'AllDefaultWorkbook',
         })).toBe(true);
 
-        expect(getFormula()).toBe('=#REF!+SUM(#REF!)');
-        expect(getCellFormula()).toBe('=#REF!+SUM(#REF!)');
+        expect(getFormula()).toBe('=RANGE_NAME+SUM(RANGE_NAME)');
+        expect(getCellFormula()).toBe('=RANGE_NAME+SUM(RANGE_NAME)');
 
         expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
         expect(getFormula()).toBe('=RANGE_NAME+SUM(RANGE_NAME)');
         expect(getCellFormula()).toBe('=RANGE_NAME+SUM(RANGE_NAME)');
 
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
-        expect(getFormula()).toBe('=#REF!+SUM(#REF!)');
-        expect(getCellFormula()).toBe('=#REF!+SUM(#REF!)');
+        expect(getFormula()).toBe('=RANGE_NAME+SUM(RANGE_NAME)');
+        expect(getCellFormula()).toBe('=RANGE_NAME+SUM(RANGE_NAME)');
     });
 
     it('should keep every occurrence of a defined name in one formula synchronized when the defined name range changes, then undo and redo', async () => {

@@ -17,7 +17,9 @@
 import type { BaseReferenceObject } from '../../reference-object/base-reference-object';
 import { Injector, ObjectMatrix } from '@univerjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ErrorType } from '../../../basics/error-type';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
+import { IDefinedNamesService } from '../../../services/defined-names.service';
 import { FormulaCacheService } from '../../../services/formula-cache.service';
 import { IFormulaRuntimeService } from '../../../services/runtime.service';
 import { createCommandTestBed } from '../../analysis/__tests__/create-command-test-bed';
@@ -396,6 +398,81 @@ describe('generateAstNode defined name cache invalidation', () => {
             harness.astTreeBuilder as never,
             harness.currentConfigService as never,
             'sheet-2'
+        );
+
+        expect(harness.getParseCount()).toBe(2);
+    });
+
+    it('invalidates cached AST and lexer trees when a defined name is updated or removed without dirtyDefinedNameMap', () => {
+        const client = createCommandTestBed();
+        try {
+            const config = client.get(IFormulaCurrentConfigService);
+            const definedNamesService = client.get(IDefinedNamesService);
+            const lexer = client.get(Lexer);
+            const astTreeBuilder = client.get(AstTreeBuilder);
+            const interpreter = client.get(Interpreter);
+
+            config.registerUnitData({
+                [client.unitId]: {
+                    [client.sheetId]: {
+                        ...client.sheetData[client.sheetId],
+                        cellData: new ObjectMatrix({ 0: { 0: { v: 1000 } } }),
+                    },
+                },
+            });
+            client.get(IFormulaRuntimeService).setCurrent(0, 1, 1, 1, client.sheetId, client.unitId);
+
+            definedNamesService.registerDefinedName(client.unitId, {
+                id: 'tax-rate',
+                name: 'TaxRate',
+                formulaOrRefString: '=0.10',
+                localSheetId: 'AllDefaultWorkbook',
+            });
+
+            const evalFormula = () => {
+                const ast = generateAstNode(client.unitId, '=A1*TaxRate', lexer, astTreeBuilder, config, client.sheetId);
+                return interpreter.execute(generateExecuteAstNodeData(ast));
+            };
+
+            expect((evalFormula() as { getValue(): unknown }).getValue()).toBe(100);
+
+            // Update DefinedName without setting dirtyDefinedNameMap (simulates forceCalculation: true)
+            definedNamesService.registerDefinedName(client.unitId, {
+                id: 'tax-rate',
+                name: 'TaxRate',
+                formulaOrRefString: '=0.25',
+                localSheetId: 'AllDefaultWorkbook',
+            });
+            expect((evalFormula() as { getValue(): unknown }).getValue()).toBe(250);
+
+            // Delete the last DefinedName without setting dirtyDefinedNameMap -> evaluates to #NAME?
+            definedNamesService.removeDefinedName(client.unitId, 'tax-rate');
+            expect((evalFormula() as { getValue(): unknown }).getValue()).toBe(ErrorType.NAME);
+        } finally {
+            client.univer.dispose();
+        }
+    });
+
+    it('does not reuse cache when formula references a dirty defined name case-insensitively', () => {
+        const harness = createHarness({
+            'unit-1': {
+                TaxRate: '=0.25',
+            },
+        });
+
+        generateAstNode(
+            'unit-1',
+            '=A1*taxrate',
+            harness.lexer as never,
+            harness.astTreeBuilder as never,
+            harness.currentConfigService as never
+        );
+        generateAstNode(
+            'unit-1',
+            '=A1*taxrate',
+            harness.lexer as never,
+            harness.astTreeBuilder as never,
+            harness.currentConfigService as never
         );
 
         expect(harness.getParseCount()).toBe(2);

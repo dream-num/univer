@@ -338,9 +338,13 @@ export class ActiveDirtyController extends Disposable {
         }
 
         const { unitId, name: definedNameName, formulaOrRefString } = definedName;
+        if (!unitId || !definedNameName) {
+            return {};
+        }
+
         const result: IDirtyUnitDefinedNameMap = {
             [unitId]: {
-                [definedNameName]: formulaOrRefString,
+                [definedNameName]: formulaOrRefString ?? '',
             },
         };
         return result;

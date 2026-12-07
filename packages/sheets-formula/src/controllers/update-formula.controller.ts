@@ -41,7 +41,7 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { deserializeRangeWithSheetWithCache, ErrorType, ExternalFormulaUnitReferenceResolver, ExternalReferenceModel, FormulaDataModel, generateStringWithSequence, HostExternalReferenceModel, IDefinedNamesService, ISuperTableService, LexerTreeBuilder, refactorFormulaUnitQualifier, sequenceNodeType, serializeRangeToRefString, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetTriggerFormulaCalculationStartMutation, splitTableStructuredRef } from '@univerjs/engine-formula';
+import { deserializeRangeWithSheetWithCache, ErrorType, ExternalFormulaUnitReferenceResolver, ExternalReferenceModel, FormulaDataModel, generateStringWithSequence, getTableColumnIndex, HostExternalReferenceModel, IDefinedNamesService, ISuperTableService, LexerTreeBuilder, refactorFormulaUnitQualifier, sequenceNodeType, serializeRangeToRefString, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetTriggerFormulaCalculationStartMutation, splitTableStructuredRef } from '@univerjs/engine-formula';
 import {
     ClearSelectionFormatCommand,
     InsertSheetMutation,
@@ -68,7 +68,7 @@ interface IFormulaReferenceMoveContext {
     unitSheetNameMap: IUnitSheetNameMap;
     params: IFormulaReferenceMoveParam;
     modifiedSharedFormulaIds: string[];
-    columnRemoval?: { tables: ReadonlyMap<string, ISuperTable>; resolver: IFormulaUnitReferenceResolver };
+    columnRemoval?: { matchesField: (tableName: string, columnStruct: string) => boolean; resolver: IFormulaUnitReferenceResolver };
 }
 
 interface ICrossSheetCutFormula {
@@ -378,9 +378,10 @@ export class UpdateFormulaController extends Disposable {
                 : undefined;
             let externalReferences: IFormulaExternalReferences | undefined;
             // Resolve against the open workbooks even before calculation starts or when it runs in a worker.
-            const columnRemoval = tables?.size
+            const matchesField = getRemovedTableFieldMatcher(result, tables);
+            const columnRemoval = matchesField
                 ? {
-                    tables,
+                    matchesField,
                     resolver: new ExternalFormulaUnitReferenceResolver({
                         getUnitNameMap: () => unitNameMap,
                         getUnitData: () => allUnitData,
@@ -657,6 +658,19 @@ function isInCrossSheetCutRange(unitId: string, sheetId: string, row: number, co
         from.startColumn <= column && column <= from.endColumn;
 }
 
+function getRemovedTableFieldMatcher(params: IFormulaReferenceMoveParam, tables: Nullable<ReadonlyMap<string, ISuperTable>>) {
+    if (tables?.size) {
+        return (tableName: string, columnStruct: string) => removesTableField(tables.get(tableName), columnStruct, params);
+    }
+    if (params.type !== FormulaReferenceMoveType.RemoveSuperTableColumn || !params.tableColumnNames?.length) {
+        return undefined;
+    }
+
+    const removedFields = new Map(params.tableColumnNames.map((name, index) => [name, index]));
+    return (tableName: string, columnStruct: string) => tableName === params.oldTableName &&
+        tableReferenceContainsColumn(columnStruct, (name) => getTableColumnIndex(name, removedFields) !== -1);
+}
+
 function removesTableField(table: ISuperTable | undefined, columnStruct: string, params: IFormulaReferenceMoveParam): boolean {
     const { range } = params;
     if (!table || !range || table.sheetId !== params.sheetId || !Rectangle.intersects(table.range, range)) {
@@ -666,8 +680,8 @@ function removesTableField(table: ISuperTable | undefined, columnStruct: string,
         return true;
     }
     return tableReferenceContainsColumn(columnStruct, (name) => {
-        const column = table.titleMap.get(name);
-        if (column === undefined) return false;
+        const column = getTableColumnIndex(name, table.titleMap);
+        if (column === -1) return false;
         const sheetColumn = table.range.startColumn + column;
         return range.startColumn <= sheetColumn && sheetColumn <= range.endColumn;
     });
@@ -675,9 +689,8 @@ function removesTableField(table: ISuperTable | undefined, columnStruct: string,
 
 function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, index: number, node: ISequenceNode, context: IFormulaReferenceMoveContext): boolean {
     const { params, columnRemoval } = context;
-    const { type, tableName, oldTableName, tableColumnNames } = params;
-    if (!columnRemoval && type !== FormulaReferenceMoveType.RemoveSuperTableColumn &&
-        type !== FormulaReferenceMoveType.RemoveSuperTableName && type !== FormulaReferenceMoveType.SetSuperTableName) {
+    const { type, tableName, oldTableName } = params;
+    if (!columnRemoval && type !== FormulaReferenceMoveType.RemoveSuperTableName && type !== FormulaReferenceMoveType.SetSuperTableName) {
         return false;
     }
     if (node.nodeType !== sequenceNodeType.TABLE && node.nodeType !== sequenceNodeType.FUNCTION) {
@@ -685,7 +698,7 @@ function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, inde
     }
     const { unitQualifier, tableName: tokenTableName, columnStruct = '' } = splitTableStructuredRef(node.token);
     if (columnRemoval) {
-        if (!removesTableField(columnRemoval.tables.get(tokenTableName), columnStruct, params)) {
+        if (!columnRemoval.matchesField(tokenTableName, columnStruct)) {
             return false;
         }
         if (unitQualifier) {
@@ -694,13 +707,8 @@ function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, inde
         } else if (context.unitId !== params.unitId) {
             return false;
         }
-    } else {
-        if (tokenTableName !== oldTableName || (type === FormulaReferenceMoveType.SetSuperTableName && tableName === undefined)) {
-            return false;
-        }
-        if (type === FormulaReferenceMoveType.RemoveSuperTableColumn && !tableReferenceContainsColumn(columnStruct, (name) => tableColumnNames?.includes(name) === true)) {
-            return false;
-        }
+    } else if (tokenTableName !== oldTableName || (type === FormulaReferenceMoveType.SetSuperTableName && tableName === undefined)) {
+        return false;
     }
 
     sequenceNodes[index] = {

@@ -496,6 +496,29 @@ function startsWithNonAlphabetic(name: string) {
     return !/^\p{Letter}/u.test(name.charAt(0));
 }
 
+/**
+ * Resolve a structured-reference column against table headers. A missing column has index -1.
+ * @internal
+ */
+export function getTableColumnIndex(name: string, titleMap: ReadonlyMap<string, number>): number {
+    const key = name.trim().replace(/'(['#\[\]@])/g, '$1');
+    const hit = titleMap.get(key);
+    if (hit !== undefined) return hit;
+
+    // Defensive: Full-width space → half-width, then trim
+    const keyNorm = key.replace(/\u3000/g, ' ').trim();
+    const normalizedHit = titleMap.get(keyNorm);
+    if (normalizedHit !== undefined) return normalizedHit;
+
+    const lineBreakNorm = keyNorm.replace(/\r\n?/g, '\n').toLowerCase();
+    for (const [title, index] of titleMap.entries()) {
+        if (title.replace(/\u3000/g, ' ').trim().replace(/\r\n?/g, '\n').toLowerCase() === lineBreakNorm) {
+            return index;
+        }
+    }
+    return -1;
+}
+
 export function splitTableStructuredRef(ref: string) {
     let unitQualifier = '';
     let tableRef = ref.trim();

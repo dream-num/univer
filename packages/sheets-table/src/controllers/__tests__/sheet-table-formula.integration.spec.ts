@@ -753,6 +753,51 @@ describe('Sheet table formula integration', () => {
         expect(calculate('=SUM(#REF!)', 5, 4)).toBe('#REF!');
     });
 
+    it.each(['worksheet', 'table'])('restores the original mixed-case reference only on undo of a %s column deletion', async (source) => {
+        const target = { unitId: 'test', subUnitId: 'sheet1', tableId: 'orders-table' };
+        const original = '=SUM(Orders[AMOUNT])';
+        const external = '=SUM([remote]!Orders[AMOUNT])';
+        const read = () => [getCellFormula('sheet2', 3, 0), calculateCellFormula('test', 'sheet2', 3, 0)];
+        const fields = () => testBed.injector.get(TableManager).getTableById('test', target.tableId)!.getTableInfo().columns;
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet2',
+            cellValue: { 3: { 0: { f: original }, 1: { f: external } } },
+        })).toBe(true);
+        const originalId = fields()[1].id;
+        expect(read()).toEqual([original, 60]);
+
+        const removed = source === 'worksheet'
+            ? await commandService.executeCommand(RemoveColByRangeCommand.id, {
+                ...target,
+                range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+            })
+            : await commandService.executeCommand(SheetTableRemoveColumnAtCommand.id, { ...target, index: 1 });
+        expect(removed).toBe(true);
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+        expect(getCellFormula('sheet2', 3, 1)).toBe(external);
+
+        expect(await commandService.executeCommand(SetSheetTableCommand.id, {
+            ...target,
+            rowColOperation: {
+                operationType: 'insert',
+                rowColType: 'column',
+                index: 2,
+                count: 1,
+                columnsJson: [{ id: 'replacement-amount', displayName: 'amount' }],
+            },
+        })).toBe(true);
+        expect(fields()[2].id).toBe('replacement-amount');
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(fields()[1].id).toBe(originalId);
+        expect(read()).toEqual([original, 60]);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+    });
+
     it('combines A1 and table references when a worksheet column is removed and restored', async () => {
         const sheet = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
         const original = ['=SEQUENCE(4,1,C2,1)', '=C2+SUM(Orders[amount])', '=C2+SUM(Orders[tax])'];

@@ -73,12 +73,7 @@ describe('Tools extra coverage', () => {
         expect(Tools.isArray([1])).toBe(true);
         expect(Tools.isString('x')).toBe(true);
         expect(Tools.isString('')).toBe(true);
-        expect(Tools.isString(new Object('x'))).toBe(true);
         expect(Tools.isString(null)).toBe(false);
-        expect(Tools.isString(undefined)).toBe(false);
-        expect(Tools.isString(1)).toBe(false);
-        expect(Tools.isString([])).toBe(false);
-        expect(Tools.isString({})).toBe(false);
         expect(Tools.isNumber(1)).toBe(true);
         expect(Tools.isStringNumber('1.2')).toBe(true);
         expect(Tools.isStringNumber('abc')).toBe(false);

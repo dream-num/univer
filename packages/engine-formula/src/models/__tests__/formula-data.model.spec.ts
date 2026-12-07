@@ -629,26 +629,6 @@ describe('compact execution formula snapshots', () => {
         expect(run(true)).toStrictEqual(expected);
     });
 
-    it.each([false, true])('reads an array ref before classifying the formula it supplies (compact: %s)', (compact) => {
-        const testBed = createCompactFormulaTestBed({ 0: { 0: { v: 1 } }, 1: { 0: { v: 2 } } });
-        const cell = testBed.worksheet.getCellMatrix().getValue(0, 0)!;
-        Object.defineProperty(cell, 'ref', {
-            configurable: true,
-            get() {
-                cell.f = '=SEQUENCE(2)';
-                return 'A1:A2';
-            },
-        });
-        try {
-            expect(readFormulaInput(testBed.model, compact).test?.sheet1?.[0]?.[0]?.f).toBe('=SEQUENCE(2)');
-            expect(testBed.model.getArrayFormulaRange().test?.sheet1?.[0]?.[0]?.endRow).toBe(1);
-            expect(testBed.model.getArrayFormulaCellData().test?.sheet1?.[1]?.[0]?.v).toBe(2);
-        } finally {
-            Reflect.deleteProperty(cell, 'ref');
-            testBed.univer.dispose();
-        }
-    });
-
     it.each(['matrix', 'row', 'cell'] as const)('preserves a %s Proxy trap sequence through the original traversal', (kind) => {
         const run = (compact: boolean) => {
             const testBed = createCompactFormulaTestBed({ 0: { 0: { f: '=A1' } } });

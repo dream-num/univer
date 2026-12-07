@@ -46,9 +46,7 @@ describe('generateAstNode defined name cache invalidation', () => {
                         },
                     },
                 });
-                config.setExecuteUnitId(client.unitId);
-            config.setExecuteSubUnitId(client.sheetId);
-            client.get(IFormulaRuntimeService).setCurrent(0, 1, 1, 1, client.sheetId, client.unitId);
+                client.get(IFormulaRuntimeService).setCurrent(0, 1, 1, 1, client.sheetId, client.unitId);
                 return generateAstNode(
                     client.unitId,
                     '=A1',
@@ -422,6 +420,8 @@ describe('generateAstNode defined name cache invalidation', () => {
                     },
                 },
             });
+            config.setExecuteUnitId(client.unitId);
+            config.setExecuteSubUnitId(client.sheetId);
             client.get(IFormulaRuntimeService).setCurrent(0, 1, 1, 1, client.sheetId, client.unitId);
 
             definedNamesService.registerDefinedName(client.unitId, {

@@ -493,10 +493,12 @@ describe('docs table layout', () => {
         expect(state?.tableSkeleton.rows).toHaveLength(2);
     });
 
-    it('measures a percentage table again when the active column width differs', () => {
+    it.each([false, true])('uses the section columns for percentage table width (pending columns: %s)', (pendingColumns) => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
         curPage.type = DocumentSkeletonPageType.BODY;
-        curPage.sections = [{ columns: [{ width: 100, isFull: false }, { width: 260, isFull: false }] }];
+        const columns = [{ width: 100, isFull: false }, { width: 260, isFull: false }];
+        curPage.sections = [{ columns: pendingColumns ? [] : columns }];
+        sectionBreakConfig.columnProperties = [{ width: 100, paddingEnd: 20 }, { width: 260, paddingEnd: 0 }];
         tableSource.size = { type: TableSizeType.SPECIFIED, width: { v: 50, u: NumberUnitType.PERCENT } };
         tableSource.tableColumns = [25, 25].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }));
         createSkeletonCellPagesMock.mockImplementation((_ctx, _viewModel, _node, _section, table: ITable, _row, col: number) => [
@@ -507,12 +509,13 @@ describe('docs table layout', () => {
         expect(firstColumnTable.width).toBe(50);
         cachePrecomputedTableSkeleton(ctx, tableNode, firstColumnTable);
 
-        curPage.sections[0].columns[0].isFull = true;
+        columns[0].isFull = true;
+        curPage.sections[0].columns = columns;
         const secondColumnTables = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90).skeTables;
         expect(secondColumnTables.map((table) => table.width)).toEqual([130]);
     });
 
-    it('reuses incrementally precomputed rows when a table is split', () => {
+    it.each([0, 0.005])('reuses precomputed rows when a table is split with a %s px width difference', (widthDifference) => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig } = createContextAndTable();
         const state = startTableSkeletonBuild(ctx, curPage, viewModel, tableNode, sectionBreakConfig)!;
         while (!stepTableSkeletonBuild(state)) {
@@ -521,13 +524,14 @@ describe('docs table layout', () => {
         cachePrecomputedTableSkeleton(ctx, tableNode, state.tableSkeleton);
         const callsBeforePagination = createSkeletonCellPagesMock.mock.calls.length;
 
+        curPage.pageWidth += widthDifference;
         const result = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
 
         expect(result.skeTables.flatMap((table) => table.rows).filter((row) => !row.isRepeatRow)).toHaveLength(2);
         expect(createSkeletonCellPagesMock.mock.calls.length).toBe(callsBeforePagination);
     });
 
-    it('builds exact paginated cell pages incrementally before the synchronous consumer needs them', () => {
+    it.each([0, 0.005])('reuses incremental table pagination with a %s px width difference', (widthDifference) => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig } = createContextAndTable();
         const state = startTableSkeletonsBuild(
             ctx,
@@ -547,6 +551,7 @@ describe('docs table layout', () => {
 
         cachePrecomputedSlicedTableSkeletons(ctx, tableNode, state.availableWidth, 90, state.result!);
         const callsBeforeConsume = createSkeletonCellPagesMock.mock.calls.length;
+        curPage.pageWidth += widthDifference;
         const result = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
 
         expect(result).toBe(state.result);

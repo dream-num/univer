@@ -58,6 +58,8 @@ import { resolveTableAutoFitColumns } from '../table-auto-fit';
 import { getCellBorderWidth, getTableCellSpacing, getTableOuterBorder, hasTableCellSpacing, resolveTableCellSpacing } from '../table-cell-spacing';
 import { getLastNotFullColumnInfo, getLastSection } from '../tools';
 
+const TABLE_LAYOUT_MEASUREMENT_TOLERANCE = 0.01;
+
 const tableLayoutWidths = new WeakMap<IDocumentSkeletonTable, number>();
 // Body, header and footer streams can share both table IDs and character offsets.
 const precomputedTableSkeletons = new WeakMap<ILayoutContext, WeakMap<DataStreamTreeNode, IDocumentSkeletonTable>>();
@@ -249,7 +251,7 @@ export function remeasureTableForColumn(
     table: IDocumentSkeletonTable
 ): IDocumentSkeletonTable {
     const measuredWidth = tableLayoutWidths.get(table);
-    if (measuredWidth == null || measuredWidth === getTableAvailableWidth(page, config)) {
+    if (measuredWidth == null || isSameTableLayoutWidth(measuredWidth, getTableAvailableWidth(page, config))) {
         return table;
     }
 
@@ -889,8 +891,8 @@ export function createTableSkeletons(
     const precomputedSliced = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
     if (
         precomputedSliced != null &&
-        precomputedSliced.availableWidth === availableWidth &&
-        Math.abs(precomputedSliced.availableHeight - availableHeight) < 0.01
+        isSameTableLayoutWidth(precomputedSliced.availableWidth, availableWidth) &&
+        Math.abs(precomputedSliced.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
     ) {
         precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
         precomputedTableSkeletons.get(ctx)?.delete(tableNode);
@@ -1773,6 +1775,10 @@ function isCoveredTableCell(cellConfig: ITableCell | undefined): boolean {
     return cellConfig?.rowSpan === 0 || cellConfig?.columnSpan === 0;
 }
 
+export function isSameTableLayoutWidth(left: number, right: number): boolean {
+    return left === right || Math.abs(left - right) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE;
+}
+
 function getTableAvailableWidth(page: IDocumentSkeletonPage, config: ISectionBreakConfig): number {
     if (page.type === DocumentSkeletonPageType.BODY) {
         const columns = getLastSection(page)?.columns;
@@ -1780,7 +1786,7 @@ function getTableAvailableWidth(page: IDocumentSkeletonPage, config: ISectionBre
             // When all the columns are full, the table starts in the first column of the next page.
             return getLastNotFullColumnInfo(page)?.column.width ?? columns[0].width;
         }
-        if (columns == null && config.columnProperties && config.columnProperties.length > 1) {
+        if (!columns?.length && config.columnProperties && config.columnProperties.length > 1) {
             return config.columnProperties[0].width;
         }
     }
@@ -1793,7 +1799,8 @@ function getPrecomputedTableSkeleton(
     availableWidth: number
 ): IDocumentSkeletonTable | undefined {
     const measured = precomputedTableSkeletons.get(ctx)?.get(tableNode);
-    return measured != null && tableLayoutWidths.get(measured) === availableWidth ? measured : undefined;
+    const measuredWidth = measured && tableLayoutWidths.get(measured);
+    return measuredWidth != null && isSameTableLayoutWidth(measuredWidth, availableWidth) ? measured : undefined;
 }
 
 function resolveTableForLayout(

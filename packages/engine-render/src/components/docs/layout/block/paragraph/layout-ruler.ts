@@ -107,7 +107,13 @@ import {
     reachesNextDocumentGridLine,
     resolveParagraphCharacterIndents,
 } from '../../tools';
-import { cachePrecomputedTableSkeleton, createTableSkeletons, getTableLeft, remeasureTableForColumn } from '../table';
+import {
+    cachePrecomputedTableSkeleton,
+    createTableSkeletons,
+    getTableLeft,
+    isSameTableLayoutWidth,
+    remeasureTableForColumn,
+} from '../table';
 
 const LINE_LAYOUT_OVERFLOW_TOLERANCE = 2;
 const FLOAT_OBJECT_RELAYOUT_LIMIT = 5;
@@ -2759,7 +2765,7 @@ function _updateAndPositionTable(
         );
         if (!fromCurrentPage && skeTables.length > 0 && section.columns.length > 1 && column.lines.length > 0) {
             const nextColumn = section.columns[section.columns.indexOf(column) + 1] ?? section.columns[0];
-            if (nextColumn.width !== column.width) {
+            if (!isSameTableLayoutWidth(nextColumn.width, column.width)) {
                 // No slice was placed here, so the table starts with the next column's width.
                 skeTablesInParagraph.push(firstUnPositionedTable);
                 return true;

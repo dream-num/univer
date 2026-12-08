@@ -179,7 +179,7 @@ it('requires a fresh deletion anchor after a peer inserts ordinary text', () => 
 it('saves a title change and keeps the stored review decision through reload', () => {
     const data = documentWithStory('body', false);
     data.title = 'Draft';
-    data.review = { schemaVersion: 1, decisions: { accepted: { author, date: '2026-01-01T00:00:00Z', result: 'accepted' } } };
+    data.review = { decisions: { accepted: { author, date: '2026-01-01T00:00:00Z', result: 'accepted' } } };
     const { doc } = openDocument(data);
     const rename = json.replaceOp(['title'], 'Draft', 'Final');
     assertDirectDocumentEdit(doc, rename);

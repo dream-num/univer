@@ -15,7 +15,7 @@
  */
 
 import type { IDocumentBody, TextXAction } from '@univerjs/core';
-import { CustomRangeType, getDocumentReviewCardGroups, getDocumentReviewSchema, getRichTextEditPath, JSON1, JSONX, TextXActionType, UpdateDocsAttributeType } from '@univerjs/core';
+import { CustomRangeType, getDocumentReviewCardGroups, getRichTextEditPath, hasDocumentReviewData, JSON1, JSONX, TextXActionType, UpdateDocsAttributeType } from '@univerjs/core';
 import { getDocumentRevisionLayout, setDocumentReviewView } from '@univerjs/engine-render';
 import { describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
@@ -254,7 +254,7 @@ it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edit
     };
     const bed = createTestBed(createDocumentData('fields', body));
     try {
-        expect(getDocumentReviewSchema(bed.doc.getSnapshot())).toBe(6);
+        expect(hasDocumentReviewData(bed.doc.getSnapshot())).toBe(true);
         setDocumentReviewView(bed.doc, 'original');
         const original = getDocumentRevisionLayout(bed.doc, false, bed.doc.getBody()!);
         expect(original?.body.customRanges?.[0].properties?.instruction).toBe(' QUOTE "😀旧" ');
@@ -320,7 +320,7 @@ it.each(['accept', 'reject'] as const)('keeps a LISTNUM field when its numbering
     const body: IDocumentBody = { dataStream: '\x1F\x1E\r\n', customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 1, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM ', sourceHasSeparator: false } }], revisions: { label: { kind: 'format', target: 'fieldCode', author: writer, spans: [{ start: 0, end: 1 }], properties: [{ key: 'originalNumber', before: '2)' }] } } };
     const bed = createTestBed(createDocumentData('list', body));
     try {
-        expect(getDocumentReviewSchema(bed.doc.getSnapshot())).toBe(7);
+        expect(hasDocumentReviewData(bed.doc.getSnapshot())).toBe(true);
         const vote = { kind: 'decision', revisionId: 'label', decision, author: writer, date: '2026-12-07T18:30:00Z' } as const;
         const action = buildDocumentReviewActions(bed.doc, '', vote);
         validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(action)), vote, writer.id);
@@ -367,7 +367,7 @@ describe.each(['', 'header', 'footer', 'note'])('reviewable formatting in story 
             const actions = buildDocumentReviewActions(bed.doc, segment, vote);
             const peer = createTestBed(structuredClone(bed.doc.getSnapshot()));
             try {
-                expect(getDocumentReviewSchema(peer.doc.getSnapshot())).toBe(getDocumentReviewSchema(bed.doc.getSnapshot()));
+                expect(hasDocumentReviewData(peer.doc.getSnapshot())).toBe(hasDocumentReviewData(bed.doc.getSnapshot()));
                 validateDocumentReviewSubmission(peer.doc, segment, JSON.parse(JSON.stringify(actions)), vote, writer.id);
             } finally {
                 peer.univer.dispose();
@@ -385,7 +385,7 @@ describe.each(['', 'header', 'footer', 'note'])('reviewable formatting in story 
             expect(ids.length).toBeGreaterThan(0);
             const current = structuredClone(content().textRuns);
             expect(current?.every((r) => r.ts?.bl === 1)).toBe(true);
-            expect(getDocumentReviewSchema(bed.doc.getSnapshot())).toBe(3);
+            expect(hasDocumentReviewData(bed.doc.getSnapshot())).toBe(true);
             expect([...getDocumentReviewCardGroups(content()).keys()]).toEqual(ids);
             setDocumentReviewView(bed.doc, 'original');
             expect(getDocumentRevisionLayout(bed.doc, false, content())?.body.textRuns).toEqual(before);

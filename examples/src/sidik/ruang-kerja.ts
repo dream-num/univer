@@ -34,6 +34,7 @@ import type { IWorkbenchMountOptions } from '../workbench-settings';
 import type { IStudioClient } from './api/client';
 import type { IWorkbookRingkas } from './api/tipe';
 import type { KunciBagian } from './bagian';
+import type { KunciTab } from './kelola-inti';
 import type { IServerController } from './server-controller';
 import type { ICangkang } from './ui/cangkang';
 import type { IUniverData } from './ui/data';
@@ -51,21 +52,17 @@ import { siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterLengkap } from './master-loader';
 import { createAcuan } from './ui/acuan';
 import { createAkunMenunggu } from './ui/akun-menunggu';
-import { createAlat } from './ui/alat';
 import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
-import { createData } from './ui/data';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
-import { createKemampuan } from './ui/kemampuan';
+import { createKelola } from './ui/kelola';
 import { catatanBerkas, createPanggung } from './ui/panggung';
-import { createPelanggan } from './ui/pelanggan';
 import { createPengajuanAkun } from './ui/pengajuan-akun';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
-import { createStandar } from './ui/standar';
 import { pasangTelusurSel } from './ui/telusur-sel';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
 import { simpanBerkas } from './ui/unduh-xlsx';
@@ -148,6 +145,15 @@ async function muatPresetTampilanExcel(): Promise<IPreset[]> {
     ];
 }
 
+/** The sheet of the Kelola Data workbook a menu item opens first. */
+const TAB_BAGIAN: Readonly<Partial<Record<KunciBagian, KunciTab>>> = {
+    kelolaData: 'parameter',
+    kelolaAlat: 'alat',
+    kelolaPelanggan: 'pelanggan',
+    kelolaKemampuan: 'kemampuan',
+    kelolaStandar: 'standar',
+};
+
 let hitungEntri = 0;
 
 function kunciEntri(): string {
@@ -190,8 +196,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             terapkanTema(opsi.akarTema, mode);
             cangkang.setTema(mode);
             univerAPI?.toggleDarkMode(mode === 'gelap');
-            data.setTema(mode === 'gelap');
-            alat.setTema(mode === 'gelap');
+            kelola.setTema(mode === 'gelap');
             acuan.setTema(mode === 'gelap');
         },
     });
@@ -220,14 +225,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBuka: (id) => void controller.buka(id),
     });
     const impor = createImpor({ onBerkas: (berkas) => tambahBerkas(berkas) });
-    const data = createData({
+    // One workbook for every master data list (Parameter Metode, Standar, Alat, Pelanggan, CMC, Pengguna): a cell is saved as it is edited.
+    const kelola = createKelola({
         client: controller.client,
-        buatUniver: buatUniverData,
-        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
-    });
-    const alat = createAlat({
-        client: controller.client,
-        buatUniver: buatUniverData,
+        buatUniver: buatUniverKelola,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
     const pengguna = createPengguna({
@@ -243,18 +244,6 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
         onBerubah: () => void muatLencana(),
-    });
-    const pelanggan = createPelanggan({
-        client: controller.client,
-        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
-    });
-    const kemampuan = createKemampuan({
-        client: controller.client,
-        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
-    });
-    const standar = createStandar({
-        client: controller.client,
-        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
     const acuan = createAcuan({
         client: controller.client,
@@ -272,7 +261,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBerkas: (berkas) => tambahBerkas(berkas),
         onUnduh: () => void unduhAktif(),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pengajuanAkun, pelanggan, kemampuan, standar, acuan, fitur];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, acuan, fitur];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -323,14 +312,14 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         cangkang.setAktif(kunci);
         switch (kunci) {
             case 'kelolaData':
-                tampilkanHalaman(data, cariBagian(kunci).label);
-                // The grid needs its place on screen before Univer is made, so it loads after the page is shown.
-                data.aktif();
-                break;
             case 'kelolaAlat':
-                tampilkanHalaman(alat, cariBagian(kunci).label);
-                // The same as the Data screen: the grid needs its place on screen first. The screen refuses a role that is not Super Admin.
-                alat.aktif();
+            case 'kelolaPelanggan':
+            case 'kelolaKemampuan':
+            case 'kelolaStandar':
+                // One workbook for all of them; the menu item only picks the sheet to open first. The grid needs its place
+                // on screen before Univer is made, so it loads after the page is shown.
+                tampilkanHalaman(kelola, cariBagian(kunci).label);
+                kelola.aktif(TAB_BAGIAN[kunci]);
                 break;
             case 'kelolaPengguna':
                 tampilkanHalaman(pengguna, cariBagian(kunci).label);
@@ -343,18 +332,6 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'pengajuanAkun':
                 tampilkanHalaman(pengajuanAkun, cariBagian(kunci).label);
                 pengajuanAkun.aktif();
-                break;
-            case 'kelolaPelanggan':
-                tampilkanHalaman(pelanggan, cariBagian(kunci).label);
-                pelanggan.aktif();
-                break;
-            case 'kelolaKemampuan':
-                tampilkanHalaman(kemampuan, cariBagian(kunci).label);
-                kemampuan.aktif();
-                break;
-            case 'kelolaStandar':
-                tampilkanHalaman(standar, cariBagian(kunci).label);
-                standar.aktif();
                 break;
             case 'dataAcuan':
                 tampilkanHalaman(acuan, cariBagian(kunci).label);
@@ -461,6 +438,37 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         lepasUniver = createUniverDisposer(panggung.sheetHost, univer, api);
         univerAPI = api;
         return api;
+    }
+
+    /**
+     * The instance of the Kelola Data workbook: the same as the Data screen, plus the sheet add-ons it needs (filter,
+     * sort, dropdowns, notes). They load when the screen is first opened, not when Studio starts.
+     */
+    async function buatUniverKelola(host: HTMLElement): Promise<IUniverData> {
+        const [filter, urut, validasi, catatan] = await Promise.all([
+            import('@univerjs/preset-sheets-filter'),
+            import('@univerjs/preset-sheets-sort'),
+            import('@univerjs/preset-sheets-data-validation'),
+            import('@univerjs/preset-sheets-note'),
+        ]);
+        const { univer, api } = buatUniver(host, 'no-ribbon', [
+            filter.UniverSheetsFilterPreset(),
+            urut.UniverSheetsSortPreset(),
+            validasi.UniverSheetsDataValidationPreset(),
+            catatan.UniverSheetsNotePreset(),
+        ]);
+        let lepas = false;
+        return {
+            api,
+            lepas: () => {
+                if (lepas) {
+                    return;
+                }
+                lepas = true;
+                univer.dispose();
+                host.replaceChildren();
+            },
+        };
     }
 
     /**

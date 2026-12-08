@@ -2478,3 +2478,8 @@ button.sidik-baris:disabled {
         width: 100%;
     }
 }
+
+/* Kelola Data: the sheet gets most of the height; the list of decisions scrolls inside a small panel. */
+.sidik-kelola .sidik-penetapan {
+    max-height: 24%;
+}

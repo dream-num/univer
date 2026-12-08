@@ -1,0 +1,452 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * The tabs of the "Kelola Data" workbook, one `ISpekTab` per entity: which column is which field of the API, which
+ * columns the server computes (locked), and which calls the tab may make. The routes are the ones the server has
+ * (`routes/api.php`, group `studio`); a tab does only what its entity has a route for.
+ *
+ *   Parameter Metode  GET /studio/parameter-metode, POST .../{kunci}/penetapan (a decision that waits for approval)
+ *   Standar           GET, POST, PUT, DELETE /studio/standards
+ *   Alat              GET, POST, PATCH, DELETE /studio/equipments
+ *   Pelanggan         GET, POST, PUT, DELETE /studio/customers
+ *   Kemampuan (CMC)   GET, PUT, DELETE /studio/kemampuan (no POST: a new capability is not made from Studio)
+ *   Pengguna          GET, PUT /studio/users (no POST: it needs a password; no DELETE: an account is deactivated)
+ *
+ * Categories have no Studio route at all, and Data Acuan keeps its own screen (versions, drafts and the approval flow).
+ */
+
+import type {
+    IAlat,
+    IIsiAlat,
+    IIsiKemampuan,
+    IIsiPelanggan,
+    IIsiPengguna,
+    IIsiStandar,
+    IKemampuan,
+    IParameterMetode,
+    IPelanggan,
+    IPengguna,
+    IStandar,
+} from './api/tipe';
+import type { IBaris, IKolom, ISpekTab, Rencana } from './kelola-inti';
+import { teksKonfirmasiHapusKemampuan, teksKonfirmasiLampiran } from './akun-logika';
+import { PERAN_PENGGUNA } from './api/jalur';
+import { labelCakupan, labelStatusPenetapan, penetapanTerakhir } from './data-grid';
+import { bacaSemuaHalaman, nilaiKirim, tanggalHari, teksServer } from './kelola-inti';
+
+const PER_HALAMAN = 100;
+
+function larik(...isi: string[]): string[] {
+    return isi;
+}
+
+// ---------- Parameter Metode ----------
+
+export const TEKS_MENUNGGU_PERSETUJUAN = 'Menunggu persetujuan';
+
+const K_PARAM = { kunci: 0, nama: 1, alat: 2, cakupan: 3, aktif: 4, pilihan: 5, mulai: 6, catatan: 7, status: 8, terakhir: 9 } as const;
+
+/** The newest decision that still waits for the TM, or null. */
+export function penetapanMenunggu(p: IParameterMetode): IParameterMetode['penetapan'][number] | null {
+    let terbaru: IParameterMetode['penetapan'][number] | null = null;
+    for (const x of p.penetapan) {
+        if (x.status === 'menunggu_tm' && (terbaru === null || x.nomor > terbaru.nomor)) {
+            terbaru = x;
+        }
+    }
+    return terbaru;
+}
+
+export function barisParameter(p: IParameterMetode): IBaris {
+    const menunggu = penetapanMenunggu(p);
+    const terakhir = penetapanTerakhir(p);
+    const teksTerakhir = terakhir === null
+        ? 'Belum ada'
+        : `#${terakhir.nomor} ${terakhir.nilai} · ${labelStatusPenetapan(terakhir.status)} · mulai ${terakhir.berlaku_mulai}`;
+    const status = menunggu !== null
+        ? TEKS_MENUNGGU_PERSETUJUAN
+        : terakhir === null ? '' : labelStatusPenetapan(terakhir.status);
+    return {
+        id: p.kunci,
+        ref: p,
+        sel: larik(
+            p.kunci,
+            p.nama,
+            p.alat,
+            labelCakupan(p.lingkup),
+            p.aktif_sekarang,
+            menunggu !== null ? menunggu.nilai : p.aktif_sekarang,
+            menunggu !== null ? tanggalHari(menunggu.berlaku_mulai) : '',
+            menunggu?.catatan ?? '',
+            status,
+            teksTerakhir
+        ),
+    };
+}
+
+const KOLOM_PARAM: readonly IKolom[] = [
+    { kunci: 'kunci', judul: 'Kunci', lebar: 250, peran: 'id' },
+    { kunci: 'nama', judul: 'Parameter', lebar: 280, peran: 'server' },
+    { kunci: 'alat', judul: 'Alat', lebar: 150, peran: 'server' },
+    { kunci: 'cakupan', judul: 'Cakupan', lebar: 170, peran: 'server' },
+    { kunci: 'aktif', judul: 'Berlaku hari ini', lebar: 190, peran: 'server' },
+    {
+        kunci: 'pilihan',
+        judul: 'Pilihan',
+        lebar: 210,
+        peran: 'masukan',
+        field: 'nilai',
+        pilihan: (ref) => (ref as IParameterMetode).pilihan.map((x) => x.kode),
+    },
+    { kunci: 'mulai', judul: 'Berlaku mulai', lebar: 120, peran: 'masukan', tipe: 'tanggal', field: 'berlaku_mulai' },
+    { kunci: 'catatan', judul: 'Catatan', lebar: 220, peran: 'masukan', field: 'catatan' },
+    { kunci: 'status', judul: 'Status penetapan', lebar: 180, peran: 'server' },
+    { kunci: 'terakhir', judul: 'Penetapan terakhir', lebar: 330, peran: 'server' },
+];
+
+export const TEKS_UBAH_PILIHAN_DULU = 'Ubah Pilihan dulu: Berlaku mulai dan Catatan ikut penetapan baru, bukan berdiri sendiri.';
+export const TEKS_ISI_BERLAKU_MULAI = 'Isi Berlaku mulai (TTTT-BB-HH). Penetapan dikirim begitu tanggalnya terisi; Studio tidak menebak tanggal.';
+
+/**
+ * A decision is one cell ("Pilihan") plus the date it starts. It is sent when the choice differs from the one on the
+ * server and the date is there; the server records it as waiting for the TM, so no number moves until it is approved.
+ */
+export function rencanaParameter(sel: readonly string[], baris: IBaris, berubah: readonly number[]): Rencana {
+    const pilihanBerubah = berubah.includes(K_PARAM.pilihan);
+    if (!pilihanBerubah) {
+        return { jenis: 'tunda', kolom: [...berubah], pesan: TEKS_UBAH_PILIHAN_DULU };
+    }
+    const hasilPilihan = nilaiKirim(KOLOM_PARAM[K_PARAM.pilihan], sel[K_PARAM.pilihan], baris.ref);
+    if (!hasilPilihan.ok) {
+        return { jenis: 'tolak', kolom: [K_PARAM.pilihan], pesan: hasilPilihan.pesan };
+    }
+    if (sel[K_PARAM.mulai] === '') {
+        return { jenis: 'tunda', kolom: [K_PARAM.mulai], pesan: TEKS_ISI_BERLAKU_MULAI };
+    }
+    const hasilTanggal = nilaiKirim(KOLOM_PARAM[K_PARAM.mulai], sel[K_PARAM.mulai], baris.ref);
+    if (!hasilTanggal.ok) {
+        return { jenis: 'tolak', kolom: [K_PARAM.mulai], pesan: hasilTanggal.pesan };
+    }
+    const isi: Record<string, unknown> = { nilai: sel[K_PARAM.pilihan], berlaku_mulai: sel[K_PARAM.mulai] };
+    if (sel[K_PARAM.catatan] !== '') {
+        isi.catatan = sel[K_PARAM.catatan];
+    }
+    return { jenis: 'ubah', kolom: [K_PARAM.pilihan, K_PARAM.mulai, K_PARAM.catatan].filter((c) => sel[c] !== '' || berubah.includes(c)), isi };
+}
+
+export const SPEK_PARAMETER: ISpekTab = {
+    kunci: 'parameter',
+    judul: 'Parameter Metode',
+    kolom: KOLOM_PARAM,
+    perluSuperAdmin: false,
+    alasanBacaSaja: 'Parameter Metode tidak bisa dihapus atau diganti langsung; ubah Pilihan untuk mencatat penetapan.',
+    muat: async (c) => (await c.parameterMetode()).map(barisParameter),
+    rencanaKhusus: rencanaParameter,
+    ubah: async (c, baris, isi) => {
+        const p = baris.ref as IParameterMetode;
+        const hasil = await c.catatPenetapan(p.kunci, {
+            nilai: String(isi.nilai),
+            berlaku_mulai: String(isi.berlaku_mulai),
+            ...(typeof isi.catatan === 'string' ? { catatan: isi.catatan } : {}),
+        });
+        return barisParameter({ ...p, penetapan: [...p.penetapan, hasil.penetapan] });
+    },
+};
+
+// ---------- Standar ----------
+
+export function barisStandar(s: IStandar): IBaris {
+    return {
+        id: String(s.id),
+        ref: s,
+        sel: larik(
+            String(s.id),
+            s.nama,
+            s.merk ?? '',
+            s.model ?? '',
+            s.serial_number ?? '',
+            s.no_sertifikat ?? '',
+            s.tertelusur_ke ?? '',
+            tanggalHari(s.berlaku_sampai),
+            s.ketidakpastian ?? '',
+            s.satuan_ketidakpastian ?? '',
+            s.faktor_cakupan ?? '',
+            s.drift ?? '',
+            s.status_kalibrasi ?? '',
+            s.hari_menuju_kadaluarsa === null ? '' : String(s.hari_menuju_kadaluarsa),
+            s.punya_kurva_suhu ? 'Ya' : ''
+        ),
+    };
+}
+
+export const SPEK_STANDAR: ISpekTab = {
+    kunci: 'standar',
+    judul: 'Standar',
+    perluSuperAdmin: true,
+    kolom: [
+        { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
+        { kunci: 'nama', judul: 'Nama', lebar: 240, peran: 'masukan', field: 'nama', wajib: true },
+        { kunci: 'merk', judul: 'Merk', lebar: 130, peran: 'masukan', field: 'merk' },
+        { kunci: 'model', judul: 'Model', lebar: 130, peran: 'masukan', field: 'model' },
+        { kunci: 'serial', judul: 'Nomor seri', lebar: 150, peran: 'masukan', field: 'serial_number' },
+        { kunci: 'sertifikat', judul: 'No. sertifikat', lebar: 150, peran: 'masukan', field: 'no_sertifikat' },
+        { kunci: 'tertelusur', judul: 'Tertelusur ke', lebar: 160, peran: 'masukan', field: 'tertelusur_ke' },
+        { kunci: 'berlaku', judul: 'Berlaku sampai', lebar: 130, peran: 'masukan', tipe: 'tanggal', field: 'berlaku_sampai' },
+        { kunci: 'u', judul: 'Ketidakpastian', lebar: 120, peran: 'masukan', tipe: 'angka', field: 'ketidakpastian' },
+        { kunci: 'satuanU', judul: 'Satuan U', lebar: 90, peran: 'masukan', field: 'satuan_ketidakpastian' },
+        { kunci: 'k', judul: 'Faktor cakupan (k)', lebar: 130, peran: 'masukan', tipe: 'angka', field: 'faktor_cakupan', tidakKosong: true },
+        { kunci: 'drift', judul: 'Drift', lebar: 90, peran: 'masukan', tipe: 'angka', field: 'drift' },
+        { kunci: 'statusKal', judul: 'Status kalibrasi', lebar: 150, peran: 'server' },
+        { kunci: 'hari', judul: 'Hari ke kedaluwarsa', lebar: 140, peran: 'server', tipe: 'bulat' },
+        { kunci: 'kurva', judul: 'Kurva suhu', lebar: 100, peran: 'server' },
+    ],
+    muat: async (c) => (await c.standar()).data.map(barisStandar),
+    tambah: async (c, isi) => barisStandar(await c.tambahStandar(isi as IIsiStandar)),
+    ubah: async (c, baris, isi) => barisStandar(await c.ubahStandar(Number(baris.id), isi as IIsiStandar)),
+    hapus: (c, baris) => c.hapusStandar(Number(baris.id)),
+};
+
+// ---------- Alat ----------
+
+export function barisAlat(a: IAlat): IBaris {
+    return {
+        id: String(a.id),
+        ref: a,
+        sel: larik(
+            String(a.id),
+            a.nama_alat,
+            a.serial_number,
+            a.kategori ?? '',
+            a.pelanggan?.id === null || a.pelanggan?.id === undefined ? '' : String(a.pelanggan.id),
+            a.pelanggan?.nama ?? '',
+            a.merk ?? '',
+            a.model ?? '',
+            a.no_identifikasi ?? '',
+            a.satuan ?? '',
+            a.lokasi ?? '',
+            teksServer(a.range_min),
+            teksServer(a.range_max),
+            a.rentang_ukur ?? '',
+            teksServer(a.resolusi),
+            a.resolusi_rentang === null || a.resolusi_rentang.length === 0 ? '' : JSON.stringify(a.resolusi_rentang),
+            teksServer(a.toleransi),
+            tanggalHari(a.tanggal_kalibrasi_terakhir),
+            tanggalHari(a.tanggal_jatuh_tempo),
+            a.status ?? '',
+            a.nama_alat_kemampuan ?? '',
+            ''
+        ),
+    };
+}
+
+export const SPEK_ALAT: ISpekTab = {
+    kunci: 'alat',
+    judul: 'Alat',
+    perluSuperAdmin: true,
+    kolom: [
+        { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
+        { kunci: 'nama', judul: 'Nama alat', lebar: 220, peran: 'masukan', field: 'nama_alat', wajib: true },
+        { kunci: 'serial', judul: 'Nomor seri', lebar: 150, peran: 'masukan', field: 'serial_number', wajib: true },
+        { kunci: 'kategori', judul: 'Kategori (kode)', lebar: 130, peran: 'masukan', field: 'kategori', wajib: true },
+        { kunci: 'pelangganId', judul: 'ID pelanggan', lebar: 110, peran: 'masukan', tipe: 'bulat', field: 'pelanggan_id', wajib: true },
+        { kunci: 'pelanggan', judul: 'Pelanggan', lebar: 220, peran: 'server' },
+        { kunci: 'merk', judul: 'Merk', lebar: 130, peran: 'masukan', field: 'merk' },
+        { kunci: 'model', judul: 'Model', lebar: 130, peran: 'masukan', field: 'model' },
+        { kunci: 'noIdentifikasi', judul: 'No. identifikasi', lebar: 140, peran: 'masukan', field: 'no_identifikasi' },
+        { kunci: 'satuan', judul: 'Satuan', lebar: 80, peran: 'masukan', field: 'satuan' },
+        { kunci: 'lokasi', judul: 'Lokasi', lebar: 140, peran: 'masukan', field: 'lokasi' },
+        { kunci: 'rangeMin', judul: 'Range min', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_min' },
+        { kunci: 'rangeMax', judul: 'Range maks', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_max' },
+        { kunci: 'rentang', judul: 'Rentang ukur', lebar: 160, peran: 'server' },
+        { kunci: 'resolusi', judul: 'Resolusi', lebar: 90, peran: 'masukan', tipe: 'angka', field: 'resolusi' },
+        { kunci: 'resolusiRentang', judul: 'Resolusi rentang (JSON)', lebar: 230, peran: 'masukan', tipe: 'json', field: 'resolusi_rentang' },
+        { kunci: 'toleransi', judul: 'Toleransi', lebar: 90, peran: 'masukan', tipe: 'angka', field: 'toleransi' },
+        { kunci: 'kalibrasi', judul: 'Kalibrasi terakhir', lebar: 140, peran: 'masukan', tipe: 'tanggal', field: 'tanggal_kalibrasi_terakhir' },
+        { kunci: 'jatuhTempo', judul: 'Jatuh tempo', lebar: 120, peran: 'masukan', tipe: 'tanggal', field: 'tanggal_jatuh_tempo' },
+        { kunci: 'status', judul: 'Status', lebar: 100, peran: 'masukan', field: 'status', tidakKosong: true, pilihan: ['aktif', 'nonaktif'] },
+        { kunci: 'namaKemampuan', judul: 'Nama alat kemampuan', lebar: 190, peran: 'masukan', field: 'nama_alat_kemampuan' },
+        { kunci: 'catatan', judul: 'Catatan (tulis saja)', lebar: 210, peran: 'masukan', field: 'catatan' },
+    ],
+    muat: async (c) => {
+        const { data } = await bacaSemuaHalaman((halaman) => c.alat({ page: halaman, per_page: PER_HALAMAN }));
+        return data.map(barisAlat);
+    },
+    tambah: async (c, isi) => barisAlat(await c.tambahAlat(isi as IIsiAlat)),
+    ubah: async (c, baris, isi) => barisAlat(await c.ubahAlat(Number(baris.id), isi as IIsiAlat)),
+    hapus: (c, baris) => c.hapusAlat(Number(baris.id)),
+};
+
+// ---------- Pelanggan ----------
+
+export function barisPelanggan(p: IPelanggan): IBaris {
+    return {
+        id: String(p.id),
+        ref: p,
+        sel: larik(String(p.id), p.nama, p.alamat ?? '', p.contact_person ?? '', p.telepon ?? '', p.email ?? '', p.jumlah_alat === null ? '' : String(p.jumlah_alat)),
+    };
+}
+
+export const SPEK_PELANGGAN: ISpekTab = {
+    kunci: 'pelanggan',
+    judul: 'Pelanggan',
+    perluSuperAdmin: true,
+    kolom: [
+        { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
+        { kunci: 'nama', judul: 'Nama', lebar: 260, peran: 'masukan', field: 'nama', wajib: true },
+        { kunci: 'alamat', judul: 'Alamat', lebar: 280, peran: 'masukan', field: 'alamat' },
+        { kunci: 'kontak', judul: 'Contact person', lebar: 170, peran: 'masukan', field: 'contact_person' },
+        { kunci: 'telepon', judul: 'Telepon', lebar: 130, peran: 'masukan', field: 'telepon' },
+        { kunci: 'email', judul: 'Email', lebar: 210, peran: 'masukan', field: 'email' },
+        { kunci: 'jumlahAlat', judul: 'Jumlah alat', lebar: 110, peran: 'server', tipe: 'bulat' },
+    ],
+    muat: async (c) => {
+        const { data } = await bacaSemuaHalaman((halaman) => c.pelanggan({ page: halaman }));
+        return data.map(barisPelanggan);
+    },
+    tambah: async (c, isi) => barisPelanggan(await c.tambahPelanggan(isi as IIsiPelanggan)),
+    ubah: async (c, baris, isi) => barisPelanggan(await c.ubahPelanggan(Number(baris.id), isi as IIsiPelanggan)),
+    hapus: (c, baris) => c.hapusPelanggan(Number(baris.id)),
+};
+
+// ---------- Kemampuan (CMC) ----------
+
+export const ALASAN_LEMBAR = 'Sunting dari lembar Kelola Data Studio';
+
+export function barisKemampuan(k: IKemampuan): IBaris {
+    return {
+        id: String(k.id),
+        ref: k,
+        sel: larik(
+            String(k.id),
+            k.kategori_kode ?? '',
+            k.nama_alat,
+            k.parameter ?? '',
+            k.range_min ?? '',
+            k.range_max ?? '',
+            k.range_note ?? '',
+            k.satuan ?? '',
+            k.ketidakpastian_terbaik ?? '',
+            k.satuan_ketidakpastian ?? '',
+            k.faktor_cakupan ?? '',
+            k.metode ?? '',
+            k.keterangan ?? '',
+            k.dari_akreditasi ? 'Lampiran akreditasi' : (k.sumber ?? '')
+        ),
+    };
+}
+
+export const SPEK_KEMAMPUAN: ISpekTab = {
+    kunci: 'kemampuan',
+    judul: 'CMC',
+    perluSuperAdmin: true,
+    alasanBacaSaja: 'Kemampuan baru tidak dibuat dari Studio.',
+    kolom: [
+        { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
+        { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'server' },
+        { kunci: 'namaAlat', judul: 'Nama alat', lebar: 240, peran: 'server' },
+        { kunci: 'parameter', judul: 'Parameter', lebar: 190, peran: 'server' },
+        { kunci: 'rangeMin', judul: 'Range min', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_min' },
+        { kunci: 'rangeMax', judul: 'Range maks', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_max' },
+        { kunci: 'rangeNote', judul: 'Catatan rentang', lebar: 170, peran: 'masukan', field: 'range_note' },
+        { kunci: 'satuan', judul: 'Satuan', lebar: 90, peran: 'masukan', field: 'satuan' },
+        { kunci: 'u', judul: 'Ketidakpastian terbaik', lebar: 160, peran: 'masukan', tipe: 'angka', field: 'ketidakpastian_terbaik', tidakKosong: true },
+        { kunci: 'satuanU', judul: 'Satuan U', lebar: 90, peran: 'masukan', field: 'satuan_ketidakpastian', tidakKosong: true },
+        { kunci: 'k', judul: 'Faktor cakupan (k)', lebar: 130, peran: 'masukan', tipe: 'angka', field: 'faktor_cakupan', tidakKosong: true },
+        { kunci: 'metode', judul: 'Metode', lebar: 180, peran: 'masukan', field: 'metode' },
+        { kunci: 'keterangan', judul: 'Keterangan', lebar: 220, peran: 'masukan', field: 'keterangan' },
+        { kunci: 'sumber', judul: 'Sumber', lebar: 170, peran: 'server' },
+    ],
+    muat: async (c) => {
+        const { data } = await bacaSemuaHalaman((halaman) => c.kemampuan({ page: halaman }));
+        return data.map(barisKemampuan);
+    },
+    ubah: async (c, baris, isi) => {
+        const k = baris.ref as IKemampuan;
+        const body: IIsiKemampuan = {
+            ...(isi as Partial<IIsiKemampuan>),
+            alasan: `${ALASAN_LEMBAR}: ${Object.keys(isi).join(', ')}`,
+            ...(k.dari_akreditasi ? { konfirmasi_lampiran: true } : {}),
+        };
+        return barisKemampuan((await c.ubahKemampuan(k.id, body)).kemampuan);
+    },
+    hapus: (c, baris) => {
+        const k = baris.ref as IKemampuan;
+        return c.hapusKemampuan(k.id, `${ALASAN_LEMBAR}: hapus baris`, k.dari_akreditasi);
+    },
+    perluKonfirmasi: (baris) => {
+        const k = baris.ref as IKemampuan;
+        return k.dari_akreditasi ? teksKonfirmasiLampiran(k.nama_alat) : undefined;
+    },
+};
+
+/** The question before a capability row is deleted. */
+export function pertanyaanHapusKemampuan(k: IKemampuan): string {
+    const dasar = teksKonfirmasiHapusKemampuan(k.nama_alat);
+    return k.dari_akreditasi ? `${dasar} ${teksKonfirmasiLampiran(k.nama_alat)}` : dasar;
+}
+
+// ---------- Pengguna ----------
+
+export function barisPengguna(p: IPengguna): IBaris {
+    return {
+        id: String(p.id),
+        ref: p,
+        sel: larik(String(p.id), p.nama, p.email ?? '', p.employee_id ?? '', p.department ?? '', p.role, p.kode_teknisi ?? '', p.status),
+    };
+}
+
+export const SPEK_PENGGUNA: ISpekTab = {
+    kunci: 'pengguna',
+    judul: 'Pengguna',
+    perluSuperAdmin: true,
+    alasanBacaSaja: 'Akun lab tidak dibuat atau dihapus dari lembar: akun baru butuh sandi, dan akun dinonaktifkan, bukan dihapus. Pakai layar Pengguna.',
+    kolom: [
+        { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
+        { kunci: 'nama', judul: 'Nama', lebar: 220, peran: 'masukan', field: 'nama', tidakKosong: true },
+        { kunci: 'email', judul: 'Email', lebar: 240, peran: 'masukan', field: 'email', tidakKosong: true },
+        { kunci: 'pegawai', judul: 'ID pegawai', lebar: 120, peran: 'masukan', field: 'employee_id', tidakKosong: true },
+        { kunci: 'departemen', judul: 'Departemen', lebar: 170, peran: 'masukan', field: 'department' },
+        { kunci: 'peran', judul: 'Peran', lebar: 110, peran: 'masukan', field: 'role', tidakKosong: true, pilihan: PERAN_PENGGUNA },
+        { kunci: 'kodeTeknisi', judul: 'Kode teknisi', lebar: 110, peran: 'server' },
+        { kunci: 'status', judul: 'Status', lebar: 100, peran: 'server' },
+    ],
+    muat: async (c) => {
+        const { data } = await bacaSemuaHalaman((halaman) => c.pengguna({ page: halaman }));
+        return data.map(barisPengguna);
+    },
+    ubah: async (c, baris, isi) => barisPengguna(await c.ubahPengguna(Number(baris.id), isi as IIsiPengguna)),
+};
+
+/** Every tab, in the order of the sheet bar. */
+export const SEMUA_TAB: readonly ISpekTab[] = [SPEK_PARAMETER, SPEK_STANDAR, SPEK_ALAT, SPEK_PELANGGAN, SPEK_KEMAMPUAN, SPEK_PENGGUNA];
+
+export function cariTab(kunci: string): ISpekTab | undefined {
+    return SEMUA_TAB.find((t) => t.kunci === kunci);
+}
+
+/** Whether this account may type in the tab. The server decides in the end; a read only tab refuses every change. */
+export function bolehUbahTab(spek: ISpekTab, peran: string | null | undefined): boolean {
+    if (peran === null || peran === undefined) {
+        return false;
+    }
+    return spek.perluSuperAdmin ? peran === 'super_admin' : ['super_admin', 'studio'].includes(peran);
+}
+
+/** The tabs this account sees: Parameter Metode for every role that may open Kelola Data, the rest for Super Admin only. */
+export function tabUntukPeran(peran: string | null | undefined): ISpekTab[] {
+    return SEMUA_TAB.filter((t) => !t.perluSuperAdmin || peran === 'super_admin');
+}

@@ -1,0 +1,74 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { IDocumentBody } from '../../../../types/interfaces';
+import type { TextXAction } from '../action-types';
+import { TextXActionType } from '../action-types';
+import { buildDocumentRevisionDecision, trackDocumentTextActions } from '../document-revision';
+import { TextX } from '../text-x';
+import { trackWordRunFormatting } from '../word-run-format';
+
+const alice = { id: 'a', name: 'Alice' };
+const bob = { id: 'b', name: 'Bob' };
+const date = '2026-01-01T00:00:00Z';
+
+function editSize(start: number, len: number, fs: number): TextXAction[] {
+    return [
+        { t: TextXActionType.RETAIN, len: start },
+        { t: TextXActionType.RETAIN, len, body: { dataStream: '', textRuns: [{ st: 0, ed: len, ts: { fs } }] } },
+    ];
+}
+
+describe('Word character-format ownership', () => {
+    it.each(['accept', 'reject'] as const)('preserves both sides of a split run and the named style on %s', (decision) => {
+        const body: IDocumentBody = { dataStream: 'A中文😀Z\r\n', textRuns: [{ st: 0, ed: 6, sId: 'Quote', ts: { fs: 12, it: 1 } }] };
+        TextX.apply(body, trackDocumentTextActions(body, editSize(0, 6, 18), alice, () => 'first', date));
+        const actions = trackWordRunFormatting(body, editSize(1, 4, 22), bob, date, () => 'second', new Set())!;
+        TextX.apply(body, JSON.parse(JSON.stringify(actions)));
+        expect(body.revisions).toMatchObject({
+            first: { author: alice, spans: [{ start: 0, end: 1 }, { start: 5, end: 6 }] },
+            second: { author: bob, spans: [{ start: 1, end: 5 }], properties: [{ parent: 'ts', key: 'fs', before: 12, after: 22 }] },
+        });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'first', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'second', decision));
+        const run = (st: number, ed: number, fs: number) => ({ st, ed, sId: 'Quote', ts: { fs, it: 1 } });
+        expect(body.textRuns).toEqual(decision === 'accept' ? [run(0, 1, 12), run(1, 5, 22), run(5, 6, 12)] : [run(0, 6, 12)]);
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each(['reply', 'deleted text'] as const)('retains an earlier proposal referenced by %s when another author changes the same run', (reference) => {
+        const body: IDocumentBody = { dataStream: 'abc\r\n' };
+        TextX.apply(body, trackDocumentTextActions(body, editSize(0, 3, 18), alice, () => 'first', date));
+        const replies = new Set<string>();
+        if (reference === 'reply') {
+            replies.add('first');
+        } else {
+            TextX.apply(body, trackDocumentTextActions(body, [{ t: TextXActionType.RETAIN, len: 2 }, { t: TextXActionType.DELETE, len: 1 }], bob, () => 'deletion', date));
+            expect(body.revisions?.deletion).toMatchObject({ sourceFormats: [{ revisionId: 'first' }] });
+        }
+        const edit = editSize(0, reference === 'reply' ? 3 : 2, 22);
+        expect(trackWordRunFormatting(body, edit, bob, date, () => 'next', replies)).toBeUndefined();
+        TextX.apply(body, trackDocumentTextActions(body, edit, bob, () => 'next', date));
+        expect(body.revisions?.first).toMatchObject({ author: alice });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'next', 'reject'));
+        if (reference === 'deleted text') TextX.apply(body, buildDocumentRevisionDecision(body, 'deletion', 'reject'));
+        expect(body.dataStream).toBe('abc\r\n');
+        expect(body.textRuns).toEqual([{ st: 0, ed: 3, ts: { fs: 18 } }]);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'first', 'reject'));
+        expect(body.textRuns ?? []).toEqual([]);
+    });
+});

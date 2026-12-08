@@ -35,6 +35,7 @@ import type {
 } from '@univerjs/core';
 import {
     buildDocumentRevisionDecision,
+    buildScopedMoveDecision,
     BuildTextUtils,
     captureDocumentRevisionAnchors,
     CustomDecorationType,
@@ -42,13 +43,16 @@ import {
     deletesDocumentRevisionText,
     generateRandomId,
     getBodySliceForTextXAction,
+    getDeletedCellControlEffect,
     getDocumentNestedInsertionContent,
     getDocumentReviewCardGroups,
+    getDocumentReviewKind,
     getDocumentReviewSchema,
     getDrawingTextSegmentId,
     getDocumentReviewTextRuns,
     getDocumentTrackedChangeIds,
     getDocumentTrackedChangesById,
+    getMergedCellDeletionIds,
     getRemovableInsertionSpans,
     getRevisionUpdates,
     getRichTextEditPath,
@@ -73,10 +77,11 @@ import { Subject } from 'rxjs';
 import { DocSkeletonManagerService } from './doc-skeleton-manager.service';
 import { DocTextResolverService } from './doc-text-resolver.service';
 import { buildHeaderFooterOptionEdit, getHeaderFooterFormatEdit, isEmptyHeaderFooterCreation, isReviewHeaderFooterLink } from './review-header-footer';
+import { refreshAcceptedDateField } from './review-date-field';
 import { getReviewNoteResources, noteResourceActions, trackedNoteResource } from './review-notes';
 import { getReviewDrawingLayout } from './review-picture-layout';
-import { getTableFormatEdit, rejectTableFormat, trackTableFormatEdit } from './review-table';
-import { deletedRowRequest, getInsertedTableRows, removeRevisedRows, trackDeletedRows, trackInsertedRows } from './review-table-rows';
+import { getTableFormatEdit, rejectTableFormat, reviewCompetingResizes, trackTableFormatEdit } from './review-table';
+import { deletedRowRequest, getInsertedTableRows, removeRevisedCell, removeRevisedRows, trackDeletedRows, trackInsertedRows } from './review-table-rows';
 
 export const REVIEW_DOCUMENT_REVISION_COMMAND_ID = 'doc.command.review-revision';
 
@@ -89,7 +94,7 @@ export interface IDeletedFragmentRange {
 }
 
 export type IDocumentReviewSubmission = (
-    | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; afterDecisions?: string[]; groupRevisionIds?: string[] }
+    | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[] }
     | { kind: 'reply'; revisionId: string; messageId: string; parentId?: string; body: IDocumentBody; author: IDocumentRevisionAuthor; date: string }
     | { kind: 'suggest'; author: IDocumentRevisionAuthor; date: string; revisionIds: string[]; fragmentDelete?: IDeletedFragmentRange; preparation?: 'headerFooter' | 'headerFooterOptions' | 'headerFooterLink' | 'pictureLayout' | 'note' | 'move' | 'deleteRows' | 'wordRunFormat' | 'drawingLayout' }
 ) & { operationId?: string; fromRevision?: number };
@@ -117,8 +122,8 @@ export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocum
         return serializeRevisionContent([revision.kind, revision.author, revision.target, revision.properties,
             parts.map(({ body: source, start, end }) => source.dataStream.slice(start, end)).join('')]);
     }
-    if ((revision.kind === 'insert' || revision.kind === 'deleteTableRow') && revision.tableRow) {
-        return serializeRevisionContent([revision.kind, revision.tableRow, revision.author,
+    if ((revision.kind === 'insert' || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell') && (revision.tableRow || revision.tableCell)) {
+        return serializeRevisionContent([revision.kind, revision.tableRow ?? revision.tableCell, revision.author,
             getRemovableInsertionSpans(body, revision).map(({ start, end }) => getBodySliceForTextXAction(body, start, end, false))]);
     }
     if ('spans' in revision) {
@@ -303,13 +308,16 @@ function releaseResolvedResources(
     segmentId: string,
     body: IDocumentBody,
     actions: TextXAction[],
-    removedBlocks?: Iterable<string>,
-    removedNotes?: Iterable<string>
+    resources: {
+        removedBlocks?: Iterable<string>;
+        removedNotes?: Iterable<string>;
+        onReleaseNote?: (noteId: string, body: IDocumentBody) => void;
+    } = {}
 ): JSONXActions {
     const snapshot = document.getSnapshot();
     if (!snapshot.notes && !snapshot.drawings) return null;
-    const drawings = new Set(removedBlocks);
-    const notes = new Set(removedNotes);
+    const drawings = new Set(resources.removedBlocks);
+    const notes = new Set(resources.removedNotes);
     function visitParts(part: IDocumentBody, visit: (ids: Set<string>, id: string) => void, start = 0, end = part.dataStream.length): void {
         for (const block of part.customBlocks ?? []) {
             if (block.startIndex >= start && block.startIndex < end) visit(drawings, block.blockId);
@@ -356,7 +364,10 @@ function releaseResolvedResources(
     for (const action of BuildTextUtils.drawing.removeById(snapshot, drawings, segmentId, retainedDrawings)) cleanup = JSONX.compose(cleanup, action);
     for (const id of notes) {
         const note = snapshot.notes?.[id];
-        if (note) cleanup = JSONX.compose(cleanup, JSONX.getInstance().removeOp(['notes', id], note));
+        if (note) {
+            resources.onReleaseNote?.(id, note.body);
+            cleanup = JSONX.compose(cleanup, JSONX.getInstance().removeOp(['notes', id], note));
+        }
     }
     return cleanup;
 }
@@ -500,6 +511,64 @@ export function assertDocumentCommentReplayOwner(document: DocumentDataModel, se
     });
 }
 
+/** Include surviving edits inside a moved word when returning it to its source. */
+function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocumentBody {
+    if (ids.length !== 2) return body;
+    const revisions = body.revisions!;
+    const from = ids.find((id) => revisions[id].kind === 'delete');
+    const to = ids.find((id) => revisions[id].kind === 'insert');
+    if (!from || !to) return body;
+    const source = revisions[from];
+    const target = revisions[to];
+    if (source.kind !== 'delete' || target.kind !== 'insert' || !target.spans.length ||
+        source.sourceSpans?.length || source.sourceFormats?.length) return body;
+    const spans = target.spans;
+    const start = spans[0].start;
+    const end = spans[spans.length - 1].end;
+    const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
+    if (movedText !== source.fragment.dataStream) {
+        // Word returns the destination's current runs to the source when rejecting a named text move.
+        // Structural moves and fragments with independently owned changes use their own restoration rules.
+        if (spans.length !== 1 || target.tableRow || target.tableCell || source.previousFieldCache || source.commentReferenceId) return body;
+        if (Object.entries(revisions).some(([id, r]) => id !== from && id !== to &&
+            ('at' in r ? start < r.at.offset && r.at.offset < end : r.spans.some((s) => s.start < end && s.end > start)))) return body;
+        const fragment = getBodySliceForTextXAction(body, start, end, false);
+        const plain = (part: IDocumentBody) => !/[\u0000-\u001F]/u.test(part.dataStream) &&
+            Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
+        if (!plain(source.fragment) || !plain(fragment)) return body;
+        return { ...body, revisions: { ...revisions, [from]: { ...source, fragment } } };
+    }
+    if (spans.length < 2) return body;
+    const sourceSpans: NonNullable<IDocumentDeleteRevision['sourceSpans']> = [];
+    const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
+    const edits: TextXAction[] = [];
+    // Clients can receive the same revisions in different orders. The decision is compared on the wire.
+    const orderedIds = Object.keys(revisions).sort();
+    for (let i = 1; i < spans.length; i++) {
+        const previous = spans[i - 1];
+        const next = spans[i].start;
+        const gap = getBodySliceForTextXAction(body, previous.end, next, false);
+        if (/[\u0000-\u001F]/u.test(gap.dataStream) || Object.entries(gap).some(([key, value]) =>
+            key !== 'textRuns' && key !== 'dataStream' && value != null && !(Array.isArray(value) && !value.length))) return body;
+        edits.push({ t: TextXActionType.RETAIN, len: previous.end - previous.start },
+            { t: TextXActionType.INSERT, len: next - previous.end, body: gap });
+        for (const revisionId of orderedIds) {
+            const entry = revisions[revisionId];
+            if (entry.kind !== 'insert' && !(entry.kind === 'format' && entry.target === 'textRun')) continue;
+            for (const span of entry.spans) {
+                const left = Math.max(previous.end, span.start);
+                const right = Math.min(next, span.end);
+                if (left < right) (entry.kind === 'format' ? sourceFormats : sourceSpans).push({ revisionId, start: left - start, end: right - start });
+            }
+        }
+    }
+    const fragment = TextX.apply(Tools.deepClone(source.fragment), edits);
+    return { ...body, revisions: { ...revisions,
+        [from]: { ...source, fragment, ...(sourceSpans.length && { sourceSpans }), ...(sourceFormats.length && { sourceFormats }) },
+        [to]: { ...target, spans: [{ start, end }] },
+    } };
+}
+
 /** Deterministic mutation shared by the submitting client and the collaboration authority. */
 export function buildDocumentReviewActions(
     document: DocumentDataModel,
@@ -564,9 +633,13 @@ export function buildDocumentReviewActions(
             throw new Error('Refresh the changed revision group before reviewing it.');
         }
     }
+    if (revision.kind === 'format' && revision.target === 'tableCell' && revision.properties[0]?.key === 'rowSpan') {
+        const deletions = getMergedCellDeletionIds(note ? note.tableSource : snapshot.tableSource, body, revision);
+        if (deletions.length) members = [revisionId, ...deletions];
+    }
     if (revision.moveId) {
         const other = Object.keys(body.revisions!).filter((id) => id !== revisionId && body.revisions![id].moveId === revision.moveId).sort();
-        if (!other.some((id) => ('at' in body.revisions![id]) !== ('at' in revision))) throw new Error('Missing paired move endpoint.');
+        if (!other.some((id) => getDocumentReviewKind(body.revisions![id]) !== getDocumentReviewKind(revision))) throw new Error('Missing paired move endpoint.');
         members = [revisionId, ...other];
     }
     if (submission.decision === 'reject' && note && (members ?? [revisionId]).some((id) => {
@@ -575,17 +648,28 @@ export function buildDocumentReviewActions(
     }) && hasFollowingNote(snapshot, segmentId, note.type)) {
         throw new Error('The paragraph mark before a following note cannot be rejected.');
     }
-    let actions = buildDocumentRevisionDecision(body, revisionId, submission.decision);
+    const scoped = revision.moveId && members ? buildScopedMoveDecision(body, members, submission.decision) : undefined;
+    const decisionBody = !scoped && revision.moveId && members && submission.decision === 'reject' ? bodyForRejectedMove(body, members) : body;
+    let actions = scoped ?? buildDocumentRevisionDecision(decisionBody, revisionId, submission.decision);
     const location = segmentId ? { segmentId } : {};
     const decisions: NonNullable<IDocumentReview['decisions']> = { [revisionId]: { author, date, result, ...location } };
     if (members) {
         decisions[revisionId].groupRevisionIds = [...members];
-        const projected = TextX.apply(Tools.deepClone(body), actions);
+        const projected = TextX.apply(Tools.deepClone(decisionBody), actions);
         for (const id of members.slice(1)) {
-            const next = buildDocumentRevisionDecision(projected, id, submission.decision);
-            TextX.apply(projected, next);
-            actions = TextX.compose(actions, next);
+            if (!scoped) {
+                const next = buildDocumentRevisionDecision(projected, id, submission.decision);
+                TextX.apply(projected, next);
+                actions = TextX.compose(actions, next);
+            }
             decisions[id] = { author, date, result, ...location };
+        }
+    }
+    if (submission.decision === 'accept' && submission.fieldTimezoneOffset !== undefined) {
+        const edit = refreshAcceptedDateField(body, revisionId, date, submission.fieldTimezoneOffset, snapshot.locale);
+        if (edit) {
+            const accepted = TextX.apply(Tools.deepClone(body), actions);
+            actions = TextX.compose(actions, TextX.makeInvertible(edit, accepted));
         }
     }
     if (revision.kind === 'delete' && revision.commentReferenceId && revision.source?.id && !revision.fragment.dataStream && submission.decision === 'accept') {
@@ -606,14 +690,52 @@ export function buildDocumentReviewActions(
             decisions[update.revisionId] = { author, date, result: 'invalidated', ...location };
         }
     }
+    let restoreTable: JSONXActions = null;
+    if (revision.kind === 'format' && revision.tableId) {
+        const children = (members?.slice(1) ?? []).map((id) => body.revisions![id]).filter((child) => child.kind === 'format');
+        const grid = children.find((child) => child.target === 'tableGrid');
+        const competing = grid?.tableSizeRevisionId === revisionId ? reviewCompetingResizes(body, revision, grid, submission.decision) : undefined;
+        if (competing?.updates.length) {
+            const updates = TextX.makeInvertible([{ t: TextXActionType.RETAIN, len: 0, revisionUpdates: competing.updates }], body);
+            actions = TextX.compose(actions, updates);
+        }
+        if (submission.decision === 'reject') {
+            restoreTable = rejectTableFormat(document, segmentId, competing?.size ?? revision, competing?.grid ?? grid);
+            for (const child of children) {
+                restoreTable = JSONX.compose(restoreTable, rejectTableFormat(document, segmentId, child === grid && competing ? competing.grid : child));
+            }
+        }
+    } else {
+        const rows = (members ?? [revisionId]).map((id) => body.revisions![id]).filter((r) =>
+            (r.kind === 'insert' && !!r.tableRow && submission.decision === 'reject') || (r.kind === 'deleteTableRow' && submission.decision === 'accept'));
+        restoreTable = removeRevisedRows(document, segmentId, rows);
+        if ((revision.kind === 'deleteTableCell' && submission.decision === 'accept') ||
+            (revision.kind === 'insert' && revision.tableCell && submission.decision === 'reject')) {
+            const effect = revision.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
+            if (effect?.removeCells !== 0) restoreTable = removeRevisedCell(document, segmentId, revision.tableCell!.tableId, revision.spans[0].start, effect?.removeCells);
+        }
+    }
+    if (scoped && members) {
+        const source = members.map((id) => body.revisions![id]).find((r) => r.kind === 'delete' && r.moveRange?.tableId);
+        const tableId = source?.moveRange?.tableId;
+        const table = tableId && (note ?? snapshot).tableSource?.[tableId];
+        if (tableId && table) {
+            const path = note ? ['notes', segmentId, 'tableSource', tableId] : ['tableSource', tableId];
+            restoreTable = JSONX.compose(restoreTable, JSONX.getInstance().removeOp(path, table));
+        }
+    }
+    const cleanup = releaseResolvedResources(document, segmentId, body, actions, {
+        onReleaseNote(id, noteBody) {
+            for (const child of Object.keys(noteBody.revisions ?? {})) {
+                decisions[child] = { author, date, result: 'invalidated', segmentId: id };
+            }
+        },
+    });
     const decision = JSONX.compose(
         JSONX.getInstance().editOp(actions, getRichTextEditPath(document, segmentId)),
         insertReviewEntries(snapshot, 'decisions', decisions)
     );
-    const restoreTable = revision.kind === 'format' && revision.tableId && submission.decision === 'reject'
-        ? rejectTableFormat(document, segmentId, revision)
-        : ((revision.kind === 'insert' && revision.tableRow && submission.decision === 'reject') || (revision.kind === 'deleteTableRow' && submission.decision === 'accept')) ? removeRevisedRows(document, segmentId, revision) : null;
-    return JSONX.compose(JSONX.compose(decision, restoreTable), releaseResolvedResources(document, segmentId, body, actions));
+    return JSONX.compose(JSONX.compose(decision, restoreTable), cleanup);
 }
 
 /** A suggested edit may contain only one text operation on the selected segment. */
@@ -687,7 +809,7 @@ function trackSuggestedEdit(document: DocumentDataModel, segmentId: string, part
     const tracked = trackDocumentTextActions(body, withoutRevisionUpdates(edit), author, createId, date, trackMove);
     const text = JSONX.getInstance().editOp(tracked, path);
     const snapshot = document.getSnapshot();
-    const cleanup = removed.length || notes.removed.size ? releaseResolvedResources(document, segmentId, body, tracked, removed, notes.removed) : null;
+    const cleanup = removed.length || notes.removed.size ? releaseResolvedResources(document, segmentId, body, tracked, { removedBlocks: removed, removedNotes: notes.removed }) : null;
     const change = cleanup || drawings.length ? suggestedDrawingActions(snapshot, segmentId, text, cleanup, drawings) : text;
     return notes.inserted.length ? JSONX.compose(change, noteResourceActions(snapshot, notes.inserted.map((note) => trackedNoteResource(note, author, date, createId)))) : change;
 }
@@ -881,6 +1003,37 @@ export function checkDirectDocumentReviewEdit(document: DocumentDataModel, segme
 }
 
 /** Rebuild the permitted edit against the server's current body before replaying transmitted actions. */
+/** Old writers enumerated sibling deletions at a restored anchor in local map order. */
+function orderSiblingDeletionUpdates(actions: JSONXActions): JSONXActions {
+    if (!actions) return actions;
+    const copy = Tools.deepClone(actions);
+    JSON1.type.readCursor(copy).traverse(null, (component) => {
+        if (component.et !== TextX.id || !Array.isArray(component.e)) return;
+        for (const action of component.e as TextXAction[]) {
+            if (action.t !== TextXActionType.RETAIN || !Array.isArray(action.revisionUpdates)) continue;
+            const [decision, ...siblings] = action.revisionUpdates;
+            const previous = decision?.decisionDependencies;
+            if (decision?.decision !== 'reject' || siblings.length < 2 || !Array.isArray(previous) || previous.length !== siblings.length) continue;
+            const first = previous[0]?.revision;
+            if (!first || !('at' in first)) continue;
+            const ids = new Set([decision.revisionId]);
+            const independent = siblings.every((update, i) => {
+                const before = previous[i];
+                if (!update?.revision || !before?.revision || before.revisionId !== update.revisionId ||
+                    !('at' in update.revision) || !('at' in before.revision) || before.revision.at.offset !== first.at.offset ||
+                    ids.has(update.revisionId)) return false;
+                ids.add(update.revisionId);
+                return true;
+            });
+            if (!independent) continue;
+            const compare = (a: IDocumentRevisionUpdate, b: IDocumentRevisionUpdate) => a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0;
+            action.revisionUpdates = [decision, ...siblings.sort(compare)];
+            decision.decisionDependencies = previous.sort(compare);
+        }
+    });
+    return copy;
+}
+
 export function validateDocumentReviewSubmission(
     document: DocumentDataModel,
     segmentId: string,
@@ -949,7 +1102,7 @@ export function validateDocumentReviewSubmission(
         const rows = compound && getInsertedTableRows(document, segmentId, actions);
         const table = compound && !rows && getTableFormatEdit(document, segmentId, actions);
         expected = rows ? trackInsertedRows(rows, submission.author, submission.date, nextId)
-            : table ? trackTableFormatEdit(table, submission.author, submission.date, nextId)
+            : table ? trackTableFormatEdit(table, submission.author, submission.date, nextId, table.submittedResizeLink)
             : trackSuggestedEdit(document, segmentId, getSuggestedEditParts(document, segmentId, actions), submission.author, nextId, submission.date, submission.preparation === 'move');
         if (index !== submission.revisionIds.length) throw new Error('Invalid suggestion identities.');
     } else {
@@ -960,7 +1113,34 @@ export function validateDocumentReviewSubmission(
     // JSON serialization drops optional undefined properties when the operation goes over the wire.
     const canonical = JSON.parse(JSON.stringify(expected)) as JSONXActions;
     if (Tools.diffValue(canonical, actions)) return;
+    // Preparing local undo can attach the previous range or deleted body to the transmitted action.
+    // Verify it against the same snapshot before accepting that representation.
+    if (canonical) {
+        const withUndo = Tools.deepClone(canonical);
+        JSONX.invertWithDoc(withUndo, document.getSnapshot());
+        if (Tools.diffValue(JSON.parse(JSON.stringify(withUndo)), actions)) return;
+    }
+    // Older writers did not capture a paragraph's identity when recording a split.
+    if (submission.kind === 'suggest' && canonical) {
+        const legacy = Tools.deepClone(canonical);
+        let hasSplit = false;
+        JSON1.type.readCursor(legacy).traverse(null, (component) => {
+            if (component.et !== TextX.id || !Array.isArray(component.e)) return;
+            for (const { revision } of getRevisionUpdates(component.e as TextXAction[])) {
+                if (revision?.kind === 'insertParagraphMark' && revision.splitParagraphId) {
+                    delete revision.splitParagraphId;
+                    hasSplit = true;
+                }
+            }
+        });
+        if (hasSplit) {
+            if (Tools.diffValue(legacy, actions)) return;
+            JSONX.invertWithDoc(legacy, document.getSnapshot());
+            if (Tools.diffValue(JSON.parse(JSON.stringify(legacy)), actions)) return;
+        }
+    }
     if (submission.kind === 'decision' && canonical) {
+        if (submission.decision === 'reject' && Tools.diffValue(orderSiblingDeletionUpdates(canonical), orderSiblingDeletionUpdates(actions))) return;
         // Older clients marked the captured DELETE body while constructing their inverse INSERT.
         const legacy = Tools.deepClone(canonical);
         let markedParagraphs = false;

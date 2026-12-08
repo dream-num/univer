@@ -29,6 +29,12 @@ interface IFieldCodeEdit {
     deleted: boolean;
 }
 
+export function isListNumberRevision(revision: IDocumentFormatRevision): boolean {
+    const [property] = revision.properties;
+    return revision.properties.length === 1 && property?.key === 'originalNumber' && typeof property.before === 'string' &&
+        property.after === undefined && !property.parent && !property.previousRevisionId;
+}
+
 export function getFieldCodeEdit(revision: IDocumentFormatRevision): IFieldCodeEdit | undefined {
     const [property] = revision.properties;
     if (revision.properties.length !== 1 || property?.key !== 'instruction' || property.parent || property.previousRevisionId) return;
@@ -154,6 +160,11 @@ export function rejectFieldCodeEdit(body: IDocumentBody, id: string, revision: I
     const field = body.customRanges?.find((range) => range.rangeType === CustomRangeType.FIELD && range.startIndex === anchor?.start)
         ?? body.customRanges?.find((range) => range.rangeType === CustomRangeType.HYPERLINK && range.startIndex === anchor?.start);
     const code: unknown = field?.rangeType === CustomRangeType.HYPERLINK ? hyperlinkInstruction(field) : field?.properties?.instruction;
+    if (isListNumberRevision(revision) && field?.rangeType === CustomRangeType.FIELD &&
+        field.properties?.fieldType === 'LISTNUM' && revision.spans.length === 1 && anchor.end === anchor.start + 1) {
+        // Word recalculates the display from the remaining fields. The instruction is preserved on either decision.
+        return [];
+    }
     if (!edit || !field || revision.spans.length !== 1 || anchor.end !== anchor.start + 1 || typeof code !== 'string' ||
         edit.offset > code.length || (!edit.deleted && !code.startsWith(edit.text, edit.offset))) {
         throw new Error('The reviewed field instruction has changed.');

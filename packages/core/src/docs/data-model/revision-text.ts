@@ -14,29 +14,49 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentData, IDocumentDeletedTableRowRevision, IDocumentDeleteRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionSpan } from '../../types/interfaces/i-document-data';
+import type { IDocumentBody, IDocumentData, IDocumentDeletedTableCellRevision, IDocumentDeletedTableRowRevision, IDocumentDeleteRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionSpan } from '../../types/interfaces/i-document-data';
 import { binSearchFirstGreaterThanTarget } from '../../shared/array-search';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextSegmentId } from './drawing-text';
-import { getTableFormatPositions } from './text-x/table-format-revision';
+import { getDeletedCellControlEffect, getTableFormatPositions, getTableResizeGroups } from './text-x/table-format-revision';
 import { DataStreamTreeTokenType } from './types';
 
 export type DocumentReviewView = 'allMarkup' | 'simpleMarkup' | 'current' | 'original';
 
 /** Minimum writer for this snapshot, including imports produced before the requirement was persisted. */
-export type DocumentReviewSchema = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type DocumentReviewSchema = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export function maxDocumentReviewSchema(...versions: DocumentReviewSchema[]): DocumentReviewSchema {
     return versions.reduce<DocumentReviewSchema>((max, version) => version > max ? version : max, 0);
 }
 
+function isNoteReference(range: { rangeType: number }): boolean {
+    return range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE;
+}
+
+function containsReviewMarker(spans: IDocumentRevisionSpan[], markers: number[] | undefined): boolean {
+    if (!markers?.length) return false;
+    return spans.some(({ start, end }) => {
+        const marker = markers[binSearchFirstGreaterThanTarget(markers, start - 1)];
+        return start <= marker && marker < end;
+    });
+}
+
 export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentReviewSchema {
     const review = doc.review;
-    if (review?.schemaVersion === 6) return 6;
-    if (review && ![1, 2, 3, 4, 5].includes(review.schemaVersion)) throw new Error('Unsupported document review schema.');
+    if (review?.schemaVersion === 9) return 9;
+    if (review && ![1, 2, 3, 4, 5, 6, 7, 8].includes(review.schemaVersion)) throw new Error('Unsupported document review schema.');
     const bodies: Array<IDocumentBody | undefined> = [doc.body, ...[doc.headers, doc.footers, doc.notes].flatMap((group) =>
         Object.values(group ?? {}).map((story) => story.body)), ...Object.values(doc.drawings ?? {}).map((drawing) => drawing.textBox?.body)];
-    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.kind === 'format' && revision.target === 'fieldCode'))) return 6;
+    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) => r.moveRange))) return 9;
+    if (review?.schemaVersion === 8) return 8;
+    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) =>
+        ('tableCell' in r && r.tableCell?.controlContents) ||
+        (r.kind === 'format' && r.target === 'tableCell' && r.properties.some((p) => p.key === 'rowSpan'))))) return 8;
+    if (review?.schemaVersion === 7) return 7;
+    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) => r.kind === 'deleteTableCell' || r.kind === 'insert' && r.tableCell ||
+        r.kind === 'format' && r.properties.some((p) => (r.target === 'fieldCode' && p.key === 'originalNumber') || (r.target === 'tableCell' && p.key === 'columnSpan'))))) return 7;
+    if (review?.schemaVersion === 6 || bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.kind === 'format' && revision.target === 'fieldCode'))) return 6;
     if (review?.schemaVersion === 5) return 5;
     if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.moveId || revision.kind === 'deleteTableRow'))) return 5;
     if (review?.schemaVersion === 4) return 4;
@@ -46,17 +66,19 @@ export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentRe
     if (Object.values(review?.decisions ?? {}).some((entry) => entry.commentReferenceId || entry.commentReferenceSourceId || entry.groupRevisionIds)) minimum = 2;
     for (const body of bodies) {
         if (!body?.revisions) continue;
-        if (Object.values(body.revisions).some((rev) => rev.kind === 'format' || ('tableRow' in rev && rev.tableRow) || ('sourceFormats' in rev && rev.sourceFormats?.length))) return 3;
+        const revisions = Object.values(body.revisions);
+        if (revisions.some((rev) => rev.kind === 'format' || ('tableRow' in rev && rev.tableRow) || ('sourceFormats' in rev && rev.sourceFormats?.length))) return 3;
+        // Resolving a note reference may also retain or remove its separate document story.
+        const noteOffsets = body.customRanges?.filter(isNoteReference).map((range) => range.startIndex).sort((a, b) => a - b);
+        if (revisions.some((rev) => 'spans' in rev
+            ? containsReviewMarker(rev.spans, noteOffsets)
+            : rev.fragment.customRanges?.some(isNoteReference))) return 3;
         if (minimum === 2) continue;
         const markers = body.customBlocks?.filter((block) => block.blockType === BlockType.ANNOTATION_REFERENCE)
             .map((block) => block.startIndex)
             .sort((left, right) => left - right);
-        if (Object.values(body.revisions).some((revision) => 'spans' in revision
-            ? markers?.length && revision.spans.some(({ start, end }) => {
-                // UTF-16 offsets are integers; find the first marker in this half-open range.
-                const marker = markers[binSearchFirstGreaterThanTarget(markers, start - 1)];
-                return start <= marker && marker < end;
-            })
+        if (revisions.some((revision) => 'spans' in revision
+            ? containsReviewMarker(revision.spans, markers)
             : revision.commentReferenceId || revision.fragment.customBlocks?.some((block) => block.blockType === BlockType.ANNOTATION_REFERENCE))) {
             minimum = 2;
         } else minimum = 1;
@@ -65,11 +87,13 @@ export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentRe
 }
 
 /** Restoring historical content preserves the current writer requirement and the restored review history. */
-export function preserveDocumentReviewSchema(restored: IDocumentData, previous: DocumentReviewSchema): void {
+export function preserveDocumentReviewSchema(restored: IDocumentData, previous: DocumentReviewSchema, restoringVersion = false): void {
     const incoming = getDocumentReviewSchema(restored);
-    const minimum = previous > incoming ? previous : incoming;
-    if (minimum >= 2 && minimum !== restored.review?.schemaVersion) {
-        restored.review = { ...restored.review, schemaVersion: minimum as Exclude<DocumentReviewSchema, 0 | 1> };
+    const required = maxDocumentReviewSchema(previous, incoming);
+    // Pending revisions already carry their required version. Materializing an empty review
+    // container on reload changes the JSON path of the next decision for connected peers.
+    if (required >= 2 && (previous > incoming || (restoringVersion && restored.review?.schemaVersion !== required))) {
+        restored.review = { ...restored.review, schemaVersion: required as Exclude<DocumentReviewSchema, 0 | 1> };
     }
 }
 
@@ -87,10 +111,10 @@ export interface IDocumentReviewFilter {
 
 export function getDocumentReviewKind(revision: IDocumentRevision): 'insert' | 'delete' | 'format' {
     if (revision.kind === 'format') {
-        if (revision.target === 'fieldCode') return revision.properties[0]?.after === undefined ? 'delete' : 'insert';
+        if (revision.target === 'fieldCode' && revision.properties[0]?.key !== 'originalNumber') return revision.properties[0]?.after === undefined ? 'delete' : 'insert';
         return 'format';
     }
-    return revision.kind === 'deleteTableRow' || 'at' in revision ? 'delete' : 'insert';
+    return revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell' || 'at' in revision ? 'delete' : 'insert';
 }
 
 export function matchesDocumentReviewFilter(revision: IDocumentRevision, filter: IDocumentReviewFilter): boolean {
@@ -134,7 +158,25 @@ function compareBoundaries(a: IReviewBoundary, b: IReviewBoundary): number {
 }
 
 /** The text removed by rejecting an insertion, excluding the required story terminator. */
-export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocumentInsertRevision | IDocumentDeletedTableRowRevision): IDocumentRevisionSpan[] {
+export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocumentInsertRevision | IDocumentDeletedTableRowRevision | IDocumentDeletedTableCellRevision): IDocumentRevisionSpan[] {
+    if (revision.tableCell) {
+        const effect = revision.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
+        if (effect) return [{ start: effect.start, end: effect.end }];
+        const rows = getTableFormatPositions(body, revision.tableCell.tableId)?.rows;
+        const position = revision.spans[0]?.start;
+        for (const row of rows ?? []) {
+            const index = row.cells.indexOf(position);
+            if (index < 0) continue;
+            if (row.cells.length === 1) {
+                return getRemovableInsertionSpans(body, {
+                    kind: 'deleteTableRow', author: revision.author, tableRow: revision.tableCell,
+                    spans: [{ start: row.start, end: row.start + 1 }],
+                });
+            }
+            return [{ start: position, end: row.cells[index + 1] ?? row.end - 1 }];
+        }
+        return [];
+    }
     if (revision.tableRow) {
         const { tableId } = revision.tableRow;
         const range = body.tables?.find((t) => t.tableId === tableId);
@@ -143,12 +185,29 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
         const anchors = new Set(revision.spans.map((span) => span.start));
         const selected = rows.filter((row) => anchors.has(row.start));
         if (selected.length !== anchors.size) return [];
-        return selected.length === rows.length ? [{ start: range.startIndex, end: range.endIndex }] : selected.map(({ start, end }) => ({ start, end }));
+        if (selected.length < rows.length) return selected.map(({ start, end }) => ({ start, end }));
+        const end = range.endIndex;
+        // Imported tables can have a separator with no paragraph of its own before the next block.
+        const nextParagraph = body.paragraphs?.find((p) => p.startIndex >= end);
+        const separator = body.dataStream[end] === '\r' && body.dataStream[end + 1] !== '\n' &&
+            nextParagraph && nextParagraph.startIndex > end;
+        return [{ start: range.startIndex, end: separator ? end + 1 : end }];
     }
     if (revision.kind !== 'insertParagraphMark') return revision.spans;
     // Both stories and table cells keep their final paragraph when its insertion mark is rejected.
-    return revision.spans.filter(({ start, end }) => end !== start + 1 || !body.dataStream.startsWith('\r\n', start) ||
-        (start + 2 !== body.dataStream.length && body.dataStream[start + 2] !== DataStreamTreeTokenType.TABLE_CELL_END));
+    return revision.spans.filter(({ start, end }) => {
+        if (end !== start + 1 || !body.dataStream.startsWith('\r\n', start) ||
+            (start + 2 !== body.dataStream.length && body.dataStream[start + 2] !== DataStreamTreeTokenType.TABLE_CELL_END)) return true;
+        if (!revision.moveId) return false;
+        // Rejecting a whole move also removes its text. The preceding paragraph can then terminate the story.
+        const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
+            part.moveId === revision.moveId && part.kind === 'insert' ? part.spans : []).sort((a, b) => b.end - a.end);
+        let beginning = start;
+        for (const span of parts) {
+            if (span.end === beginning) beginning = span.start;
+        }
+        return beginning > 0 && body.dataStream[beginning - 1] === '\r';
+    });
 }
 
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */
@@ -163,9 +222,10 @@ export function getDocumentReviewTextRuns(
     if (body.revisions) {
         for (const [id, revision] of Object.entries(body.revisions)) {
             if (revision.kind === 'format') continue;
-            if (revision.kind === 'deleteTableRow' ? view === 'original' : view === 'simpleMarkup' || view === 'current') continue;
+            const structuralDeletion = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
+            if (structuralDeletion ? view === 'original' : view === 'simpleMarkup' || view === 'current') continue;
             if ('spans' in revision) {
-                const spans = view === 'original' || revision.kind === 'deleteTableRow' ? getRemovableInsertionSpans(body, revision) : revision.spans;
+                const spans = view === 'original' || structuralDeletion ? getRemovableInsertionSpans(body, revision) : revision.spans;
                 for (const span of spans) {
                     if (Math.max(start, span.start) < Math.min(end, span.end)) {
                         boundaries.push({ offset: Math.max(start, span.start), edge: 'start', id, revision });
@@ -193,15 +253,22 @@ export function getDocumentReviewTextRuns(
         appendBody(boundary.offset);
         if (boundary.edge === 'end') {
             insertions.delete(boundary.id);
-            if ('tableRow' in boundary.revision) insertedRows--;
+            if ('tableRow' in boundary.revision || 'tableCell' in boundary.revision) insertedRows--;
             if (lastInsertion === boundary.id) {
                 lastInsertion = undefined;
                 for (const id of insertions) lastInsertion = id;
             }
         } else if (boundary.edge === 'start') {
+            if (!insertions.size && boundary.revision.kind === 'deleteTableCell' && (view === 'current' || view === 'simpleMarkup')) {
+                const effect = getDeletedCellControlEffect(body, boundary.revision);
+                if (effect?.replacement && effect.start === boundary.offset) {
+                    const text = effect.replacement.dataStream;
+                    runs.push({ source: 'fragment', revisionId: boundary.id, start: 0, end: text.length, text });
+                }
+            }
             insertions.add(boundary.id);
             lastInsertion = boundary.id;
-            if ('tableRow' in boundary.revision) insertedRows++;
+            if ('tableRow' in boundary.revision || 'tableCell' in boundary.revision) insertedRows++;
         } else if ('fragment' in boundary.revision) {
             if (view === 'original' && insertedRows > 0) continue;
             const deletion = boundary.revision;
@@ -229,7 +296,7 @@ export function getDocumentReviewTextRuns(
 }
 
 export function getDocumentReviewedText(body: IDocumentBody, view: 'current' | 'original', start = 0, end = body.dataStream.length): string {
-    if (!body.revisions || (view === 'current' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow'))) return body.dataStream.slice(start, end);
+    if (!body.revisions || (view === 'current' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) return body.dataStream.slice(start, end);
     return getDocumentReviewTextRuns(body, view, start, end).map((run) => run.text).join('');
 }
 
@@ -262,7 +329,12 @@ export function getDocumentTrackedChangeIds(body: IDocumentBody, start = 0, end 
     return findTrackedChangeBoundaries(body, start, end).map(({ id }) => id);
 }
 
-/** Decisions on hidden code can move another code segment or change field metadata carried by its displayed result. */
+export function isFormattingOnInsertedText(insertion: IDocumentRevision, format: IDocumentRevision): boolean {
+    return insertion.kind === 'insert' && format.kind === 'format' && format.target === 'textRun' &&
+        insertion.spans.some((s) => format.spans.some((f) => s.start < f.end && f.start < s.end));
+}
+
+/** Reviewing code or result text can change the cached result shared by revisions of the same field. */
 export function getFieldCodeReviewDependencies(body: IDocumentBody): ReadonlyMap<string, ReadonlySet<string>> {
     const changes = body.revisions ?? {};
     const codes = new Map<number, string[]>();
@@ -286,8 +358,28 @@ export function getFieldCodeReviewDependencies(body: IDocumentBody): ReadonlyMap
         });
         for (const id of members) {
             const peers = related.get(id) ?? new Set<string>();
-            for (const other of owners.includes(id) ? members : owners) if (other !== id) peers.add(other);
+            for (const other of members) if (other !== id) peers.add(other);
             related.set(id, peers);
+        }
+    }
+    return related;
+}
+
+/** A decision can change the visible location of formatting held inside deleted content. */
+export function getDocumentReviewDecisionDependencies(body: IDocumentBody): ReadonlyMap<string, ReadonlySet<string>> {
+    const related = new Map<string, Set<string>>();
+    for (const [id, peers] of getFieldCodeReviewDependencies(body)) related.set(id, new Set(peers));
+    function link(id: string, peer: string) {
+        const list = related.get(id);
+        if (list) list.add(peer);
+        else related.set(id, new Set([peer]));
+    }
+    for (const [id, change] of Object.entries(body.revisions ?? {})) {
+        if (!('at' in change)) continue;
+        for (const span of change.sourceFormats ?? []) {
+            if (body.revisions?.[span.revisionId]?.kind !== 'format') continue;
+            link(id, span.revisionId);
+            link(span.revisionId, id);
         }
     }
     return related;
@@ -324,7 +416,7 @@ export function getDocumentReviewCardGroups(body: IDocumentBody): ReadonlyMap<st
             deletions.get(at)!.push(revision);
             return [];
         }
-        if (revision.kind === 'format' || revision.moveId || revision.tableRow || revision.spans.length !== 1) return [];
+        if (revision.kind === 'format' || revision.moveId || revision.tableRow || revision.tableCell || revision.spans.length !== 1) return [];
         const { start, end } = revision.spans[0];
         return [{
             id,
@@ -372,6 +464,12 @@ export function getDocumentReviewCardGroups(body: IDocumentBody): ReadonlyMap<st
             }
         }
         i = end;
+    }
+    for (const [table, children] of getTableResizeGroups(body)) {
+        if (cards.has(table) && children.every((id) => cards.has(id))) {
+            cards.set(table, [table, ...children]);
+            for (const id of children) cards.delete(id);
+        }
     }
     return cards;
 }

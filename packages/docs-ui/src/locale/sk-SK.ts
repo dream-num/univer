@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: 'Objekt',
             footnote: 'Poznámka pod čiarou',
             endnote: 'Koncová poznámka',
+            formattedTable: 'Formátovanie tabuľky',
             tableRow: 'Riadok tabuľky',
             paragraphMark: 'Značka odseku',
             acceptThis: 'Prijať túto zmenu',

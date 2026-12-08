@@ -41,13 +41,71 @@ import {
     transformRangeUpdate,
     withoutRangeUpdates,
 } from './custom-range-update';
-import { DocumentRevisionConflictError, rebaseCapturedDeletion } from './rebase-deletion';
+import { competingDeletionSplits, DocumentRevisionConflictError, mergeDeletionSplits, rebaseCapturedDeletion, splitDeletionAtInput, splitDeletionHistory } from './rebase-deletion';
 import { appendRevisionAnchors, appendRevisionUpdates, composeRevisionAnchors, expireRevisionDeleteBodies, getRevisionAnchors, getRevisionUpdates, hasRevisionUpdates, moveRevisionUpdates, revisionPositionMap, takeRevisionDeleteBody, transformRevisionAnchors, withoutRevisionUpdates } from './revision-update';
 import { transformBody } from './transform-utils';
 import { composeBody, getBodySlice, getBodySliceForTextXAction, isUselessRetainAction } from './utils';
 
 function onlyHasDataStream(body: IDocumentBody) {
     return Object.keys(body).length === 1;
+}
+
+/** A character inserted inside a concurrently moved word follows that word to the destination. */
+function inputInsideMove(move: IDocumentRevisionUpdate[], input: IDocumentRevisionUpdate[], edits: TextXAction[], original: TextXAction[]) {
+    if (move.length < 2 || input.length !== 1) return;
+    const [entry] = input;
+    const typed = entry.revision;
+    if (typed?.kind !== 'insert' || typed.moveId || typed.spans.length !== 1 || entry.decision || entry.fragmentEdit) return;
+    const source = move.find((item) => item.revision?.kind === 'delete');
+    const destination = move.find((item) => item.revision?.kind === 'insert' && item.revision.moveId)?.revision;
+    if (source?.revision?.kind !== 'delete' || !source.revision.moveId || !source.captured?.length ||
+        destination?.kind !== 'insert' || destination.moveId !== source.revision.moveId || destination.spans.length !== source.captured.length) return;
+    const [capture] = source.captured;
+    const last = source.captured[source.captured.length - 1];
+    const shift = destination.spans[0].start - capture.start;
+    if (!source.captured.every((s, i) => s.start + shift === destination.spans[i].start && s.end + shift === destination.spans[i].end)) return;
+    const [range] = typed.spans;
+    const [at, insert] = edits;
+    if (edits.length !== 2 || at.t !== TextXActionType.RETAIN || Object.keys(at).length !== 2 ||
+        insert.t !== TextXActionType.INSERT || Object.entries(insert.body).some(([key, value]) =>
+            key !== 'dataStream' && key !== 'textRuns' && value != null && !(Array.isArray(value) && !value.length)) ||
+        Array.from(insert.body.dataStream).some((char) => char.charCodeAt(0) < 32) ||
+        at.len !== range.start || range.end !== at.len + insert.len || at.len <= capture.start || at.len >= last.end ||
+        capture.fragmentStart !== 0 || source.revision.fragment.dataStream.length !== last.fragmentStart + last.end - last.start ||
+        move.some((item) => item.revisionId === entry.revisionId)) return;
+    const start = at.len + shift;
+    const revision = { ...typed, spans: [{ start, end: start + insert.len }] };
+    const old = getRevisionUpdates(original, true);
+    if (getRevisionAnchors(original).length || old.some((item) => item.revisionId !== entry.revisionId || item.revision !== null)) return;
+    const relocated = appendRevisionUpdates([{ ...at, len: start }, insert], [{ ...entry, revision }], old.length ? old : undefined);
+    const captured = source.captured.flatMap((s) => {
+        if (s.end <= at.len) return [s];
+        if (s.start >= at.len) return [{ ...s, start: s.start + insert.len, end: s.end + insert.len }];
+        return [{ ...s, end: at.len }, { start: at.len + insert.len, end: s.end + insert.len, fragmentStart: s.fragmentStart + at.len - s.start }];
+    });
+    return { relocated, captured, sourceId: source.revisionId };
+}
+
+/** Undo the original author's insertion at its relocated span, and carry the bare move through history. */
+function undoInputInsideMove(projected: IDocumentRevisionUpdate[], undoActions: TextXAction[]) {
+    if (projected.length !== 3) return;
+    const undo = getRevisionUpdates(undoActions);
+    const old = getRevisionUpdates(undoActions, true);
+    if (undo.length !== 1 || undo[0].revision !== null || undo[0].decision || old.length !== 1 || old[0].revisionId !== undo[0].revisionId) return;
+    const input = projected.find((item) => item.revisionId === undo[0].revisionId);
+    const source = projected.find((item) => item.revision?.kind === 'delete' && item.revision.moveId);
+    const destination = projected.find((item) => item.revision?.kind === 'insert' && item.revision.moveId);
+    if (input?.revision?.kind !== 'insert' || input.revision.moveId || input.revision.spans.length !== 1 ||
+        source?.captured?.length !== 2 || !destination || source.revision?.moveId !== destination.revision?.moveId) return;
+    const [leading, trailing] = source.captured;
+    const [at, remove, extra] = withoutRevisionUpdates(undoActions);
+    const [span] = input.revision.spans;
+    if (!at || at.t !== TextXActionType.RETAIN || !remove || remove.t !== TextXActionType.DELETE || !remove.body || extra ||
+        at.len !== leading.end || trailing.start !== at.len + remove.len || span.end - span.start !== remove.len ||
+        old[0].revision?.kind !== 'insert' || old[0].revision.spans.length !== 1 || old[0].revision.spans[0].start !== at.len) return;
+    const relocated = appendRevisionUpdates([{ ...at, len: span.start }, remove], undo, [input]);
+    const captured = [{ ...leading, end: trailing.end - remove.len }];
+    return { relocated, captured, sourceId: source.revisionId, inputId: input.revisionId };
 }
 
 /** A review of a comment reference changes just that discussion, even where multiple anchors overlap. */
@@ -375,6 +433,30 @@ export class TextX {
             const second = withoutRevisionUpdates(otherActions);
             const own = getRevisionUpdates(thisActions);
             const peers = getRevisionUpdates(otherActions);
+            const undoSplit = peers.some((u) => u.splitSource) && splitDeletionHistory(otherActions, thisActions);
+            if (undoSplit) return undoSplit.inverse;
+            const undoSplitPeer = own.some((u) => u.splitSource) && splitDeletionHistory(thisActions, otherActions);
+            if (undoSplitPeer) return undoSplitPeer.before;
+            const undo = undoInputInsideMove(peers, thisActions);
+            if (undo) return undo.relocated;
+            const undoPeer = undoInputInsideMove(own, otherActions);
+            if (undoPeer) {
+                const bare = TextX.compose(TextX.compose(TextX.invert(second), thisActions), undoPeer.relocated);
+                const updates = getRevisionUpdates(bare).filter((item) => item.revisionId !== undoPeer.inputId)
+                    .map((item) => item.revisionId === undoPeer.sourceId ? { ...item, captured: undoPeer.captured } : item);
+                return appendRevisionAnchors(appendRevisionUpdates(withoutRevisionUpdates(bare), updates), getRevisionAnchors(bare));
+            }
+            const input = inputInsideMove(peers, own, first, thisActions);
+            if (input) return input.relocated;
+            const movedInput = inputInsideMove(own, peers, second, otherActions);
+            if (movedInput) {
+                // Express both delivery orders as the original move followed by the same input.
+                const removeInput = TextX.invert(second);
+                const moved = TextX.compose(TextX.compose(removeInput, thisActions), movedInput.relocated);
+                const updates = getRevisionUpdates(moved).map((item) => item.revisionId === movedInput.sourceId
+                    ? { ...item, captured: movedInput.captured } : item);
+                return appendRevisionAnchors(appendRevisionUpdates(withoutRevisionUpdates(moved), updates), getRevisionAnchors(moved));
+            }
             if (touchesSplitDeletion(own, peers) || touchesSplitDeletion(peers, own)) {
                 throw new DocumentRevisionConflictError('The deleted text changed concurrently. Refresh before submitting it.');
             }
@@ -399,6 +481,8 @@ export class TextX {
                 const order = ownDecision.restoreOrder - restore.restoreOrder;
                 textPriority = (order < 0 || (order === 0 && ownDecision.revisionId < restore.revisionId)) ? 'left' : 'right';
             }
+            const splits = competingDeletionSplits(own, peers);
+            if (splits?.order) textPriority = splits.order < 0 ? 'left' : 'right';
             const opposite = textPriority === 'left' ? 'right' : 'left';
             const concurrent = new Map(peers.map((update) => [update.revisionId, update]));
             const updates = own.filter((update) => {
@@ -408,11 +492,18 @@ export class TextX {
             });
             const after = TextX.transform(first, second, textPriority);
             const peerAfterOwn = TextX.transform(second, first, opposite);
-            const rebased = updates.map((update) => rebaseCapturedDeletion(update, second, priority === 'left').update);
-            const moved = moveRevisionUpdates(rebased, peerAfterOwn);
-            if (priority === 'left') {
-                const peerMove = revisionPositionMap(after);
-                for (const item of peers) {
+            const moved = updates.filter((u) => !splits || !splits.left.includes(u)).flatMap((update) => splitDeletionAtInput(update, second, peers, after) ??
+                moveRevisionUpdates([rebaseCapturedDeletion(update, second, priority === 'left').update], peerAfterOwn));
+            if (splits) moved.push(...mergeDeletionSplits(splits, after, peerAfterOwn));
+            const peerMove = revisionPositionMap(after);
+            for (const item of peers) {
+                const split = splitDeletionAtInput(item, first, own, peerAfterOwn);
+                if (split) {
+                    for (const [index, { captured: _captured, ...piece }] of split.entries()) {
+                        if (index === 0) delete piece.createsSplit;
+                        moved.push(piece);
+                    }
+                } else if (priority === 'left') {
                     const clipped = rebaseCapturedDeletion(item, first, false);
                     if (clipped.clipped) {
                         const { revisionId, revision } = clipped.update;
@@ -435,7 +526,10 @@ export class TextX {
                 }
             }
             return appendRevisionAnchors(
-                appendRevisionUpdates(after, moved, old.length ? old : undefined),
+                appendRevisionUpdates(moved.some((u) => u.splitSource && u.captured)
+                    ? after.filter((a) => a.len || a.t !== TextXActionType.INSERT || Object.entries(a.body).some(([key, value]) =>
+                        key !== 'dataStream' && value != null && !(Array.isArray(value) && !value.length)))
+                    : after, moved, old.length ? old : undefined),
                 transformRevisionAnchors(thisActions, otherActions, after, peerAfterOwn, priority === 'left')
             );
         }

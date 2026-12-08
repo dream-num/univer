@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: 'Đối tượng',
             footnote: 'Chú thích chân trang',
             endnote: 'Chú thích cuối văn bản',
+            formattedTable: 'Định dạng bảng',
             tableRow: 'Hàng trong bảng',
             paragraphMark: 'Dấu đoạn văn',
             acceptThis: 'Chấp nhận thay đổi này',

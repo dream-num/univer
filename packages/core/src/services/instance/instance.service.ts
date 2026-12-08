@@ -38,6 +38,8 @@ export interface ICreateUnitOptions {
      * @default true
      */
     makeCurrent?: boolean;
+    /** Keep persisted field results when opening a snapshot that will receive changesets. */
+    preserveFieldResultsOnOpen?: boolean;
     /** Host whose workbench menus remain active while this inline editor has focus. */
     workbenchHostUnitId?: string;
     /**

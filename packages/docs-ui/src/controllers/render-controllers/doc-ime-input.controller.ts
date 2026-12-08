@@ -153,11 +153,8 @@ export class DocIMEInputController extends Disposable implements IRenderModule {
             return;
         }
 
-        /**
-         * IME composition is canceled when the composition content is the same as the previous one on composition end.
-         * In this case, we need to finalize the composition and reset the IME state.
-         */
-        if (!isUpdate && content === this._previousIMEContent) {
+        // Direct typing already applied an identical final candidate. Tracked typing still needs a publishable edit.
+        if (!isUpdate && content === this._previousIMEContent && !this._docImeInputManagerService.hasTrackedPreview()) {
             this._finalizeComposition();
             this._resetIME();
             return;

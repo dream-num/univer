@@ -104,6 +104,10 @@ export class DocIMEInputManagerService extends RxDisposable implements IRenderMo
         this._redoMutationParamsCache.push(redoParams);
     }
 
+    hasTrackedPreview(): boolean {
+        return this._redoMutationParamsCache.some((params) => params.reviewSubmission?.kind === 'suggest');
+    }
+
     fetchComposedUndoRedoMutationParams() {
         if (this._undoMutationParamsCache.length === 0 || this._previousActiveRange == null || this._redoMutationParamsCache.length === 0) {
             return null;
@@ -115,7 +119,7 @@ export class DocIMEInputManagerService extends RxDisposable implements IRenderMo
 
         const undoMutationParams: IRichTextEditingMutationParams = {
             unitId,
-            actions: this._undoMutationParamsCache.reverse().reduce((acc, cur) => {
+            actions: [...this._undoMutationParamsCache].reverse().reduce((acc, cur) => {
                 return JSONX.compose(acc, cur.actions);
             }, null as JSONXActions),
             textRanges: [], // Add empty array, will never use, just fix type error

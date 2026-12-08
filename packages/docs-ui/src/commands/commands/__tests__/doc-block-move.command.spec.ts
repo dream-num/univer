@@ -301,6 +301,18 @@ describe('MoveDocBlockCommand', () => {
         expect(testBed.doc.getSnapshot().body?.dataStream).toBe('B\rA\r\n!');
     });
 
+    it('respects a registered move restriction when dragging a text selection', async () => {
+        testBed = createCommandTestBed(createDocument('source target\r\n', {}));
+        const commands = testBed.get(ICommandService);
+        commands.registerCommand(MoveDocBlockCommand);
+        testBed.get(DocBlockMoveValidatorService).registerValidator(() => false);
+        const original = testBed.doc.getBody()?.dataStream;
+        await expect(commands.executeCommand(MoveDocBlockCommand.id, {
+            unitId: testBed.doc.getUnitId(), sourceRange: { startOffset: 0, endOffset: 6 }, targetOffset: 10,
+        })).resolves.toBe(false);
+        expect(testBed.doc.getBody()?.dataStream).toBe(original);
+    });
+
     it('does not mutate when the target document is missing', async () => {
         testBed = createCommandTestBed(createDocument('A\r\n', {
             paragraphs: [{ paragraphId: 'para_docs_ui_fixture_28', startIndex: 1 }],

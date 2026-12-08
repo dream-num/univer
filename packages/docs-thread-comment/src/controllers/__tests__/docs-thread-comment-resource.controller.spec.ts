@@ -15,10 +15,7 @@
  */
 
 import type { IDocumentData } from '@univerjs/core';
-import { FUniver } from '@univerjs/core/facade';
-import '@univerjs/docs/facade';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
-import { DOCUMENT_UNIT_PERMISSION_ACTIONS, ReviewDocumentRevisionCommand, RichTextEditingMutation } from '@univerjs/docs';
 import {
     BuildTextUtils,
     CustomDecorationType,
@@ -30,6 +27,8 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
+import { DOCUMENT_UNIT_PERMISSION_ACTIONS, ReviewDocumentRevisionCommand, RichTextEditingMutation } from '@univerjs/docs';
 import {
     AddCommentCommand,
     AddCommentMutation,
@@ -39,13 +38,14 @@ import {
     ThreadCommentModel,
 } from '@univerjs/thread-comment';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_DOC_SUBUNIT_ID } from '../../common/const';
 import { AddDocCommentDecorationMutation } from '../../commands/commands/create-doc-text-range-comment.command';
+import { DEFAULT_DOC_SUBUNIT_ID } from '../../common/const';
 import { UniverDocsThreadCommentPlugin } from '../../plugin';
 import {
     DOC_UNIVER_THREAD_COMMENT_PLUGIN,
     DocsThreadCommentResourceController,
 } from '../docs-thread-comment-resource.controller';
+import '@univerjs/docs/facade';
 
 describe('DocsThreadCommentResourceController', () => {
     let univer: Univer | undefined;
@@ -59,18 +59,23 @@ describe('DocsThreadCommentResourceController', () => {
         const id = 'word-comment-0';
         const revisionId = 'word/document.xml-revision-id-25';
         const comment = {
-            id, threadId: id, ref: 'Anchor', unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID, dT: '2024-01-01',
-            authorName: 'Reader', personId: 'reader', text: { dataStream: 'Comment\r\n' },
+            id,
+            threadId: id,
+            ref: 'Anchor',
+            unitId,
+            subUnitId: DEFAULT_DOC_SUBUNIT_ID,
+            dT: '2024-01-01',
+            authorName: 'Reader',
+            personId: 'reader',
+            text: { dataStream: 'Comment\r\n' },
             sourceWordAnchor: { referenceRevisionId: revisionId, markers: [{ kind: 'Reference', scope: ['del', '25'] }] },
             children: [{ id: 'child', threadId: id, parentId: id, ref: '', dT: '2024-01-02', personId: 'peer', text: { dataStream: 'Reply\r\n' } }],
         };
         const decoration = { id, type: CustomDecorationType.COMMENT, startIndex: 4, endIndex: 9 };
         const data: IDocumentData = {
-            id: unitId, documentStyle: {},
-            body: { dataStream: 'The Anchor.\r\n', paragraphs: [{ startIndex: 11, paragraphId: 'para_main' }],
-                sectionBreaks: [{ startIndex: 12, sectionId: 'section_main' }], customDecorations: [decoration],
-                revisions: { [revisionId]: { kind: 'delete', author: { name: 'Editor' }, at: { offset: 10, bias: 'left' },
-                    fragment: { dataStream: '' }, commentReferenceId: id, source: { part: 'word/document.xml', id: '25' } } } },
+            id: unitId,
+            documentStyle: {},
+            body: { dataStream: 'The Anchor.\r\n', paragraphs: [{ startIndex: 11, paragraphId: 'para_main' }], sectionBreaks: [{ startIndex: 12, sectionId: 'section_main' }], customDecorations: [decoration], revisions: { [revisionId]: { kind: 'delete', author: { name: 'Editor' }, at: { offset: 10, bias: 'left' }, fragment: { dataStream: '' }, commentReferenceId: id, source: { part: 'word/document.xml', id: '25' } } } },
             resources: [{ name: DOC_UNIVER_THREAD_COMMENT_PLUGIN, data: JSON.stringify({ [DEFAULT_DOC_SUBUNIT_ID]: [comment] }) }],
         };
         univer.createUnit(UniverInstanceType.UNIVER_DOC, data);
@@ -123,8 +128,7 @@ describe('DocsThreadCommentResourceController', () => {
             const independent = { ...comment, id: 'new-peer-comment', threadId: 'new-peer-comment', sourceWordAnchor: undefined, children: [] };
             const { startIndex, endIndex } = decoration;
             const overlapping = { ...decoration, id: independent.id, startIndex: startIndex + 1, endIndex: endIndex - 1 };
-            const text = BuildTextUtils.customDecoration.add({ id: independent.id, type: CustomDecorationType.COMMENT,
-                ranges: [{ startOffset: overlapping.startIndex, endOffset: overlapping.endIndex + 1, collapsed: false }] });
+            const text = BuildTextUtils.customDecoration.add({ id: independent.id, type: CustomDecorationType.COMMENT, ranges: [{ startOffset: overlapping.startIndex, endOffset: overlapping.endIndex + 1, collapsed: false }] });
             expect(commands.syncExecuteCommand(AddCommentMutation.id, { ...target, comment: independent }, { fromCollab: true })).toBe(true);
             expect(commands.syncExecuteCommand(AddDocCommentDecorationMutation.id, { unitId, actions: JSONX.getInstance().editOp(text.serialize()) }, { fromCollab: true })).toBeTruthy();
             expect(doc.getBody().customDecorations).toEqual([overlapping]);

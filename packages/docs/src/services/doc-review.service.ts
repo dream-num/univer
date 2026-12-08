@@ -21,12 +21,12 @@ import type {
     IDocumentBody,
     IDocumentData,
     IDocumentDeleteRevision,
-    IDocumentRevisionUpdate,
     IDocumentReview,
     IDocumentReviewFilter,
     IDocumentRevision,
     IDocumentRevisionAuthor,
     IDocumentRevisionContentPart,
+    IDocumentRevisionUpdate,
     IDocumentTrackedChangeLocation,
     IDrawingParam,
     ITextRange,
@@ -48,10 +48,10 @@ import {
     getDocumentReviewCardGroups,
     getDocumentReviewKind,
     getDocumentReviewSchema,
-    getDrawingTextSegmentId,
     getDocumentReviewTextRuns,
     getDocumentTrackedChangeIds,
     getDocumentTrackedChangesById,
+    getDrawingTextSegmentId,
     getMergedCellDeletionIds,
     getRemovableInsertionSpans,
     getRevisionUpdates,
@@ -76,8 +76,8 @@ import { getDocumentReviewFilter, getDocumentReviewView, IRenderManagerService, 
 import { Subject } from 'rxjs';
 import { DocSkeletonManagerService } from './doc-skeleton-manager.service';
 import { DocTextResolverService } from './doc-text-resolver.service';
-import { buildHeaderFooterOptionEdit, getHeaderFooterFormatEdit, isEmptyHeaderFooterCreation, isReviewHeaderFooterLink } from './review-header-footer';
 import { refreshAcceptedDateField } from './review-date-field';
+import { buildHeaderFooterOptionEdit, getHeaderFooterFormatEdit, isEmptyHeaderFooterCreation, isReviewHeaderFooterLink } from './review-header-footer';
 import { getReviewNoteResources, noteResourceActions, trackedNoteResource } from './review-notes';
 import { getReviewDrawingLayout } from './review-picture-layout';
 import { getTableFormatEdit, rejectTableFormat, reviewCompetingResizes, trackTableFormatEdit } from './review-table';
@@ -119,12 +119,10 @@ function serializeRevisionContent(parts: unknown[]): string {
 export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocumentRevision, nested?: ReadonlyMap<IDocumentRevision, IDocumentRevisionContentPart[]>): string {
     if (revision.kind === 'format') {
         const parts = (nested ?? getDocumentNestedInsertionContent(body)).get(revision) ?? revision.spans.map(({ start, end }) => ({ body, start, end }));
-        return serializeRevisionContent([revision.kind, revision.author, revision.target, revision.properties,
-            parts.map(({ body: source, start, end }) => source.dataStream.slice(start, end)).join('')]);
+        return serializeRevisionContent([revision.kind, revision.author, revision.target, revision.properties, parts.map(({ body: source, start, end }) => source.dataStream.slice(start, end)).join('')]);
     }
     if ((revision.kind === 'insert' || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell') && (revision.tableRow || revision.tableCell)) {
-        return serializeRevisionContent([revision.kind, revision.tableRow ?? revision.tableCell, revision.author,
-            getRemovableInsertionSpans(body, revision).map(({ start, end }) => getBodySliceForTextXAction(body, start, end, false))]);
+        return serializeRevisionContent([revision.kind, revision.tableRow ?? revision.tableCell, revision.author, getRemovableInsertionSpans(body, revision).map(({ start, end }) => getBodySliceForTextXAction(body, start, end, false))]);
     }
     if ('spans' in revision) {
         // Ordinary edits can split a revision without changing its rich content.
@@ -257,8 +255,7 @@ export class DocReviewService extends RxDisposable {
         const changes = getDocumentTrackedChangesById(snapshot);
         const cards = new Map<string, readonly string[]>(Array.from(changes.keys(), (id) => [id, [id]]));
         const bodies: Array<IDocumentBody | undefined> = [snapshot.body, ...[snapshot.headers, snapshot.footers, snapshot.notes]
-            .flatMap((stories) => Object.values(stories ?? {}).map((story) => story.body)),
-        ...Object.values(snapshot.drawings ?? {}).map((drawing) => drawing.textBox?.body)];
+            .flatMap((stories) => Object.values(stories ?? {}).map((story) => story.body)), ...Object.values(snapshot.drawings ?? {}).map((drawing) => drawing.textBox?.body)];
         for (const body of bodies) {
             if (!body?.revisions) continue;
             for (const id of Object.keys(body.revisions)) cards.delete(id);
@@ -475,17 +472,23 @@ export function isDocumentCommentAnchorAddition(document: DocumentDataModel, seg
     let found = false;
     for (const edit of edits) {
         if (edit.t !== TextXActionType.RETAIN || !Number.isSafeInteger(edit.len) || edit.len < 0 ||
-            Object.keys(edit).some((key) => !['t', 'len', 'body', 'oldBody'].includes(key))) return false;
+            Object.keys(edit).some((key) => !['t', 'len', 'body', 'oldBody'].includes(key))) {
+            return false;
+        }
         if (edit.body) {
             const { dataStream, customDecorations } = edit.body;
             if (found || dataStream !== '' || Object.keys(edit.body).some((key) => key !== 'dataStream' && key !== 'customDecorations') ||
-                customDecorations?.length !== 1) return false;
+                customDecorations?.length !== 1) {
+                return false;
+            }
             const [mark] = customDecorations;
             const root = findReviewComment(document, mark.id);
             if (mark.type !== CustomDecorationType.COMMENT || !root || root.parentId || (root.segmentId ?? '') !== segmentId ||
                 !Number.isSafeInteger(mark.startIndex) || !Number.isSafeInteger(mark.endIndex) || mark.startIndex < 0 ||
                 mark.endIndex < mark.startIndex || mark.endIndex >= edit.len ||
-                root.startOffset !== offset + mark.startIndex || root.endOffset !== offset + mark.endIndex + 1) return false;
+                root.startOffset !== offset + mark.startIndex || root.endOffset !== offset + mark.endIndex + 1) {
+                return false;
+            }
             found = true;
         }
         offset += edit.len;
@@ -521,7 +524,9 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
     const source = revisions[from];
     const target = revisions[to];
     if (source.kind !== 'delete' || target.kind !== 'insert' || !target.spans.length ||
-        source.sourceSpans?.length || source.sourceFormats?.length) return body;
+        source.sourceSpans?.length || source.sourceFormats?.length) {
+        return body;
+    }
     const spans = target.spans;
     const start = spans[0].start;
     const end = spans[spans.length - 1].end;
@@ -531,7 +536,9 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
         // Structural moves and fragments with independently owned changes use their own restoration rules.
         if (spans.length !== 1 || target.tableRow || target.tableCell || source.previousFieldCache || source.commentReferenceId) return body;
         if (Object.entries(revisions).some(([id, r]) => id !== from && id !== to &&
-            ('at' in r ? start < r.at.offset && r.at.offset < end : r.spans.some((s) => s.start < end && s.end > start)))) return body;
+            ('at' in r ? start < r.at.offset && r.at.offset < end : r.spans.some((s) => s.start < end && s.end > start)))) {
+            return body;
+        }
         const fragment = getBodySliceForTextXAction(body, start, end, false);
         const plain = (part: IDocumentBody) => !/[\u0000-\u001F]/u.test(part.dataStream) &&
             Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
@@ -549,9 +556,10 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
         const next = spans[i].start;
         const gap = getBodySliceForTextXAction(body, previous.end, next, false);
         if (/[\u0000-\u001F]/u.test(gap.dataStream) || Object.entries(gap).some(([key, value]) =>
-            key !== 'textRuns' && key !== 'dataStream' && value != null && !(Array.isArray(value) && !value.length))) return body;
-        edits.push({ t: TextXActionType.RETAIN, len: previous.end - previous.start },
-            { t: TextXActionType.INSERT, len: next - previous.end, body: gap });
+            key !== 'textRuns' && key !== 'dataStream' && value != null && !(Array.isArray(value) && !value.length))) {
+            return body;
+        }
+        edits.push({ t: TextXActionType.RETAIN, len: previous.end - previous.start }, { t: TextXActionType.INSERT, len: next - previous.end, body: gap });
         for (const revisionId of orderedIds) {
             const entry = revisions[revisionId];
             if (entry.kind !== 'insert' && !(entry.kind === 'format' && entry.target === 'textRun')) continue;
@@ -563,67 +571,41 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
         }
     }
     const fragment = TextX.apply(Tools.deepClone(source.fragment), edits);
-    return { ...body, revisions: { ...revisions,
-        [from]: { ...source, fragment, ...(sourceSpans.length && { sourceSpans }), ...(sourceFormats.length && { sourceFormats }) },
-        [to]: { ...target, spans: [{ start, end }] },
-    } };
+    return { ...body, revisions: { ...revisions, [from]: { ...source, fragment, ...(sourceSpans.length && { sourceSpans }), ...(sourceFormats.length && { sourceFormats }) }, [to]: { ...target, spans: [{ start, end }] } } };
 }
 
-/** Deterministic mutation shared by the submitting client and the collaboration authority. */
-export function buildDocumentReviewActions(
-    document: DocumentDataModel,
-    segmentId: string,
-    submission: Exclude<IDocumentReviewSubmission, { kind: 'suggest' }>
-): JSONXActions {
-    const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-    const snapshot = document.getSnapshot();
+function buildReviewReply(snapshot: IDocumentData, submission: Extract<IDocumentReviewSubmission, { kind: 'reply' }>): JSONXActions {
     const { review } = snapshot;
     const { revisionId, author, date } = submission;
-    const pending = body?.revisions && Object.prototype.hasOwnProperty.call(body.revisions, revisionId);
-    const archived = review?.decisions && Object.prototype.hasOwnProperty.call(review.decisions, revisionId)
-        ? review.decisions[revisionId]
-        : undefined;
-    const decided = archived && (archived.segmentId ?? '') === segmentId;
-    if (!body || (!pending && !decided)) throw new Error('Unknown document revision.');
-    if (submission.kind === 'reply') {
-        const { messageId, parentId } = submission;
-        if (!messageId || messageId in Object.prototype ||
-            messageId === 'prototype' || !submission.body?.dataStream.trim()) {
-            throw new Error('Invalid document review reply.');
-        }
-        if (parentId && (!review?.replies || !Object.prototype.hasOwnProperty.call(review.replies, parentId) ||
-            review.replies[parentId].revisionId !== revisionId)) {
-            throw new Error('Invalid reply parent.');
-        }
-        const entry = { revisionId, author, date, body: submission.body, ...(parentId ? { parentId } : {}) };
-        const existing = review?.replies?.[messageId];
-        if (existing) {
-            if (existing.revisionId === revisionId && existing.author.id === author.id && existing.parentId === parentId &&
-                existing.body.dataStream === submission.body.dataStream) {
-                return null;
-            }
-            throw new Error('Conflicting reply identity.');
-        }
-        return insertReviewEntries(snapshot, 'replies', { [messageId]: entry });
+    const { messageId, parentId } = submission;
+    if (!messageId || messageId in Object.prototype ||
+        messageId === 'prototype' || !submission.body?.dataStream.trim()) {
+        throw new Error('Invalid document review reply.');
     }
+    if (parentId && (!review?.replies || !Object.prototype.hasOwnProperty.call(review.replies, parentId) ||
+        review.replies[parentId].revisionId !== revisionId)) {
+        throw new Error('Invalid reply parent.');
+    }
+    const entry = { revisionId, author, date, body: submission.body, ...(parentId ? { parentId } : {}) };
+    const existing = review?.replies?.[messageId];
+    if (existing) {
+        if (existing.revisionId === revisionId && existing.author.id === author.id && existing.parentId === parentId &&
+            existing.body.dataStream === submission.body.dataStream) {
+            return null;
+        }
+        throw new Error('Conflicting reply identity.');
+    }
+    return insertReviewEntries(snapshot, 'replies', { [messageId]: entry });
+}
 
-    const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
-    if (!pending && archived) {
-        if (submission.groupRevisionIds !== undefined &&
-            (!Array.isArray(submission.groupRevisionIds) || !archived.groupRevisionIds ||
-                !Tools.diffValue(archived.groupRevisionIds, submission.groupRevisionIds) ||
-                !archived.groupRevisionIds.every((id) => {
-                    const member = review?.decisions?.[id];
-                    return !body.revisions?.[id] && member?.result === archived.result && (member.segmentId ?? '') === segmentId;
-                }))) {
-            throw new Error('Conflicting revision group decision.');
-        }
-        if (archived.result === result) return null;
-        throw new Error('Conflicting revision decision.', {
-            cause: { reviewDecision: { revisionId, result: archived.result } },
-        });
-    }
-    const revision = body.revisions![revisionId];
+function getReviewDecisionMembers(
+    snapshot: IDocumentData,
+    segmentId: string,
+    body: IDocumentBody,
+    revision: IDocumentRevision,
+    submission: Extract<IDocumentReviewSubmission, { kind: 'decision' }>
+): string[] | undefined {
+    const { revisionId } = submission;
     const note = snapshot.notes?.[segmentId];
     let members = submission.groupRevisionIds;
     if (members !== undefined) {
@@ -648,6 +630,46 @@ export function buildDocumentReviewActions(
     }) && hasFollowingNote(snapshot, segmentId, note.type)) {
         throw new Error('The paragraph mark before a following note cannot be rejected.');
     }
+    return members;
+}
+
+/** Deterministic mutation shared by the submitting client and the collaboration authority. */
+export function buildDocumentReviewActions(
+    document: DocumentDataModel,
+    segmentId: string,
+    submission: Exclude<IDocumentReviewSubmission, { kind: 'suggest' }>
+): JSONXActions {
+    const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+    const snapshot = document.getSnapshot();
+    const { review } = snapshot;
+    const { revisionId, author, date } = submission;
+    const pending = body?.revisions && Object.prototype.hasOwnProperty.call(body.revisions, revisionId);
+    const archived = review?.decisions && Object.prototype.hasOwnProperty.call(review.decisions, revisionId)
+        ? review.decisions[revisionId]
+        : undefined;
+    const decided = archived && (archived.segmentId ?? '') === segmentId;
+    if (!body || (!pending && !decided)) throw new Error('Unknown document revision.');
+    if (submission.kind === 'reply') return buildReviewReply(snapshot, submission);
+
+    const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
+    if (!pending && archived) {
+        if (submission.groupRevisionIds !== undefined &&
+            (!Array.isArray(submission.groupRevisionIds) || !archived.groupRevisionIds ||
+                !Tools.diffValue(archived.groupRevisionIds, submission.groupRevisionIds) ||
+                !archived.groupRevisionIds.every((id) => {
+                    const member = review?.decisions?.[id];
+                    return !body.revisions?.[id] && member?.result === archived.result && (member.segmentId ?? '') === segmentId;
+                }))) {
+            throw new Error('Conflicting revision group decision.');
+        }
+        if (archived.result === result) return null;
+        throw new Error('Conflicting revision decision.', {
+            cause: { reviewDecision: { revisionId, result: archived.result } },
+        });
+    }
+    const revision = body.revisions![revisionId];
+    const note = snapshot.notes?.[segmentId];
+    const members = getReviewDecisionMembers(snapshot, segmentId, body, revision, submission);
     const scoped = revision.moveId && members ? buildScopedMoveDecision(body, members, submission.decision) : undefined;
     const decisionBody = !scoped && revision.moveId && members && submission.decision === 'reject' ? bodyForRejectedMove(body, members) : body;
     let actions = scoped ?? buildDocumentRevisionDecision(decisionBody, revisionId, submission.decision);
@@ -761,9 +783,12 @@ function getSuggestedEditParts(document: DocumentDataModel, segmentId: string, a
         cursor.traverse(null, (component) => {
             const target = cursor.getPath();
             if (target.length === path.length && path.every((part, i) => target[i] === part) &&
-                component.et === TextX.id && Array.isArray(component.e)) edit = component.e as TextXAction[];
+                component.et === TextX.id && Array.isArray(component.e)) {
+                edit = component.e as TextXAction[];
+            }
             if (!prefix.every((part, i) => target[i] === part) || !component.i || typeof component.i !== 'object') return;
-            const entries = target.length === prefix.length ? Object.entries(component.i)
+            const entries = target.length === prefix.length
+                ? Object.entries(component.i)
                 : target.length === prefix.length + 1 ? [[target[prefix.length], component.i] as const] : [];
             for (const [id, value] of entries) {
                 const drawing = value as unknown as IDrawingParam;
@@ -792,8 +817,10 @@ function getSuggestedEditParts(document: DocumentDataModel, segmentId: string, a
             at += action.len;
         }
     }
-    const removed = ranges.length ? body.customBlocks?.filter((block) => ranges.some(({ startOffset, endOffset }) =>
-        startOffset <= block.startIndex && block.startIndex < endOffset)).map((block) => block.blockId) ?? [] : [];
+    const removed = ranges.length
+        ? body.customBlocks?.filter((block) => ranges.some(({ startOffset, endOffset }) =>
+            startOffset <= block.startIndex && block.startIndex < endOffset)).map((block) => block.blockId) ?? []
+        : [];
     const notes = getReviewNoteResources(snapshot, segmentId, actions, edit, ranges, !direct);
     return { body, edit, path, drawings, removed, ranges, notes, direct: !!direct };
 }
@@ -803,8 +830,7 @@ function suggestedDrawingActions(snapshot: IDocumentData, segmentId: string, tex
     return JSONX.compose(JSONX.compose(text, remove), BuildTextUtils.drawing.insertResources(afterRemoval, segmentId, drawings));
 }
 
-function trackSuggestedEdit(document: DocumentDataModel, segmentId: string, parts: ReturnType<typeof getSuggestedEditParts>,
-    author: IDocumentRevisionAuthor, createId: () => string, date: string, trackMove = false): JSONXActions {
+function trackSuggestedEdit(document: DocumentDataModel, segmentId: string, parts: ReturnType<typeof getSuggestedEditParts>, author: IDocumentRevisionAuthor, createId: () => string, date: string, trackMove = false): JSONXActions {
     const { body, edit, path, removed, drawings, notes } = parts;
     const tracked = trackDocumentTextActions(body, withoutRevisionUpdates(edit), author, createId, date, trackMove);
     const text = JSONX.getInstance().editOp(tracked, path);
@@ -829,12 +855,16 @@ export function buildFragmentDeleteEdit(document: DocumentDataModel, segmentId: 
     const { revisionId, start, end } = target;
     const revision = revisions && Object.hasOwn(revisions, revisionId) ? revisions[revisionId] : undefined;
     if (!body || !revisions || revision?.kind !== 'delete' || revision.moveId || revision.commentReferenceId || revision.previousFieldCache ||
-        (revision.author.id ? revision.author.id === author.id : revision.author.name === author.name)) return;
+        (revision.author.id ? revision.author.id === author.id : revision.author.name === author.name)) {
+        return;
+    }
     const { fragment } = revision;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || end > fragment.dataStream.length) return;
     // Keep reference tokens and structured blocks under their original revision identity.
     if (fragment.customRanges?.length || fragment.blockRanges?.length || fragment.customBlocks?.length || fragment.tables?.length ||
-        /[\u0000-\u001F]/u.test(fragment.dataStream)) return;
+        /[\u0000-\u001F]/u.test(fragment.dataStream)) {
+        return;
+    }
 
     // The layout chooses the glyph. Its UTF-16 interval must also be valid when replayed without a renderer.
     if ((fragment.dataStream.codePointAt(start - 1) ?? 0) > 0xFFFF || (fragment.dataStream.codePointAt(end - 1) ?? 0) > 0xFFFF) return;
@@ -865,7 +895,8 @@ export function buildFragmentDeleteEdit(document: DocumentDataModel, segmentId: 
             const own = from === start;
             if (own) caretId = pieceId;
             const piece: IDocumentDeleteRevision = { ...revision, order: nextOrder++, fragment: from === 0 && to === length
-                ? fragment : getBodySliceForTextXAction(fragment, from, to, false) };
+                ? fragment
+                : getBodySliceForTextXAction(fragment, from, to, false) };
             if (own || pieceId !== revisionId) delete piece.source;
             if (own) {
                 piece.author = author;
@@ -874,7 +905,9 @@ export function buildFragmentDeleteEdit(document: DocumentDataModel, segmentId: 
             for (const key of ['sourceSpans', 'sourceFormats'] as const) {
                 if (!revision[key]) continue;
                 const spans = revision[key].filter((s) => s.start < to && from < s.end).map((s) => ({
-                    ...s, start: Math.max(s.start, from) - from, end: Math.min(s.end, to) - from,
+                    ...s,
+                    start: Math.max(s.start, from) - from,
+                    end: Math.min(s.end, to) - from,
                 }));
                 if (spans.length) piece[key] = spans;
                 else delete piece[key];
@@ -949,8 +982,7 @@ export function buildSuggestedDocumentEdit(document: DocumentDataModel, segmentI
     if (!parts.direct) {
         const snapshot = document.getSnapshot();
         const removals = BuildTextUtils.drawing.remove(snapshot, parts.ranges, parts.body, segmentId);
-        const native = suggestedDrawingActions(snapshot, segmentId, JSONX.getInstance().editOp(parts.edit, parts.path),
-            removals.reduce<JSONXActions>((acc, next) => JSONX.compose(acc, next), null), parts.drawings);
+        const native = suggestedDrawingActions(snapshot, segmentId, JSONX.getInstance().editOp(parts.edit, parts.path), removals.reduce<JSONXActions>((acc, next) => JSONX.compose(acc, next), null), parts.drawings);
         const combined = JSONX.compose(native, noteResourceActions(snapshot, parts.notes.inserted, parts.notes.removed));
         if (!Tools.diffValue(combined, actions)) throw new Error('Unsupported compound suggestion.');
         if (parts.notes.inserted.length) submission.preparation = 'note';
@@ -984,7 +1016,8 @@ export function checkDirectDocumentReviewEdit(document: DocumentDataModel, segme
         const targetPath = cursor.getPath();
         if (targetPath[targetPath.length - 1] !== 'body' || component.et !== TextX.id || !Array.isArray(component.e)) return;
         const id = targetPath[0] === 'drawings' && targetPath[2] === 'textBox' && typeof targetPath[1] === 'string'
-            ? getDrawingTextSegmentId(targetPath[1]) : targetPath.length === 1 ? '' : targetPath[targetPath.length - 2];
+            ? getDrawingTextSegmentId(targetPath[1])
+            : targetPath.length === 1 ? '' : targetPath[targetPath.length - 2];
         const target = typeof id === 'string' && document.getSelfOrHeaderFooterModel(id)?.getBody();
         if (target && target.revisions) {
             const captured = capture(target, component.e as TextXAction[]);
@@ -1021,7 +1054,9 @@ function orderSiblingDeletionUpdates(actions: JSONXActions): JSONXActions {
                 const before = previous[i];
                 if (!update?.revision || !before?.revision || before.revisionId !== update.revisionId ||
                     !('at' in update.revision) || !('at' in before.revision) || before.revision.at.offset !== first.at.offset ||
-                    ids.has(update.revisionId)) return false;
+                    ids.has(update.revisionId)) {
+                    return false;
+                }
                 ids.add(update.revisionId);
                 return true;
             });
@@ -1049,8 +1084,7 @@ export function validateDocumentReviewSubmission(
         }
         if (submission.fragmentDelete) {
             let index = 0;
-            const canonical = !submission.preparation && buildFragmentDeleteEdit(document, segmentId, submission.fragmentDelete, submission.author,
-                submission.date, () => submission.revisionIds[index++]);
+            const canonical = !submission.preparation && buildFragmentDeleteEdit(document, segmentId, submission.fragmentDelete, submission.author, submission.date, () => submission.revisionIds[index++]);
             if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(canonical.actions, actions)) {
                 throw new Error('Invalid fragment deletion suggestion.');
             }
@@ -1059,8 +1093,7 @@ export function validateDocumentReviewSubmission(
         if (submission.preparation === 'wordRunFormat') {
             const edit = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
             let index = 0;
-            const canonical = edit && wordRunFormatEdit(document, segmentId, withoutRevisionUpdates(edit), submission.author,
-                submission.date, () => submission.revisionIds[index++]);
+            const canonical = edit && wordRunFormatEdit(document, segmentId, withoutRevisionUpdates(edit), submission.author, submission.date, () => submission.revisionIds[index++]);
             if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(JSON.parse(JSON.stringify(canonical)), actions)) {
                 throw new Error('Invalid run formatting suggestion.');
             }
@@ -1071,15 +1104,13 @@ export function validateDocumentReviewSubmission(
             const updates = edit && getRevisionUpdates(edit);
             const revision = updates?.[0]?.revision;
             if (submission.revisionIds.length !== 1 || updates?.length !== 1 || revision?.kind !== 'deleteTableRow') throw new Error('Invalid row deletion.');
-            const canonical = trackDeletedRows(document, segmentId, revision.tableRow.tableId, revision.spans.map((span) => span.start),
-                submission.author, submission.date, submission.revisionIds[0]);
+            const canonical = trackDeletedRows(document, segmentId, revision.tableRow.tableId, revision.spans.map((span) => span.start), submission.author, submission.date, submission.revisionIds[0]);
             if (!Tools.diffValue(canonical, actions)) throw new Error('Invalid row deletion operation.');
             return;
         }
         if (submission.preparation === 'headerFooterOptions') {
             let index = 0;
-            const canonical = buildHeaderFooterOptionEdit(document.getSnapshot(), segmentId, actions, submission.author,
-                submission.date, () => submission.revisionIds[index++]);
+            const canonical = buildHeaderFooterOptionEdit(document.getSnapshot(), segmentId, actions, submission.author, submission.date, () => submission.revisionIds[index++]);
             if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(JSON.parse(JSON.stringify(canonical)), actions)) {
                 throw new Error('Invalid header/footer option submission.');
             }
@@ -1090,8 +1121,10 @@ export function validateDocumentReviewSubmission(
         } else if (submission.preparation === 'move') {
             if (segmentId || !getDocumentReviewTextEdit(actions, ['body'])) throw new Error('Invalid tracked move.');
         } else if (submission.preparation !== undefined) {
-            const valid = submission.preparation === 'headerFooter' ? isEmptyHeaderFooterCreation(document.getSnapshot(), segmentId, actions)
-                : submission.preparation === 'headerFooterLink' ? isReviewHeaderFooterLink(document.getSnapshot(), segmentId, actions)
+            const valid = submission.preparation === 'headerFooter'
+                ? isEmptyHeaderFooterCreation(document.getSnapshot(), segmentId, actions)
+                : submission.preparation === 'headerFooterLink'
+                    ? isReviewHeaderFooterLink(document.getSnapshot(), segmentId, actions)
                     : (submission.preparation === 'pictureLayout' || submission.preparation === 'drawingLayout') && submission.preparation === getReviewDrawingLayout(document, segmentId, actions);
             if (!valid || submission.revisionIds.length) throw new Error('Invalid review preparation.');
             return;
@@ -1101,9 +1134,11 @@ export function validateDocumentReviewSubmission(
         const compound = !getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
         const rows = compound && getInsertedTableRows(document, segmentId, actions);
         const table = compound && !rows && getTableFormatEdit(document, segmentId, actions);
-        expected = rows ? trackInsertedRows(rows, submission.author, submission.date, nextId)
-            : table ? trackTableFormatEdit(table, submission.author, submission.date, nextId, table.submittedResizeLink)
-            : trackSuggestedEdit(document, segmentId, getSuggestedEditParts(document, segmentId, actions), submission.author, nextId, submission.date, submission.preparation === 'move');
+        expected = rows
+            ? trackInsertedRows(rows, submission.author, submission.date, nextId)
+            : table
+                ? trackTableFormatEdit(table, submission.author, submission.date, nextId, table.submittedResizeLink)
+                : trackSuggestedEdit(document, segmentId, getSuggestedEditParts(document, segmentId, actions), submission.author, nextId, submission.date, submission.preparation === 'move');
         if (index !== submission.revisionIds.length) throw new Error('Invalid suggestion identities.');
     } else {
         if (submission.kind !== 'reply' && submission.kind !== 'decision') throw new Error('Unknown review operation.');

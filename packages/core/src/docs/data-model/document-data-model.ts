@@ -36,9 +36,9 @@ import { createSectionId } from '../section-break-id';
 import { calculateDocumentStatistics } from './document-statistics';
 import { getDrawingTextId, hydrateDocumentDrawingText } from './drawing-text';
 import { getEmptySnapshot } from './empty-snapshot';
-import { preserveDocumentReviewSchema } from './revision-text';
 import { JSON1, JSONX } from './json-x/json-x';
 import { PRESET_LIST_TYPE } from './preset-list-type';
+import { preserveDocumentReviewSchema } from './revision-text';
 import { getPlainText } from './text-x/build-utils/parse';
 import { getBodySlice, SliceBodyType } from './text-x/utils';
 

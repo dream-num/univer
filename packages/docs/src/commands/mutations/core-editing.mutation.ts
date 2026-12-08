@@ -32,9 +32,9 @@ import {
     CustomRangeType,
     DeleteDirection,
     generateRandomId,
+    getDrawingTextSegmentId,
     getRevisionUpdates,
     getRichTextEditPath,
-    getDrawingTextSegmentId,
     isInternalEditorID,
     IUniverInstanceService,
     JSON1,
@@ -48,8 +48,8 @@ import {
     UserManagerService,
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
-import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
 import type { DocumentWriteMode, IDocumentReviewReplay, IDocumentReviewSubmission } from '../../services/doc-review.service';
+import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
 import { assertDirectDocumentEdit } from '../../services/doc-direct-review-validation';
 import { assertDocumentCommentReplayOwner, buildDocumentReviewActions, buildSuggestedDocumentEdit, checkDirectDocumentReviewEdit, DocReviewService, getDocumentReviewTextEdit, validateDocumentReviewSubmission } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
@@ -124,7 +124,8 @@ function extractDocumentBodyActions(actions: JSONXActions, segmentId: string): N
         return;
     }
     const actionSegmentId = bodyIndex === 3 && bodyActions[0] === 'drawings' && typeof bodyActions[1] === 'string' && bodyActions[2] === 'textBox'
-        ? getDrawingTextSegmentId(bodyActions[1]) : bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
+        ? getDrawingTextSegmentId(bodyActions[1])
+        : bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
     return actionSegmentId === segmentId ? bodyActions.slice(bodyIndex) : undefined;
 }
 
@@ -404,7 +405,8 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                         const target = left ? deletions?.[0] : deletions?.at(-1);
                         if (target) {
                             textRanges[0].startNodePosition = { ...caret.position, isBack: left, fragmentPosition: {
-                                revisionId: target.revisionId, offset: left ? 0 : target.revision.fragment.dataStream.length - 1,
+                                revisionId: target.revisionId,
+                                offset: left ? 0 : target.revision.fragment.dataStream.length - 1,
                             } };
                         } else if (caret.position.fragmentPosition) {
                             textRanges[0].startNodePosition = caret.position;

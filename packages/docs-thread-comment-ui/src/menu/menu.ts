@@ -16,6 +16,7 @@
 
 import { IPermissionService, IUniverInstanceService, SHEET_EDITOR_UNITS, UniverInstanceType } from '@univerjs/core';
 import { DocSelectionManagerService, DocSkeletonManagerService, getDocumentPermissionValue } from '@univerjs/docs';
+import { DOC_REVIEW_PANEL } from '@univerjs/docs-ui';
 import { DocumentEditArea, IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
 import { getMenuHiddenObservable, ISidebarService, MenuItemType } from '@univerjs/ui';
@@ -25,7 +26,6 @@ import {
     StartAddCommentOperation,
     ToggleCommentPanelOperation,
 } from '../commands/operations/show-comment-panel.operation';
-import { DOC_REVIEW_PANEL } from '@univerjs/docs-ui';
 
 type MenuAccessor = Parameters<typeof getMenuHiddenObservable>[0];
 

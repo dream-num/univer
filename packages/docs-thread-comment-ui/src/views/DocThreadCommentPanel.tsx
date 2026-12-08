@@ -16,9 +16,7 @@
 
 import type { DocumentDataModel } from '@univerjs/core';
 import type { IDocReviewComments, IDocReviewReplyEditorProps } from '@univerjs/docs-ui';
-import type { LocaleKey } from '../locale/types';
-import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
-import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
+import type { ComponentType } from 'react';
 import { BuildTextUtils, CustomDecorationType, DOCS_COMMENT_EDITOR_UNIT_ID_KEY, ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { DocReviewService, DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
@@ -26,9 +24,11 @@ import { DOC_REVIEW_LIST } from '@univerjs/docs-ui';
 import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor, ThreadCommentAnchorKind, ThreadCommentModel } from '@univerjs/thread-comment';
 import { ThreadCommentDraftService, ThreadCommentEditor, ThreadCommentPanel, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
 import { ComponentManager, useDependency, useObservable } from '@univerjs/ui';
-import type { ComponentType } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';
+import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
+import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
+import type { LocaleKey } from '../locale/types';
 import { AddDocCommentComment } from '../commands/commands/add-doc-comment.command';
 import { DeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
 import { StartAddCommentOperation } from '../commands/operations/show-comment-panel.operation';

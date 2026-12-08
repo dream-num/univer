@@ -43,7 +43,8 @@ export function buildDocumentReviewMutation(
             author,
             date,
             ...(params.decision === 'accept' && getInsertedDateField(document.getSelfOrHeaderFooterModel(segmentId)?.getBody(), revisionId)
-                ? { fieldTimezoneOffset: params.fieldTimezoneOffset ?? now.getTimezoneOffset() } : {}),
+                ? { fieldTimezoneOffset: params.fieldTimezoneOffset ?? now.getTimezoneOffset() }
+                : {}),
             seenRevision: params.seenRevision ?? document.getRev(),
             ...(params.afterDecisions?.length ? { afterDecisions: params.afterDecisions } : {}),
             ...(params.groupRevisionIds !== undefined ? { groupRevisionIds: params.groupRevisionIds } : {}),
@@ -95,6 +96,9 @@ export function decideDocumentRevisionCollection(
         return targets.map(({ revisionId }) => ({ revisionId, success: false }));
     }
     return commands.syncExecuteCommand<IDocumentReviewCollectionParams, IDocumentReviewDecisionResult[]>(REVIEW_DOCUMENT_REVISION_COLLECTION_ID, {
-        unitId: document.getUnitId(), targets, decision, seenRevision,
+        unitId: document.getUnitId(),
+        targets,
+        decision,
+        seenRevision,
     });
 }

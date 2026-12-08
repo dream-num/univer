@@ -223,9 +223,11 @@ export function getDocumentEditTargetObjectIdsFromActions(
         const path = cursor.getPath();
         const edit = cursor.getComponent();
         const drawingTextId = path[0] === 'drawings' && typeof path[1] === 'string' && path[2] === 'textBox' ? path[1] : undefined;
-        const scopedSegment = drawingTextId ? getDrawingTextSegmentId(drawingTextId) : ['headers', 'footers', 'notes'].includes(String(path[0])) && typeof path[1] === 'string'
-            ? path[1]
-            : segmentId;
+        const scopedSegment = drawingTextId
+            ? getDrawingTextSegmentId(drawingTextId)
+            : ['headers', 'footers', 'notes'].includes(String(path[0])) && typeof path[1] === 'string'
+                ? path[1]
+                : segmentId;
         if (path[0] === 'notes' && typeof path[1] === 'string') {
             getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 })
                 .forEach((objectId) => result.add(objectId));

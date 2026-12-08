@@ -20,7 +20,6 @@ import { DataStreamTreeTokenType, IUniverInstanceService, UniverInstanceType } f
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
-
 import { EnterCommand, InsertDocControlCharacterCommand } from '../commands/commands/auto-format.command';
 import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
 import { CloseHeaderFooterCommand } from '../commands/commands/doc-header-footer.command';

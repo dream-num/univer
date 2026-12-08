@@ -36,10 +36,9 @@ import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../core
 it('reassigns only the deleted glyph, preserving its nested ownership, undo and concurrent review boundaries', () => {
     const writer = { id: 'bea', name: 'Bea' };
     const body: IDocumentBody = {
-        dataStream: '为七。\r\n', revisions: {
-            old: { kind: 'delete', at: { offset: 1, bias: 'left' }, order: 0, author: { name: '甲' },
-                fragment: { dataStream: '三十天', textRuns: [{ st: 0, ed: 3, ts: { bl: 1 } }] },
-                sourceSpans: [{ revisionId: 'nested', start: 1, end: 2 }] },
+        dataStream: '为七。\r\n',
+        revisions: {
+            old: { kind: 'delete', at: { offset: 1, bias: 'left' }, order: 0, author: { name: '甲' }, fragment: { dataStream: '三十天', textRuns: [{ st: 0, ed: 3, ts: { bl: 1 } }] }, sourceSpans: [{ revisionId: 'nested', start: 1, end: 2 }] },
             nested: { kind: 'insert', author: { name: '乙' }, spans: [] },
         },
     };
@@ -60,8 +59,7 @@ it('reassigns only the deleted glyph, preserving its nested ownership, undo and 
         bed.doc.apply(edit.actions);
         expect(bed.doc.getBody()?.revisions).toMatchObject({
             old: { author: { name: '甲' }, fragment: { dataStream: '三' } },
-            middle: { author: writer, fragment: { dataStream: '十', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] },
-                sourceSpans: [{ revisionId: 'nested', start: 0, end: 1 }] },
+            middle: { author: writer, fragment: { dataStream: '十', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] }, sourceSpans: [{ revisionId: 'nested', start: 0, end: 1 }] },
             right: { author: { name: '甲' }, fragment: { dataStream: '天' } },
         });
         bed.doc.apply(inverse);

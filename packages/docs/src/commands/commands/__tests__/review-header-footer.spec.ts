@@ -25,7 +25,8 @@ const editor = { id: 'bea', name: 'Bea' };
 
 describe('first header and footer in a reviewed document', () => {
     it.each([['header', HeaderFooterType.DEFAULT_HEADER], ['footer', HeaderFooterType.DEFAULT_FOOTER]] as const)(
-        'opens an empty %s and tracks the first input as one insertion', (kind, type) => {
+        'opens an empty %s and tracks the first input as one insertion',
+        (kind, type) => {
             const data = createSimpleDocument();
             data.documentStyle.documentFlavor = DocumentFlavor.TRADITIONAL;
             data.headers = {};

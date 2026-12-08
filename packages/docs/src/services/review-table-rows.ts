@@ -15,12 +15,12 @@
  */
 
 import type { DocumentDataModel, IDocumentBody, IDocumentDeletedTableRowRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionAuthor, ITableRow, JSONXActions, TextXAction } from '@univerjs/core';
-import { captureDocumentRevisionAnchors, DataStreamTreeTokenType as Token, getRichTextEditPath, getTableFormatPositions, JSON1, JSONX, projectRemovedTableCell, PRESERVE_INSERTED_PARAGRAPH_IDS, TextX, TextXActionType, Tools, withoutRevisionUpdates } from '@univerjs/core';
+import { captureDocumentRevisionAnchors, getRichTextEditPath, getTableFormatPositions, JSON1, JSONX, PRESERVE_INSERTED_PARAGRAPH_IDS, projectRemovedTableCell, TextX, TextXActionType, DataStreamTreeTokenType as Token, Tools, withoutRevisionUpdates } from '@univerjs/core';
 
 function isEmptyRowContent(body: IDocumentBody, cells: number, count: number): boolean {
     if (PRESERVE_INSERTED_PARAGRAPH_IDS in body && body[PRESERVE_INSERTED_PARAGRAPH_IDS] !== true) return false;
     if (Object.keys(body).some((key) => !['dataStream', 'paragraphs', 'sectionBreaks', PRESERVE_INSERTED_PARAGRAPH_IDS].includes(key))) return false;
-    const cell = Token.TABLE_CELL_START + '\r\n' + Token.TABLE_CELL_END;
+    const cell = `${Token.TABLE_CELL_START}\r\n${Token.TABLE_CELL_END}`;
     const row = Token.TABLE_ROW_START + cell.repeat(cells) + Token.TABLE_ROW_END;
     if (!cells || row.length * count !== body.dataStream.length || row.repeat(count) !== body.dataStream) return false;
     const paragraphs = body.paragraphs ?? [];
@@ -32,7 +32,9 @@ function isEmptyRowContent(body: IDocumentBody, cells: number, count: number): b
         const start = Math.floor(index / cells) * row.length + 2 + (index % cells) * cell.length;
         if (p.startIndex !== start || s.startIndex !== start + 1 || !p.paragraphId || !s.sectionId ||
             ids.has(p.paragraphId) || ids.has(s.sectionId) || p.paragraphId === s.sectionId ||
-            Object.keys(p).length !== 2 || Object.keys(s).length !== 2) return false;
+            Object.keys(p).length !== 2 || Object.keys(s).length !== 2) {
+            return false;
+        }
         ids.add(p.paragraphId);
         ids.add(s.sectionId);
         return true;
@@ -83,13 +85,17 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
     for (let index = first; index < first + inserted.size; index++) {
         const row = inserted.get(index);
         if (!row || !adjacent.some((r) => Tools.diffValue(r, row)) || row.tableCells.length !== table.tableColumns.length ||
-            row.tableCells.some((c) => (c.columnSpan ?? 1) > 1 || (c.rowSpan ?? 1) > 1 || 'docxVerticalMerge' in c)) return;
+            row.tableCells.some((c) => (c.columnSpan ?? 1) > 1 || (c.rowSpan ?? 1) > 1 || 'docxVerticalMerge' in c)) {
+            return;
+        }
         metadata = JSONX.compose(metadata, json.insertOp([...tablePath, tableId, 'tableRows', index], row));
     }
     const [retain, insert] = edit;
     if (edit.length !== 2 || retain.t !== TextXActionType.RETAIN || retain.len !== position || Object.keys(retain).length !== 2 ||
         insert.t !== TextXActionType.INSERT || Object.keys(insert).some((key) => !['t', 'len', 'body'].includes(key)) || insert.len !== insert.body.dataStream.length ||
-        !isEmptyRowContent(insert.body, table.tableColumns.length, inserted.size)) return;
+        !isEmptyRowContent(insert.body, table.tableColumns.length, inserted.size)) {
+        return;
+    }
     const occupied = new Set([...(body.paragraphs ?? []).map((p) => p.paragraphId), ...(body.sectionBreaks ?? []).map((s) => s.sectionId)]);
     if (insert.body.paragraphs!.some((p) => occupied.has(p.paragraphId)) || insert.body.sectionBreaks!.some((s) => occupied.has(s.sectionId))) return;
     const step = insert.len / inserted.size;
@@ -186,8 +192,9 @@ export function removeRevisedCell(document: DocumentDataModel, segmentId: string
             }
         });
     });
-    if (removeRow) change(['tableRows', row], table.tableRows[row], undefined);
-    else {
+    if (removeRow) {
+        change(['tableRows', row], table.tableRows[row], undefined);
+    } else {
         for (let c = cell + count - 1; c >= cell; c--) change(['tableRows', row, 'tableCells', c], table.tableRows[row].tableCells[c], undefined);
     }
     return actions;
@@ -218,7 +225,10 @@ export function deletedRowRequest(document: DocumentDataModel, segmentId: string
             return;
         }
         const [id, key, index] = path.slice(prefix.length);
-        if (typeof id !== 'string' || (tableId !== undefined && id !== tableId) || !tables || !Object.prototype.hasOwnProperty.call(tables, id)) { valid = false; return; }
+        if (typeof id !== 'string' || (tableId !== undefined && id !== tableId) || !tables || !Object.prototype.hasOwnProperty.call(tables, id)) {
+            valid = false;
+            return;
+        }
         tableId = id;
         if (path.length === prefix.length + 1) whole = true;
         else if (key === 'tableRows' && path.length === prefix.length + 3 && typeof index === 'number') positions.push(index);
@@ -238,8 +248,7 @@ export function deletedRowRequest(document: DocumentDataModel, segmentId: string
     return { tableId, starts: selected.map((r) => r.start) };
 }
 
-export function trackDeletedRows(document: DocumentDataModel, segmentId: string, tableId: string, starts: number[],
-    author: IDocumentRevisionAuthor, date: string, revisionId: string): JSONXActions {
+export function trackDeletedRows(document: DocumentDataModel, segmentId: string, tableId: string, starts: number[], author: IDocumentRevisionAuthor, date: string, revisionId: string): JSONXActions {
     const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
     const rows = body && getTableFormatPositions(body, tableId)?.rows;
     const source = (document.getSnapshot().notes?.[segmentId] ?? document.getSnapshot()).tableSource?.[tableId];

@@ -1032,7 +1032,8 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
                 }
                 const from = selectionOptions?.wholeDocument && startOffset === 0 ? 0 : getReviewDisplayOffset(layout, startOffset, skeleton?.findGlyphByPosition(startNodePosition) ?? undefined, startNodePosition?.isBack);
                 const to = selectionOptions?.wholeDocument && endOffset === source.dataStream.length - 2
-                    ? body.dataStream.length - 2 : getReviewDisplayOffset(layout, endOffset, skeleton?.findGlyphByPosition(endNodePosition) ?? undefined, endNodePosition?.isBack);
+                    ? body.dataStream.length - 2
+                    : getReviewDisplayOffset(layout, endOffset, skeleton?.findGlyphByPosition(endNodePosition) ?? undefined, endNodePosition?.isBack);
                 if (from == null || to == null || to <= from) {
                     if (sliceType === SliceBodyType.cut && startOffset !== endOffset) return;
                     continue;

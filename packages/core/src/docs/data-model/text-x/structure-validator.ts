@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { getDrawingTextSegmentId } from '../drawing-text';
 import type { ICustomRange, ICustomTable, IDocumentBody, IDocumentData, IDocumentNote } from '../../../types/interfaces/i-document-data';
 import { CustomRangeType, PositionedObjectLayoutType, TableTextWrapType } from '../../../types/interfaces/i-document-data';
+import { getDrawingTextSegmentId } from '../drawing-text';
 import { DataStreamTreeTokenType } from '../types';
 import {
     getBlockRangeInterval,

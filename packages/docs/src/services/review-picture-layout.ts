@@ -34,7 +34,8 @@ function geometry(key: string, value: unknown): boolean {
     const offsets = Object.keys(fields).filter((name) => name !== 'relativeFrom');
     if (offsets.length !== 1) return false;
     const [name] = offsets;
-    return name === 'align' ? enumValue(horizontal ? AlignTypeH : AlignTypeV, fields.align)
+    return name === 'align'
+        ? enumValue(horizontal ? AlignTypeH : AlignTypeV, fields.align)
         : (name === 'percent' || name === 'posOffset') && Number.isFinite(fields[name]);
 }
 
@@ -54,7 +55,9 @@ export function getReviewDrawingLayout(document: DocumentDataModel, segmentId: s
         const start = inNote ? 2 : 0;
         const id = path[start + 1];
         if (path[start] !== 'drawings' || typeof id !== 'string' || !id || !('i' in component) ||
-            Object.keys(component).some((key) => key !== 'r' && key !== 'i')) return;
+            Object.keys(component).some((key) => key !== 'r' && key !== 'i')) {
+            return;
+        }
         const owner = getDocumentDrawingSegmentId(document, id);
         if ((segmentId && segmentId !== owner) || (inNote && path[1] !== owner) || !!snapshot.notes?.[owner] !== inNote) return;
         const body = document.getSelfOrHeaderFooterModel(owner)?.getBody();

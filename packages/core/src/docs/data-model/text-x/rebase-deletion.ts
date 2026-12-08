@@ -35,7 +35,9 @@ function sliceDeletion(deletion: IDocumentDeleteRevision, from: number, to: numb
     const part = { ...deletion, fragment: getBodySliceForTextXAction(deletion.fragment, from, to, false) };
     for (const key of ['sourceSpans', 'sourceFormats'] as const) {
         const pieces = deletion[key]?.filter((s) => s.start < to && from < s.end).map((s) => ({
-            ...s, start: Math.max(from, s.start) - from, end: Math.min(to, s.end) - from,
+            ...s,
+            start: Math.max(from, s.start) - from,
+            end: Math.min(to, s.end) - from,
         }));
         if (pieces?.length) part[key] = pieces;
         else delete part[key];
@@ -49,7 +51,9 @@ export function competingDeletionSplits(own: IDocumentRevisionUpdate[], peers: I
     const left = pieces(own);
     const right = pieces(peers);
     if (left.length !== 2 || right.length !== 2 || left[0].revisionId !== right[0].revisionId ||
-        left[1].splitSource!.revisionId !== right[1].splitSource!.revisionId) return;
+        left[1].splitSource!.revisionId !== right[1].splitSource!.revisionId) {
+        return;
+    }
     return { left, right, order: left[1].splitSource!.start - right[1].splitSource!.start };
 }
 
@@ -95,7 +99,8 @@ function closeGap(pieces: IDeletionPiece[], text: TextXAction[]): IDeletionPiece
         const len = last.revision.fragment.dataStream.length;
         const tail = part.revision.fragment;
         last.revision = { ...last.revision, fragment: textXApply(Tools.deepClone(last.revision.fragment), [
-            { t: TextXActionType.RETAIN, len }, { t: TextXActionType.INSERT, len: tail.dataStream.length, body: tail },
+            { t: TextXActionType.RETAIN, len },
+            { t: TextXActionType.INSERT, len: tail.dataStream.length, body: tail },
         ]) };
         for (const key of ['sourceSpans', 'sourceFormats'] as const) {
             const spans = part.revision[key];
@@ -128,13 +133,13 @@ function restorePieces(parts: IDeletionPiece[]) {
         text.push({ t: TextXActionType.INSERT, len, body: revision.fragment });
         cursor = at;
         const start = at + splitSource.start;
-        return { revisionId, revision, splitSource, ...(splitSource.start > 0 && { createsSplit: true as const }),
-            captured: [{ start, end: start + len, fragmentStart: 0 }] };
+        return { revisionId, revision, splitSource, ...(splitSource.start > 0 && { createsSplit: true as const }), captured: [{ start, end: start + len, fragmentStart: 0 }] };
     });
     return { text, captured };
 }
 
-/** The inverse restores the pieces in source order. Older history entries also need the
+/**
+ * The inverse restores the pieces in source order. Older history entries also need the
  * other author's operation in the coordinates before the edit being undone.
  */
 export function splitDeletionHistory(projected: TextXAction[], undo: TextXAction[]) {
@@ -151,7 +156,9 @@ export function splitDeletionHistory(projected: TextXAction[], undo: TextXAction
     for (const part of parts) current.set(part.revisionId, part);
     const pieces = [...current.values()].sort((a, b) => a.splitSource.start - b.splitSource.start);
     if (pieces[0].splitSource.start || pieces.some((p, i) => i &&
-        pieces[i - 1].splitSource.start + pieces[i - 1].revision.fragment.dataStream.length !== p.splitSource.start)) return;
+        pieces[i - 1].splitSource.start + pieces[i - 1].revision.fragment.dataStream.length !== p.splitSource.start)) {
+        return;
+    }
     const peer = updates.find((entry) => entry.revision?.kind === 'insert');
     const peerInsert = plain.find((a) => a.t === TextXActionType.INSERT);
     const peerRevision = peer?.revision;
@@ -171,7 +178,9 @@ export function splitDeletionHistory(projected: TextXAction[], undo: TextXAction
     const removed = next.find((entry) => entry.revisionId === input?.revisionId && entry.revision === null);
     const active = withoutRevisionUpdates(undo).filter((a) => a.len).at(-1);
     if (!input || input.revision?.kind !== 'insert' || input.revision.moveId || old.length !== prior.length + 1 ||
-        !removed || active?.t !== TextXActionType.DELETE || !active.body) return;
+        !removed || active?.t !== TextXActionType.DELETE || !active.body) {
+        return;
+    }
     const moved = revisionPositionMap(plain)(input.revision);
     if (moved.kind !== 'insert' || moved.spans.length !== 1 || moved.spans[0].end - moved.spans[0].start !== active.len) return;
     const at = moved.spans[0].start;
@@ -216,14 +225,18 @@ export function splitDeletionAtInput(update: IDocumentRevisionUpdate, input: Tex
             // Only a suggestion can carry the corresponding deletion updates through author validation.
             const start = cursor + inserted;
             if (!inputUpdates.some(({ revision }) => revision?.kind === 'insert' && !revision.moveId &&
-                revision.spans.some((span) => span.start <= start && start + action.len <= span.end))) return;
+                revision.spans.some((span) => span.start <= start && start + action.len <= span.end))) {
+                return;
+            }
             if (atCut) atExistingCut = true;
             if (cuts[cuts.length - 1] < cursor) cuts.push(cursor);
         }
         inserted += action.len;
     }
     if ((cuts.length === 1 && !atExistingCut) || Object.entries(deletion.fragment).some(([key, value]) =>
-        key !== 'dataStream' && key !== 'textRuns' && value != null && !(Array.isArray(value) && !value.length))) return;
+        key !== 'dataStream' && key !== 'textRuns' && value != null && !(Array.isArray(value) && !value.length))) {
+        return;
+    }
     cuts.push(capture.end);
     const throughInput = revisionPositionMap(input);
     const throughDeletion = revisionPositionMap(deletionAfterInput);
@@ -240,9 +253,7 @@ export function splitDeletionAtInput(update: IDocumentRevisionUpdate, input: Tex
         part.at = { ...deletion.at, offset: span.start };
         if (index) delete part.source;
         const offset = root.start + from;
-        return { ...update, revisionId: index ? `${root.revisionId}~part~${offset}` : update.revisionId,
-            revision: throughDeletion(part), captured: [{ ...span, fragmentStart: 0 }],
-            splitSource: { revisionId: root.revisionId, start: offset }, ...(index && { createsSplit: true as const }) };
+        return { ...update, revisionId: index ? `${root.revisionId}~part~${offset}` : update.revisionId, revision: throughDeletion(part), captured: [{ ...span, fragmentStart: 0 }], splitSource: { revisionId: root.revisionId, start: offset }, ...(index && { createsSplit: true as const }) };
     });
 }
 
@@ -298,7 +309,8 @@ function applyCuts(revision: IDocumentDeleteRevision, cuts: IDocumentRevisionSpa
     return updated;
 }
 
-/** Transform the actual captured character ranges, including gaps left by an author's
+/**
+ * Transform the actual captured character ranges, including gaps left by an author's
  * own withdrawn text. A common-source character may have at most one pending tombstone.
  */
 export function rebaseCapturedDeletion(update: IDocumentRevisionUpdate, actions: TextXAction[], first: boolean): { update: IDocumentRevisionUpdate; clipped: boolean } {

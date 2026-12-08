@@ -15,9 +15,9 @@
  */
 
 import type { UnitObject } from '@univerjs/protocol';
+import { Subject } from 'rxjs';
 import type { UniverInstanceType } from '../../common/unit';
 import type { IResourceManagerService, IResourceName } from '../resource-manager/type';
-import { Subject } from 'rxjs';
 import { Disposable } from '../../shared/lifecycle';
 import { Tools } from '../../shared/tools';
 

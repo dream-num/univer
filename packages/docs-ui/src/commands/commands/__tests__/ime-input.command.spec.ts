@@ -17,8 +17,8 @@
 import { BooleanNumber, CustomRangeType, ICommandService, IUndoRedoService, Tools } from '@univerjs/core';
 import { DocReviewService, RichTextEditingMutation } from '@univerjs/docs';
 import { describe, expect, it } from 'vitest';
-import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import { DocIMEInputManagerService } from '../../../services/doc-ime-input-manager.service';
+import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import { IMEInputCommand } from '../ime-input.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
@@ -135,7 +135,8 @@ describe('IME selection typing style', () => {
 describe('IME commits in suggest mode', () => {
     it.each(['zhong', '中文'])('commits one suggestion after the candidate %s', async (candidate) => {
         const bed = createCommandTestBed({
-            id: 'ime-review-commit', documentStyle: {},
+            id: 'ime-review-commit',
+            documentStyle: {},
             body: { dataStream: 'AB\r\n', paragraphs: [{ startIndex: 2, paragraphId: 'paragraph' }] },
         }, [[DocReviewService]]);
         try {
@@ -147,12 +148,20 @@ describe('IME commits in suggest mode', () => {
             ime.setActiveRange({ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' });
             const unitId = bed.doc.getUnitId();
             expect(await commands.executeCommand(IMEInputCommand.id, {
-                unitId, newText: candidate, oldTextLen: 0, isCompositionStart: true, isCompositionEnd: false,
+                unitId,
+                newText: candidate,
+                oldTextLen: 0,
+                isCompositionStart: true,
+                isCompositionEnd: false,
             })).toBe(true);
             const provisional = Object.keys(bed.doc.getBody()!.revisions!);
             expect(provisional).toHaveLength(1);
             expect(await commands.executeCommand(IMEInputCommand.id, {
-                unitId, newText: '中文', oldTextLen: candidate.length, isCompositionStart: false, isCompositionEnd: true,
+                unitId,
+                newText: '中文',
+                oldTextLen: candidate.length,
+                isCompositionStart: false,
+                isCompositionEnd: true,
             })).toBe(true);
             const body = bed.doc.getBody()!;
             expect(body.dataStream).toBe('A中文B\r\n');

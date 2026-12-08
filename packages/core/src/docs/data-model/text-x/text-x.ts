@@ -59,7 +59,9 @@ function inputInsideMove(move: IDocumentRevisionUpdate[], input: IDocumentRevisi
     const source = move.find((item) => item.revision?.kind === 'delete');
     const destination = move.find((item) => item.revision?.kind === 'insert' && item.revision.moveId)?.revision;
     if (source?.revision?.kind !== 'delete' || !source.revision.moveId || !source.captured?.length ||
-        destination?.kind !== 'insert' || destination.moveId !== source.revision.moveId || destination.spans.length !== source.captured.length) return;
+        destination?.kind !== 'insert' || destination.moveId !== source.revision.moveId || destination.spans.length !== source.captured.length) {
+        return;
+    }
     const [capture] = source.captured;
     const last = source.captured[source.captured.length - 1];
     const shift = destination.spans[0].start - capture.start;
@@ -68,11 +70,13 @@ function inputInsideMove(move: IDocumentRevisionUpdate[], input: IDocumentRevisi
     const [at, insert] = edits;
     if (edits.length !== 2 || at.t !== TextXActionType.RETAIN || Object.keys(at).length !== 2 ||
         insert.t !== TextXActionType.INSERT || Object.entries(insert.body).some(([key, value]) =>
-            key !== 'dataStream' && key !== 'textRuns' && value != null && !(Array.isArray(value) && !value.length)) ||
+        key !== 'dataStream' && key !== 'textRuns' && value != null && !(Array.isArray(value) && !value.length)) ||
         Array.from(insert.body.dataStream).some((char) => char.charCodeAt(0) < 32) ||
         at.len !== range.start || range.end !== at.len + insert.len || at.len <= capture.start || at.len >= last.end ||
         capture.fragmentStart !== 0 || source.revision.fragment.dataStream.length !== last.fragmentStart + last.end - last.start ||
-        move.some((item) => item.revisionId === entry.revisionId)) return;
+        move.some((item) => item.revisionId === entry.revisionId)) {
+        return;
+    }
     const start = at.len + shift;
     const revision = { ...typed, spans: [{ start, end: start + insert.len }] };
     const old = getRevisionUpdates(original, true);
@@ -96,13 +100,17 @@ function undoInputInsideMove(projected: IDocumentRevisionUpdate[], undoActions: 
     const source = projected.find((item) => item.revision?.kind === 'delete' && item.revision.moveId);
     const destination = projected.find((item) => item.revision?.kind === 'insert' && item.revision.moveId);
     if (input?.revision?.kind !== 'insert' || input.revision.moveId || input.revision.spans.length !== 1 ||
-        source?.captured?.length !== 2 || !destination || source.revision?.moveId !== destination.revision?.moveId) return;
+        source?.captured?.length !== 2 || !destination || source.revision?.moveId !== destination.revision?.moveId) {
+        return;
+    }
     const [leading, trailing] = source.captured;
     const [at, remove, extra] = withoutRevisionUpdates(undoActions);
     const [span] = input.revision.spans;
     if (!at || at.t !== TextXActionType.RETAIN || !remove || remove.t !== TextXActionType.DELETE || !remove.body || extra ||
         at.len !== leading.end || trailing.start !== at.len + remove.len || span.end - span.start !== remove.len ||
-        old[0].revision?.kind !== 'insert' || old[0].revision.spans.length !== 1 || old[0].revision.spans[0].start !== at.len) return;
+        old[0].revision?.kind !== 'insert' || old[0].revision.spans.length !== 1 || old[0].revision.spans[0].start !== at.len) {
+        return;
+    }
     const relocated = appendRevisionUpdates([{ ...at, len: span.start }, remove], undo, [input]);
     const captured = [{ ...leading, end: trailing.end - remove.len }];
     return { relocated, captured, sourceId: source.revisionId, inputId: input.revisionId };
@@ -113,17 +121,19 @@ function invertReviewComment(action: IRetainAction, ids: ReadonlySet<string> | u
     const decorations = action.body?.customDecorations;
     if (!ids?.size || !decorations?.length || action.coverType === UpdateDocsAttributeType.REPLACE ||
         Object.entries(action.body!).some(([key, value]) => value != null && key !== 'dataStream' && key !== 'customDecorations') ||
-        decorations.some((item) => !ids.has(item.id)) || !action.oldBody) return;
+        decorations.some((item) => !ids.has(item.id)) || !action.oldBody) {
+        return;
+    }
     const previous = action.oldBody.customDecorations ?? [];
     const affected = new Set(decorations.map((item) => item.id));
     const undo = decorations.flatMap((item) => item.type === CustomDecorationType.DELETED
         ? previous.filter((old) => old.id === item.id)
         : [{ ...item, type: CustomDecorationType.DELETED }]);
     return {
-        t: TextXActionType.RETAIN, len: action.len,
+        t: TextXActionType.RETAIN,
+        len: action.len,
         body: { dataStream: '', customDecorations: undo },
-        oldBody: { dataStream: '', customDecorations: [...previous.filter((item) => !affected.has(item.id)),
-            ...decorations.filter((item) => item.type !== CustomDecorationType.DELETED)] },
+        oldBody: { dataStream: '', customDecorations: [...previous.filter((item) => !affected.has(item.id)), ...decorations.filter((item) => item.type !== CustomDecorationType.DELETED)] },
     };
 }
 
@@ -442,8 +452,7 @@ export class TextX {
             const undoPeer = undoInputInsideMove(own, otherActions);
             if (undoPeer) {
                 const bare = TextX.compose(TextX.compose(TextX.invert(second), thisActions), undoPeer.relocated);
-                const updates = getRevisionUpdates(bare).filter((item) => item.revisionId !== undoPeer.inputId)
-                    .map((item) => item.revisionId === undoPeer.sourceId ? { ...item, captured: undoPeer.captured } : item);
+                const updates = getRevisionUpdates(bare).filter((item) => item.revisionId !== undoPeer.inputId).map((item) => item.revisionId === undoPeer.sourceId ? { ...item, captured: undoPeer.captured } : item);
                 return appendRevisionAnchors(appendRevisionUpdates(withoutRevisionUpdates(bare), updates), getRevisionAnchors(bare));
             }
             const input = inputInsideMove(peers, own, first, thisActions);
@@ -454,7 +463,8 @@ export class TextX {
                 const removeInput = TextX.invert(second);
                 const moved = TextX.compose(TextX.compose(removeInput, thisActions), movedInput.relocated);
                 const updates = getRevisionUpdates(moved).map((item) => item.revisionId === movedInput.sourceId
-                    ? { ...item, captured: movedInput.captured } : item);
+                    ? { ...item, captured: movedInput.captured }
+                    : item);
                 return appendRevisionAnchors(appendRevisionUpdates(withoutRevisionUpdates(moved), updates), getRevisionAnchors(moved));
             }
             if (touchesSplitDeletion(own, peers) || touchesSplitDeletion(peers, own)) {

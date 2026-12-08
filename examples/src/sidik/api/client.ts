@@ -29,6 +29,7 @@ import type {
     IHalamanAlat,
     IHalamanSel,
     IHalamanServer,
+    IHasilAksiPenetapan,
     IHasilBuatDraf,
     IHasilCatatPenetapan,
     IHasilHitung,
@@ -71,6 +72,7 @@ import type {
     ISaranPelanggan,
     ISelKanonik,
     ISesiStudio,
+    ISetujuiPenetapan,
     ISkemaAcuan,
     IStandar,
     ISuntinganSel,
@@ -126,6 +128,10 @@ export interface IStudioClient {
     parameterMetode: () => Promise<IParameterMetode[]>;
     /** `POST /studio/parameter-metode/{kunci}/penetapan`: records a decision as `menunggu_tm`. It moves no number. */
     catatPenetapan: (kunci: string, isi: ICatatPenetapan) => Promise<IHasilCatatPenetapan>;
+    /** `POST /studio/parameter-metode/penetapan/{id}/setujui`: `menunggu_tm` becomes `disetujui` (it moves numbers of NEW sessions). */
+    setujuiPenetapan: (id: number, isi: ISetujuiPenetapan) => Promise<IHasilAksiPenetapan>;
+    /** `POST /studio/parameter-metode/penetapan/{id}/tarik`: withdraws a decision; the reason is kept in the trail. */
+    tarikPenetapan: (id: number, alasan: string) => Promise<IHasilAksiPenetapan>;
     /** `GET /studio/equipments`: one page of equipment (Super Admin only). */
     alat: (query?: IQueryAlat) => Promise<IHalamanAlat>;
     /** `GET /studio/equipments/{id}`: one equipment (404 when it is gone or belongs to another lab). */
@@ -537,7 +543,32 @@ export function parsePenetapan(raw: unknown, ctx: string): IPenetapanParameter {
         keputusan_oleh: optStr(raw, 'keputusan_oleh', ctx),
         tanggal_keputusan: optStr(raw, 'tanggal_keputusan', ctx),
         catatan: optStr(raw, 'catatan', ctx),
+        pengaju: bacaPengaju(raw.jejak),
         sumber: optStr(raw, 'sumber', ctx) ?? 'db',
+    };
+}
+
+/** The account of the first trail entry (the one that recorded the decision); null when the trail is missing or empty. */
+function bacaPengaju(jejak: unknown): string | null {
+    if (!Array.isArray(jejak)) {
+        return null;
+    }
+    for (const butir of jejak) {
+        if (isRec(butir) && (butir.dari_status === null || butir.dari_status === undefined) && typeof butir.oleh === 'string') {
+            return butir.oleh;
+        }
+    }
+    return null;
+}
+
+/** The answer of setujui / tarik: `{message, peringatan?, data}`. */
+export function hasilAksiPenetapan(body: unknown): IHasilAksiPenetapan {
+    const penetapan = parsePenetapan(unwrapData(body), 'data');
+    const rec = isRec(body) ? body : {};
+    return {
+        pesan: typeof rec.message === 'string' ? rec.message : '',
+        peringatan: typeof rec.peringatan === 'string' && rec.peringatan.trim() !== '' ? rec.peringatan : null,
+        penetapan,
     };
 }
 
@@ -1247,6 +1278,20 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             const penetapan = parsePenetapan(unwrapData(body), 'data');
             const pesan = isRec(body) && typeof body.message === 'string' ? body.message : '';
             return { pesan, penetapan };
+        },
+
+        async setujuiPenetapan(id, isi) {
+            const body = await kirimJson('POST', `/studio/parameter-metode/penetapan/${encodeURIComponent(String(id))}/setujui`, {
+                json: { keputusan_oleh: isi.keputusan_oleh, tanggal_keputusan: isi.tanggal_keputusan },
+            });
+            return hasilAksiPenetapan(body);
+        },
+
+        async tarikPenetapan(id, alasan) {
+            const body = await kirimJson('POST', `/studio/parameter-metode/penetapan/${encodeURIComponent(String(id))}/tarik`, {
+                json: { alasan },
+            });
+            return hasilAksiPenetapan(body);
         },
 
         async alat(query = {}) {

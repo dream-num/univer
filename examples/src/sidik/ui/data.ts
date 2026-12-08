@@ -36,6 +36,7 @@ import { bangunBuku } from '../data-lembar';
 import { badge, button, el, icon } from '../dom';
 import { pesanGalat } from '../server-controller';
 import { IKON } from './ikon';
+import { createPanelPenetapan } from './penetapan';
 import { pasangTelusurSel } from './telusur-sel';
 import { buatTombolUnduh } from './unduh-xlsx';
 
@@ -46,7 +47,7 @@ export interface IUniverData {
 }
 
 export interface IDataOpsi {
-    client: Pick<IStudioClient, 'parameterMetode' | 'catatPenetapan'>;
+    client: Pick<IStudioClient, 'parameterMetode' | 'catatPenetapan' | 'setujuiPenetapan' | 'tarikPenetapan'>;
     /** Makes a Univer instance inside this element. The element is on screen and has its size. */
     buatUniver: (host: HTMLElement) => IUniverData;
     /** A 426 moves the whole Studio to the "update" screen. Returns true when it did. */
@@ -104,11 +105,21 @@ export function createData(opsi: IDataOpsi): IData {
     const teksSpanduk = el('span');
     spanduk.append(icon(IKON.galat), teksSpanduk);
 
+    const panelPenetapan = createPanelPenetapan({
+        client: opsi.client,
+        tanganiKedaluwarsa: opsi.tanganiKedaluwarsa,
+        muatUlang: () => muat(),
+        lapor: (teks) => {
+            teksStatus = teks;
+            gambar();
+        },
+    });
+
     const badan = el('div', 'sidik-data-badan');
     const lembarHost = el('div', 'sidik-data-lembar');
     const lapis = el('div', 'sidik-data-lapis');
     badan.append(lembarHost, lapis);
-    akar.append(bar, pengantar, spanduk, badan);
+    akar.append(bar, pengantar, spanduk, panelPenetapan.el, badan);
 
     let state: StateMasuk | undefined;
     let univer: IUniverData | undefined;
@@ -264,6 +275,7 @@ export function createData(opsi: IDataOpsi): IData {
             }
             await pasang(daftar, { masukan, hasil: hasilTeks });
             tahap = 'ada';
+            panelPenetapan.isi(daftar, bisaUbah);
             if (masukanPaksa === undefined) {
                 teksStatus = `${daftar.length} parameter dimuat.`;
             }
@@ -354,6 +366,7 @@ export function createData(opsi: IDataOpsi): IData {
         dispose() {
             disposed = true;
             urutan += 1;
+            panelPenetapan.dispose();
             telusur?.dispose();
             telusur = undefined;
             univer?.lepas();

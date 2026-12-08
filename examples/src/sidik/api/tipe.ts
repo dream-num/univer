@@ -227,6 +227,8 @@ export interface IPenetapanParameter {
     keputusan_oleh: string | null;
     tanggal_keputusan: string | null;
     catatan: string | null;
+    /** Account that recorded it (first entry of the trail, `dari_status` null). Null for an old entry of the registry file. */
+    pengaju: string | null;
     /** `db` (recorded from Studio) or `berkas` (history in the registry file). */
     sumber: string;
 }
@@ -253,6 +255,20 @@ export interface ICatatPenetapan {
     /** `Y-m-d`; the server decides whether the date is allowed. */
     berlaku_mulai: string;
     catatan?: string | null;
+}
+
+/** Body of `POST /studio/parameter-metode/penetapan/{id}/setujui`. `keputusan_oleh` is the TM who decided, not the Studio account. */
+export interface ISetujuiPenetapan {
+    keputusan_oleh: string;
+    /** `Y-m-d`; the server refuses a date after its own date. */
+    tanggal_keputusan: string;
+}
+
+/** The answer of an approve or a withdraw: the sentence of the server, its warning (withdraw only) and the new row. */
+export interface IHasilAksiPenetapan {
+    pesan: string;
+    peringatan: string | null;
+    penetapan: IPenetapanParameter;
 }
 
 export interface IHasilCatatPenetapan {

@@ -1715,6 +1715,60 @@ button.sidik-baris:disabled {
     width: min(720px, 100%);
 }
 
+.sidik-penetapan {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 38%;
+    margin: 0 16px;
+    padding: 8px 0;
+}
+
+.sidik-penetapan-kepala {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.sidik-penetapan-spanduk {
+    margin: 0;
+}
+
+.sidik-penetapan-info {
+    padding: 6px 10px;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+}
+
+.sidik-penetapan-badan {
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+}
+
+.sidik-penetapan-tabel {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.sidik-penetapan-tabel th,
+.sidik-penetapan-tabel td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--garis);
+    text-align: left;
+    vertical-align: top;
+}
+
+.sidik-penetapan-aksi {
+    display: flex;
+    gap: 6px;
+    white-space: nowrap;
+}
+
 /* ---------- Confirm dialog (a list and a danger button) ---------- */
 
 .sidik-dialog-daftar {

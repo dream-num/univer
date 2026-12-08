@@ -183,7 +183,7 @@ export class SheetsFilterRenderController extends RxDisposable implements IRende
         const selectionWithStyle = {
             range,
             primary: null,
-            style: { fill: 'rgba(0, 0, 0, 0.0)' },
+            style: { fill: 'rgba(0, 0, 0, 0.0)', stroke: 'rgba(0, 0, 0, 0.0)' },
         };
         const selectionWithCoord = attachSelectionWithCoord(selectionWithStyle, skeleton);
         filterRangeShape.updateRangeBySelectionWithCoord(selectionWithCoord);

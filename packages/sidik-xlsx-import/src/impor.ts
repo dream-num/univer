@@ -32,6 +32,8 @@ export interface ImporBerhasil {
     nama: string;
     ukuran: number;
     data: IWorkbookData;
+    /** Byte berkas asli (hanya berkas yang dibuka lewat Impor), dipegang di memori sesi supaya unduhan menambal berkas asli. */
+    bytes?: Uint8Array;
     ringkasan: RingkasanImpor;
     /**
      * 'NO_CALCULATION': every formula has its cached value, show exactly what Excel saved (edits still recalculate dependents).
@@ -57,14 +59,15 @@ export interface ImporGalat {
 
 export type HasilImpor = ImporBerhasil | ImporDitolak | ImporGalat;
 
-interface ExcelJsModul {
-    Workbook: new () => { xlsx: { load: (data: ArrayBuffer) => Promise<unknown> } };
+export interface ExcelJsModul {
+    // eslint-disable-next-line ts/no-explicit-any
+    Workbook: new () => any;
 }
 
 let modulExcelJs: Promise<ExcelJsModul> | undefined;
 
 /** ExcelJS is ~900 KB minified: load it only when the first file is dropped. */
-function muatExcelJs(): Promise<ExcelJsModul> {
+export function muatExcelJs(): Promise<ExcelJsModul> {
     modulExcelJs ??= import('exceljs').then((m) => {
         const mod = m as unknown as { default?: ExcelJsModul } & ExcelJsModul;
         return mod.default?.Workbook ? mod.default : mod;
@@ -105,6 +108,7 @@ export async function imporBytes(berkas: BerkasMasuk): Promise<HasilImpor> {
             nama,
             ukuran,
             data,
+            bytes,
             ringkasan: ringkasImpor(hitungan, paket, tersembunyi),
             modeHitung: hitungan.rumusTanpaCache > 0 ? 'WHEN_EMPTY' : 'NO_CALCULATION',
         };

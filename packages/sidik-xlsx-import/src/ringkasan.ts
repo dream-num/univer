@@ -78,7 +78,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'nama-dilewati', label: 'Nama terdefinisi (rujukan rusak, buku kerja lain, atau lembar tak dikenal)', jumlah: h.namaDilewati },
         { kode: 'tautan-luar', label: 'Tautan ke buku kerja lain (external links): koneksi tidak dibawa, hanya nilai cache-nya', jumlah: tautanLuar },
         { kode: 'tautan-luar-tersisa', label: 'Rumus yang masih menunjuk buku kerja lain tanpa cache (hasilnya galat)', jumlah: h.rumusLuarTersisa },
-        { kode: 'makro', label: 'Makro VBA (tidak dijalankan dan tidak disimpan)', jumlah: makro },
+        { kode: 'makro', label: 'Makro VBA (tidak dijalankan di Studio; tetap ikut saat diunduh)', jumlah: makro },
         { kode: 'pivot', label: 'Tabel pivot', jumlah: pivot },
         { kode: 'kontrol', label: 'Kontrol formulir / ActiveX', jumlah: kontrolForm },
         { kode: 'catatan', label: 'Catatan sel (komentar)', jumlah: h.catatanSel },

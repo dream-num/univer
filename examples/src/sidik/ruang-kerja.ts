@@ -45,6 +45,7 @@ import { bacaTotalLencana, bolehKelolaAkun } from './akun-logika';
 import { bacaKesehatan } from './api/kesehatan';
 import { alamatApi } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
+import { siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterLengkap } from './master-loader';
 import { createAcuan } from './ui/acuan';
 import { createAkunMenunggu } from './ui/akun-menunggu';
@@ -57,13 +58,14 @@ import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKemampuan } from './ui/kemampuan';
-import { createPanggung } from './ui/panggung';
+import { catatanBerkas, createPanggung } from './ui/panggung';
 import { createPelanggan } from './ui/pelanggan';
 import { createPengajuanAkun } from './ui/pengajuan-akun';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
 import { createStandar } from './ui/standar';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
+import { simpanBerkas } from './ui/unduh-xlsx';
 import { adalahRiwayat } from './workbook-daftar';
 
 export const TEKS_TANPA_IZIN_IMPOR = 'Akun ini tidak punya izin mengimpor berkas.';
@@ -98,6 +100,8 @@ interface IEntriStudio {
     serverId?: number;
     /** Latest state of the workbook, captured when the user leaves the tab. Undefined until then. */
     snapshot?: IWorkbookData;
+    /** Copy of the workbook as the import made it, taken before Univer touches it. The patch compares the sheet to this. */
+    awal?: IWorkbookData;
 }
 
 /** Workbench locale ids are the same strings as `LocaleType`; resolve through the enum so the types agree. */
@@ -161,6 +165,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             univerAPI?.toggleDarkMode(mode === 'gelap');
             data.setTema(mode === 'gelap');
             alat.setTema(mode === 'gelap');
+            acuan.setTema(mode === 'gelap');
         },
     });
 
@@ -226,6 +231,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     });
     const acuan = createAcuan({
         client: controller.client,
+        buatUniver: buatUniverData,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
     const fitur = createFitur({
@@ -237,6 +243,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
+        onUnduh: () => void unduhAktif(),
     });
     const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, data, alat, pengguna, akunMenunggu, pengajuanAkun, pelanggan, kemampuan, standar, acuan, fitur];
 
@@ -353,6 +360,32 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         tampilkanHalaman(riwayat, cariBagian('workbookAlat').label);
     }
 
+    /** Downloads the workbook on the stage as .xlsx: what the sheet shows now, else the last captured state of the tab. */
+    async function unduhAktif(): Promise<void> {
+        const entri = cariEntri(kunciAktifEntri);
+        if (entri === undefined || entri.result.status !== 'ok') {
+            panggung.setStatus('Tidak ada lembar yang bisa diunduh.');
+            return;
+        }
+        const data = univerAPI?.getActiveWorkbook()?.save() ?? entri.snapshot ?? entri.result.data;
+        try {
+            // A file opened through Impor is patched (its own bytes, only changed cells rewritten); anything else is built.
+            const unduhan = await siapkanUnduhan({
+                nama: entri.result.nama,
+                kini: data,
+                asli: entri.sumber === 'lokal' ? entri.result.bytes : undefined,
+                awal: entri.sumber === 'lokal' ? entri.awal : undefined,
+            });
+            simpanBerkas(unduhan.bytes, unduhan.nama, unduhan.tipe);
+            panggung.setStatus(`${unduhan.nama} diunduh${unduhan.mode === 'tambal' ? ' (berkas asli, hanya sel yang berubah ditambal)' : ''}.`);
+            if (unduhan.peringatan.length > 0) {
+                panggung.setCatatan([...catatanBerkas(entri.result, false), ...unduhan.peringatan]);
+            }
+        } catch (error) {
+            panggung.setStatus(`Unduh gagal: ${pesanGalat(error)}`);
+        }
+    }
+
     function cariEntri(key: string | undefined): IEntriStudio | undefined {
         return key === undefined ? undefined : entries.find((entri) => entri.key === key);
     }
@@ -458,6 +491,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         }
 
         const api = pastikanUniver();
+        if (entri.sumber === 'lokal' && entri.awal === undefined && result.bytes !== undefined) {
+            // Univer edits the object it is given, so keep an untouched copy for the patch.
+            entri.awal = structuredClone(result.data);
+        }
         // A master from the server shows the values the server saved and never calculates. A local file shows
         // what Excel saved; after edits the snapshot already holds computed values, so only empty cells fill.
         const modeHitung = entri.sumber === 'server'

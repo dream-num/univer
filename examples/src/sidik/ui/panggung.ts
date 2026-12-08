@@ -35,6 +35,8 @@ export interface IPanggungOpsi {
     onTutup: (key: string) => void;
     /** Files dropped on the sheet. */
     onBerkas: (berkas: File[]) => void;
+    /** The "Unduh .xlsx" button: the shell reads the open workbook and downloads it. */
+    onUnduh?: () => void;
 }
 
 export interface IPanggung {
@@ -43,6 +45,8 @@ export interface IPanggung {
     readonly sheetHost: HTMLElement;
     setTabs: (tabs: ITabPanggung[], aktif: string | undefined) => void;
     setRingkasan: (hasil: HasilImpor | undefined, dariServer: boolean) => void;
+    /** A persistent note under the tab bar (features of the file that Studio does not show, macros). Empty list hides it. */
+    setCatatan: (baris: string[]) => void;
     setOverlay: (overlay: OverlayPanggung) => void;
     /** A busy line at the right of the tab bar. Pass undefined to clear it. */
     setStatus: (teks: string | undefined) => void;
@@ -139,7 +143,7 @@ export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefine
     wadah.append(seksi('Nilai rumus', 'note', el('p', undefined, jelaskanHitungan(hasil, dariServer))));
 
     if (ringkasan.tidakTerbawa.length > 0) {
-        wadah.append(seksi('Tidak terbawa', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
+        wadah.append(seksi(dariServer ? 'Tidak terbawa' : 'Tidak tampil di Studio (tetap ikut saat diunduh)', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
     }
     if (ringkasan.disederhanakan.length > 0) {
         wadah.append(seksi('Disederhanakan', 'note', daftarFitur(ringkasan.disederhanakan)));
@@ -152,6 +156,44 @@ export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefine
             'Ringkasan ini dibuat otomatis oleh kode, tanpa model bahasa. Hanya fitur yang dikenali kode impor yang dicantumkan; sisanya belum diperiksa.'
         )
     );
+}
+
+const NAMA_PENDEK: Record<string, string> = {
+    kondisional: 'format bersyarat',
+    validasi: 'validasi data',
+    gambar: 'gambar',
+    objek: 'objek gambar',
+    grafik: 'grafik',
+    proteksi: 'proteksi lembar',
+    'nama-dilewati': 'sebagian nama terdefinisi',
+    'tautan-luar': 'tautan buku kerja lain',
+    'tautan-luar-tersisa': 'rumus tautan luar',
+    pivot: 'tabel pivot',
+    kontrol: 'kontrol formulir',
+    catatan: 'catatan sel',
+    tabel: 'tabel Excel',
+    filter: 'filter otomatis',
+    cetak: 'area cetak',
+};
+
+export const CATATAN_MAKRO = 'Berkas berisi makro; makro tidak dijalankan di Studio, tetap ikut saat diunduh.';
+
+/** Short honest notes for a file opened through Impor: what Studio does not show, and macros. Nothing for a server master. */
+export function catatanBerkas(hasil: HasilImpor | undefined, dariServer: boolean): string[] {
+    if (hasil === undefined || hasil.status !== 'ok' || dariServer) {
+        return [];
+    }
+    const out: string[] = [];
+    if (hasil.ringkasan.tidakTerbawa.some((f) => f.kode === 'makro')) {
+        out.push(CATATAN_MAKRO);
+    }
+    const nama = hasil.ringkasan.tidakTerbawa
+        .filter((f) => f.kode !== 'makro')
+        .map((f) => NAMA_PENDEK[f.kode] ?? f.label);
+    if (nama.length > 0) {
+        out.push(`Tidak tampil di Studio, tetap ikut saat diunduh: ${nama.join(', ')}.`);
+    }
+    return out;
 }
 
 function labelStatus(status: HasilImpor['status']): string {
@@ -187,12 +229,20 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     bacaSaja.hidden = true;
     const tombolRingkasan = button('Ringkasan', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolRingkasan.setAttribute('aria-pressed', 'false');
-    bilah.append(kembali, daftarTab, status, bacaSaja, tombolRingkasan);
+    const tombolUnduh = button('Unduh .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
+    tombolUnduh.addEventListener('click', () => opsi.onUnduh?.());
+    tombolUnduh.hidden = opsi.onUnduh === undefined;
+    bilah.append(kembali, daftarTab, status, bacaSaja, tombolUnduh, tombolRingkasan);
 
     const spanduk = el('div', 'sidik-spanduk-riwayat');
     spanduk.setAttribute('role', 'note');
     spanduk.hidden = true;
     spanduk.append(el('b', undefined, TEKS_BANNER_RIWAYAT), el('span', undefined, TEKS_BANNER_RIWAYAT_RINCI));
+
+    const catatan = el('div', 'sidik-spanduk-riwayat');
+    catatan.setAttribute('role', 'note');
+    catatan.dataset.catatan = 'berkas';
+    catatan.hidden = true;
 
     const badan = el('div', 'sidik-lembar-badan');
     const sheetHost = el('div', 'sidik-sheet');
@@ -205,7 +255,7 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
 
     const tirai = el('div', 'sidik-drop-veil', 'Lepas berkas di sini untuk mengimpor');
     tirai.hidden = true;
-    akar.append(bilah, spanduk, badan, tirai);
+    akar.append(bilah, spanduk, catatan, badan, tirai);
 
     let ringkasanTerbuka = false;
     tombolRingkasan.addEventListener('click', () => {
@@ -254,6 +304,12 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
         },
         setRingkasan(hasil, dariServer) {
             gambarRingkasan(ringkasan, hasil, dariServer);
+            catatan.replaceChildren(...catatanBerkas(hasil, dariServer).map((b) => el('span', undefined, b)));
+            catatan.hidden = catatan.childElementCount === 0;
+        },
+        setCatatan(baris) {
+            catatan.replaceChildren(...baris.map((b) => el('span', undefined, b)));
+            catatan.hidden = baris.length === 0;
         },
         setOverlay(berikut) {
             overlay.replaceChildren();

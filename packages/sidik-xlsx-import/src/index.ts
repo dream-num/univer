@@ -16,11 +16,13 @@
 
 export { deteksiBerkas, PESAN_JENIS } from './deteksi';
 export type { JenisBerkas } from './deteksi';
-export { imporBytes, imporFile } from './impor';
-export type { BerkasMasuk, HasilImpor, ImporBerhasil, ImporDitolak, ImporGalat } from './impor';
+export { imporBytes, imporFile, muatExcelJs } from './impor';
+export type { BerkasMasuk, ExcelJsModul, HasilImpor, ImporBerhasil, ImporDitolak, ImporGalat } from './impor';
 export { geserRumusBersama, irisanImplisit, konversiWorkbook, normalisasiRumus, serialDariTanggal } from './konversi';
 export type { HasilKonversi, Hitungan, OpsiKonversi } from './konversi';
 export { bacaInfoPaket, bacaTautanLuarXml } from './paket';
 export type { InfoPaket, LembarCache, NamaTerdefinisi, NilaiCache, SelCache, TautanLuar } from './paket';
 export { ringkasImpor } from './ringkasan';
 export type { FiturImpor, RingkasanImpor, RingkasanTautanLuar } from './ringkasan';
+export { tambalXlsx } from './tambal';
+export type { HasilTambal, OpsiTambal } from './tambal';

@@ -19,7 +19,7 @@ import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces'
 import type { TextXAction } from '../action-types';
 import { BlockType, CustomRangeType } from '../../../../types/interfaces';
 import { JSONX } from '../../json-x/json-x';
-import { getDocumentReviewedText, getDocumentReviewSchema, getDocumentTrackedChangeLocations } from '../../revision-text';
+import { getDocumentReviewedText, getDocumentReviewSchema, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById } from '../../revision-text';
 import { TextXActionType } from '../action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from '../apply-utils/common';
 import { buildDocumentRevisionDecision, deletesDocumentRevisionText, trackDocumentTextActions } from '../document-revision';
@@ -472,6 +472,29 @@ describe('tracked document text', () => {
         expect(body.revisions).toBeUndefined();
     });
 
+    it('reconstructs a header review card from the live text and two other authors’ deletions after reload', () => {
+        const doc = snapshot({ dataStream: '正文\r\n' });
+        const header: IDocumentBody = { dataStream: '[]\r\n' };
+        doc.headers = { head: { headerId: 'head', body: header } };
+        TextX.apply(header, track(header, insert(1, 'A😀中Z'), 'A'));
+        TextX.apply(header, track(header, remove(2, 2), 'B'));
+        TextX.apply(header, track(header, remove(2, 1), 'C'));
+        const reopened: IDocumentData = JSON.parse(JSON.stringify(doc));
+        const card = getDocumentTrackedChangesById(reopened).get('A1')!;
+        expect(card.segmentId).toBe('head');
+        expect(card.contentParts?.map((p) => [p.body.dataStream.slice(p.start, p.end), p.deletionId])).toEqual([
+            ['A', undefined],
+            ['😀', 'B1'],
+            ['中', 'C1'],
+            ['Z', undefined],
+        ]);
+        const restored = reopened.headers!.head.body;
+        for (const id of ['C1', 'B1']) TextX.apply(restored, buildDocumentRevisionDecision(restored, id, 'reject'));
+        expect(restored.dataStream).toBe('[A😀中Z]\r\n');
+        expect(getDocumentTrackedChangesById(reopened).get('A1')).toMatchObject({ segmentId: 'head', start: 1, end: 6 });
+        expect(reopened.body?.dataStream).toBe('正文\r\n');
+    });
+
     it('retains an empty insertion identity while a deleted fragment references it', () => {
         const body: IDocumentBody = { dataStream: '甲乙\r\n' };
         TextX.apply(body, track(body, insert(1, 'XY'), 'A'));
@@ -664,6 +687,29 @@ describe('tracked document text', () => {
         expect(body.dataStream).toBe('A\x1FXY\x1EB\r\n');
     });
 
+    it('rejects paragraph and section changes without reverting another editor’s later formatting', () => {
+        const body: IDocumentBody = {
+            dataStream: '首段\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'p', paragraphStyle: { spaceAbove: { v: 3 } } }],
+            sectionBreaks: [{ startIndex: 3, sectionId: 's', marginTop: 12 }],
+        };
+        const format: TextXAction[] = [
+            { t: TextXActionType.RETAIN, len: 2 },
+            { t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', paragraphs: [{ startIndex: 0, paragraphId: 'p', paragraphStyle: { spaceAbove: { v: 8 } } }] } },
+            { t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', sectionBreaks: [{ startIndex: 0, sectionId: 's', marginTop: 24 }] } },
+        ];
+        TextX.apply(body, track(body, format, 'A'));
+        TextX.apply(body, [
+            { t: TextXActionType.RETAIN, len: 2 },
+            { t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', paragraphs: [{ startIndex: 0, paragraphId: 'p', paragraphStyle: { spaceBelow: { v: 5 } } }] } },
+            { t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', sectionBreaks: [{ startIndex: 0, sectionId: 's', marginTop: 36 }] } },
+        ]);
+        for (const id of ['A2', 'A1']) TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        expect(body.paragraphs).toEqual([{ startIndex: 2, paragraphId: 'p', paragraphStyle: { spaceAbove: { v: 3 }, spaceBelow: { v: 5 } } }]);
+        expect(body.sectionBreaks).toEqual([{ startIndex: 3, sectionId: 's', marginTop: 36 }]);
+        expect(body.revisions).toBeUndefined();
+    });
+
     it('keeps one hyperlink around text typed inside its label', () => {
         const link = { rangeType: CustomRangeType.HYPERLINK, rangeId: 'link', startIndex: 0, endIndex: 4, properties: { url: 'https://example.test/a' } };
         const body: IDocumentBody = { dataStream: 'Alpha\r\n', customRanges: [link] };
@@ -688,6 +734,42 @@ describe('tracked document text', () => {
         expect(body.customRanges).toHaveLength(1);
         expect(body.customRanges![0].properties).toEqual({ url });
         expect(body.dataStream).toBe('Alpha\r\n');
+    });
+
+    it.each([['code', 'number'], ['number', 'code']])('rejects LISTNUM instruction and numbering changes independently, starting with %s', (first, second) => {
+        const field = { rangeType: CustomRangeType.FIELD, rangeId: 'list', startIndex: 0, endIndex: 2, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM Outline ', cachedResult: '3' } };
+        const change = { kind: 'format' as const, target: 'fieldCode' as const, author: { name: 'Alice' }, spans: [{ start: 0, end: 1 }] };
+        const body: IDocumentBody = {
+            dataStream: '\x1F3\x1E\r\n',
+            customRanges: [field],
+            revisions: {
+                code: { ...change, properties: [{ key: 'instruction', after: { offset: 8, text: ' Outline' } }] },
+                number: { ...change, properties: [{ key: 'originalNumber', before: '2' }] },
+            },
+        };
+        const other = structuredClone(body.revisions![second]);
+        TextX.apply(body, buildDocumentRevisionDecision(body, first, 'reject'));
+        expect(body.revisions).toEqual({ [second]: other });
+        TextX.apply(body, buildDocumentRevisionDecision(body, second, 'reject'));
+        expect(body.customRanges?.[0].properties).toEqual({ fieldType: 'LISTNUM', instruction: ' LISTNUM ', cachedResult: '3' });
+        expect(body.dataStream).toBe('\x1F3\x1E\r\n');
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each([['QUOTE', '2'], ['LISTNUM', 2]] as const)('keeps invalid sibling metadata visible when reviewing a %s instruction', (fieldType, number) => {
+        const instruction = ` ${fieldType} extra `;
+        const change = { kind: 'format' as const, target: 'fieldCode' as const, author: { name: 'Alice' }, spans: [{ start: 0, end: 1 }] };
+        const body: IDocumentBody = {
+            dataStream: '\x1F3\x1E\r\n',
+            customRanges: [{ rangeType: CustomRangeType.FIELD, rangeId: 'field', startIndex: 0, endIndex: 2, properties: { fieldType, instruction } }],
+            revisions: {
+                code: { ...change, properties: [{ key: 'instruction', after: { offset: instruction.indexOf(' extra'), text: ' extra' } }] },
+                label: { ...change, properties: [{ key: 'originalNumber', before: number }] },
+            },
+        };
+        const pending = structuredClone(body);
+        expect(() => buildDocumentRevisionDecision(body, 'code', 'reject')).toThrow('Invalid field instruction revision');
+        expect(body).toEqual(pending);
     });
 
     it('restores the stale flag and absent cache when rejecting a REF refresh', () => {

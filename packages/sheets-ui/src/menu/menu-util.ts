@@ -137,7 +137,10 @@ export function getCurrentExclusiveRangeInterest$(accessor: IAccessor, disableGr
                                 return false;
                             }
 
-                            const interestGroupIds = exclusiveRangeService.getInterestGroupId([...selections], readOnly);
+                            const interestGroupIds = exclusiveRangeService.getInterestGroupId(selections.map((selection) => ({
+                                ...selection,
+                                range: { ...selection.range, unitId: workbook.getUnitId(), sheetId: worksheet.getSheetId() },
+                            })), readOnly);
                             // if disableGroupSet is provided, check if the interestGroupIds contains any of the disableGroupSet
                             if (disableGroupSet) {
                                 return interestGroupIds.some((groupId) => disableGroupSet.has(groupId));

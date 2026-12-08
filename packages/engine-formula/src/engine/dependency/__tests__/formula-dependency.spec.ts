@@ -28,6 +28,7 @@ import { UniverFormulaEnginePlugin } from '../../../plugin';
 import { createIndexedFormulaTestBed } from '../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IDependencyManagerService } from '../../../services/dependency-manager.service';
+import { IFeatureCalculationManagerService } from '../../../services/feature-calculation-manager.service';
 import { IFunctionService } from '../../../services/function.service';
 import { IOtherFormulaManagerService } from '../../../services/other-formula-manager.service';
 import { IFormulaRuntimeService } from '../../../services/runtime.service';
@@ -91,6 +92,121 @@ describe('Implicit intersection dependencies', () => {
 });
 
 describe('FormulaDependencyGenerator feature formula dependencies', () => {
+    it('schedules a feature reading its own output after other feature owners without a cycle', async () => {
+        const bed = createIndexedFormulaTestBed();
+        try {
+            const features = bed.get(IFeatureCalculationManagerService);
+            const generator = bed.get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const cell = (column: number) => ({
+                unitId: bed.unitId,
+                sheetId: bed.sheetId,
+                range: { startRow: 0, endRow: 0, startColumn: column, endColumn: column },
+            });
+            // The consumer also reads the underlying B1 cell, which its own output overlays.
+            features.register(bed.unitId, bed.sheetId, 'consumer', {
+                unitId: bed.unitId,
+                subUnitId: bed.sheetId,
+                dependencyRanges: [cell(0), cell(1)],
+                getDirtyData: () => ({
+                    runtimeCellData: {},
+                    dirtyRanges: { [bed.unitId]: { [bed.sheetId]: [cell(1).range] } },
+                }),
+            });
+            features.register(bed.unitId, bed.sheetId, 'upstream', {
+                unitId: bed.unitId,
+                subUnitId: bed.sheetId,
+                dependencyRanges: [cell(3)],
+                getDirtyData: () => ({
+                    runtimeCellData: {},
+                    dirtyRanges: { [bed.unitId]: { [bed.sheetId]: [cell(0).range] } },
+                }),
+            });
+            bed.get(IFormulaCurrentConfigService).load({
+                formulaData: { [bed.unitId]: { [bed.sheetId]: { 0: { 2: { f: '=B1' } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            });
+            const { calculationOrderResult, dependencyTree } = await generator.generatePro();
+            expect(calculationOrderResult.hasCycle).toBe(false);
+            const selected = calculationOrderResult.calculationForest.flatMap(({ plan }) =>
+                plan.flatMap((item) => item.type === 'node' ? [item.nodeIndex] : item.nodeIndices)
+            ).map((index) => dependencyTree.get(index)!);
+            expect(selected.map((tree) => tree.featureId ?? tree.formula)).toEqual(['upstream', 'consumer', '=B1']);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('stops scheduling a downstream feature after the upstream output moves away from its inputs', async () => {
+        const bed = createIndexedFormulaTestBed();
+        try {
+            const features = bed.get(IFeatureCalculationManagerService);
+            const generator = bed.get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const manager = bed.get(IDependencyManagerService);
+            const cell = (column: number) => ({
+                unitId: bed.unitId,
+                sheetId: bed.sheetId,
+                range: { startRow: 0, endRow: 0, startColumn: column, endColumn: column },
+            });
+            let outputColumn = 1;
+            features.register(bed.unitId, bed.sheetId, 'upstream', {
+                unitId: bed.unitId,
+                subUnitId: bed.sheetId,
+                dependencyRanges: [cell(0)],
+                getDirtyData: () => ({
+                    runtimeCellData: {},
+                    dirtyRanges: { [bed.unitId]: { [bed.sheetId]: [cell(outputColumn).range] } },
+                }),
+            });
+            features.register(bed.unitId, bed.sheetId, 'downstream', {
+                unitId: bed.unitId,
+                subUnitId: bed.sheetId,
+                dependencyRanges: [cell(1)],
+                getDirtyData: () => ({
+                    runtimeCellData: {},
+                    dirtyRanges: { [bed.unitId]: { [bed.sheetId]: [cell(4).range] } },
+                }),
+            });
+            const calculation = {
+                formulaData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            };
+            const config = bed.get(IFormulaCurrentConfigService);
+            config.load({ ...calculation, forceCalculate: true });
+            await generator.generatePro();
+            generator.finishReferenceContext(true);
+            manager.clearAllDirty();
+
+            outputColumn = 3;
+            config.load({ ...calculation, dirtyRanges: [cell(1), cell(3)] });
+            await generator.generatePro();
+            generator.finishReferenceContext(true);
+            manager.clearAllDirty();
+
+            config.load({ ...calculation, dirtyRanges: [cell(0)] });
+            const { calculationOrderResult, dependencyTree } = await generator.generatePro();
+            const selected = calculationOrderResult.calculationForest.flatMap(({ plan }) =>
+                plan.flatMap((item) => item.type === 'node' ? [item.nodeIndex] : item.nodeIndices)
+            ).map((index) => dependencyTree.get(index)!.featureId);
+            expect(selected).toEqual(['upstream']);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it('captures Stage 0 shared formula compression metrics during dependency generation', async () => {
         const formulaData: IFormulaData = {
             'unit-a': {

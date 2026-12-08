@@ -60,8 +60,10 @@ export const SortRangeCommand: ICommand = {
             return false;
         }
         const { worksheet, unitId, subUnitId } = target;
+        const { startRow: rangeStartRow, endRow } = range;
+        const startRow = hasTitle ? rangeStartRow + 1 : rangeStartRow;
         if (accessor.get(IExclusiveRangeService).getInterestGroupId([{
-            range: { ...range, unitId, sheetId: subUnitId },
+            range: { ...range, startRow, unitId, sheetId: subUnitId },
             primary: null,
             style: null,
         }], true).length) {
@@ -78,8 +80,6 @@ export const SortRangeCommand: ICommand = {
             return mergeData.startRow;
         });
 
-        const { startRow: rangeStartRow, endRow } = range;
-        const startRow = hasTitle ? rangeStartRow + 1 : rangeStartRow;
         const toReorder: IRowComparator[] = [];
 
         const oldOrder: number[] = [];

@@ -72,7 +72,7 @@ const MAX_SIDEBAR_WIDTH = 800;
 export function Sidebar() {
     const localeService = useDependency(LocaleService);
     const direction = useObservable(localeService.direction$, localeService.getDirection());
-    useObservable(localeService.currentLocale$, localeService.getCurrentLocale());
+    const currentLocale = useObservable(localeService.currentLocale$, localeService.getCurrentLocale());
     const sidebarService = useDependency(ISidebarService);
     const sidebarOptions = useObservable<ISidebarMethodOptions>(sidebarService.sidebarOptions$);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -82,7 +82,7 @@ export function Sidebar() {
     const previousSidebarIdRef = useRef<string | undefined>(undefined);
     const wasVisibleRef = useRef(false);
 
-    const options = renderSidebarOptions(sidebarOptions);
+    const options = useMemo(() => renderSidebarOptions(sidebarOptions), [sidebarOptions, currentLocale]);
 
     useEffect(() => {
         const isVisible = !!options?.visible;

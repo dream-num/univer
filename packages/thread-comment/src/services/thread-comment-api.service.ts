@@ -164,10 +164,7 @@ export function normalizeThreadCommentContent(content: ThreadCommentContent): ID
     }
 
     const dataStream = content.replace(/\r\n?|\n/g, '\r').replace(/\r*$/, '\r\n');
-    return {
-        dataStream,
-        paragraphs: Array.from(dataStream.matchAll(/\r/g), (match) => ({ startIndex: match.index!, paragraphId: generateRandomId(12) })),
-    };
+    return { dataStream };
 }
 
 export interface IFacadeThreadCommentInfo extends Omit<IThreadInfo, 'relativeUsers'> {

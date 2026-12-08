@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { DesktopLogService, ILogService, Injector, LocaleService, LocaleType } from '@univerjs/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ComponentManager } from '../../../../common/component-manager';
 import { IconManager } from '../../../../common/icon-manager';
 import enUS from '../../../../locale/en-US';
@@ -28,9 +28,15 @@ import {
 import { DesktopSidebarService } from '../../../../services/sidebar/desktop-sidebar.service';
 import { ISidebarService } from '../../../../services/sidebar/sidebar.service';
 import { RediProvider } from '../../../../utils/di';
+import { MobileSidebar } from '../MobileSidebar';
 import { Sidebar } from '../Sidebar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function SidebarContentProbe({ onRender }: { onRender: () => void }) {
+    onRender();
+    return <input aria-label="Registered sidebar draft" defaultValue="Initial draft" />;
+}
 
 function renderWithDependencies(element: ReactElement) {
     const injector = new Injector();
@@ -43,11 +49,12 @@ function renderWithDependencies(element: ReactElement) {
     injector.add([ComponentManager]);
     injector.add([IconManager]);
 
-    const result = render(
-        <RediProvider value={{ injector }}>
-            {element}
-        </RediProvider>
-    );
+    const dependencies = { injector };
+    const result = render(element, {
+        wrapper: ({ children }: { children: ReactNode }) => (
+            <RediProvider value={dependencies}>{children}</RediProvider>
+        ),
+    });
 
     return {
         ...result,
@@ -64,6 +71,37 @@ describe('Sidebar', () => {
         cleanup();
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
+    });
+
+    it.each([
+        { name: 'desktop', Component: Sidebar },
+        { name: 'mobile', Component: MobileSidebar },
+    ])('keeps registered $name content stable on parent renders and refreshes translated labels', ({ Component }) => {
+        const rendered = renderWithDependencies(<Component />);
+        try {
+            const locale = rendered.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: { test: { title: 'Review' } }, [LocaleType.ZH_CN]: { test: { title: '审阅' } } });
+            const onRender = vi.fn();
+            rendered.injector.get(ComponentManager).register('sidebar-content-probe', SidebarContentProbe);
+            act(() => rendered.injector.get(ISidebarService).open({
+                header: { title: 'test.title' },
+                children: { label: { name: 'sidebar-content-probe', props: { onRender } } },
+            }));
+            const input = screen.getByRole('textbox', { name: 'Registered sidebar draft' });
+            fireEvent.change(input, { target: { value: 'Unsaved draft' } });
+            const renderCount = onRender.mock.calls.length;
+            expect(renderCount).toBeGreaterThan(0);
+            rendered.rerender(<Component />);
+            expect(onRender).toHaveBeenCalledTimes(renderCount);
+
+            act(() => locale.setLocale(LocaleType.ZH_CN));
+            expect(screen.queryByText('Review')).toBeNull();
+            expect(screen.getByText('审阅')).toBeTruthy();
+            expect(screen.getByRole('textbox', { name: 'Registered sidebar draft' })).toBe(input);
+            expect((input as HTMLInputElement).value).toBe('Unsaved draft');
+        } finally {
+            rendered.dispose();
+        }
     });
 
     it('translates an open title on locale changes without remounting its content', () => {

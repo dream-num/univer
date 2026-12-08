@@ -17,7 +17,7 @@
 import { LocaleService } from '@univerjs/core';
 import { MobileActionRowGroup } from '@univerjs/design';
 import { CloseIcon } from '@univerjs/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../../../locale/types';
 import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
 import type { MobileDrawerSnap } from '../mobile-drawer/MobileDrawer';
@@ -35,14 +35,14 @@ type IMobileRenderedSidebarOptions = IRenderedSidebarOptions & Pick<IMobileSideb
 
 export function MobileSidebar() {
     const localeService = useDependency(LocaleService);
-    useObservable(localeService.currentLocale$, localeService.getCurrentLocale());
+    const currentLocale = useObservable(localeService.currentLocale$, localeService.getCurrentLocale());
     const sidebarService = useDependency(ISidebarService);
     const sidebarOptions = useObservable(sidebarService.sidebarOptions$) as IMobileSidebarMethodOptions | undefined;
     const layerRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
     const [snapOverride, setSnapOverride] = useState<{ id?: string; snap: MobileDrawerSnap } | null>(null);
-    const options = renderSidebarOptions(sidebarOptions) as IMobileRenderedSidebarOptions | null;
+    const options = useMemo(() => renderSidebarOptions(sidebarOptions) as IMobileRenderedSidebarOptions | null, [sidebarOptions, currentLocale]);
 
     useEffect(() => {
         if (options?.visible && options.layout !== 'canvas') {

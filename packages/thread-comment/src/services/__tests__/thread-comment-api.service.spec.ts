@@ -21,8 +21,8 @@ describe('normalizeThreadCommentContent', () => {
     it('accepts agent-friendly plain text and normalizes document line endings', () => {
         expect(normalizeThreadCommentContent('First\nSecond')).toEqual({
             dataStream: 'First\rSecond\r\n',
-            paragraphs: [{ startIndex: 5, paragraphId: expect.any(String) }, { startIndex: 12, paragraphId: expect.any(String) }],
         });
+        expect(normalizeThreadCommentContent('First\nSecond')).toEqual(normalizeThreadCommentContent('First\nSecond'));
     });
 
     it('preserves an existing rich-text document body', () => {

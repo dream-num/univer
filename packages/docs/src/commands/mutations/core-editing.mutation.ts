@@ -414,12 +414,10 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                     }
                 } else {
                     actions = checkDirectDocumentReviewEdit(documentDataModel, segmentId, actions);
-                    if (accessor.has(DocReviewService) && !accessor.get(DocReviewService).supportsAuthoring()) {
-                        const text = getDocumentReviewTextEdit(actions, getRichTextEditPath(documentDataModel, segmentId));
-                        if (!text || text.some((action) => 'revisionUpdates' in action || 'oldRevisionUpdates' in action ||
-                            ('body' in action && action.body?.revisions) || ('oldBody' in action && action.oldBody?.revisions))) {
-                            assertDirectDocumentEdit(documentDataModel, actions);
-                        }
+                    const text = getDocumentReviewTextEdit(actions, getRichTextEditPath(documentDataModel, segmentId));
+                    if (!text || text.some((action) => 'revisionUpdates' in action || 'oldRevisionUpdates' in action ||
+                        ('body' in action && action.body?.revisions) || ('oldBody' in action && action.oldBody?.revisions))) {
+                        assertDirectDocumentEdit(documentDataModel, actions);
                     }
                 }
             }

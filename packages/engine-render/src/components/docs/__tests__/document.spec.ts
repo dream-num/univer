@@ -2381,7 +2381,7 @@ describe('documents render', () => {
         documents.dispose();
     });
 
-    it('still paints borders for covered merged cells so a page split keeps its side edges', () => {
+    it('still paints the merge background and borders for covered merged cells on a continuation page', () => {
         const bodyPage = createPage(DocumentSkeletonPageType.BODY, '');
         bodyPage.marginLeft = 0;
         bodyPage.marginTop = 0;
@@ -2444,8 +2444,8 @@ describe('documents render', () => {
             { scaleX: 1, scaleY: 1 }
         );
 
-        // Skipping the covered cell here is what dropped the merged cell's borders on the next page.
-        expect(borderSpy).toHaveBeenCalledWith({} as any, bodyPage, coveredCell, false);
+        // Skipping the covered cell here dropped the merged cell's borders and background on the next page.
+        expect(borderSpy).toHaveBeenCalledWith({} as any, bodyPage, coveredCell, true);
         expect(cellSpy).not.toHaveBeenCalled();
         documents.dispose();
     });

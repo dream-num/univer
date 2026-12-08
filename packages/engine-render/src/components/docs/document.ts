@@ -1422,8 +1422,9 @@ export class Documents extends DocComponent {
 
                     if ((cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
                         // A covered cell paints no content of its own, but a page break can cut the merge
-                        // it belongs to; the side borders then have to be painted from this page.
-                        this._drawTableCellBordersAndBg(ctx, page, cell, false);
+                        // it belongs to; the side borders and the merge master's background then have to be
+                        // painted from this page as well.
+                        this._drawTableCellBordersAndBg(ctx, page, cell, true);
                     } else {
                         this._drawTableCell(
                             ctx,

@@ -956,6 +956,13 @@ function getRowFirstLineHeight(row: IDocumentSkeletonRow): number {
     return Number.isFinite(minimum) ? minimum : 0;
 }
 
+function rowNeedsWholeHeightAlignment(rowSource: ITableRow): boolean {
+    return rowSource.tableCells.some((cell) => {
+        const { vAlign = VerticalAlignmentType.CONTENT_ALIGNMENT_UNSPECIFIED } = cell;
+        return vAlign === VerticalAlignmentType.CENTER || vAlign === VerticalAlignmentType.BOTTOM;
+    });
+}
+
 function reconcileTableRowFragments(
     rowSkeletons: IDocumentSkeletonRow[],
     rowHeights: number[],
@@ -969,13 +976,17 @@ function reconcileTableRowFragments(
 ): void {
     if (traditional && rowSkeletons.length > 1 && precomputedRow &&
         precomputedRow.parent?.hasPageBreak !== true &&
+        Number.isFinite(availableHeight) &&
         precomputedRow.height <= availableHeight &&
-        rowSkeletons[0].cells.some((cell, column) =>
-            !isCoveredTableCell(rowSource.tableCells[column]) &&
-            cell.height === 0 && (precomputedRow.cells[column]?.height ?? 0) > 0
-        )) {
-        // A paragraph constraint can move all text in one cell off the first
-        // fragment. Keep its sibling cells with it when the whole row fits.
+        (rowNeedsWholeHeightAlignment(rowSource) ||
+            rowSkeletons[0].cells.some((cell, column) =>
+                !isCoveredTableCell(rowSource.tableCells[column]) &&
+                cell.height === 0 && (precomputedRow.cells[column]?.height ?? 0) > 0
+            ))) {
+        // A paragraph constraint can move all text in one cell off the first fragment;
+        // keep its siblings with it when the whole row fits. Rows with center/bottom
+        // alignment also need the whole row so their content is not top-aligned at a
+        // page break. Top-aligned rows keep Word's line-level splitting.
         rowSkeletons.splice(0, rowSkeletons.length, precomputedRow);
         rowHeights.splice(0, rowHeights.length, precomputedRow.height);
     }

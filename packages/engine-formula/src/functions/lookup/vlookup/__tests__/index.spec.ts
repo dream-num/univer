@@ -167,6 +167,18 @@ describe('Test vlookup', () => {
             expect(call(ArrayValueObject.createByArray([[null, 'Blank'], ['', 'Empty']]))).toStrictEqual([['Empty']]);
         });
 
+        it('Numeric zero lookup value should not match blank cells in the lookup column', async () => {
+            const call = (tableArray: ArrayValueObject) => getObjectValue(testFunction.calculate(
+                NumberValueObject.create(0),
+                tableArray,
+                NumberValueObject.create(2),
+                NumberValueObject.create(0)
+            ) as BaseValueObject);
+
+            expect(call(ArrayValueObject.createByArray([[null, 'Blank'], [1, 'One']]))).toStrictEqual([[ErrorType.NA]]);
+            expect(call(ArrayValueObject.createByArray([[null, 'Blank'], [0, 'Zero']]))).toStrictEqual([['Zero']]);
+        });
+
         it('Blank lookup value without a zero in the lookup column returns #N/A', async () => {
             const resultObject = testFunction.calculate(
                 NullValueObject.create(),

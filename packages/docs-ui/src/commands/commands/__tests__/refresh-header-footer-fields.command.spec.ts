@@ -57,6 +57,7 @@ import enUS from '../../../locale/en-US';
 import { UpdateDocFieldsShortcut } from '../../../shortcuts/format.shortcut';
 import { createDateTimeField } from '../../../utils/date-time-field';
 import {
+    ISelectedDocReferenceUpdater,
     RefreshHeaderFooterFieldsCommand,
     UpdateSelectedDocFieldsCommand,
 } from '../refresh-header-footer-fields.command';
@@ -245,6 +246,21 @@ describe('RefreshHeaderFooterFieldsCommand', () => {
         const before = JSON.parse(JSON.stringify(model.getSnapshot()));
         await commands.executeCommand(UpdateSelectedDocFieldsCommand.id);
         expect(model.getSnapshot()).toEqual(before);
+    });
+
+    it.each([false, true])('dispatches only the selected unlocked reference in its story (locked: %s)', async (locked) => {
+        const { commands, model, injector } = createTestBed(false, true);
+        const update = vi.fn(() => true);
+        injector.add([ISelectedDocReferenceUpdater, { useValue: { update } }]);
+        const selections = injector.get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId: model.getUnitId(), subUnitId: model.getUnitId() });
+        selections.__TEST_ONLY_add([{ startOffset: 2, endOffset: 2, collapsed: true, isActive: true, segmentId: '' }]);
+        for (const segmentId of ['', 'header']) {
+            const field = model.getSelfOrHeaderFooterModel(segmentId)!.getBody()!.customRanges![0];
+            field.properties = { fieldType: 'REF', instruction: 'REF bookmark', locked: locked ? BooleanNumber.TRUE : BooleanNumber.FALSE };
+        }
+        expect(await commands.executeCommand(UpdateSelectedDocFieldsCommand.id)).toBe(true);
+        expect(update.mock.calls).toEqual(locked ? [] : [[model.getUnitId(), ['date-field']]]);
     });
 
     it('does not update any field with a caret outside the field', async () => {

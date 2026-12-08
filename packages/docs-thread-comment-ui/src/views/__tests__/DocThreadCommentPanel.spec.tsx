@@ -246,7 +246,7 @@ describe('DocThreadCommentPanel', () => {
         univer = undefined;
     });
 
-    it('interleaves pending revisions with attached comments and ignores unrelated decorations', () => {
+    it('shows attached comments when the revision panel plugin is absent', () => {
         const data = createDocData(['visible-thread', 'visible-thread']);
         data.body!.customDecorations!.push({ id: 'detached-thread', type: CustomDecorationType.DELETED, startIndex: 7, endIndex: 7 });
         data.body!.revisions = {
@@ -264,11 +264,8 @@ describe('DocThreadCommentPanel', () => {
         expect(container.textContent).toContain('Visible document feedback');
         expect(container.textContent).not.toContain('Detached feedback');
         expect(container.textContent?.match(/Visible document feedback/g)).toHaveLength(1);
-        const card = container.querySelector('[data-review-card]')!;
-        const thread = container.querySelector(`[id$="-visible-thread"]`)!;
-        expect(card.textContent).toContain('beta');
-        expect(thread.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(thread.parentElement).toBe(card.closest('section')?.parentElement);
+        expect(container.querySelector('[id$="-visible-thread"]')).toBeTruthy();
+        expect(container.querySelector('[data-review-card]')).toBeNull();
     });
 
     it('uses the drawing subunit while a drawing comment draft is active', () => {

@@ -21,7 +21,7 @@ import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
 import { updateAttribute } from './apply-utils/update-apply';
-import { getFieldCodeEdit, rejectFieldCodeEdit } from './field-code-revision';
+import { getFieldCodeEdit, isListNumberRevision, rejectFieldCodeEdit } from './field-code-revision';
 import { isTableFormatRevision, validTableFormatProperties } from './table-format-revision';
 import { getTextRunSlice } from './utils';
 
@@ -47,7 +47,7 @@ function validKey(target: FormatTarget, { key, parent }: Property): boolean {
 
 export function validFormatProperties(revision: IDocumentFormatRevision): boolean {
     if (!Array.isArray(revision.properties) || !revision.properties.length) return false;
-    if (revision.target === 'fieldCode') return !!getFieldCodeEdit(revision);
+    if (revision.target === 'fieldCode') return isListNumberRevision(revision) || !!getFieldCodeEdit(revision);
     if (isTableFormatRevision(revision)) return validTableFormatProperties(revision);
     return ['textRun', 'paragraph', 'section'].includes(revision.target) && Array.isArray(revision.properties) &&
         revision.properties.length > 0 && revision.properties.every((prop) =>

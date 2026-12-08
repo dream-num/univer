@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: 'كائن',
             footnote: 'حاشية سفلية',
             endnote: 'تعليق ختامي',
+            formattedTable: 'تم تنسيق الجدول',
             tableRow: 'صف الجدول',
             paragraphMark: 'علامة فقرة',
             acceptThis: 'قبول هذا التغيير',

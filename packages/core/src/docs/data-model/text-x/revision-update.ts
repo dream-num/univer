@@ -95,6 +95,13 @@ export function revisionPositionMap(actions: TextXAction[], inverse = false): (r
     }
 
     return (revision) => {
+        const scope = revision.moveRange;
+        if (scope) {
+            const held = scope.nestedText && scope.start === scope.end;
+            const start = moveOffset(actions, scope.start, held ? 'left' : 'right', inverse);
+            const end = Math.max(start, moveOffset(actions, scope.end, 'left', inverse));
+            if (scope.start !== start || scope.end !== end) revision = { ...revision, moveRange: { ...scope, start, end } };
+        }
         if ('at' in revision) {
             const { offset, bias } = revision.at;
             const run = runs[findRun(offset)];
@@ -238,16 +245,31 @@ function validateUpdate({ revisionId, revision }: IDocumentRevisionUpdate, lengt
     }
     if (revision === null) return;
     if (!revision?.author || typeof revision.author.name !== 'string') throw new Error('Invalid revision author.');
+    if (revision.moveRange) {
+        const { start, end, children } = revision.moveRange;
+        if (!revision.moveId || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || end > length ||
+            (revision.moveRange.nestedText !== undefined && (revision.moveRange.nestedText !== true || revision.moveRange.tableId !== undefined)) ||
+            (revision.moveRange.tableId !== undefined && (typeof revision.moveRange.tableId !== 'string' || !revision.moveRange.tableId)) ||
+            !Array.isArray(children) || new Set(children).size !== children.length || children.some((id) => typeof id !== 'string' || !id || id in Object.prototype)) {
+            throw new Error('Invalid document move range.');
+        }
+    }
     if (revision.moveId !== undefined && (typeof revision.moveId !== 'string' || !revision.moveId || revision.kind === 'format')) {
         throw new Error('Invalid move revision.');
     }
     if (revision.kind === 'deleteTableRow' && !revision.tableRow) throw new Error('Missing deleted row owner.');
+    if (revision.kind === 'deleteTableCell' && !revision.tableCell) throw new Error('Missing deleted cell owner.');
+    if ('tableCell' in revision && ((revision.kind !== 'insert' && revision.kind !== 'deleteTableCell') || !revision.tableCell ||
+        typeof revision.tableCell.tableId !== 'string' || !revision.tableCell.tableId || revision.tableRow || revision.moveId ||
+        !Array.isArray(revision.spans) || revision.spans.length !== 1 || revision.spans[0].end !== revision.spans[0].start + 1)) {
+        throw new Error('Invalid table cell revision.');
+    }
     if ('tableRow' in revision && ((revision.kind !== 'insert' && revision.kind !== 'deleteTableRow') || !revision.tableRow || typeof revision.tableRow.tableId !== 'string' ||
         !revision.tableRow.tableId || !Array.isArray(revision.spans) || !revision.spans.length || (revision.kind === 'insert' && revision.spans.length !== 1) || revision.spans.some((s) => s.end !== s.start + 1))) {
         throw new Error('Invalid table row revision.');
     }
     if (revision.kind === 'format' && !validFormatProperties(revision)) throw new Error('Invalid formatting revision properties.');
-    if (revision.kind === 'insert' || revision.kind === 'insertParagraphMark' || revision.kind === 'format' || revision.kind === 'deleteTableRow') {
+    if (revision.kind === 'insert' || revision.kind === 'insertParagraphMark' || revision.kind === 'format' || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell') {
         if (!Array.isArray(revision.spans) || revision.spans.some((span, i) => !validSpan(span, length) || (i > 0 && span.start < revision.spans[i - 1].end))) {
             throw new Error('Invalid insertion revision spans.');
         }
@@ -268,7 +290,12 @@ export function revisionsAfterActions(doc: IDocumentBody, actions: TextXAction[]
     const updates = getRevisionUpdates(actions);
     const length = actions.reduce((size, action) =>
         size + (action.t === TextXActionType.INSERT ? action.len : action.t === TextXActionType.DELETE ? -action.len : 0), doc.dataStream.length);
-    for (const update of updates) validateUpdate(update, length);
+    for (const update of updates) {
+        validateUpdate(update, length);
+        if (update.createsSplit && doc.revisions && Object.hasOwn(doc.revisions, update.revisionId)) {
+            throw new Error('Duplicate split deletion identity.');
+        }
+    }
     const revisions = { ...doc.revisions };
     const move = revisionPositionMap(actions);
     for (const [id, revision] of Object.entries(revisions)) revisions[id] = move(revision);

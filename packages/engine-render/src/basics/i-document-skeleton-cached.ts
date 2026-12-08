@@ -210,6 +210,7 @@ export interface IDocumentSkeletonSection {
 }
 
 export interface IDocumentSkeletonTable {
+    reviewMarker?: IDocumentSkeletonLine['reviewMarker'];
     rows: IDocumentSkeletonRow[];
     width: number; // calculate table width based on table settings or column widths
     height: number; // calculate total table height based on row count and row height

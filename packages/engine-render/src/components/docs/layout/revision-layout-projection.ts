@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, DocumentReviewView, IDocumentBody, IDocumentData, IDocumentReviewFilter, IDocumentReviewTextRun, IDocumentRevisionAuthor, ITables, ITextRun, ITextStyle, JSONXActions, ThemeService } from '@univerjs/core';
-import { BooleanNumber, ColorKit, getBodySliceForTextXAction, getDocumentReviewTextRuns, getTableFormatPositions, getTableFormatRestorations, hashAlgorithm, JSONX, matchesDocumentReviewFilter, restoreFormatActions, TextDecoration, TextX, TextXActionType, Tools } from '@univerjs/core';
+import { BooleanNumber, ColorKit, getBodySliceForTextXAction, getDeletedCellControlEffect, getDocumentReviewTextRuns, getTableFormatPositions, getTableFormatRestorations, getTableResizeGroups, hashAlgorithm, JSONX, matchesDocumentReviewFilter, projectRemovedTableCell, restoreFormatActions, TextDecoration, TextX, TextXActionType, Tools } from '@univerjs/core';
 import type { IDocumentSkeletonCached, IDocumentSkeletonGlyph, IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
 import type { ICanvasColorService } from '../../../services/canvas-color.service';
 
@@ -135,15 +135,58 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
         if (view === 'allMarkup' || !tableSource || !body.revisions) return tableSource;
         const json = JSONX.getInstance();
         let tables: ITables = tableSource;
-        for (const revision of Object.values(body.revisions).reverse()) {
-            if (view !== 'original' || revision.kind !== 'format' || !revision.tableId) continue;
-            const changes = getTableFormatRestorations(tables, body, revision);
+        const pairs = new Map<string, string>();
+        if (view === 'original') {
+            for (const [id, children] of getTableResizeGroups(body)) {
+                const grid = children.find((child) => {
+                    const change = body.revisions?.[child];
+                    return change?.kind === 'format' && change.target === 'tableGrid';
+                });
+                if (grid) pairs.set(id, grid);
+            }
+        }
+        const groupedGrids = new Set(pairs.values());
+        for (const [id, revision] of Object.entries(body.revisions).reverse()) {
+            if (view !== 'original' || revision.kind !== 'format' || !revision.tableId || groupedGrids.has(id)) continue;
+            const gridId = pairs.get(id);
+            const grid = gridId && body.revisions[gridId];
+            const resizeGrid = grid && grid.kind === 'format' ? grid : undefined;
+            const changes = getTableFormatRestorations(tables, body, revision, resizeGrid);
+            if (resizeGrid) changes.push(...getTableFormatRestorations(tables, body, resizeGrid));
             for (const { path, current, previous } of changes) {
                 const target = ['tableSource', ...path];
                 const op: JSONXActions = previous === undefined ? json.removeOp(target, current)
                     : current === undefined ? json.insertOp(target, previous) : json.replaceOp(target, current, previous);
                 tables = (JSONX.apply({ ...document, tableSource: tables }, op) as unknown as IDocumentData).tableSource!;
             }
+        }
+        // Apply cells in stream order from right to left so surviving physical ordinals stay valid.
+        const cells = Object.values(body.revisions).filter((r) => view === 'original' ? r.kind === 'insert' && r.tableCell : r.kind === 'deleteTableCell');
+        const positionsById = new Map<string, NonNullable<ReturnType<typeof getTableFormatPositions>>>();
+        for (const revision of cells.sort((a, b) => ('spans' in b ? b.spans[0].start : 0) - ('spans' in a ? a.spans[0].start : 0))) {
+            if (!('tableCell' in revision) || !revision.tableCell) continue;
+            const id = revision.tableCell.tableId;
+            const positions = positionsById.get(id) ?? getTableFormatPositions(body, id);
+            if (!positions || !tables[id]) continue;
+            const anchor = revision.spans[0].start;
+            const effect = revision.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
+            if (effect?.removeCells === 0) continue;
+            const row = positions.rows.find((r) => r.cells.includes(anchor));
+            if (!row) continue;
+            const index = row.cells.indexOf(anchor);
+            let current = positions;
+            for (const at of row.cells.slice(index, index + (effect?.removeCells ?? 1))) {
+                const next = projectRemovedTableCell(tables[id], current, at);
+                tables = { ...tables };
+                if (next) tables[id] = next;
+                else delete tables[id];
+                current = { ...current, rows: current.rows.flatMap((r) => {
+                    if (!r.cells.includes(at)) return [r];
+                    const cells = r.cells.filter((start) => start !== at);
+                    return cells.length ? [{ ...r, cells }] : [];
+                }) };
+            }
+            positionsById.set(id, current);
         }
         const inserted = new Map<string, Set<number>>();
         for (const revision of Object.values(body.revisions)) {
@@ -154,7 +197,7 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
             inserted.set(id, anchors);
         }
         for (const [id, anchors] of inserted) {
-            const positions = getTableFormatPositions(body, id)?.rows;
+            const positions = (positionsById.get(id) ?? getTableFormatPositions(body, id))?.rows;
             const table = tables[id];
             if (!positions || !table) continue;
             const rows = table.tableRows.filter((_row, i) => !anchors.has(positions[i]?.start));
@@ -189,14 +232,14 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
     if (layouts.size) return { document, layouts };
 }
 
-export function markSimpleReviewStories(model: DocumentDataModel, skeleton: IDocumentSkeletonCached): void {
+export function markReviewStories(model: DocumentDataModel, skeleton: IDocumentSkeletonCached, expanded: boolean): void {
     const filter = getDocumentReviewFilter(model);
     const main = model.getBody();
-    if (main?.revisions) markSimpleReviewLines(filterDocumentMarkup(main, filter), skeleton.pages);
+    if (main?.revisions) markSimpleReviewLines(filterDocumentMarkup(main, filter), skeleton.pages, expanded);
     for (const stories of [skeleton.skeHeaders, skeleton.skeFooters]) {
         for (const [id, layouts] of stories) {
             const body = model.getSelfOrHeaderFooterModel(id)?.getBody();
-            if (body?.revisions) markSimpleReviewLines(filterDocumentMarkup(body, filter), [...layouts.values()]);
+            if (body?.revisions) markSimpleReviewLines(filterDocumentMarkup(body, filter), [...layouts.values()], expanded);
         }
     }
     const notes = model.getSnapshot().notes;
@@ -210,7 +253,7 @@ export function markSimpleReviewStories(model: DocumentDataModel, skeleton: IDoc
                 else pages.set(noteId, [notePage]);
             }
         }
-        for (const [id, group] of pages) markSimpleReviewLines(filterDocumentMarkup(notes[id].body, filter), group);
+        for (const [id, group] of pages) markSimpleReviewLines(filterDocumentMarkup(notes[id].body, filter), group, expanded);
     }
 }
 
@@ -349,14 +392,27 @@ export function getReviewMarkerInset(marginLeft: number): number {
     return Math.min(48, Math.max(4, marginLeft / 2));
 }
 
-export function markSimpleReviewLines(body: IDocumentBody, pages: IDocumentSkeletonPage[]): void {
-    const spans = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) => 'spans' in revision
-        ? revision.spans.map(({ start, end }) => ({ id, start, end }))
-        : [{ id, start: revision.at.offset, end: revision.at.offset + 1 }]).sort((a, b) => a.start - b.start);
+export function markSimpleReviewLines(body: IDocumentBody, pages: IDocumentSkeletonPage[], expanded = false): void {
+    const tableMarkers = new Map<string, string>();
+    const resizeParts = new Map<string, string>();
+    for (const [owner, children] of getTableResizeGroups(body)) {
+        for (const child of children) resizeParts.set(child, owner);
+    }
+    const spans = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) => {
+        if (revision.kind === 'format' && revision.tableId && (revision.target === 'table' || revision.target === 'tableGrid' || resizeParts.has(id))) {
+            tableMarkers.set(revision.tableId, resizeParts.get(id) ?? id);
+            return [];
+        }
+        if (expanded) return [];
+        return 'spans' in revision
+            ? revision.spans.map(({ start, end }) => ({ id, start, end }))
+            : [{ id, start: revision.at.offset, end: revision.at.offset + 1 }];
+    }).sort((a, b) => a.start - b.start);
+    if (!spans.length && !tableMarkers.size) return;
     let maxEnd = 0;
     const prefixEnds = spans.map((span) => (maxEnd = Math.max(maxEnd, span.end)));
     function markPage(page: IDocumentSkeletonPage): void {
-        for (const section of page.sections) {
+        for (const section of spans.length ? page.sections : []) {
             for (const column of section.columns) {
                 for (const line of column.lines) {
                     let lo = 0;
@@ -372,6 +428,8 @@ export function markSimpleReviewLines(body: IDocumentBody, pages: IDocumentSkele
             }
         }
         for (const table of page.skeTables.values()) {
+            const id = tableMarkers.get(table.tableSource.tableId);
+            if (id) table.reviewMarker = { revisionId: id, expanded };
             for (const row of table.rows) row.cells.forEach(markPage);
         }
         for (const group of page.skeColumnGroups?.values() ?? []) {
@@ -383,8 +441,10 @@ export function markSimpleReviewLines(body: IDocumentBody, pages: IDocumentSkele
 
 /** A text insertion or deletion keeps its own author when a formatting span overlaps it. */
 function markFormattingRuns(runs: IDocumentReviewTextRun[], revisions: NonNullable<IDocumentBody['revisions']>): IDocumentReviewTextRun[] {
+    const resizeParts = new Set([...getTableResizeGroups({ revisions }).values()].flat());
     const spans = Object.entries(revisions).flatMap(([id, revision]) =>
-        revision.kind === 'format' ? revision.spans.map(({ start, end }) => ({ start, end, id })) : []
+        revision.kind === 'format' && revision.target !== 'table' && revision.target !== 'tableGrid' && !resizeParts.has(id)
+            ? revision.spans.map(({ start, end }) => ({ start, end, id })) : []
     ).sort((left, right) => left.start - right.start || left.end - right.end);
     if (!spans.length) return runs;
     const result: IDocumentReviewTextRun[] = [];
@@ -415,7 +475,7 @@ function markFormattingRuns(runs: IDocumentReviewTextRun[], revisions: NonNullab
 
 /** Insert removed fragments into an ephemeral rich body before normal shaping and pagination. */
 export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentReviewView, decorate = true, documentColors?: ReadonlyMap<string, string>, appearance?: IDocumentRevisionAppearance): IDocumentRevisionLayout | undefined {
-    if (!body.revisions || (view !== 'allMarkup' && view !== 'original' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow'))) return;
+    if (!body.revisions || (view !== 'allMarkup' && view !== 'original' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) return;
     const { revisions, ...current } = body;
     const colors = decorate && view === 'allMarkup' ? documentColors ?? assignAuthorColors({ body }, undefined, appearance?.authorColors) : undefined;
     const projected = Tools.deepClone(current);
@@ -444,7 +504,8 @@ export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentR
     for (const run of runs) {
         const revision = run.revisionId !== undefined ? revisions[run.revisionId] : undefined;
         const deletion = run.source === 'fragment' && revision && 'at' in revision ? revision : undefined;
-        const anchor = deletion ? deletion.at.offset : run.start;
+        const placeholder = run.source === 'fragment' && revision?.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
+        const anchor = deletion ? deletion.at.offset : placeholder?.start ?? run.start;
         if (anchor > modelOffset) edits.delete(anchor - modelOffset);
         modelOffset = anchor;
         const length = run.end - run.start;
@@ -465,16 +526,18 @@ export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentR
                 fragment = originalFragments.get(id)!;
             }
             edits.insert(length, getBodySliceForTextXAction(fragment, run.start, run.end, false));
+        } else if (placeholder?.replacement) {
+            edits.insert(length, placeholder.replacement);
         } else {
             edits.retain(length);
             modelOffset += length;
         }
-        for (let i = 0; i < length; i++) offsets[displayed + i] = deletion ? anchor : anchor + i;
+        for (let i = 0; i < length; i++) offsets[displayed + i] = deletion || placeholder ? anchor : anchor + i;
         if (revision) {
             markedRuns.push({ from: displayed, to: displayed + length, run });
             if (colors) {
                 const rgb = colors.get(revisionAuthorKey(revision.author))!;
-                const removed = deletion || revision.kind === 'deleteTableRow';
+                const removed = deletion || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
                 const line = revision.kind === 'format' ? appearance?.formatting : removed ? appearance?.deletion : appearance?.insertion;
                 const style: ITextStyle = { cl: { rgb } };
                 if (line !== TextDecoration.NONE) {

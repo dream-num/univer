@@ -18,7 +18,7 @@ import type { IDocumentData } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import '@univerjs/docs/facade';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
-import { DOCUMENT_UNIT_PERMISSION_ACTIONS, RichTextEditingMutation } from '@univerjs/docs';
+import { DOCUMENT_UNIT_PERMISSION_ACTIONS, ReviewDocumentRevisionCommand, RichTextEditingMutation } from '@univerjs/docs';
 import {
     BuildTextUtils,
     CustomDecorationType,
@@ -80,6 +80,7 @@ describe('DocsThreadCommentResourceController', () => {
         for (const point of DOCUMENT_UNIT_PERMISSION_ACTIONS) await doc.getPermission().setPoint(point, true);
         const model = injector.get(ThreadCommentModel);
         const commands = injector.get(ICommandService);
+        commands.registerCommand(ReviewDocumentRevisionCommand);
         const target = { unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID };
         const active = () => JSON.parse(doc.save().resources?.find((item) => item.name === DOC_UNIVER_THREAD_COMMENT_PLUGIN)?.data || '{}')[DEFAULT_DOC_SUBUNIT_ID] ?? [];
         expect(model.getThread(unitId, DEFAULT_DOC_SUBUNIT_ID, id)?.children).toHaveLength(1);

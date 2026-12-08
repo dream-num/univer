@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: '物件',
             footnote: '註腳',
             endnote: '章節附註',
+            formattedTable: '設定表格格式',
             tableRow: '表格列',
             paragraphMark: '段落標記',
             acceptThis: '接受這項修訂',

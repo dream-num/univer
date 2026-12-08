@@ -57,7 +57,8 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
     type: CommandType.COMMAND,
 
     handler: async (accessor, params: IIMEInputCommandParams) => {
-        const { unitId, newText, oldTextLen, isCompositionEnd, isCompositionStart, isCompositionCanceled } = params;
+        const { unitId, newText, isCompositionEnd, isCompositionCanceled } = params;
+        let { oldTextLen, isCompositionStart } = params;
         const commandService = accessor.get(ICommandService);
         const renderManagerService = accessor.get(IRenderManagerService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
@@ -70,12 +71,15 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             return false;
         }
 
-        const previousActiveRange = imeInputManagerService.getCompositionRange();
+        let previousActiveRange = imeInputManagerService.getCompositionRange();
         if (previousActiveRange == null) {
             return false;
         }
 
-        if (isCompositionCanceled) {
+        // Candidate revisions exist only on this client. Commit the selected text once against
+        // the rebased pre-composition range so temporary revision IDs never enter the changeset.
+        const commitTrackedPreview = isCompositionEnd && imeInputManagerService.hasTrackedPreview();
+        if (isCompositionCanceled || commitTrackedPreview) {
             const historyParams = imeInputManagerService.fetchComposedUndoRedoMutationParams();
             if (historyParams == null) {
                 return true;
@@ -83,14 +87,14 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
 
             const {
                 undoMutationParams,
-                previousActiveRange,
+                previousActiveRange: restoredRange,
                 previousDocRanges,
                 previousSelectionOptions,
             } = historyParams;
             const rollbackMutationParams: IRichTextEditingMutationParams = {
                 ...undoMutationParams,
-                segmentId: previousActiveRange.segmentId,
-                textRanges: previousDocRanges.length ? previousDocRanges : [previousActiveRange],
+                segmentId: restoredRange.segmentId,
+                textRanges: previousDocRanges.length ? previousDocRanges : [restoredRange],
                 options: previousSelectionOptions ?? undefined,
                 noHistory: true,
                 trigger: IMEInputCommand.id,
@@ -100,18 +104,24 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             const rolledBack = commandService.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
                 RichTextEditingMutation.id, rollbackMutationParams, localRollback
             );
-            const segmentId = previousActiveRange.segmentId;
+            const segmentId = restoredRange.segmentId;
             if (rolledBack && historyParams.createdTextRuns && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns?.length === 0) {
                 // TextX removed the candidate's styled run. Restore the absent property only if no runs remain.
                 const path = [...getRichTextEditPath(docDataModel, segmentId), 'textRuns'];
-                return Boolean(commandService.syncExecuteCommand(RichTextEditingMutation.id, {
+                if (!commandService.syncExecuteCommand(RichTextEditingMutation.id, {
                     ...rollbackMutationParams,
                     actions: JSONX.getInstance().removeOp(path, []),
-                }, localRollback));
+                }, localRollback)) return false;
             }
-            return Boolean(rolledBack);
+            if (!rolledBack || isCompositionCanceled) return Boolean(rolledBack);
+            imeInputManagerService.clearUndoRedoMutationParamsCache();
+            previousActiveRange = restoredRange;
+            imeInputManagerService.setCompositionRange(restoredRange);
+            oldTextLen = 0;
+            isCompositionStart = true;
         }
 
+        if (commitTrackedPreview) previousActiveRange = imeInputManagerService.getCompositionRange()!;
         const { style, segmentId } = previousActiveRange;
         const body = docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
 
@@ -271,7 +281,7 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
 
         doMutation.params!.noHistory = !isCompositionEnd;
 
-        doMutation.params!.isCompositionEnd = isCompositionEnd;
+        doMutation.params!.isCompositionEnd = isCompositionEnd && !commitTrackedPreview;
 
         const hadTextRuns = body.textRuns !== undefined;
         const result = commandService.syncExecuteCommand<

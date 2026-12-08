@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentBody, IDocumentDeletedTableRowRevision, IDocumentInsertRevision, IDocumentRevisionAuthor, ITableRow, JSONXActions, TextXAction } from '@univerjs/core';
-import { captureDocumentRevisionAnchors, DataStreamTreeTokenType as Token, getRichTextEditPath, getTableFormatPositions, JSON1, JSONX, TextX, TextXActionType, Tools, withoutRevisionUpdates } from '@univerjs/core';
+import type { DocumentDataModel, IDocumentBody, IDocumentDeletedTableRowRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionAuthor, ITableRow, JSONXActions, TextXAction } from '@univerjs/core';
+import { captureDocumentRevisionAnchors, DataStreamTreeTokenType as Token, getRichTextEditPath, getTableFormatPositions, JSON1, JSONX, projectRemovedTableCell, PRESERVE_INSERTED_PARAGRAPH_IDS, TextX, TextXActionType, Tools, withoutRevisionUpdates } from '@univerjs/core';
 
 function isEmptyRowContent(body: IDocumentBody, cells: number, count: number): boolean {
-    if (Object.keys(body).some((key) => !['dataStream', 'paragraphs', 'sectionBreaks'].includes(key))) return false;
+    if (PRESERVE_INSERTED_PARAGRAPH_IDS in body && body[PRESERVE_INSERTED_PARAGRAPH_IDS] !== true) return false;
+    if (Object.keys(body).some((key) => !['dataStream', 'paragraphs', 'sectionBreaks', PRESERVE_INSERTED_PARAGRAPH_IDS].includes(key))) return false;
     const cell = Token.TABLE_CELL_START + '\r\n' + Token.TABLE_CELL_END;
     const row = Token.TABLE_ROW_START + cell.repeat(cells) + Token.TABLE_ROW_END;
     if (!cells || row.length * count !== body.dataStream.length || row.repeat(count) !== body.dataStream) return false;
@@ -112,21 +113,84 @@ export function trackInsertedRows(change: NonNullable<ReturnType<typeof getInser
     return JSONX.compose(change.metadata, JSONX.getInstance().editOp(edit, change.textPath));
 }
 
-export function removeRevisedRows(document: DocumentDataModel, segmentId: string, revision: IDocumentInsertRevision | IDocumentDeletedTableRowRevision): JSONXActions {
+export function removeRevisedRows(document: DocumentDataModel, segmentId: string, revisions: readonly IDocumentRevision[]): JSONXActions {
+    if (!revisions.length) return null;
     const snapshot = document.getSnapshot();
     const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-    const id = revision.tableRow?.tableId;
-    if (!id || !body) return null;
+    if (!body) throw new Error('Missing revised table row.');
     const note = snapshot.notes?.[segmentId];
-    const table = (note ? note.tableSource : snapshot.tableSource)?.[id];
-    const rows = getTableFormatPositions(body, id)?.rows;
-    const anchors = new Set(revision.spans.map((s) => s.start));
-    const indexes = rows?.flatMap((row, i) => anchors.has(row.start) ? [i] : []).reverse();
-    if (!table || !indexes || indexes.length !== anchors.size) throw new Error('Missing revised table row.');
+    const tables = new Map<string, Set<number>>();
+    for (const revision of revisions) {
+        if ((revision.kind !== 'insert' && revision.kind !== 'deleteTableRow') || !revision.tableRow) throw new Error('Missing revised table row.');
+        const id = revision.tableRow.tableId;
+        const anchors = tables.get(id) ?? new Set<number>();
+        revision.spans.forEach((span) => anchors.add(span.start));
+        tables.set(id, anchors);
+    }
+    const json = JSONX.getInstance();
+    let result: JSONXActions = null;
+    for (const [id, anchors] of tables) {
+        const table = (note ? note.tableSource : snapshot.tableSource)?.[id];
+        const rows = getTableFormatPositions(body, id)?.rows;
+        if (!table || !rows) throw new Error('Missing revised table row.');
+        const indexes = rows.flatMap((row, i) => anchors.has(row.start) ? [i] : []).reverse();
+        if (indexes.length !== anchors.size) throw new Error('Missing revised table row.');
+        const path = note ? ['notes', segmentId, 'tableSource', id] : ['tableSource', id];
+        if (indexes.length === rows.length) {
+            result = JSONX.compose(result, json.removeOp(path, table));
+        } else {
+            for (const i of indexes) result = JSONX.compose(result, json.removeOp([...path, 'tableRows', i], table.tableRows[i]));
+        }
+    }
+    return result;
+}
+
+export function removeRevisedCell(document: DocumentDataModel, segmentId: string, id: string, anchor: number, count = 1): JSONXActions {
+    const snapshot = document.getSnapshot();
+    const note = snapshot.notes?.[segmentId];
+    const table = (note ?? snapshot).tableSource?.[id];
+    const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+    const positions = body && getTableFormatPositions(body, id);
+    if (!positions || !table) throw new Error('Missing revised table cell.');
+    const row = positions.rows.findIndex((r) => r.cells.includes(anchor));
+    const cell = positions.rows[row]?.cells.indexOf(anchor) ?? -1;
+    if (cell < 0) throw new Error('Missing revised table cell.');
+    let next = projectRemovedTableCell(table, positions, anchor);
+    if (count === 2 && next) {
+        const remaining = positions.rows.map((r, i) => i === row ? { ...r, cells: r.cells.filter((_, j) => j !== cell) } : r);
+        next = projectRemovedTableCell(next, { ...positions, rows: remaining }, remaining[row].cells[cell]);
+    }
     const path = note ? ['notes', segmentId, 'tableSource', id] : ['tableSource', id];
     const json = JSONX.getInstance();
-    if (indexes.length === rows!.length) return json.removeOp(path, table);
-    return indexes.reduce<JSONXActions>((op, i) => JSONX.compose(op, json.removeOp([...path, 'tableRows', i], table.tableRows[i])), null);
+    if (!next) return json.removeOp(path, table);
+    let actions: JSONXActions = null;
+    function change(keys: (string | number)[], from: unknown, to: unknown) {
+        if (Tools.diffValue(from, to)) return;
+        const target = [...path, ...keys];
+        const op = to === undefined ? json.removeOp(target, from) : from === undefined ? json.insertOp(target, to) : json.replaceOp(target, from, to);
+        actions = JSONX.compose(actions, op);
+    }
+    const removeRow = table.tableRows[row].tableCells.length === count;
+    change(['tableColumns'], table.tableColumns, next.tableColumns);
+    change(['size'], table.size, next.size);
+    // Remove the structural owner last. All property paths below still use the old ordinals.
+    table.tableRows.forEach((oldRow, r) => {
+        if (r === row && removeRow) return;
+        const newRow = next.tableRows[r - Number(removeRow && r > row)];
+        for (const key of ['gridBefore', 'gridAfter', 'widthBefore', 'widthAfter'] as const) change(['tableRows', r, key], oldRow[key], newRow[key]);
+        oldRow.tableCells.forEach((oldCell, c) => {
+            if (r === row && c >= cell && c < cell + count) return;
+            const newCell = newRow.tableCells[c - (r === row && c > cell ? count : 0)];
+            for (const key of ['columnSpan', 'size', 'sourceCellWidth'] as const) {
+                change(['tableRows', r, 'tableCells', c, key], oldCell[key], newCell[key]);
+            }
+        });
+    });
+    if (removeRow) change(['tableRows', row], table.tableRows[row], undefined);
+    else {
+        for (let c = cell + count - 1; c >= cell; c--) change(['tableRows', row, 'tableCells', c], table.tableRows[row].tableCells[c], undefined);
+    }
+    return actions;
 }
 
 /** Row removals leave the original cells available until the reviewer accepts the proposal. */

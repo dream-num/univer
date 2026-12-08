@@ -16,7 +16,7 @@
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import { CustomDecorationType, ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
-import { DocReviewService, DocSelectionManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocReviewService, DocSelectionManagerService, DocStateEmitService, ReviewDocumentRevisionCommand, RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DeleteDocCommentComment } from '../delete-doc-comment.command';
@@ -52,6 +52,7 @@ describe('DeleteDocCommentComment', () => {
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         commandService = injector.get(ICommandService);
         commandService.registerCommand(DeleteDocCommentComment);
+        commandService.registerCommand(ReviewDocumentRevisionCommand);
         commandService.registerCommand(RichTextEditingMutation);
     });
 

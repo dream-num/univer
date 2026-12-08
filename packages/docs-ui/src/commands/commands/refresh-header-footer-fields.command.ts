@@ -18,6 +18,7 @@ import type { DocumentDataModel, ICommand, ICustomRange, IDocumentBody, JSONXAct
 import {
     BooleanNumber,
     CommandType,
+    createIdentifier,
     CustomRangeType,
     DataStreamTreeTokenType,
     getRichTextEditPath,
@@ -89,6 +90,11 @@ export const RefreshHeaderFooterFieldsCommand: ICommand<{ unitId: string; onOpen
     },
 };
 
+/** Optional field evaluators provided by document feature plugins. */
+export const ISelectedDocReferenceUpdater = createIdentifier<{
+    update(unitId: string, fieldIds: string[]): boolean;
+}>('docs.selected-reference-updater');
+
 export const UpdateSelectedDocFieldsCommand: ICommand = {
     id: 'doc.command.update-selected-fields',
     type: CommandType.COMMAND,
@@ -97,10 +103,33 @@ export const UpdateSelectedDocFieldsCommand: ICommand = {
         if (!model) {
             return false;
         }
-        return accessor.get(ICommandService).syncExecuteCommand(RefreshHeaderFooterFieldsCommand.id, {
-            unitId: model.getUnitId(),
-            selectionOnly: true,
-        });
+        const unitId = model.getUnitId();
+        const commands = accessor.get(ICommandService);
+        const ranges = accessor.get(DocSelectionManagerService).getTextRanges({ unitId, subUnitId: unitId }) ?? [];
+        const fieldIds = new Set<string>();
+        if (accessor.has(ISelectedDocReferenceUpdater)) {
+            const permissions = accessor.get(IPermissionService);
+            for (const range of ranges) {
+                const segmentId = range.segmentId ?? '';
+                const body = model.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+                for (const field of body?.customRanges ?? []) {
+                    if (field.rangeType !== CustomRangeType.FIELD || field.properties?.locked === BooleanNumber.TRUE ||
+                        field.properties?.fieldType === 'DATE' || field.properties?.fieldType === 'TIME' ||
+                        range.startOffset > field.endIndex || range.endOffset <= field.startIndex) {
+                        continue;
+                    }
+                    if (canEditDocumentTargets(permissions, unitId, getDocumentEditTargetObjectIds(model, segmentId, {
+                        startOffset: field.startIndex, endOffset: field.endIndex + 1,
+                    }))) {
+                        fieldIds.add(segmentId ? `${segmentId}:${field.rangeId}` : field.rangeId);
+                    }
+                }
+            }
+        }
+        if (!commands.syncExecuteCommand(RefreshHeaderFooterFieldsCommand.id, { unitId, selectionOnly: true })) {
+            return false;
+        }
+        return !fieldIds.size || accessor.get(ISelectedDocReferenceUpdater).update(unitId, [...fieldIds]);
     },
 };
 

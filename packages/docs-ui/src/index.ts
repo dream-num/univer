@@ -284,6 +284,7 @@ export type { IDocRange } from './services/selection/range-interface';
 export { convertPositionsToRectRanges, RectRange } from './services/selection/rect-range';
 export { getCanvasOffsetByEngine, getTextRangeFromCharIndex } from './services/selection/selection-utils';
 export { getAnchorBounding, getLineBounding, TEXT_RANGE_LAYER_INDEX, TextRange } from './services/selection/text-range';
+export { ISelectedDocReferenceUpdater } from './commands/commands/refresh-header-footer-fields.command';
 export { whenDocAndEditorFocused } from './shortcuts/utils';
 export { DOC_VERTICAL_PADDING } from './types/const/padding';
 export type { IDocReviewComments, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';

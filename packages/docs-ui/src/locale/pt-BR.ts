@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: 'Objeto',
             footnote: 'Nota de rodapé',
             endnote: 'Nota de fim',
+            formattedTable: 'Tabela formatada',
             tableRow: 'Linha da tabela',
             paragraphMark: 'Marca de parágrafo',
             acceptThis: 'Aceitar esta alteração',

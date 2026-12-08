@@ -132,6 +132,39 @@ describe('IME selection typing style', () => {
     });
 });
 
+describe('IME commits in suggest mode', () => {
+    it.each(['zhong', '中文'])('commits one suggestion after the candidate %s', async (candidate) => {
+        const bed = createCommandTestBed({
+            id: 'ime-review-commit', documentStyle: {},
+            body: { dataStream: 'AB\r\n', paragraphs: [{ startIndex: 2, paragraphId: 'paragraph' }] },
+        }, [[DocReviewService]]);
+        try {
+            const commands = bed.get(ICommandService);
+            commands.registerCommand(IMEInputCommand);
+            commands.registerCommand(RichTextEditingMutation);
+            bed.get(DocReviewService).setWriteMode(bed.doc, 'suggest');
+            const ime = bed.get(DocIMEInputManagerService);
+            ime.setActiveRange({ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' });
+            const unitId = bed.doc.getUnitId();
+            expect(await commands.executeCommand(IMEInputCommand.id, {
+                unitId, newText: candidate, oldTextLen: 0, isCompositionStart: true, isCompositionEnd: false,
+            })).toBe(true);
+            const provisional = Object.keys(bed.doc.getBody()!.revisions!);
+            expect(provisional).toHaveLength(1);
+            expect(await commands.executeCommand(IMEInputCommand.id, {
+                unitId, newText: '中文', oldTextLen: candidate.length, isCompositionStart: false, isCompositionEnd: true,
+            })).toBe(true);
+            const body = bed.doc.getBody()!;
+            expect(body.dataStream).toBe('A中文B\r\n');
+            expect(Object.values(body.revisions!)).toMatchObject([{ kind: 'insert', spans: [{ start: 1, end: 3 }] }]);
+            expect(body.revisions).not.toHaveProperty(provisional[0]);
+            expect(ime.getUndoRedoMutationParamsCache().redoCache).toHaveLength(1);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
 describe('IME cancellation in suggest mode', () => {
     it.each([
         { collapsed: true, runs: undefined, label: 'plain caret' },

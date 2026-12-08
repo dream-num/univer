@@ -247,7 +247,7 @@ describe('DocThreadCommentPanel', () => {
     });
 
     it('shows attached comments when the revision panel plugin is absent', () => {
-        const data = createDocData(['visible-thread', 'visible-thread']);
+        const data = createDocData(['visible-thread', 'visible-thread', 'resolved-thread']);
         data.body!.customDecorations!.push({ id: 'detached-thread', type: CustomDecorationType.DELETED, startIndex: 7, endIndex: 7 });
         data.body!.revisions = {
             change: { kind: 'insert', author: { name: 'Sam' }, spans: [{ start: 6, end: 10 }] },
@@ -255,6 +255,7 @@ describe('DocThreadCommentPanel', () => {
         const testBed = createPanelTestBed(data);
         univer = testBed.univer;
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('visible-thread', 'Visible document feedback'));
+        testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('resolved-thread', 'Resolved document feedback', true));
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('detached-thread', 'Detached feedback'));
 
         const rendered = renderPanel(testBed.injector);
@@ -262,6 +263,7 @@ describe('DocThreadCommentPanel', () => {
         container = rendered.container;
 
         expect(container.textContent).toContain('Visible document feedback');
+        expect(container.textContent).toContain('Resolved document feedback');
         expect(container.textContent).not.toContain('Detached feedback');
         expect(container.textContent?.match(/Visible document feedback/g)).toHaveLength(1);
         expect(container.querySelector('[id$="-visible-thread"]')).toBeTruthy();

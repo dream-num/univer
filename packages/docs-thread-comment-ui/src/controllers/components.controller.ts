@@ -15,7 +15,7 @@
  */
 
 import { Disposable, Inject } from '@univerjs/core';
-import { DOC_REVIEW_COMMENTS, DOC_REVIEW_PANEL } from '@univerjs/docs-ui';
+import { DOC_REVIEW_COMMENTS } from '@univerjs/docs-ui';
 import { CommentIcon, InsertCommentDoubleIcon } from '@univerjs/icons';
 import { ComponentManager, IconManager } from '@univerjs/ui';
 import { DocThreadCommentPanel } from '../views/DocThreadCommentPanel';
@@ -32,14 +32,7 @@ export class ComponentsController extends Disposable {
     }
 
     private _registerComponents(): void {
-        ([
-            [DOC_REVIEW_COMMENTS, DocThreadCommentPanel],
-            [DOC_REVIEW_PANEL, DocThreadCommentPanel],
-        ] as const).forEach(([id, comp]) => {
-            this.disposeWithMe(
-                this._componentManager.register(id, comp)
-            );
-        });
+        this.disposeWithMe(this._componentManager.register(DOC_REVIEW_COMMENTS, DocThreadCommentPanel));
     }
 
     private _registerIcons(): void {

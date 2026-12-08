@@ -15,15 +15,13 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import type { IDocReviewComments, IDocReviewReplyEditorProps } from '@univerjs/docs-ui';
-import type { ComponentType } from 'react';
+import type { IDocReviewCommentsPanelProps, IDocReviewReplyEditorProps } from '@univerjs/docs-ui';
 import { BuildTextUtils, CustomDecorationType, DOCS_COMMENT_EDITOR_UNIT_ID_KEY, ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { DocReviewService, DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
-import { DOC_REVIEW_LIST } from '@univerjs/docs-ui';
 import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor, ThreadCommentAnchorKind, ThreadCommentModel } from '@univerjs/thread-comment';
 import { ThreadCommentDraftService, ThreadCommentEditor, ThreadCommentPanel, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
-import { ComponentManager, useDependency, useObservable } from '@univerjs/ui';
+import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';
 import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
@@ -62,7 +60,7 @@ function RevisionReplyEditor({ unitId, revisionId, draft, replyTo, onChange, onS
     );
 }
 
-export const DocThreadCommentPanel = () => {
+export const DocThreadCommentPanel = ({ RevisionList }: IDocReviewCommentsPanelProps) => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
     const locale = useDependency(LocaleService);
@@ -121,11 +119,10 @@ export const DocThreadCommentPanel = () => {
             .filter((thread) => isDrawingComment(thread.root))
             .map((thread) => thread.root.id)
         : [];
-    const DocReviewPanel: ComponentType<{ document: DocumentDataModel; comments: IDocReviewComments }> | undefined = useDependency(ComponentManager).get(DOC_REVIEW_LIST);
-    const revisionService = useDependency(DocReviewService);
     const panelService = useDependency(ThreadCommentPanelService);
     useEffect(() => {
-        if (!doc) return;
+        if (!doc || !RevisionList) return;
+        const revisionService = injector.get(DocReviewService);
         const selection = panelService.activeCommentId$.subscribe((active) => {
             if (active?.unitId === doc.getUnitId() && revisionService.getSelection(doc)) revisionService.select(doc, undefined);
         });
@@ -135,7 +132,7 @@ export const DocThreadCommentPanel = () => {
             }
         }));
         return () => selection.unsubscribe();
-    }, [doc, panelService, revisionService]);
+    }, [doc, injector, panelService, RevisionList]);
     useObservable(doc?.change$);
     const offsets = new Map<string, number>();
     for (const range of doc?.getCustomDecorations() ?? []) {
@@ -154,11 +151,11 @@ export const DocThreadCommentPanel = () => {
         <ThreadCommentPanel
             key={unitId}
             unitId={unitId}
-            defaultStatus="unsolved"
-            allItemsLabel={DocReviewPanel && locale.t<LocaleKey>('docs-thread-comment-ui.panel.allItems')}
-            emptyLabel={DocReviewPanel && locale.t<LocaleKey>('docs-thread-comment-ui.panel.empty')}
-            renderList={DocReviewPanel && ((threads, status, empty) => (
-                <DocReviewPanel
+            defaultStatus={RevisionList ? 'unsolved' : undefined}
+            allItemsLabel={RevisionList && locale.t<LocaleKey>('docs-thread-comment-ui.panel.allItems')}
+            emptyLabel={RevisionList && locale.t<LocaleKey>('docs-thread-comment-ui.panel.empty')}
+            renderList={RevisionList && ((threads, status, empty) => (
+                <RevisionList
                     document={doc}
                     comments={{
                         status,

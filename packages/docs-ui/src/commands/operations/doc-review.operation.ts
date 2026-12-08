@@ -14,23 +14,25 @@
  * limitations under the License.
  */
 
+import type { DocumentDataModel } from '@univerjs/core';
 import type { ISidebarService } from '@univerjs/ui';
 import type { ComponentType, ReactNode } from 'react';
 
 export const DOC_REVIEW_PANEL = 'doc.review-panel';
-export const DOC_REVIEW_COMMENTS = 'doc.review-panel.comments';
+// Keep the built-in Docs comment component addressable by existing SDK customizations.
+export const DOC_REVIEW_COMMENTS = 'univer.doc.thread-comment-panel';
 export const DOC_REVIEW_RIBBON_TAB = 'doc.ribbon.review';
 
 export const DOC_REVIEW_LIST = 'doc.review-panel.list';
 export const DOC_REVIEW_OPERATION_ID = 'doc.operation.review';
 
-export function openDocReviewPanel(sidebar: ISidebarService, title = 'docs-ui.review.panel'): void {
+export function openDocReviewPanel(sidebar: ISidebarService, title = 'docs-ui.review.panel', width = 360): void {
     if (sidebar.visible && sidebar.options.children?.label === DOC_REVIEW_PANEL) return;
     sidebar.open({
         id: DOC_REVIEW_PANEL,
         header: { title },
         children: { label: DOC_REVIEW_PANEL },
-        width: 360,
+        width,
     });
 }
 
@@ -42,6 +44,15 @@ export interface IDocReviewReplyEditorProps {
     onChange: (text: string) => void;
     onSubmit: (text: string) => boolean;
     onCancel: () => void;
+}
+
+export interface IDocReviewListProps {
+    document?: DocumentDataModel;
+    comments?: IDocReviewComments;
+}
+
+export interface IDocReviewCommentsPanelProps {
+    RevisionList?: ComponentType<IDocReviewListProps>;
 }
 
 export interface IDocReviewComments {

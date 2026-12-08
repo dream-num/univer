@@ -85,6 +85,14 @@ describe('catatanBerkas', () => {
         expect(baris[1]).toBe('Tidak tampil di Studio, tetap ikut saat diunduh: format bersyarat, gambar.');
     });
 
+    it('bila fitur tampilan sudah dibaca (ada daftar tampil), yang disebut hanya sisanya', () => {
+        const dasar = hasil(['kondisional', 'gambar', 'tautan', 'objek']);
+        const baca = { ...dasar, ringkasan: { ...(dasar as unknown as { ringkasan: object }).ringkasan, tampil: [{ kode: 'kondisional', label: 'Format bersyarat', jumlah: 3 }] } } as unknown as Parameters<typeof catatanBerkas>[0];
+        expect(catatanBerkas(baca, false)).toEqual([
+            'Tidak tampil di Studio, tetap ikut saat diunduh: sebagian aturan format bersyarat, gambar berformat tak didukung, hyperlink tertentu, bentuk dan kotak teks.',
+        ]);
+    });
+
     it('tanpa fitur khusus atau dari server: tidak ada catatan', () => {
         expect(catatanBerkas(hasil([]), false)).toEqual([]);
         expect(catatanBerkas(hasil(['makro']), true)).toEqual([]);

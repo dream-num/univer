@@ -62,7 +62,7 @@ export interface InfoPaket {
     tautanLuar: TautanLuar[];
 }
 
-const unescapeXml = (s: string) =>
+export const unescapeXml = (s: string) =>
     s
         .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
         .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
@@ -72,7 +72,7 @@ const unescapeXml = (s: string) =>
         .replace(/&apos;/g, "'")
         .replace(/&amp;/g, '&');
 
-function atribut(teks: string): Record<string, string> {
+export function atribut(teks: string): Record<string, string> {
     const out: Record<string, string> = {};
     for (const m of teks.matchAll(/([A-Za-z_][\w:.-]*)\s*=\s*"([^"]*)"/g)) out[m[1]] = unescapeXml(m[2]);
     return out;

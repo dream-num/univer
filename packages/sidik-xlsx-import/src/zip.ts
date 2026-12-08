@@ -61,27 +61,63 @@ export function bacaDaftarZip(bytes: Uint8Array): EntriZip[] | null {
     return out;
 }
 
-async function inflateMentah(data: Uint8Array): Promise<Uint8Array> {
-    const stream = new Blob([data.slice()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+/** Dilempar bila isi entri melewati batas yang diminta pemanggil (ukuran di header bisa dipalsukan, jadi diukur saat dekompresi). */
+export class MelewatiBatasZip extends Error {
+    constructor() {
+        super('Isi entri ZIP melewati batas ukuran');
+        this.name = 'MelewatiBatasZip';
+    }
 }
 
-/** Isi satu entri sebagai byte. null bila metode kompresi tidak dikenal atau header rusak. */
-export async function bacaEntriZip(bytes: Uint8Array, e: EntriZip): Promise<Uint8Array | null> {
+async function inflateMentah(data: Uint8Array, batas = Number.POSITIVE_INFINITY): Promise<Uint8Array> {
+    const stream = new Blob([data.slice()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    if (batas === Number.POSITIVE_INFINITY) {
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    const pembaca = stream.getReader();
+    const potongan: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await pembaca.read();
+        if (done) break;
+        total += value.length;
+        if (total > batas) {
+            await pembaca.cancel().catch(() => undefined);
+            throw new MelewatiBatasZip();
+        }
+        potongan.push(value);
+    }
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const p of potongan) {
+        out.set(p, o);
+        o += p.length;
+    }
+    return out;
+}
+
+/**
+ * Isi satu entri sebagai byte. null bila metode kompresi tidak dikenal atau header rusak.
+ * `batas` (byte, opsional): melewatinya melempar MelewatiBatasZip, tanpa menunggu seluruh isi mengembang.
+ */
+export async function bacaEntriZip(bytes: Uint8Array, e: EntriZip, batas = Number.POSITIVE_INFINITY): Promise<Uint8Array | null> {
     const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const o = e.offsetHeader;
     if (o + 30 > bytes.length || u32(d, o) !== 0x04034B50) return null;
     const mulai = o + 30 + u16(d, o + 26) + u16(d, o + 28);
     const data = bytes.subarray(mulai, mulai + e.ukuranTermampat);
-    if (e.metode === 0) return data;
-    if (e.metode === 8) return inflateMentah(data);
+    if (e.metode === 0) {
+        if (data.length > batas) throw new MelewatiBatasZip();
+        return data;
+    }
+    if (e.metode === 8) return inflateMentah(data, batas);
     return null;
 }
 
 /** Isi satu entri sebagai teks UTF-8 (null bila entri tidak ada atau tidak terbaca). */
-export async function bacaEntriTeks(bytes: Uint8Array, daftar: EntriZip[], nama: string): Promise<string | null> {
+export async function bacaEntriTeks(bytes: Uint8Array, daftar: EntriZip[], nama: string, batas = Number.POSITIVE_INFINITY): Promise<string | null> {
     const e = daftar.find((x) => x.nama === nama);
     if (!e) return null;
-    const isi = await bacaEntriZip(bytes, e);
+    const isi = await bacaEntriZip(bytes, e, batas);
     return isi ? new TextDecoder('utf-8').decode(isi) : null;
 }

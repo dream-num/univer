@@ -25,6 +25,8 @@
 
 export interface ISelSnapshot {
     v?: string | number | boolean | null;
+    /** Cell value type of Univer (CellValueType): 3 is boolean, whose value is stored as 1 or 0. */
+    t?: number | null;
     f?: string | null;
     /** Shared formula id: cells that share one formula text written only in the first cell. */
     si?: string | null;
@@ -56,6 +58,17 @@ const MAKS_KOLOM = 16384;
 /** Functions whose reference is made at run time. A trace cannot say for sure what they read. */
 export const FUNGSI_DINAMIS: readonly string[] = ['INDIRECT', 'OFFSET'];
 export const TEKS_DINAMIS = 'dinamis — tidak bisa ditelusur pasti';
+/** Shown under "Sumber" when a formula has no static reference but builds one at run time (INDIRECT, OFFSET). */
+export const TEKS_SUMBER_DINAMIS = 'Rujukan dihitung saat jalan; tidak bisa ditelusur pasti.';
+export const TEKS_SUMBER_KOSONG_RUMUS = 'Rumus ini tidak membaca sel lain.';
+
+/** What the "Sumber" list says when it has nothing to show. A formula with INDIRECT or OFFSET does read cells, it just cannot be traced for sure. */
+export function teksSumberKosong(hasil: Pick<IHasilTelusur, 'jenis' | 'dinamis'>): string {
+    if (hasil.jenis === 'rumus' || hasil.jenis === 'galat') {
+        return hasil.dinamis.length > 0 ? TEKS_SUMBER_DINAMIS : TEKS_SUMBER_KOSONG_RUMUS;
+    }
+    return 'Sel ini bukan rumus, jadi tidak punya sumber.';
+}
 
 /** A sheet is a data / master sheet when its name holds one of these words. Configurable; the sheet names come from the workbook. */
 export const PENANDA_ACUAN_BAWAAN: readonly string[] = ['acuan', 'master', 'referensi'];
@@ -477,10 +490,20 @@ function batasLembar(lembar: ILembarSnapshot): { baris: number; kolom: number } 
     return { baris: Math.max(baris, 1), kolom: Math.max(kolom, 1) };
 }
 
+export const TEKS_RUMUS_BELUM_ADA_HASIL = '(belum ada hasil tersimpan)';
+const TIPE_SEL_BOOLEAN = 3;
+
 export function teksNilai(sel: ISelSnapshot | null | undefined): string {
     const v = sel?.v;
-    if (v === undefined || v === null || v === '') {
+    if (v === undefined || v === null) {
+        // A formula that the file saved without a result: say so, instead of looking like an empty cell or a zero.
+        return sel?.f ? TEKS_RUMUS_BELUM_ADA_HASIL : '(kosong)';
+    }
+    if (v === '') {
         return '(kosong)';
+    }
+    if (sel?.t === TIPE_SEL_BOOLEAN && (v === 0 || v === 1 || typeof v === 'boolean')) {
+        return v === 0 || v === false ? 'FALSE' : 'TRUE';
     }
     if (typeof v === 'string') {
         return v.length > 80 ? `${v.slice(0, 80)}…` : v;

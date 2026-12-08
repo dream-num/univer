@@ -23,6 +23,7 @@
 import type { HasilImpor } from '@sidik/xlsx-import';
 import type { IWorkbookData, Univer } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
+import type { IPreset } from '@univerjs/presets';
 import { imporFile } from '@sidik/xlsx-import';
 import { LocaleType } from '@univerjs/core';
 import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
@@ -37,6 +38,7 @@ import type { IServerController } from './server-controller';
 import type { ICangkang } from './ui/cangkang';
 import type { IUniverData } from './ui/data';
 import type { IDialogSesi } from './ui/dialog-sesi';
+import type { ITelusurSel } from './ui/telusur-sel';
 import type { ModeTema } from './ui/tema';
 import type { IHalaman, StateMasuk } from './ui/tipe';
 import { applyWorkbenchUIChrome, createUniverDisposer } from '../mount-example';
@@ -64,6 +66,7 @@ import { createPengajuanAkun } from './ui/pengajuan-akun';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
 import { createStandar } from './ui/standar';
+import { pasangTelusurSel } from './ui/telusur-sel';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
 import { simpanBerkas } from './ui/unduh-xlsx';
 import { adalahRiwayat } from './workbook-daftar';
@@ -123,6 +126,28 @@ async function imporSatu(file: File): Promise<HasilImpor> {
     }
 }
 
+/**
+ * The Excel view of a file opened through Impor: conditional formatting, data validation, links, notes and images.
+ * Loaded only when the stage first needs it, so the page that signs in does not pay for it. The master data screens
+ * (Data Acuan, Kelola Data, Kelola Alat) never get these plugins.
+ */
+async function muatPresetTampilanExcel(): Promise<IPreset[]> {
+    const [kondisional, validasi, tautan, catatan, gambar] = await Promise.all([
+        import('@univerjs/preset-sheets-conditional-formatting'),
+        import('@univerjs/preset-sheets-data-validation'),
+        import('@univerjs/preset-sheets-hyper-link'),
+        import('@univerjs/preset-sheets-note'),
+        import('@univerjs/preset-sheets-drawing'),
+    ]);
+    return [
+        kondisional.UniverSheetsConditionalFormattingPreset(),
+        validasi.UniverSheetsDataValidationPreset(),
+        tautan.UniverSheetsHyperLinkPreset(),
+        catatan.UniverSheetsNotePreset(),
+        gambar.UniverSheetsDrawingPreset(),
+    ];
+}
+
 let hitungEntri = 0;
 
 function kunciEntri(): string {
@@ -141,6 +166,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     let disposed = false;
     let univerAPI: FUniver | undefined;
     let lepasUniver: (() => void) | undefined;
+    // "Telusuri sel" of the workbook on the stage. Made for a file opened through Impor, removed when the tab changes or closes.
+    let telusur: ITelusurSel | undefined;
     let timerPesan: ReturnType<typeof setTimeout> | undefined;
 
     const entries: IEntriStudio[] = [];
@@ -402,7 +429,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     }
 
     /** One Univer instance in this element, with the locale, region, theme and direction of the workbench. */
-    function buatUniver(host: HTMLElement, uiChrome: IWorkbenchMountOptions['uiChrome']): { univer: Univer; api: FUniver } {
+    function buatUniver(host: HTMLElement, uiChrome: IWorkbenchMountOptions['uiChrome'], tambahan: IPreset[] = []): { univer: Univer; api: FUniver } {
         const locale = keLocaleUniver(options.locale);
         const { univer, univerAPI: api } = createUniver({
             locale,
@@ -414,6 +441,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             presets: [
                 UniverSheetsCorePreset({ container: host, ribbonType: options.ribbonType }),
                 UniverSheetsFindReplacePreset(),
+                ...tambahan,
             ],
         });
         applyWorkbenchUIChrome(api, uiChrome);
@@ -421,11 +449,15 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     }
 
     /** Creates Univer the first time a sheet needs it, once the stage is visible and has its size. */
-    function pastikanUniver(): FUniver {
+    async function pastikanUniver(): Promise<FUniver> {
         if (univerAPI !== undefined) {
             return univerAPI;
         }
-        const { univer, api } = buatUniver(panggung.sheetHost, options.uiChrome);
+        const tambahan = await muatPresetTampilanExcel();
+        if (disposed) {
+            throw new Error('Studio sudah ditutup.');
+        }
+        const { univer, api } = buatUniver(panggung.sheetHost, options.uiChrome, tambahan);
         lepasUniver = createUniverDisposer(panggung.sheetHost, univer, api);
         univerAPI = api;
         return api;
@@ -453,6 +485,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
 
     /** Keep edits: read the open workbook back into its entry, then remove it from Univer. */
     function tinggalkanWorkbook(): void {
+        telusur?.dispose();
+        telusur = undefined;
         const open = univerAPI?.getActiveWorkbook();
         if (!open || univerAPI === undefined) {
             return;
@@ -490,7 +524,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             return;
         }
 
-        const api = pastikanUniver();
+        const api = await pastikanUniver();
         if (entri.sumber === 'lokal' && entri.awal === undefined && result.bytes !== undefined) {
             // Univer edits the object it is given, so keep an untouched copy for the patch.
             entri.awal = structuredClone(result.data);
@@ -511,6 +545,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 api.disposeUnit(workbook.getId());
                 throw error;
             }
+        }
+        if (entri.sumber === 'lokal') {
+            // Trace a cell of a file the user imported: where its value comes from and who reads it.
+            telusur = pasangTelusurSel({ univerAPI: api, wadah: panggung.badan, wadahTombol: panggung.bilah, tombolSebelum: panggung.tombolSebelum });
         }
         panggung.setOverlay({ kind: 'none' });
     }
@@ -688,6 +726,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 halaman.dispose?.();
             }
             panggung.dispose();
+            telusur?.dispose();
+            telusur = undefined;
             lepasUniver?.();
             univerAPI = undefined;
             entries.length = 0;

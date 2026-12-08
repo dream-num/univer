@@ -18,6 +18,8 @@ export { deteksiBerkas, PESAN_JENIS } from './deteksi';
 export type { JenisBerkas } from './deteksi';
 export { imporBytes, imporFile, muatExcelJs } from './impor';
 export type { BerkasMasuk, ExcelJsModul, HasilImpor, ImporBerhasil, ImporDitolak, ImporGalat } from './impor';
+export { bacaFiturKaya, bacaRentang, urlAman } from './kaya';
+export type { DataKaya, HitunganKaya, LembarKaya } from './kaya';
 export { geserRumusBersama, irisanImplisit, konversiWorkbook, normalisasiRumus, serialDariTanggal } from './konversi';
 export type { HasilKonversi, Hitungan, OpsiKonversi } from './konversi';
 export { bacaInfoPaket, bacaTautanLuarXml } from './paket';

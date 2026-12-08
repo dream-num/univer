@@ -43,6 +43,10 @@ export interface IPanggung {
     readonly el: HTMLElement;
     /** Empty element that Univer mounts into. The stage never touches its children. */
     readonly sheetHost: HTMLElement;
+    /** Where the "Telusuri sel" panel goes (it needs `position: relative` and a size), the tab bar for its button, and the node its button sits before. */
+    readonly badan: HTMLElement;
+    readonly bilah: HTMLElement;
+    readonly tombolSebelum: HTMLElement;
     setTabs: (tabs: ITabPanggung[], aktif: string | undefined) => void;
     setRingkasan: (hasil: HasilImpor | undefined, dariServer: boolean) => void;
     /** A persistent note under the tab bar (features of the file that Studio does not show, macros). Empty list hides it. */
@@ -140,6 +144,9 @@ export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefine
         barisStat('Nama terdefinisi', ringkasan.namaTerdefinisi)
     );
     wadah.append(seksi('Terbaca dan dibawa', 'ok', stat));
+    if (ringkasan.tampil !== undefined && ringkasan.tampil.length > 0) {
+        wadah.append(seksi('Tampil seperti Excel', 'ok', daftarFitur(ringkasan.tampil)));
+    }
     wadah.append(seksi('Nilai rumus', 'note', el('p', undefined, jelaskanHitungan(hasil, dariServer))));
 
     if (ringkasan.tidakTerbawa.length > 0) {
@@ -163,6 +170,7 @@ const NAMA_PENDEK: Record<string, string> = {
     validasi: 'validasi data',
     gambar: 'gambar',
     objek: 'objek gambar',
+    batas: 'fitur tampilan yang melewati batas pengaman',
     grafik: 'grafik',
     proteksi: 'proteksi lembar',
     'nama-dilewati': 'sebagian nama terdefinisi',
@@ -174,6 +182,16 @@ const NAMA_PENDEK: Record<string, string> = {
     tabel: 'tabel Excel',
     filter: 'filter otomatis',
     cetak: 'area cetak',
+    tautan: 'hyperlink tertentu',
+};
+
+/** Names for the note when the import already draws the main part of a feature, so only the rest is missing. */
+const NAMA_PENDEK_SEBAGIAN: Record<string, string> = {
+    kondisional: 'sebagian aturan format bersyarat',
+    validasi: 'sebagian validasi data',
+    gambar: 'gambar berformat tak didukung',
+    catatan: 'sebagian catatan sel',
+    objek: 'bentuk dan kotak teks',
 };
 
 export const CATATAN_MAKRO = 'Berkas berisi makro; makro tidak dijalankan di Studio, tetap ikut saat diunduh.';
@@ -189,7 +207,7 @@ export function catatanBerkas(hasil: HasilImpor | undefined, dariServer: boolean
     }
     const nama = hasil.ringkasan.tidakTerbawa
         .filter((f) => f.kode !== 'makro')
-        .map((f) => NAMA_PENDEK[f.kode] ?? f.label);
+        .map((f) => (hasil.ringkasan.tampil !== undefined ? NAMA_PENDEK_SEBAGIAN[f.kode] : undefined) ?? NAMA_PENDEK[f.kode] ?? f.label);
     if (nama.length > 0) {
         out.push(`Tidak tampil di Studio, tetap ikut saat diunduh: ${nama.join(', ')}.`);
     }
@@ -274,6 +292,9 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     return {
         el: akar,
         sheetHost,
+        badan,
+        bilah,
+        tombolSebelum: tombolUnduh,
         setTabs(tab, aktif) {
             daftarTab.replaceChildren();
             for (const satu of tab) {

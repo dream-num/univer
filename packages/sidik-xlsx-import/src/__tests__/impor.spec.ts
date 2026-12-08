@@ -205,7 +205,7 @@ describe('import layout and style', () => {
 });
 
 describe('honest summary of what is not carried over', () => {
-    it('lists validation, conditional formatting and cell notes as not carried', async () => {
+    it('lists validation, conditional formatting and cell notes as drawn, not as dropped', async () => {
         const h = await imporOk((wb) => {
             const ws = wb.addWorksheet('Fitur');
             ws.getCell('A1').value = 5;
@@ -217,10 +217,12 @@ describe('honest summary of what is not carried over', () => {
             ws.getCell('A2').value = 'berkomentar';
             ws.getCell('A2').note = 'catatan sel';
         });
-        const kode = h.ringkasan.tidakTerbawa.map((f) => f.kode);
-        expect(kode).toContain('validasi');
-        expect(kode).toContain('kondisional');
-        expect(kode).toContain('catatan');
+        // Studio draws these now (plugins read the resources below), so they are no longer listed as dropped.
+        expect(h.ringkasan.tidakTerbawa.map((f) => f.kode)).toEqual([]);
+        const tampil = Object.fromEntries((h.ringkasan.tampil ?? []).map((f) => [f.kode, f.jumlah]));
+        expect(tampil).toEqual({ kondisional: 1, validasi: 1, catatan: 1 });
+        const nama = (h.data.resources ?? []).map((r) => r.name);
+        expect(nama).toEqual(expect.arrayContaining(['SHEET_CONDITIONAL_FORMATTING_PLUGIN', 'SHEET_DATA_VALIDATION_PLUGIN', 'SHEET_NOTE_PLUGIN']));
     });
 
     it('reports plain workbooks as having nothing dropped', async () => {
@@ -231,15 +233,16 @@ describe('honest summary of what is not carried over', () => {
         expect(h.ringkasan.disederhanakan).toEqual([]);
     });
 
-    it('reports hyperlinks and rich text as simplified', async () => {
+    it('reports rich text as simplified and carries the hyperlink', async () => {
         const h = await imporOk((wb) => {
             const ws = wb.addWorksheet('Sederhana');
             ws.getCell('A1').value = { text: 'situs', hyperlink: 'https://example.com' };
             ws.getCell('A2').value = { richText: [{ text: 'tebal ', font: { bold: true } }, { text: 'biasa' }] };
         });
         const kode = h.ringkasan.disederhanakan.map((f) => f.kode);
-        expect(kode).toContain('hyperlink');
+        expect(kode).not.toContain('hyperlink');
         expect(kode).toContain('teks-kaya');
+        expect(h.ringkasan.tampil?.find((f) => f.kode === 'tautan')?.jumlah).toBe(1);
         const sheet = pertama(h);
         expect(sheet.cellData?.[0]?.[0]?.v).toBe('situs');
         expect(sheet.cellData?.[1]?.[0]?.v).toBe('tebal biasa');

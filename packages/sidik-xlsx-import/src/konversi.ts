@@ -27,6 +27,7 @@ import {
     WorksheetHiddenState,
     WrapStrategy,
 } from '@univerjs/core';
+import type { DataKaya, GambarKaya, TitikKaya } from './kaya';
 import type { InfoPaket } from './paket';
 import type { PaletTema, WarnaMentah } from './warna';
 import { bangunTautanLuar, tulisUlangRujukanLuar } from './luar';
@@ -87,6 +88,18 @@ export interface Hitungan {
     indentasi: number;
     susutMuat: number;
     gayaBaris: number;
+    // --- tampil seperti Excel: yang dibawa ke plugin Univer (hanya terisi bila fitur dibaca dari XML) ---
+    kondisionalDibawa: number;
+    validasiDibawa: number;
+    tautanDibawa: number;
+    catatanDibawa: number;
+    gambarDibawa: number;
+    /** Bentuk dan kotak teks di lembar gambar: tidak digambar. */
+    objekDilewati: number;
+    /** Fitur tampilan yang dipotong karena melewati batas ukuran/jumlah pengaman. */
+    kayaBatas: number;
+    /** true bila fitur tampilan dibaca dari XML; angka kondisional/validasi/tautan/gambar/catatan di atas lalu berarti yang TIDAK dibawa. */
+    kayaDibaca: boolean;
 }
 
 export interface HasilKonversi {
@@ -98,6 +111,8 @@ export interface OpsiKonversi {
     id: string;
     nama: string;
     paket?: InfoPaket | null;
+    /** Fitur tampilan dari XML (format bersyarat, validasi, tautan, catatan, gambar). Tanpa ini fitur itu hanya dihitung. */
+    kaya?: DataKaya | null;
 }
 
 const hitunganKosong = (): Hitungan => ({
@@ -129,6 +144,14 @@ const hitunganKosong = (): Hitungan => ({
     indentasi: 0,
     susutMuat: 0,
     gayaBaris: 0,
+    kondisionalDibawa: 0,
+    validasiDibawa: 0,
+    tautanDibawa: 0,
+    catatanDibawa: 0,
+    gambarDibawa: 0,
+    objekDilewati: 0,
+    kayaBatas: 0,
+    kayaDibaca: false,
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -502,8 +525,11 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
     hitungan.lembarCacheLuar = luar.lembar.length;
     hitungan.selCacheLuar = luar.selCache;
 
-    const resources = bangunSumberDaya(paket, idLembarDariNama, hitungan, luar.peta);
+    const resources: Array<{ name: string; data: string }> = bangunSumberDaya(paket, idLembarDariNama, hitungan, luar.peta);
     const fontBawaan = bacaFontBawaan(paket?.gayaXml ?? null);
+    if (opsi.kaya) {
+        resources.push(...terapkanKaya(opsi.kaya, { idBuku: opsi.id, idLembarDariNama, sheets, styles, fontBawaan, hitungan }));
+    }
 
     const data = {
         id: opsi.id,
@@ -517,6 +543,217 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
         resources: resources.length > 0 ? resources : undefined,
     } as IWorkbookData;
     return { data, hitungan };
+}
+
+const NAMA_RESOURCE_KONDISIONAL = 'SHEET_CONDITIONAL_FORMATTING_PLUGIN';
+const NAMA_RESOURCE_VALIDASI = 'SHEET_DATA_VALIDATION_PLUGIN';
+const NAMA_RESOURCE_CATATAN = 'SHEET_NOTE_PLUGIN';
+const NAMA_RESOURCE_GAMBAR = 'SHEET_DRAWING_PLUGIN';
+/** SheetDrawingAnchorType: Position = '0' (pindah bersama sel, ukuran tetap), Both = '1' (ikut sel di dua sudut). */
+const JANGKAR_POSISI = '0';
+const JANGKAR_DUA_SEL = '1';
+
+interface KonteksKaya {
+    idBuku: string;
+    idLembarDariNama: Map<string, string>;
+    sheets: Record<string, Partial<IWorksheetData>>;
+    styles: Record<string, IStyleData>;
+    fontBawaan: { nama: string; ukuran: number } | null;
+    hitungan: Hitungan;
+}
+
+type LembarLoncos = Partial<IWorksheetData> & {
+    cellData?: Record<number, Record<number, ICellData>>;
+    columnData?: Record<number, { w?: number; hd?: number }>;
+    rowData?: Record<number, { h?: number; hd?: number }>;
+};
+
+/** Gaya teks untuk dokumen sel (rich text tidak mewarisi gaya sel sendiri): font, ukuran, tebal, miring, garis, warna. */
+function gayaTeksSel(sel: ICellData, k: KonteksKaya): IStyleData {
+    const gaya = typeof sel.s === 'string' ? (k.styles[sel.s] ?? {}) : {};
+    const out: IStyleData = {};
+    const ff = gaya.ff ?? k.fontBawaan?.nama;
+    const fs = gaya.fs ?? k.fontBawaan?.ukuran;
+    if (ff) out.ff = ff;
+    if (fs) out.fs = fs;
+    if (gaya.bl) out.bl = gaya.bl;
+    if (gaya.it) out.it = gaya.it;
+    if (gaya.ul) out.ul = gaya.ul;
+    if (gaya.st) out.st = gaya.st;
+    if (gaya.cl) out.cl = gaya.cl;
+    return out;
+}
+
+/** Sel teks biasa dijadikan sel dokumen dengan satu rentang hyperlink. false bila selnya bukan teks polos (angka, rumus, kosong). */
+function pasangTautan(sel: ICellData | undefined, payload: string, tooltip: string | undefined, id: string, k: KonteksKaya): boolean {
+    if (!sel || sel.f || typeof sel.v !== 'string' || sel.v === '') return false;
+    const teks = sel.v.replace(/\r\n?|\n/g, '\r');
+    const paragraf: Array<{ startIndex: number }> = [];
+    for (let i = 0; i < teks.length; i++) {
+        if (teks[i] === '\r') paragraf.push({ startIndex: i });
+    }
+    paragraf.push({ startIndex: teks.length });
+    sel.p = {
+        id: 'd',
+        documentStyle: { textStyle: gayaTeksSel(sel, k) },
+        body: {
+            dataStream: `${teks}\r\n`,
+            paragraphs: paragraf,
+            customRanges: [{
+                startIndex: 0,
+                endIndex: teks.length - 1,
+                rangeId: id,
+                // CustomRangeType.HYPERLINK
+                rangeType: 0,
+                properties: { url: payload, ...(tooltip ? { tooltip } : {}) },
+            }],
+        },
+    } as unknown as ICellData['p'];
+    return true;
+}
+
+function ukuranKolom(ws: LembarLoncos, kolom: number): number {
+    const c = ws.columnData?.[kolom];
+    if (c?.hd) return 0;
+    return c?.w ?? ws.defaultColumnWidth ?? 64;
+}
+
+function ukuranBaris(ws: LembarLoncos, baris: number): number {
+    const r = ws.rowData?.[baris];
+    if (r?.hd) return 0;
+    return r?.h ?? ws.defaultRowHeight ?? 20;
+}
+
+/** Sudut kanan-bawah gambar satu-sel: dari sudut kiri-atas ditambah ukuran tetap, menelusuri lebar kolom dan tinggi baris. */
+function sudutAkhir(ws: LembarLoncos, dari: TitikKaya, lebar: number, tinggi: number): TitikKaya {
+    let kolom = dari.kolom;
+    let sisaX = dari.kolomOffset + lebar;
+    while (kolom < 16383 && sisaX > ukuranKolom(ws, kolom)) {
+        sisaX -= ukuranKolom(ws, kolom);
+        kolom++;
+    }
+    let baris = dari.barisSel;
+    let sisaY = dari.barisOffset + tinggi;
+    while (baris < 1048575 && sisaY > ukuranBaris(ws, baris)) {
+        sisaY -= ukuranBaris(ws, baris);
+        baris++;
+    }
+    return { kolom, barisSel: baris, kolomOffset: Math.round(sisaX), barisOffset: Math.round(sisaY) };
+}
+
+function posisiGambar(t: TitikKaya) {
+    return { column: t.kolom, columnOffset: t.kolomOffset, row: t.barisSel, rowOffset: t.barisOffset };
+}
+
+function entriGambar(g: GambarKaya, ws: LembarLoncos, unitId: string, subUnitId: string, id: string) {
+    const ke = g.ke ?? sudutAkhir(ws, g.dari, g.ukuran?.lebar ?? 1, g.ukuran?.tinggi ?? 1);
+    return {
+        drawingId: id,
+        unitId,
+        subUnitId,
+        // DrawingTypeEnum.DRAWING_IMAGE
+        drawingType: 0,
+        // ImageSourceType.BASE64
+        imageSourceType: 'BASE64',
+        source: g.sumber,
+        ...(g.nama ? { name: g.nama } : {}),
+        sheetTransform: { from: posisiGambar(g.dari), to: posisiGambar(ke) },
+        anchorType: g.ke ? JANGKAR_DUA_SEL : JANGKAR_POSISI,
+        // Jangkar satu-sel: piksel nol berarti "ukuran diturunkan dari kedua penanda", cara Univer sendiri membaca XLSX.
+        ...(g.ke ? {} : { transform: { left: 0, top: 0, width: 0, height: 0 } }),
+        // Baca saja di Studio: tidak digeser, diubah ukurannya, atau diputar tanpa sengaja.
+        locks: { noMove: true, noResize: true, noRotate: true },
+    };
+}
+
+function ukuranCatatan(teks: string): { width: number; height: number } {
+    const baris = teks.split('\n');
+    const terpanjang = Math.max(...baris.map((b) => b.length));
+    const lebar = Math.min(360, Math.max(160, terpanjang * 7 + 24));
+    const kolomTeks = Math.max(1, Math.floor((lebar - 24) / 7));
+    const jumlahBaris = baris.reduce((n, b) => n + Math.max(1, Math.ceil(b.length / kolomTeks)), 0);
+    return { width: lebar, height: Math.min(320, Math.max(72, jumlahBaris * 18 + 20)) };
+}
+
+/**
+ * Menaruh fitur tampilan ke snapshot: hyperlink jadi sel dokumen (rich text) di lembarnya, sisanya jadi resource
+ * plugin Univer. Memperbarui hitungan supaya ringkasan hanya menyebut yang TIDAK terbawa.
+ */
+function terapkanKaya(kaya: DataKaya, k: KonteksKaya): Array<{ name: string; data: string }> {
+    const h = k.hitungan;
+    const kond: Record<string, unknown[]> = {};
+    const valid: Record<string, unknown[]> = {};
+    const catatan: Record<string, Record<number, Record<number, unknown>>> = {};
+    const gambar: Record<string, { data: Record<string, unknown>; order: string[] }> = {};
+    let tautanOk = 0;
+    let tautanGagal = 0;
+    let catatanOk = 0;
+    let gambarOk = 0;
+    let nomorGambar = 0;
+    let nomorTautan = 0;
+
+    for (const [nama, lembar] of Object.entries(kaya.lembar)) {
+        const sid = k.idLembarDariNama.get(nama);
+        const ws = sid ? (k.sheets[sid] as LembarLoncos | undefined) : undefined;
+        if (!sid || !ws) continue;
+        if (lembar.kondisional.length > 0) kond[sid] = lembar.kondisional;
+        if (lembar.validasi.length > 0) valid[sid] = lembar.validasi;
+
+        for (const t of lembar.tautan) {
+            let payload = t.url;
+            if (!payload && t.internal) {
+                const tujuan = k.idLembarDariNama.get(t.internal.lembar);
+                if (tujuan) payload = `#gid=${tujuan}&range=${t.internal.alamat}`;
+            }
+            nomorTautan++;
+            if (payload && pasangTautan(ws.cellData?.[t.baris]?.[t.kolom], payload, t.tooltip, `sidik-tautan-${nomorTautan}`, k)) tautanOk++;
+            else tautanGagal++;
+        }
+
+        for (const c of lembar.catatan) {
+            const isi = c.penulis !== '' && !c.teks.startsWith(c.penulis) ? `${c.penulis}:\n${c.teks}` : c.teks;
+            ((catatan[sid] ??= {})[c.baris] ??= {})[c.kolom] = {
+                id: `sidik-catatan-${c.baris}-${c.kolom}`,
+                row: c.baris,
+                col: c.kolom,
+                ...ukuranCatatan(isi),
+                note: isi,
+                show: false,
+            };
+            catatanOk++;
+        }
+
+        for (const g of lembar.gambar) {
+            nomorGambar++;
+            const id = `sidik-gambar-${nomorGambar}`;
+            const peta = (gambar[sid] ??= { data: {}, order: [] });
+            peta.data[id] = entriGambar(g, ws, k.idBuku, sid, id);
+            peta.order.push(id);
+            gambarOk++;
+        }
+    }
+
+    const hk = kaya.hitungan;
+    h.kayaDibaca = true;
+    h.kondisionalDibawa = hk.kondisionalDibawa;
+    h.kondisional = hk.kondisionalDilewati;
+    h.validasiDibawa = hk.validasiDibawa;
+    h.validasiData = hk.validasiDilewati;
+    h.tautanDibawa = tautanOk;
+    h.tautan = hk.tautanDilewati + tautanGagal;
+    h.catatanDibawa = catatanOk;
+    h.catatanSel = Math.max(0, h.catatanSel - catatanOk);
+    h.gambarDibawa = gambarOk;
+    h.gambar = hk.gambarDilewati;
+    h.objekDilewati = hk.objekDilewati;
+    h.kayaBatas = hk.batasDilewati;
+
+    const out: Array<{ name: string; data: string }> = [];
+    if (Object.keys(kond).length > 0) out.push({ name: NAMA_RESOURCE_KONDISIONAL, data: JSON.stringify(kond) });
+    if (Object.keys(valid).length > 0) out.push({ name: NAMA_RESOURCE_VALIDASI, data: JSON.stringify(valid) });
+    if (Object.keys(catatan).length > 0) out.push({ name: NAMA_RESOURCE_CATATAN, data: JSON.stringify(catatan) });
+    if (Object.keys(gambar).length > 0) out.push({ name: NAMA_RESOURCE_GAMBAR, data: JSON.stringify(gambar) });
+    return out;
 }
 
 function bangunSumberDaya(paket: InfoPaket | null, idLembarDariNama: Map<string, string>, hitungan: Hitungan, petaLuar: Map<string, string>) {

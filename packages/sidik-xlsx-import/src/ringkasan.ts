@@ -47,6 +47,8 @@ export interface RingkasanImpor {
     namaTerdefinisi: number;
     /** Optional so that summaries built by hand elsewhere keep compiling. */
     tautanLuar?: RingkasanTautanLuar;
+    /** Features that are converted and drawn by Studio like Excel (conditional formatting, data validation, links, notes, images). */
+    tampil?: FiturImpor[];
     /** Features present in the file that are NOT converted (the cell content stays, the feature is gone). */
     tidakTerbawa: FiturImpor[];
     /** Features that are converted in a simplified form. */
@@ -68,11 +70,22 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
     const makro = entri.includes('xl/vbaProject.bin') ? 1 : 0;
     const areaCetak = (paket?.nama ?? []).filter((n) => /^_xlnm\.Print_(Area|Titles)$/.test(n.nama)).length;
 
+    const baca = h.kayaDibaca;
+    const kandidatTampil: FiturImpor[] = [
+        { kode: 'kondisional', label: 'Format bersyarat (aturan)', jumlah: h.kondisionalDibawa },
+        { kode: 'validasi', label: 'Validasi data (daftar pilihan, batas isian)', jumlah: h.validasiDibawa },
+        { kode: 'tautan', label: 'Hyperlink (http, https, mailto, dan ke lembar lain)', jumlah: h.tautanDibawa },
+        { kode: 'catatan', label: 'Catatan sel (baca saja)', jumlah: h.catatanDibawa },
+        { kode: 'gambar', label: 'Gambar / logo (baca saja)', jumlah: h.gambarDibawa },
+    ];
+
     const kandidatTidakTerbawa: FiturImpor[] = [
-        { kode: 'kondisional', label: 'Format bersyarat (conditional formatting)', jumlah: h.kondisional },
-        { kode: 'validasi', label: 'Validasi data (daftar pilihan, batas isian)', jumlah: h.validasiData },
-        { kode: 'gambar', label: 'Gambar / logo', jumlah: media || h.gambar },
-        { kode: 'objek', label: 'Objek gambar (bentuk, kotak teks)', jumlah: objekGambar },
+        { kode: 'kondisional', label: baca ? 'Aturan format bersyarat yang belum didukung (aturan lain tampil)' : 'Format bersyarat (conditional formatting)', jumlah: h.kondisional },
+        { kode: 'validasi', label: baca ? 'Validasi data yang belum didukung (aturan lain tampil)' : 'Validasi data (daftar pilihan, batas isian)', jumlah: h.validasiData },
+        { kode: 'tautan', label: 'Hyperlink yang tidak dibawa (bukan http/https/mailto, berkas lokal, tujuan tidak ada, atau sel bukan teks)', jumlah: baca ? h.tautan : 0 },
+        { kode: 'gambar', label: baca ? 'Gambar yang tidak bisa ditampilkan (EMF/WMF, tertaut, atau terlalu besar)' : 'Gambar / logo', jumlah: baca ? h.gambar : media || h.gambar },
+        { kode: 'objek', label: 'Objek gambar (bentuk, kotak teks)', jumlah: baca ? h.objekDilewati : objekGambar },
+        { kode: 'batas', label: 'Fitur tampilan yang dipotong karena melewati batas pengaman ukuran atau jumlah (nilai dan rumus tetap diimpor)', jumlah: h.kayaBatas },
         { kode: 'grafik', label: 'Grafik', jumlah: grafik },
         { kode: 'proteksi', label: 'Proteksi lembar', jumlah: h.lembarDilindungi },
         { kode: 'nama-dilewati', label: 'Nama terdefinisi (rujukan rusak, buku kerja lain, atau lembar tak dikenal)', jumlah: h.namaDilewati },
@@ -81,7 +94,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'makro', label: 'Makro VBA (tidak dijalankan di Studio; tetap ikut saat diunduh)', jumlah: makro },
         { kode: 'pivot', label: 'Tabel pivot', jumlah: pivot },
         { kode: 'kontrol', label: 'Kontrol formulir / ActiveX', jumlah: kontrolForm },
-        { kode: 'catatan', label: 'Catatan sel (komentar)', jumlah: h.catatanSel },
+        { kode: 'catatan', label: baca ? 'Catatan sel yang tidak terbaca' : 'Catatan sel (komentar)', jumlah: h.catatanSel },
         { kode: 'tabel', label: 'Tabel Excel (gaya dan filter tabel)', jumlah: h.tabel },
         { kode: 'filter', label: 'Filter otomatis (AutoFilter)', jumlah: h.filterOtomatis },
         { kode: 'cetak', label: 'Area atau judul cetak', jumlah: areaCetak },
@@ -91,7 +104,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'irisan-implisit', label: 'Rumus berisi satu rentang di satu sel diberi operator @ (irisan implisit seperti Excel), supaya tidak #SPILL!', jumlah: h.irisanImplisit },
         { kode: 'tautan-luar-cache', label: 'Rujukan ke buku kerja lain diarahkan ke lembar tersembunyi berisi nilai cache (nilai terakhir di berkas)', jumlah: h.rujukanLuarDitulis },
         { kode: 'teks-kaya', label: 'Teks kaya (gaya per kata) jadi teks polos', jumlah: h.teksKaya },
-        { kode: 'hyperlink', label: 'Hyperlink: teks dibawa, tautannya tidak', jumlah: h.tautan },
+        { kode: 'hyperlink', label: 'Hyperlink: teks dibawa, tautannya tidak', jumlah: baca ? 0 : h.tautan },
         { kode: 'isian-pola', label: 'Isian pola (arsir) tidak digambar', jumlah: h.isianPola },
         { kode: 'isian-gradien', label: 'Isian gradien jadi satu warna', jumlah: h.isianGradien },
         { kode: 'indentasi', label: 'Indentasi sel tidak dibawa', jumlah: h.indentasi },
@@ -108,6 +121,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         merge: h.merge,
         namaTerdefinisi: h.namaTerdefinisi,
         tautanLuar: { lembarCache: h.lembarCacheLuar, selCache: h.selCacheLuar, rujukanDitulis: h.rujukanLuarDitulis, rumusTersisa: h.rumusLuarTersisa },
+        tampil: kandidatTampil.filter((f) => f.jumlah > 0),
         tidakTerbawa: kandidatTidakTerbawa.filter((f) => f.jumlah > 0),
         disederhanakan: kandidatSederhana.filter((f) => f.jumlah > 0),
     };

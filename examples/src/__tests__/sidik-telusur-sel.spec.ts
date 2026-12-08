@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { IBukuSnapshot, ISelSnapshot } from '../sidik/telusur-sel';
-import { buatPeta, geserRumus, hurufKolom, rujukanDariTeks, TEKS_DINAMIS, teksSumber, telusuriSel } from '../sidik/telusur-sel';
+import { buatPeta, geserRumus, hurufKolom, rujukanDariTeks, TEKS_DINAMIS, TEKS_RUMUS_BELUM_ADA_HASIL, TEKS_SUMBER_DINAMIS, TEKS_SUMBER_KOSONG_RUMUS, teksNilai, teksSumber, teksSumberKosong, telusuriSel } from '../sidik/telusur-sel';
 
 type Isi = Record<string, ISelSnapshot>;
 
@@ -238,5 +238,30 @@ describe('shared formulas', () => {
         expect(h?.jenis).toBe('rumus');
         expect(h?.rumus).toBe('=A3*2');
         expect(telusuriSel(p, A('X', 'A2'))?.pemakai.map((x) => x.label)).toEqual(['X!B2']);
+    });
+});
+
+describe('teks yang menyesatkan', () => {
+    it('rumus dinamis (INDIRECT/OFFSET) tidak ditulis "tidak membaca sel lain"', () => {
+        const p = buatPeta(buku([lembar('s1', 'Data', { A1: { v: 1 }, B1: { f: '=INDIRECT("A"&1)', v: 1 }, C1: { f: '=OFFSET(A1,0,0)', v: 1 }, D1: { f: '=1+2', v: 3 } })]));
+        const indirect = telusuriSel(p, A('Data', 'B1'))!;
+        expect(indirect.dinamis).toEqual(['INDIRECT']);
+        expect(teksSumberKosong(indirect)).toBe(TEKS_SUMBER_DINAMIS);
+        expect(TEKS_SUMBER_DINAMIS).toBe('Rujukan dihitung saat jalan; tidak bisa ditelusur pasti.');
+        expect(teksSumberKosong(telusuriSel(p, A('Data', 'C1'))!)).toBe(TEKS_SUMBER_DINAMIS);
+        // Rumus tanpa rujukan sel dan tanpa fungsi dinamis tetap memakai kalimat lama.
+        expect(teksSumberKosong(telusuriSel(p, A('Data', 'D1'))!)).toBe(TEKS_SUMBER_KOSONG_RUMUS);
+        expect(teksSumberKosong(telusuriSel(p, A('Data', 'A1'))!)).toBe('Sel ini bukan rumus, jadi tidak punya sumber.');
+    });
+
+    it('nilai rumus: angka 0 tetap 0, tanpa hasil tersimpan dikatakan begitu, boolean TRUE/FALSE', () => {
+        expect(teksNilai({ f: '=A1', v: 0 })).toBe('0');
+        expect(teksNilai({ f: '=A1' })).toBe(TEKS_RUMUS_BELUM_ADA_HASIL);
+        expect(teksNilai({ f: '=A1', v: null })).toBe(TEKS_RUMUS_BELUM_ADA_HASIL);
+        expect(teksNilai({ f: '=A1', v: '' })).toBe('(kosong)');
+        expect(teksNilai({ v: undefined })).toBe('(kosong)');
+        expect(teksNilai({ f: '=A1>0', v: 1, t: 3 })).toBe('TRUE');
+        expect(teksNilai({ f: '=A1>0', v: 0, t: 3 })).toBe('FALSE');
+        expect(teksNilai({ v: 1, t: 2 })).toBe('1');
     });
 });

@@ -26,6 +26,7 @@ import {
     TEKS_DINAMIS,
     TEKS_JENIS,
     teksSumber,
+    teksSumberKosong,
     telusuriSel,
 } from '../telusur-sel';
 
@@ -243,7 +244,7 @@ export function pasangTelusurSel(opsi: ITelusurSelOpsi): ITelusurSel {
             nodes.push(kotak);
         }
 
-        nodes.push(daftar('Sumber', h.sumberTotal, Math.min(h.sumberTotal, MAKS_DAFTAR), h.sumber.map(butirSumber), h.jenis === 'rumus' || h.jenis === 'galat' ? 'Rumus ini tidak membaca sel lain.' : 'Sel ini bukan rumus, jadi tidak punya sumber.'));
+        nodes.push(daftar('Sumber', h.sumberTotal, Math.min(h.sumberTotal, MAKS_DAFTAR), h.sumber.map(butirSumber), teksSumberKosong(h)));
         nodes.push(daftar('Pemakai', h.pemakaiTotal, h.pemakai.length, h.pemakai.map((p) => butirKlik(p.alamat, p.label, p.nilai, [el('div', 'sidik-telusur-contoh sidik-kecil sidik-teks2', p.rumus)])), 'Belum ada rumus yang memakai sel ini.'));
         isi.replaceChildren(...nodes);
     }

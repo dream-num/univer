@@ -18,9 +18,11 @@ import type { IWorkbookData } from '@univerjs/core';
 import type { JenisBerkas } from './deteksi';
 import type { RingkasanImpor } from './ringkasan';
 import { deteksiBerkas, PESAN_JENIS } from './deteksi';
+import { bacaFiturKaya } from './kaya';
 import { konversiWorkbook } from './konversi';
 import { bacaInfoPaket } from './paket';
 import { ringkasImpor } from './ringkasan';
+import { bacaPaletTema } from './warna';
 
 export interface BerkasMasuk {
     nama: string;
@@ -96,10 +98,13 @@ export async function imporBytes(berkas: BerkasMasuk): Promise<HasilImpor> {
         // ExcelJS (JSZip) wants an ArrayBuffer that is exactly the file; slice in case `bytes` is a view into a larger buffer.
         const salinan = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
         await wb.xlsx.load(salinan);
+        // Fitur tampilan (format bersyarat, validasi, tautan, catatan, gambar) dibaca dari XML; gagal baca = berkas tetap terbuka tanpa itu.
+        const kaya = await bacaFiturKaya({ bytes, tema: bacaPaletTema(paket?.temaXml), gayaXml: paket?.gayaXml ?? null }).catch(() => null);
         const { data, hitungan } = konversiWorkbook(wb as unknown as Parameters<typeof konversiWorkbook>[0], {
             id: idBukuKerja(),
             nama: nama.replace(/\.(xlsx|xlsm)$/i, ''),
             paket,
+            kaya,
         });
         // Lembar cache tautan luar selalu tersembunyi tetapi bukan lembar milik berkas: jangan dihitung sebagai lembar tersembunyi.
         const tersembunyi = Object.values(data.sheets).filter((s) => s.hidden !== undefined && s.hidden !== 0).length - hitungan.lembarCacheLuar;

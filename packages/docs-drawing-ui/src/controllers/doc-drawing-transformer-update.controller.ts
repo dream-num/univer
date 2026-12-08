@@ -533,7 +533,7 @@ export class DocDrawingTransformerController extends Disposable {
             strict: false,
             segmentId: docSelectionRenderService.getSegment(),
             segmentPage: docSelectionRenderService.getSegmentPage(),
-        });
+        }, documentComponent.pageAlignmentWidth);
         if (nodeInfo) {
             const { node, ratioX, segmentPage, segmentId: nodeSegmentId } = nodeInfo;
             isBack = ratioX < HALF;
@@ -625,7 +625,7 @@ export class DocDrawingTransformerController extends Disposable {
             strict: false,
             segmentId: docSelectionRenderService.getSegment(),
             segmentPage: docSelectionRenderService.getSegmentPage(),
-        });
+        }, documentComponent.pageAlignmentWidth);
         if (nodeInfo) {
             const { node, segmentPage: segmentPageIndex, segmentId: nodeSegmentId } = nodeInfo;
             glyphAnchor = node;
@@ -666,6 +666,7 @@ export class DocDrawingTransformerController extends Disposable {
         let pageOffsetTop = this._liquid.y;
 
         for (const p of pages) {
+            this._liquid.alignPage(p, documentComponent.pageAlignmentWidth);
             const { headerId, footerId, pageHeight, pageWidth, marginLeft, marginBottom } = p;
             const pIndex = pages.indexOf(p);
 

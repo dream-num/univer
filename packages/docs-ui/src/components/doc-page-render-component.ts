@@ -35,7 +35,7 @@ export class DocPageRenderComponent extends Documents {
         }
 
         const local = this.getInverseCoord(coord);
-        const hit = skeleton.findNodeByCoord(local, this.pageLayoutType, this.pageMarginLeft, this.pageMarginTop);
+        const hit = skeleton.findNodeByCoord(local, this.pageLayoutType, this.pageMarginLeft, this.pageMarginTop, undefined, this.pageAlignmentWidth);
         if (hit?.node.content?.trim()) {
             const position = skeleton.findPositionByGlyph(hit.node, hit.segmentPage);
             if (position) {
@@ -62,6 +62,7 @@ export class DocPageRenderComponent extends Documents {
         return documentSkeletonTableIterator(data.pages, {
             docsLeft,
             docsTop,
+            pageAlignmentWidth: this.pageAlignmentWidth,
             includeCells: false,
             pageMarginTop: this.pageMarginTop,
             skeHeaders: data.skeHeaders,

@@ -74,6 +74,7 @@ import { EMPTY, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentDrawingPublicationProgress } from '../doc-drawing-transform-update.controller';
 import { createDocDrawingTestBed } from '../../../__tests__/create-doc-drawing-test-bed';
+import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
 import { getDocsTableCellAnchorContext } from '../../doc-drawing-transformer-update.controller';
 import { doesDocMutationAffectDrawingPresentation, getDocMutationAffectedDrawingIds } from '../doc-drawing-mutation';
 import {
@@ -242,6 +243,57 @@ describe('DocDrawingTransformUpdateController', () => {
 
             controller._handleMultiDrawingsTransform([]);
             expect(remove).toHaveBeenCalledWith([drawing]);
+        } finally {
+            univer.dispose();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it.each(['completed layout', 'removed anchor'])('retains pending body drawings during a continuous edit until a %s', (reason) => {
+        const unitId = 'continuous-drawing-prefix';
+        const { univer, model, render } = createDocDrawingTestBed(unitId);
+        try {
+            const injector = univer.__getInjector();
+            const snapshot = model.getSnapshot();
+            snapshot.documentStyle.documentFlavor = DocumentFlavor.MODERN;
+            model.reset(snapshot);
+            const manager = render.with(DocSkeletonManagerService);
+            manager.getViewModel().reset(model);
+            const skeleton = manager.getSkeleton();
+            skeleton.makeDirty(true);
+            manager.recalculate();
+            injector.add([IEditorService, { useClass: EditorService }]);
+            render.mainComponent = injector.createInstance(Documents, unitId);
+            render.addRenderDependencies([[DocDrawingTransformUpdateController]]);
+            render.with(DocDrawingTransformUpdateController);
+            const drawings = injector.get(IDrawingManagerService);
+            const refresh = injector.get(DocRefreshDrawingsService);
+            const { a, b } = model.getDrawings()!;
+            expect(drawings.getDrawingByParam(b)).toHaveProperty('hidden', false);
+            const transform = drawings.getDrawingByParam(b)?.transform;
+
+            skeleton.beginExternalLayout({ reason: 'edit' });
+            const progress = vi.spyOn(skeleton, 'getLayoutProgress').mockReturnValue({
+                ...skeleton.getLayoutProgress()!,
+                laidOutThrough: 4,
+                stableLaidOutThrough: 2,
+            });
+            skeleton.getSkeletonData()!.pages[0].skeDrawings.clear();
+            refresh.refreshDrawings(skeleton);
+            expect(drawings.getDrawingByParam(a)).toHaveProperty('hidden', true);
+            expect(drawings.getDrawingByParam(b)).toMatchObject({ hidden: false, transform });
+
+            if (reason === 'completed layout') {
+                progress.mockReturnValue(null);
+            } else {
+                const current = skeleton.getLayoutSnapshot();
+                vi.spyOn(skeleton, 'getLayoutSnapshot').mockReturnValue({
+                    ...current,
+                    body: { ...current.body!, customBlocks: [] },
+                });
+            }
+            refresh.refreshDrawings(skeleton);
+            expect(drawings.getDrawingByParam(b)).toHaveProperty('hidden', true);
         } finally {
             univer.dispose();
             vi.restoreAllMocks();

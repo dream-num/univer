@@ -70,23 +70,20 @@ export class DocFieldRenderController extends Disposable implements IRenderModul
         const pageIndex = skeleton.getSkeletonData()!.pages.indexOf(page);
         const { docsLeft, docsTop } = documents.getOffsetConfig();
         const area = skeleton.getViewModel().getEditArea();
-        const snapshot = this._context.unit.getSnapshot();
-        const activeSegments = area === DocumentEditArea.HEADER ? snapshot.headers : snapshot.footers;
+        const segmentId = area === DocumentEditArea.BODY ? '' : area === DocumentEditArea.HEADER ? page.headerId : page.footerId;
+        if (area !== DocumentEditArea.BODY && !segmentId) {
+            return;
+        }
+        const fields = this._context.unit.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.customRanges ?? [];
+        const segmentPageIndex = segmentId ? pageIndex : -1;
         ctx.save();
         ctx.beginPath();
         ctx.rect(pageLeft, pageTop, page.pageWidth, page.pageHeight);
         ctx.clip();
         ctx.fillStyle = this._shade;
         const alpha = ctx.globalAlpha;
-        for (const { customRange: field, segmentId, segmentPageIndex, rects } of this._events.getCustomRangeBounds()) {
+        for (const field of fields) {
             if (field.rangeType !== CustomRangeType.FIELD) {
-                continue;
-            }
-            if (segmentId) {
-                if (area === DocumentEditArea.BODY || segmentPageIndex !== pageIndex || !activeSegments?.[segmentId]) {
-                    continue;
-                }
-            } else if (area !== DocumentEditArea.BODY) {
                 continue;
             }
             const key = `${segmentId ?? ''}:${segmentPageIndex}:${field.rangeId}`;
@@ -97,7 +94,8 @@ export class DocFieldRenderController extends Disposable implements IRenderModul
                 continue;
             }
             ctx.globalAlpha = outlined ? alpha : alpha * 0.45;
-            for (const rect of rects) {
+            const bound = this._events.getCustomRangeBound(field, segmentId, segmentPageIndex);
+            for (const rect of bound?.rects ?? []) {
                 const left = rect.left - docsLeft;
                 const top = rect.top - docsTop;
                 if (outlined) {

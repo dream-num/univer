@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IAccessor, ITextRangeParam, Nullable } from '@univerjs/core';
+import type { DocumentDataModel, IAccessor, IDocumentBody, IParagraph, ITextRangeParam, ITextStyle, Nullable } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IMenuButtonItem, IMenuItem, IMenuSelectorItem } from '@univerjs/ui';
 import {
@@ -361,7 +361,8 @@ export function disableMenuWhenNoDocRange(accessor: IAccessor): Observable<boole
     });
 
     return combineLatest([selectionDisabled$, disableMenuWithoutDocumentEditPermission(accessor)]).pipe(
-        map(([selectionDisabled, permissionDisabled]) => selectionDisabled || permissionDisabled)
+        map(([selectionDisabled, permissionDisabled]) => selectionDisabled || permissionDisabled),
+        distinctUntilChanged()
     );
 }
 
@@ -1635,6 +1636,17 @@ export function BackgroundColorSelectorMenuItemFactory(accessor: IAccessor): IMe
     };
 }
 
+// A selection notification wakes several independent font controls. They read
+// the same document range before applying their current theme and typing style.
+const selectionFontStyles = new WeakMap<DocumentDataModel, {
+    revision: number;
+    body: IDocumentBody;
+    start: number;
+    end: number;
+    collapsed: boolean | undefined;
+    style: ITextStyle;
+}>();
+
 function getFontStyleAtCursor(accessor: IAccessor) {
     if (shouldSuppressDocMenuStateRefresh(accessor)) {
         return;
@@ -1688,18 +1700,33 @@ function getFontStyleAtCursor(accessor: IAccessor) {
         };
     }
 
-    const curTextStyle = getStyleInTextRange(body, activeRange, {});
-    Tools.deleteNull(curTextStyle);
+    const { startOffset, endOffset, collapsed } = activeRange;
+    const revision = docDataModel.getMutationRevision();
+    let cached = selectionFontStyles.get(docDataModel);
+    if (!cached || cached.revision !== revision || cached.body !== body ||
+        cached.start !== startOffset || cached.end !== endOffset || cached.collapsed !== collapsed) {
+        const style = getStyleInTextRange(body, activeRange, {});
+        Tools.deleteNull(style);
+        cached = { revision, body, start: startOffset, end: endOffset, collapsed, style };
+        selectionFontStyles.set(docDataModel, cached);
+    }
     return {
         ts: {
             ...defaultTextStyle,
             ...namedStyle,
-            ...curTextStyle,
+            ...cached.style,
             ...cacheStyle,
         },
         isEastAsian: isEastAsianTextAtRange(body.dataStream, activeRange.startOffset, activeRange.endOffset),
     };
 }
+
+const cursorParagraphStyles = new WeakMap<DocumentDataModel, {
+    paragraphs: IParagraph[];
+    revision: number;
+    previousEnd: number;
+    value: IParagraph;
+}>();
 
 export function getParagraphStyleAtCursor(accessor: IAccessor) {
     if (shouldSuppressDocMenuStateRefresh(accessor)) {
@@ -1736,12 +1763,20 @@ export function getParagraphStyleAtCursor(accessor: IAccessor) {
         return;
     }
 
-    let prevIndex = -1;
+    const revision = docDataModel.getMutationRevision();
+    const cached = cursorParagraphStyles.get(docDataModel);
+    if (cached?.paragraphs === paragraphs && cached.revision === revision &&
+        startOffset > cached.previousEnd && startOffset <= cached.value.startIndex) {
+        return { ...cached.value };
+    }
 
+    let prevIndex = -1;
     for (const paragraph of paragraphs) {
         const { startIndex } = paragraph;
         if (startOffset > prevIndex && startOffset <= startIndex) {
-            return { ...paragraph, bullet: resolveDocumentParagraphBullet(docDataModel.getSnapshot(), paragraph) };
+            const value = { ...paragraph, bullet: resolveDocumentParagraphBullet(docDataModel.getSnapshot(), paragraph) };
+            cursorParagraphStyles.set(docDataModel, { paragraphs, revision, previousEnd: prevIndex, value });
+            return { ...value };
         }
 
         prevIndex = startIndex;

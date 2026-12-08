@@ -644,15 +644,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     __handleDblClick(evt: IPointerEvent | IMouseEvent, isEditing = false, shouldFocusInput = true) {
         const { offsetX: evtOffsetX, offsetY: evtOffsetY } = evt;
 
-        const startNode = this._findNodeByCoord(evtOffsetX, evtOffsetY, {
-            strict: false,
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
-        });
-        if (startNode == null || startNode.node == null) {
-            this._clearUnresolvedSelection();
-            return;
-        }
+        const startNode = this._findMultiClickTextNode(evtOffsetX, evtOffsetY);
+        if (!startNode) return;
 
         const paragraphInfo = getParagraphInfoByGlyph(startNode.node);
         if (paragraphInfo == null) {
@@ -689,15 +682,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     __handleTripleClick(evt: IPointerEvent | IMouseEvent) {
         const { offsetX: evtOffsetX, offsetY: evtOffsetY } = evt;
 
-        const startNode = this._findNodeByCoord(evtOffsetX, evtOffsetY, {
-            strict: false,
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
-        });
-        if (startNode == null || startNode.node == null) {
-            this._clearUnresolvedSelection();
-            return;
-        }
+        const startNode = this._findMultiClickTextNode(evtOffsetX, evtOffsetY);
+        if (!startNode) return;
 
         const paragraphInfo = getParagraphInfoByGlyph(startNode.node);
         if (paragraphInfo == null) {
@@ -719,7 +705,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     }
 
     // Handle pointer down.
-    __onPointDown(evt: IPointerEvent | IMouseEvent, shouldFocusInput = true) {
+    __onPointDown(evt: IPointerEvent | IMouseEvent, shouldFocusInput = true, revealCaret?: (position: INodePosition) => void) {
         const { scene, mainComponent } = this._context;
         const skeleton = this._docSkeletonManagerService.getSkeleton();
 
@@ -729,6 +715,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             strict: false,
             segmentId: this._currentSegmentId,
             segmentPage: this._currentSegmentPage,
+            resolveRetainedCaret: evt.button === 0 && !evt.shiftKey && !evt.ctrlKey,
         });
 
         const position = this._getNodePosition(startNode);
@@ -828,8 +815,27 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
                     return;
                 }
 
-                const textRange = new TextRange(scene, mainComponent as Documents, skeleton, this._anchorNodePosition, undefined, this._selectionStyle, this._currentSegmentId, this._currentSegmentPage);
+                const offset = startNode.caretOffset;
+                const textRange = new TextRange(
+                    scene,
+                    mainComponent as Documents,
+                    skeleton,
+                    this._anchorNodePosition,
+                    undefined,
+                    this._selectionStyle,
+                    this._currentSegmentId,
+                    this._currentSegmentPage,
+                    offset == null ? undefined : { startOffset: offset, endOffset: offset }
+                );
                 this._addTextRange(textRange);
+                if (offset != null && revealCaret && evt.button === 0 && !evt.shiftKey) {
+                    // A continuation can resolve to a paragraph on the preceding page.
+                    const anchor = textRange.getAnchor();
+                    const bounds = this.activeViewPort.calcViewportInfo().viewBound;
+                    if (anchor && (anchor.top + anchor.height <= bounds.top || anchor.top >= bounds.bottom)) {
+                        revealCaret(position);
+                    }
+                }
             } else if (this._anchorNodePosition && this._focusNodePosition) {
                 for (const textRange of this._rangeListCache) {
                     if (evt.ctrlKey) {
@@ -1807,6 +1813,22 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         return documentTransform.clone().invert().applyPoint(originCoord);
     }
 
+    private _findMultiClickTextNode(x: number, y: number): Nullable<INodeInfo> {
+        const hit = this._findNodeByCoord(x, y, {
+            strict: false,
+            segmentId: this._currentSegmentId,
+            segmentPage: this._currentSegmentPage,
+            resolveRetainedCaret: true,
+        });
+        if (!hit?.node) {
+            this._clearUnresolvedSelection();
+            return null;
+        }
+        // Pointer-up already placed the verified caret. A remapped offset alone
+        // cannot verify the surrounding word or paragraph in retained geometry.
+        return hit.caretOffset == null ? hit : null;
+    }
+
     private _findNodeByCoord(evtOffsetX: number, evtOffsetY: number, restrictions: IFindNodeRestrictions) {
         const coord = this._getTransformCoordForDocumentOffset(evtOffsetX, evtOffsetY);
 
@@ -1828,7 +1850,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             pageLayoutType,
             pageMarginLeft,
             pageMarginTop,
-            restrictions
+            restrictions,
+            document.pageAlignmentWidth
         );
 
         return nodeInfo;

@@ -14,17 +14,19 @@
  * limitations under the License.
  */
 
-import type { ICustomRangeForInterceptor } from '@univerjs/core';
+import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
 import type { IDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
 import type { IMessageProtocol } from '@univerjs/rpc';
 import { DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
 import {
     DocumentLayoutSession,
     FontCache,
+    getDocumentReferenceLayoutResolver,
     setDocsCustomBlockRenderViewportProvider,
 } from '@univerjs/engine-render/worker';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
+import type { IDocsWorkerReferenceLayout } from '../config/config';
 import type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
@@ -50,6 +52,7 @@ import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from 
 const FONT_PROBE_CONTENT = 'Univer 文档 Worker 0123456789';
 const FONT_PROBE_STYLE = '16px Arial';
 const WORKER_LAYOUT_INTERRUPT_INTERVAL = 8;
+const WORKER_LAYOUT_SLICE_MS = 16;
 
 function yieldForWorkerMessage(): Promise<void> {
     return new Promise((resolve) => {
@@ -58,6 +61,8 @@ function yieldForWorkerMessage(): Promise<void> {
 }
 
 interface IDocsLayoutWorkerSession {
+    referenceBody?: IDisposable;
+    referenceHeaderFooter?: IDisposable;
     sessionEpoch: number;
     dataModel: DocumentDataModel;
     layoutSessions: Map<string, IDocsLayoutWorkerMount>;
@@ -119,7 +124,8 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     readonly type = DocLayoutExecutorType.WORKER;
 
     constructor(
-        private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker()
+        private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker(),
+        private readonly _references?: IDocsWorkerReferenceLayout
     ) {}
 
     initialize(fontFaces: IDocsLayoutFontFace[] = []): Promise<void> {
@@ -129,6 +135,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     async getCapabilities(): Promise<IDocsLayoutWorkerCapabilities> {
         const metrics = FontCache.getMeasureText(FONT_PROBE_CONTENT, FONT_PROBE_STYLE);
         return {
+            referenceLayoutId: this._references?.id,
             protocolVersion: DOCS_LAYOUT_WORKER_PROTOCOL_VERSION,
             executor: DocLayoutExecutorType.WORKER,
             offscreenCanvas: typeof OffscreenCanvas !== 'undefined',
@@ -144,12 +151,9 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     }
 
     async recover(): Promise<void> {
-        for (const session of this._sessions.values()) {
-            for (const mount of session.layoutSessions.values()) {
-                mount.layoutSession.dispose();
-            }
+        for (const id of this._sessions.keys()) {
+            this._disposeSession(id);
         }
-        this._sessions.clear();
     }
 
     async createSession(request: IDocLayoutCreateSessionRequest): Promise<void> {
@@ -220,6 +224,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             session.layoutSessions.delete(request.mountId);
             mount = undefined;
         }
+        this._updateReferenceStories(session, request.referenceStories);
         if (mount == null) {
             const customBlockViewports = { ...request.customBlockViewports };
             applyRecordPatch(customBlockViewports, request.customBlockViewportPatch);
@@ -252,7 +257,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             modernHorizontalMargin: request.modernHorizontalMargin,
             acknowledgedLayoutVersion: request.acknowledgedLayoutVersion,
             appliedLayoutVersion: request.appliedLayoutVersion,
-            continuousLayoutVersion: request.supportsAppliedLayoutVersion
+            layoutVersion: request.supportsAppliedLayoutVersion
                 ? JSON.stringify([session.sessionEpoch, request.mountId, request.mountEpoch, request.viewportEpoch, request.metricsRevision])
                 : undefined,
         });
@@ -275,7 +280,9 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             ) {
                 return false;
             }
+            const previousRevision = session.dataModel.getMutationRevision();
             session.dataModel.apply(mutation.actions);
+            getDocumentReferenceLayoutResolver(session.dataModel)?.onModelMutation?.(mutation.actions, previousRevision);
             session.modelRevision = mutation.modelRevision;
         }
         if (session.modelRevision !== request.modelRevision) {
@@ -323,6 +330,24 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             if (range != null) {
                 Object.assign(range, presentation);
                 rangeMap?.delete(rangeId);
+            }
+        }
+    }
+
+    private _updateReferenceStories(session: IDocsLayoutWorkerSession, stories: IDocLayoutStartRequest['referenceStories']): void {
+        const provider = this._references;
+        if (provider) {
+            if (stories?.body) {
+                session.referenceBody ??= provider.registerBody(session.dataModel, session.localeService);
+            } else {
+                session.referenceBody?.dispose();
+                session.referenceBody = undefined;
+            }
+            if (stories?.headerFooter) {
+                session.referenceHeaderFooter ??= provider.registerHeaderFooter(session.dataModel, session.localeService);
+            } else {
+                session.referenceHeaderFooter?.dispose();
+                session.referenceHeaderFooter = undefined;
             }
         }
     }
@@ -467,32 +492,40 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
         generation: number,
         budgetMs: number
     ): Promise<IDocLayoutStepResult> {
-        const result = this._runWithCustomBlockViewports(session, mount, () => ({
-            ...mount.layoutSession.step(generation, budgetMs, WORKER_LAYOUT_INTERRUPT_INTERVAL),
-            unitId: session.dataModel.getUnitId(),
-            mountId: mount.mountId,
-            mountEpoch: mount.mountEpoch,
-            viewportEpoch: mount.viewportEpoch,
-            modelRevision: session.modelRevision,
-            metricsRevision: mount.metricsRevision,
-        }));
-        await yieldForWorkerMessage();
-        if (
-            mount.activeGeneration === generation &&
-            mount.cancelledGeneration !== generation
-        ) {
-            return result;
-        }
+        const deadline = Tools.now() + budgetMs;
+        const step = (remaining: number, maxWorkUnits: number) =>
+            this._runWithCustomBlockViewports(session, mount, () => ({
+                ...mount.layoutSession.step(generation, remaining, maxWorkUnits),
+                unitId: session.dataModel.getUnitId(),
+                mountId: mount.mountId,
+                mountEpoch: mount.mountEpoch,
+                viewportEpoch: mount.viewportEpoch,
+                modelRevision: session.modelRevision,
+                metricsRevision: mount.metricsRevision,
+            }));
 
-        return this._runWithCustomBlockViewports(session, mount, () => ({
-            ...mount.layoutSession.step(generation, 0, 1),
-            unitId: session.dataModel.getUnitId(),
-            mountId: mount.mountId,
-            mountEpoch: mount.mountEpoch,
-            viewportEpoch: mount.viewportEpoch,
-            modelRevision: session.modelRevision,
-            metricsRevision: mount.metricsRevision,
-        }));
+        const progress = mount.layoutSession.getProgress();
+        const initialPagination = progress?.reason === 'initial' && progress.mode === 'paginated' && progress.anchorReady;
+        const continuousBackground = progress?.mode === 'continuous' && progress.anchorReady;
+        let remaining = budgetMs;
+        while (true) {
+            // After the first visible page, let cheap paragraphs share a time slice.
+            // Transport still bounds each publication and yields for edits between slices.
+            const result = initialPagination
+                ? step(Math.min(remaining, WORKER_LAYOUT_SLICE_MS), Number.POSITIVE_INFINITY)
+                : step(continuousBackground ? Math.min(remaining, WORKER_LAYOUT_SLICE_MS) : remaining, WORKER_LAYOUT_INTERRUPT_INTERVAL);
+            await yieldForWorkerMessage();
+            if (mount.activeGeneration !== generation || mount.cancelledGeneration === generation) {
+                return step(0, 1);
+            }
+            remaining = deadline - Tools.now();
+            // Continuous batches and reference passes can span several interrupt
+            // intervals. Return the next publication while listening for edits between intervals.
+            if ((!continuousBackground && !session.referenceBody && !session.referenceHeaderFooter) || result.publication ||
+                result.progress.complete || result.progress.cancelled || remaining <= 0) {
+                return result;
+            }
+        }
     }
 
     private _runWithCustomBlockViewports<T>(
@@ -522,6 +555,8 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             mount.layoutSession.dispose();
         }
         session.layoutSessions.clear();
+        session.referenceBody?.dispose();
+        session.referenceHeaderFooter?.dispose();
         session.dataModel.dispose();
         session.localeService.dispose();
     }
@@ -538,9 +573,9 @@ class DocsLayoutWorkerChannelService extends ChannelService {
     }
 }
 
-export function startDocsLayoutWorker(): ChannelService {
+export function startDocsLayoutWorker(references?: IDocsWorkerReferenceLayout): ChannelService {
     const performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    const runtime = new DocsLayoutWorkerRuntime(performanceTracker);
+    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, references);
     const channelService = new DocsLayoutWorkerChannelService(createDocsLayoutWorkerMessageProtocol(performanceTracker), runtime);
     channelService.registerChannel(
         DOCS_LAYOUT_WORKER_CHANNEL,

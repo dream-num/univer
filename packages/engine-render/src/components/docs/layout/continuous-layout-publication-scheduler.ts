@@ -15,6 +15,7 @@
  */
 
 const CONTINUOUS_PUBLICATION_BLOCK_THRESHOLD = 24;
+const MAX_CONTINUOUS_PUBLICATION_BLOCKS = 96;
 const CONTINUOUS_PUBLICATION_MAX_WAIT_MS = 250;
 
 /**
@@ -32,8 +33,11 @@ export class ContinuousLayoutPublicationScheduler {
     }
 
     /** Check at layout and backlog boundaries, even when no new block finished. */
-    isReady(pendingBlockCount: number, now: number): boolean {
-        return pendingBlockCount >= CONTINUOUS_PUBLICATION_BLOCK_THRESHOLD ||
+    isReady(pendingBlockCount: number, now: number, blocksPublished: number, blocksRemaining: number): boolean {
+        // Fill the first viewport in small batches. Once it is visible, amortize
+        // publishing the growing flow without extending the time-based flush.
+        const threshold = Math.max(CONTINUOUS_PUBLICATION_BLOCK_THRESHOLD, Math.min(MAX_CONTINUOUS_PUBLICATION_BLOCKS, blocksPublished, Math.ceil(blocksRemaining / 4)));
+        return pendingBlockCount >= threshold ||
             (this._firstPendingAt != null && now - this._firstPendingAt >= CONTINUOUS_PUBLICATION_MAX_WAIT_MS);
     }
 

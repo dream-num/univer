@@ -22,7 +22,6 @@ import type {
     IRenderModule,
     RenderComponentType,
 } from '@univerjs/engine-render';
-import type { ISetDocZoomRatioOperationParams } from '../../commands/operations/set-doc-zoom-ratio.operation';
 import {
     Disposable,
     DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
@@ -43,6 +42,7 @@ import {
     Vector2,
 } from '@univerjs/engine-render';
 import { filter, take } from 'rxjs';
+import type { ISetDocZoomRatioOperationParams } from '../../commands/operations/set-doc-zoom-ratio.operation';
 import { neoGetDocObject } from '../../basics/component-tools';
 import { findFirstCursorOffset } from '../../basics/selection';
 import { SetDocZoomRatioOperation } from '../../commands/operations/set-doc-zoom-ratio.operation';
@@ -52,6 +52,7 @@ import {
 } from '../../services/doc-embed-integration.service';
 import { IEditorService } from '../../services/editor/editor-manager.service';
 import { DocSelectionRenderService } from '../../services/selection/doc-selection-render.service';
+import { DocBackScrollRenderController } from './back-scroll.render-controller';
 import { isEmbedInteractionEvent } from './doc-selection-render.util';
 
 export class DocSelectionRenderController extends Disposable implements IRenderModule {
@@ -68,7 +69,8 @@ export class DocSelectionRenderController extends Disposable implements IRenderM
         @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService,
         @Inject(DocSelectionManagerService) private readonly _docSelectionManagerService: DocSelectionManagerService,
         @Optional(IDocEmbedInteractionBoundaryService) _embedInteractionBoundaryService?: IDocEmbedInteractionBoundaryService,
-        @Optional(IDocEmbedRuntimeFocusCoordinator) private readonly _embedRuntimeFocusCoordinator?: IDocEmbedRuntimeFocusCoordinator
+        @Optional(IDocEmbedRuntimeFocusCoordinator) private readonly _embedRuntimeFocusCoordinator?: IDocEmbedRuntimeFocusCoordinator,
+        @Optional(DocBackScrollRenderController) private readonly _backScroll?: DocBackScrollRenderController
     ) {
         super();
 
@@ -171,7 +173,7 @@ export class DocSelectionRenderController extends Disposable implements IRenderM
             const { offsetX, offsetY } = evt;
             this._syncEditArea(offsetX, offsetY);
 
-            this._docSelectionRenderService.__onPointDown(evt, true);
+            this._docSelectionRenderService.__onPointDown(evt, true, (position) => this._backScroll?.scrollToNode(position));
 
             if (this._editorService.getEditor(unitId)) {
                 /**
@@ -254,7 +256,8 @@ export class DocSelectionRenderController extends Disposable implements IRenderM
             coord,
             pageLayoutType,
             pageMarginLeft,
-            pageMarginTop
+            pageMarginTop,
+            document.pageAlignmentWidth
         );
         const viewModel = this._docSkeletonManagerService.getViewModel();
         const preEditArea = viewModel.getEditArea();

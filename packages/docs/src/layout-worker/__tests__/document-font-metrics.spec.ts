@@ -46,6 +46,54 @@ describe('document font metrics', () => {
         }
     });
 
+    it('transfers normal leading for a classified font and its East Asian theme fallback', () => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 3000 } as DOMRect);
+        const families = new Set<string>();
+        const style = { ff: 'Latin', eastAsiaFontFamily: 'Heading', altLang: 'zh-CN' };
+        const documentStyle = { fontFamilyClasses: { Latin: 'roman' as const }, eastAsiaFontScheme: { major: {}, minor: { scriptFonts: { Hans: 'Han' } } } };
+        collectDocumentFontFamilies({ ts: style }, families, { documentStyle, locale: 'zhCN', seen: new Set() });
+        const measured = measureDocumentFontFamilies(families);
+        FontCache.invalidateMetrics(() => true);
+        vi.stubGlobal('document', undefined);
+        FontCache.setNormalLineHeightCache(measured);
+        for (const ff of ['Latin, Heading, serif', 'Heading, Han, Latin, serif']) {
+            const font = getFontStyleString({ ff, fs: 12, bl: BooleanNumber.TRUE });
+            expect(FontCache.getNormalLineHeight(font)).toBe(18);
+        }
+    });
+
+    it('transfers both body and cell leading for a classified font with an alias', () => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 3040 } as DOMRect);
+        const families = new Set<string>();
+        const style = { ff: 'FangSong_GB2312', eastAsiaFontFamily: 'FangSong_GB2312', fs: 14 };
+        const documentStyle = { fontFamilyFallbacks: { FangSong_GB2312: 'FangSong' }, fontFamilyClasses: { FangSong_GB2312: 'modern' as const } };
+        collectDocumentFontFamilies({ ts: style }, families, { documentStyle, locale: 'zhCN', seen: new Set() });
+        const measured = measureDocumentFontFamilies(families);
+        FontCache.invalidateMetrics(() => true);
+        vi.stubGlobal('document', undefined);
+        FontCache.setNormalLineHeightCache(measured);
+        for (const classification of [documentStyle.fontFamilyClasses, undefined]) {
+            const font = getFontStyleString(style, documentStyle.fontFamilyFallbacks, classification);
+            expect(FontCache.getNormalLineHeight(font)).toBeCloseTo(21.28);
+        }
+    });
+
+    it('measures inherited theme fonts for a body with no authored text runs', () => {
+        const families = new Set<string>();
+        const documentStyle = {
+            defaultFontTheme: 'minor' as const,
+            latinFontScheme: { minor: 'Body Latin' },
+            eastAsiaFontScheme: { major: {}, minor: { scriptFonts: { Hans: 'Body Han' } } },
+        };
+        collectDocumentFontFamilies({ body: { dataStream: '正文' }, documentStyle }, families, {
+            documentStyle,
+            locale: 'zhCN',
+            seen: new Set(),
+        });
+        expect(families).toContain(getFontStyleString({ ff: 'Body Latin' }).fontFamily);
+        expect([...families].some((family) => family.includes('Body Han'))).toBe(true);
+    });
+
     it('collects inherited, header and footnote families and font changes without inspecting text content', () => {
         const families = new Set<string>();
         collectDocumentFontFamilies({

@@ -22,8 +22,6 @@ import type {
     IRenderModule,
     RenderComponentType,
 } from '@univerjs/engine-render';
-import type { ISetDocZoomRatioOperationParams } from '../../../commands/operations/set-doc-zoom-ratio.operation';
-import type { MobileDocSelectionRenderService } from '../../../services/mobile/doc-selection-render.service';
 import {
     Disposable,
     DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
@@ -47,6 +45,8 @@ import {
 } from '@univerjs/engine-render';
 import { IContextMenuService } from '@univerjs/ui';
 import { filter, fromEvent, take } from 'rxjs';
+import type { ISetDocZoomRatioOperationParams } from '../../../commands/operations/set-doc-zoom-ratio.operation';
+import type { MobileDocSelectionRenderService } from '../../../services/mobile/doc-selection-render.service';
 import { neoGetDocObject } from '../../../basics/component-tools';
 import { VIEWPORT_KEY } from '../../../basics/docs-view-key';
 import { findFirstCursorOffset } from '../../../basics/selection';
@@ -301,7 +301,8 @@ export class MobileDocSelectionRenderController extends Disposable implements IR
             coord,
             pageLayoutType,
             pageMarginLeft,
-            pageMarginTop
+            pageMarginTop,
+            document.pageAlignmentWidth
         );
         const viewModel = this._docSkeletonManagerService.getViewModel();
         const preEditArea = viewModel.getEditArea();

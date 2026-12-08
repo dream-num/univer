@@ -1649,6 +1649,13 @@ export function getPositionHorizon(
     }
 }
 
+interface IStoryPageVerticalGeometry {
+    pageHeight: number;
+    marginTop: number;
+    marginBottom: number;
+    storyOriginTop: number;
+}
+
 export function getPositionVertical(
     positionV: IObjectPositionV,
     page: IDocumentSkeletonPage,
@@ -1656,7 +1663,8 @@ export function getPositionVertical(
     lineHeight: number,
     objectHeight: number,
     blockAnchorTop?: number,
-    isPageBreak: boolean = false
+    isPageBreak: boolean = false,
+    storyPage?: IStoryPageVerticalGeometry
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
 
@@ -1674,15 +1682,16 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.TOP_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
-            const { pageHeight, marginTop = 0, marginBottom = 0 } = page;
-            const bottomAlignedTop = pageHeight - marginTop - marginBottom - objectHeight;
+            const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
+            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            const availableHeight = pageHeight - marginTop - marginBottom - objectHeight;
             if (align === AlignTypeV.BOTTOM) {
-                return bottomAlignedTop;
+                return topAlignedTop + availableHeight;
             }
             if (align === AlignTypeV.CENTER) {
-                return bottomAlignedTop / 2;
+                return topAlignedTop + availableHeight / 2;
             }
-            return 0;
+            return topAlignedTop;
         } else if (relativeFrom === ObjectRelativeFromV.BOTTOM_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.INSIDE_MARGIN) {
@@ -2104,6 +2113,8 @@ export interface IHeaderFooterFieldPageNumber {
 }
 
 export interface ILayoutContext {
+    /** Physical margins for floating drawings in the current header or footer story. */
+    storyPageVerticalGeometry?: IStoryPageVerticalGeometry;
     headerFooterReferenceResolver?: DocumentHeaderFooterReferenceResolver;
     headerFooterReferenceBodies?: Map<string, IDocumentBody>;
     headerFooterReferenceCandidates?: Set<string>;

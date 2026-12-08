@@ -40,6 +40,7 @@ import {
     TableSizeType,
     TableTextWrapType,
     TabStopAlignment,
+    ThemeService,
     Univer,
     WrapStrategy,
 } from '@univerjs/core';
@@ -61,6 +62,7 @@ import { UniverPrintingContext, UniverRenderingContext } from '../../../context'
 import { DrawingGroupObject } from '../../../drawing-group';
 import { Engine } from '../../../engine';
 import { MAIN_VIEW_PORT_KEY, Scene } from '../../../scene';
+import { CanvasColorService } from '../../../services/canvas-color.service';
 import { Image } from '../../../shape/image';
 import { Path } from '../../../shape/path';
 import { Rect } from '../../../shape/rect';
@@ -502,6 +504,43 @@ describe('documents render', () => {
             }
         } finally {
             documents.dispose();
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
+    it('paints white automatic text over a #585858 cell in dark mode', () => {
+        const bed = createParagraphLayoutTestBed('Outside', { documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL } });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const documents = bed.injector.createInstance(Documents, 'dark-cell-auto-text-color', skeleton);
+        const theme = new ThemeService();
+        theme.setDarkMode(true);
+        const colorService = new CanvasColorService(theme);
+        const darkEngine = new Engine('dark-document-engine', { elementWidth: 800, elementHeight: 500, dpr: 1 }, colorService);
+        const darkScene = new Scene('dark-document-scene', darkEngine);
+        try {
+            skeleton.calculate();
+            const bodyPage = skeleton.getSkeletonData()!.pages[0];
+            attachTable(bodyPage);
+            const row = bodyPage.skeTables.get('table-1')!.rows[0];
+            row.rowSource.tableCells[0].backgroundColor = { rgb: '#a7a7a7' };
+            row.cells[0].sections[0].columns[0].lines[1].divides[0].glyphGroup[0].ts = undefined;
+            expect(colorService.getRenderColor('#a7a7a7')).toBe('#585858');
+
+            darkScene.addObject(documents, 1);
+            const ctx = darkEngine.getCanvas().getContext();
+            const textColors = new Map<string, string>();
+            vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
+                textColors.set(String(text), String(ctx.fillStyle));
+            });
+            documents.draw(ctx);
+            expect(textColors.get('A')).toBe('#ffffff');
+        } finally {
+            documents.dispose();
+            darkEngine.dispose();
+            colorService.dispose();
+            theme.dispose();
             skeleton.dispose();
             bed.viewModel.dispose();
             bed.dataModel.dispose();

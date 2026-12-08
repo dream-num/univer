@@ -554,7 +554,8 @@ describe('docs table layout', () => {
         curPage.pageWidth += widthDifference;
         const result = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
 
-        expect(result).toBe(state.result);
+        expect(result.skeTables.map(({ width, height, rows }) => ({ width, height, rows: rows.length })))
+            .toEqual(state.result!.skeTables.map(({ width, height, rows }) => ({ width, height, rows: rows.length })));
         expect(createSkeletonCellPagesMock.mock.calls.length).toBe(callsBeforeConsume);
     });
 

@@ -16,6 +16,7 @@
 
 import type { IDocumentData, IParagraph } from '@univerjs/core';
 import {
+    AlignTypeV,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -8446,6 +8447,70 @@ describe('doc skeleton', () => {
         } finally {
             skeleton.dispose();
             univer.dispose();
+        }
+    });
+
+    it.each([
+        { align: AlignTypeV.TOP, physicalTop: 112 },
+        { align: AlignTypeV.CENTER, physicalTop: 522 },
+        { align: AlignTypeV.BOTTOM, physicalTop: 932 },
+    ])('places header and footer drawings at the physical page margins ($align)', ({ align, physicalTop }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const story = (drawingId: string) => ({
+            dataStream: '\bAnchor\r\n',
+            paragraphs: [{ startIndex: 7, paragraphId: 'anchor' }],
+            customBlocks: [{ startIndex: 0, blockId: drawingId }],
+        });
+        const drawing = (drawingId: string) => ({
+            unitId: 'story-margin-anchor',
+            subUnitId: drawingId,
+            drawingId,
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            layoutType: PositionedObjectLayoutType.WRAP_NONE,
+            docTransform: {
+                size: { width: 24, height: 12 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, align },
+                angle: 0,
+            },
+        });
+        const model = new DocumentDataModel({
+            id: 'story-margin-anchor',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 816, height: 1056 },
+                marginLeft: 96,
+                marginRight: 96,
+                marginTop: 112,
+                marginBottom: 112,
+                marginHeader: 40,
+                marginFooter: 48,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+            headers: { header: { headerId: 'header', body: story('header') } },
+            footers: { footer: { footerId: 'footer', body: story('footer') } },
+            drawings: { header: drawing('header'), footer: drawing('footer') },
+        });
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const header = data.skeHeaders.get('header')!.get(page.headerLayoutKey ?? page.pageWidth)!;
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(header.marginTop + header.skeDrawings.get('header')!.aTop).toBeCloseTo(physicalTop);
+            expect(footerOrigin + footer.skeDrawings.get('footer')!.aTop).toBeCloseTo(physicalTop);
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+            measureSpy.mockRestore();
         }
     });
 

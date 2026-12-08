@@ -28,6 +28,7 @@ const locale = {
             object: 'Object',
             footnote: 'Footnote',
             endnote: 'Endnote',
+            formattedTable: 'Formatted table',
             tableRow: 'Table row',
             paragraphMark: 'Paragraph mark',
             acceptThis: 'Accept this change',

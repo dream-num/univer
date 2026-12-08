@@ -1508,6 +1508,13 @@ export class Documents extends DocComponent {
                 ? null
                 : this._getTableViewport(page, tableSkeleton, renderUnitId, sourceTableId);
             drawLiquid.translateSave();
+            if (tableSkeleton.reviewMarker) {
+                const expanded = tableSkeleton.reviewMarker.expanded;
+                ctx.save();
+                ctx.fillStyle = this._getRevisionColor?.(expanded ? 'expandedMargin' : 'simpleMargin') ?? (expanded ? expandedReviewMarkerColor : simpleReviewMarkerColor);
+                fillRectByPrecisionBounds(ctx, drawLiquid.x + page.marginLeft - getReviewMarkerInset(page.marginLeft), drawLiquid.y + page.marginTop + tableTop, 2, tableSkeleton.height);
+                ctx.restore();
+            }
             drawLiquid.translate(tableLeft, tableTop);
 
             if (hasDocsTableHorizontalViewport(viewport)) {

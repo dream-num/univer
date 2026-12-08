@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentFormatRevision, IDocumentRevisionAuthor, ITableFormatPositions, JSONXActions, TableFormatTarget } from '@univerjs/core';
-import { getRichTextEditPath, getTableFormatPositions, getTableFormatRestorations, getTableProperty, isTableFormatProperty, JSON1, JSONX, TextX, TextXActionType, Tools } from '@univerjs/core';
+import type { DocumentDataModel, IDocumentBody, IDocumentFormatRevision, IDocumentRevisionAuthor, IDocumentRevisionUpdate, ITableFormatPositions, JSONXActions, TableFormatTarget } from '@univerjs/core';
+import { getRevisionUpdates, getRichTextEditPath, getTableFormatPositions, getTableFormatRestorations, getTableProperty, getTableResizeGroups, isTableFormatProperty, JSON1, JSONX, TextX, TextXActionType, Tools } from '@univerjs/core';
 
 type Path = (string | number)[];
 interface IOwner {
@@ -60,6 +60,7 @@ export function getTableFormatEdit(document: DocumentDataModel, segmentId: strin
     const positions = new Map<string, ITableFormatPositions>();
     let properties: JSONXActions = null;
     let valid = true;
+    let submittedResizeLink = false;
     const cursor = JSON1.type.readCursor(actions);
     cursor.traverse(null, (component) => {
         if (!valid) return;
@@ -67,6 +68,7 @@ export function getTableFormatEdit(document: DocumentDataModel, segmentId: strin
         if (path.length === textPath.length && textPath.every((key, index) => path[index] === key) && component.et === TextX.id) {
             // The authority compares the entire submitted body operation with the rebuilt one.
             if (!Array.isArray(component.e) || component.e.some((a) => a.t !== TextXActionType.RETAIN || a.len !== 0 || a.body)) valid = false;
+            else submittedResizeLink = getRevisionUpdates(component.e).some(({ revision }) => revision?.kind === 'format' && revision.tableSizeRevisionId !== undefined);
             return;
         }
         const [tableId, ...localPath] = path.slice(tablePath.length);
@@ -110,10 +112,10 @@ export function getTableFormatEdit(document: DocumentDataModel, segmentId: strin
         if (changed.length) proposed.push({ tableId, target, spans: [{ start: anchor, end: anchor + 1 }], properties: changed });
     }
     if (!proposed.length) return;
-    return { textPath, properties, proposed, body };
+    return { textPath, properties, proposed, body, submittedResizeLink };
 }
 
-export function trackTableFormatEdit(edit: NonNullable<ReturnType<typeof getTableFormatEdit>>, author: IDocumentRevisionAuthor, date: string, nextId: () => string): JSONXActions {
+export function trackTableFormatEdit(edit: NonNullable<ReturnType<typeof getTableFormatEdit>>, author: IDocumentRevisionAuthor, date: string, nextId: () => string, linkResize = true): JSONXActions {
     const used = new Set(Object.keys(edit.body.revisions ?? {}));
     const updates = edit.proposed.map((change) => {
         const revisionId = nextId();
@@ -121,17 +123,59 @@ export function trackTableFormatEdit(edit: NonNullable<ReturnType<typeof getTabl
         used.add(revisionId);
         return { revisionId, revision: { kind: 'format' as const, ...change, author, date } };
     });
+    if (linkResize && updates.length === 2) {
+        const size = updates.find(({ revision }) => revision.target === 'table' && revision.properties.length === 1 && revision.properties[0].key === 'size');
+        const grid = updates.find(({ revision }) => revision.target === 'tableGrid');
+        if (size && grid && size.revision.tableId === grid.revision.tableId) {
+            const revision: IDocumentFormatRevision = grid.revision;
+            revision.tableSizeRevisionId = size.revisionId;
+        }
+    }
     return JSONX.compose(edit.properties, JSONX.getInstance().editOp([{ t: TextXActionType.RETAIN, len: 0, revisionUpdates: updates }], edit.textPath));
 }
 
-export function rejectTableFormat(document: DocumentDataModel, segmentId: string, revision: IDocumentFormatRevision): JSONXActions {
+function changedColumn(grid: IDocumentFormatRevision): number | undefined {
+    const { before, after } = grid.properties[0];
+    if (!Array.isArray(before) || !Array.isArray(after) || before.length !== after.length) return;
+    const changed = after.flatMap((column, index) => Tools.diffValue(column, before[index]) ? [] : [index]);
+    if (changed.length === 1) return changed[0];
+}
+
+function withPreviousResize(entry: IDocumentFormatRevision, previous: IDocumentFormatRevision): IDocumentFormatRevision {
+    return { ...entry, properties: [{ ...entry.properties[0], before: previous.properties[0].after }] };
+}
+
+/** Concurrent drags from the same grid have independent review records but only one visible width. */
+export function reviewCompetingResizes(body: IDocumentBody, size: IDocumentFormatRevision, grid: IDocumentFormatRevision, decision: 'accept' | 'reject') {
+    const updates: IDocumentRevisionUpdate[] = [];
+    const column = changedColumn(grid);
+    if (!grid.tableSizeRevisionId || column === undefined) return { size, grid, updates };
+    const groups = getTableResizeGroups(body);
+    for (const id of [...groups.keys()].sort()) {
+        const peer = body.revisions![id];
+        const [gridId] = groups.get(id)!;
+        const peerGrid = body.revisions![gridId];
+        if (id === grid.tableSizeRevisionId || peer.kind !== 'format' || peer.tableId !== size.tableId ||
+            peerGrid.kind !== 'format' || peerGrid.tableSizeRevisionId !== id || changedColumn(peerGrid) !== column ||
+            !Tools.diffValue(peer.properties[0].before, size.properties[0].before) ||
+            !Tools.diffValue(peerGrid.properties[0].before, grid.properties[0].before)) continue;
+
+        // Rejecting the visible proposal exposes another pending proposal. Accepting one
+        // establishes the width that each remaining proposal must restore on rejection.
+        if (decision === 'reject') return { size: withPreviousResize(size, peer), grid: withPreviousResize(grid, peerGrid), updates };
+        updates.push({ revisionId: id, revision: withPreviousResize(peer, size) }, { revisionId: gridId, revision: withPreviousResize(peerGrid, grid) });
+    }
+    return { size, grid, updates };
+}
+
+export function rejectTableFormat(document: DocumentDataModel, segmentId: string, revision: IDocumentFormatRevision, resizeGrid?: IDocumentFormatRevision): JSONXActions {
     const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
     if (!body) return null;
     let result: JSONXActions = null;
     const snapshot = document.getSnapshot();
     const note = snapshot.notes?.[segmentId];
     const tablePath: Path = note ? ['notes', segmentId, 'tableSource'] : ['tableSource'];
-    for (const { path, current, previous } of getTableFormatRestorations(note ? note.tableSource : snapshot.tableSource, body, revision)) {
+    for (const { path, current, previous } of getTableFormatRestorations(note ? note.tableSource : snapshot.tableSource, body, revision, resizeGrid)) {
         result = JSONX.compose(result, valueOperation([...tablePath, ...path], current, previous));
     }
     return result;

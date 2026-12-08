@@ -21,6 +21,7 @@ import { BlockType, CustomRangeType } from '../../../../types/interfaces';
 import { JSONX } from '../../json-x/json-x';
 import { getDocumentReviewedText, getDocumentReviewSchema, getDocumentTrackedChangeLocations } from '../../revision-text';
 import { TextXActionType } from '../action-types';
+import { RESTORE_INSERTED_PARAGRAPH_IDS } from '../apply-utils/common';
 import { buildDocumentRevisionDecision, deletesDocumentRevisionText, trackDocumentTextActions } from '../document-revision';
 import { captureDocumentRevisionAnchors } from '../revision-update';
 import { TextX } from '../text-x';
@@ -53,6 +54,76 @@ function converge(body: IDocumentBody, alice: TextXAction[], bob: TextXAction[],
 }
 
 describe('tracked document text', () => {
+    it('restores the same paragraph identities on independent replays of a rejected paragraph deletion', () => {
+        const pending: IDocumentBody = {
+            dataStream: 'AB\rC\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'para_source' }, { startIndex: 4, paragraphId: 'para_source_restored_1' }],
+            revisions: {
+                mark: { kind: 'deleteParagraphMark', author: { name: 'Alice' }, at: { offset: 1, bias: 'left' },
+                    fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_source' }] } },
+            },
+        };
+        const actions = buildDocumentRevisionDecision(pending, 'mark', 'reject');
+        const restored = TextX.apply(structuredClone(pending), structuredClone(actions));
+        // The wire operation retains explicit paragraph identities. The local
+        // undo marker may be absent after composition or a network round trip.
+        for (const action of actions) {
+            if (action.t === TextXActionType.INSERT) Reflect.deleteProperty(action.body, RESTORE_INSERTED_PARAGRAPH_IDS);
+        }
+        expect(TextX.apply(structuredClone(pending), actions)).toEqual(restored);
+        expect(restored.dataStream).toBe('A\rB\rC\r\n');
+        const ids = restored.paragraphs!.map((paragraph) => paragraph.paragraphId);
+        expect(new Set(ids).size).toBe(3);
+        expect([ids[0], ids[2]]).toEqual(['para_source', 'para_source_restored_1']);
+    });
+
+    it.each(['left', 'right'] as const)('keeps text inserted inside a concurrent deletion independently reviewable (%s)', (priority) => {
+        const base = { dataStream: '01234567\r\n' };
+        const deleted = track(base, remove(1, 5), 'A');
+        const input = track(base, insert(3, '乙🙂'), 'B');
+        const pending = converge(base, deleted, input, priority);
+        expect(pending.dataStream).toBe('0乙🙂67\r\n');
+        expect(getDocumentReviewedText(pending, 'original')).toBe(base.dataStream);
+        for (const keepInput of [true, false]) {
+            for (const keepDeletion of [true, false]) {
+                const body = structuredClone(pending);
+                for (const [id, revision] of Object.entries(pending.revisions!)) {
+                    const accept = revision.author.id === 'B' ? keepInput : keepDeletion;
+                    TextX.apply(body, buildDocumentRevisionDecision(body, id, accept ? 'accept' : 'reject'));
+                }
+                const text = '0' + (keepDeletion ? '' : '12') + (keepInput ? '乙🙂' : '') + (keepDeletion ? '' : '345') + '67\r\n';
+                expect(body.dataStream).toBe(text);
+                expect(body.revisions).toBeUndefined();
+            }
+        }
+    });
+
+    it.each(['left', 'right'] as const)('keeps a peer input inside a moved word in both delivery orders (%s)', (priority) => {
+        const body = { dataStream: 'abcd xyz\r\n' };
+        let id = 0;
+        const move = trackDocumentTextActions(body, [
+            ...remove(0, 4), ...insert(4, 'abcd'),
+        ], { id: 'A', name: 'A' }, () => 'A' + ++id, '2026-01-01T00:00:00Z', true);
+        const peer = track(body, [{ t: TextXActionType.RETAIN, len: 2 }, { t: TextXActionType.INSERT, len: 3,
+            body: { dataStream: '乙🙂', customRanges: [], customDecorations: [], textRuns: [] } }], 'B');
+        const result = converge(body, move, peer, priority);
+        expect(result.dataStream).toBe(' xyzab乙🙂cd\r\n');
+        expect(getDocumentReviewedText(result, 'original')).toBe(body.dataStream);
+        expect(result.revisions?.B1).toMatchObject({ kind: 'insert', author: { id: 'B' }, spans: [{ start: 6, end: 9 }] });
+        const serial = TextX.apply(structuredClone(body), move);
+        TextX.apply(serial, track(serial, insert(6, '乙🙂'), 'B'));
+        expect(result).toEqual(serial);
+        const projectedMove = TextX.transform(move, peer, priority);
+        const undo = TextX.invert(TextX.makeInvertible(peer, body));
+        const opposite = priority === 'left' ? 'right' : 'left';
+        const relocatedUndo = TextX.transform(undo, projectedMove, opposite);
+        const movedOnly = TextX.apply(structuredClone(result), relocatedUndo);
+        expect(movedOnly).toEqual(TextX.apply(structuredClone(body), move));
+        const bareMove = TextX.transform(projectedMove, undo, priority);
+        expect(TextX.apply(structuredClone(body), bareMove)).toEqual(movedOnly);
+        expect(TextX.apply(movedOnly, TextX.transform(peer, bareMove, opposite))).toEqual(result);
+    });
+
     it('requires a newer writer only for annotation marks inside a tracked span', () => {
         const customBlocks = [4, 2].map((startIndex) => ({ startIndex, blockId: String(startIndex), blockType: BlockType.ANNOTATION_REFERENCE }));
         const schema = (start: number, end: number) => getDocumentReviewSchema({ body: {
@@ -66,6 +137,37 @@ describe('tracked document text', () => {
         expect(schema(4, 5)).toBe(2);
         expect(schema(5, 6)).toBe(1);
         expect(customBlocks.map(({ startIndex }) => startIndex)).toEqual([4, 2]);
+    });
+
+    it.each([0, 2, 4])('restores paragraph identity and current formatting when rejecting a split at %s', (at) => {
+        const body: IDocumentBody = { dataStream: 'abcd\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'para_original' }] };
+        const change: TextXAction = { t: TextXActionType.INSERT, len: 1, body: {
+            dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }],
+        } };
+        TextX.apply(body, track(body, [{ t: TextXActionType.RETAIN, len: at }, change], 'A'));
+        expect(body.paragraphs).toHaveLength(2);
+        body.paragraphs![1].paragraphStyle = { headingId: 'later' };
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe('abcd\r\n');
+        expect(body.paragraphs).toEqual([{ startIndex: 4, paragraphId: 'para_original', paragraphStyle: { headingId: 'later' } }]);
+    });
+
+    it.each([CustomRangeType.HYPERLINK, CustomRangeType.FIELD])('restores a split paragraph containing an inline range (%s)', (rangeType) => {
+        const range = { rangeType, rangeId: 'inline', startIndex: 2, endIndex: 4 };
+        const body: IDocumentBody = {
+            dataStream: 'AB\x1FX\x1E\r\n',
+            paragraphs: [{ startIndex: 5, paragraphId: 'para_original' }],
+            customRanges: [range],
+        };
+        const original = structuredClone(body);
+        const split: TextXAction = { t: TextXActionType.INSERT, len: 1, body: {
+            dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }],
+        } };
+        TextX.apply(body, track(body, [{ t: TextXActionType.RETAIN, len: 1 }, split], 'A'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.dataStream).toBe(original.dataStream);
+        expect(body.paragraphs).toEqual(original.paragraphs);
+        expect(body.customRanges).toEqual(original.customRanges);
     });
 
     it('keeps both authors and independently accepts a deletion in a replacement', () => {
@@ -147,10 +249,124 @@ describe('tracked document text', () => {
         }
     });
 
-    it('reports a stale deletion if a peer inserted inside its source characters', () => {
+    it.each(['ACB', 'ABC', 'BAC', 'BCA', 'CAB', 'CBA'])('restores three overlapping deletions in source order (%s)', (order) => {
+        const base: IDocumentBody = { dataStream: 'Alpha source\r\n' };
+        const operations: Record<string, TextXAction[]> = {
+            A: track(base, remove(1, 4), 'A'),
+            B: track(base, remove(3, 5), 'B'),
+            C: track(base, remove(6, 4), 'C'),
+        };
+        const body = structuredClone(base);
+        const history: TextXAction[][] = [];
+        for (const author of order) {
+            const rebased = history.reduce((op, peer) => TextX.transform(op, peer, 'right'), operations[author]);
+            TextX.apply(body, rebased);
+            history.push(rebased);
+        }
+        expect(body.dataStream).toBe('Ace\r\n');
+        expect(getDocumentReviewedText(body, 'original')).toBe(base.dataStream);
+        for (const id of Object.keys(body.revisions ?? {})) TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        expect(body.dataStream).toBe(base.dataStream);
+    });
+
+    it('sends identical rejection evidence after peers receive deletions in different orders', () => {
+        const body: IDocumentBody = { dataStream: 'A\r\n', revisions: {} };
+        for (const [order, id] of ['first', 'second', 'third'].entries()) {
+            body.revisions![id] = { kind: 'delete', author: { name: id }, at: { offset: 1, bias: 'left' }, order, fragment: { dataStream: id } };
+        }
+        const peer = { ...body, revisions: Object.fromEntries(Object.entries(body.revisions!).reverse()) };
+        expect(buildDocumentRevisionDecision(body, 'first', 'reject')).toEqual(buildDocumentRevisionDecision(peer, 'first', 'reject'));
+    });
+
+    it('reports a stale deletion if an untracked edit lands inside its source characters', () => {
         const body: IDocumentBody = { dataStream: 'abcde\r\n' };
         const tracked = track(body, remove(1, 2), 'A');
         expect(() => TextX.transform(tracked, insert(2, '!'), 'right')).toThrow('concurrent inserted text');
+    });
+
+    it.each(['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'])('orders two independent inputs within one deletion by source offset (%s)', (order) => {
+        const base: IDocumentBody = { dataStream: '01234567\r\n' };
+        const edits = {
+            A: track(base, remove(1, 5), 'A'),
+            B: track(base, insert(2, '乙'), 'B'),
+            C: track(base, insert(4, '🙂'), 'C'),
+        };
+        const body = structuredClone(base);
+        const committed: TextXAction[][] = [];
+        const preceding: IDocumentBody[] = [];
+        for (const id of order) {
+            let next = edits[id as keyof typeof edits];
+            for (const previous of committed) next = TextX.transform(next, previous, 'right');
+            preceding.push(structuredClone(body));
+            TextX.apply(body, next);
+            committed.push(next);
+        }
+        expect(body.dataStream).toBe('0乙🙂67\r\n');
+        expect(getDocumentReviewedText(body, 'original')).toBe(base.dataStream);
+        for (const [index, author] of [...order].entries()) {
+            let undo = TextX.invert(TextX.makeInvertible(structuredClone(committed[index]), preceding[index]));
+            for (const peer of committed.slice(index + 1)) undo = TextX.transform(undo, peer, 'right');
+            const rollback = TextX.apply(structuredClone(body), undo);
+            expect(rollback.dataStream).toBe(author === 'A' ? '01乙23🙂4567\r\n' : author === 'B' ? '0🙂67\r\n' : '0乙67\r\n');
+            expect(getDocumentReviewedText(rollback, 'original')).toBe(base.dataStream);
+            const redo = TextX.invert(TextX.makeInvertible(undo, body));
+            expect(TextX.apply(rollback, redo)).toEqual(body);
+        }
+        for (const [id, revision] of Object.entries(body.revisions!)) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, revision.author.id === 'A' ? 'reject' : 'accept'));
+        }
+        expect(body.dataStream).toBe('01乙23🙂4567\r\n');
+    });
+
+    it('restores the suffix after both inputs when two authors type at the same offset', () => {
+        const base: IDocumentBody = { dataStream: '01234567\r\n' };
+        const first = track(base, insert(2, '乙'), 'B');
+        const second = TextX.transform(track(base, insert(2, '🙂'), 'C'), first, 'right');
+        const deletion = TextX.transform(TextX.transform(track(base, remove(1, 5), 'A'), first, 'right'), second, 'right');
+        const pending = TextX.apply(TextX.apply(TextX.apply(structuredClone(base), first), second), deletion);
+        for (const [id, r] of Object.entries(pending.revisions!)) {
+            TextX.apply(pending, buildDocumentRevisionDecision(pending, id, r.author.id === 'A' ? 'reject' : 'accept'));
+        }
+        expect(pending.dataStream).toBe('01乙🙂234567\r\n');
+    });
+
+    it.each(['deletion', 'input'])('submits the same undo as the stored concurrent %s', (kind) => {
+        const base: IDocumentBody = { dataStream: 'Alpha source\r\n', paragraphs: [{ startIndex: 12, paragraphId: 'sentence' }] };
+        const deletion = track(base, [...insert(6, ''), { t: TextXActionType.DELETE, len: 6 }], 'A');
+        const input = track(base, insert(8, 'é中🙂'), 'B');
+        const [own, peer] = kind === 'deletion' ? [deletion, input] : [input, deletion];
+        const peerDoc = TextX.apply(structuredClone(base), peer);
+        const ownOnPeer = TextX.transform(own, peer, 'right');
+        const storedUndo = TextX.invert(TextX.makeInvertible(ownOnPeer, peerDoc));
+        const localUndo = TextX.invert(TextX.makeInvertible(own, base));
+        const peerOnOwn = TextX.transform(peer, own, 'left');
+        const submitted = TextX.transform(localUndo, peerOnOwn, 'right');
+        expect(JSON.parse(JSON.stringify(submitted))).toEqual(JSON.parse(JSON.stringify(storedUndo)));
+        const current = TextX.apply(structuredClone(peerDoc), ownOnPeer);
+        expect(TextX.apply(current, submitted)).toEqual(peerDoc);
+    });
+
+    it.each(['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'])('moves both editors’ input with the original word (%s)', (order) => {
+        const base: IDocumentBody = { dataStream: 'alpha source beta\r\n' };
+        let id = 0;
+        const edits = {
+            A: trackDocumentTextActions(base, [...remove(6, 6), ...insert(5, 'source')],
+                { id: 'A', name: 'A' }, () => 'A' + ++id, '2026-01-01T00:00:00Z', true),
+            B: track(base, insert(8, '乙'), 'B'),
+            C: track(base, insert(10, '🙂'), 'C'),
+        };
+        const body = structuredClone(base);
+        const committed: TextXAction[][] = [];
+        for (const author of order) {
+            let next = edits[author as keyof typeof edits];
+            for (const previous of committed) next = TextX.transform(next, previous, 'right');
+            TextX.apply(body, next);
+            committed.push(next);
+        }
+        expect(body.dataStream).toBe('alpha  betaso乙ur🙂ce\r\n');
+        expect(getDocumentReviewedText(body, 'original')).toBe(base.dataStream);
+        expect(body.revisions?.B1).toMatchObject({ spans: [{ start: 13, end: 14 }] });
+        expect(body.revisions?.C1).toMatchObject({ spans: [{ start: 16, end: 18 }] });
     });
 
     it('reports a stale decision when a peer is capturing the same source in a new deletion', () => {
@@ -371,6 +587,16 @@ describe('tracked document text', () => {
                 expect(next.dataStream).toBe(keep ? 'Left\rRight\r\n' : 'LeftRight\r\n');
             }
         }
+    });
+
+    it.each([['mark', 'text'], ['text', 'mark']])('restores the previous terminal paragraph when rejecting a move (%s first)', (first, second) => {
+        const author = { name: 'Alice' };
+        const body: IDocumentBody = { dataStream: 'A\rB\r\n', revisions: {
+            text: { kind: 'insert', moveId: 'move', author, spans: [{ start: 2, end: 3 }] },
+            mark: { kind: 'insertParagraphMark', moveId: 'move', author, spans: [{ start: 3, end: 4 }] },
+        } };
+        for (const id of [first, second]) TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        expect(body.dataStream).toBe('A\r\n');
     });
 
     it('keeps the final paragraph of a note when rejecting its tracked terminating mark', () => {

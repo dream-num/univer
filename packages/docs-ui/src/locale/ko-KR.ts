@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: '개체',
             footnote: '각주',
             endnote: '미주',
+            formattedTable: '표 서식 변경',
             tableRow: '표 행',
             paragraphMark: '단락 기호',
             acceptThis: '이 변경 내용 적용',

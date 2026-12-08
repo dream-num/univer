@@ -40,7 +40,7 @@ import { DocUIController } from '../ui.controller';
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((dispose) => dispose()));
 
-function createTestBed(editable: boolean) {
+function createTestBed(editable: boolean, preserveFieldResultsOnOpen = false) {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
     const injector = univer.__getInjector();
@@ -54,7 +54,7 @@ function createTestBed(editable: boolean) {
     injector.add([DocUIController]);
     univer.registerPlugin(UniverDocsPlugin);
     const instances = injector.get(IUniverInstanceService);
-    const model = instances.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, { id: 'field-refresh-doc', body: { dataStream: 'Read me\r\n' }, documentStyle: {} }, { makeCurrent: false });
+    const model = instances.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, { id: 'field-refresh-doc', body: { dataStream: 'Read me\r\n' }, documentStyle: {} }, { makeCurrent: false, preserveFieldResultsOnOpen });
     const other = instances.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, { id: 'other-doc', body: { dataStream: 'Other\r\n' }, documentStyle: {} }, { makeCurrent: false });
     const permissions = injector.get(IPermissionService);
     setDocumentPermissionValue(permissions, model.getUnitId(), model.getUnitId(), UnitAction.Edit, editable);
@@ -65,6 +65,14 @@ function createTestBed(editable: boolean) {
 }
 
 describe('Doc UI automatic field refresh', () => {
+    it('preserves stored results in a shared document when switching between documents', () => {
+        const h = createTestBed(true, true);
+        h.instances.setCurrentUnitForType(h.model.getUnitId());
+        h.instances.setCurrentUnitForType(h.other.getUnitId());
+        h.instances.setCurrentUnitForType(h.model.getUnitId());
+        expect(h.syncExecuteCommand).not.toHaveBeenCalledWith(RefreshHeaderFooterFieldsCommand.id, { unitId: h.model.getUnitId(), onOpen: true });
+    });
+
     it.each([false, true])('refreshes on open only when the current document is editable (editable: %s)', (editable) => {
         const h = createTestBed(editable);
         h.instances.setCurrentUnitForType(h.model.getUnitId());

@@ -150,7 +150,8 @@ export class DocUIController extends Disposable {
                 return;
             }
             const unitId = model.getUnitId();
-            if (!getDocumentPermissionValue(this._injector.get(IPermissionService), unitId, unitId, UnitAction.Edit)) {
+            if (this._univerInstanceService.getUnitCreateOptions(unitId)?.preserveFieldResultsOnOpen ||
+                !getDocumentPermissionValue(this._injector.get(IPermissionService), unitId, unitId, UnitAction.Edit)) {
                 return;
             }
             refreshed.add(model);

@@ -30,6 +30,7 @@ const locale: typeof enUS = {
             object: 'شیء',
             footnote: 'پانویس',
             endnote: 'پی‌نوشت',
+            formattedTable: 'قالب‌بندی جدول',
             tableRow: 'ردیف جدول',
             paragraphMark: 'نشانهٔ پاراگراف',
             acceptThis: 'پذیرش این تغییر',

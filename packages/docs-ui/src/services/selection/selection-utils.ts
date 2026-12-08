@@ -544,7 +544,7 @@ export function getCanvasOffsetByEngine(engine: Nullable<Engine>) {
     };
 }
 
-export function getParagraphInfoByGlyph(node: IDocumentSkeletonGlyph) {
+export function getParagraphInfoByGlyph(node: IDocumentSkeletonGlyph, dataStream?: string) {
     const line = node.parent?.parent;
     const column = line?.parent;
 
@@ -554,6 +554,17 @@ export function getParagraphInfoByGlyph(node: IDocumentSkeletonGlyph) {
 
     const { paragraphIndex } = line;
     const lines = column.lines.filter((line) => line.paragraphIndex === paragraphIndex);
+    const st = lines[0].st;
+    if (dataStream != null && node.parent?.st != null) {
+        let offset = node.parent.st;
+        for (const glyph of node.parent.glyphGroup) {
+            if (glyph === node) {
+                return { st, ed: paragraphIndex, content: dataStream.slice(st, paragraphIndex + 1), nodeIndex: offset - st };
+            }
+            offset += glyph.count;
+        }
+        return;
+    }
     let nodeIndex = -1;
     let content = '';
     let hasFound = false;

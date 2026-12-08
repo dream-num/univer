@@ -119,6 +119,7 @@ export type { IDocLayoutStartOptions } from './services/doc-layout-executor.serv
 export { assertDirectDocumentEdit } from './services/doc-direct-review-validation';
 export type { IDocumentWordCommentRoot } from './services/doc-review.service';
 export { buildDocumentReviewActions, buildSuggestedDocumentEdit, checkDirectDocumentReviewEdit, DocReviewService, getDocumentReviewCardContent, getDocumentReviewTextEdit, getDocumentRevisionContent, isDocumentCommentReferenceArchived, matchesDocumentCommentReference, registerDocumentReviewCommentLookup, validateDocumentReviewSubmission } from './services/doc-review.service';
+export { formatShortDateField } from './services/review-date-field';
 export type { DocumentWriteMode, IDocumentReviewSubmission } from './services/doc-review.service';
 export {
     DOC_SELECTION_OPTION_PRESERVE_CARET,

@@ -633,6 +633,68 @@ function getReviewDecisionMembers(
     return members;
 }
 
+function applyReviewedTableChanges(
+    document: DocumentDataModel,
+    segmentId: string,
+    body: IDocumentBody,
+    submission: Extract<IDocumentReviewSubmission, { kind: 'decision' }>,
+    members: string[] | undefined,
+    actions: TextXAction[]
+): { actions: TextXAction[]; restoreTable: JSONXActions } {
+    const { revisionId } = submission;
+    const revision = body.revisions![revisionId];
+    let restoreTable: JSONXActions = null;
+    if (revision.kind === 'format' && revision.tableId) {
+        const children = (members?.slice(1) ?? []).map((id) => body.revisions![id]).filter((child) => child.kind === 'format');
+        const grid = children.find((child) => child.target === 'tableGrid');
+        const competing = grid?.tableSizeRevisionId === revisionId ? reviewCompetingResizes(body, revision, grid, submission.decision) : undefined;
+        if (competing?.updates.length) {
+            const updates = TextX.makeInvertible([{ t: TextXActionType.RETAIN, len: 0, revisionUpdates: competing.updates }], body);
+            actions = TextX.compose(actions, updates);
+        }
+        if (submission.decision === 'reject') {
+            restoreTable = rejectTableFormat(document, segmentId, competing?.size ?? revision, competing?.grid ?? grid);
+            for (const child of children) {
+                restoreTable = JSONX.compose(restoreTable, rejectTableFormat(document, segmentId, child === grid && competing ? competing.grid : child));
+            }
+        }
+    } else {
+        const rows = (members ?? [revisionId]).map((id) => body.revisions![id]).filter((r) =>
+            (r.kind === 'insert' && !!r.tableRow && submission.decision === 'reject') || (r.kind === 'deleteTableRow' && submission.decision === 'accept'));
+        restoreTable = removeRevisedRows(document, segmentId, rows);
+        if ((revision.kind === 'deleteTableCell' && submission.decision === 'accept') ||
+            (revision.kind === 'insert' && revision.tableCell && submission.decision === 'reject')) {
+            const effect = revision.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
+            if (effect?.removeCells !== 0) restoreTable = removeRevisedCell(document, segmentId, revision.tableCell!.tableId, revision.spans[0].start, effect?.removeCells);
+        }
+    }
+    return { actions, restoreTable };
+}
+
+function replayArchivedDecision(
+    review: IDocumentReview,
+    body: IDocumentBody,
+    segmentId: string,
+    submission: Extract<IDocumentReviewSubmission, { kind: 'decision' }>,
+    archived: NonNullable<IDocumentReview['decisions']>[string]
+): null {
+    const { revisionId } = submission;
+    const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
+    if (submission.groupRevisionIds !== undefined &&
+        (!Array.isArray(submission.groupRevisionIds) || !archived.groupRevisionIds ||
+            !Tools.diffValue(archived.groupRevisionIds, submission.groupRevisionIds) ||
+            !archived.groupRevisionIds.every((id) => {
+                const member = review.decisions?.[id];
+                return !body.revisions?.[id] && member?.result === archived.result && (member.segmentId ?? '') === segmentId;
+            }))) {
+        throw new Error('Conflicting revision group decision.');
+    }
+    if (archived.result === result) return null;
+    throw new Error('Conflicting revision decision.', {
+        cause: { reviewDecision: { revisionId, result: archived.result } },
+    });
+}
+
 /** Deterministic mutation shared by the submitting client and the collaboration authority. */
 export function buildDocumentReviewActions(
     document: DocumentDataModel,
@@ -653,19 +715,7 @@ export function buildDocumentReviewActions(
 
     const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
     if (!pending && archived) {
-        if (submission.groupRevisionIds !== undefined &&
-            (!Array.isArray(submission.groupRevisionIds) || !archived.groupRevisionIds ||
-                !Tools.diffValue(archived.groupRevisionIds, submission.groupRevisionIds) ||
-                !archived.groupRevisionIds.every((id) => {
-                    const member = review?.decisions?.[id];
-                    return !body.revisions?.[id] && member?.result === archived.result && (member.segmentId ?? '') === segmentId;
-                }))) {
-            throw new Error('Conflicting revision group decision.');
-        }
-        if (archived.result === result) return null;
-        throw new Error('Conflicting revision decision.', {
-            cause: { reviewDecision: { revisionId, result: archived.result } },
-        });
+        return replayArchivedDecision(review!, body, segmentId, submission, archived);
     }
     const revision = body.revisions![revisionId];
     const note = snapshot.notes?.[segmentId];
@@ -712,31 +762,9 @@ export function buildDocumentReviewActions(
             decisions[update.revisionId] = { author, date, result: 'invalidated', ...location };
         }
     }
-    let restoreTable: JSONXActions = null;
-    if (revision.kind === 'format' && revision.tableId) {
-        const children = (members?.slice(1) ?? []).map((id) => body.revisions![id]).filter((child) => child.kind === 'format');
-        const grid = children.find((child) => child.target === 'tableGrid');
-        const competing = grid?.tableSizeRevisionId === revisionId ? reviewCompetingResizes(body, revision, grid, submission.decision) : undefined;
-        if (competing?.updates.length) {
-            const updates = TextX.makeInvertible([{ t: TextXActionType.RETAIN, len: 0, revisionUpdates: competing.updates }], body);
-            actions = TextX.compose(actions, updates);
-        }
-        if (submission.decision === 'reject') {
-            restoreTable = rejectTableFormat(document, segmentId, competing?.size ?? revision, competing?.grid ?? grid);
-            for (const child of children) {
-                restoreTable = JSONX.compose(restoreTable, rejectTableFormat(document, segmentId, child === grid && competing ? competing.grid : child));
-            }
-        }
-    } else {
-        const rows = (members ?? [revisionId]).map((id) => body.revisions![id]).filter((r) =>
-            (r.kind === 'insert' && !!r.tableRow && submission.decision === 'reject') || (r.kind === 'deleteTableRow' && submission.decision === 'accept'));
-        restoreTable = removeRevisedRows(document, segmentId, rows);
-        if ((revision.kind === 'deleteTableCell' && submission.decision === 'accept') ||
-            (revision.kind === 'insert' && revision.tableCell && submission.decision === 'reject')) {
-            const effect = revision.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
-            if (effect?.removeCells !== 0) restoreTable = removeRevisedCell(document, segmentId, revision.tableCell!.tableId, revision.spans[0].start, effect?.removeCells);
-        }
-    }
+    const tableChanges = applyReviewedTableChanges(document, segmentId, body, submission, members, actions);
+    actions = tableChanges.actions;
+    let restoreTable = tableChanges.restoreTable;
     if (scoped && members) {
         const source = members.map((id) => body.revisions![id]).find((r) => r.kind === 'delete' && r.moveRange?.tableId);
         const tableId = source?.moveRange?.tableId;

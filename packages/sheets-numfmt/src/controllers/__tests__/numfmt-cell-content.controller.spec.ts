@@ -210,6 +210,24 @@ describe('SheetsNumfmtCellContentController', () => {
         expect(getInterceptedCell(worksheet, workbook, 1, 0, get)?.v).toBe('123');
     });
 
+    it('formats repeated reads without rewriting a numeric cell supplied by another interceptor', () => {
+        get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const cell = { v: 12.345, t: CellValueType.NUMBER };
+        const intercept = get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            handler: (_cell, _location, next) => next(cell),
+        });
+        try {
+            numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+            expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('12.35');
+            expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('12.35');
+            expect(cell.v).toBe(12.345);
+        } finally {
+            intercept.dispose();
+        }
+    });
+
     it('refreshes already formatted cells when the number grouping region changes', async () => {
         get(SheetsNumfmtCellContentController);
         const worksheet = workbook.getSheetBySheetId('sheet1')!;

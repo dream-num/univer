@@ -63,10 +63,11 @@ import {
     UpdateCommentMutation,
 } from '@univerjs/thread-comment';
 import { ComponentManager, IShortcutService, ISidebarService, RediContext, USER_INFO_COMPONENT } from '@univerjs/ui';
-import { act } from 'react';
+import { act, forwardRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import enUS from '../../locale/en-US';
 import zhCN from '../../locale/zh-CN';
@@ -584,6 +585,33 @@ describe('ThreadCommentTree', () => {
         container?.remove();
         root = undefined;
         container = undefined;
+    });
+
+    it('keeps a reopened sheet edit open when an earlier save finishes', async () => {
+        const testBed = createTreeTestBed();
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread' }));
+        let finishSave!: (success: boolean) => void;
+        const execute = testBed.commandService.executeCommand.bind(testBed.commandService);
+        vi.spyOn(testBed.commandService, 'executeCommand').mockImplementation((id, params) => (
+            id === UpdateCommentCommand.id ? new Promise<boolean>((resolve) => { finishSave = resolve; }) : execute(id, params)
+        ) as never);
+        const Editor = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>((props, _ref) => props.id
+            ? (
+                <div data-editing={props.id}>
+                    <button onClick={() => props.onSave?.({ text: props.comment!.text })}>Submit edit</button>
+                    <button onClick={props.onCancel}>Cancel edit</button>
+                </div>
+            )
+            : null);
+        const rendered = renderTree(testBed.injector, <ThreadCommentTree id="root-thread" unitId={UNIT_ID} subUnitId={SHEET_ID} refStr="A1" type={UniverInstanceType.UNIVER_SHEET} getSubUnitName={() => ''} location={ThreadCommentTreeLocation.PANEL} EditorComponent={Editor} DropdownComponent={({ overlay }) => <>{overlay}</>} />);
+        root = rendered.root;
+        container = rendered.container;
+        act(() => getButton(container!, 'thread-comment-ui.item.edit').click());
+        await act(async () => getButton(container!, 'Submit edit').click());
+        act(() => getButton(container!, 'Cancel edit').click());
+        act(() => getButton(container!, 'thread-comment-ui.item.edit').click());
+        await act(async () => finishSave(true));
+        expect(container.querySelector('[data-editing="root-thread"]')).not.toBeNull();
     });
 
     it('keeps timestamps left-to-right inside RTL comment rows', () => {

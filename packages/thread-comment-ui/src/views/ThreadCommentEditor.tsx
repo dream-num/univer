@@ -21,7 +21,6 @@ import {
     BuildTextUtils,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     ICommandService,
-    Injector,
     LocaleService,
     Tools,
     UniverInstanceType,
@@ -38,11 +37,9 @@ import { KeyCode, useDependency } from '@univerjs/ui';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../locale/types';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
-import { ThreadCommentDraftService } from '../services/thread-comment-draft.service';
-import { focusThreadCommentEditor, getThreadCommentEditorDraftKey } from './thread-comment-editor/util';
+import { focusThreadCommentEditor } from './thread-comment-editor/util';
 
 export interface IThreadCommentEditorProps {
-    preserveDraft?: boolean;
     id?: string;
     isNewThread?: boolean;
     comment?: Pick<IThreadComment, 'attachments' | 'text' | 'mentions'>;
@@ -79,12 +76,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const submittingRef = useRef(false);
     const mountedRef = useRef(true);
     const editorService = useDependency(IEditorService);
-    const preserveDraft = props.preserveDraft === true && props.isNewThread !== true;
-    const injector = useDependency(Injector);
-    const drafts = preserveDraft ? injector.get(ThreadCommentDraftService) : undefined;
-    const draftKey = getThreadCommentEditorDraftKey(editorId, props.id);
-    const draftToken = useRef(drafts?.getEditorDraftToken(unitId)).current;
-    const initialBody = useRef(drafts?.getEditorDraft(unitId, draftKey) ?? comment?.text).current;
+    const initialBody = comment?.text;
     const editorRef = useRef<Editor>(null);
     const rootEditorId = type === UniverInstanceType.UNIVER_DOC ? DOCS_NORMAL_EDITOR_UNIT_ID_KEY : unitId;
     const [canSubmit, setCanSubmit] = useState(() => (
@@ -132,9 +124,6 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             }
             focusThreadCommentEditor(editorService, editorId, editorRef.current);
             const documentData = getSnapshot(text);
-            if (drafts && draftToken !== undefined) {
-                drafts.setEditorDraft(unitId, draftKey, documentData.body, draftToken);
-            }
             editorRef.current?.setDocumentData(documentData, [{
                 startOffset: documentData.body!.dataStream.length - 2,
                 endOffset: documentData.body!.dataStream.length - 2,
@@ -152,7 +141,6 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
         }
 
         const newText = Tools.deepClone(currentEditor.getDocumentData().body);
-        const sentRevision = drafts && draftToken !== undefined ? drafts.setEditorDraft(unitId, draftKey, newText, draftToken) : undefined;
         submittingRef.current = true;
         setSubmitting(true);
         try {
@@ -161,9 +149,6 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                 text: newText!,
             });
             if (success === false) {
-                return;
-            }
-            if (drafts && draftToken !== undefined && !drafts.completeEditorDraft(unitId, draftKey, draftToken, sentRevision)) {
                 return;
             }
             if (!mountedRef.current) {
@@ -224,9 +209,6 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                     initialValue={initialBody && getSnapshot(initialBody)}
                     onChange={(data) => {
                         setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''));
-                        if (drafts && draftToken !== undefined) {
-                            drafts.setEditorDraft(unitId, draftKey, data.body, draftToken);
-                        }
                     }}
                     onFocusChange={(isFocus) => isFocus && setEditing(isFocus)}
                     isSingle={false}
@@ -246,9 +228,6 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                         <Button
                             type="button"
                             onClick={() => {
-                                if (drafts && draftToken !== undefined) {
-                                    drafts.setEditorDraft(unitId, draftKey, undefined, draftToken);
-                                }
                                 const currentEditor = editorRef.current;
                                 currentEditor?.blur();
                                 currentEditor?.replaceText('', false);

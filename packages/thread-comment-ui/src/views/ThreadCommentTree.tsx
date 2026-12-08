@@ -55,7 +55,6 @@ export enum ThreadCommentTreeLocation {
 };
 
 export interface IThreadCommentTreeProps {
-    preserveDraft?: boolean;
     full?: boolean;
     id?: string;
     unitId: string;
@@ -82,7 +81,6 @@ export interface IThreadCommentTreeProps {
 }
 
 export interface IThreadCommentItemProps {
-    preserveDraft?: boolean;
     item: IThreadComment;
     unitId: string;
     subUnitId: string;
@@ -118,20 +116,18 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
         threadCommentEditorId,
         DropdownComponent,
         EditorComponent,
-        preserveDraft,
     } = props;
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const regionService = useDependency(RegionService);
     const userManagerService = useDependency(UserManagerService);
-    const editorOwner = useObservable(userManagerService.currentUser$, userManagerService.getCurrentUser());
     const editEpochRef = useRef(0);
     useEffect(() => {
         editEpochRef.current++;
         return () => {
             editEpochRef.current++;
         };
-    }, [editing, editorOwner?.userID]);
+    }, [editing]);
     useObservable(userManagerService.userChange$);
     const user = userManagerService.getUser(item.personId);
     const userInfo = { userId: item.personId, name: user?.name || item.authorName, avatar: user?.avatar };
@@ -334,8 +330,6 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
             {editing
                 ? (
                     <EditorComponent
-                        preserveDraft={preserveDraft}
-                        key={editorOwner?.userID}
                         type={type}
                         id={item.id}
                         comment={item}
@@ -449,7 +443,6 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         full,
         DropdownComponent = Dropdown,
         EditorComponent = ThreadCommentEditor,
-        preserveDraft,
     } = props;
     const threadCommentModel = useDependency(ThreadCommentModel);
     const [isHover, setIsHover] = useState(false);
@@ -683,7 +676,6 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                             threadCommentEditorId={threadCommentEditorId}
                             DropdownComponent={DropdownComponent}
                             EditorComponent={EditorComponent}
-                            preserveDraft={preserveDraft}
                             onClose={onClose}
                             onEditingChange={(editing) => {
                                 if (editing) {
@@ -721,8 +713,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
             {editorVisible && (
                 <div>
                     <EditorComponent
-                        preserveDraft={preserveDraft}
-                        key={`${autoFocus}-${currentUser?.userID}`}
+                        key={`${autoFocus}`}
                         ref={editorRef}
                         isNewThread={!comments}
                         type={type}

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { describe, expect, it } from 'vitest';
+import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
@@ -153,6 +153,29 @@ describe('Test vlookup', () => {
             ) as BaseValueObject;
 
             expect(getObjectValue(resultObject)).toStrictEqual([['Zero']]);
+        });
+
+        it('Empty string lookup value should not match blank cells but matches empty-string cells', async () => {
+            const call = (tableArray: ArrayValueObject) => getObjectValue(testFunction.calculate(
+                StringValueObject.create(''),
+                tableArray,
+                NumberValueObject.create(2),
+                NumberValueObject.create(0)
+            ) as BaseValueObject);
+
+            expect(call(ArrayValueObject.createByArray([[null, 'Blank'], [1, 'One']]))).toStrictEqual([[ErrorType.NA]]);
+            expect(call(ArrayValueObject.createByArray([[null, 'Blank'], ['', 'Empty']]))).toStrictEqual([['Empty']]);
+        });
+
+        it('Blank lookup value without a zero in the lookup column returns #N/A', async () => {
+            const resultObject = testFunction.calculate(
+                NullValueObject.create(),
+                ArrayValueObject.createByArray([[null, 'Blank'], [1, 'One']]),
+                NumberValueObject.create(2),
+                NumberValueObject.create(0)
+            ) as BaseValueObject;
+
+            expect(getObjectValue(resultObject)).toStrictEqual([[ErrorType.NA]]);
         });
 
         it('LookupValue is array, colIndexNum is single cell', async () => {

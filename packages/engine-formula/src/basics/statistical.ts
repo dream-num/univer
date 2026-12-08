@@ -811,6 +811,14 @@ function preciseIncompleteBeta(x: number, alpha: number, beta: number): number {
     return 1 - bt * preciseBetaContinuedFraction(1 - x, beta, alpha) / beta;
 }
 
+/**
+ * Excel truncates non-integer degrees of freedom, but first normalizes the value to 15 significant digits,
+ * so 199.99999999999997 becomes 200 (not 199).
+ */
+export function truncateDegreesOfFreedom(value: number): number {
+    return Math.floor(Number(value.toPrecision(15)));
+}
+
 export function studentTINV(probability: number, degFreedom: number): number {
     let x = betaINV(2 * Math.min(probability, 1 - probability), 0.5 * degFreedom, 0.5);
     x = Math.sqrt(degFreedom * (1 - x) / x);

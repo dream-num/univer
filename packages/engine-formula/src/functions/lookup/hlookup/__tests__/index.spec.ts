@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { describe, expect, it } from 'vitest';
+import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 import { Hlookup } from '../index';
 
@@ -202,5 +202,20 @@ describe('Excel lookup error precedence', () => {
             );
             expect(result.getValue()).toBe(expected);
         }
+    });
+
+    it('exact match with an empty lookup value never matches blank cells', () => {
+        const fn = new Hlookup(FUNCTION_NAMES_LOOKUP.HLOOKUP);
+        const call = (lookup: BaseValueObject, table: ArrayValueObject) => fn.calculate(lookup, table, NumberValueObject.create(2), NumberValueObject.create(0)) as BaseValueObject;
+
+        const noZero = ArrayValueObject.createByArray([[null, 1], ['Blank', 'One']]);
+        expect(call(NullValueObject.create(), noZero).getValue()).toBe(ErrorType.NA);
+        expect(call(StringValueObject.create(''), noZero).getValue()).toBe(ErrorType.NA);
+
+        const withZero = ArrayValueObject.createByArray([[null, 0], ['Blank', 'Zero']]);
+        expect(call(NullValueObject.create(), withZero).getValue()).toBe('Zero');
+
+        const withEmptyString = ArrayValueObject.createByArray([[null, ''], ['Blank', 'Empty']]);
+        expect(call(StringValueObject.create(''), withEmptyString).getValue()).toBe('Empty');
     });
 });

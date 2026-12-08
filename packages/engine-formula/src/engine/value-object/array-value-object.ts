@@ -1374,6 +1374,13 @@ export class ArrayValueObject extends BaseValueObject {
      *
      */
     override var(ddof: number = 0): BaseValueObject {
+        // Excel returns #DIV/0! when the count of numeric values minus ddof is not positive
+        // (STDEV.S/VAR.S with fewer than 2 values, STDEV.P/VAR.P with none).
+        const numericCount = this.count().getValue() as number;
+        if (numericCount - ddof <= 0) {
+            return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+        }
+
         const mean = this.mean();
 
         // let isError = null;

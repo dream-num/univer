@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
 import { Iferror } from '../index';
 
@@ -92,6 +92,34 @@ describe('Test iferror function', () => {
             });
             const result = testFunction.calculate(value, valueIfError);
             expect(transformToValue(result.getArrayValue())).toStrictEqual([[1, 1, 1], ['a1', 'a2', 'a3'], ['a1', 'a2', 'a3']]);
+        });
+
+        it('Blank cells returned as values become 0 (Excel), real errors are replaced', () => {
+            const value = ArrayValueObject.create({
+                calculateValueList: transformToValueObject([
+                    [1],
+                    [null],
+                    ['#N/A'],
+                ]),
+                rowCount: 3,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            const result = testFunction.calculate(value, StringValueObject.create(''));
+            expect(transformToValue(result.getArrayValue())).toStrictEqual([[1], [0], ['']]);
+            // must be a real number so aggregates such as STDEV/AVERAGE count it, not a blank
+            const blank = (result as ArrayValueObject).get(1, 0)!;
+            expect(blank.isNull()).toBe(false);
+            expect(blank.isNumber()).toBe(true);
+        });
+
+        it('Single blank cell becomes 0', () => {
+            const result = testFunction.calculate(NullValueObject.create(), StringValueObject.create(''));
+            expect(result.isNull()).toBe(false);
+            expect(result.getValue()).toBe(0);
         });
     });
 });

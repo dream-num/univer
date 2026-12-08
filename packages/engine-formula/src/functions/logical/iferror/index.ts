@@ -18,6 +18,7 @@ import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/r
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
+import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
 export class Iferror extends BaseFunction {
@@ -32,7 +33,12 @@ export class Iferror extends BaseFunction {
         valueIfError = this._toValueObject(valueIfError);
 
         if (!value.isArray()) {
-            return value.isError() ? valueIfError : value;
+            if (value.isError()) {
+                return valueIfError;
+            }
+
+            // Excel converts a blank reference to 0 when it is returned as a value
+            return value.isNull() ? NumberValueObject.create(0) : value;
         }
 
         // get max row length
@@ -53,6 +59,9 @@ export class Iferror extends BaseFunction {
         valueArray.iterator((value, rowIndex, columnIndex) => {
             if (value?.isError()) {
                 valueArray.set(rowIndex, columnIndex, valueIfErrorArray.get(rowIndex, columnIndex));
+            } else if (value == null || value.isNull()) {
+                // blank cells of the referenced range become 0 in the returned array, only real errors are replaced
+                valueArray.set(rowIndex, columnIndex, NumberValueObject.create(0));
             }
         });
 

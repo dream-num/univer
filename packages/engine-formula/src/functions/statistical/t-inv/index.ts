@@ -17,7 +17,7 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { studentTINV } from '../../../basics/statistical';
+import { studentTINV, truncateDegreesOfFreedom } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -80,7 +80,7 @@ export class TInv extends BaseFunction {
         const [_probabilityObject, _degFreedomObject] = variants as BaseValueObject[];
 
         const probabilityValue = +_probabilityObject.getValue();
-        const degFreedomValue = Math.floor(+_degFreedomObject.getValue());
+        const degFreedomValue = truncateDegreesOfFreedom(+_degFreedomObject.getValue());
 
         if (probabilityValue <= 0 || probabilityValue > 1 || degFreedomValue < 1 || degFreedomValue > 10 ** 10) {
             return ErrorValueObject.create(ErrorType.NUM);

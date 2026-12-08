@@ -21,6 +21,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { getExactBlankLookupMatch } from '../exact-blank-search';
 
 export class Hlookup extends BaseFunction {
     override minParams = 3;
@@ -95,6 +96,12 @@ export class Hlookup extends BaseFunction {
         }
 
         if (rangeLookupValue === 0) {
+            const blankMatch = getExactBlankLookupMatch(value, searchArray);
+
+            if (blankMatch) {
+                return this._blankResultAsZero(resultArray.pickRaw(blankMatch)[0]?.[0] || ErrorValueObject.create(ErrorType.NA));
+            }
+
             return this._blankResultAsZero(this.equalSearch(value, searchArray, resultArray));
         }
 

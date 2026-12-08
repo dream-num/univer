@@ -17,8 +17,9 @@
 import { describe, expect, it } from 'vitest';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_STATISTICAL } from '../../functions/statistical/function-names';
+import { TInv } from '../../functions/statistical/t-inv';
 import { TInv2t } from '../../functions/statistical/t-inv-2t';
-import { studentTINV } from '../statistical';
+import { studentTINV, truncateDegreesOfFreedom } from '../statistical';
 
 // Reference sources (independent of the engine):
 // - df=1 and df=2: closed forms, t = tan(pi/2 * (1 - p)) and t = (1 - p) * sqrt(2 / (1 - (1 - p)^2)) for two-tailed p.
@@ -42,5 +43,24 @@ describe('studentTINV precision', () => {
 
     it('keeps the sign for the lower half', () => {
         expect(studentTINV(0.025, 167)).toBeCloseTo(-1.9742709570280526, 12);
+    });
+
+    it('truncates df after normalizing to 15 significant digits', () => {
+        expect(truncateDegreesOfFreedom(199.99999999999997)).toBe(200);
+        expect(truncateDegreesOfFreedom(200.7)).toBe(200);
+        expect(truncateDegreesOfFreedom(10)).toBe(10);
+        expect(truncateDegreesOfFreedom(9.999999999999)).toBe(9);
+    });
+
+    it('T.INV.2T and T.INV treat df=199.99999999999997 as 200', () => {
+        const p = NumberValueObject.create(0.05);
+        const nearly200 = NumberValueObject.create(199.99999999999997);
+        const exact200 = NumberValueObject.create(200);
+
+        const twoTail = new TInv2t(FUNCTION_NAMES_STATISTICAL.T_INV_2T);
+        expect(twoTail.calculate(p, nearly200).getValue()).toBe(twoTail.calculate(p, exact200).getValue());
+
+        const oneTail = new TInv(FUNCTION_NAMES_STATISTICAL.T_INV);
+        expect(oneTail.calculate(p, nearly200).getValue()).toBe(oneTail.calculate(p, exact200).getValue());
     });
 });

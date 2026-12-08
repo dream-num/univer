@@ -16,7 +16,21 @@
 
 import type { Dependency, ICellData, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { BooleanNumber, CellValueType, FormulaType, ICommandService, IConfigService, IUniverInstanceService, LocaleType, LogLevel, RedoCommand, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CellValueType,
+    FormulaType,
+    ICommandService,
+    IConfigService,
+    IUniverInstanceService,
+    LocaleType,
+    LogLevel,
+    RedoCommand,
+    Tools,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import {
     FormulaDataModel,
@@ -189,6 +203,29 @@ describe('UpdateFormulaController', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         testBed?.univer.dispose();
+    });
+
+    it.each(['sync', 'async'])('rejects malformed formula sheet names without changing sheet or formula state (%s)', async (execution) => {
+        const workbook = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+        const sheet = workbook.getSheetBySheetId('sheet1')!;
+        expect(sheet.getCellRaw(10, 0)).toBeUndefined();
+        const snapshot = Tools.deepClone(workbook.getSnapshot());
+        const formulaData = Tools.deepClone(formulaDataModel.getFormulaData());
+        const params = {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 10: { 0: { f: '=25+12' } } },
+            formulaSheetNames: [],
+        };
+
+        const result = execution === 'sync'
+            ? commandService.syncExecuteCommand(SetRangeValuesMutation.id, params)
+            : await commandService.executeCommand(SetRangeValuesMutation.id, params);
+
+        expect(result).toBe(false);
+        expect.soft(sheet.getCellRaw(10, 0)).toBeUndefined();
+        expect.soft(workbook.getSnapshot()).toEqual(snapshot);
+        expect.soft(formulaDataModel.getFormulaData()).toEqual(formulaData);
     });
 
     it('deletes a row referenced by formulas on two sheets and restores references on undo', async () => {

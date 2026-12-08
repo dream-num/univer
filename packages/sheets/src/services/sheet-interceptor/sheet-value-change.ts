@@ -20,6 +20,7 @@ import type {
     IMutationInfo,
     IObjectMatrixPrimitiveType,
     IRange,
+    IUndoRedoCommandInfos,
     Nullable,
     Worksheet,
 } from '@univerjs/core';
@@ -162,16 +163,33 @@ function getWrittenRanges(matrix: IObjectMatrixPrimitiveType<Nullable<ICellData>
     return ranges;
 }
 
+/** Keep hook boundaries: an inverse must never run for a contribution that did not start. */
+export function getSheetMutationRollback(groups: readonly IUndoRedoCommandInfos[], executedCount: number): IMutationInfo[] {
+    const undos: IMutationInfo[] = [];
+    let offset = 0;
+    for (const group of groups) {
+        if (offset >= executedCount) break;
+        offset += group.redos.length;
+        if (group.redos.length) undos.unshift(...group.undos);
+    }
+    return undos;
+}
+
 export function executeSheetValueChangeEffects(
     effects: readonly ISheetValueChangeEffect[],
     commandService: ICommandService
-): { redos: IMutationInfo[]; undos: IMutationInfo[] } {
+): { redos: IMutationInfo[]; undos: IMutationInfo[]; error?: unknown } {
     const redos: IMutationInfo[] = [];
     const undos: IMutationInfo[] = [];
     for (const effect of effects) {
-        if (commandService.syncExecuteCommand(effect.redo.id, effect.redo.params)) {
-            redos.push(effect.redo);
-            undos.unshift(effect.undo);
+        try {
+            if (commandService.syncExecuteCommand(effect.redo.id, effect.redo.params)) {
+                redos.push(effect.redo);
+                undos.unshift(effect.undo);
+            }
+        } catch (error) {
+            // Callers must save the committed prefix in history before propagating the failure.
+            return { redos, undos, error };
         }
     }
     return { redos, undos };

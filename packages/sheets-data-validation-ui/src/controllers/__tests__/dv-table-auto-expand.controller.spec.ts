@@ -17,8 +17,16 @@
 import type { ISheetValueChangeContext } from '@univerjs/sheets';
 import { DataValidationErrorStyle, DataValidationOperator, DataValidationType, UndoCommand } from '@univerjs/core';
 import { AddDataValidationMutation } from '@univerjs/data-validation';
-import { SetRangeValuesCommand, SheetInterceptorService } from '@univerjs/sheets';
-import { ApplyTableAutoExpandMutation, SheetTableAutoExpandService, TableManager } from '@univerjs/sheets-table';
+import { CopySheetCommand, SetRangeValuesCommand, SetRangeValuesMutation, SheetInterceptorService } from '@univerjs/sheets';
+import {
+    AddSheetTableMutation,
+    ApplyTableAutoExpandMutation,
+    DeleteSheetTableMutation,
+    SheetsTableController,
+    SheetTableAutoExpandService,
+    SheetTableService,
+    TableManager,
+} from '@univerjs/sheets-table';
 import { IDialogService } from '@univerjs/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDvUiTestBed } from '../../__tests__/create-dv-ui-test-bed';
@@ -56,6 +64,14 @@ describe('DataValidationTableAutoExpandController', () => {
             ranges: [{ startRow, endRow, startColumn: 3, endColumn: 3 }],
         } });
     }
+
+    it('does not request cell snapshots when only the optional validation provider is present', () => {
+        bed.injector.get(TableManager).deleteTable('test', 'orders');
+        expect(bed.injector.get(SheetInterceptorService).createValueChangeContext('test', 'sheet1', 'paste', bed.workbook.getActiveSheet()!, [{
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 6: { 2: { v: 'Input' } } } },
+        }])).toBeUndefined();
+    });
 
     it('extends equivalent rules regardless of UID without writing default cell values', () => {
         rule('first', 3, 3);
@@ -95,6 +111,47 @@ describe('DataValidationTableAutoExpandController', () => {
         const patch = service.prepare(context)[0];
         for (const mutation of patch.redoEffects) bed.commandService.syncExecuteCommand(mutation.id, mutation.params);
         expect(bed.dataValidationModel.getRuleByLocation('test', 'sheet1', 6, 3)).toMatchObject({ uid: 'target', formula1: '10', errorStyle });
+    });
+
+    it('inherits column-only validation when editing below a copied table', async () => {
+        const manager = bed.injector.get(TableManager);
+        const source = manager.getTable('test', 'orders')!;
+        source.getTableColumnByIndex(1)!.dataValidation = {
+            type: DataValidationType.DECIMAL,
+            operator: DataValidationOperator.GREATER_THAN,
+            formula1: '1',
+        };
+        expect(bed.dataValidationModel.getRuleByLocation('test', 'sheet1', 3, 3)).toBeUndefined();
+        bed.injector.add([SheetTableService]);
+        bed.injector.add([SheetsTableController]);
+        bed.injector.get(SheetsTableController);
+        bed.commandService.registerCommand(AddSheetTableMutation);
+        bed.commandService.registerCommand(DeleteSheetTableMutation);
+        bed.commandService.registerCommand(ApplyTableAutoExpandMutation);
+        bed.injector.get(SheetInterceptorService).interceptValueChange((ctx) => service.prepare(ctx).map((patch) => ({
+            redo: { id: ApplyTableAutoExpandMutation.id, params: { unitId: patch.unitId, subUnitId: patch.subUnitId, patch, direction: 'redo' } },
+            undo: { id: ApplyTableAutoExpandMutation.id, params: { unitId: patch.unitId, subUnitId: patch.subUnitId, patch, direction: 'undo' } },
+        })));
+        expect(await bed.commandService.executeCommand(CopySheetCommand.id, { unitId: 'test', subUnitId: 'sheet1' })).toBe(true);
+        const copy = bed.workbook.getSheets().find((sheet) => !['sheet1', 'sheet2'].includes(sheet.getSheetId()))!;
+        const copied = manager.getTablesBySubunitId('test', copy.getSheetId())[0];
+
+        expect(bed.commandService.syncExecuteCommand(SetRangeValuesCommand.id, {
+            unitId: 'test',
+            subUnitId: copy.getSheetId(),
+            range: { startRow: 6, endRow: 6, startColumn: 3, endColumn: 3 },
+            value: { v: 2 },
+            valueChangeSource: 'editor',
+        })).toBe(true);
+        expect(copied.getRange().endRow).toBe(6);
+        expect(copy.getCellRaw(6, 3)?.v).toBe(2);
+        expect(bed.dataValidationModel.getRuleByLocation('test', copy.getSheetId(), 6, 3)).toMatchObject({
+            type: DataValidationType.DECIMAL,
+            operator: DataValidationOperator.GREATER_THAN,
+            formula1: '1',
+        });
+        expect(source.getRange().endRow).toBe(5);
+        expect(bed.dataValidationModel.getRuleByLocation('test', 'sheet1', 6, 3)).toBeUndefined();
     });
 
     it('keeps legal editor input under inherited STOP validation and undoes the complete patch once', async () => {

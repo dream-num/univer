@@ -16,8 +16,18 @@
 
 import type { ICellData, IMutation, IMutationInfo, IRange, Workbook, Worksheet } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { CommandType, ICommandService, ILogService, IUniverInstanceService, ObjectMatrix, Tools } from '@univerjs/core';
-import { SetRangeValuesMutation } from '@univerjs/sheets';
+import {
+    CommandType,
+    ICommandService,
+    ILogService,
+    Injector,
+    IUniverInstanceService,
+    ObjectMatrix,
+    Rectangle,
+    Tools,
+} from '@univerjs/core';
+import { FormulaDataModel } from '@univerjs/engine-formula';
+import { IExclusiveRangeService, SetRangeValuesMutation } from '@univerjs/sheets';
 import type { ITableAutoExpandPatch, ITableAutoExpandState } from '../../types/auto-expand';
 import { TableManager } from '../../models/table-manager';
 
@@ -54,15 +64,16 @@ export const ApplyTableAutoExpandMutation: IMutation<IApplyTableAutoExpandMutati
             || !Tools.diffValue(JSON.parse(JSON.stringify(table.getTableInfo().columns)), JSON.parse(JSON.stringify(expected.columns)))) {
             return false;
         }
+        if (direction === 'redo' && hasOccupiedExpansion(patch, worksheet, manager, accessor.get(Injector))) return false;
         const commands = accessor.get(ICommandService);
         const effects = direction === 'redo' ? patch.redoEffects : patch.undoEffects;
         const inverses = direction === 'redo' ? patch.undoEffects : patch.redoEffects;
         const groups = splitEffects(patch);
         if (!groups) return false;
-        const steps = direction === 'redo' ? groups : groups.reverse().map((group) => ({ effects: group.inverses, inverses: group.effects }));
         if ([...effects, ...inverses].some((effect) => !validEffect(effect, patch, commands))) {
             return false;
         }
+        const steps = direction === 'redo' ? groups : groups.reverse().map((group) => protectFormulaUndo(group, worksheet));
         if (direction === 'redo' && !matchesFormulaTargets(steps, worksheet)) return false;
         const applied: typeof steps = [];
         try {
@@ -120,6 +131,46 @@ export const ApplyTableAutoExpandMutation: IMutation<IApplyTableAutoExpandMutati
         }
     },
 };
+
+function hasOccupiedExpansion(patch: ITableAutoExpandPatch, sheet: Worksheet, manager: TableManager, injector: Injector): boolean {
+    const tables = manager.getTablesBySubunitId(patch.unitId, patch.subUnitId);
+    const occupied = [...sheet.getMergeData(), ...tables.filter((table) => table.getId() !== patch.tableId).map((table) => table.getRange())];
+    if (injector.has(FormulaDataModel)) {
+        const spills = injector.get(FormulaDataModel).getArrayFormulaRange()[patch.unitId]?.[patch.subUnitId];
+        new ObjectMatrix<IRange>(spills).forValue((_row, _col, range) => {
+            if (range) occupied.push(range);
+        });
+    }
+    const exclusive = injector.has(IExclusiveRangeService) ? injector.get(IExclusiveRangeService) : undefined;
+    return Rectangle.subtract(patch.after.range, patch.before.range).some((added) => occupied.some((range) => Rectangle.intersects(added, range))
+        || !!exclusive?.getInterestGroupId([{ range: { ...added, unitId: patch.unitId, sheetId: patch.subUnitId }, primary: null }]).length);
+}
+
+/** Undo only initialization still owned by this expansion; preserve independent later inputs. */
+function protectFormulaUndo(group: { effects: IMutationInfo[]; inverses: IMutationInfo[] }, sheet: Worksheet) {
+    const replaced = new Set<string>();
+    for (const effect of group.effects) {
+        if (effect.id !== SetRangeValuesMutation.id) continue;
+        new ObjectMatrix((effect.params as ISetRangeValuesMutationParams).cellValue).forValue((row, col, cell) => {
+            if (!cell?.f) return;
+            const current = sheet.getCellRaw(row, col);
+            const fields: Array<keyof ICellData> = ['f', 'si', 'p'];
+            if (!fields.every((field) => Tools.diffValue(current?.[field] ?? null, cell[field] ?? null))) {
+                replaced.add(`${row}:${col}`);
+            }
+        });
+    }
+    const filter = (effects: IMutationInfo[]) => effects.map((effect) => {
+        if (effect.id !== SetRangeValuesMutation.id || !replaced.size) return effect;
+        const params = effect.params as ISetRangeValuesMutationParams;
+        const cells = new ObjectMatrix(Tools.deepClone(params.cellValue));
+        cells.forValue((row, col) => {
+            if (replaced.has(`${row}:${col}`)) cells.realDeleteValue(row, col);
+        });
+        return { ...effect, params: { ...params, cellValue: cells.getMatrix() } };
+    });
+    return { effects: filter(group.inverses), inverses: filter(group.effects) };
+}
 
 function splitEffects(patch: ITableAutoExpandPatch) {
     const counts = patch.effectGroups ?? [{ redoCount: patch.redoEffects.length, undoCount: patch.undoEffects.length }];

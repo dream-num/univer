@@ -30,7 +30,6 @@ import type { ISheetCommandSharedParams } from '../utils/interface';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import {
-    createSheetValueChangeContext,
     executeSheetValueChangeEffects,
     getExplicitNumberFormatRanges,
 } from '../../services/sheet-interceptor/sheet-value-change';
@@ -120,7 +119,7 @@ export const SetRangeValuesCommand: ICommand = {
         const setRangeValuesMutationUndoParams = SetRangeValuesUndoMutationFactory(accessor, setRangeValuesMutationRedoParams);
         const cellHeights = mapObjectMatrix(setRangeValuesMutationRedoParams.cellValue, (row, col) => worksheet.getCellHeight(row, col) || undefined);
 
-        const valueContext = params.valueChangeSource && createSheetValueChangeContext(unitId, subUnitId, params.valueChangeSource, worksheet, [{ id: SetRangeValuesMutation.id, params: setRangeValuesMutationRedoParams }], ranges);
+        const valueContext = params.valueChangeSource && sheetInterceptorService.createValueChangeContext(unitId, subUnitId, params.valueChangeSource, worksheet, [{ id: SetRangeValuesMutation.id, params: setRangeValuesMutationRedoParams }], ranges);
 
         const setValueMutationResult = commandService.syncExecuteCommand(SetRangeValuesMutation.id, setRangeValuesMutationRedoParams);
         if (!setValueMutationResult) return false;
@@ -169,6 +168,7 @@ export const SetRangeValuesCommand: ICommand = {
                 redoMutations,
                 id: redoUndoId,
             });
+            if ('error' in affiliated) throw affiliated.error;
 
             return true;
         }

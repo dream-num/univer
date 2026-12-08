@@ -113,9 +113,13 @@ export class SheetTableFormulaController extends Disposable {
         const name = tableInfo.name;
         const columns = tableInfo.columns;
         const titles = new Map<string, number>();
+        const normalizedTitles = new Set<string>();
         columns.forEach((column, index) => {
-            if (!titles.has(column.displayName)) {
+            // Match the normalization used by structured-reference column lookup.
+            const normalized = column.displayName.replace(/\u3000/g, ' ').trim().replace(/\r\n?/g, '\n').toLowerCase();
+            if (!normalizedTitles.has(normalized)) {
                 titles.set(column.displayName, index);
+                normalizedTitles.add(normalized);
             }
         });
         const titleMap = Object.fromEntries(titles);

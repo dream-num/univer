@@ -45,10 +45,12 @@ import { CanvasColorService, FontCache, ICanvasColorService, IRenderManagerServi
 import {
     AddWorksheetMergeMutation,
     discreteRangeToRange,
+    InsertRowMutation,
     MergeCellController,
     MoveRangeCommand,
     MoveRangeMutation,
     RefRangeService,
+    RemoveRowMutation,
     RemoveWorksheetMergeMutation,
     SetRangeValuesCommand,
     SetRangeValuesMutation,
@@ -366,7 +368,7 @@ describe('Test clipboard', () => {
         expect(getValues(10, 0, 10, 0)?.[0][0]?.v).toBe('First');
     });
 
-    it('keeps committed replacement data and history consistent when an after-paste hook throws', async () => {
+    it.each(['after-paste hook', 'value-change effect'])('keeps committed replacement data and history consistent when a %s throws', async (failure) => {
         get(SheetsSelectionsService).setSelections('test', 'sheet1', [{ range: { startRow: 10, endRow: 10, startColumn: 0, endColumn: 0 }, primary: null, style: null }]);
         let replacement = false;
         sheetClipboardService.addClipboardHook({
@@ -381,10 +383,16 @@ describe('Test clipboard', () => {
                 undos: [{ id: SetRangeValuesMutation.id, params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 10: { 0: null } } } }],
             }),
             onAfterPaste: (success) => {
-                if (success && replacement) throw new Error('After paste failed');
+                if (success && replacement && failure === 'after-paste hook') throw new Error('After paste failed');
             },
         });
         expect(await sheetClipboardService.legacyPaste(undefined, 'First\t2')).toBe(true);
+        if (failure === 'value-change effect') {
+            commandService.registerCommand({ id: 'test.mutation.throw-replacement-effect', type: CommandType.MUTATION, handler: () => {
+                throw new Error('After paste failed');
+            } });
+            get(SheetInterceptorService).interceptValueChange(() => [{ redo: { id: 'test.mutation.throw-replacement-effect', params: {} }, undo: { id: 'test.mutation.throw-replacement-effect', params: {} } }]);
+        }
         const history = get(IUndoRedoService);
         const original = history.pitchTopUndoElement();
         expect(() => sheetClipboardService.rePasteWithPasteType('SPECIAL_PASTE_VALUE')).toThrow('After paste failed');
@@ -439,6 +447,49 @@ describe('Test clipboard', () => {
         else expect(await sheetClipboardService.legacyPaste(undefined, 'Partial text')).toBe(false);
         expect(history.pitchTopUndoElement()).toBe(original);
         expect(getValues(10, 0, 10, 0)?.[0][0] ?? null).toEqual(before);
+    });
+
+    it.each(['before insertion', 'after insertion'])('preserves existing rows when paste fails %s', async (failure) => {
+        commandService.registerCommand(InsertRowMutation);
+        commandService.registerCommand(RemoveRowMutation);
+        const sheet = get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        const rowCount = sheet.getRowCount();
+        const lastRow = rowCount - 1;
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, { unitId: 'test', subUnitId: 'sheet1', cellValue: { [lastRow]: { 0: { v: 'Keep last row' } } } });
+        get(SheetsSelectionsService).setSelections('test', 'sheet1', [{ range: { startRow: lastRow, endRow: lastRow, startColumn: 0, endColumn: 0 }, primary: null, style: null }]);
+        commandService.registerCommand({ id: 'test.mutation.reject-boundary-paste', type: CommandType.MUTATION, handler: () => false });
+        sheetClipboardService.addClipboardHook({ id: 'reject-boundary-paste', priority: failure === 'before insertion' ? -1000 : 1000, onPasteCells: () => ({
+            redos: [{ id: 'test.mutation.reject-boundary-paste', params: {} }],
+            undos: [],
+        }) });
+        const history = get(IUndoRedoService).pitchTopUndoElement();
+        expect(await sheetClipboardService.legacyPaste(undefined, 'New first\nNew second')).toBe(false);
+        expect(sheet.getRowCount()).toBe(rowCount);
+        expect(sheet.getCellRaw(lastRow, 0)?.v).toBe('Keep last row');
+        expect(get(IUndoRedoService).pitchTopUndoElement()).toBe(history);
+    });
+
+    it.each(['plain text', 'matrix'])('keeps committed %s paste and earlier effects undoable when a later effect throws', async (paste) => {
+        expect(get(IUndoRedoService).getUndoRedoStatus('test').undos).toBe(0);
+        get(SheetsSelectionsService).setSelections('test', 'sheet1', [{ range: { startRow: 10, endRow: 10, startColumn: 0, endColumn: 0 }, primary: null, style: null }]);
+        const original = Tools.deepClone(getValues(10, 0, 10, 2));
+        commandService.registerCommand({ id: 'test.mutation.throw-effect', type: CommandType.MUTATION, handler: () => {
+            throw new Error('Effect failed');
+        } });
+        get(SheetInterceptorService).interceptValueChange(() => [
+            {
+                redo: { id: SetRangeValuesMutation.id, params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 10: { 2: { v: 'Earlier effect' } } } } },
+                undo: { id: SetRangeValuesMutation.id, params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 10: { 2: original?.[0][2] ?? null } } } },
+            },
+            { redo: { id: 'test.mutation.throw-effect', params: {} }, undo: { id: 'test.mutation.throw-effect', params: {} } },
+        ]);
+        await expect(sheetClipboardService.legacyPaste(undefined, paste === 'plain text' ? 'Pasted' : 'Pasted\tPeer')).rejects.toThrow('Effect failed');
+        expect(getValues(10, 0, 10, 0)?.[0][0]?.v).toBe('Pasted');
+        expect(getValues(10, 2, 10, 2)?.[0][0]?.v).toBe('Earlier effect');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(getValues(10, 0, 10, 2)).toEqual(original);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(getValues(10, 2, 10, 2)?.[0][0]?.v).toBe('Earlier effect');
     });
 
     it('keeps the original selection while clipboard data is read asynchronously', async () => {

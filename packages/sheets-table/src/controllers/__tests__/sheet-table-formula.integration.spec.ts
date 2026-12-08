@@ -20,6 +20,7 @@ import type { IRender } from '@univerjs/engine-render';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
     CellValueType,
+    DataValidationType,
     ICommandService,
     ILogService,
     IUniverInstanceService,
@@ -38,10 +39,12 @@ import {
 import { AstRootNodeFactory, AstTreeBuilder, CalculateFormulaService, FormulaCurrentConfigService, FormulaDataModel, FormulaDependencyGenerator, FormulaResultService, FormulaRuntimeService, FormulaUnitReferenceResolver, functionMath, FunctionNodeFactory, generateExecuteAstNodeData, getObjectValue, ICalculateFormulaService, IFormulaCurrentConfigService, IFormulaDependencyGenerator, IFormulaExternalReferenceDataLoader, IFormulaRuntimeService, IFormulaUnitReferenceResolver, IFunctionService, Interpreter, IOtherFormulaManagerService, LambdaNodeFactory, LambdaParameterNodeFactory, Lexer, LexerNode, LexerTreeBuilder, NoopFormulaExternalReferenceDataLoader, OperatorNodeFactory, OtherFormulaManagerService, PrefixNodeFactory, ReferenceNodeFactory, RemoveSuperTableMutation, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetSuperTableMutation, SuffixNodeFactory, UnionNodeFactory, UniverFormulaEnginePlugin, ValueNodeFactory } from '@univerjs/engine-formula';
 import { Engine, IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
+    CopySheetCommand,
     ExclusiveRangeService,
     IExclusiveRangeService,
     InsertColMutation,
     InsertRowMutation,
+    InsertSheetMutation,
     INumfmtService,
     MoveRangeCommand,
     MoveRangeMutation,
@@ -58,6 +61,7 @@ import {
     SetRangeValuesMutation,
     SetSelectionsOperation,
     SheetInterceptorService,
+    SheetLazyExecuteScheduleService,
     SheetSkeletonService,
     SheetsSelectionsService,
     WorkbookPermissionService,
@@ -89,6 +93,7 @@ import { SheetTableAutoExpandController } from '../sheet-table-auto-expand.contr
 import { SheetTableFormulaController } from '../sheet-table-formula.controller';
 import { SheetTableMoveController } from '../sheet-table-move.controller';
 import { SheetTableRefRangeController } from '../sheet-table-ref-range.controller';
+import { SheetsTableController } from '../sheets-table.controller';
 
 interface ITestBed {
     univer: Univer;
@@ -414,6 +419,54 @@ describe('Sheet table formula integration', () => {
         commandService.registerCommand(ApplyTableAutoExpandMutation);
         testBed.injector.get(SheetTableAutoExpandController);
     }
+
+    it('preserves case-equivalent structured binding after adjacent header admission', async () => {
+        enableAutoExpansion();
+        expect(calculate('=SUM(Orders[AMOUNT])')).toBe(60);
+        expect(await commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 0, startColumn: 3, endColumn: 3 },
+            value: { v: 'AMOUNT' },
+            valueChangeSource: 'editor',
+        })).toBe(true);
+        expect(testBed.injector.get(TableManager).getTable('test', 'orders-table')!.getRange().endColumn).toBe(3);
+        expect(calculate('=SUM(Orders[AMOUNT])')).toBe(60);
+        expect(calculate('=SUM(Orders[amount])')).toBe(60);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(calculate('=SUM(Orders[AMOUNT])')).toBe(60);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(calculate('=SUM(Orders[AMOUNT])')).toBe(60);
+    });
+
+    it('copies complete column definitions and expands the copied calculated column', async () => {
+        enableAutoExpansion();
+        const injector = testBed.injector;
+        injector.add([SheetsTableController]);
+        injector.add([SheetLazyExecuteScheduleService]);
+        injector.get(SheetsTableController);
+        commandService.registerCommand(CopySheetCommand);
+        commandService.registerCommand(InsertSheetMutation);
+        const manager = injector.get(TableManager);
+        const source = manager.getTable('test', 'orders-table')!;
+        const column = source.getTableColumnByIndex(2)!;
+        column.formula = '=B2*2';
+        column.dataValidation = { type: DataValidationType.DECIMAL, formula1: '1' };
+        expect(await commandService.executeCommand(CopySheetCommand.id, { unitId: 'test', subUnitId: 'sheet1' })).toBe(true);
+        const workbook = injector.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+        const copy = workbook.getSheets().find((sheet) => !['sheet1', 'sheet2'].includes(sheet.getSheetId()))!;
+        const copied = manager.getTablesBySubunitId('test', copy.getSheetId())[0];
+        expect(copied.getTableColumnByIndex(2)!.toJSON()).toEqual(column.toJSON());
+        expect(await commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId: 'test',
+            subUnitId: copy.getSheetId(),
+            range: { startRow: 4, endRow: 4, startColumn: 1, endColumn: 1 },
+            value: { v: 40 },
+            valueChangeSource: 'editor',
+        })).toBe(true);
+        expect(copied.getRange().endRow).toBe(4);
+        expect(copy.getCellRaw(4, 2)?.f).toBe('=B5*2');
+    });
 
     it('preserves an existing structured reference when an appended header has the same name', async () => {
         enableAutoExpansion();

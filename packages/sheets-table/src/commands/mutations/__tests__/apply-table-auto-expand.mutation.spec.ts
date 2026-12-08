@@ -16,10 +16,13 @@
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import { CommandType, ICommandService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
-import { SetRangeValuesMutation } from '@univerjs/sheets';
+import { FormulaDataModel, LexerTreeBuilder } from '@univerjs/engine-formula';
+import { AddWorksheetMergeMutation, ExclusiveRangeService, IExclusiveRangeService, SetRangeValuesMutation } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ITableAutoExpandPatch } from '../../../types/auto-expand';
 import { TableManager } from '../../../models/table-manager';
+import { SheetTableService } from '../../../services/table.service';
+import { AddSheetTableMutation } from '../add-sheet-table.mutation';
 import { ApplyTableAutoExpandMutation } from '../apply-table-auto-expand.mutation';
 
 describe('ApplyTableAutoExpandMutation', () => {
@@ -32,6 +35,10 @@ describe('ApplyTableAutoExpandMutation', () => {
         univer = new Univer();
         const injector = univer.__getInjector();
         injector.add([TableManager]);
+        injector.add([SheetTableService]);
+        injector.add([FormulaDataModel]);
+        injector.add([LexerTreeBuilder]);
+        injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
         workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
             id: 'book',
             name: 'Auto expansion',
@@ -46,6 +53,7 @@ describe('ApplyTableAutoExpandMutation', () => {
         commands = injector.get(ICommandService);
         commands.registerCommand(SetRangeValuesMutation);
         commands.registerCommand(ApplyTableAutoExpandMutation);
+        commands.registerCommand(AddSheetTableMutation);
     });
 
     afterEach(() => univer.dispose());
@@ -65,6 +73,70 @@ describe('ApplyTableAutoExpandMutation', () => {
             undoEffects: [],
         }));
     }
+
+    it.each(['merge', 'table', 'spill', 'exclusive'])('rejects captured redo when a later %s occupies the added row', (kind) => {
+        const change = patch();
+        change.after = { range: { ...change.before.range, endRow: 6 }, columns: change.before.columns };
+        const occupied = { startRow: 6, endRow: 7, startColumn: 4, endColumn: 4 };
+        if (kind === 'merge') {
+            commands.registerCommand(AddWorksheetMergeMutation);
+            expect(commands.syncExecuteCommand(AddWorksheetMergeMutation.id, { unitId: 'book', subUnitId: 'sheet', ranges: [occupied] })).toBe(true);
+        } else if (kind === 'table') {
+            expect(commands.syncExecuteCommand(AddSheetTableMutation.id, {
+                unitId: 'book',
+                subUnitId: 'sheet',
+                tableId: 'later',
+                name: 'Later',
+                range: { ...occupied, endRow: 8, endColumn: 6 },
+                header: ['A', 'B', 'C'],
+            })).toBe(true);
+        } else if (kind === 'spill') {
+            univer.__getInjector().get(FormulaDataModel).setArrayFormulaRange({ book: { sheet: { 5: { 4: occupied } } } });
+        } else {
+            univer.__getInjector().get(IExclusiveRangeService).addExclusiveRange('book', 'sheet', 'pivot', [{ groupId: 'later', range: occupied }]);
+        }
+        expect(commands.syncExecuteCommand(ApplyTableAutoExpandMutation.id, { unitId: 'book', subUnitId: 'sheet', patch: change, direction: 'redo' })).toBe(false);
+        expect(manager.getTable('book', 'orders')!.getRange()).toEqual(change.before.range);
+    });
+
+    it('preserves a later independent native cell write while undoing owned formulas', () => {
+        const change = patch();
+        change.after = { range: { ...change.before.range, endRow: 6 }, columns: change.before.columns };
+        change.redoEffects = [{ id: SetRangeValuesMutation.id, params: { unitId: 'book', subUnitId: 'sheet', cellValue: { 6: { 3: { f: '=C7*2', v: null }, 4: { f: '=D7*2', v: null } } } } }];
+        change.undoEffects = [{ id: SetRangeValuesMutation.id, params: { unitId: 'book', subUnitId: 'sheet', cellValue: { 6: { 3: { f: null, v: null }, 4: { f: null, v: null } } } } }];
+        expect(commands.syncExecuteCommand(ApplyTableAutoExpandMutation.id, { unitId: 'book', subUnitId: 'sheet', patch: change, direction: 'redo' })).toBe(true);
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, { unitId: 'book', subUnitId: 'sheet', cellValue: { 6: { 3: { v: 80 }, 4: { f: null, v: 900 } } } })).toBe(true);
+        expect(workbook.getActiveSheet()!.getCellRaw(6, 3)).toMatchObject({ f: '=C7*2', v: 80 });
+        expect(commands.syncExecuteCommand(ApplyTableAutoExpandMutation.id, { unitId: 'book', subUnitId: 'sheet', patch: change, direction: 'undo' })).toBe(true);
+        expect(workbook.getActiveSheet()!.getCellRaw(6, 4)?.v).toBe(900);
+        expect(workbook.getActiveSheet()!.getCellRaw(6, 3)?.f).toBeFalsy();
+        expect(manager.getTable('book', 'orders')!.getRange()).toEqual(change.before.range);
+    });
+
+    it('preserves independent input if a later inverse fails and formula undo rolls back', () => {
+        const change = patch();
+        change.after = { range: { ...change.before.range, endRow: 6 }, columns: change.before.columns };
+        const success = { id: 'test.mutation.contribution', type: CommandType.MUTATION, handler: () => true };
+        const failure = { id: 'test.mutation.failing-inverse', type: CommandType.MUTATION, handler: () => false };
+        commands.registerCommand(success);
+        commands.registerCommand(failure);
+        const params = { unitId: 'book', subUnitId: 'sheet' };
+        change.redoEffects = [
+            { id: success.id, params },
+            { id: SetRangeValuesMutation.id, params: { ...params, cellValue: { 6: { 3: { f: '=C7*2', v: null }, 4: { f: '=D7*2', v: null } } } } },
+        ];
+        change.undoEffects = [
+            { id: SetRangeValuesMutation.id, params: { ...params, cellValue: { 6: { 3: { f: null, v: null }, 4: { f: null, v: null } } } } },
+            { id: failure.id, params },
+        ];
+        change.effectGroups = [{ redoCount: 1, undoCount: 1 }, { redoCount: 1, undoCount: 1 }];
+        expect(commands.syncExecuteCommand(ApplyTableAutoExpandMutation.id, { ...params, patch: change, direction: 'redo' })).toBe(true);
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, { ...params, cellValue: { 6: { 4: { f: null, v: 900 } } } })).toBe(true);
+        expect(commands.syncExecuteCommand(ApplyTableAutoExpandMutation.id, { ...params, patch: change, direction: 'undo' })).toBe(false);
+        expect(workbook.getActiveSheet()!.getCellRaw(6, 4)?.v).toBe(900);
+        expect(workbook.getActiveSheet()!.getCellRaw(6, 3)?.f).toBe('=C7*2');
+        expect(manager.getTable('book', 'orders')!.getRange()).toEqual(change.after.range);
+    });
 
     it('applies stable column metadata across redo, undo, JSON serialization and resource reload', () => {
         const change = patch();

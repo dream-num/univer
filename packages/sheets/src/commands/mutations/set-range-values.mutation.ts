@@ -156,6 +156,12 @@ export const SetRangeValuesUndoMutationFactory = (
     } as ISetRangeValuesMutationParams;
 };
 
+/** Shared by mutation consumers that prepare formula state before the mutation handler runs. */
+export function isValidFormulaSheetNames(names: unknown): boolean {
+    return names === undefined || (!!names && typeof names === 'object' && !Array.isArray(names)
+        && Object.values(names).every((name) => typeof name === 'string'));
+}
+
 export const SetRangeValuesMutation: IMutation<ISetRangeValuesMutationParams, boolean> = {
     id: 'sheet.mutation.set-range-values',
 
@@ -163,9 +169,7 @@ export const SetRangeValuesMutation: IMutation<ISetRangeValuesMutationParams, bo
 
     handler: (accessor, params) => {
         const { cellValue, subUnitId, unitId, isOverrideStyle, sourceFormulaData } = params;
-        const names = params.formulaSheetNames;
-        if (names !== undefined && (!names || typeof names !== 'object' || Array.isArray(names)
-            || Object.values(names).some((name) => typeof name !== 'string'))) {
+        if (!isValidFormulaSheetNames(params.formulaSheetNames)) {
             return false;
         }
         const univerInstanceService = accessor.get(IUniverInstanceService);

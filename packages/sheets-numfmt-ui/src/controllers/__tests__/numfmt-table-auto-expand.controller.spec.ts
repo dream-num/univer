@@ -23,6 +23,7 @@ import {
     INumfmtService,
     NumfmtService,
     RangeProtectionRuleModel,
+    SetRangeValuesMutation,
     SheetInterceptorService,
     WorkbookEditablePermission,
     WorksheetEditPermission,
@@ -95,6 +96,15 @@ describe('NumfmtTableAutoExpandController', () => {
         workbook.getActiveSheet()!.getCellMatrix().setValue(row, 3, { v: row, s: { n: { pattern } } });
     }
 
+    it('does not request cell snapshots when only the optional format provider is present', () => {
+        manager.deleteTable('book', 'orders');
+        const interceptor = univer.__getInjector().get(SheetInterceptorService);
+        expect(interceptor.createValueChangeContext('book', 'sheet', 'paste', workbook.getActiveSheet()!, [{
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'book', subUnitId: 'sheet', cellValue: { 6: { 2: { v: 'Input' } } } },
+        }])).toBeUndefined();
+    });
+
     it('extends consistent number formats with native redo and undo', () => {
         [3, 4, 5].forEach((row) => setPattern(row, '$0.00'));
         const patch = service.prepare(context())[0];
@@ -115,6 +125,23 @@ describe('NumfmtTableAutoExpandController', () => {
         ctx.source = source;
         expect(service.prepare(ctx)[0].redoEffects).toEqual([]);
         expect(univer.__getInjector().get(INumfmtService).getValue('book', 'sheet', 6, 3)?.pattern).toBe('0%');
+    });
+
+    it.each(['row', 'column'] as const)('preserves an inherited %s format on a blank expansion cell', (dimension) => {
+        manager.getTable('book', 'orders')!.getTableColumnByIndex(1)!.style = { n: { pattern: '$0.00' } };
+        const worksheet = workbook.getActiveSheet()!;
+        if (dimension === 'row') {
+            worksheet.getRowManager().setRowStyle(6, { n: { pattern: '0%' } });
+        } else {
+            worksheet.getColumnManager().setColumnStyle(3, { n: { pattern: '0%' } });
+        }
+        expect(univer.__getInjector().get(INumfmtService).getValue('book', 'sheet', 6, 3)).toBeNull();
+        expect(worksheet.getComposedCellStyle(6, 3).n?.pattern).toBe('0%');
+
+        const ctx = context();
+        ctx.source = 'editor';
+        expect(service.prepare(ctx)[0].redoEffects).toEqual([]);
+        expect(worksheet.getComposedCellStyle(6, 3).n?.pattern).toBe('0%');
     });
 
     it('prefers an explicit column format and preserves explicitly pasted formats', () => {

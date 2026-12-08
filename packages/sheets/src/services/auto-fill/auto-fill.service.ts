@@ -19,6 +19,7 @@ import type {
     IDisposable,
     IMutationInfo,
     IRange,
+    IUndoRedoCommandInfos,
     IUndoRedoItem,
     Nullable,
     Workbook,
@@ -57,7 +58,7 @@ import { SetWorksheetRowAutoHeightMutation } from '../../commands/mutations/set-
 import { SetSelectionsOperation } from '../../commands/operations/selection.operation';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import { SheetInterceptorService } from '../sheet-interceptor/sheet-interceptor.service';
-import { createSheetValueChangeContext, executeSheetValueChangeEffects } from '../sheet-interceptor/sheet-value-change';
+import { executeSheetValueChangeEffects, getSheetMutationRollback } from '../sheet-interceptor/sheet-value-change';
 import AutoFillRules from './rules';
 import { AUTO_FILL_APPLY_TYPE, AUTO_FILL_HOOK_TYPE } from './type';
 
@@ -509,10 +510,12 @@ export class AutoFillService extends Disposable implements IAutoFillService {
 
         const undos: IMutationInfo[] = [];
         const redos: IMutationInfo[] = [];
+        const mutationGroups: IUndoRedoCommandInfos[] = [];
         let effects: ReturnType<SheetInterceptorService['onValueChange']>;
         try {
             fillCallbacks.forEach((fill) => {
                 const { undos: hookUndos, redos: hookRedos } = fill() || {};
+                mutationGroups.push({ redos: hookRedos ?? [], undos: hookUndos ?? [] });
                 if (hookUndos) {
                     undos.push(...hookUndos);
                 }
@@ -520,10 +523,11 @@ export class AutoFillService extends Disposable implements IAutoFillService {
                     redos.push(...hookRedos);
                 }
             });
+            const interceptor = this._injector.get(SheetInterceptorService);
             const context = applyType !== AUTO_FILL_APPLY_TYPE.ONLY_FORMAT
-                ? createSheetValueChangeContext(unitId, subUnitId, 'fill', worksheet, redos, [discreteRangeToRange(target)])
+                ? interceptor.createValueChangeContext(unitId, subUnitId, 'fill', worksheet, redos, [discreteRangeToRange(target)])
                 : undefined;
-            effects = context ? this._injector.get(SheetInterceptorService).onValueChange(context) : [];
+            effects = context ? interceptor.onValueChange(context) : [];
         } catch (error) {
             this.applyType = previousApplyType;
             if (!this._prevRedos.every((mutation) => this._commandService.syncExecuteCommand(mutation.id, mutation.params))) {
@@ -535,11 +539,10 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         const result = execution.result;
 
         // deal with auto-height
-        const { redos: autoHeightRedos, undos: autoHeightUndos } = this._getAutoHeightUndoRedos(redos, workbook, worksheet);
-        redos.push(...autoHeightRedos);
-        undos.push(...autoHeightUndos);
-
         if (result) {
+            const { redos: autoHeightRedos, undos: autoHeightUndos } = this._getAutoHeightUndoRedos(redos, workbook, worksheet);
+            redos.push(...autoHeightRedos);
+            undos.push(...autoHeightUndos);
             const affiliated = executeSheetValueChangeEffects(effects, this._commandService);
             redos.push(...affiliated.redos);
             undos.unshift(...affiliated.undos);
@@ -556,11 +559,19 @@ export class AutoFillService extends Disposable implements IAutoFillService {
             };
             this._undoRedoService.pushUndoRedo(historyItem);
             this._prevHistoryItem = historyItem;
+            if ('error' in affiliated) throw affiliated.error;
         } else {
             this.applyType = previousApplyType;
-            const rollback = sequenceExecute(undos, this._commandService);
+            let rolledBack = true;
+            for (const undo of getSheetMutationRollback(mutationGroups, execution.index)) {
+                try {
+                    if (!this._commandService.syncExecuteCommand(undo.id, undo.params)) rolledBack = false;
+                } catch {
+                    rolledBack = false;
+                }
+            }
             const restored = sequenceExecute(this._prevRedos, this._commandService);
-            if (!rollback.result || !restored.result) {
+            if (!rolledBack || !restored.result) {
                 throw new Error('[AutoFillService]: Failed to restore the previous fill.');
             }
             if (execution.error) throw execution.error;

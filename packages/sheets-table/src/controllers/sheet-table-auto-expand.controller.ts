@@ -17,17 +17,19 @@
 import { Disposable, Inject } from '@univerjs/core';
 import { SheetInterceptorService } from '@univerjs/sheets';
 import { ApplyTableAutoExpandMutation } from '../commands/mutations/apply-table-auto-expand.mutation';
+import { TableManager } from '../models/table-manager';
 import { SheetTableAutoExpandService } from '../services/table-auto-expand.service';
 
 export class SheetTableAutoExpandController extends Disposable {
     constructor(
         @Inject(SheetInterceptorService) interceptor: SheetInterceptorService,
-        @Inject(SheetTableAutoExpandService) service: SheetTableAutoExpandService
+        @Inject(SheetTableAutoExpandService) service: SheetTableAutoExpandService,
+        @Inject(TableManager) tables: TableManager
     ) {
         super();
         this.disposeWithMe(interceptor.interceptValueChange((context) => service.prepare(context).map((patch) => ({
             redo: { id: ApplyTableAutoExpandMutation.id, params: { unitId: patch.unitId, subUnitId: patch.subUnitId, patch, direction: 'redo' } },
             undo: { id: ApplyTableAutoExpandMutation.id, params: { unitId: patch.unitId, subUnitId: patch.subUnitId, patch, direction: 'undo' } },
-        }))));
+        })), 0, (unitId, subUnitId) => tables.getTablesBySubunitId(unitId, subUnitId).length > 0));
     }
 }

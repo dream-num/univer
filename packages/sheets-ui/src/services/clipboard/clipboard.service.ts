@@ -22,6 +22,7 @@ import type {
     IRange,
     IRowAutoHeightInfo,
     ISheetDisplayProjection,
+    IUndoRedoCommandInfos,
     IUndoRedoItem,
     Nullable,
     Workbook,
@@ -68,12 +69,13 @@ import {
 } from '@univerjs/core';
 import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine-render';
 import {
-    createSheetValueChangeContext,
     discreteRangeToRange,
     executeSheetValueChangeEffects,
     getPrimaryForRange,
+    getSheetMutationRollback,
     MoveRangeCommand,
     rangeToDiscreteRange,
+    SetRangeValuesMutation,
     SetSelectionsOperation,
     SetWorksheetActiveOperation,
     SetWorksheetRowAutoHeightMutation,
@@ -965,6 +967,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
 
         const redoMutationsInfo: IMutationInfo[] = [];
         const undoMutationsInfo: IMutationInfo[] = [];
+        const mutationGroups: IUndoRedoCommandInfos[] = [];
         enabledHooks.forEach((h) => {
             const contentReturn = generateMutations(h, {
                 unitId,
@@ -973,13 +976,17 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             });
 
             if (contentReturn) {
+                mutationGroups.push(contentReturn);
                 redoMutationsInfo.push(...contentReturn.redos);
                 undoMutationsInfo.push(...contentReturn.undos);
             }
         });
         const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
-        const context = worksheet && createSheetValueChangeContext(unitId, subUnitId, 'paste', worksheet, redoMutationsInfo);
-        const effects = context ? this._injector.get(SheetInterceptorService).onValueChange(context) : [];
+        const interceptor = redoMutationsInfo.some((mutation) => mutation.id === SetRangeValuesMutation.id)
+            ? this._injector.get(SheetInterceptorService)
+            : undefined;
+        const context = worksheet && interceptor?.createValueChangeContext(unitId, subUnitId, 'paste', worksheet, redoMutationsInfo);
+        const effects = context && interceptor ? interceptor.onValueChange(context) : [];
         const execution = await sequenceExecuteAsync(redoMutationsInfo, this._commandService);
         const result = execution.result;
         if (result) {
@@ -992,8 +999,17 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 undoMutations: undoMutationsInfo,
                 redoMutations: redoMutationsInfo,
             });
+            if ('error' in affiliated) throw affiliated.error;
         } else {
-            if (!(await sequenceExecuteAsync(undoMutationsInfo, this._commandService)).result) {
+            let restored = true;
+            for (const undo of getSheetMutationRollback(mutationGroups, execution.index)) {
+                try {
+                    if (!await this._commandService.executeCommand(undo.id, undo.params)) restored = false;
+                } catch {
+                    restored = false;
+                }
+            }
+            if (!restored) {
                 throw new Error('[SheetClipboardService] Could not roll back the failed paste.');
             }
             if (execution.error) throw execution.error;
@@ -1380,6 +1396,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
 
             let redoMutationsInfo: IMutationInfo[] = [];
             let undoMutationsInfo: IMutationInfo[] = [];
+            let mutationGroups: IUndoRedoCommandInfos[] = [];
 
             // if hooks are not special or default, it will be executed in any case.
             // other hooks will be executed only when the paste type is the same as the hook name, including the default one
@@ -1396,6 +1413,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 if (!objectOnly) {
                     const rowReturn = h.onPasteRows?.({ range: pastedRange, unitId, subUnitId });
                     if (rowReturn) {
+                        mutationGroups.push(rowReturn);
                         redoMutationsInfo.push(...rowReturn.redos);
                         undoMutationsInfo.push(...rowReturn.undos);
                     }
@@ -1406,6 +1424,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                         { pasteType }
                     );
                     if (colReturn) {
+                        mutationGroups.push(colReturn);
                         redoMutationsInfo.push(...colReturn.redos);
                         undoMutationsInfo.push(...colReturn.undos);
                     }
@@ -1417,6 +1436,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                     payload
                 );
                 if (contentReturn) {
+                    mutationGroups.push(contentReturn);
                     redoMutationsInfo.push(...contentReturn.redos);
                     undoMutationsInfo.push(...contentReturn.undos);
                 }
@@ -1431,25 +1451,16 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 const setSelectionOperation = this._getSetSelectionOperation(unitId, subUnitId, pastedRange, cellMatrix, pasteType);
                 if (setSelectionOperation) {
                     redoMutationsInfo.push(setSelectionOperation);
+                    mutationGroups.push({ redos: [setSelectionOperation], undos: [] });
                 }
             }
 
-            redoMutationsInfo = mergeSetRangeValues(redoMutationsInfo);
-            undoMutationsInfo = mergeSetRangeValues(undoMutationsInfo);
-
-            // Split large SetRangeValuesMutation to avoid performance issues
-            redoMutationsInfo = redoMutationsInfo.flatMap((mutation) =>
-                spilitLargeSetRangeValuesMutations(mutation as IMutationInfo<ISetRangeValuesMutationParams>, {
-                    threshold: 20000,
-                    maxCellsPerChunk: 10000,
-                })
-            );
-            undoMutationsInfo = undoMutationsInfo.flatMap((mutation) =>
-                spilitLargeSetRangeValuesMutations(mutation as IMutationInfo<ISetRangeValuesMutationParams>, {
-                    threshold: 20000,
-                    maxCellsPerChunk: 10000,
-                })
-            );
+            // Merge and chunk inside each hook so failure compensation retains its owner.
+            const optimize = (mutations: IMutationInfo[]) => mergeSetRangeValues(mutations).flatMap((mutation) =>
+                spilitLargeSetRangeValuesMutations(mutation as IMutationInfo<ISetRangeValuesMutationParams>, { threshold: 20000, maxCellsPerChunk: 10000 }));
+            mutationGroups = mutationGroups.map((group) => ({ redos: optimize(group.redos), undos: optimize(group.undos) }));
+            redoMutationsInfo = mutationGroups.flatMap((group) => group.redos);
+            undoMutationsInfo = mutationGroups.flatMap((group) => group.undos);
 
             undoMutationsInfo.push({ id: SetWorksheetActiveOperation.id, params: { unitId: target.unitId, subUnitId: target.subUnitId } });
 
@@ -1458,10 +1469,11 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 redoMutationsInfo,
             });
 
-            const context = !objectOnly && payload.copyType !== COPY_TYPE.CUT
-                ? createSheetValueChangeContext(unitId, subUnitId, 'paste', worksheet, redoMutationsInfo, [discreteRangeToRange(pastedRange)])
+            const interceptor = !objectOnly && payload.copyType !== COPY_TYPE.CUT && redoMutationsInfo.some((mutation) => mutation.id === SetRangeValuesMutation.id)
+                ? this._injector.get(SheetInterceptorService)
                 : undefined;
-            const effects = context ? this._injector.get(SheetInterceptorService).onValueChange(context) : [];
+            const context = interceptor?.createValueChangeContext(unitId, subUnitId, 'paste', worksheet, redoMutationsInfo, [discreteRangeToRange(pastedRange)]);
+            const effects = context && interceptor ? interceptor.onValueChange(context) : [];
             const execution = sequenceExecute(redoMutationsInfo, this._commandService);
             const result = execution.result;
             if (result) {
@@ -1511,8 +1523,17 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 const currentWorkbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
                 this.setShowMenu(currentWorkbook?.getUnitId() === unitId && currentWorkbook.getActiveSheet()?.getSheetId() === subUnitId &&
                     (!location || view?.render === getFocusedRenderForUnit(this._renderManagerService, unitId)));
+                if ('error' in affiliated) throw affiliated.error;
             } else {
-                if (!sequenceExecute(undoMutationsInfo, this._commandService).result) {
+                let restored = true;
+                for (const undo of getSheetMutationRollback(mutationGroups, execution.index)) {
+                    try {
+                        if (!this._commandService.syncExecuteCommand(undo.id, undo.params)) restored = false;
+                    } catch {
+                        restored = false;
+                    }
+                }
+                if (!restored) {
                     throw new Error('[SheetClipboardService] Could not roll back the failed paste.');
                 }
                 if (execution.error) throw execution.error;

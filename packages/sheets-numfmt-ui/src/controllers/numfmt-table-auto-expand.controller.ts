@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
+import type { Workbook } from '@univerjs/core';
 import type { ISetCellsNumfmt, ISheetValueChangeContext } from '@univerjs/sheets';
 import type { ITableAutoExpandCandidate } from '@univerjs/sheets-table';
-import { Disposable, Inject, Injector, Quantity, Rectangle } from '@univerjs/core';
+import { Disposable, Inject, Injector, IUniverInstanceService, Quantity, Rectangle } from '@univerjs/core';
 import {
     factorySetNumfmtUndoMutation,
     INumfmtService,
@@ -35,10 +36,10 @@ export class NumfmtTableAutoExpandController extends Disposable {
     ) {
         super();
         this._bind();
-        this.disposeWithMe(interceptor.interceptValueChange(() => {
+        this.disposeWithMe(interceptor.interceptValueChange(() => [], 1, () => {
             this._bind();
-            return [];
-        }, 1));
+            return false;
+        }));
     }
 
     private _bind(): void {
@@ -51,8 +52,9 @@ export class NumfmtTableAutoExpandController extends Disposable {
 
     private _getMutations(context: ISheetValueChangeContext, candidate: ITableAutoExpandCandidate) {
         const table = this._tables?.getTable(context.unitId, candidate.tableId)?.getTableInfo();
+        const worksheet = this._injector.get(IUniverInstanceService).getUnit<Workbook>(context.unitId)?.getSheetBySheetId(context.subUnitId);
         const cells: ISetCellsNumfmt = [];
-        if (table && candidate.direction === 'row') {
+        if (table && worksheet && candidate.direction === 'row') {
             const firstRow = candidate.oldRange.startRow + (table.showHeader ? 1 : 0);
             table.columns.forEach((column, index) => {
                 const col = candidate.oldRange.startColumn + index;
@@ -71,7 +73,7 @@ export class NumfmtTableAutoExpandController extends Disposable {
                 }
                 for (let row = candidate.oldRange.endRow + 1; row <= candidate.newRange.endRow; row++) {
                     const range = { startRow: row, endRow: row, startColumn: col, endColumn: col };
-                    if (!this._numfmt.getValue(context.unitId, context.subUnitId, row, col)?.pattern
+                    if (!worksheet.getComposedCellStyle(row, col).n?.pattern
                         && !context.explicitStyleRanges.some((explicit) => Rectangle.intersects(explicit, range))) {
                         cells.push({ row, col, pattern });
                     }

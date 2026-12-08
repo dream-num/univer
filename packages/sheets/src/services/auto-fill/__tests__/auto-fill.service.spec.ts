@@ -29,6 +29,8 @@ import { IRenderManagerService, Spreadsheet } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IAutoFillRule } from '../type';
 import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../__tests__/util';
+import { InsertRowMutation } from '../../../commands/mutations/insert-row-col.mutation';
+import { RemoveRowMutation } from '../../../commands/mutations/remove-row-col.mutation';
 import { SetRangeValuesMutation } from '../../../commands/mutations/set-range-values.mutation';
 import { SetWorksheetRowAutoHeightMutation } from '../../../commands/mutations/set-worksheet-row-height.mutation';
 import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
@@ -120,6 +122,54 @@ describe('AutoFillService', () => {
         expect(sheet.getCellRaw(4, 2)?.v).toBeFalsy();
         expect(prepares).toBe(2);
         expect(get(IUndoRedoService).getUndoRedoStatus(unitId).undos).toBe(1);
+    });
+
+    it.each(['before insertion', 'after insertion'])('preserves existing rows when fill fails %s', (failure) => {
+        commandService.registerCommand(SetRangeValuesMutation);
+        commandService.registerCommand(InsertRowMutation);
+        commandService.registerCommand(RemoveRowMutation);
+        commandService.registerCommand({ id: 'test.mutation.reject-fill', type: CommandType.MUTATION, handler: () => false });
+        const sheet = workbook.getActiveSheet()!;
+        const rowCount = sheet.getRowCount();
+        const params = { unitId, subUnitId, range: { startRow: rowCount, endRow: rowCount, startColumn: 0, endColumn: 0 } };
+        const insertion = { id: 'insert-fill-row', onFillData: () => ({ redos: [{ id: InsertRowMutation.id, params }], undos: [{ id: RemoveRowMutation.id, params }] }) };
+        const rejection = { id: 'reject-fill', onFillData: () => ({ redos: [{ id: 'test.mutation.reject-fill', params: {} }], undos: [] }) };
+        (failure === 'before insertion' ? [rejection, insertion] : [insertion, rejection]).forEach((hook) => service.addHook(hook));
+        service.autoFillLocation = { unitId, subUnitId, source: { rows: [3], cols: [1] }, target: { rows: [4], cols: [1] } };
+        const history = get(IUndoRedoService).pitchTopUndoElement();
+        expect(service.fillData(AUTO_FILL_APPLY_TYPE.COPY)).toBe(false);
+        expect(sheet.getRowCount()).toBe(rowCount);
+        expect(get(IUndoRedoService).pitchTopUndoElement()).toBe(history);
+    });
+
+    it('keeps the filled values and earlier effects undoable when a later effect throws', async () => {
+        expect(get(IUndoRedoService).getUndoRedoStatus(unitId).undos).toBe(0);
+        commandService.registerCommand(SetRangeValuesMutation);
+        commandService.registerCommand({ id: 'test.mutation.throw-fill-effect', type: CommandType.MUTATION, handler: () => {
+            throw new Error('Fill effect failed');
+        } });
+        const sheet = workbook.getActiveSheet()!;
+        get(SheetInterceptorService).interceptValueChange(() => [
+            {
+                redo: { id: SetRangeValuesMutation.id, params: { unitId, subUnitId, cellValue: { 4: { 2: { v: 'Earlier effect' } } } } },
+                undo: { id: SetRangeValuesMutation.id, params: { unitId, subUnitId, cellValue: { 4: { 2: null } } } },
+            },
+            { redo: { id: 'test.mutation.throw-fill-effect', params: {} }, undo: { id: 'test.mutation.throw-fill-effect', params: {} } },
+        ]);
+        service.autoFillLocation = { unitId, subUnitId, source: { rows: [3], cols: [1] }, target: { rows: [4], cols: [1] } };
+        service.direction = Direction.DOWN;
+        service.addHook({ id: 'throwing-effect-fill', onFillData: () => ({
+            redos: [{ id: SetRangeValuesMutation.id, params: { unitId, subUnitId, cellValue: { 4: { 1: { v: 'Filled' } } } } }],
+            undos: [{ id: SetRangeValuesMutation.id, params: { unitId, subUnitId, cellValue: { 4: { 1: null } } } }],
+        }) });
+        expect(() => service.fillData(AUTO_FILL_APPLY_TYPE.COPY)).toThrow('Fill effect failed');
+        expect(sheet.getCellRaw(4, 1)?.v).toBe('Filled');
+        expect(sheet.getCellRaw(4, 2)?.v).toBe('Earlier effect');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getCellRaw(4, 1)?.v).toBeFalsy();
+        expect(sheet.getCellRaw(4, 2)?.v).toBeFalsy();
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe('Earlier effect');
     });
 
     it('restores the previous fill and apply type when a replacement hook throws after baseline restoration', () => {

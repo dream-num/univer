@@ -48,6 +48,7 @@ import type { ICellContentLocation } from './interceptor-const';
 import type { ISheetValueChangeContext, ISheetValueChangeEffect } from './sheet-value-change';
 import type { ISheetLocation, ISheetRowLocation } from './utils/interceptor';
 import { InterceptCellContentPriority, INTERCEPTOR_POINT } from './interceptor-const';
+import { createSheetValueChangeContext } from './sheet-value-change';
 
 export interface IBeforeCommandInterceptor {
     priority?: number;
@@ -109,7 +110,12 @@ export const CAPTURE_CELL_VALIDATION = createInterceptorKey<Record<string, unkno
  * This class expose methods for sheet features to inject code to sheet underlying logic.
  */
 export class SheetInterceptorService extends Disposable {
-    private readonly _valueChangeInterceptors: Array<{ handler: (context: ISheetValueChangeContext) => ISheetValueChangeEffect[]; priority: number }> = [];
+    private readonly _valueChangeInterceptors: Array<{
+        handler: (context: ISheetValueChangeContext) => ISheetValueChangeEffect[];
+        priority: number;
+        isEnabled?: (unitId: string, subUnitId: string) => boolean;
+    }> = [];
+
     private _interceptorsByName: Map<string, Array<IInterceptor<unknown, unknown>>> = new Map();
     private _commandInterceptors: ICommandInterceptor[] = [];
     private _rangeInterceptors: IRangeInterceptors[] = [];
@@ -199,15 +205,28 @@ export class SheetInterceptorService extends Disposable {
 
     // #region intercept command execution
 
-    interceptValueChange(handler: (context: ISheetValueChangeContext) => ISheetValueChangeEffect[], priority = 0): IDisposable {
-        const entry = { handler, priority };
+    interceptValueChange(
+        handler: (context: ISheetValueChangeContext) => ISheetValueChangeEffect[],
+        priority = 0,
+        isEnabled?: (unitId: string, subUnitId: string) => boolean
+    ): IDisposable {
+        const entry = { handler, priority, isEnabled };
         this._valueChangeInterceptors.push(entry);
         this._valueChangeInterceptors.sort((a, b) => b.priority - a.priority);
         return this.disposeWithMe(toDisposable(() => remove(this._valueChangeInterceptors, entry)));
     }
 
     onValueChange(context: ISheetValueChangeContext): ISheetValueChangeEffect[] {
-        return this._valueChangeInterceptors.flatMap(({ handler }) => handler(context));
+        return this._getValueChangeInterceptors(context.unitId, context.subUnitId).flatMap(({ handler }) => handler(context));
+    }
+
+    createValueChangeContext(...args: Parameters<typeof createSheetValueChangeContext>): ISheetValueChangeContext | undefined {
+        return this._getValueChangeInterceptors(args[0], args[1]).length ? createSheetValueChangeContext(...args) : undefined;
+    }
+
+    private _getValueChangeInterceptors(unitId: string, subUnitId: string) {
+        // Visit every provider so optional contributions bind before any consumer prepares effects.
+        return this._valueChangeInterceptors.filter(({ isEnabled }) => !isEnabled || isEnabled(unitId, subUnitId));
     }
 
     /**

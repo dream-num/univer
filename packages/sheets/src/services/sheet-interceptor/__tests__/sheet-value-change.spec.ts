@@ -15,7 +15,7 @@
  */
 
 import type { ICellData, IObjectMatrixPrimitiveType, Nullable } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RemoveNumfmtMutation, SetNumfmtMutation } from '../../../commands/mutations/numfmt.mutation';
 import { SetRangeValuesMutation } from '../../../commands/mutations/set-range-values.mutation';
 import { SheetInterceptorService } from '../sheet-interceptor.service';
@@ -52,6 +52,23 @@ describe('sheet value change context', () => {
         service.onValueChange(prepare({ 6: { 2: { v: 'Input' } } })!);
         expect(calls).toEqual([1, 0]);
     });
+    it('avoids reading cells for absent or inactive value-change consumers', () => {
+        const service = bed.get(SheetInterceptorService);
+        const sheet = bed.sheet.getActiveSheet()!;
+        const read = vi.spyOn(sheet, 'getCellRaw');
+        const params = [bed.sheet.getUnitId(), sheet.getSheetId(), 'paste', sheet, [{ id: SetRangeValuesMutation.id, params: { unitId: bed.sheet.getUnitId(), subUnitId: sheet.getSheetId(), cellValue: { 6: { 2: { v: 'Input' } } } } }]] as const;
+        expect(service.createValueChangeContext(...params)).toBeUndefined();
+        const inactive = service.interceptValueChange(() => [], 0, () => false);
+        expect(service.createValueChangeContext(...params)).toBeUndefined();
+        expect(read).not.toHaveBeenCalled();
+        const active = service.interceptValueChange(() => []);
+        expect(service.createValueChangeContext(...params)?.beforeCells[6][2]).toBeNull();
+        expect(read).toHaveBeenCalledOnce();
+        active.dispose();
+        inactive.dispose();
+        read.mockRestore();
+    });
+
     it('does not bridge skipped blanks or filtered physical gaps', () => {
         expect(prepare({ 6: { 2: { v: 'First' } }, 8: { 2: { v: 'Last' } } })?.ranges).toMatchObject([
             { startRow: 6, endRow: 6, startColumn: 2, endColumn: 2 },

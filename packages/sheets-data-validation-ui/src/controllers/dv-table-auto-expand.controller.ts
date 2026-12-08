@@ -52,10 +52,10 @@ export class DataValidationTableAutoExpandController extends Disposable {
     ) {
         super();
         this._bind();
-        this.disposeWithMe(interceptor.interceptValueChange(() => {
+        this.disposeWithMe(interceptor.interceptValueChange(() => [], 1, () => {
             this._bind();
-            return [];
-        }, 1));
+            return false;
+        }));
     }
 
     private _bind(): void {

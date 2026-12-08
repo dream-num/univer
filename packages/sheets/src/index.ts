@@ -395,6 +395,7 @@ export type { ISetRangeProtectionMutationParams } from './commands/mutations/set
 export { SetRangeThemeMutation } from './commands/mutations/set-range-theme.mutation';
 export type { ISetRangeThemeMutationParams } from './commands/mutations/set-range-theme.mutation';
 export {
+    isValidFormulaSheetNames,
     prepareSetRangeValuesMutation,
     SetRangeValuesMutation,
     SetRangeValuesUndoMutationFactory,
@@ -654,7 +655,7 @@ export {
 export type { IAutoHeightContext } from './services/sheet-interceptor/sheet-interceptor.service';
 export type { ISheetValueChangeContext } from './services/sheet-interceptor/sheet-value-change';
 export type { ISheetValueChangeEffect } from './services/sheet-interceptor/sheet-value-change';
-export { createSheetValueChangeContext, executeSheetValueChangeEffects } from './services/sheet-interceptor/sheet-value-change';
+export { createSheetValueChangeContext, executeSheetValueChangeEffects, getSheetMutationRollback } from './services/sheet-interceptor/sheet-value-change';
 export type {
     ISheetLocation,
     ISheetLocationBase,

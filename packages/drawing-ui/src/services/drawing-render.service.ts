@@ -140,7 +140,7 @@ export class DrawingRenderService {
             const imageShape = scene.getObject(imageShapeKey);
             if (imageShape != null) {
                 imageShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
-                syncDrawingKeepRatio(imageShape, imageParam, DEFAULT_TRANSFORMER_CONFIG.keepRatio);
+                syncDrawingKeepRatio(imageShape, imageParam, { fallbackKeepRatio: DEFAULT_TRANSFORMER_CONFIG.keepRatio });
                 if (drawingType === DrawingTypeEnum.DRAWING_OLE) {
                     imageShape.transformerConfig = { ...imageShape.transformerConfig, rotateEnabled: false };
                 }
@@ -206,7 +206,7 @@ export class DrawingRenderService {
             const image = drawingType === DrawingTypeEnum.DRAWING_OLE
                 ? new OleObject(imageShapeKey, imageConfig)
                 : new Image(imageShapeKey, imageConfig);
-            syncDrawingKeepRatio(image, imageParam, DEFAULT_TRANSFORMER_CONFIG.keepRatio);
+            syncDrawingKeepRatio(image, imageParam, { fallbackKeepRatio: DEFAULT_TRANSFORMER_CONFIG.keepRatio });
             image.setClipService(this._drawingImageClipService);
             if (shouldBeCache) {
                 this._imageIoService.addImageSourceCache(source, imageSourceType, image.getNative());

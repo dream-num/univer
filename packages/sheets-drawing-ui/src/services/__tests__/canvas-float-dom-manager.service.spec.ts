@@ -2216,33 +2216,80 @@ describe('absolute chart consumers with a real no-grid render', () => {
 });
 
 it.each([
-    { label: 'chart', drawingType: DrawingTypeEnum.DRAWING_CHART },
-    { label: 'embedded FloatDOM', drawingType: DrawingTypeEnum.DRAWING_DOM },
-])('preserves the $label free-resize default after updates, refreshes and undoing a lock', ({ drawingType }) => {
+    { label: 'chart', drawingType: DrawingTypeEnum.DRAWING_CHART, resizeBehavior: 'free', defaultKeepRatio: false },
+    { label: 'free-resize embed', drawingType: DrawingTypeEnum.DRAWING_DOM, resizeBehavior: 'free', defaultKeepRatio: false },
+    { label: 'aspect-ratio embed', drawingType: DrawingTypeEnum.DRAWING_BLOCK, resizeBehavior: 'aspect-ratio', defaultKeepRatio: true },
+])('keeps the $label resize lock after switching sheets and restores the host default on undo', ({ drawingType, resizeBehavior, defaultKeepRatio }) => {
     const chart = createAbsoluteChart('floating-object', 'grid');
     const drawing: ISheetFloatDom = {
         ...chart,
         drawingType,
-        data: drawingType === DrawingTypeEnum.DRAWING_CHART ? chart.data : { version: 1, embedId: 'card', resizeBehavior: 'free' },
+        data: drawingType === DrawingTypeEnum.DRAWING_CHART ? chart.data : { version: 1, embedId: 'card', resizeBehavior },
     };
     const bed = createChartDrawingTestBed(undefined, drawing);
     bed.activate('grid');
     const rect = bed.manager.getFloatDomInfo(drawing.drawingId)!.rect;
-    expect(rect.transformerConfig.keepRatio).toBe(false);
+    expect(rect.transformerConfig.keepRatio).toBe(defaultKeepRatio);
 
     const search = { unitId: drawing.unitId, subUnitId: drawing.subUnitId, drawingId: drawing.drawingId };
     bed.drawingManager.updateNotification([search]);
-    expect(rect.transformerConfig.keepRatio).toBe(false);
+    expect(rect.transformerConfig.keepRatio).toBe(defaultKeepRatio);
     bed.drawingManager.refreshTransformNotification([bed.drawingManager.getDrawingByParam(search)!]);
-    expect(rect.transformerConfig.keepRatio).toBe(false);
+    expect(rect.transformerConfig.keepRatio).toBe(defaultKeepRatio);
 
     expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
         unitId: drawing.unitId,
-        drawings: [{ ...search, locks: { noChangeAspect: true } }],
+        drawings: [{ ...search, locks: { noChangeAspect: !defaultKeepRatio } }],
     })).toBe(true);
-    expect(rect.transformerConfig.keepRatio).toBe(true);
+    expect(rect.transformerConfig.keepRatio).toBe(!defaultKeepRatio);
+
+    bed.activate('chart');
+    expect(bed.manager.getFloatDomInfo(search.drawingId)).toBeUndefined();
+    bed.activate('grid');
+    expect(bed.manager.getFloatDomInfo(search.drawingId)?.rect.transformerConfig.keepRatio).toBe(!defaultKeepRatio);
+
     expect(bed.commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
-    expect(rect.transformerConfig.keepRatio).toBe(false);
+    expect(bed.manager.getFloatDomInfo(search.drawingId)?.rect.transformerConfig.keepRatio).toBe(defaultKeepRatio);
+    expect(bed.commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+    expect(bed.manager.getFloatDomInfo(search.drawingId)?.rect.transformerConfig.keepRatio).toBe(!defaultKeepRatio);
+});
+
+it.each<{ label: string; drawingType: ISheetFloatDom['drawingType']; data: ISheetFloatDom['data'] }>([
+    { label: 'chart', drawingType: DrawingTypeEnum.DRAWING_CHART, data: {} },
+    { label: 'embedded FloatDOM', drawingType: DrawingTypeEnum.DRAWING_DOM, data: { version: 1, embedId: 'embed', resizeBehavior: 'free' } },
+    { label: 'ordinary FloatDOM', drawingType: DrawingTypeEnum.DRAWING_BLOCK, data: {} },
+])('applies a stored lock when creating and reusing a $label', ({ drawingType, data }) => {
+    const drawing: ISheetFloatDom = {
+        ...createAbsoluteChart('floating-object', 'grid'),
+        drawingType,
+        data,
+        locks: { noChangeAspect: true },
+    };
+    const bed = createChartDrawingTestBed(undefined, drawing);
+    bed.activate('grid');
+    const getKeepRatio = () => bed.manager.getFloatDomInfo(drawing.drawingId)?.rect.transformerConfig?.keepRatio;
+    expect(getKeepRatio()).toBe(true);
+    bed.drawingManager.addNotification([drawing]);
+    expect(getKeepRatio()).toBe(true);
+
+    const addToRange = () => bed.manager.addFloatDomToRange(
+        { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 },
+        {
+            componentKey: drawing.componentKey,
+            initPosition: { startX: 0, startY: 0, endX: 0, endY: 0 },
+            type: drawingType,
+            data,
+        },
+        {},
+        drawing.drawingId
+    );
+    addToRange();
+    expect(getKeepRatio()).toBe(true);
+
+    bed.manager.removeFloatDom(drawing.drawingId, false);
+    expect(bed.manager.getFloatDomInfo(drawing.drawingId)).toBeUndefined();
+    addToRange();
+    expect(getKeepRatio()).toBe(true);
 });
 
 it('commits a real pointer move in viewport coordinates and cancels pending work on object or host removal', async () => {

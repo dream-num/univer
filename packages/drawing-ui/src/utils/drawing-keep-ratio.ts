@@ -29,23 +29,27 @@ export function getDrawingKeepRatio(drawing: IDrawingParam): boolean {
     return drawing.locks?.noChangeAspect ?? DEFAULT_TRANSFORMER_CONFIG.keepRatio;
 }
 
-export function syncDrawingKeepRatio(drawingObject: BaseObject, drawing: IDrawingParam, defaultKeepRatio?: boolean): void {
+export function syncDrawingKeepRatio(
+    drawingObject: BaseObject,
+    drawing: IDrawingParam,
+    { ownerKeepRatio, fallbackKeepRatio }: { ownerKeepRatio?: boolean; fallbackKeepRatio?: boolean } = {}
+): void {
     const lock = drawing.locks?.noChangeAspect;
     const config = drawingObject.transformerConfig;
     const previous = keepRatioOverrides.get(drawingObject);
     // Keep the owner's setting available when undo removes an explicit lock. The
     // owner may have updated the setting since the last model notification.
-    const ownerKeepRatio = previous && config?.keepRatio === previous.appliedKeepRatio
+    const keepRatioWithoutLock = ownerKeepRatio ?? (previous && config?.keepRatio === previous.appliedKeepRatio
         ? previous.ownerKeepRatio
-        : config?.keepRatio ?? defaultKeepRatio;
+        : config?.keepRatio ?? fallbackKeepRatio);
 
     if (lock == null) {
         keepRatioOverrides.delete(drawingObject);
     } else {
-        keepRatioOverrides.set(drawingObject, { ownerKeepRatio, appliedKeepRatio: lock });
+        keepRatioOverrides.set(drawingObject, { ownerKeepRatio: keepRatioWithoutLock, appliedKeepRatio: lock });
     }
 
-    const keepRatio = lock ?? ownerKeepRatio;
+    const keepRatio = lock ?? keepRatioWithoutLock;
     if (config?.keepRatio === keepRatio) {
         return;
     }

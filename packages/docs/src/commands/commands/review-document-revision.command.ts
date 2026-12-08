@@ -19,10 +19,11 @@ import { CommandType, generateRandomId, ICommandService, IUniverInstanceService,
 import type { IDocumentReviewSubmission } from '../../services/doc-review.service';
 import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { buildDocumentReviewActions, REVIEW_DOCUMENT_REVISION_COMMAND_ID } from '../../services/doc-review.service';
+import { getInsertedDateField } from '../../services/review-date-field';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export type IDocumentReviewCommandParams = { unitId: string; segmentId?: string; revisionId: string } & (
-    | { kind: 'decision'; decision: 'accept' | 'reject'; seenRevision?: number; afterDecisions?: string[]; groupRevisionIds?: string[] }
+    | { kind: 'decision'; decision: 'accept' | 'reject'; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[] }
     | { kind: 'reply'; text: string; parentId?: string; messageId?: string }
 );
 
@@ -31,7 +32,8 @@ export function buildDocumentReviewMutation(
     params: IDocumentReviewCommandParams,
     author: IDocumentRevisionAuthor
 ): IRichTextEditingMutationParams | undefined {
-    const date = new Date().toISOString();
+    const now = new Date();
+    const date = now.toISOString();
     const { revisionId, unitId, segmentId = '' } = params;
     const submission: Exclude<IDocumentReviewSubmission, { kind: 'suggest' }> = params.kind === 'decision'
         ? {
@@ -40,6 +42,8 @@ export function buildDocumentReviewMutation(
             revisionId,
             author,
             date,
+            ...(params.decision === 'accept' && getInsertedDateField(document.getSelfOrHeaderFooterModel(segmentId)?.getBody(), revisionId)
+                ? { fieldTimezoneOffset: params.fieldTimezoneOffset ?? now.getTimezoneOffset() } : {}),
             seenRevision: params.seenRevision ?? document.getRev(),
             ...(params.afterDecisions?.length ? { afterDecisions: params.afterDecisions } : {}),
             ...(params.groupRevisionIds !== undefined ? { groupRevisionIds: params.groupRevisionIds } : {}),
@@ -52,13 +56,14 @@ export function buildDocumentReviewMutation(
 export const ReviewDocumentRevisionCommand: ICommand<IDocumentReviewCommandParams, boolean> = {
     id: REVIEW_DOCUMENT_REVISION_COMMAND_ID,
     type: CommandType.COMMAND,
-    handler(accessor, params) {
+    handler(accessor, params, options) {
         if (!params) return false;
         const document = accessor.get(IUniverInstanceService).getUnit<DocumentDataModel>(params.unitId, UniverInstanceType.UNIVER_DOC);
         if (!document) return false;
         const { userID, name } = accessor.get(UserManagerService).getCurrentUser();
         const mutation = buildDocumentReviewMutation(document, params, { id: userID, name });
-        return !mutation || !!accessor.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, mutation);
+        const layout = options?.deferReviewLayout && params.kind === 'decision' ? { deferReviewLayout: true } : undefined;
+        return !mutation || !!accessor.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, mutation, layout);
     },
 };
 

@@ -99,6 +99,9 @@ export interface IDocumentRevisionUpdate {
     coveredInsertionOrder?: string[];
     /** Source ranges captured by a new deletion, discarded once the operation commits. */
     captured?: Array<{ start: number; end: number; fragmentStart: number }>;
+    /** Source identity and UTF-16 offset for pieces separated by concurrent typing. */
+    splitSource?: { revisionId: string; start: number };
+    createsSplit?: true;
 }
 
 /**

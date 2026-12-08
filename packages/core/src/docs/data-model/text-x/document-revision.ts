@@ -24,16 +24,18 @@ import type {
 } from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { binSearchFirstGreaterThanTarget } from '../../../shared/array-search';
+import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
 import { getRemovableInsertionSpans } from '../revision-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
-import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
+import { getParagraphSplitByInsert, hasParagraphContainerBoundary, RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
 import { captureReferenceUpdates, rejectFieldCodeEdit, updateReviewedFieldCaches } from './field-code-revision';
 import { captureFormatChanges, continueFormatRevision, rebaseFollowingFormats, restoreFormatActions } from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors, rememberRevisionDeleteBody, revisionPositionMap } from './revision-update';
+import { getDeletedCellControlEffect } from './table-format-revision';
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';
 
@@ -62,7 +64,7 @@ function joinSpans(spans: IDocumentRevisionSpan[]): IDocumentRevisionSpan[] {
 function ownershipInRange(body: IDocumentBody, start: number, end: number): ISourceSpan[] {
     const result: ISourceSpan[] = [];
     for (const [revisionId, revision] of Object.entries(body.revisions ?? {})) {
-        if (!('spans' in revision) || revision.kind === 'format' || revision.tableRow) continue;
+        if (!('spans' in revision) || revision.kind === 'format' || revision.tableRow || revision.tableCell) continue;
         for (const span of revision.spans) {
             const from = Math.max(start, span.start);
             const to = Math.min(end, span.end);
@@ -313,7 +315,14 @@ export function trackDocumentTextActions(
                     extra.push(span);
                     expandedFields.set(owner[0], extra);
                 } else {
-                    add({ kind: part === '\r' ? 'insertParagraphMark' : 'insert', author, date, spans: [span] });
+                    const paragraphMark = part === '\r';
+                    const splitId = paragraphMark && !trackMove && body.paragraphs &&
+                        action.body.paragraphs?.some((p) => p.startIndex === offset) &&
+                        !action.body.paragraphs.some((p) => p.startIndex < offset) &&
+                        !Reflect.get(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS)
+                        ? getParagraphSplitByInsert(body.paragraphs, source, body.dataStream)?.paragraphId : undefined;
+                    add({ kind: paragraphMark ? 'insertParagraphMark' : 'insert', author, date, spans: [span],
+                        ...(splitId ? { splitParagraphId: splitId } : {}) });
                 }
             } else {
                 for (const slice of getDeletionSlices(body, anchors, source + offset, source + offset + part.length, reordered)) {
@@ -456,11 +465,28 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
             updates.push({ revisionId: id, revision: updated });
         }
     } else if ('spans' in revision) {
-        const remove = revision.kind === 'deleteTableRow' ? !reject : reject;
-        const removed = remove ? getRemovableInsertionSpans(body, revision) : [];
-        if (removed.length) actions = removeIntervals(removed);
+        const remove = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell' ? !reject : reject;
+        const control = revision.kind === 'deleteTableCell' && !reject ? getDeletedCellControlEffect(body, revision) : undefined;
+        const removed = control ? [{ start: control.start, end: control.end }] : remove ? getRemovableInsertionSpans(body, revision) : [];
+        if (control?.replacement) {
+            actions = new TextX().retain(control.start).delete(control.end - control.start)
+                .insert(control.replacement.dataStream.length, control.replacement).updateCustomRanges(control.rangeUpdates!).serialize();
+        } else if (removed.length) actions = removeIntervals(removed);
+        if (revision.kind === 'insertParagraphMark' && revision.splitParagraphId && removed.length === 1) {
+            const { start, end } = removed[0];
+            const paragraphs = body.paragraphs ?? [];
+            const index = paragraphs.findIndex((p) => p.startIndex === start && p.paragraphId === revision.splitParagraphId);
+            const next = index < 0 ? undefined : paragraphs[index + 1];
+            if (next && end === start + 1 && body.dataStream[start] === '\r' &&
+                !hasParagraphContainerBoundary(body.dataStream, end, next.startIndex)) {
+                const restore: IDocumentBody = { dataStream: '', paragraphs: [{ ...next, startIndex: 0, paragraphId: revision.splitParagraphId }] };
+                Reflect.set(restore, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+                actions = new TextX().retain(start).delete(1).retain(next.startIndex - end)
+                    .retain(1, restore, UpdateDocsAttributeType.REPLACE).serialize();
+            }
+        }
         const move = revisionPositionMap(actions);
-        const removedRows = revision.tableRow ? removed : [];
+        const removedRows = revision.tableRow || revision.tableCell ? removed : [];
         for (const [id, dependent] of Object.entries(body.revisions!)) {
             if (removedRows.length && id !== revisionId) {
                 const inside = removedRows.some((removedRow) => 'at' in dependent ? removedRow.start < dependent.at.offset && dependent.at.offset < removedRow.end
@@ -499,12 +525,30 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         }
         // Fragments at one anchor have a stable reading order. Restoring an earlier
         // fragment moves later ones past the restored text regardless of cursor bias.
-        for (const [id, peer] of Object.entries(body.revisions!)) {
+        // Local delivery order can differ even when all replicas have the same revisions.
+        for (const id of Object.keys(body.revisions!).sort()) {
+            const peer = body.revisions![id];
             if (id === revisionId || !('at' in peer) || peer.at.offset !== offset) continue;
             const difference = (peer.order ?? peer.source?.order ?? 0) - (revision.order ?? revision.source?.order ?? 0);
             const after = difference > 0 || (difference === 0 && id > revisionId);
             const at = { ...peer.at, offset: offset + (after ? fragment.dataStream.length : 0) };
-            updates.push({ revisionId: id, revision: { ...peer, at } });
+            const projected = move(peer);
+            if ('at' in projected) updates.push({ revisionId: id, revision: { ...projected, at } });
+        }
+        // A rejected child deletion at a named range boundary restores text inside that range.
+        for (const [id, owner] of Object.entries(body.revisions!)) {
+            const scope = owner.moveRange;
+            if (!scope || !scope.children.includes(revisionId) || (scope.start !== offset && scope.end !== offset)) continue;
+            const existing = updates.find((u) => u.revisionId === id);
+            const projected = existing?.revision ?? move(owner);
+            const range = move(owner).moveRange!;
+            const moveRange = {
+                ...range,
+                start: scope.start === offset ? offset : range.start,
+                end: scope.end === offset ? offset + fragment.dataStream.length : range.end,
+            };
+            if (existing) existing.revision = { ...projected, moveRange };
+            else updates.push({ revisionId: id, revision: { ...projected, moveRange } });
         }
     } else if (revision.sourceSpans?.length) {
         // A fully covered insertion stays pending while any other deletion still owns part of it.
@@ -528,7 +572,7 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         for (const id of sources) {
             const siblings = holders.get(id);
             const source = body.revisions![id];
-            if (siblings && 'spans' in source && source.kind !== 'format' && source.kind !== 'deleteTableRow') {
+            if (siblings && 'spans' in source && source.kind !== 'format' && source.kind !== 'deleteTableRow' && source.kind !== 'deleteTableCell') {
                 (updates[0].coveredInsertions ??= []).push({ revisionId: id, revision: source, holders: [...siblings].sort() });
             } else {
                 updates.push({ revisionId: id, revision: null });

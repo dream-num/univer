@@ -56,6 +56,7 @@ describe('doc ime input controller', () => {
                 storedActiveRange = range;
             }),
             getActiveRange: vi.fn(() => storedActiveRange),
+            hasTrackedPreview: vi.fn(() => false),
             getPreviousDocRanges: vi.fn(() => []),
             getPreviousSelectionOptions: vi.fn(() => null),
             setPreviousDocRanges: vi.fn(),
@@ -146,6 +147,7 @@ describe('doc ime input controller', () => {
                 storedActiveRange = range;
             }),
             getActiveRange: vi.fn(() => storedActiveRange),
+            hasTrackedPreview: vi.fn(() => false),
             getPreviousDocRanges: vi.fn(() => []),
             getPreviousSelectionOptions: vi.fn(() => null),
             setPreviousDocRanges: vi.fn(),
@@ -217,6 +219,7 @@ describe('doc ime input controller', () => {
         const docImeInputManagerService = {
             setActiveRange: vi.fn(),
             getActiveRange: vi.fn(() => activeRange),
+            hasTrackedPreview: vi.fn(() => false),
             getPreviousDocRanges: vi.fn(() => []),
             getPreviousSelectionOptions: vi.fn(() => null),
             setPreviousDocRanges: vi.fn(),
@@ -286,6 +289,7 @@ describe('doc ime input controller', () => {
             {
                 setActiveRange: vi.fn(),
                 getActiveRange: vi.fn(() => activeRange),
+                hasTrackedPreview: vi.fn(() => false),
                 getPreviousDocRanges: vi.fn(() => []),
                 getPreviousSelectionOptions: vi.fn(() => null),
                 setPreviousDocRanges: vi.fn(),

@@ -17,7 +17,7 @@
 import type { ICellData, IExcelDateTimeParts, INumfmtLocaleTag } from '@univerjs/core';
 import { CellValueType, DateSystem, excelDateTimePartsToSerial, numfmt } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { getDateReplacementCellData } from '../date-replacement';
+import { getDateReplacementCellData, getNumericCellValue } from '../date-replacement';
 
 const julyDate: IExcelDateTimeParts = {
     year: 2024,
@@ -36,7 +36,7 @@ function replaceDate(pattern: string, replacedText: string, {
 } = {}) {
     const serial = excelDateTimePartsToSerial(original, { dateSystem })!;
     return getDateReplacementCellData({
-        rawCell: { v: serial, t: CellValueType.NUMBER },
+        serial,
         pattern,
         displayedText: numfmt.format(pattern, serial, { dateSystem, locale }),
         replacedText,
@@ -80,6 +80,7 @@ describe('date replacement', () => {
         { pattern: 'dd/mm/yyyy', replacement: '10/08/2025', change: { year: 2025, month: 8, day: 10 } },
         { pattern: 'yyyy-mm-dd hh:mm', replacement: '2025-08-10 14:42', change: { year: 2025, month: 8, day: 10, hours: 14, minutes: 42 } },
         { pattern: 'yyyy-mm-dd hh:mm:ss', replacement: '2025-08-10 14:42:31', change: { year: 2025, month: 8, day: 10, hours: 14, minutes: 42, seconds: 31 } },
+        { pattern: 'ss.0', replacement: '30.4', change: { fractionalSecond: 0.4 } },
         { pattern: 'ss.000', replacement: '30.375', change: { fractionalSecond: 0.375 } },
         { pattern: 'ss.00', replacement: '30,38', change: { fractionalSecond: 0.38 }, locale: 'fr' },
         { pattern: 'dddd, yyyy-mm-dd', replacement: 'Wednesday, 2024-07-10', change: { day: 10 } },
@@ -125,20 +126,29 @@ describe('date replacement', () => {
         expect(replaceDate(pattern, replacement)).toEqual({ v: replacement });
     });
 
-    it.each<{ rawCell?: ICellData; pattern: string; displayedText: string }>([
-        { rawCell: { v: '45482.5' }, pattern: 'yyyy', displayedText: '2024' },
-        { rawCell: { v: 45482.5, f: '=NOW()' }, pattern: 'yyyy', displayedText: '2024' },
-        { rawCell: { v: 45482.5, si: 'shared-formula' }, pattern: 'yyyy', displayedText: '2024' },
-        { rawCell: { v: Number.POSITIVE_INFINITY }, pattern: 'yyyy', displayedText: '2024' },
-        { rawCell: { v: -1 }, pattern: 'yyyy', displayedText: '2024' },
+    it('reads a number stored as a string in a numeric cell', () => {
+        expect(getNumericCellValue({ v: '45482.5', t: CellValueType.NUMBER })).toBe(45482.5);
+    });
+
+    it.each<{ cell: ICellData }>([
+        { cell: { v: '45482.5', t: CellValueType.FORCE_STRING } },
+        { cell: { v: 45482.5, f: '=NOW()' } },
+        { cell: { v: 45482.5, si: 'shared-formula' } },
+        { cell: { v: Number.POSITIVE_INFINITY } },
+    ])('excludes $cell from numeric replacement', ({ cell }) => {
+        expect(getNumericCellValue(cell)).toBeUndefined();
+    });
+
+    it.each([
+        { serial: -1, pattern: 'yyyy', displayedText: '2024' },
         { pattern: 'General', displayedText: '45482.5' },
         { pattern: '@', displayedText: '45482.5' },
         { pattern: '#,##0.0', displayedText: '45,482.5' },
-        { rawCell: { v: 1.5 }, pattern: '[h]:mm', displayedText: '36:00' },
+        { serial: 1.5, pattern: '[h]:mm', displayedText: '36:00' },
         { pattern: 'yyyy', displayedText: 'something else' },
-    ])('leaves $pattern with display $displayedText to ordinary replacement when the date cannot be confirmed', ({ rawCell = { v: 45482.5 }, pattern, displayedText }) => {
+    ])('leaves $pattern with display $displayedText to ordinary replacement when the date cannot be confirmed', ({ serial = 45482.5, pattern, displayedText }) => {
         expect(getDateReplacementCellData({
-            rawCell,
+            serial,
             pattern,
             displayedText,
             replacedText: '2025',

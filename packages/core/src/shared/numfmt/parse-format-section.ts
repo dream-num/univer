@@ -21,6 +21,7 @@ import type { FormatToken, ParsedFormatSection, RenderToken } from './types';
 import {
     EPOCH_1317,
     EPOCH_1900,
+    MAX_SUBSECOND_DIGITS,
     TOKEN_AMPM,
     TOKEN_BREAK,
     TOKEN_CALENDAR,
@@ -295,20 +296,12 @@ export function parseFormatSection(inputTokens: FormatToken[]): ParsedFormatSect
         } else if (part.date && type === TOKEN_POINT && inputTokens[index + 1]?.type === TOKEN_ZERO) {
             // In locales where decimal symbol is set to "," Excel will expect
             // "," rather than a ".". The pattern must be re-localized first.
-            let decimals = 1;
-            index++;
-            let raw = '0';
-            if (inputTokens[index + 1]?.type === TOKEN_ZERO) {
-                raw += '0';
-                decimals = 2;
+            let decimals = 0;
+            while (decimals < MAX_SUBSECOND_DIGITS && inputTokens[index + 1]?.type === TOKEN_ZERO) {
+                decimals++;
                 index++;
             }
-            if (inputTokens[index + 1]?.type === TOKEN_ZERO) {
-                raw += '0';
-                decimals = 3;
-                index++;
-            }
-            patternSource += raw;
+            patternSource += '0'.repeat(decimals);
             const size = [u_SEC, u_DSEC, u_CSEC, u_MSEC][decimals];
             part.date = part.date | size;
             part.date_eval = true;

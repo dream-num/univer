@@ -15,12 +15,12 @@
  */
 
 import type { DateSystem, ICellData, IExcelDateTimeParts, INumfmtLocaleTag } from '@univerjs/core';
-import { CellValueType, excelDateTimePartsToSerial, excelSerialToDateTimeParts, numfmt } from '@univerjs/core';
+import { CellValueType, excelDateTimePartsToSerial, excelSerialToDateTimeParts, numfmt, regexp } from '@univerjs/core';
 import { checkCellValueType } from '@univerjs/sheets';
 
 interface IDateReplacementInput {
-    rawCell: ICellData;
-    pattern?: string;
+    serial: number;
+    pattern: string;
     displayedText: string;
     replacedText: string;
     locale: INumfmtLocaleTag;
@@ -54,10 +54,6 @@ const literalTokens = new Set<string>([
     tokenTypes.STRING,
     tokenTypes.ZERO,
 ]);
-
-function escapeLiteral(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 function getDateField(code: string): DateField | undefined {
     switch (code[0]) {
@@ -104,7 +100,7 @@ function getDateFields(tokens: numfmt.FormatToken[]): Map<number, DateField> {
 }
 
 function namesExpression(names: readonly string[]): string {
-    return names.map(escapeLiteral).join('|');
+    return names.map(regexp.escapeRegExp).join('|');
 }
 
 function getDateTokenFragment(code: string, field: DateField | undefined, locale: numfmt.LocaleData) {
@@ -155,18 +151,18 @@ function buildDateTemplate(tokens: numfmt.FormatToken[], locale: numfmt.LocaleDa
             addCapture('meridiem', namesExpression(locale.ampm), locale.ampm);
         } else if (type === tokenTypes.POINT && sawDateToken && tokens[index + 1]?.type === tokenTypes.ZERO) {
             let digits = 0;
-            while (digits < 3 && tokens[index + 1]?.type === tokenTypes.ZERO) {
+            while (digits < numfmt.MAX_SUBSECOND_DIGITS && tokens[index + 1]?.type === tokenTypes.ZERO) {
                 digits++;
                 index++;
             }
-            fragments.push(escapeLiteral(locale.decimal));
+            fragments.push(regexp.escapeRegExp(locale.decimal));
             addCapture('fractionalSecond', `\\d{${digits}}`);
         } else if (type === tokenTypes.SKIP) {
             fragments.push(' ');
         } else if (type === tokenTypes.PLUS || type === tokenTypes.MINUS) {
-            fragments.push(escapeLiteral(type === tokenTypes.PLUS ? locale.positive : locale.negative));
+            fragments.push(regexp.escapeRegExp(type === tokenTypes.PLUS ? locale.positive : locale.negative));
         } else if (literalTokens.has(type)) {
-            fragments.push(escapeLiteral(String(value)));
+            fragments.push(regexp.escapeRegExp(String(value)));
         } else if (type !== tokenTypes.COLOR && type !== tokenTypes.LOCALE && type !== tokenTypes.FILL) {
             return undefined;
         }
@@ -322,10 +318,23 @@ function getReplacementDateParts(
     }
 }
 
+export function getNumericCellValue(cell: ICellData): number | undefined {
+    const { v, t, f, si } = cell;
+    if (f || si || v == null || t === CellValueType.BOOLEAN || t === CellValueType.FORCE_STRING) {
+        return undefined;
+    }
+    if (t !== CellValueType.NUMBER && checkCellValueType(v, t) !== CellValueType.NUMBER) {
+        return undefined;
+    }
+
+    // Older snapshots can store a numeric cell's value as a string.
+    const numericValue = Number(v);
+    return Number.isFinite(numericValue) ? numericValue : undefined;
+}
+
 export function getDateReplacementCellData(input: IDateReplacementInput): ICellData | undefined {
-    const { rawCell, pattern, displayedText, replacedText, dateSystem, locale, region } = input;
-    const { v: serial, t: type } = rawCell;
-    if (!pattern || rawCell.f || rawCell.si || typeof serial !== 'number' || (type != null && type !== CellValueType.NUMBER)) {
+    const { serial, pattern, displayedText, replacedText, dateSystem, locale, region } = input;
+    if (replacedText === displayedText) {
         return undefined;
     }
 
@@ -339,9 +348,6 @@ export function getDateReplacementCellData(input: IDateReplacementInput): ICellD
     const options = { dateSystem, locale, region, throws: false };
     if (dateInfo.isDuration || tokens.some(({ type }) => type === tokenTypes.DURATION) || numfmt.format(pattern, serial, options) !== displayedText) {
         return undefined;
-    }
-    if (replacedText === displayedText) {
-        return { v: serial, t: CellValueType.NUMBER };
     }
 
     const updated = getReplacementDateParts(tokens, original, input, dateInfo);

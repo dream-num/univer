@@ -48,19 +48,14 @@ import {
     Disposable,
     EDITOR_ACTIVATED,
     fromCallback,
-    getNumfmtLocaleTag,
     groupBy,
     ICommandService,
     IContextService,
     Inject,
     Injector,
     IUniverInstanceService,
-    LocaleService,
-    LocaleType,
     ObjectMatrix,
-    Optional,
     regexp,
-    RegionService,
     replaceInDocumentBody,
     rotate,
     ThemeService,
@@ -85,6 +80,7 @@ import {
     SetWorksheetActiveOperation,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
+import { SheetsNumfmtCellContentController } from '@univerjs/sheets-numfmt';
 import { getCoordByCell, getSheetObject, ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { debounceTime, filter, merge, skip, Subject, throttleTime } from 'rxjs';
 import type { ISheetReplaceCommandParams, ISheetReplacement } from '../commands/commands/sheet-replace.command';
@@ -99,7 +95,7 @@ import {
     isSamePosition,
     isSelectionSingleCell,
 } from './utils';
-import { getDateReplacementCellData } from './utils/date-replacement';
+import { getDateReplacementCellData, getNumericCellValue } from './utils/date-replacement';
 
 export class SheetsFindReplaceController extends Disposable implements IDisposable {
     private _provider!: SheetsFindReplaceProvider;
@@ -198,9 +194,8 @@ export class SheetFindModel extends FindModel {
         @IContextService private readonly _contextService: IContextService,
         @Inject(ThemeService) private readonly _themeService: ThemeService,
         @Inject(SheetsSelectionsService) _selectionManagerService: SheetsSelectionsService,
-        @Optional(INumfmtService) private readonly _numfmtService?: INumfmtService,
-        @Optional(LocaleService) private readonly _localeService?: LocaleService,
-        @Optional(RegionService) private readonly _regionService?: RegionService
+        @Inject(INumfmtService) private readonly _numfmtService: INumfmtService,
+        @Inject(SheetsNumfmtCellContentController) private readonly _numfmtController: SheetsNumfmtCellContentController
     ) {
         super();
 
@@ -1014,30 +1009,43 @@ export class SheetFindModel extends FindModel {
             return null;
         }
 
-        const newContent = displayedValue.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
-        const pattern = typeof currentContent.v === 'number'
-            ? this._getCellNumberFormat(worksheet, startRow, startColumn, displayedContent ?? currentContent)
-            : undefined;
-        if (!pattern) {
-            return { v: newContent };
+        const patternRegExp = regexp.createLiteralRegExp(findString, replaceFlag);
+        const replacedDisplay = displayedValue.replace(patternRegExp, replaceString);
+        if (replacedDisplay === displayedValue) {
+            return null;
         }
 
-        return getDateReplacementCellData({
-            rawCell: currentContent,
-            pattern,
-            displayedText: displayedValue,
-            replacedText: newContent,
-            dateSystem: this._workbook.getDateSystem(),
-            locale: getNumfmtLocaleTag(this._workbook.getSnapshot().locale ?? this._localeService?.getCurrentLocale() ?? LocaleType.EN_US),
-            region: this._regionService?.getCurrentRegion(),
-        }) ?? { v: newContent };
+        const serial = getNumericCellValue(currentContent);
+        if (serial === undefined) {
+            return { v: replacedDisplay };
+        }
+
+        const pattern = this._getCellNumberFormat(worksheet, startRow, startColumn, displayedContent ?? currentContent);
+        if (pattern) {
+            const dateReplacement = getDateReplacementCellData({
+                serial,
+                pattern,
+                displayedText: displayedValue,
+                replacedText: replacedDisplay,
+                dateSystem: this._workbook.getDateSystem(),
+                locale: this._numfmtController.getLocale(this._workbook),
+                region: this._numfmtController.region,
+            });
+            if (dateReplacement) {
+                return dateReplacement;
+            }
+        }
+
+        const rawText = String(currentContent.v);
+        const replacedRaw = rawText.replace(patternRegExp, replaceString);
+        return replacedRaw === rawText ? null : { v: replacedRaw };
     }
 
     private _getCellNumberFormat(worksheet: Worksheet, row: number, column: number, cell: ICellDataForSheetInterceptor): string | undefined {
         const styles = this._workbook.getStyles();
         const tableFormat = cell.themeStyle?.n;
         const cellFormat = tableFormat === undefined ? styles.get(cell.s)?.n : styles.getStyleByCell(cell)?.n;
-        return (cellFormat ?? this._numfmtService?.getValue(this.unitId, worksheet.getSheetId(), row, column) ?? tableFormat)?.pattern;
+        return (cellFormat ?? this._numfmtService.getValue(this.unitId, worksheet.getSheetId(), row, column) ?? tableFormat)?.pattern;
     }
 }
 

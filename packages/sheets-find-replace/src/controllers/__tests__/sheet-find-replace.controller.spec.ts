@@ -36,6 +36,7 @@ import { CanvasColorService, ICanvasColorService, IRenderManagerService, RENDER_
 import { CloseFindDialogOperation, FindBy, FindDirection, FindScope, IFindReplaceService } from '@univerjs/find-replace';
 import {
     INTERCEPTOR_POINT,
+    INumfmtService,
     SelectRangeCommand,
     SetRangeValuesCommand,
     SetWorksheetActivateCommand,
@@ -43,7 +44,7 @@ import {
     SheetsSelectionsService,
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { SetNumfmtCommand, UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
+import { SetNumfmtCommand, SheetsNumfmtCellContentController, UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
 import { ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import enUS from '@univerjs/sheets/locale/en-US';
 import { Subject } from 'rxjs';
@@ -159,6 +160,8 @@ function createModel(
     };
 
     const injector = new Injector([
+        [INumfmtService, { useValue: { getValue: () => undefined } }],
+        [SheetsNumfmtCellContentController, { useValue: { getLocale: () => 'en', region: 'US' } }],
         [IUniverInstanceService, { useValue: {} }],
         [IRenderManagerService, { useValue: overrides.renderManagerService ?? { getRenderUnitById: vi.fn(() => null) } }],
         [ICommandService, { useValue: commandService }],
@@ -189,6 +192,8 @@ function createProvider(workbook: Workbook | null) {
     let provider!: IFindReplaceProvider;
     const terminate = vi.fn();
     const injector = new Injector([
+        [INumfmtService, { useValue: { getValue: () => undefined } }],
+        [SheetsNumfmtCellContentController, { useValue: { getLocale: () => 'en', region: 'US' } }],
         [IUniverInstanceService, { useValue: { getCurrentUnitOfType: () => workbook } }],
         [IRenderManagerService, { useValue: { getRenderUnitById: () => ({ with: () => skeletonService }) } }],
         [ICommandService, { useValue: commandService }],
@@ -598,48 +603,6 @@ describe('SheetFindModel search and replace', () => {
         model.dispose();
     });
 
-    it('replaces the formatted text that was matched instead of the raw date serial', async () => {
-        const activeSheet = createWorksheet('sheet-1', {
-            '0,0': { v: 45482, t: 2, s: 'date-style' },
-        }, {
-            displayedCells: {
-                '0,0': { v: '2024-07-09' },
-            },
-        });
-        const workbook = createWorkbook(activeSheet);
-        const { model, commandService } = createModel(workbook);
-
-        model.start({ ...baseQuery, findString: '2024' });
-        model.moveToNextMatch({ noFocus: true, ignoreSelection: true });
-
-        await expect(model.replace('2025')).resolves.toBe(true);
-        expect(commandService.executeCommand).toHaveBeenLastCalledWith(SetRangeValuesCommand.id, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            value: {
-                0: {
-                    0: { v: '2025-07-09' },
-                },
-            },
-        });
-
-        await expect(model.replaceAll('2025')).resolves.toBe(true);
-        expect(commandService.executeCommand).toHaveBeenLastCalledWith(SheetReplaceCommand.id, {
-            unitId: 'unit-1',
-            replacements: [{
-                count: 1,
-                subUnitId: 'sheet-1',
-                value: {
-                    0: {
-                        0: { v: '2025-07-09' },
-                    },
-                },
-            }],
-        });
-
-        model.dispose();
-    });
-
     it('returns empty replacement results when nothing is searchable', async () => {
         const activeSheet = createWorksheet('sheet-1', {});
         const workbook = createWorkbook(activeSheet);
@@ -689,6 +652,10 @@ describe('SheetFindModel workbook replacement', () => {
                 month: { n: { pattern: 'mm' } },
                 shortDate: { n: { pattern: 'm/d' } },
                 date: { n: { pattern: 'yyyy-mm-dd' } },
+                monthYear: { n: { pattern: 'mmmm yyyy' } },
+                currency: { n: { pattern: '$#,##0.00' } },
+                decimal: { n: { pattern: '0.00' } },
+                percent: { n: { pattern: '0.00%' } },
             },
             sheets: { 'sheet-1': { id: 'sheet-1', rowCount: 1, columnCount: Object.keys(cells).length, cellData: { 0: cells } } },
         });
@@ -705,8 +672,51 @@ describe('SheetFindModel workbook replacement', () => {
         renderManager.registerRenderModule(UniverInstanceType.UNIVER_SHEET, [SheetSkeletonManagerService]);
         const render = renderManager.createRender(workbook.getUnitId());
         model = injector.createInstance(SheetFindModel, workbook, render.with(SheetSkeletonManagerService));
-        return { model, worksheet, commandService, interceptor: injector.get(SheetInterceptorService) };
+        return { model, worksheet, commandService, interceptor: injector.get(SheetInterceptorService), numfmtController: injector.get(SheetsNumfmtCellContentController) };
     }
+
+    it('keeps numeric values and precision when replacing within rounded or decorated displays', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 12.345, t: CellValueType.NUMBER, s: 'currency' },
+            1: { v: 12.345, t: CellValueType.NUMBER, s: 'decimal' },
+            2: { v: 0.1234, t: CellValueType.NUMBER, s: 'percent' },
+            3: { v: 45482.5, t: CellValueType.NUMBER, s: 'year' },
+        });
+        expect([0, 1, 2, 3].map((column) => worksheet.getCell(0, column)?.v)).toEqual(['$12.35', '12.35', '12.34%', '2024']);
+        const before = [0, 1, 2, 3].map((column) => ({ ...worksheet.getCellRaw(0, column) }));
+        for (const [findString, replacement] of [['12', '12'], ['24', '24'], ['$', '€'], ['%', ''], ['35', '99']]) {
+            model.start({ ...baseQuery, findString });
+            await expect(model.replaceAll(replacement)).resolves.toEqual({ success: 0, failure: 0 });
+            expect([0, 1, 2, 3].map((column) => worksheet.getCellRaw(0, column))).toEqual(before);
+        }
+
+        model.start({ ...baseQuery, findString: '12' });
+        await expect(model.replaceAll('15')).resolves.toEqual({ success: 3, failure: 0 });
+        expect([0, 1, 2].map((column) => worksheet.getCellRaw(0, column))).toEqual([
+            { ...before[0], v: 15.345 },
+            { ...before[1], v: 15.345 },
+            { ...before[2], v: 0.1534 },
+        ]);
+    });
+
+    it('replaces a year in a historical string date serial', async () => {
+        const { model, worksheet } = createWorkbookModel({ 0: { v: '45482.5', t: CellValueType.NUMBER, s: 'year' } });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        model.start({ ...baseQuery, findString: '24' });
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+    });
+
+    it('uses the runtime number format locale for displayed date replacement', async () => {
+        const { model, worksheet, numfmtController } = createWorkbookModel({ 0: { v: 45482.5, t: CellValueType.NUMBER, s: 'monthYear' } });
+        numfmtController.setNumfmtLocal('fr');
+        expect(worksheet.getCell(0, 0)?.v).toBe('juillet 2024');
+        model.start({ ...baseQuery, findString: '24' });
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCell(0, 0)?.v).toBe('juillet 2025');
+    });
 
     it.each([
         { dateSystem: DateSystem.Date1900, before: 45482.5, after: 45847.5 },

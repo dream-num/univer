@@ -22,6 +22,8 @@ export const u_MONTH = 2 ** 2;
 export const u_DAY = 2 ** 3;
 export const u_HOUR = 2 ** 4;
 export const u_MIN = 2 ** 5;
+export const MAX_SUBSECOND_DIGITS = 3;
+
 export const u_SEC = 2 ** 6;
 export const u_DSEC = 2 ** 7; // decisecond
 export const u_CSEC = 2 ** 8; // centisecond

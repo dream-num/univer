@@ -48,7 +48,7 @@ import {
     RangeProtectionPermissionViewPoint,
     RangeProtectionRuleModel,
     RemoveSheetMutation,
-    SelectionMoveType,
+    SetSelectionsOperation,
     SetWorksheetActiveOperation,
     SheetsSelectionsService,
     UniverSheetsPlugin,
@@ -88,8 +88,12 @@ describe('getCurrentExclusiveRangeInterest$', () => {
             const report = { ...table, startColumn: 3, endColumn: 4 };
             registry.addExclusiveRange('book', 'sheet', 'table', [{ groupId: 'table', range: table }]);
             registry.addExclusiveRange('book', 'sheet', 'report', [{ groupId: 'report', range: report, readOnly: true }]);
-            const selections = injector.get(SheetsSelectionsService);
-            const select = (range: typeof table, subUnitId = 'sheet') => selections.setSelections('book', subUnitId, [{ range: { ...range, unitId: 'book', sheetId: subUnitId }, primary: null, style: null }], SelectionMoveType.ONLY_SET);
+            const commands = injector.get(ICommandService);
+            const select = (range: typeof table, subUnitId = 'sheet') => commands.syncExecuteCommand(SetSelectionsOperation.id, {
+                unitId: 'book',
+                subUnitId,
+                selections: [{ range, primary: null, style: null }],
+            });
             select(table);
             let blocked = false;
             let reserved = false;

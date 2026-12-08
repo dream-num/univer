@@ -266,3 +266,45 @@ it.each([false, true])('protects read-only output for direct commands (fromFacad
         univer.dispose();
     }
 });
+
+it.each([false, true])('allows a protected title while protecting reordered rows (fromFacade: %s)', (fromFacade) => {
+    const { get, sheet, univer } = createCommandTestBed();
+    try {
+        const commands = get(ICommandService);
+        commands.registerCommand(SetSelectionsOperation);
+        commands.registerCommand(ReorderRangeCommand);
+        commands.registerCommand(ReorderRangeMutation);
+        const worksheet = sheet.getActiveSheet()!;
+        worksheet.getCellMatrix().setValue(0, 0, { v: 'Title' });
+        worksheet.getCellMatrix().setValue(1, 0, { v: 3 });
+        worksheet.getCellMatrix().setValue(2, 0, { v: 1 });
+        const registry = get(IExclusiveRangeService);
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'title',
+            readOnly: true,
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        }]);
+        const params = {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            hasTitle: true,
+            range: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 },
+            orderRules: [{ colIndex: 0, type: SortType.ASC }],
+        };
+        const values = () => [0, 1, 2].map((row) => worksheet.getCellRaw(row, 0)?.v);
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, params, { fromFacade })).toBe(true);
+        expect(values()).toEqual(['Title', 1, 3]);
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'body',
+            readOnly: true,
+            range: { startRow: 2, endRow: 2, startColumn: 0, endColumn: 0 },
+        }]);
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, {
+            ...params,
+            orderRules: [{ colIndex: 0, type: SortType.DESC }],
+        }, { fromFacade })).toBe(false);
+        expect(values()).toEqual(['Title', 1, 3]);
+    } finally {
+        univer.dispose();
+    }
+});

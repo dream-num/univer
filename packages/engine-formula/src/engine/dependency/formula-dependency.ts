@@ -284,6 +284,7 @@ export interface IFormulaCalculationTree {
     refOffsetY: number;
     formulaId: Nullable<string>;
     featureId: Nullable<string>;
+    featureDirtyRanges?: IUnitRange[];
     getDirtyData: IFormulaDependencyTree['getDirtyData'];
     hasDynamicDeps: boolean;
     rangeList?: IUnitRange[];
@@ -866,16 +867,16 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         });
         // Bind feature-to-feature edges after collecting every output, regardless of registration order.
         for (const { featureId, params } of registrations) {
-            const nodes = this._getFeatureFormulaDependencyNodes(params.dependencyRanges);
-            if (nodes.length) {
-                this._dependencyManagerService.addFeatureFormulaDependency(
-                    params.unitId,
-                    params.subUnitId,
-                    featureId,
-                    { rangeList: params.dependencyRanges },
-                    nodes
-                );
-            }
+            const ownNode = this._dependencyManagerService.getFeatureFormulaDependencyNodePro(params.unitId, params.subUnitId, featureId);
+            const nodes = this._getFeatureFormulaDependencyNodes(params.dependencyRanges)
+                .filter((node) => node.id !== ownNode.id);
+            this._dependencyManagerService.addFeatureFormulaDependency(
+                params.unitId,
+                params.subUnitId,
+                featureId,
+                { rangeList: params.dependencyRanges },
+                nodes
+            );
         }
     }
 
@@ -1773,6 +1774,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             refOffsetY: tree.refOffsetY,
             formulaId: tree.formulaId,
             featureId: tree.featureId,
+            featureDirtyRanges: tree instanceof FormulaDependencyTree ? tree.featureDirtyRanges : undefined,
             getDirtyData: tree.getDirtyData,
             hasDynamicDeps: tree.addressFunctionNodes.length > 0,
             type: tree.type,

@@ -136,6 +136,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     private readonly _featureOutputs = new Map<string, Map<string | symbol, IFeatureOutput>>();
     private readonly _releasedFeatureRanges = new Set<IUnitRange>();
     private _consumedFeatureRanges: Record<string, IFeatureDirtyRangeType> = Object.create(null);
+    private readonly _pendingFeatureRanges: IUnitRange[] = [];
     private _activeFeatureCalculation?: { unitId: string; subUnitId: string; featureId: string; invalidated: boolean };
     protected readonly _executionInProgressListener$ = new Subject<IExecutionInProgressParams>();
 
@@ -414,6 +415,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     }
 
     protected _loadFeatureDirtyRanges(config: IFormulaDatasetConfig): IUnitRange[] {
+        this._pendingFeatureRanges.length = 0;
         const released = [...this._releasedFeatureRanges];
         this._consumedFeatureRanges = { ...this._runtimeService.getRuntimeFeatureRange() };
         const { dirtyRanges } = this._getArrayFormulaDirtyRangeAndExcludedRange({}, this._consumedFeatureRanges);
@@ -430,16 +432,29 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         }
     }
 
-    protected _setFeatureOutput(id: string, unitId: string, sheetId: string, output: IFeatureOutput): void {
+    protected _setFeatureOutput(id: string, unitId: string, sheetId: string, output: IFeatureOutput, plannedRanges: IUnitRange[] = []): void {
         let owners = this._featureOutputs.get(id);
         if (!owners) {
             owners = new Map();
             this._featureOutputs.set(id, owners);
         }
+        const publicOutput = owners.get(PUBLIC_FEATURE_OWNER);
         owners.delete(PUBLIC_FEATURE_OWNER);
         owners.set(JSON.stringify([unitId, sheetId]), output);
         this._publishFeatureOutput(id, owners);
         const ranges: IFeatureDirtyRangeType = { ...this._runtimeService.getRuntimeFeatureRange()[id] };
+        const published = this._getArrayFormulaDirtyRangeAndExcludedRange({}, { [id]: output.dirtyRanges }).dirtyRanges;
+        // Taking ownership replaces the whole public snapshot, including cells this owner no longer supplies.
+        for (const [book, sheets] of Object.entries(publicOutput?.runtimeCellData ?? {})) {
+            const target: Record<string, IRange[]> = ranges[book] = { ...ranges[book] };
+            for (const [sheet, matrix] of Object.entries(sheets ?? {})) {
+                const range = matrix.getDataRange();
+                if (range.endRow >= range.startRow && range.endColumn >= range.startColumn) {
+                    target[sheet] = [...target[sheet] ?? [], range];
+                    published.push({ unitId: book, sheetId: sheet, range });
+                }
+            }
+        }
         for (const [book, sheets] of Object.entries(output.dirtyRanges)) {
             const target: Record<string, IRange[]> = ranges[book] = { ...ranges[book] };
             for (const [sheet, dirty] of Object.entries(sheets ?? {})) {
@@ -447,6 +462,12 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
         }
         this._runtimeService.setRuntimeFeatureRange(id, ranges);
+        for (const { unitId, sheetId, range } of published) {
+            const planned = plannedRanges.filter((item) => item.unitId === unitId && item.sheetId === sheetId);
+            for (const pending of Rectangle.subtractMulti([range], planned.map((item) => item.range))) {
+                this._pendingFeatureRanges.push({ unitId, sheetId, range: pending });
+            }
+        }
         this._consumedFeatureRanges[id] = ranges;
     }
 
@@ -490,6 +511,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         this._featureOutputs.clear();
         this._releasedFeatureRanges.clear();
         this._consumedFeatureRanges = Object.create(null);
+        this._pendingFeatureRanges.length = 0;
         this._executionInProgressListener$.complete();
         this._executionCompleteListener$.complete();
     }
@@ -927,24 +949,33 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             return;
         }
 
-        const { arrayFormulaRange } = executeState;
-
-        // FeatureCalculation dependencies are already part of the indexed calculation plan.
-        // The second pass here is only for array formula spill ranges.
-        const { dirtyRanges, excludedCell } = this._getArrayFormulaDirtyRangeAndExcludedRange(
-            arrayFormulaRange,
-            {}
-        );
-
-        if (dirtyRanges == null || dirtyRanges.length === 0) {
-            return true;
+        const propagated: IUnitRange[] = [];
+        let arrayFormulaRange = executeState.arrayFormulaRange;
+        for (let pass = 0; ; pass++) {
+            // Execution can publish cells outside the footprint discovered before its precedents ran.
+            const { dirtyRanges, excludedCell } = this._getArrayFormulaDirtyRangeAndExcludedRange(
+                arrayFormulaRange,
+                {}
+            );
+            dirtyRanges.push(...this._pendingFeatureRanges.splice(0));
+            const pending = dirtyRanges.filter(({ unitId, sheetId, range }) => !propagated.some((previous) =>
+                previous.unitId === unitId && previous.sheetId === sheetId && Rectangle.contains(previous.range, range)
+            ));
+            if (pending.length === 0) {
+                break;
+            }
+            if (pass >= DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT) {
+                throw new Error('Feature output ranges did not stabilize');
+            }
+            propagated.push(...pending);
+            this._runtimeService.clearArrayObjectCache();
+            this._currentConfigService.loadDirtyRangesAndExcludedCell(pending, excludedCell);
+            const propagatedState = await this._apply(true);
+            if (propagatedState == null) {
+                return;
+            }
+            arrayFormulaRange = propagatedState.arrayFormulaRange;
         }
-
-        this._runtimeService.clearArrayObjectCache();
-
-        this._currentConfigService.loadDirtyRangesAndExcludedCell(dirtyRanges, excludedCell);
-
-        await this._apply(true);
 
         return true;
     }
@@ -1469,7 +1500,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             if (this._disposed || active.invalidated || (this._features && this._features.get(tree.unitId, tree.subUnitId, featureId) !== registration)) {
                 return false;
             }
-            this._setFeatureOutput(featureId, tree.unitId, tree.subUnitId, output);
+            this._setFeatureOutput(featureId, tree.unitId, tree.subUnitId, output, tree.featureDirtyRanges);
             return false;
         }
 

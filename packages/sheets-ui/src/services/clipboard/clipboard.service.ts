@@ -69,6 +69,7 @@ import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine
 import {
     discreteRangeToRange,
     getPrimaryForRange,
+    IExclusiveRangeService,
     MoveRangeCommand,
     rangeToDiscreteRange,
     SetSelectionsOperation,
@@ -922,11 +923,38 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         this._clipboardHooks$.next(this._clipboardHooks);
     }
 
+    private _canPasteCells(unitId: string, subUnitId: string, range: IDiscreteRange, payload: ICopyPastePayload, source?: ISheetDiscreteRangeLocation): boolean {
+        if (payload.skipCellCopy || payload.pasteType === PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_FORMAT ||
+            payload.pasteType === PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH) {
+            return true;
+        }
+        const { ranges, mapRange } = virtualizeDiscreteRanges([range]);
+        const selections = mapRange(ranges[0]).map((range) => ({
+            range: { ...range, unitId, sheetId: subUnitId },
+            primary: null,
+            style: null,
+        }));
+        const exclusiveRanges = this._injector.get(IExclusiveRangeService);
+        const features = exclusiveRanges.getInterestGroupId(selections, true);
+        if (!features.length) return true;
+        if (payload.copyType !== COPY_TYPE.CUT || payload.pasteType !== PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE ||
+            source?.unitId !== unitId || source.subUnitId !== subUnitId) {
+            return false;
+        }
+        // A validated move may overlap its own complete output, but never another output or a partial group.
+        return features.every((feature) => {
+            const registered = exclusiveRanges.getExclusiveRanges(unitId, subUnitId, feature) ?? [];
+            return registered.filter((item) => item.readOnly && rangeIntersectWithDiscreteRange(item.range, range)).every((item) =>
+                registered.filter((member) => member.groupId === item.groupId)
+                    .every((member) => discreteRangeContainsRange(source.range, member.range)));
+        });
+    }
+
     private async _executePaste(generateMutations: (hook: ISheetClipboardHook, payload: {
         unitId: string;
         subUnitId: string;
         range: IDiscreteRange;
-    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload): Promise<boolean> {
+    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload, singleCell = false): Promise<boolean> {
         const view = this._getPasteView(location);
         if (!view) {
             return false;
@@ -941,10 +969,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
+        const affectedRange = singleCell ? { rows: [range.rows[0]], cols: [range.cols[0]] } : range;
+        if (!this._canPasteCells(unitId, subUnitId, affectedRange, pastePayload)) {
+            return false;
+        }
         const hooks = this._clipboardHooks;
         const enabledHooks: ISheetClipboardHook[] = [];
         const disableCopying = hooks.some(
-            (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range }, pastePayload) === false
+            (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range: affectedRange }, pastePayload) === false
         );
         if (disableCopying) {
             enabledHooks.forEach((h) => h.onAfterPaste?.(false));
@@ -993,13 +1025,13 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         }
         return this._executePaste((h, payload) => {
             return h.onPastePlainText?.(payload, text, { pasteType });
-        }, target, { pasteType });
+        }, target, { pasteType }, true);
     }
 
     private _pasteUnrecognized(target: ISheetRangeLocation) {
         return this._executePaste((h, payload) => {
             return h.onPasteUnrecognized?.(payload);
-        }, target, { pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE });
+        }, target, { pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, skipCellCopy: true });
     }
 
     private async _pasteHTML(html: string, pasteType: IPasteHookValueType, formulaClipboardPayload: string | undefined, target: ISheetRangeLocation): Promise<boolean> {
@@ -1327,6 +1359,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             pasteType,
             skipCellCopy: objectOnly,
         };
+        if (!this._canPasteCells(unitId, subUnitId, pastedRange, payload, source)) {
+            return false;
+        }
         const hooks = this._clipboardHooks;
         const enabledHooks: ISheetClipboardHook[] = [];
         const executePaste = (): boolean => {

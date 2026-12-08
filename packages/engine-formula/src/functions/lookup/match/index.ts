@@ -87,6 +87,14 @@ export class Match extends BaseFunction {
         // The blank cell in Excel will be treated as 0 in MATCH function.
         const _value = value.isNull() ? NumberValueObject.create(0) : value;
 
+        if (matchTypeValue === 1) {
+            const position = this._excelBinaryPosition(_value, searchArray);
+
+            if (position !== undefined) {
+                return position === -1 ? ErrorValueObject.create(ErrorType.NA) : NumberValueObject.create(position + 1);
+            }
+        }
+
         const searchType = this._getSearchModeValue(matchTypeValue);
 
         const result = searchArray.orderSearch(_value, searchType);
@@ -102,6 +110,47 @@ export class Match extends BaseFunction {
         const resultNumber = searchArray.getRowCount() === 1 ? result.column + 1 : result.row + 1;
 
         return NumberValueObject.create(resultNumber);
+    }
+
+    /**
+     * Excel finds the match_type 1 position with a binary search, so unsorted numbers give its (arbitrary but
+     * deterministic) answer instead of the nearest smaller value. Only plain numeric data is handled here;
+     * returns undefined for anything else so the general search applies, and -1 when nothing is <= the value.
+     */
+    private _excelBinaryPosition(value: BaseValueObject, searchArray: ArrayValueObject): number | undefined {
+        if (!value.isNumber()) {
+            return undefined;
+        }
+
+        const items: number[] = [];
+        let plain = true;
+        searchArray.iterator((item) => {
+            if (item == null || !item.isNumber()) {
+                plain = false;
+                return false;
+            }
+            items.push(Number(item.getValue()));
+        });
+
+        if (!plain || items.length === 0) {
+            return undefined;
+        }
+
+        const target = Number(value.getValue());
+        let low = 0;
+        let high = items.length - 1;
+        let found = -1;
+        while (low <= high) {
+            const mid = Math.floor((low + high) / 2);
+            if (items[mid] <= target) {
+                found = mid;
+                low = mid + 1;
+            } else {
+                high = mid - 1;
+            }
+        }
+
+        return found;
     }
 
     private _getSearchModeValue(searchModeValue: number) {

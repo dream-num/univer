@@ -104,6 +104,31 @@ describe('Test match', () => {
             // expect(resultObject.getValue()).toBe(ErrorType.NA);
         });
 
+        it('matchType 1 follows the Excel binary search on unsorted numbers', async () => {
+            const make = (values: number[]) => ArrayValueObject.create({
+                calculateValueList: transformToValueObject([values]),
+                rowCount: 1,
+                columnCount: values.length,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            const call = (value: number, values: number[]) => testFunction.calculate(
+                NumberValueObject.create(value),
+                make(values),
+                NumberValueObject.create(1)
+            ).getValue();
+
+            // Binary search lands on the first element, not on the nearest smaller value (25).
+            expect(call(50, [0, 100, 200, 25])).toBe(1);
+            expect(call(150, [100, 200, 25, 50])).toBe(1);
+            // Sorted data and duplicates keep the usual answer (last position <= value).
+            expect(call(5, [2, 3, 6, 7])).toBe(2);
+            expect(call(3, [1, 3, 3, 9])).toBe(3);
+            expect(call(0, [2, 3])).toBe(ErrorType.NA);
+        });
+
         it('LookupArray asc, matchType is 0', async () => {
             const lookupValue = NumberValueObject.create(5);
             const lookupArray = ArrayValueObject.create({

@@ -15,12 +15,12 @@
  */
 
 import type { ICellData, IObjectArrayPrimitiveType, IRowData, Nullable, ObjectMatrix } from '@univerjs/core';
+import { BooleanNumber, isRealNum } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../engine/reference-object/base-reference-object';
 import type { MultiAreaReferenceObject } from '../engine/reference-object/multi-area-reference-object';
 import type { ArrayValueObject } from '../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { FormulaDataModel } from '../models/formula-data.model';
-import { BooleanNumber, isRealNum } from '@univerjs/core';
 import { createNewArray } from '../engine/utils/array-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
@@ -735,9 +735,111 @@ export function studentTPDF(x: number, degFreedom: number): number {
     return 1 / (Math.sqrt(degFreedom) * betaFunction(0.5, degFreedom / 2)) * pow;
 }
 
+// Lanczos approximation (g = 607/128, 15 coefficients), ~1e-15 relative; the shared gammaln above is only good to ~1e-10.
+// Published coefficients keep their full printed digits; doubles round them as intended.
+/* eslint-disable no-loss-of-precision */
+const LANCZOS_COEFFICIENTS = [
+    0.99999999999999709182,
+    57.156235665862923517,
+    -59.597960355475491248,
+    14.136097974741747174,
+    -0.49191381609762019978,
+    0.33994649984811888699e-4,
+    0.46523628927048575665e-4,
+    -0.98374475304879564677e-4,
+    0.15808870322491248884e-3,
+    -0.21026444172410488319e-3,
+    0.21743961811521264320e-3,
+    -0.16431810653676389022e-3,
+    0.84418223983852743293e-4,
+    -0.26190838401581408670e-4,
+    0.36899182659531622704e-5,
+];
+/* eslint-enable no-loss-of-precision */
+
+function preciseGammaln(x: number): number {
+    const z = x - 1;
+    let sum = LANCZOS_COEFFICIENTS[0];
+
+    for (let i = 1; i < LANCZOS_COEFFICIENTS.length; i++) {
+        sum += LANCZOS_COEFFICIENTS[i] / (z + i);
+    }
+
+    const t = z + 607 / 128 + 0.5;
+
+    return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(sum);
+}
+
+function preciseBetaContinuedFraction(x: number, alpha: number, beta: number): number {
+    const TINY = 1e-300;
+    const qab = alpha + beta;
+    const qap = alpha + 1;
+    const qam = alpha - 1;
+    let c = 1;
+    let d = 1 - qab * x / qap;
+
+    d = 1 / (Math.abs(d) < TINY ? TINY : d);
+    let h = d;
+
+    for (let m = 1; m <= 1000; m++) {
+        const m2 = 2 * m;
+
+        for (const aa of [m * (beta - m) * x / ((qam + m2) * (alpha + m2)), -(alpha + m) * (qab + m) * x / ((alpha + m2) * (qap + m2))]) {
+            d = 1 + aa * d;
+            d = 1 / (Math.abs(d) < TINY ? TINY : d);
+            c = 1 + aa / c;
+            c = Math.abs(c) < TINY ? TINY : c;
+            h *= d * c;
+        }
+
+        if (Math.abs(d * c - 1) < 1e-16) {
+            break;
+        }
+    }
+
+    return h;
+}
+
+/** Regularized incomplete beta I_x(alpha, beta) with full double precision (used only to polish studentTINV). */
+function preciseIncompleteBeta(x: number, alpha: number, beta: number): number {
+    const bt = Math.exp(preciseGammaln(alpha + beta) - preciseGammaln(alpha) - preciseGammaln(beta) + alpha * Math.log(x) + beta * Math.log(1 - x));
+
+    if (x < (alpha + 1) / (alpha + beta + 2)) {
+        return bt * preciseBetaContinuedFraction(x, alpha, beta) / alpha;
+    }
+
+    return 1 - bt * preciseBetaContinuedFraction(1 - x, beta, alpha) / beta;
+}
+
 export function studentTINV(probability: number, degFreedom: number): number {
     let x = betaINV(2 * Math.min(probability, 1 - probability), 0.5 * degFreedom, 0.5);
     x = Math.sqrt(degFreedom * (1 - x) / x);
+
+    // betaINV only converges to ~1e-8; polish with Newton steps on the upper tail so the result matches Excel to ~1e-13.
+    // Refinement is accepted only if it stays close to the starting value and finite (extreme df / p keep the old result).
+    const tail = Math.min(probability, 1 - probability);
+    const start = x;
+    let refined = x;
+
+    for (let i = 0; i < 8 && Number.isFinite(refined) && refined > 0; i++) {
+        const upper = 0.5 * preciseIncompleteBeta(degFreedom / (refined * refined + degFreedom), degFreedom / 2, 0.5);
+        const pdf = Math.exp(preciseGammaln((degFreedom + 1) / 2) - preciseGammaln(degFreedom / 2) - 0.5 * Math.log(degFreedom * Math.PI) - (degFreedom + 1) / 2 * Math.log1p(refined * refined / degFreedom));
+        const step = (upper - tail) / pdf;
+
+        if (!Number.isFinite(step)) {
+            break;
+        }
+
+        refined += step;
+
+        if (Math.abs(step) <= 1e-15 * refined) {
+            break;
+        }
+    }
+
+    if (Number.isFinite(refined) && refined > 0 && Math.abs(refined - start) <= 1e-4 * start) {
+        x = refined;
+    }
 
     return (probability > 0.5) ? x : -x;
 }

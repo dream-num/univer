@@ -37,6 +37,7 @@ import { createFunctionTestBed } from '../../functions/__tests__/create-function
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
+import { Sequence } from '../../functions/math/sequence';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
@@ -413,6 +414,142 @@ describe('CalculateFormulaService', () => {
             features.remove('test', 'sheet2', ['report']);
             await calculation.execute(config);
             expect(values.pop()).toEqual([2, 4]);
+        } finally {
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
+    it('calculates an overlapping feature from its input without treating itself as a precedent', async () => {
+        const client = createCommandTestBed();
+        const calculation = client.get(ICalculateFormulaService);
+        const features = client.get(IFeatureCalculationManagerService);
+        const values: unknown[] = [];
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push(data.unitData.test?.sheet1?.getValue(0, 0)?.v));
+        try {
+            features.register('test', 'sheet1', 'report', {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                dependencyRanges: [{ unitId: 'test', sheetId: 'sheet1', range: {
+                    startRow: 0,
+                    endRow: 0,
+                    startColumn: 1,
+                    endColumn: 1,
+                } }],
+                getDirtyData: (_dirty, data) => ({
+                    runtimeCellData: { test: { sheet1: new ObjectMatrix({ 0: { 1: {
+                        v: Number(data.runtimeFeatureCellData.report?.test?.sheet1?.getValue(0, 1)?.v ?? client.sheet.getActiveSheet()!.getCellRaw(0, 1)?.v) * 15 + 1,
+                    } } }) } },
+                    dirtyRanges: { test: { sheet1: [{ startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 }] } },
+                }),
+            });
+            await calculation.execute(createFeatureDataset());
+            expect(values).toEqual([31]);
+        } finally {
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
+    it.each(['execute', 'refresh'] as const)('propagates output expansion after a formula precedent changes during %s', async (method) => {
+        const client = createCommandTestBed(undefined, [[ReportCalculationExecutor]]);
+        const calculation = client.get(ReportCalculationExecutor);
+        const features = client.get(IFeatureCalculationManagerService);
+        client.get(IFunctionService).registerExecutors(client.univer.__getInjector().createInstance(Sequence, 'SEQUENCE'));
+        const values: unknown[][] = [];
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push([
+            data.unitData.test?.sheet1?.getValue(0, 0)?.v,
+            data.unitData.test?.sheet1?.getValue(1, 0)?.v,
+            data.unitData.test?.sheet1?.getValue(0, 7)?.v,
+        ]));
+        const config = {
+            ...createFeatureDataset(),
+            formulaData: { test: { sheet1: {
+                0: { 0: { f: '=B1' }, 3: { f: '=1' }, 5: { f: '=SEQUENCE(B2)' }, 7: { f: '=F42' } },
+                1: { 0: { f: '=B2' } },
+            } } },
+            forceCalculate: true,
+        };
+        try {
+            features.register('test', 'sheet1', 'report', {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                dependencyRanges: [{ unitId: 'test', sheetId: 'sheet1', range: {
+                    startRow: 0,
+                    endRow: 0,
+                    startColumn: 3,
+                    endColumn: 3,
+                } }],
+                getDirtyData: (_dirty, data) => {
+                    const expanded = data.unitData.test?.sheet1?.getValue(0, 3)?.v === 2;
+                    const cells = new ObjectMatrix<ICellData>({ 0: { 1: { v: 31 } } });
+                    if (expanded) cells.setValue(1, 1, { v: 42 });
+                    return {
+                        runtimeCellData: { test: { sheet1: cells } },
+                        dirtyRanges: { test: { sheet1: [{ startRow: 0, endRow: expanded ? 1 : 0, startColumn: 1, endColumn: 1 }] } },
+                    };
+                },
+            });
+            await calculation[method](config);
+            expect(values.pop()).toEqual([31, 4, 0]);
+            await calculation[method]({
+                ...config,
+                forceCalculate: false,
+                dirtyUnitFeatureMap: {},
+                formulaData: { test: { sheet1: {
+                    0: { 0: { f: '=B1' }, 3: { f: '=2' }, 5: { f: '=SEQUENCE(B2)' }, 7: { f: '=F42' } },
+                    1: { 0: { f: '=B2' } },
+                } } },
+                dirtyRanges: [{ unitId: 'test', sheetId: 'sheet1', range: {
+                    startRow: 0,
+                    endRow: 0,
+                    startColumn: 3,
+                    endColumn: 3,
+                } }],
+            });
+            expect(values.pop()).toEqual([31, 42, 42]);
+        } finally {
+            completed.unsubscribe();
+            client.univer.dispose();
+        }
+    });
+
+    it.each(['execute', 'refresh'] as const)('invalidates cells removed when one owner replaces an aggregate public snapshot during %s', async (method) => {
+        const client = createCommandTestBed(undefined, [[ReportCalculationExecutor]]);
+        const calculation = client.get(ReportCalculationExecutor);
+        const features = client.get(IFeatureCalculationManagerService);
+        const values: unknown[][] = [];
+        const completed = calculation.executionCompleteListener$.subscribe((data) => values.push([
+            data.unitData.test?.sheet1?.getValue(0, 0)?.v,
+            data.unitData.test?.sheet1?.getValue(1, 0)?.v,
+        ]));
+        const config = { ...createFeatureDataset(), dirtyUnitFeatureMap: {}, formulaData: { test: { sheet1: {
+            0: { 0: { f: '=B1' } },
+            1: { 0: { f: '=B2' } },
+        } } } };
+        try {
+            for (const owner of ['sheet1', 'sheet2']) {
+                features.register('test', owner, 'report', {
+                    unitId: 'test',
+                    subUnitId: owner,
+                    dependencyRanges: [],
+                    getDirtyData: (dirty) => ({
+                        runtimeCellData: { test: { sheet1: new ObjectMatrix({ 0: { 1: { v: 55 } } }) } },
+                        dirtyRanges: dirty.dirtyUnitFeatureMap.test?.[owner]?.report
+                            ? { test: { sheet1: [{ startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 }] } }
+                            : {},
+                    }),
+                });
+            }
+            calculation.setRuntimeFeatureCellData('report', { test: { sheet1: new ObjectMatrix({
+                0: { 1: { v: 31 } },
+                1: { 1: { v: 42 } },
+            }) } });
+            calculation.setRuntimeFeatureRange('report', { test: { sheet1: [{ startRow: 0, endRow: 1, startColumn: 1, endColumn: 1 }] } });
+            await calculation[method](config);
+            expect(values.pop()).toEqual([31, 42]);
+            await calculation[method]({ ...config, dirtyUnitFeatureMap: { test: { sheet1: { report: true } } } });
+            expect(values.pop()).toEqual([55, 4]);
         } finally {
             completed.unsubscribe();
             client.univer.dispose();

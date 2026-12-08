@@ -15,7 +15,6 @@
  */
 
 import type { IDocumentBody, IDocumentData, IDocumentDeletedTableCellRevision, IDocumentDeletedTableRowRevision, IDocumentDeleteRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionSpan } from '../../types/interfaces/i-document-data';
-import { binSearchFirstGreaterThanTarget } from '../../shared/array-search';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextSegmentId } from './drawing-text';
 import { getDeletedCellControlEffect, getTableFormatPositions, getTableResizeGroups } from './text-x/table-format-revision';
@@ -23,86 +22,24 @@ import { DataStreamTreeTokenType } from './types';
 
 export type DocumentReviewView = 'allMarkup' | 'simpleMarkup' | 'current' | 'original';
 
-/** Minimum writer for this snapshot, including imports produced before the requirement was persisted. */
-export type DocumentReviewSchema = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-
-export function maxDocumentReviewSchema(...versions: DocumentReviewSchema[]): DocumentReviewSchema {
-    return versions.reduce<DocumentReviewSchema>((max, version) => version > max ? version : max, 0);
+function hasEntries(entries?: object): boolean {
+    if (entries) {
+        for (const key in entries) {
+            if (Object.prototype.hasOwnProperty.call(entries, key)) return true;
+        }
+    }
+    return false;
 }
 
-function isNoteReference(range: { rangeType: number }): boolean {
-    return range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE;
-}
-
-function containsReviewMarker(spans: IDocumentRevisionSpan[], markers: number[] | undefined): boolean {
-    if (!markers?.length) return false;
-    return spans.some(({ start, end }) => {
-        const marker = markers[binSearchFirstGreaterThanTarget(markers, start - 1)];
-        return start <= marker && marker < end;
-    });
-}
-
-export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentReviewSchema {
+/** Includes archived decisions and discussions, even after all inline revisions are resolved. */
+export function hasDocumentReviewData(doc: Partial<IDocumentData>): boolean {
     const review = doc.review;
-    if (review?.schemaVersion === 9) return 9;
-    if (review && ![1, 2, 3, 4, 5, 6, 7, 8].includes(review.schemaVersion)) throw new Error('Unsupported document review schema.');
-    const bodies: Array<IDocumentBody | undefined> = [doc.body, ...[doc.headers, doc.footers, doc.notes].flatMap((group) =>
-        Object.values(group ?? {}).map((story) => story.body)), ...Object.values(doc.drawings ?? {}).map((drawing) => drawing.textBox?.body)];
-    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) => r.moveRange))) return 9;
-    if (review?.schemaVersion === 8) return 8;
-    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) =>
-        ('tableCell' in r && r.tableCell?.controlContents) ||
-        (r.kind === 'format' && r.target === 'tableCell' && r.properties.some((p) => p.key === 'rowSpan'))))) {
-        return 8;
+    if (review?.compatibility?.length || hasEntries(review?.decisions) || hasEntries(review?.replies)) return true;
+    if (hasEntries(doc.body?.revisions)) return true;
+    for (const stories of [doc.headers, doc.footers, doc.notes]) {
+        if (Object.values(stories ?? {}).some((story) => hasEntries(story?.body?.revisions))) return true;
     }
-    if (review?.schemaVersion === 7) return 7;
-    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) => r.kind === 'deleteTableCell' || (r.kind === 'insert' && r.tableCell) ||
-        (r.kind === 'format' && r.properties.some((p) => (r.target === 'fieldCode' && p.key === 'originalNumber') || (r.target === 'tableCell' && p.key === 'columnSpan')))))) {
-        return 7;
-    }
-    if (review?.schemaVersion === 6 || bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.kind === 'format' && revision.target === 'fieldCode'))) return 6;
-    if (review?.schemaVersion === 5) return 5;
-    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.moveId || revision.kind === 'deleteTableRow'))) return 5;
-    if (review?.schemaVersion === 4) return 4;
-    if (Object.values(doc.drawings ?? {}).some((drawing) => drawing.textBox?.body.revisions)) return 4;
-    if (review?.schemaVersion === 3) return 3;
-    let minimum: DocumentReviewSchema = review?.schemaVersion ?? 0;
-    if (Object.values(review?.decisions ?? {}).some((entry) => entry.commentReferenceId || entry.commentReferenceSourceId || entry.groupRevisionIds)) minimum = 2;
-    for (const body of bodies) {
-        if (!body?.revisions) continue;
-        const revisions = Object.values(body.revisions);
-        if (revisions.some((rev) => rev.kind === 'format' || ('tableRow' in rev && rev.tableRow) || ('sourceFormats' in rev && rev.sourceFormats?.length))) return 3;
-        // Resolving a note reference may also retain or remove its separate document story.
-        const noteOffsets = body.customRanges?.filter(isNoteReference).map((range) => range.startIndex).sort((a, b) => a - b);
-        if (revisions.some((rev) => 'spans' in rev
-            ? containsReviewMarker(rev.spans, noteOffsets)
-            : rev.fragment.customRanges?.some(isNoteReference))) {
-            return 3;
-        }
-        if (minimum === 2) continue;
-        const markers = body.customBlocks?.filter((block) => block.blockType === BlockType.ANNOTATION_REFERENCE)
-            .map((block) => block.startIndex)
-            .sort((left, right) => left - right);
-        if (revisions.some((revision) => 'spans' in revision
-            ? containsReviewMarker(revision.spans, markers)
-            : revision.commentReferenceId || revision.fragment.customBlocks?.some((block) => block.blockType === BlockType.ANNOTATION_REFERENCE))) {
-            minimum = 2;
-        } else {
-            minimum = 1;
-        }
-    }
-    return minimum;
-}
-
-/** Restoring historical content preserves the current writer requirement and the restored review history. */
-export function preserveDocumentReviewSchema(restored: IDocumentData, previous: DocumentReviewSchema, restoringVersion = false): void {
-    const incoming = getDocumentReviewSchema(restored);
-    const required = maxDocumentReviewSchema(previous, incoming);
-    // Pending revisions already carry their required version. Materializing an empty review
-    // container on reload changes the JSON path of the next decision for connected peers.
-    if (required >= 2 && (previous > incoming || (restoringVersion && restored.review?.schemaVersion !== required))) {
-        restored.review = { ...restored.review, schemaVersion: required as Exclude<DocumentReviewSchema, 0 | 1> };
-    }
+    return Object.values(doc.drawings ?? {}).some((drawing) => hasEntries(drawing?.textBox?.body?.revisions));
 }
 
 export interface IDocumentRevisionPosition {

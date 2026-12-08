@@ -169,7 +169,7 @@ describe('FDocument in Node', () => {
             revisions: { added: { kind: 'insert', author: { name: 'Alice' }, spans: [{ start: 0, end: 1 }] } },
         });
         const source = { kind: 'moveFrom', part: 'word/document.xml', id: '158', offset: 62475 };
-        data.review = { schemaVersion: 1, compatibility: [source] };
+        data.review = { compatibility: [source] };
         const testBed = createTestBed(data);
         univer = testBed.univer;
         const doc = testBed.univerAPI.getActiveDocument()!;

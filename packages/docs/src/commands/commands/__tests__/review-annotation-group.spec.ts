@@ -18,7 +18,7 @@ import type { JSONXActions, TextXAction } from '@univerjs/core';
 import {
     BlockType,
     getDocumentReviewCardGroups,
-    getDocumentReviewSchema,
+    hasDocumentReviewData,
     JSON1,
     PRESERVE_INSERTED_PARAGRAPH_IDS,
     RESTORE_INSERTED_PARAGRAPH_IDS,
@@ -35,7 +35,7 @@ it.each(['accepted', 'rejected'] as const)('returns the archived result for an o
     const members = ['left', 'marker'];
     const author = { id: 'reader', name: 'Reader' };
     const entry = { result, author, date: '2026-01-01' };
-    source.review = { schemaVersion: 2, decisions: { left: { ...entry, groupRevisionIds: members }, marker: { ...entry } } };
+    source.review = { decisions: { left: { ...entry, groupRevisionIds: members }, marker: { ...entry } } };
     const bed = createTestBed(source);
     try {
         const same = result === 'accepted' ? 'accept' : 'reject';
@@ -155,7 +155,7 @@ it.each([true, false])('checks annotation-card membership again after a direct e
         const after = doc.save();
         expect(Object.keys(after.body!.revisions!)).toHaveLength(3);
         expect(after.review?.decisions).toBeUndefined();
-        expect(getDocumentReviewSchema({ body: { ...source.body!, revisions: undefined } })).toBe(0);
+        expect(hasDocumentReviewData({ body: { ...source.body!, revisions: undefined } })).toBe(false);
     } finally {
         bed.univer.dispose();
     }

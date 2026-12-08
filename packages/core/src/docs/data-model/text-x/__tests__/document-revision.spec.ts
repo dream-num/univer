@@ -17,9 +17,9 @@
 import { describe, expect, it } from 'vitest';
 import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces';
 import type { TextXAction } from '../action-types';
-import { BlockType, CustomRangeType } from '../../../../types/interfaces';
+import { CustomRangeType } from '../../../../types/interfaces';
 import { JSONX } from '../../json-x/json-x';
-import { getDocumentReviewedText, getDocumentReviewSchema, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById } from '../../revision-text';
+import { getDocumentReviewedText, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById, hasDocumentReviewData } from '../../revision-text';
 import { TextXActionType } from '../action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from '../apply-utils/common';
 import { buildDocumentRevisionDecision, deletesDocumentRevisionText, trackDocumentTextActions } from '../document-revision';
@@ -123,19 +123,14 @@ describe('tracked document text', () => {
         expect(TextX.apply(movedOnly, TextX.transform(peer, bareMove, opposite))).toEqual(result);
     });
 
-    it('requires a newer writer only for annotation marks inside a tracked span', () => {
-        const customBlocks = [4, 2].map((startIndex) => ({ startIndex, blockId: String(startIndex), blockType: BlockType.ANNOTATION_REFERENCE }));
-        const schema = (start: number, end: number) => getDocumentReviewSchema({ body: {
-            dataStream: 'AB\bC\bD\r\n',
-            customBlocks,
-            revisions: { insertion: { kind: 'insert', author: { name: 'Reviewer' }, spans: [{ start, end }] } },
-        } });
-        expect(schema(0, 2)).toBe(1);
-        expect(schema(2, 3)).toBe(2);
-        expect(schema(3, 4)).toBe(1);
-        expect(schema(4, 5)).toBe(2);
-        expect(schema(5, 6)).toBe(1);
-        expect(customBlocks.map(({ startIndex }) => startIndex)).toEqual([4, 2]);
+    it('recognizes pending and archived review data without a format marker', () => {
+        const body: IDocumentBody = { dataStream: 'A', revisions: {
+            insertion: { kind: 'insert', author: { name: 'Reviewer' }, spans: [{ start: 0, end: 1 }] },
+        } };
+        expect(hasDocumentReviewData({ body: { dataStream: 'A', revisions: {} }, review: { decisions: {}, replies: {} } })).toBe(false);
+        expect(hasDocumentReviewData({ body })).toBe(true);
+        expect(hasDocumentReviewData({ headers: { h: { headerId: 'h', body } } })).toBe(true);
+        expect(hasDocumentReviewData({ review: { decisions: { d: { result: 'accepted', author: { name: 'A' } } } } })).toBe(true);
     });
 
     it.each([0, 2, 4])('restores paragraph identity and current formatting when rejecting a split at %s', (at) => {

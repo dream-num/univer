@@ -36,10 +36,12 @@ export const menuSchema: MenuSchemaType = {
     [RibbonInsertGroup.CELL]: {
         [AddDataBarConditionalRuleCommand.id]: {
             order: 3,
+            gridLayout: { row: 1, column: 3 },
             menuItemFactory: quickDataBarMenuFactory,
         },
         [AddIconSetConditionalRuleCommand.id]: {
             order: 4,
+            gridLayout: { row: 2, column: 3 },
             menuItemFactory: quickIconSetMenuFactory,
         },
     },

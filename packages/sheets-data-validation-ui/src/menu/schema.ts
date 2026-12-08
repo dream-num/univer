@@ -37,14 +37,17 @@ export const menuSchema: MenuSchemaType = {
     [RibbonInsertGroup.CELL]: {
         [InsertQuickSheetDataValidationCommand.id]: {
             order: 0,
+            gridLayout: { row: 1, column: 1 },
             menuItemFactory: quickCheckboxMenuFactory,
         },
         [QUICK_DROPDOWN_MENU_ID]: {
             order: 1,
+            gridLayout: { row: 2, column: 1 },
             menuItemFactory: quickDropdownMenuFactory,
         },
         [QUICK_DATE_MENU_ID]: {
             order: 2,
+            gridLayout: { row: 1, column: 2 },
             menuItemFactory: quickDateMenuFactory,
         },
     },

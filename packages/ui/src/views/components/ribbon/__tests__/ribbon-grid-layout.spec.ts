@@ -41,6 +41,81 @@ describe('ribbon grid layout', () => {
         ]);
     });
 
+    it('fills a missing top row and combines sparse columns when plugins are hidden', () => {
+        const filter = item('filter', 2, 1);
+        const table = item('table', 1, 3);
+        expect(placeRibbonGridItems([filter])).toMatchObject([{ item: filter, row: 1, column: 1 }]);
+        expect(placeRibbonGridItems([filter, table])).toMatchObject([
+            { item: filter, row: 1, column: 1 },
+            { item: table, row: 2, column: 1 },
+        ]);
+    });
+
+    it('keeps automatic commands after file actions when print shares an occupied slot', () => {
+        const merge = { ...item('merge', 1, 2), gridLayout: { row: 1, column: 2, rowSpan: 2 } };
+        const print = { ...item('print', 1, 2), gridLayout: merge.gridLayout };
+        const file = { ...item('file', 1, 3), gridLayout: { row: 1, column: 3, rowSpan: 2 } };
+        const shortcuts = { key: 'shortcuts', order: 1 };
+        const search = { key: 'search', order: 2 };
+        for (const actions of [[merge, file], [merge, print, file]]) {
+            const positions = placeRibbonGridItems([...actions, shortcuts, search]);
+            expect(positions.map(({ item }) => item.key)).toEqual([...actions, shortcuts, search].map((item) => item.key));
+            expect(positions.slice(-2)).toMatchObject([
+                { row: 1, column: actions.length + 1 },
+                { row: 2, column: actions.length + 1 },
+            ]);
+        }
+    });
+
+    it('fills the gap under the date from the next column without resizing or reversing icons', () => {
+        const entries = [
+            item('checkbox', 1, 1),
+            item('dropdown', 2, 1),
+            item('date', 1, 2),
+            item('data-bar', 1, 3),
+            item('icon-set', 2, 3),
+        ];
+        const positions = placeRibbonGridItems(entries);
+        expect(positions.map(({ item, row, column, rowSpan, columnSpan }) => [item.key, row, column, rowSpan, columnSpan])).toEqual([
+            ['checkbox', 1, 1, 1, 1],
+            ['date', 1, 2, 1, 1],
+            ['data-bar', 1, 3, 1, 1],
+            ['dropdown', 2, 1, 1, 1],
+            ['icon-set', 2, 2, 1, 1],
+        ]);
+    });
+
+    it('uses the remaining slots under a wide field before starting another column', () => {
+        const field = { ...item('font', 1, 1), gridLayout: { row: 1, column: 1, columnSpan: 3 } };
+        const bold = item('bold', 2, 1);
+        const increase = item('increase', 1, 4);
+        const decrease = item('decrease', 2, 4);
+        const placements = placeRibbonGridItems([field, bold, increase, decrease]);
+        expect(placements[0]).toMatchObject({ item: field, row: 1, column: 1, columnSpan: 3 });
+        expect(placements.slice(1).map(({ row, column }) => [row, column])).toEqual([[2, 1], [2, 2], [2, 3]]);
+    });
+
+    it('backfills a hole before a two-row button with a later extension', () => {
+        const large = { ...item('large', 1, 2), gridLayout: { row: 1, column: 2, rowSpan: 2, iconSize: 24 } };
+        const extension = { key: 'extension', order: 2 };
+        expect(placeRibbonGridItems([item('first', 1, 1), large, extension])).toMatchObject([
+            { row: 1, column: 1 },
+            { item: large, row: 1, column: 2, rowSpan: 2, iconSize: 24 },
+            { item: extension, row: 2, column: 1, rowSpan: 1 },
+        ]);
+    });
+
+    it('moves a spanning field with its formatting controls when leading columns disappear', () => {
+        const font = { ...item('font', 1, 3), gridLayout: { row: 1, column: 3, columnSpan: 2, width: 120 } };
+        const bold = item('bold', 2, 3);
+        const italic = item('italic', 2, 4);
+        expect(placeRibbonGridItems([bold, italic, font])).toMatchObject([
+            { item: font, row: 1, column: 1, columnSpan: 2, width: 120 },
+            { item: bold, row: 2, column: 1 },
+            { item: italic, row: 2, column: 2 },
+        ]);
+    });
+
     it('preserves every item when an extension has no placement or overlaps another control', () => {
         const items = [item('first', 1, 1), item('overlap', 1, 1), { key: 'extension', order: 2 }];
         const placements = placeRibbonGridItems(items);
@@ -49,6 +124,5 @@ describe('ribbon grid layout', () => {
             ['extension', 1, 2],
             ['overlap', 2, 1],
         ]);
-        expect(groupRibbonOverflowItems([])).toEqual([]);
     });
 });

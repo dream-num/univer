@@ -41,9 +41,9 @@ export type ContextMenuQuickLayoutVariant = 'default' | 'compact';
 export type MobileMenuLayout = 'grid' | 'list';
 
 export interface IRibbonGridLayout {
-    /** 1-based row within the ribbon group's two rows. */
+    /** Preferred 1-based row within the ribbon group's two rows. */
     row: number;
-    /** 1-based column within the ribbon group. */
+    /** Preferred 1-based column. Items shift into earlier available cells when controls are absent. */
     column: number;
     /** Number of rows occupied. Defaults to 1; use 2 for a large button. */
     rowSpan?: number;

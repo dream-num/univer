@@ -31,70 +31,75 @@ export interface IRibbonGridPlacement {
 }
 
 export function placeRibbonGridItems(items: IMenuSchema[]): IRibbonGridPlacement[] {
-    const occupied = new Set<string>();
-    const placements = new Map<IMenuSchema, IRibbonGridPlacement>();
-    const fallbackItems: Array<{ item: IMenuSchema; layout?: IRibbonGridPlacement }> = [];
+    const preferred = new Map<number, [IRibbonGridPlacement[], IRibbonGridPlacement[]]>();
+    const automatic: IRibbonGridPlacement[] = [];
+    const placements: IRibbonGridPlacement[] = [];
 
     for (const item of items) {
-        const layout = item.gridLayout;
-        if (!layout) {
-            fallbackItems.push({ item });
-            continue;
-        }
-
-        const rowSpan = layout.rowSpan ?? 1;
-        const columnSpan = layout.columnSpan ?? 1;
-        const cells = getCells(layout.row, layout.column, rowSpan, columnSpan);
-
-        if (!isValidGridGeometry(layout, rowSpan, cells)) {
+        let layout = item.gridLayout;
+        if (layout && !isValidGridGeometry(layout)) {
             globalThis.console.warn(`[RibbonGrid] Invalid gridLayout for "${item.key}"; using fallback placement.`);
-            fallbackItems.push({ item });
-            continue;
+            layout = undefined;
         }
 
-        const placement = {
+        const { rowSpan, columnSpan, showLabel, ...geometry } = layout ?? { row: 1, column: 1 };
+        const entry = {
+            ...geometry,
             item,
-            row: layout.row,
-            column: layout.column,
-            rowSpan,
-            columnSpan,
-            showLabel: layout.showLabel ?? false,
-            width: layout.width,
-            minWidth: layout.minWidth,
-            iconSize: layout.iconSize,
+            rowSpan: rowSpan ?? 1,
+            columnSpan: columnSpan ?? 1,
+            showLabel: showLabel ?? false,
         };
-        if (cells.some((cell) => occupied.has(cell))) {
-            fallbackItems.push({ item, layout: placement });
-            continue;
+        if (layout) {
+            const rows = preferred.get(layout.column) ?? [[], []];
+            rows[layout.row - 1].push(entry);
+            preferred.set(layout.column, rows);
+        } else {
+            automatic.push(entry);
         }
-
-        cells.forEach((cell) => occupied.add(cell));
-        placements.set(item, placement);
     }
 
-    for (const { item, layout } of fallbackItems) {
-        const rowSpan = layout?.rowSpan ?? 1;
-        const columnSpan = layout?.columnSpan ?? 1;
-        const { row, column, cells } = findFirstAvailableCells(occupied, rowSpan, columnSpan);
-        cells.forEach((cell) => occupied.add(cell));
-        placements.set(item, {
-            item,
-            row,
-            column,
-            rowSpan,
-            columnSpan,
-            showLabel: layout?.showLabel ?? false,
-            width: layout?.width,
-            minWidth: layout?.minWidth,
-            iconSize: layout?.iconSize,
-        });
+    function firstFreeColumn(entry: IRibbonGridPlacement, row: number) {
+        let column = 1;
+        for (const other of placements) {
+            if (other.column >= column + entry.columnSpan) break;
+            if (other.row < row + entry.rowSpan && row < other.row + other.rowSpan) {
+                column = Math.max(column, other.column + other.columnSpan);
+            }
+        }
+        return column;
     }
 
-    return items.map((item) => placements.get(item)!).sort((a, b) => a.row - b.row || a.column - b.column);
+    function place(entry: IRibbonGridPlacement) {
+        const top = firstFreeColumn(entry, 1);
+        const bottom = entry.rowSpan === 1 ? firstFreeColumn(entry, 2) : Infinity;
+        const row = top <= bottom ? 1 : 2;
+        const column = Math.min(top, bottom);
+
+        // Keep the occupied rectangles in column order so later controls can find gaps before them.
+        const next = placements.findIndex((other) => other.column > column);
+        placements.splice(next < 0 ? placements.length : next, 0, { ...entry, row, column });
+    }
+
+    for (const [, [top, bottom]] of Array.from(preferred).sort(([a], [b]) => a - b)) {
+        // When a pair follows a gap, take the icon belonging to the open row first.
+        while (top.length && bottom.length) {
+            const next = firstFreeColumn(top[0], 1) <= firstFreeColumn(bottom[0], 2) ? top : bottom;
+            place(next.shift()!);
+        }
+        top.forEach(place);
+        bottom.forEach(place);
+    }
+    automatic.forEach(place);
+
+    return placements.sort((a, b) => a.row - b.row || a.column - b.column);
 }
 
-function isValidGridGeometry(layout: NonNullable<IMenuSchema['gridLayout']>, rowSpan: number, cells: string[]) {
-    return cells.length > 0
+function isValidGridGeometry(layout: NonNullable<IMenuSchema['gridLayout']>) {
+    const rowSpan = layout.rowSpan ?? 1;
+    const columnSpan = layout.columnSpan ?? 1;
+    return [layout.row, layout.column, rowSpan, columnSpan].every((value) => Number.isSafeInteger(value) && value > 0)
+        && Number.isSafeInteger(layout.column + columnSpan)
         && layout.row + rowSpan - 1 <= RIBBON_GRID_ROWS
         && (layout.width === undefined || (Number.isFinite(layout.width) && layout.width > 0))
         && (layout.minWidth === undefined || (Number.isFinite(layout.minWidth) && layout.minWidth > 0 && layout.minWidth <= (layout.width ?? 0)))
@@ -112,29 +117,4 @@ export function groupRibbonOverflowItems(items: IMenuSchema[]): IMenuSchema[][] 
         groups[groups.length - 1].push(placement.item);
     });
     return groups;
-}
-
-function findFirstAvailableCells(occupied: Set<string>, rowSpan: number, columnSpan: number) {
-    for (let column = 1; ; column++) {
-        for (let row = 1; row + rowSpan - 1 <= RIBBON_GRID_ROWS; row++) {
-            const cells = getCells(row, column, rowSpan, columnSpan);
-            if (cells.every((cell) => !occupied.has(cell))) {
-                return { row, column, cells };
-            }
-        }
-    }
-}
-
-function getCells(row: number, column: number, rowSpan: number, columnSpan: number): string[] {
-    if (![row, column, rowSpan, columnSpan].every(Number.isInteger) || Math.min(row, column, rowSpan, columnSpan) < 1) {
-        return [];
-    }
-
-    const cells: string[] = [];
-    for (let currentRow = row; currentRow < row + rowSpan; currentRow++) {
-        for (let currentColumn = column; currentColumn < column + columnSpan; currentColumn++) {
-            cells.push(`${currentRow}:${currentColumn}`);
-        }
-    }
-    return cells;
 }

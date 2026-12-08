@@ -117,7 +117,6 @@ export function MobileThreadCommentPanel(props: IThreadCommentPanelProps) {
         onItemLeave,
         onItemEnter,
         disableAdd,
-        hideFilters = false,
         tempComment,
         onAddComment,
         onDeleteComment,
@@ -319,7 +318,7 @@ export function MobileThreadCommentPanel(props: IThreadCommentPanelProps) {
     return (
         <div className="univer-box-border univer-flex univer-min-h-full univer-flex-col univer-pb-3">
             {activeComment && <MobileCommentHeader comment={activeComment} displayRef={formatRef?.(activeComment)} />}
-            {!activeComment && !hideFilters && (
+            {!activeComment && (
                 <div className="univer-mt-3 univer-flex univer-flex-col univer-gap-2">
                     {type === UniverInstanceType.UNIVER_SHEET && (
                         <MobileCommentFilter value={unit} options={unitFilterOptions} onChange={setUnit} />

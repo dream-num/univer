@@ -63,7 +63,10 @@ export enum CommandType {
  * should be registered in the {@link ICommandService}.
  */
 export interface ICommand<P extends object = object, R = boolean> {
-    /** Reject synchronous invocation before starting asynchronous side effects. */
+    /**
+     * Reject synchronous invocation before listeners or handlers run. Called without a receiver, like handler.
+     * Handlers must also decline asynchronous work when options.synchronous is true if live state changes.
+     */
     canExecuteSync?(accessor: IAccessor, params?: P, options?: IExecutionOptions): boolean;
     /**
      * Identifier of the command. It should be unique in the application unless it is a {@link IMultiCommand}.
@@ -90,6 +93,7 @@ export interface ICommand<P extends object = object, R = boolean> {
 /**
  * A command that may have multiple implementations. Each implementation should have different `priority`
  * and `preconditions` callback to determine which implementation should be executed.
+ * Dispatch is asynchronous; synchronous invocation is rejected before listeners or implementations run.
  */
 export interface IMultiCommand<P extends object = object, R = boolean> extends ICommand<P, R> {
     /** The name of the multi command. It should be unique in the application. */
@@ -186,6 +190,12 @@ export interface IOperationInfo<T extends object = object> {
 }
 
 export interface IExecutionOptions {
+    /**
+     * Set by the command service for each invocation; caller values are overridden.
+     * Options are copied per invocation so nested calls cannot change the parent's execution mode.
+     * Non-enumerable and immutable so serialization preserves caller options and listeners cannot spoof the mode.
+     */
+    readonly synchronous?: boolean;
     /** This mutation should only be executed on the local machine, and should not be synced to replicas. */
     onlyLocal?: boolean;
     /** This command is from collaboration peers. */
@@ -438,7 +448,8 @@ export class CommandService extends Disposable implements ICommandService {
                 this._attachMutationTrigger(command, params);
 
                 const stackItemDisposable = this._pushCommandExecutionStack(commandInfo);
-                const _options = options ?? {};
+                const _options: IExecutionOptions = { ...options };
+                Object.defineProperty(_options, 'synchronous', { value: false, enumerable: false, writable: false, configurable: false });
 
                 this._beforeCommandExecutionListeners.forEach((listener) => listener(commandInfo, _options));
                 if (this._disposed) {
@@ -490,6 +501,13 @@ export class CommandService extends Disposable implements ICommandService {
             const item = this._commandRegistry.getCommand(id);
             if (item) {
                 const [command] = item;
+                const _options: IExecutionOptions = { ...options };
+                Object.defineProperty(_options, 'synchronous', { value: true, enumerable: false, writable: false, configurable: false });
+                if (!_options.syncOnly && (command instanceof MultiCommand
+                    || (command.canExecuteSync && !this._injector.invoke(command.canExecuteSync, params, _options)))) {
+                    this._logService.debug('[CommandService]', `command "${id}" skipped because synchronous execution is unavailable.`);
+                    return false as R;
+                }
                 const commandInfo: ICommandInfo = {
                     id: command.id,
                     type: command.type,
@@ -499,7 +517,6 @@ export class CommandService extends Disposable implements ICommandService {
                 this._attachMutationTrigger(command, params);
 
                 const stackItemDisposable = this._pushCommandExecutionStack(commandInfo);
-                const _options = options ?? {};
 
                 this._beforeCommandExecutionListeners.forEach((listener) => listener(commandInfo, _options));
                 if (this._disposed) {
@@ -637,10 +654,6 @@ export class CommandService extends Disposable implements ICommandService {
          // If syncOnly is true, skip execution but return true to indicate success for sync purposes
         if (options?.syncOnly) {
             return true as R;
-        }
-
-        if (command.canExecuteSync && !this._injector.invoke(command.canExecuteSync, params, options)) {
-            return false as R;
         }
 
         if (this._configService.getConfig<boolean>(COMMAND_LOG_EXECUTION_CONFIG_KEY) !== false) {

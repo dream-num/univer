@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ICommand } from '../../command/command.service';
 import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '../../../common/const';
 import { Injector } from '../../../common/di';
@@ -68,6 +68,7 @@ describe('legacy history service providers', () => {
             const unit = injector.createInstance(DocumentDataModel, { id: 'legacy-history' });
             instances.__addUnit(unit);
             instances.focusUnit(unit.getUnitId());
+            const warning = vi.spyOn(injector.get(ILogService), 'warn');
             const history = injector.get(IUndoRedoService);
             const commands = injector.get(ICommandService);
             const applied: string[] = [];
@@ -89,6 +90,7 @@ describe('legacy history service providers', () => {
             history.popUndoToRedo();
             expect(commands.syncExecuteCommand(RedoCommandId)).toBe(false);
             await expect(commands.executeCommand(RedoCommandId)).resolves.toBe(false);
+            expect(warning).toHaveBeenCalledWith('[UndoRedoService]', expect.stringContaining('executeAsyncHistory'));
             expect(applied).toEqual(['mutation', 'mutation']);
             expect(history.getUndoRedoStatus(unit.getUnitId())).toEqual({ undos: 1, redos: 1 });
         } finally {
@@ -298,6 +300,139 @@ describe('LocalUndoRedoService', () => {
 
     afterEach(() => {
         injector.dispose();
+    });
+
+    it.each(['failure', 'veto', 'async'])('retains rollback history on %s', (mode) => {
+        commandService.registerCommand({
+            id: 'rollback-failure',
+            type: CommandType.MUTATION,
+            canExecuteSync: () => mode !== 'veto',
+            handler: () => {
+                mutationLog.push('applied');
+                return mode !== 'failure';
+            },
+        });
+        undoRedoService.pushUndoRedo({
+            unitID: 'unit-1',
+            id: 'rollback',
+            requiresAsync: mode === 'async',
+            undoMutations: [{ id: 'rollback-failure', params: {} }],
+            redoMutations: [],
+        });
+        undoRedoService.rollback('rollback');
+        expect(undoRedoService.pitchTopUndoElement()?.id).toBe('rollback');
+        if (mode !== 'failure') {
+            expect(mutationLog).toEqual([]);
+        }
+    });
+
+    it('does not start async history if the dynamic requirement changes after preflight', () => {
+        let checks = 0;
+        commandService.registerCommand({
+            id: 'history-start',
+            type: CommandType.COMMAND,
+            handler: async () => {
+                mutationLog.push('started');
+                return true;
+            },
+        });
+        undoRedoService.pushUndoRedo({
+            unitID: 'unit-1',
+            requiresAsync: () => ++checks > 1,
+            undoMutations: [{ id: 'history-start', params: {} }],
+            redoMutations: [],
+        });
+        expect(commandService.syncExecuteCommand(UndoCommandId)).toBe(false);
+        expect(mutationLog).toEqual([]);
+        expect(undoRedoService.getUndoRedoStatus('unit-1').undos).toBe(1);
+    });
+
+    it.each(['undo', 'redo'] as const)('consumes a successfully applied async %s entry when a new edit arrives', async (direction) => {
+        let finish!: () => void;
+        commandService.registerCommand({
+            id: 'delayed-history',
+            type: CommandType.COMMAND,
+            handler: async () => {
+                await new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+                return true;
+            },
+        });
+        undoRedoService.pushUndoRedo({
+            unitID: 'unit-1',
+            id: 'old',
+            requiresAsync: true,
+            undoMutations: [{ id: 'delayed-history', params: {} }],
+            redoMutations: [{ id: 'delayed-history', params: {} }],
+        });
+        if (direction === 'redo') {
+            undoRedoService.popUndoToRedo();
+        }
+        const pending = commandService.executeCommand(direction === 'undo' ? UndoCommandId : RedoCommandId);
+        undoRedoService.pushUndoRedo({ unitID: 'unit-1', id: 'new', undoMutations: [], redoMutations: [] });
+        finish();
+        expect(await pending).toBe(true);
+        expect(undoRedoService.getUndoRedoStatus('unit-1')).toEqual({ undos: 1, redos: 0 });
+        expect(undoRedoService.pitchTopUndoElement()?.id).toBe('new');
+    });
+
+    it('keeps a new grouped edit separate from an entry already being undone', async () => {
+        let finish!: () => void;
+        commandService.registerCommand({
+            id: 'grouped-delayed-history',
+            type: CommandType.COMMAND,
+            handler: async () => {
+                await new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+                return true;
+            },
+        });
+        const group = undoRedoService.beginUndoRedoGroup('unit-1', 'pending', 'append');
+        undoRedoService.pushUndoRedo({
+            unitID: 'unit-1',
+            requiresAsync: true,
+            undoMutations: [{ id: 'grouped-delayed-history', params: {} }],
+            redoMutations: [],
+        });
+        const pending = commandService.executeCommand(UndoCommandId);
+        undoRedoService.pushUndoRedo({ unitID: 'unit-1', id: 'new', undoMutations: [], redoMutations: [] });
+        group.dispose();
+        finish();
+        expect(await pending).toBe(true);
+        expect(undoRedoService.getUndoRedoStatus('unit-1')).toEqual({ undos: 1, redos: 0 });
+        expect(undoRedoService.pitchTopUndoElement()?.id).toBe('new');
+    });
+
+    it('does not restore history after its unit is disposed and recreated while awaiting', async () => {
+        let finish!: () => void;
+        commandService.registerCommand({
+            id: 'disposed-delayed-history',
+            type: CommandType.COMMAND,
+            handler: async () => {
+                await new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+                return true;
+            },
+        });
+        undoRedoService.pushUndoRedo({
+            unitID: 'unit-1',
+            requiresAsync: true,
+            undoMutations: [{ id: 'disposed-delayed-history', params: {} }],
+            redoMutations: [],
+        });
+        const pending = commandService.executeCommand(UndoCommandId);
+        const instances = injector.get(IUniverInstanceService);
+        expect(instances.disposeUnit('unit-1')).toBe(true);
+        instances.__addUnit(injector.createInstance(DocumentDataModel, { id: 'unit-1' }));
+        instances.focusUnit('unit-1');
+        undoRedoService.pushUndoRedo({ unitID: 'unit-1', id: 'replacement', undoMutations: [], redoMutations: [] });
+        finish();
+        expect(await pending).toBe(false);
+        expect(undoRedoService.getUndoRedoStatus('unit-1')).toEqual({ undos: 1, redos: 0 });
+        expect(undoRedoService.pitchTopUndoElement()?.id).toBe('replacement');
     });
 
     it('should push undo items, clear redo stack and expose focused status', () => {

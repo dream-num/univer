@@ -42,8 +42,6 @@ export interface IThreadCommentPanelProps {
     onItemLeave?: (comment: IThreadComment) => void;
     onItemEnter?: (comment: IThreadComment) => void;
     disableAdd?: boolean;
-    /** Hide the built-in filter header when the host provides its own controls. */
-    hideFilters?: boolean;
     tempComment?: Nullable<IThreadComment>;
     onAddComment?: IThreadCommentTreeProps['onAddComment'];
     onDeleteComment?: IThreadCommentTreeProps['onDeleteComment'];
@@ -72,7 +70,6 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
         onItemLeave,
         onItemEnter,
         disableAdd,
-        hideFilters = false,
         tempComment,
         onAddComment,
         onDeleteComment,
@@ -280,52 +277,50 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
 
     return (
         <div className="univer-box-border univer-flex univer-min-h-full univer-flex-col univer-pb-3">
-            {!hideFilters && (
-                <div className="univer-mt-3 univer-flex univer-flex-row univer-justify-between">
-                    {type === UniverInstanceType.UNIVER_SHEET
-                        ? (
-                            <Select
-                                borderless
-                                value={unit}
-                                options={[
-                                    {
-                                        value: 'current',
-                                        label: localeService.t<LocaleKey>('thread-comment-ui.filter.sheet.current'),
-                                    },
-                                    {
-                                        value: 'all',
-                                        label: localeService.t<LocaleKey>('thread-comment-ui.filter.sheet.all'),
-                                    },
-                                ]}
-                                onChange={setUnit}
-                            />
-                        )
-                        : null}
-                    <Select
-                        borderless
-                        value={status}
-                        options={[
-                            {
-                                value: 'all',
-                                label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.all'),
-                            },
-                            {
-                                value: 'resolved',
-                                label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.resolved'),
-                            },
-                            {
-                                value: 'unsolved',
-                                label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.unsolved'),
-                            },
-                            {
-                                value: 'concern_me',
-                                label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.concernMe'),
-                            },
-                        ]}
-                        onChange={setStatus}
-                    />
-                </div>
-            )}
+            <div className="univer-mt-3 univer-flex univer-flex-row univer-justify-between">
+                {type === UniverInstanceType.UNIVER_SHEET
+                    ? (
+                        <Select
+                            borderless
+                            value={unit}
+                            options={[
+                                {
+                                    value: 'current',
+                                    label: localeService.t<LocaleKey>('thread-comment-ui.filter.sheet.current'),
+                                },
+                                {
+                                    value: 'all',
+                                    label: localeService.t<LocaleKey>('thread-comment-ui.filter.sheet.all'),
+                                },
+                            ]}
+                            onChange={setUnit}
+                        />
+                    )
+                    : null}
+                <Select
+                    borderless
+                    value={status}
+                    options={[
+                        {
+                            value: 'all',
+                            label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.all'),
+                        },
+                        {
+                            value: 'resolved',
+                            label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.resolved'),
+                        },
+                        {
+                            value: 'unsolved',
+                            label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.unsolved'),
+                        },
+                        {
+                            value: 'concern_me',
+                            label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.concernMe'),
+                        },
+                    ]}
+                    onChange={setStatus}
+                />
+            </div>
             {renderComments.length === 0
                 ? (
                     <div

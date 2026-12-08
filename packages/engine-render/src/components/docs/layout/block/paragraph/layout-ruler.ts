@@ -3773,7 +3773,10 @@ function __getDrawingPosition(
             lineHeight,
             drawingHeight,
             absoluteBlockAnchorTop,
-            isPageBreak
+            isPageBreak,
+            page.type === DocumentSkeletonPageType.HEADER || page.type === DocumentSkeletonPageType.FOOTER
+                ? ctx.storyPageVerticalGeometry
+                : undefined
         ) ?? 0;
         drawing.width = drawingWidth;
         drawing.height = drawingHeight;

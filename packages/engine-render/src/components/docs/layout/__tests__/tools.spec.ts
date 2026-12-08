@@ -690,6 +690,24 @@ describe('docs layout tools extra', () => {
         )).toBe(expectedTop);
     });
 
+    it.each([
+        [AlignTypeV.TOP, 72],
+        [AlignTypeV.CENTER, 482],
+        [AlignTypeV.BOTTOM, 892],
+    ])('positions a margin-aligned drawing in header coordinates for alignment %s', (align, expectedTop) => {
+        const header = { pageHeight: 433, marginTop: 0, marginBottom: 0 };
+        expect(getPositionVertical(
+            { relativeFrom: ObjectRelativeFromV.MARGIN, align },
+            header as Parameters<typeof getPositionVertical>[1],
+            0,
+            0,
+            12,
+            undefined,
+            false,
+            { pageHeight: 1056, marginTop: 112, marginBottom: 112, storyOriginTop: 40 }
+        )).toBe(expectedTop);
+    });
+
     it('handles glyph widths and font config cache', () => {
         const divide = {
             glyphGroup: [{ width: 3 }, { width: 4 }, { width: 5 }],

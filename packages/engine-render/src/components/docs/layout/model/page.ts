@@ -20,6 +20,7 @@ import {
     CustomRangeType,
     DocumentDataModel,
     GridType,
+    ObjectRelativeFromV,
     PageOrientType,
     PositionedObjectLayoutType,
     TableTextWrapType,
@@ -43,6 +44,7 @@ import { getCellBorderWidth, getTableCellSpacing, getTableCellSpacingInsets } fr
 import {
     getGlyphGroupWidth,
     getLastLine,
+    getPositionVertical,
     resetContext,
     updateBlockIndex,
     updateInlineDrawingCoordsAndBorder,
@@ -140,11 +142,15 @@ export function createSkeletonPage(
     if (headerId) {
         const referenceKey = getHeaderFooterReferencePageKey('headers', headerId, page);
         const referenceBody = ctx.headerFooterReferenceBodies?.get(referenceKey);
-        const fieldRanges = headerTreeMap?.get(headerId)?.getBody()?.customRanges;
+        const storyBody = headerTreeMap?.get(headerId)?.getBody();
+        const fieldRanges = storyBody?.customRanges;
+        const drawingMargins = getStoryDrawingMargins(referenceBody ?? storyBody, sectionBreakConfig, pageHeight, _marginHeader);
         const dynamic = fieldRanges?.some((range) => range.rangeType === CustomRangeType.FIELD &&
             (range.properties?.fieldType === 'PAGE' || range.properties?.fieldType === 'NUMPAGES'));
         const pageNumbers = ctx.headerFooterFieldPageNumbers?.get(JSON.stringify(['header', headerId]));
-        const key = dynamic || referenceBody ? JSON.stringify([sectionId, pageNumber, pageNumberFormat, pageWidth, marginLeft, marginRight, ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined, pageNumbers, ...(referenceBody ? [referenceKey] : [])]) : pageWidth;
+        const key = dynamic || referenceBody
+            ? JSON.stringify([sectionId, pageNumber, pageNumberFormat, pageWidth, marginLeft, marginRight, ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined, pageNumbers, ...(referenceBody ? [referenceKey] : []), ...(drawingMargins ? [drawingMargins] : [])])
+            : drawingMargins ? JSON.stringify([pageWidth, marginLeft, marginRight, drawingMargins]) : pageWidth;
         if (typeof key === 'string') {
             page.headerLayoutKey = key;
         }
@@ -178,11 +184,15 @@ export function createSkeletonPage(
     if (footerId) {
         const referenceKey = getHeaderFooterReferencePageKey('footers', footerId, page);
         const referenceBody = ctx.headerFooterReferenceBodies?.get(referenceKey);
-        const fieldRanges = footerTreeMap?.get(footerId)?.getBody()?.customRanges;
+        const storyBody = footerTreeMap?.get(footerId)?.getBody();
+        const fieldRanges = storyBody?.customRanges;
+        const drawingMargins = getStoryDrawingMargins(referenceBody ?? storyBody, sectionBreakConfig, pageHeight, _marginFooter);
         const dynamic = fieldRanges?.some((range) => range.rangeType === CustomRangeType.FIELD &&
             (range.properties?.fieldType === 'PAGE' || range.properties?.fieldType === 'NUMPAGES'));
         const pageNumbers = ctx.headerFooterFieldPageNumbers?.get(JSON.stringify(['footer', footerId]));
-        const key = dynamic || referenceBody ? JSON.stringify([sectionId, pageNumber, pageNumberFormat, pageWidth, marginLeft, marginRight, ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined, pageNumbers, ...(referenceBody ? [referenceKey] : [])]) : pageWidth;
+        const key = dynamic || referenceBody
+            ? JSON.stringify([sectionId, pageNumber, pageNumberFormat, pageWidth, marginLeft, marginRight, ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined, pageNumbers, ...(referenceBody ? [referenceKey] : []), ...(drawingMargins ? [drawingMargins] : [])])
+            : drawingMargins ? JSON.stringify([pageWidth, marginLeft, marginRight, drawingMargins]) : pageWidth;
         if (typeof key === 'string') {
             page.footerLayoutKey = key;
         }
@@ -423,6 +433,8 @@ function _createSkeletonHeaderFooter(
         localeService,
         pageSize,
         drawings,
+        marginTop = 0,
+        marginBottom = 0,
         marginLeft = 0,
         marginRight = 0,
         marginHeader = 0,
@@ -489,6 +501,13 @@ function _createSkeletonHeaderFooter(
         areaPage.type = isHeader ? DocumentSkeletonPageType.HEADER : DocumentSkeletonPageType.FOOTER;
         areaPage.segmentId = segmentId;
     }
+    const storyPage = {
+        pageHeight,
+        marginTop,
+        marginBottom,
+        storyOriginTop: isHeader ? marginHeader : pageHeight - areaPage.height - marginFooter,
+    };
+    ctx.storyPageVerticalGeometry = Number.isFinite(pageHeight) ? storyPage : undefined;
     const layoutAnchor = ctx.layoutStartPointer[segmentId];
     // Reset layoutStartPointer.
     ctx.layoutStartPointer[segmentId] = null;
@@ -536,6 +555,18 @@ function _createSkeletonHeaderFooter(
             marginTop: traditional ? 0 : 5,
             marginBottom: marginFooter + trailingSpace,
         });
+    }
+
+    if (!isHeader && ctx.storyPageVerticalGeometry) {
+        // The footer's physical origin depends on its measured height and trailing spacing.
+        storyPage.storyOriginTop = pageHeight - page.height - page.marginBottom;
+        for (const drawing of page.skeDrawings.values()) {
+            const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
+            if (layoutType !== PositionedObjectLayoutType.INLINE &&
+                positionV.relativeFrom === ObjectRelativeFromV.MARGIN && positionV.align != null) {
+                drawing.aTop = getPositionVertical(positionV, page, 0, 0, drawing.height, undefined, false, storyPage) ?? drawing.aTop;
+            }
+        }
     }
 
     // Story resources can be published before the remaining body pages finish layout.

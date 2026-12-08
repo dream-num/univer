@@ -20,6 +20,7 @@ import type {
     ICustomRange,
     IDisposable,
     IParagraphBorder,
+    IRgbColor,
     IScale,
     ITableCell,
     ITableCellBorder,
@@ -28,6 +29,7 @@ import type {
 import {
     BooleanNumber,
     CellValueType,
+    ColorKit,
     ColumnSeparatorType,
     DashStyleType,
     DocumentFlavor,
@@ -91,9 +93,8 @@ import { FontCache } from './layout/shaping-engine/font-cache';
 import {
     getColorStyleForCanvas,
     getWordAutomaticTextColor,
-    getWordShadingLuminance,
+    getWordShadingColor,
     WORD_DEFAULT_PAGE_COLOR,
-    WORD_DEFAULT_PAGE_LUMA,
 } from './layout/style/color';
 import {
     getCellBorderWidth,
@@ -1315,18 +1316,20 @@ export class Documents extends DocComponent {
         const maxLineAscCos = asc * Math.cos(centerAngle);
         const traditional = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
         const canvasColorService = traditional ? this.getScene()?.getEngine()?.canvasColorService : undefined;
-        const pageLuminance = getWordShadingLuminance(
-            canvasColorService ? WORD_DEFAULT_PAGE_COLOR : undefined,
-            WORD_DEFAULT_PAGE_LUMA,
-            canvasColorService
-        );
-        const lightTextOnPage = canvasColorService != null &&
-            getWordShadingLuminance(COLOR_BLACK_RGB, 0, canvasColorService) >= pageLuminance;
-        const lineLuminance = traditional
-            ? this._getWordLineShadingLuminance(line, pageLuminance, canvasColorService)
-            : pageLuminance;
-        const defaultTextColor = traditional ? getWordAutomaticTextColor(lineLuminance, lightTextOnPage) : undefined;
-        const textColorsByShading = traditional ? new Map<IColorStyle, string>() : undefined;
+        const pageShading = traditional
+            ? new ColorKit(canvasColorService?.getRenderColor(WORD_DEFAULT_PAGE_COLOR) ?? WORD_DEFAULT_PAGE_COLOR)
+            : undefined;
+        const lineShading = pageShading ? this._getWordLineShading(line, pageShading.toRgb(), canvasColorService) : undefined;
+        const renderedBlackLuminance = canvasColorService
+            ? new ColorKit(canvasColorService.getRenderColor(COLOR_BLACK_RGB)).getLuminance()
+            : 0;
+        const renderedWhiteLuminance = pageShading?.getLuminance() ?? 1;
+        // In dark mode the canvas converts both logical colors before painting.
+        const darkModeText = renderedBlackLuminance > renderedWhiteLuminance
+            ? { black: renderedBlackLuminance, white: renderedWhiteLuminance }
+            : undefined;
+        const defaultTextColor = lineShading ? getWordAutomaticTextColor(lineShading, darkModeText) : undefined;
+        const textColorsByShading = lineShading ? new Map<IColorStyle, string>() : undefined;
 
         const horizontal = centerAngle === 0 && vertexAngle === 0;
         for (const glyph of glyphGroup) {
@@ -1368,12 +1371,12 @@ export class Documents extends DocComponent {
             };
 
             const background = glyph.ts?.bg;
-            if (background && textColorsByShading) {
+            if (background && lineShading && textColorsByShading) {
                 let textColor = textColorsByShading.get(background);
                 if (!textColor) {
                     // Character shading is painted from getColorStyle in Background.
-                    const luminance = getWordShadingLuminance(getColorStyle(background), lineLuminance, canvasColorService);
-                    textColor = getWordAutomaticTextColor(luminance, lightTextOnPage);
+                    const shading = getWordShadingColor(getColorStyle(background), lineShading, canvasColorService);
+                    textColor = getWordAutomaticTextColor(shading, darkModeText);
                     textColorsByShading.set(background, textColor);
                 }
                 extensionOffset.autoTextColor = textColor;
@@ -1706,21 +1709,21 @@ export class Documents extends DocComponent {
         return documentFlavor;
     }
 
-    private _getWordLineShadingLuminance(
+    private _getWordLineShading(
         line: IDocumentSkeletonLine,
-        pageLuminance: number,
+        pageShading: IRgbColor,
         canvasColorService?: ICanvasColorService
-    ): number {
+    ): IRgbColor {
         const page = line.parent?.parent?.parent;
-        let cellLuminance = pageLuminance;
+        let cellShading = pageShading;
         if (page?.type === DocumentSkeletonPageType.CELL) {
             const row = page.parent as IDocumentSkeletonRow;
             const column = row.cells.indexOf(page);
             const cell = row.rowSource.tableCells[column];
             const paintedCell = cell?.rowSpan === 0 ? this._getVerticalMergeStart(row, column)?.cell : cell;
-            cellLuminance = getWordShadingLuminance(paintedCell?.backgroundColor?.rgb, pageLuminance, canvasColorService);
+            cellShading = getWordShadingColor(paintedCell?.backgroundColor?.rgb, pageShading, canvasColorService);
         }
-        return getWordShadingLuminance(line.backgroundColor?.rgb, cellLuminance, canvasColorService);
+        return getWordShadingColor(line.backgroundColor?.rgb, cellShading, canvasColorService);
     }
 
     private _drawLineBackground(

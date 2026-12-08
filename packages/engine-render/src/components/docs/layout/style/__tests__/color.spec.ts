@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
+import { ColorKit } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { getColorStyleForCanvas, getWordAutomaticTextColor, getWordShadingLuminance, WORD_DEFAULT_PAGE_LUMA } from '../color';
+import { getColorStyleForCanvas, getWordAutomaticTextColor, getWordShadingColor, WORD_DEFAULT_PAGE_COLOR } from '../color';
 
 describe('Word automatic text contrast', () => {
     it.each([
@@ -24,8 +25,19 @@ describe('Word automatic text contrast', () => {
         ['#4b4b4b', false],
         ['rgba(0,0,0,0.2)', false],
     ])('uses the rendered shading %s to decide whether automatic text is white', (rgb, dark) => {
-        const luminance = getWordShadingLuminance(rgb, WORD_DEFAULT_PAGE_LUMA);
-        expect(getWordAutomaticTextColor(luminance, false)).toBe(dark ? '#ffffff' : 'rgb(0,0,0)');
+        const shading = getWordShadingColor(rgb, new ColorKit(WORD_DEFAULT_PAGE_COLOR).toRgb());
+        expect(getWordAutomaticTextColor(shading)).toBe(dark ? '#ffffff' : 'rgb(0,0,0)');
+    });
+
+    it.each([
+        ['#242424', 'rgb(0,0,0)'],
+        ['#585858', 'rgb(0,0,0)'],
+        ['#a0a0a0', '#ffffff'],
+        ['rgba(255,255,255,0.3)', 'rgb(0,0,0)'],
+    ])('chooses the higher-contrast rendered text against dark-mode shading %s', (rgb, expected) => {
+        const backdrop = new ColorKit('#000000').toRgb();
+        const shading = getWordShadingColor(rgb, backdrop);
+        expect(getWordAutomaticTextColor(shading, { black: 1, white: 0 })).toBe(expected);
     });
 });
 

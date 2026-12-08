@@ -50,7 +50,7 @@ univer.registerPlugin(UniverDocsWorkerPlugin);
 - `acceptAll()` and `rejectAll()` return one result per captured ID. A nested revision resolved by an earlier decision in the same call returns `success: true` and `result: 'invalidated'`. A revision whose content changed before the call returns an error and can be reviewed again with a fresh query.
 - `document.setWriteMode('suggest')` enables tracked input for the local editor. `setReviewView()` and `setReviewFilter()` control local presentation. Hosts grant suggestion and review permissions independently.
 - `document.getReviewCompatibilityReport()` lists imported DOCX items that require review in Word. Each entry identifies the source XML part and element kind, with a source ID or byte offset when available.
-- Ordinary tracked edits use review schema 1. Tracked ordinary comment references, tracked Word annotation information marks and their archived decisions require schema 2. The document retains that requirement after a decision or historical restore. Older clients can read the document and must upgrade to write.
+- Pending changes are stored on their document body. Decisions, replies and import diagnostics are stored in `review`. Collaborative writes to reviewed content require a review-capable client.
 - `document.replyToRevision(id, text)` locates the pending change or its archived decision by ID. Supplying `segmentId` explicitly restricts the reply to that story.
 
 ## Resources

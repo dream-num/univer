@@ -14,10 +14,12 @@
  * limitations under the License.
  */
 
-import { describe, it } from 'vitest';
+import { LocaleType } from '@univerjs/core';
+import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
-import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
+import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
@@ -57,5 +59,87 @@ const cases: IRegisteredFunctionCase[] = [
 describe('MIDB', () => {
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.MIDB, testCase);
+    });
+
+    describe('DBCS byte semantics in East Asian regions', () => {
+        const dbcsCases: Array<{ label: string; text: string; start: number; count: number; expected: string }> = [
+            { label: 'extracts ASCII after two double-byte characters', text: '\u4E2D\u6587abc', start: 5, count: 3, expected: 'abc' },
+            { label: 'extracts first double-byte character', text: '\u4E2D\u6587abc', start: 1, count: 2, expected: '\u4E2D' },
+            { label: 'extracts both double-byte characters', text: '\u4E2D\u6587abc', start: 1, count: 4, expected: '\u4E2D\u6587' },
+            { label: 'extracts second double-byte character', text: '\u4E2D\u6587abc', start: 3, count: 2, expected: '\u6587' },
+            { label: 'extracts mixed double-byte and ASCII', text: '\u4E2D\u6587abc', start: 3, count: 4, expected: '\u6587ab' },
+            { label: 'pads with space when ending mid-character', text: '\u4E2D\u6587abc', start: 1, count: 1, expected: ' ' },
+            { label: 'pads with space when starting mid-character', text: '\u4E2D\u6587abc', start: 2, count: 1, expected: ' ' },
+            { label: 'pads both boundaries when splitting two characters', text: '\u4E2D\u6587abc', start: 2, count: 2, expected: '  ' },
+            { label: 'pads leading split character followed by full character', text: '\u4E2D\u6587abc', start: 2, count: 3, expected: ' \u6587' },
+            { label: 'pads trailing split character after full character', text: '\u4E2D\u6587abc', start: 1, count: 3, expected: '\u4E2D ' },
+            { label: 'pads leading split character followed by ASCII', text: '\u4E2D\u6587abc', start: 4, count: 2, expected: ' a' },
+            { label: 'returns empty string for zero byte count', text: '\u4E2D\u6587abc', start: 5, count: 0, expected: '' },
+            { label: 'returns empty string when start exceeds byte length', text: '\u4E2D\u6587abc', start: 8, count: 3, expected: '' },
+            { label: 'clamps when byte count exceeds remaining bytes', text: '\u4E2D\u6587abc', start: 5, count: 100, expected: 'abc' },
+            { label: 'counts halfwidth katakana as single byte', text: '\uFF71\u4E2D\uFF72', start: 2, count: 2, expected: '\u4E2D' },
+            { label: 'offsets past halfwidth katakana and double-byte char', text: '\uFF71\u4E2D\uFF72', start: 4, count: 1, expected: '\uFF72' },
+        ];
+
+        it.each(dbcsCases)('$label', ({ text, start, count, expected }) => {
+            const executor = getRegisteredFunction(FUNCTION_NAMES_TEXT.MIDB);
+            executor.bindCalculationRegion?.(() => LocaleType.ZH_CN);
+            const result = executor.calculate(
+                StringValueObject.create(text),
+                NumberValueObject.create(start),
+                NumberValueObject.create(count)
+            );
+            expect(result.getValue()).toBe(expected);
+        });
+
+        it('applies DBCS byte semantics across all East Asian regions and locale fallback', () => {
+            for (const region of [LocaleType.ZH_CN, LocaleType.ZH_TW, LocaleType.JA_JP, LocaleType.KO_KR]) {
+                const executor = getRegisteredFunction(FUNCTION_NAMES_TEXT.MIDB);
+                executor.bindCalculationRegion?.(() => region);
+                const result = executor.calculate(
+                    StringValueObject.create('\u4E2D\u6587abc'),
+                    NumberValueObject.create(5),
+                    NumberValueObject.create(3)
+                );
+                expect(result.getValue()).toBe('abc');
+            }
+
+            const localeExecutor = getRegisteredFunction(FUNCTION_NAMES_TEXT.MIDB);
+            localeExecutor.setLocale(LocaleType.ZH_CN);
+            const localeResult = localeExecutor.calculate(
+                StringValueObject.create('\u4E2D\u6587abc'),
+                NumberValueObject.create(5),
+                NumberValueObject.create(3)
+            );
+            expect(localeResult.getValue()).toBe('abc');
+        });
+
+        it('preserves SBCS character semantics in non-DBCS regions', () => {
+            const executor = getRegisteredFunction(FUNCTION_NAMES_TEXT.MIDB);
+            executor.bindCalculationRegion?.(() => LocaleType.EN_US);
+            const result = executor.calculate(
+                StringValueObject.create('\u4E2D\u6587abc'),
+                NumberValueObject.create(5),
+                NumberValueObject.create(3)
+            );
+            expect(result.getValue()).toBe('c');
+        });
+
+        it('returns #VALUE! for invalid start or byte count under DBCS', () => {
+            const executor = getRegisteredFunction(FUNCTION_NAMES_TEXT.MIDB);
+            executor.bindCalculationRegion?.(() => LocaleType.ZH_CN);
+            const badStart = executor.calculate(
+                StringValueObject.create('\u4E2D\u6587abc'),
+                NumberValueObject.create(0),
+                NumberValueObject.create(3)
+            );
+            const badCount = executor.calculate(
+                StringValueObject.create('\u4E2D\u6587abc'),
+                NumberValueObject.create(1),
+                NumberValueObject.create(-1)
+            );
+            expect(badStart.getValue()).toBe(ErrorType.VALUE);
+            expect(badCount.getValue()).toBe(ErrorType.VALUE);
+        });
     });
 });

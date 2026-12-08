@@ -54,11 +54,46 @@ export function sliceEnd([value, countValue]: BaseValueObject[], fromRight: bool
     return StringValueObject.create(result.join(''));
 }
 
+function dbcsCharByteLength(codePoint: number): number {
+    if (codePoint <= 0x00FF || (codePoint >= 0xFF61 && codePoint <= 0xFF9F)) {
+        return 1;
+    }
+    return 2;
+}
+
 export function midText([value, startValue, countValue]: BaseValueObject[]): BaseValueObject {
     const start = readCount(startValue, NaN);
     const count = readCount(countValue, NaN);
     if (!(start >= 1 && start <= MAX_INDEX && count >= 0 && count <= MAX_INDEX)) return valueError();
     return StringValueObject.create(asText(value).slice(start - 1, start - 1 + count));
+}
+
+export function midTextBytes([value, startValue, countValue]: BaseValueObject[]): BaseValueObject {
+    const start = readCount(startValue, NaN);
+    const count = readCount(countValue, NaN);
+    if (!(start >= 1 && start <= MAX_INDEX && count >= 0 && count <= MAX_INDEX)) return valueError();
+    if (count === 0) return StringValueObject.create('');
+
+    const text = asText(value);
+    const rangeStart = start - 1;
+    const rangeEnd = rangeStart + count;
+    let byteOffset = 0;
+    let result = '';
+
+    for (const char of text) {
+        const charBytes = dbcsCharByteLength(char.codePointAt(0)!);
+        const charStart = byteOffset;
+        const charEnd = byteOffset + charBytes;
+        byteOffset = charEnd;
+
+        if (charEnd <= rangeStart) continue;
+        if (charStart >= rangeEnd) break;
+
+        // Excel replaces a split double-byte character at either boundary with a single ASCII space.
+        result += charStart >= rangeStart && charEnd <= rangeEnd ? char : ' ';
+    }
+
+    return StringValueObject.create(result);
 }
 
 export function replaceText([value, startValue, countValue, replacement]: BaseValueObject[]): BaseValueObject {

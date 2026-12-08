@@ -38,6 +38,8 @@ import { CalculateFormulaService, FormulaCurrentConfigService, FormulaDataModel,
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
     discreteRangeToRange,
+    ExclusiveRangeService,
+    IExclusiveRangeService,
     MoveRangeMutation,
     SetRangeValuesMutation,
     SetSelectionsOperation,
@@ -250,6 +252,7 @@ export function clipboardTestBed(workbookData?: IWorkbookData, dependencies?: De
             const injector = this._injector;
             injector.add([IUIPartsService, { useClass: UIPartsService }]);
             injector.add([SheetsSelectionsService]);
+            injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
             injector.add([IClipboardInterfaceService, { useClass: BrowserClipboardService, lazy: true }]);
             injector.add([ISheetClipboardService, { useClass: SheetClipboardService }]);
             injector.add([IMessageService, { useClass: DesktopMessageService, lazy: true }]);

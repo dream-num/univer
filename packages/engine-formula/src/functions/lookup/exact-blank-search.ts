@@ -28,7 +28,7 @@ export function getExactBlankLookupMatch(value: BaseValueObject, searchArray: Ar
     const isBlank = value.isNull();
     const isEmptyString = value.isString() && value.getValue() === '';
     // a numeric 0 (e.g. a formula result) likewise never matches a truly blank cell
-    const isNumericZero = value.isNumber() && value.getValue() === 0;
+    const isNumericZero = (value.isNumber() && value.getValue() === 0) || (value.isBoolean() && value.getValue() === false);
 
     if (!isBlank && !isEmptyString && !isNumericZero) {
         return undefined;

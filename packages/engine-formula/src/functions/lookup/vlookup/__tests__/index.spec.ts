@@ -19,7 +19,7 @@ import type { BaseValueObject } from '../../../../engine/value-object/base-value
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 import { Vlookup } from '../index';
@@ -177,6 +177,17 @@ describe('Test vlookup', () => {
 
             expect(call(ArrayValueObject.createByArray([[null, 'Blank'], [1, 'One']]))).toStrictEqual([[ErrorType.NA]]);
             expect(call(ArrayValueObject.createByArray([[null, 'Blank'], [0, 'Zero']]))).toStrictEqual([['Zero']]);
+        });
+
+        it('FALSE lookup value should not match blank cells in the lookup column', async () => {
+            const resultObject = testFunction.calculate(
+                BooleanValueObject.create(false),
+                ArrayValueObject.createByArray([[null, 'Blank'], ['x', 'Text']]),
+                NumberValueObject.create(2),
+                NumberValueObject.create(0)
+            ) as BaseValueObject;
+
+            expect(getObjectValue(resultObject)).toStrictEqual([[ErrorType.NA]]);
         });
 
         it('Blank lookup value without a zero in the lookup column returns #N/A', async () => {

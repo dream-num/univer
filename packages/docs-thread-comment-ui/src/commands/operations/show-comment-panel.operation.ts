@@ -28,10 +28,12 @@ import { ComponentManager, ISidebarService } from '@univerjs/ui';
 import { DocThreadCommentService } from '../../services/doc-thread-comment.service';
 
 function openCommentPanel(accessor: IAccessor): void {
-    const title = accessor.get(ComponentManager).get(DOC_REVIEW_LIST)
-        ? 'docs-ui.review.panel'
-        : 'docs-thread-comment-ui.panel.openComments';
-    openDocReviewPanel(accessor.get(ISidebarService), title);
+    const sidebar = accessor.get(ISidebarService);
+    if (accessor.get(ComponentManager).get(DOC_REVIEW_LIST)) {
+        openDocReviewPanel(sidebar);
+    } else {
+        openDocReviewPanel(sidebar, 'docs-thread-comment-ui.panel.title', 320);
+    }
 }
 
 export interface IShowCommentPanelOperationParams {

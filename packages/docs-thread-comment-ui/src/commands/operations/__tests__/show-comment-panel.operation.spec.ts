@@ -179,7 +179,8 @@ describe('doc thread comment panel operations', () => {
         await commandService.executeCommand(ShowCommentPanelOperation.id, {
             activeComment,
         });
-        expect(sidebarService.options.header?.title).toBe('docs-thread-comment-ui.panel.openComments');
+        expect(sidebarService.options.header?.title).toBe('docs-thread-comment-ui.panel.title');
+        expect(sidebarService.options.width).toBe(320);
         const result = await commandService.executeCommand(ToggleCommentPanelOperation.id);
 
         expect(result).toBe(true);

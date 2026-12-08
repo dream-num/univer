@@ -14,11 +14,15 @@
  * limitations under the License.
  */
 
+import type { ICellData } from '@univerjs/core';
+import { CommandType } from '@univerjs/core';
 import type { ILembarTerbaca } from '../acuan-grid';
+import type { IBukuAcuan, StatusSel } from '../acuan-lembar';
 import type { NilaiSel } from '../api/angka-teks';
 import type { IStudioClient } from '../api/client';
 import type { IKolomAcuan, ILembarAcuan, IPaketAcuan, IRiwayatSelAcuan, IVersiAcuan } from '../api/tipe';
 import type { JenisSpanduk } from './daftar-kelola';
+import type { IUniverData } from './data';
 import type { IHalaman, StateMasuk } from './tipe';
 import {
     bacaVersi,
@@ -44,6 +48,21 @@ import {
     urutkanBarisTampil,
     versiData,
 } from '../acuan-grid';
+import {
+    bacaPerubahan,
+    bangunBukuAcuan,
+    daftarPerubahan,
+    gabungEdits,
+    idGayaSel,
+    perbaikiRumusKoma,
+    perintahDitolak,
+    petaLembarDariId,
+    selBisaDieditLembar,
+    selPulih,
+    statusSemuaSel,
+    TEKS_RUMUS_ACUAN,
+    TEKS_SEL_TERKUNCI,
+} from '../acuan-lembar';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { badge, button, el, formatTanggal, icon } from '../dom';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
@@ -55,12 +74,23 @@ export interface IAcuanOpsi {
         'paketAcuan' | 'detailPaketAcuan' | 'versiPaketAcuan' | 'isiVersiAcuan' | 'riwayatSelAcuan' | 'hashDrafAcuan' | 'buatDrafAcuan' | 'suntingSelAcuan' | 'buangDrafAcuan'
     >;
     tanganiKedaluwarsa: (error: unknown) => boolean;
+    /**
+     * Makes a Univer instance inside this element (the same one the Data and Alat screens use). Without it the screen
+     * has only the table mode.
+     */
+    buatUniver?: (host: HTMLElement) => IUniverData;
 }
 
 export interface IAcuan extends IHalaman {
     /** The screen was opened: read the package list from the server. */
     aktif: () => void;
+    /** Light or dark, the same as the rest of Studio. */
+    setTema: (gelap: boolean) => void;
 }
+
+export type ModeTampilAcuan = 'tabel' | 'lembar';
+export const TEKS_LEMBAR_PETUNJUK = `${TEKS_RUMUS_ACUAN} Tempel dari Excel dan isi-seret boleh. Sel abu-abu terkunci. Pakai titik untuk desimal di lembar (0.0004).`;
+export const TEKS_LEMBAR_GAGAL = 'Lembar tidak bisa dibuka, jadi tampilan Tabel dipakai.';
 
 export const JUDUL_LAYAR_ACUAN = 'Data Acuan';
 export const PENGANTAR_LAYAR_ACUAN
@@ -108,8 +138,24 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     spanduk.append(ikonSpanduk, teksSpanduk, tombolSpanduk);
 
     const infoVersi = el('div', 'sidik-acuan-info sidik-kecil sidik-teks2');
+    const sakelar = el('div', 'sidik-acuan-lembar-sakelar');
+    sakelar.setAttribute('role', 'group');
+    sakelar.setAttribute('aria-label', 'Tampilan');
+    const labelSakelar = el('span', 'sidik-kecil sidik-teks2', 'Tampilan:');
+    const tombolTabel = button('Tabel', 'sidik-tombol-garis sidik-kecil-tombol');
+    const tombolLembar = button('Lembar', 'sidik-tombol sidik-kecil-tombol');
+    sakelar.append(labelSakelar, tombolTabel, tombolLembar);
     const tabLembar = el('div', 'sidik-acuan-tab-baris');
     const badan = el('div', 'sidik-kelola-badan');
+    const lembarWrap = el('div', 'sidik-acuan-lembar');
+    lembarWrap.hidden = true;
+    const catatanLembar = el('p', 'sidik-acuan-lembar-catatan sidik-kecil sidik-teks2', TEKS_LEMBAR_PETUNJUK);
+    const infoLembar = el('div', 'sidik-acuan-lembar-info sidik-kecil');
+    infoLembar.setAttribute('aria-live', 'polite');
+    const lembarHost = el('div', 'sidik-acuan-lembar-host');
+    const panelUbah = el('section', 'sidik-kartu sidik-acuan-lembar-panel');
+    panelUbah.hidden = true;
+    lembarWrap.append(catatanLembar, infoLembar, lembarHost, panelUbah);
 
     // ----- save bar -----
     const barSimpan = el('div', 'sidik-acuan-simpan');
@@ -131,7 +177,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     const panelJejak = el('section', 'sidik-kartu sidik-acuan-panel');
     panelJejak.hidden = true;
 
-    akar.append(kepala, pengantar, catatanPengesahan, spanduk, infoVersi, tabLembar, badan, barSimpan, panelRiwayat, panelJejak);
+    akar.append(kepala, pengantar, catatanPengesahan, spanduk, infoVersi, sakelar, tabLembar, badan, lembarWrap, barSimpan, panelRiwayat, panelJejak);
 
     // ----- state -----
     let state: StateMasuk | undefined;
@@ -156,6 +202,21 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     let panelSel: { lembar: ILembarAcuan; kunciBaris: string; kolom: IKolomAcuan } | undefined;
     const edits = new Map<string, string>();
     let galatSel = new Map<string, string>();
+    // ----- sheet mode (Univer). `edits` stays the one source of truth: the sheet is read back into it. -----
+    let modeTampil: ModeTampilAcuan = opsi.buatUniver === undefined ? 'tabel' : 'lembar';
+    let univer: IUniverData | undefined;
+    let buku: IBukuAcuan | undefined;
+    let bukuUntuk: ILembarTerbaca[] | undefined;
+    let urutanLembar = 0;
+    let galatLembar = new Map<string, string>();
+    let rumusSel = new Set<string>();
+    let warnaTerpasang = new Map<string, StatusSel>();
+    let sedangMenulis = false;
+    let waktuSinkron: ReturnType<typeof setTimeout>[] = [];
+    let temaGelap = false;
+    let infoSampai = 0;
+    let strukturRusak: string[] = [];
+    let bannerStruktur = false;
     const jejak: IJejakSesi[] = [];
 
     function boleh(): boolean {
@@ -185,6 +246,463 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
 
     function lembarSkema(): ILembarTerbaca | undefined {
         return terbaca.find((t) => t.lembar.kode === lembarAktif) ?? terbaca[0];
+    }
+
+    // ----- sheet mode -----
+
+    let bukuAda = false;
+    let perluBangunUlang = false;
+
+    function modeLembarAktif(): boolean {
+        return modeTampil === 'lembar' && opsi.buatUniver !== undefined;
+    }
+
+    /** Problems per cell for the colours and the list: the server's refusals, the plan's checks and the sheet's own (an error result). */
+    function galatGabungan(): Map<string, string> {
+        const g = new Map(galatSel);
+        if (edits.size > 0 && terbaca.length > 0) {
+            for (const [kunci, pesan] of susunRencana(terbaca, edits).galat) {
+                if (!g.has(kunci)) {
+                    g.set(kunci, pesan);
+                }
+            }
+        }
+        for (const [kunci, pesan] of galatLembar) {
+            if (edits.has(kunci)) {
+                g.set(kunci, pesan);
+            }
+        }
+        return g;
+    }
+
+    function pastikanUniver(): IUniverData {
+        if (univer !== undefined) {
+            return univer;
+        }
+        const baru = (opsi.buatUniver as (host: HTMLElement) => IUniverData)(lembarHost);
+        // Typing in a locked cell does not start. A paste, a fill or a delete can still reach one: the next read puts it back.
+        baru.api.addEvent(baru.api.Event.BeforeSheetEditStart, (params) => {
+            if (sibuk || buku === undefined || !selBisaDieditLembar(buku, params.worksheet.getSheetId(), params.row, params.column)) {
+                params.cancel = true;
+                infoLembar.textContent = sibuk ? 'Sedang menyimpan.' : TEKS_SEL_TERKUNCI;
+            }
+        });
+        // A plain formula typed with decimal commas (=1,0001+0,0001) is written again with points, so the sheet calculates it.
+        // The typed text is read at the end of the edit: the sheet's own copy of the formula has lost its leading zeros by then.
+        let diketik: { idLembar: string; baris: number; kolom: number; teks: string } | undefined;
+        baru.api.addEvent(baru.api.Event.BeforeSheetEditEnd, (params) => {
+            diketik = params.isConfirm ? { idLembar: params.worksheet.getSheetId(), baris: params.row, kolom: params.column, teks: params.value.toPlainText() } : undefined;
+        });
+        baru.api.addEvent(baru.api.Event.SheetEditEnded, (params) => {
+            const k = diketik;
+            diketik = undefined;
+            const baik = k === undefined || !params.isConfirm ? null : perbaikiRumusKoma(k.teks);
+            if (k === undefined || baik === null || k.idLembar !== params.worksheet.getSheetId() || k.baris !== params.row || k.kolom !== params.column) {
+                return;
+            }
+            tulisLembar(() => params.worksheet.getRange(params.row, params.column).setFormula(baik));
+            infoLembar.textContent = 'Koma desimal di rumus diganti titik agar bisa dihitung.';
+            infoSampai = Date.now() + 8000;
+            jadwalSinkron();
+        });
+        // Structure commands (insert, remove, move, hide, rename a row, column or tab) are refused: the sheet is read by position.
+        // Value commands are refused too while a save or a load is under way, or the version is read only.
+        baru.api.addEvent(baru.api.Event.BeforeCommandExecute, (params) => {
+            if (params.type !== CommandType.COMMAND || sedangMenulis) {
+                return;
+            }
+            const alasan = perintahDitolak(params.id, sibuk || tahap !== 'siap' || bukuUntuk !== terbaca || !bukuAda || !bisaUbah());
+            if (alasan !== undefined) {
+                params.cancel = true;
+                infoLembar.textContent = alasan;
+                infoSampai = Date.now() + 8000;
+            }
+        });
+        baru.api.addEvent(baru.api.Event.SheetValueChanged, () => {
+            if (!sedangMenulis) {
+                jadwalSinkron();
+            }
+        });
+        if (temaGelap) {
+            baru.api.toggleDarkMode(true);
+        }
+        univer = baru;
+        return baru;
+    }
+
+    function hentikanSinkron(): void {
+        for (const t of waktuSinkron) {
+            clearTimeout(t);
+        }
+        waktuSinkron = [];
+    }
+
+    /** A change in the sheet is read soon, and once more later for a formula that finishes calculating after the change. */
+    function jadwalSinkron(): void {
+        hentikanSinkron();
+        waktuSinkron = [setTimeout(() => sinkronSekarang(), 120), setTimeout(() => sinkronSekarang(), 900)];
+    }
+
+    function tulisLembar(kerja: () => void): void {
+        sedangMenulis = true;
+        try {
+            kerja();
+        } finally {
+            sedangMenulis = false;
+        }
+    }
+
+    function bacaMatriks(): { nilai: Map<string, unknown[][]>; rumus: Map<string, unknown[][]>; hilang: string[] } | undefined {
+        const wb = univer?.api.getActiveWorkbook();
+        if (wb === null || wb === undefined || buku === undefined || !bukuAda) {
+            return undefined;
+        }
+        const nilai = new Map<string, unknown[][]>();
+        const rumus = new Map<string, unknown[][]>();
+        const hilang: string[] = [];
+        for (const l of buku.lembar) {
+            const sheet = wb.getSheetBySheetId(l.idLembar);
+            // A tab that was removed or renamed is a change of structure too: that sheet is not read.
+            if (sheet === null || sheet.getSheetName() !== buku.data.sheets[l.idLembar]?.name) {
+                hilang.push(l.kode);
+                continue;
+            }
+            const rentang = sheet.getRange(0, 0, l.jumlahBaris, l.jumlahKolom);
+            nilai.set(l.idLembar, rentang.getValues());
+            rumus.set(l.idLembar, rentang.getFormulas());
+        }
+        return { nilai, rumus, hilang };
+    }
+
+    /** Paints cells by id of style with a mutation (no undo step, so Ctrl+Z still undoes what the user typed). */
+    function catSel(perubahan: Array<{ idLembar: string; baris: number; kolom: number; sel: ICellData }>): void {
+        const wb = univer?.api.getActiveWorkbook();
+        if (wb === null || wb === undefined || perubahan.length === 0) {
+            return;
+        }
+        const perLembar = new Map<string, Record<number, Record<number, ICellData>>>();
+        for (const p of perubahan) {
+            const nilai = perLembar.get(p.idLembar) ?? {};
+            (nilai[p.baris] ??= {})[p.kolom] = p.sel;
+            perLembar.set(p.idLembar, nilai);
+        }
+        tulisLembar(() => {
+            for (const [idLembar, cellValue] of perLembar) {
+                void univer?.api
+                    .executeCommand('sheet.mutation.set-range-values', { unitId: wb.getId(), subUnitId: idLembar, cellValue, isOverrideStyle: true })
+                    .catch(() => undefined);
+            }
+        });
+    }
+
+    /** Colours the cells whose status changed since the last paint. */
+    function warnai(): void {
+        if (buku === undefined || !bukuAda) {
+            return;
+        }
+        const status = statusSemuaSel(buku, { edits, galat: galatGabungan(), dasar });
+        const perubahan: Array<{ idLembar: string; baris: number; kolom: number; sel: ICellData }> = [];
+        for (const [kunci, st] of status) {
+            const pos = buku.posisi.get(kunci);
+            const l = pos === undefined ? undefined : petaLembarDariId(buku, pos.idLembar);
+            if (pos === undefined || l === undefined || warnaTerpasang.get(kunci) === st) {
+                continue;
+            }
+            perubahan.push({ idLembar: pos.idLembar, baris: pos.baris, kolom: pos.kolom, sel: { s: idGayaSel(l, pos.baris, pos.kolom, st) } });
+        }
+        warnaTerpasang = status;
+        catSel(perubahan);
+    }
+
+    /** Puts a locked cell back to what the file says: its value and type, and its colour in case a paste brought another one. */
+    function pulihkanTerkunci(daftarTerkunci: Array<{ idLembar: string; baris: number; kolom: number }>): void {
+        if (buku === undefined) {
+            return;
+        }
+        const b = buku;
+        catSel(daftarTerkunci.map((p) => ({ ...p, sel: selPulih(b, p.idLembar, p.baris, p.kolom) })));
+    }
+
+    function gambarPanelUbah(): void {
+        panelUbah.hidden = !modeLembarAktif() || buku === undefined || edits.size === 0;
+        panelUbah.replaceChildren();
+        if (panelUbah.hidden || buku === undefined) {
+            return;
+        }
+        const daftar = daftarPerubahan(buku, edits, galatGabungan(), rumusSel);
+        panelUbah.append(el('div', 'sidik-judul-kecil', `Perubahan di lembar (${daftar.length}): nilai lama dan yang akan dikirim`));
+        const ul = el('ul', 'sidik-acuan-daftar sidik-kecil');
+        for (const d of daftar.slice(0, 100)) {
+            const li = el('li', d.galat === undefined ? undefined : 'sidik-acuan-galat', `${d.label}: ${d.lama} → ${d.baru}${d.rumus ? ' (hasil rumus)' : ''}${d.galat === undefined ? '' : ` · ${d.galat}`}`);
+            ul.append(li);
+        }
+        if (daftar.length > 100) {
+            ul.append(el('li', undefined, `dan ${daftar.length - 100} perubahan lain.`));
+        }
+        panelUbah.append(ul);
+    }
+
+    /** A sheet whose rows, columns, titles or tabs were changed is not read and blocks the save, until it is undone or put back. */
+    function tandaiStruktur(rusak: string[]): void {
+        strukturRusak = rusak;
+        if (rusak.length > 0) {
+            bannerStruktur = true;
+            setSpanduk(
+                `Struktur lembar berubah (${rusak.join(', ')}): baris, kolom, judul atau tab tidak sama dengan data yang dimuat. Lembar itu tidak dibaca dan simpan diblokir. Batalkan dengan Ctrl+Z, atau kembalikan lembar dari perubahan terakhir yang sah.`,
+                'galat',
+                { label: 'Kembalikan lembar', jalankan: kembalikanLembar }
+            );
+        } else if (bannerStruktur) {
+            bannerStruktur = false;
+            setSpanduk(undefined);
+        }
+    }
+
+    /** Builds the sheet again from the data and the last valid edits (what was typed in a broken sheet since is dropped). */
+    function kembalikanLembar(): void {
+        strukturRusak = [];
+        bannerStruktur = false;
+        setSpanduk(undefined);
+        perluBangunUlang = true;
+        gambarBadan(true);
+    }
+
+    /**
+     * Reads the sheet into `edits`, the same map the table mode uses. Returns how many formulas have no result yet.
+     * Nothing is read while the sheet is not the one of the data on screen (a load is under way), so an old sheet never
+     * brings back what a reload or a discard removed.
+     */
+    function sinkronSekarang(): number {
+        if (!modeLembarAktif() || buku === undefined || !bukuAda || sibuk || tahap !== 'siap' || bukuUntuk !== terbaca) {
+            return 0;
+        }
+        const m = bacaMatriks();
+        if (m === undefined) {
+            return 0;
+        }
+        const hasil = bacaPerubahan(buku, m.nilai, m.rumus);
+        hasil.strukturRusak.push(...m.hilang.filter((k) => !hasil.strukturRusak.includes(k)));
+        for (const kode of m.hilang) {
+            hasil.dibaca.delete(kode);
+        }
+        tandaiStruktur(hasil.strukturRusak);
+        const lama = new Map(edits);
+        const baru = gabungEdits(lama, hasil);
+        edits.clear();
+        for (const [kunci, teks] of baru) {
+            edits.set(kunci, teks);
+        }
+        for (const kunci of new Set([...lama.keys(), ...edits.keys()])) {
+            if (lama.get(kunci) !== edits.get(kunci)) {
+                galatSel.delete(kunci);
+            }
+        }
+        for (const kunci of [...galatSel.keys()]) {
+            if (!edits.has(kunci)) {
+                galatSel.delete(kunci);
+            }
+        }
+        galatLembar = hasil.galat;
+        rumusSel = hasil.rumus;
+        const catatan: string[] = [];
+        if (hasil.tulisUlang.length > 0) {
+            catSel(hasil.tulisUlang.map((t) => ({ ...t.pos, sel: t.sel })));
+        }
+        if (hasil.terkunci.length > 0) {
+            catatan.push(`${hasil.terkunci.length} sel terkunci dikembalikan ke nilai semula.`);
+            pulihkanTerkunci(hasil.terkunci);
+        }
+        if (hasil.diLuar > 0) {
+            catatan.push(`${hasil.diLuar} sel di luar tabel diabaikan.`);
+        }
+        if (hasil.rumus.size > 0) {
+            catatan.push('Sel berisi rumus: yang dikirim nilai hasilnya.');
+        }
+        // A note stays for a few seconds, so the second read (for a formula) does not wipe it before it is read.
+        if (catatan.length > 0) {
+            infoLembar.textContent = catatan.join(' ');
+            infoSampai = Date.now() + 8000;
+        } else if (Date.now() > infoSampai) {
+            infoLembar.textContent = '';
+        }
+        warnai();
+        gambarPanelUbah();
+        gambarBar();
+        return hasil.belumHitung;
+    }
+
+    /** Before a save: reads the sheet and waits (a short while) for formulas that have not finished calculating. */
+    async function sinkronSiapSimpan(): Promise<boolean> {
+        let belum = sinkronSekarang();
+        if (strukturRusak.length > 0) {
+            tandaiStruktur(strukturRusak);
+            return false;
+        }
+        for (let i = 0; belum > 0 && i < 20; i += 1) {
+            if (disposed) {
+                return false;
+            }
+            await new Promise((selesai) => setTimeout(selesai, 100));
+            belum = sinkronSekarang();
+        }
+        if (belum > 0) {
+            setSpanduk('Ada rumus yang belum selesai dihitung. Coba simpan lagi sebentar lagi.');
+            return false;
+        }
+        if (strukturRusak.length > 0) {
+            tandaiStruktur(strukturRusak);
+            return false;
+        }
+        return true;
+    }
+
+    function tutupBuku(): void {
+        hentikanSinkron();
+        const wb = univer?.api.getActiveWorkbook();
+        if (univer !== undefined && wb !== null && wb !== undefined) {
+            univer.api.disposeUnit(wb.getId());
+        }
+        buku = undefined;
+        bukuUntuk = undefined;
+        bukuAda = false;
+        warnaTerpasang = new Map();
+    }
+
+    /** Drops the whole Univer instance (leaving the sheet mode, or closing the screen). */
+    function lepasUniver(): void {
+        if (univer === undefined && buku === undefined) {
+            return;
+        }
+        tutupBuku();
+        univer?.lepas();
+        univer = undefined;
+    }
+
+    /** The sheet the user was on in Univer becomes the tab of the table mode. */
+    function selaraskanLembarAktif(): void {
+        const id = univer?.api.getActiveWorkbook()?.getActiveSheet()?.getSheetId();
+        const l = buku?.lembar.find((x) => x.idLembar === id);
+        if (l !== undefined) {
+            lembarAktif = l.kode;
+        }
+    }
+
+    function gagalLembar(error: unknown): void {
+        lepasUniver();
+        if (opsi.tanganiKedaluwarsa(error)) {
+            return;
+        }
+        modeTampil = 'tabel';
+        setSpanduk(`${TEKS_LEMBAR_GAGAL} ${error instanceof Error ? error.message : ''}`.trim());
+        gambar();
+    }
+
+    /** Replaces the workbook of the sheet with the one of the data on screen. Old workbook disposed first, never two at once. */
+    async function pasangLembar(paksa: boolean): Promise<void> {
+        if (disposed || !modeLembarAktif() || tahap !== 'siap' || versi === undefined) {
+            return;
+        }
+        if (!paksa && !perluBangunUlang && bukuUntuk === terbaca) {
+            warnai();
+            gambarPanelUbah();
+            return;
+        }
+        if (akar.getClientRects().length === 0) {
+            // The screen is not on show (no size to draw in): `aktif` tries again when it is opened.
+            return;
+        }
+        perluBangunUlang = false;
+        urutanLembar += 1;
+        const saya = urutanLembar;
+        const untuk = terbaca;
+        const ubah = boleh() && bisaUbah();
+        const baru = bangunBukuAcuan(untuk, ubah, { edits, galat: galatGabungan(), dasar });
+        try {
+            const { api } = pastikanUniver();
+            tutupBuku();
+            buku = baru;
+            bukuUntuk = untuk;
+            warnaTerpasang = statusSemuaSel(baru, { edits, galat: galatGabungan(), dasar });
+            const fb = api.createWorkbook(baru.data);
+            if (!ubah) {
+                try {
+                    await fb.getWorkbookPermission().setMode('viewer');
+                } catch (error) {
+                    api.disposeUnit(fb.getId());
+                    throw error;
+                }
+            }
+            if (saya !== urutanLembar || disposed) {
+                return;
+            }
+            bukuAda = true;
+            const aktifL = baru.lembar.find((x) => x.kode === lembarAktif);
+            if (aktifL !== undefined && aktifL !== baru.lembar[0]) {
+                const sheet = fb.getSheetBySheetId(aktifL.idLembar);
+                if (sheet !== null) {
+                    fb.setActiveSheet(sheet);
+                }
+            }
+            infoLembar.textContent = '';
+            gambarPanelUbah();
+            gambarBar();
+        } catch (error) {
+            if (saya !== urutanLembar || disposed) {
+                return;
+            }
+            gagalLembar(error);
+        }
+    }
+
+    /** Shows the data in the mode that is chosen: the table is drawn again, the sheet is rebuilt only when its data changed. */
+    function gambarBadan(paksa = false): void {
+        if (modeLembarAktif()) {
+            badan.hidden = true;
+            lembarWrap.hidden = false;
+            void pasangLembar(paksa);
+            return;
+        }
+        if (univer !== undefined || buku !== undefined) {
+            lepasUniver();
+        }
+        lembarWrap.hidden = true;
+        badan.hidden = false;
+        gambarTabel();
+    }
+
+    function sembunyikanLembar(lepas: boolean): void {
+        lembarWrap.hidden = true;
+        badan.hidden = false;
+        if (lepas) {
+            lepasUniver();
+        }
+    }
+
+    /** After a save that did not reload the data: the sheet is coloured again, the table is drawn again. */
+    function segarkanBadan(): void {
+        if (modeLembarAktif()) {
+            warnai();
+            gambarPanelUbah();
+            return;
+        }
+        gambarTabel();
+    }
+
+    function setModeTampil(mode: ModeTampilAcuan): void {
+        if (mode === modeTampil || opsi.buatUniver === undefined) {
+            return;
+        }
+        if (modeTampil === 'lembar') {
+            sinkronSekarang();
+            selaraskanLembarAktif();
+            strukturRusak = [];
+            if (bannerStruktur) {
+                bannerStruktur = false;
+                setSpanduk(undefined);
+            }
+        }
+        modeTampil = mode;
+        gambar();
     }
 
     // ----- drawing -----
@@ -237,14 +755,15 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
 
     function gambarTab(): void {
         tabLembar.replaceChildren();
-        tabLembar.hidden = terbaca.length <= 1;
+        // In the sheet mode the sheets are the tabs of the sheet itself.
+        tabLembar.hidden = terbaca.length <= 1 || modeLembarAktif();
         const aktif = lembarSkema()?.lembar.kode;
         for (const { lembar } of terbaca) {
             const tab = button(lembar.label, lembar.kode === aktif ? 'sidik-tombol sidik-kecil-tombol' : 'sidik-tombol-garis sidik-kecil-tombol');
             tab.addEventListener('click', () => {
                 lembarAktif = lembar.kode;
                 gambarTab();
-                gambarTabel();
+                gambarBadan();
             });
             tabLembar.append(tab);
         }
@@ -452,14 +971,17 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         gambarInfo();
         gambarBar();
         gambarJejak();
+        gambarSakelar();
         if (!boleh() || tahap === 'tertutup') {
             tabLembar.hidden = true;
             barSimpan.hidden = true;
+            sembunyikanLembar(true);
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_AKUN_TERTUTUP, false));
             return;
         }
         if (tahap === 'gagal') {
             tabLembar.hidden = true;
+            sembunyikanLembar(true);
             const kotak = kotakKosong(IKON.awanMati, teksGagal, true);
             const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void (kodeDiminta === undefined ? muatDaftar() : muatPaket(kodeDiminta)));
@@ -469,16 +991,30 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         if (tahap === 'awal' || paket === undefined || versi === undefined) {
             tabLembar.hidden = true;
+            // While a load is under way the sheet stays (hidden) so it is not built twice; it is replaced when the data arrives.
+            sembunyikanLembar(tahap !== 'memuat');
             badan.replaceChildren(kotakKosong(IKON.dataset, tahap === 'memuat' ? 'Memuat dari server...' : 'Pilih paket data acuan di atas.', false));
             return;
         }
         gambarTab();
-        gambarTabel();
+        gambarBadan();
+    }
+
+    function gambarSakelar(): void {
+        sakelar.hidden = opsi.buatUniver === undefined || !boleh() || tahap === 'tertutup' || tahap === 'gagal' || tahap === 'awal' || paket === undefined;
+        const lembarAktifMode = modeTampil === 'lembar';
+        tombolLembar.className = lembarAktifMode ? 'sidik-tombol sidik-kecil-tombol' : 'sidik-tombol-garis sidik-kecil-tombol';
+        tombolTabel.className = lembarAktifMode ? 'sidik-tombol-garis sidik-kecil-tombol' : 'sidik-tombol sidik-kecil-tombol';
+        tombolLembar.setAttribute('aria-pressed', String(lembarAktifMode));
+        tombolTabel.setAttribute('aria-pressed', String(!lembarAktifMode));
+        tombolLembar.disabled = sibuk;
+        tombolTabel.disabled = sibuk;
     }
 
     // ----- loading -----
 
     async function tanyaBuangUbah(): Promise<boolean> {
+        sinkronSekarang();
         if (edits.size === 0) {
             return true;
         }
@@ -735,20 +1271,32 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             inputAlasan.focus();
             return;
         }
+        if (modeLembarAktif()) {
+            // The sheet is read into `edits` first, so the plan below is the one of the table mode, from the same map.
+            if (!(await sinkronSiapSimpan()) || disposed || sibuk || versi === undefined || !bisaDisunting(versi)) {
+                return;
+            }
+        }
         const rencana = susunRencana(terbaca, edits);
         galatSel = rencana.galat;
+        // What the sheet itself refused (an error result, a number in a text column) blocks the save like any other refusal.
+        for (const [kunci, pesan] of galatLembar) {
+            if (edits.has(kunci)) {
+                galatSel.set(kunci, pesan);
+            }
+        }
         for (const kunci of rencana.tanpaPerubahan) {
             edits.delete(kunci);
         }
-        if (rencana.galat.size > 0) {
-            setSpanduk(`${rencana.galat.size} sel perlu diperbaiki (bertanda merah). Tidak ada yang dikirim.`);
-            gambarTabel();
+        if (galatSel.size > 0) {
+            setSpanduk(`${galatSel.size} sel perlu diperbaiki (bertanda merah). Tidak ada yang dikirim.`);
+            segarkanBadan();
             gambarBar();
             return;
         }
         if (rencana.langkah.length === 0) {
             setSpanduk('Tidak ada perubahan untuk dikirim.');
-            gambarTabel();
+            segarkanBadan();
             gambarBar();
             return;
         }
@@ -800,6 +1348,8 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             galatSel.set(t.langkah.kunci, t.pesan);
         }
         sibuk = false;
+        // What was saved or already equal left `edits`; the sheet still shows it typed, so it is drawn again from the data.
+        perluBangunUlang = true;
         if (hasil.berhenti !== undefined && opsi.tanganiKedaluwarsa(hasil.berhenti.error)) {
             return;
         }
@@ -814,7 +1364,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         if (hasil.disimpan.length > 0 || hasil.berhenti !== undefined) {
             await segarkan();
             if (!disposed) {
-                gambarTabel();
+                segarkanBadan();
             }
         }
         if (!disposed) {
@@ -878,10 +1428,15 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     tombolBatalUbah.addEventListener('click', () => {
         edits.clear();
         galatSel = new Map();
+        galatLembar = new Map();
+        rumusSel = new Set();
         setSpanduk(undefined);
-        gambarTabel();
+        perluBangunUlang = true;
+        gambarBadan(true);
         gambarBar();
     });
+    tombolTabel.addEventListener('click', () => setModeTampil('tabel'));
+    tombolLembar.addEventListener('click', () => setModeTampil('lembar'));
     tombolSpanduk.addEventListener('click', () => aksiSpanduk?.());
     badan.addEventListener('click', (e) => {
         const sasaran = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-riwayat]') : null;
@@ -911,12 +1466,20 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         aktif() {
             if (!sudahDimuat || tahap === 'gagal' || tahap === 'tertutup') {
                 void muatDaftar();
+            } else if (tahap === 'siap') {
+                gambarBadan();
             }
+        },
+        setTema(gelap) {
+            temaGelap = gelap;
+            univer?.api.toggleDarkMode(gelap);
         },
         dispose() {
             disposed = true;
             urutan += 1;
+            urutanLembar += 1;
             dialog.batalkanSemua();
+            lepasUniver();
         },
     };
 }

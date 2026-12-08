@@ -18,11 +18,12 @@
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import { ICommandService, Inject, Injector, IUniverInstanceService, LocaleService, LocaleType, Plugin, RANGE_TYPE, RedoCommandId, sequenceExecute, UndoCommand, UndoCommandId, Univer, UniverInstanceType } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { CopySheetCommand, InsertColByRangeCommand, InsertColMutation, InsertRowByRangeCommand, InsertSheetMutation, MoveColsCommand, MoveColsMutation, MoveRangeCommand, MoveRangeMutation, MoveRowsCommand, MoveRowsMutation, RefRangeService, RemoveColByRangeCommand, RemoveColCommand, RemoveColMutation, RemoveRowByRangeCommand, RemoveRowCommand, RemoveRowMutation, SetRangeValuesMutation, SetSelectionsOperation, SheetInterceptorService, SheetLazyExecuteScheduleService, SheetRangeThemeModel, SheetsSelectionsService, ZebraCrossingCacheController } from '@univerjs/sheets';
+import { CopySheetCommand, InsertColByRangeCommand, InsertColMutation, InsertRowByRangeCommand, InsertSheetMutation, MoveColsCommand, MoveColsMutation, MoveRangeCommand, MoveRangeMutation, MoveRowsCommand, MoveRowsMutation, RangeThemeStyle, RefRangeService, RemoveColByRangeCommand, RemoveColCommand, RemoveColMutation, RemoveRowByRangeCommand, RemoveRowCommand, RemoveRowMutation, SetRangeValuesMutation, SetSelectionsOperation, SheetInterceptorService, SheetLazyExecuteScheduleService, SheetRangeThemeModel, SheetsSelectionsService, UniverSheetsPlugin, ZebraCrossingCacheController } from '@univerjs/sheets';
 import { SHEET_FILTER_SNAPSHOT_ID, SheetsFilterService } from '../../services/sheet-filter.service';
 import { SheetsFilterController } from '../sheets-filter.controller';
+import { UniverSheetsFilterPlugin } from '../../plugin';
 import { RemoveSheetsFilterMutation, SetSheetsFilterCriteriaMutation, SetSheetsFilterRangeMutation } from '../../commands/mutations/sheets-filter.mutation';
 
 function testWorkbookDataWithFilterFactory(): IWorkbookData {
@@ -230,6 +231,102 @@ describe('test controller of sheets filter', () => {
         })).toBe(true);
         expect(sheet.mayFilterRows()).toBe(true);
         expect(sheet.getRowFiltered(5)).toBe(true);
+    });
+
+    it('updates a background sheet’s stripe parity and last row border when its filter is changed or removed', () => {
+        const headless = new Univer();
+        try {
+            headless.registerPlugin(UniverSheetsPlugin);
+            headless.registerPlugin(UniverSheetsFilterPlugin);
+            const data = testWorkbookDataWithFilterFactory();
+            data.resources = [];
+            data.sheetOrder = ['sheet1', 'sheet2'];
+            data.sheets.sheet2 = { id: 'sheet2' };
+            const book = headless.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, data);
+            const injector = headless.__getInjector();
+            injector.get(IUniverInstanceService).focusUnit(data.id);
+            const commands = injector.get(ICommandService);
+            const themes = injector.get(SheetRangeThemeModel);
+            const target = { unitId: data.id, subUnitId: 'sheet1' };
+            const range = { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 };
+            const theme = new RangeThemeStyle('striped', {
+                firstRowStyle: { bg: { rgb: '#ffffff' } },
+                secondRowStyle: { bg: { rgb: '#eeeeee' } },
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            });
+            themes.registerRangeThemeStyle(data.id, theme);
+            themes.registerRangeThemeRule(theme.getName(), { ...target, range });
+            const readStyle = (row: number) => themes.getCellStyle(target.unitId, target.subUnitId, row, 0);
+            expect(readStyle(4)?.bd?.b).toBeDefined();
+            const unfilteredStripe = readStyle(3)?.bg?.rgb;
+
+            const update = vi.spyOn(injector.get(ZebraCrossingCacheController), 'updateZebraCrossingCache');
+            for (let index = 0; index < 3; index++) {
+                expect(commands.syncExecuteCommand(SetSheetsFilterRangeMutation.id, { ...target, range })).toBe(true);
+            }
+            update.mockClear();
+            book.setActiveSheet(book.getSheetBySheetId('sheet2')!);
+            expect(update).not.toHaveBeenCalled();
+            expect(commands.syncExecuteCommand(SetSheetsFilterCriteriaMutation.id, {
+                ...target,
+                col: 0,
+                criteria: { colId: 0, filters: { filters: ['A2', 'A'] } },
+            })).toBe(true);
+            expect(update).toHaveBeenCalledExactlyOnceWith(data.id, 'sheet1');
+            expect(readStyle(3)?.bg?.rgb).not.toBe(unfilteredStripe);
+            expect(readStyle(3)?.bd?.b).toBeDefined();
+            expect(readStyle(4)?.bd?.b).toBeUndefined();
+
+            update.mockClear();
+            expect(commands.syncExecuteCommand(RemoveSheetsFilterMutation.id, target)).toBe(true);
+            expect(update).toHaveBeenCalledExactlyOnceWith(data.id, 'sheet1');
+            expect(readStyle(3)?.bg?.rgb).toBe(unfilteredStripe);
+            expect(readStyle(3)?.bd?.b).toBeUndefined();
+            expect(readStyle(4)?.bd?.b).toBeDefined();
+        } finally {
+            headless.dispose();
+        }
+    });
+
+    it('invalidates an already-read theme when the filter plugin loads a workbook’s saved filter', async () => {
+        const headless = new Univer();
+        try {
+            headless.registerPlugin(UniverSheetsPlugin);
+            const target = { unitId: 'late-filter', subUnitId: 'sheet1' };
+            const range = { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 };
+            const data = testWorkbookDataWithFilterFactory();
+            data.id = target.unitId;
+            data.resources = [{
+                name: SHEET_FILTER_SNAPSHOT_ID,
+                data: JSON.stringify({
+                    sheet1: {
+                        ref: range,
+                        filterColumns: [{ colId: 0, filters: { blank: true } }],
+                        cachedFilteredOut: [4],
+                    },
+                }),
+            }];
+            headless.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, data);
+            const injector = headless.__getInjector();
+            injector.get(IUniverInstanceService).focusUnit(target.unitId);
+            const themes = injector.get(SheetRangeThemeModel);
+            const theme = new RangeThemeStyle('last-visible-row', {
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            });
+            themes.registerRangeThemeStyle(target.unitId, theme);
+            themes.registerRangeThemeRule(theme.getName(), { ...target, range });
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 4, 0)?.bd?.b).toBeDefined();
+
+            headless.registerPlugin(UniverSheetsFilterPlugin);
+            await vi.waitFor(() => {
+                const sheetFilter = injector.get(SheetsFilterService).getFilterModel(target.unitId, target.subUnitId);
+                expect(sheetFilter?.isRowFiltered(4)).toBe(true);
+            });
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 4, 0)?.bd?.b).toBeUndefined();
+        } finally {
+            headless.dispose();
+        }
     });
 
     describe('test remote structural range transforms', () => {

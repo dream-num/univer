@@ -68,16 +68,17 @@ export function hydrateDocumentDrawingText(doc: Partial<IDocumentData>): void {
     }
     if (!Array.isArray(shapes)) return;
     for (const shape of shapes) {
-        const drawing = shape?.id && doc.drawings[shape.id];
+        if (!shape?.id) continue;
+        const drawing = doc.drawings[shape.id];
         const data = shape?.shapeData;
         if (!drawing || drawing.drawingType !== DrawingTypeEnum.DRAWING_SHAPE || drawing.textBox || data?.formulaBinding || data?.smartArt) continue;
         const text = data?.shapeText;
         const body = text?.dataModel?.doc?.body;
         if (typeof body?.dataStream === 'string') {
-            drawing.textBox = { body };
+            doc.drawings[shape.id] = { ...drawing, textBox: { body } };
         } else if (typeof text?.text === 'string' || shape.shapeType === 'rect') {
             // Plain legacy boxes must produce identical positions and paragraph IDs on every replica.
-            drawing.textBox = { body: plainDrawingTextBody(text) };
+            doc.drawings[shape.id] = { ...drawing, textBox: { body: plainDrawingTextBody(text) } };
         }
     }
 }

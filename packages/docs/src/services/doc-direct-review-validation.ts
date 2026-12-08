@@ -24,7 +24,7 @@ import type {
 import {
     captureDocumentRevisionAnchors,
     deletesDocumentRevisionText,
-    getDocumentReviewSchema,
+    hasDocumentReviewData,
     JSON1,
     TextX,
     Tools,
@@ -64,7 +64,7 @@ export function assertDirectDocumentEdit(doc: DocumentDataModel, actions: JSONXA
         const path = cursor.getPath();
         const root = path[0];
         if (!path.length) {
-            if (getDocumentReviewSchema(snapshot) > 0 || (isRecord(component.i) && getDocumentReviewSchema(component.i as unknown as IDocumentData) > 0)) {
+            if (hasDocumentReviewData(snapshot) || (isRecord(component.i) && hasDocumentReviewData(component.i as unknown as IDocumentData))) {
                 throw new Error('A direct edit cannot replace document review data.');
             }
             return;

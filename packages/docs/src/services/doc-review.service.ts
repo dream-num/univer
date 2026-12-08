@@ -47,7 +47,6 @@ import {
     getDocumentNestedInsertionContent,
     getDocumentReviewCardGroups,
     getDocumentReviewKind,
-    getDocumentReviewSchema,
     getDocumentReviewTextRuns,
     getDocumentTrackedChangeIds,
     getDocumentTrackedChangesById,
@@ -289,14 +288,10 @@ function insertReviewEntries<K extends 'decisions' | 'replies'>(
 ): JSONXActions {
     const json = JSONX.getInstance();
     const review = snapshot.review;
-    const schemaVersion = getDocumentReviewSchema(snapshot) || 1;
-    if (!review) return json.insertOp(['review'], { schemaVersion, [collection]: entries });
-    const upgrade = schemaVersion !== review.schemaVersion
-        ? json.replaceOp(['review', 'schemaVersion'], review.schemaVersion, schemaVersion)
-        : null;
-    if (!review[collection]) return JSONX.compose(upgrade, json.insertOp(['review', collection], entries));
+    if (!review) return json.insertOp(['review'], { [collection]: entries });
+    if (!review[collection]) return json.insertOp(['review', collection], entries);
     return Object.entries(entries).reduce<JSONXActions>((op, [id, entry]) =>
-        JSONX.compose(op, json.insertOp(['review', collection, id], entry)), upgrade);
+        JSONX.compose(op, json.insertOp(['review', collection, id], entry)), null);
 }
 
 /** Release only resources whose last live or pending reference was removed by this decision. */

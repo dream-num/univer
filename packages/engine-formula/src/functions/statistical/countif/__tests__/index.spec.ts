@@ -233,6 +233,12 @@ describe('countif', () => {
         });
 
         describe('Countif', () => {
+            it('reads tilde escapes only when the criterion contains a wildcard', () => {
+                expect(calculate('=COUNTIF(C1:C4,"~Ada")')).toBe(0);
+                expect(calculate('=COUNTIF(C1:C4,"~A*")')).toBe(1);
+                expect(calculate('=COUNTIFS(C1:C4,"~A*")')).toBe(1);
+            });
+
             it('Range and criteria', async () => {
                 const result = await calculate('=COUNTIF(A1:A4,">40")');
                 expect(result).toBe(2);

@@ -26,11 +26,12 @@ import { ColumnReferenceObject } from '../reference-object/column-reference-obje
 import { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
 import { RangeReferenceObject } from '../reference-object/range-reference-object';
 import { RowReferenceObject } from '../reference-object/row-reference-object';
-import { ArrayValueObject, rangeCacheIdentity } from '../value-object/array-value-object';
+import { ArrayValueObject, rangeCacheIdentity, worksheetComparisonIndex } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../value-object/primitive-object';
 import { createNewArray, expandArrayValueObject } from './array-object';
 import { isWildcard, normalizeTextForComparison } from './compare';
+import { createEscapedWildcardMatcher } from './escaped-wildcard';
 import { numericComparisonKey } from './math-kit';
 import {
     booleanObjectIntersection,
@@ -394,15 +395,21 @@ function getEqualityValueKeys(value: BaseValueObject): Array<string | number> {
 type EqualityIndex = Map<string | number, Array<[number, number]>>;
 
 // A range version is reusable only while its backing matrix is private and its calculation is live.
-const passEqualityIndexes = new WeakMap<FormulaCalculationCache, WeakMap<object, EqualityIndex>>();
+const passEqualityIndexes = new WeakMap<FormulaCalculationCache, WeakMap<object, EqualityIndex | null>>();
 
 function getOrBuildEqualityIndex(
     range: ArrayValueObject,
-    localIndexes: Map<ArrayValueObject, EqualityIndex>
-): EqualityIndex {
+    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined
+): EqualityIndex | undefined {
+    if (!localIndexes && !range[worksheetComparisonIndex]()) {
+        return;
+    }
     const calculationCache = range.getCalculationCache();
     const identity = calculationCache && !calculationCache.closed && range[rangeCacheIdentity]();
     if (!identity) {
+        if (!localIndexes) {
+            return;
+        }
         let index = localIndexes.get(range);
         if (index === undefined) {
             index = buildEqualityIndex(range);
@@ -421,7 +428,12 @@ function getOrBuildEqualityIndex(
     }
 
     let index = indexes.get(identity);
-    if (index === undefined) {
+    // Scalar criteria have no local reuse. Wait for a second query on the same worksheet snapshot.
+    if (index === undefined && !localIndexes) {
+        indexes.set(identity, null);
+        return;
+    }
+    if (!index) {
         index = buildEqualityIndex(range);
         indexes.set(identity, index);
     }
@@ -449,10 +461,18 @@ function buildEqualityIndex(range: ArrayValueObject): EqualityIndex {
 }
 
 function getIndexedPositions(
-    index: EqualityIndex,
+    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined,
     keys: Array<string | number>,
     range: ArrayValueObject
 ): Array<[number, number]> | undefined {
+    // Only literal text has an unambiguous single bucket on the scalar path.
+    if (!localIndexes && (keys.length !== 1 || typeof keys[0] !== 'string')) {
+        return;
+    }
+    const index = getOrBuildEqualityIndex(range, localIndexes);
+    if (!index) {
+        return;
+    }
     const buckets = keys.map((key) => index.get(key) ?? []);
     const candidateCount = buckets.reduce((count, bucket) => count + bucket.length, 0);
     // ponytail: conservatively bound candidate copies; refine overlapping buckets only if profiling warrants it.
@@ -465,12 +485,12 @@ function getIndexedPositions(
     return Array.from(new Set(buckets.flat())).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
-export function createEqualityCandidateReader() {
-    const localIndexes = new Map<ArrayValueObject, EqualityIndex>();
+export function createEqualityCandidateReader(multipleCriteria: boolean) {
+    const localIndexes = multipleCriteria ? new Map<ArrayValueObject, EqualityIndex>() : undefined;
     return (range: ArrayValueObject, operand: BaseValueObject): Array<[number, number]> | undefined => {
         const keys = getEqualityValueKeys(operand);
         if (keys.length === 0) return;
-        return getIndexedPositions(getOrBuildEqualityIndex(range, localIndexes), keys, range);
+        return getIndexedPositions(localIndexes, keys, range);
     };
 }
 
@@ -554,14 +574,14 @@ function getCriteriaPositions(
     pairs: Array<{ range: ArrayValueObject; criteriaArray: ArrayValueObject }>,
     row: number,
     column: number,
-    localIndexes: Map<ArrayValueObject, EqualityIndex>
+    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined
 ): Array<[number, number]> | undefined {
     for (const { range, criteriaArray } of pairs) {
         const keys = getExactCriteriaKeys(criteriaArray.get(row, column));
         if (!keys) {
             continue;
         }
-        const positions = getIndexedPositions(getOrBuildEqualityIndex(range, localIndexes), keys, range);
+        const positions = getIndexedPositions(localIndexes, keys, range);
         // ponytail: stop at the first selective index; compare all criteria on its candidates.
         if (positions !== undefined) {
             return positions;
@@ -638,11 +658,12 @@ export function getPairedRangeAndCriteriaResult(
             (criteria as ArrayValueObject).getRowCount() * (criteria as ArrayValueObject).getColumnCount() > 1;
     });
     const hasArrayResult = maxRowLength * maxColumnLength > 1;
-    const useEqualityIndex = isNumberSensitive && hasArrayResult && arrayPairs.length > 0;
+    const indexPairs = hasArrayResult ? arrayPairs : rangeAndCriteriaArrays;
+    const useEqualityIndex = isNumberSensitive && indexPairs.length > 0;
     // A single cell result is evaluated once, so caching repeated criteria only pays off for arrays.
     const useRepeatedCriteria = hasArrayResult && arrayPairs.length > 0;
     const repeatedResults = new Map<string, BaseValueObject>();
-    const localIndexes = new Map<ArrayValueObject, EqualityIndex>();
+    const localIndexes = hasArrayResult ? new Map<ArrayValueObject, EqualityIndex>() : undefined;
 
     /**
      * Iterate through all criteria values for each dimension, calculate the comparison result with the corresponding range, and then calculate the Boolean intersection of all comparison results as the final result for that dimension criteria value.
@@ -665,7 +686,7 @@ export function getPairedRangeAndCriteriaResult(
         }
 
         if (useEqualityIndex) {
-            positions = getCriteriaPositions(arrayPairs, rowIndex, columnIndex, localIndexes);
+            positions = getCriteriaPositions(indexPairs, rowIndex, columnIndex, localIndexes);
             if (positions?.length === 0) {
                 results[rowIndex] ??= [];
                 results[rowIndex][columnIndex] = formulaName === 'AVERAGEIFS'
@@ -700,7 +721,7 @@ export function getPairedRangeAndCriteriaResult(
             }
 
             // range must be an ArrayValueObject, criteria must be a BaseValueObject
-            let compareResult = valueObjectCompare(range, criteriaValueObject) as ArrayValueObject;
+            let compareResult = compareCriteriaRange(range, criteriaValueObject);
 
             // When comparing non-numbers and numbers, countifs does not take the result
             if (isNumberSensitive) {
@@ -740,6 +761,24 @@ export function getPairedRangeAndCriteriaResult(
     });
 
     return results;
+}
+
+function compareCriteriaRange(range: ArrayValueObject, criteria: BaseValueObject): ArrayValueObject {
+    // Unlike lookups, criteria only interpret tildes when a wildcard is present.
+    if (criteria.isString()) {
+        const text = String(criteria.getValue());
+        if (text.includes('~') && isWildcard(text)) {
+            const [operator, operand] = findCompareToken(text, criteria.getDateSystem());
+            if (operator === compareToken.EQUALS || operator === compareToken.NOT_EQUAL) {
+                const matches = createEscapedWildcardMatcher(String(operand.getValue()));
+                return range.mapValue((cell) => {
+                    const match = cell.isString() && matches(String(cell.getValue()));
+                    return BooleanValueObject.create(operator === compareToken.EQUALS ? match : !match);
+                });
+            }
+        }
+    }
+    return valueObjectCompare(range, criteria) as ArrayValueObject;
 }
 
 /**

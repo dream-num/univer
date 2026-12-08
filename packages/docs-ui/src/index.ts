@@ -150,7 +150,7 @@ export { MoveSelectionOperation } from './commands/operations/doc-cursor.operati
 export type { IMoveCursorOperationParams } from './commands/operations/doc-cursor.operation';
 export { MoveCursorOperation } from './commands/operations/doc-cursor.operation';
 export { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST, DOC_REVIEW_OPERATION_ID, DOC_REVIEW_PANEL, DOC_REVIEW_RIBBON_TAB, openDocReviewPanel } from './commands/operations/doc-review.operation';
-export type { IDocReviewComments, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';
+export type { IDocReviewComments, IDocReviewCommentsPanelProps, IDocReviewListProps, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';
 export { SetDocZoomRatioOperation } from './commands/operations/set-doc-zoom-ratio.operation';
 export type { ISetDocZoomRatioOperationParams } from './commands/operations/set-doc-zoom-ratio.operation';
 export { getCommandSkeleton } from './commands/util';

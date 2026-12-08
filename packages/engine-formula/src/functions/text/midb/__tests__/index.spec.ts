@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
+import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
 import { LocaleType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
-import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
@@ -89,7 +90,7 @@ describe('MIDB', () => {
                 NumberValueObject.create(start),
                 NumberValueObject.create(count)
             );
-            expect(result.getValue()).toBe(expected);
+            expect((result as BaseValueObject).getValue()).toBe(expected);
         });
 
         it('applies DBCS byte semantics across all East Asian regions and locale fallback', () => {
@@ -101,7 +102,7 @@ describe('MIDB', () => {
                     NumberValueObject.create(5),
                     NumberValueObject.create(3)
                 );
-                expect(result.getValue()).toBe('abc');
+                expect((result as BaseValueObject).getValue()).toBe('abc');
             }
 
             const localeExecutor = getRegisteredFunction(FUNCTION_NAMES_TEXT.MIDB);
@@ -111,7 +112,7 @@ describe('MIDB', () => {
                 NumberValueObject.create(5),
                 NumberValueObject.create(3)
             );
-            expect(localeResult.getValue()).toBe('abc');
+            expect((localeResult as BaseValueObject).getValue()).toBe('abc');
         });
 
         it('preserves SBCS character semantics in non-DBCS regions', () => {
@@ -122,7 +123,7 @@ describe('MIDB', () => {
                 NumberValueObject.create(5),
                 NumberValueObject.create(3)
             );
-            expect(result.getValue()).toBe('c');
+            expect((result as BaseValueObject).getValue()).toBe('c');
         });
 
         it('returns #VALUE! for invalid start or byte count under DBCS', () => {
@@ -138,8 +139,8 @@ describe('MIDB', () => {
                 NumberValueObject.create(1),
                 NumberValueObject.create(-1)
             );
-            expect(badStart.getValue()).toBe(ErrorType.VALUE);
-            expect(badCount.getValue()).toBe(ErrorType.VALUE);
+            expect((badStart as BaseValueObject).getValue()).toBe(ErrorType.VALUE);
+            expect((badCount as BaseValueObject).getValue()).toBe(ErrorType.VALUE);
         });
     });
 });

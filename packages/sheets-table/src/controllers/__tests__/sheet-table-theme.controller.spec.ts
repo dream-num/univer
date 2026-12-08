@@ -148,7 +148,7 @@ describe('SheetsTableThemeController', () => {
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         expect(manager.getTable('book', id)!.toJSON()).toMatchObject(before);
     });
-    it('refreshes stripes and the last visible border once after filtered row spans are deleted or restored', async () => {
+    it('updates stripes and the last visible border with one lazy scan after deleting or restoring filtered rows', async () => {
         const headless = new Univer();
         try {
             headless.registerPlugin(UniverSheetsPlugin);
@@ -214,14 +214,12 @@ describe('SheetsTableThemeController', () => {
             expect(readStyle(6)?.bd?.b).toBeDefined();
 
             const scanVisibility = vi.spyOn(themes, 'refreshSheetRowVisibleFuncSet');
-            const refreshStripes = vi.spyOn(themes, 'refreshZebraCrossingCacheBySheet');
             expect(commands.syncExecuteCommand(RemoveRowByRangeCommand.id, {
                 ...target,
                 range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 1 },
             })).toBe(true);
             expect(table.getRange().endRow).toBe(4);
             expect(scanVisibility).not.toHaveBeenCalled();
-            expect(refreshStripes).not.toHaveBeenCalled();
 
             expect(sheet.getCellRaw(2, 0)?.v).toBe('Keep visible');
             expect(sheet.getCellRaw(4, 0)?.v).toBe('Keep visible');
@@ -230,20 +228,16 @@ describe('SheetsTableThemeController', () => {
             expect(readStyle(4)?.bg?.rgb).toBe(secondStripe);
             expect(readStyle(4)?.bd?.b).toBeDefined();
             expect(scanVisibility).toHaveBeenCalledTimes(1);
-            expect(refreshStripes).toHaveBeenCalledTimes(1);
 
             scanVisibility.mockClear();
-            refreshStripes.mockClear();
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
             expect(table.getRange().endRow).toBe(6);
             expect(scanVisibility).not.toHaveBeenCalled();
-            expect(refreshStripes).not.toHaveBeenCalled();
             expect(readStyle(1)?.bg?.rgb).toBe(firstStripe);
             expect(readStyle(3)?.bg?.rgb).toBe(secondStripe);
             expect(readStyle(3)?.bd?.b).toBeUndefined();
             expect(readStyle(6)?.bd?.b).toBeDefined();
             expect(scanVisibility).toHaveBeenCalledTimes(1);
-            expect(refreshStripes).toHaveBeenCalledTimes(1);
         } finally {
             headless.dispose();
         }

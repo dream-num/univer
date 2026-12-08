@@ -24,6 +24,7 @@ import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../services/__tests_
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetRangeThemeModel } from '../range-theme-model';
 import { RangeThemeStyle } from '../range-theme-util';
+import { ZebraCrossingCache } from '../zebra-crossing-cache';
 
 describe('SheetRangeThemeModel', () => {
     let univer: Univer;
@@ -149,6 +150,51 @@ describe('SheetRangeThemeModel', () => {
         }));
         expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bg?.rgb).toBe('#f5f5f5');
         expect(getRowVisible).toHaveBeenCalled();
+    });
+
+    it('reuses visibility and existing stripes when registering rules, then refreshes after hiding a row', () => {
+        const worksheet = get(IUniverInstanceService).getUnit<Workbook>(unitId)!.getSheetBySheetId(subUnitId)!;
+        const commands = get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        get(ZebraCrossingCacheController);
+        const rowCount = 2000;
+        worksheet.setRowCount(rowCount);
+        const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
+        const refreshStripes = vi.spyOn(ZebraCrossingCache.prototype, 'refresh');
+        try {
+            const firstStripe = '#113355';
+            const secondStripe = '#ddbb99';
+            const themeName = 'stripe-theme';
+            model.registerRangeThemeStyle(unitId, new RangeThemeStyle(themeName, {
+                firstRowStyle: { bg: { rgb: firstStripe } },
+                secondRowStyle: { bg: { rgb: secondStripe } },
+            }));
+            const ruleCount = 50;
+            const rowsPerRule = 4;
+            for (let i = 0; i < ruleCount; i++) {
+                const startRow = i * rowsPerRule;
+                const range = { startRow, endRow: startRow + rowsPerRule - 1, startColumn: 0, endColumn: 0 };
+                const previousScans = getRowVisible.mock.calls.length;
+                model.registerRangeThemeRule(themeName, { unitId, subUnitId, range });
+                expect(getRowVisible).toHaveBeenCalledTimes(previousScans);
+                expect(model.getCellStyle(unitId, subUnitId, startRow + 2, 0)?.bg?.rgb).toBe(secondStripe);
+            }
+            expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+            expect(refreshStripes).toHaveBeenCalledTimes(ruleCount);
+
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId,
+                subUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 }],
+            })).toBe(true);
+            expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+            expect(refreshStripes).toHaveBeenCalledTimes(ruleCount);
+            expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bg?.rgb).toBe(firstStripe);
+            expect(model.getCellStyle(unitId, subUnitId, rowsPerRule + 2, 0)?.bg?.rgb).toBe(secondStripe);
+            expect(getRowVisible).toHaveBeenCalledTimes(2 * rowCount);
+        } finally {
+            refreshStripes.mockRestore();
+        }
     });
 
     it('rebuilds a re-registered theme from current row visibility only when its style is read', () => {

@@ -63,7 +63,7 @@ export class SheetRangeThemeModel extends Disposable {
     /**
      * This map is used to cache zebra crossing toggle ranges for each unitId and subUnitId, IRangeThemeStyleRule id
      */
-    private _zebraCrossingCacheMap: Map<string, Map<string, Map<string, ZebraCrossingCache>>> = new Map();
+    private _zebraCrossingCacheMap: Map<string, Map<string, Map<string, ZebraCrossingCache | undefined>>> = new Map();
 
     private _rowVisibleFuncSet: Map<string, Map<string, Set<number>>> = new Map();
     private readonly _dirtyZebraSheets = new Map<string, Set<string>>();
@@ -155,7 +155,7 @@ export class SheetRangeThemeModel extends Disposable {
         }
     }
 
-    private _ensureZebraCrossingCache(unitId: string, subUnitId: string, id: string): ZebraCrossingCache {
+    private _ensureZebraCrossingCacheMap(unitId: string, subUnitId: string) {
         if (!this._zebraCrossingCacheMap.has(unitId)) {
             this._zebraCrossingCacheMap.set(unitId, new Map());
         }
@@ -163,11 +163,7 @@ export class SheetRangeThemeModel extends Disposable {
         if (!subUnitMap.has(subUnitId)) {
             subUnitMap.set(subUnitId, new Map());
         }
-        const cacheMap = subUnitMap.get(subUnitId)!;
-        if (!cacheMap.has(id)) {
-            cacheMap.set(id, new ZebraCrossingCache());
-        }
-        return cacheMap.get(id)!;
+        return subUnitMap.get(subUnitId)!;
     }
 
     /**
@@ -183,8 +179,8 @@ export class SheetRangeThemeModel extends Disposable {
         ruleMap.set(id, { rangeInfo, themeName });
         rTreeCollection.insert({ unitId, sheetId: subUnitId, range, id });
 
-        this._ensureZebraCrossingCache(unitId, subUnitId, id);
-        this.markZebraCrossingCacheDirty(unitId, subUnitId);
+        // A new rule has no stripes yet. It can reuse the sheet's row visibility.
+        this._ensureZebraCrossingCacheMap(unitId, subUnitId).set(id, undefined);
     }
 
     getRegisteredRangeThemeStyle(rangeInfo: IRangeThemeRangeInfo): string | undefined {
@@ -230,7 +226,9 @@ export class SheetRangeThemeModel extends Disposable {
         cacheMap.forEach((zebraCache, id) => {
             const themeRule = ruleMap.get(id);
             if (themeRule) {
-                zebraCache.refresh(themeRule.rangeInfo.range, (row) => !hiddenRows.has(row));
+                const cache = zebraCache ?? new ZebraCrossingCache();
+                cache.refresh(themeRule.rangeInfo.range, (row) => !hiddenRows.has(row));
+                cacheMap.set(id, cache);
             } else {
                 cacheMap.delete(id);
             }
@@ -331,6 +329,8 @@ export class SheetRangeThemeModel extends Disposable {
                 const offsetCol = col - rangeInfo.range.startColumn;
                 if (this._dirtyZebraSheets.get(unitId)?.has(subUnitId)) {
                     this.refreshZebraCrossingCacheBySheet(unitId, subUnitId);
+                } else if (!this._rowVisibleFuncSet.get(unitId)?.has(subUnitId)) {
+                    this.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
                 }
 
                 let lastVisibleRow = rangeInfo.range.endRow;
@@ -339,7 +339,14 @@ export class SheetRangeThemeModel extends Disposable {
                     lastVisibleRow--;
                 }
 
-                const zebraCache = this._ensureZebraCrossingCache(unitId, subUnitId, themes[0] as string);
+                const id = themes[0] as string;
+                const cacheMap = this._ensureZebraCrossingCacheMap(unitId, subUnitId);
+                let zebraCache = cacheMap.get(id);
+                if (!zebraCache) {
+                    zebraCache = new ZebraCrossingCache();
+                    zebraCache.refresh(rangeInfo.range, (row) => !hiddenRows.has(row));
+                    cacheMap.set(id, zebraCache);
+                }
                 const isToggled = zebraCache.getIsToggled(row);
                 return theme.getStyle(offsetRow, offsetCol, row === lastVisibleRow, col === rangeInfo.range.endColumn, isToggled);
             }

@@ -179,7 +179,61 @@ const POLA_RENTANG_POLOS = /^(?:(?:'(?:[^']|'')+'|[A-Z_][\w.]*)!)?(?:\$?[A-Z]{1,
 /** `teks` = rumus tanpa `=`. Kembalikan `@teks` bila isinya hanya satu rentang, selain itu null. */
 export function irisanImplisit(teks: string): string | null {
     const t = teks.trim();
-    return POLA_RENTANG_POLOS.test(t) ? `@${t}` : null;
+    if (POLA_RENTANG_POLOS.test(t)) return `@${t}`;
+    return irisanImplisitOperan(t);
+}
+
+const POLA_RENTANG_DALAM_RUMUS = /(?:(?:'(?:[^']|'')+'|[A-Z_][\w.]*)!)?(?:\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)/iy;
+
+/**
+ * Rentang yang menjadi operan hitungan (`A/B1:D1^2`, `(A1:A3)*2`) di luar argumen fungsi: Excel lama mengambil irisan
+ * implisitnya, Univer menumpahkannya (#SPILL!). Rentang di dalam argumen fungsi dibiarkan (SUM, SUMPRODUCT, INDEX, ... butuh rentangnya).
+ * Null bila tidak ada yang diubah.
+ */
+function irisanImplisitOperan(t: string): string | null {
+    let hasil = '';
+    let berubah = false;
+    const tumpukan: boolean[] = []; // true = kurung milik pemanggilan fungsi
+    let i = 0;
+    while (i < t.length) {
+        const c = t[i];
+        if (c === '"') {
+            const akhir = akhirKutip(t, i, '"');
+            hasil += t.slice(i, akhir);
+            i = akhir;
+            continue;
+        }
+        if (c === ',' && tumpukan.length === 0) return null; // gabungan (union) rentang: bukan operan skalar
+        if (c === '(') {
+            tumpukan.push(i > 0 && /[\w.]/.test(t[i - 1]));
+        } else if (c === ')') {
+            tumpukan.pop();
+        }
+        const sebelum = i > 0 ? t[i - 1] : '';
+        if (!tumpukan.includes(true) && !/[\w.$@:!'#\]\\]/.test(sebelum) && /[A-Z0-9_$']/i.test(c)) {
+            POLA_RENTANG_DALAM_RUMUS.lastIndex = i;
+            const m = POLA_RENTANG_DALAM_RUMUS.exec(t);
+            if (m) {
+                const akhir = i + m[0].length;
+                const sesudah = t[akhir] ?? '';
+                if (!/[\w.$:(!\[]/.test(sesudah)) {
+                    hasil += `@${m[0]}`;
+                    berubah = true;
+                    i = akhir;
+                    continue;
+                }
+            }
+        }
+        if (c === '\'') {
+            const akhir = akhirKutip(t, i, '\'');
+            hasil += t.slice(i, akhir);
+            i = akhir;
+            continue;
+        }
+        hasil += c;
+        i++;
+    }
+    return berubah ? hasil : null;
 }
 
 const KOLOM_MAKS = 16384; // XFD

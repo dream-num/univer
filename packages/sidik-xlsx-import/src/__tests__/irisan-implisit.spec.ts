@@ -40,12 +40,25 @@ describe('irisanImplisit', () => {
         expect(irisanImplisit('  A1:A5 ')).toBe('@A1:A5');
     });
 
+    it('prefixes ranges used as arithmetic operands outside function arguments', () => {
+        expect(irisanImplisit('A1:A5*2')).toBe('@A1:A5*2');
+        expect(irisanImplisit('A1:B2+C1')).toBe('@A1:B2+C1');
+        expect(irisanImplisit("'PERHITUNGAN FC'!I67*0.5/'PERHITUNGAN FC'!I66:K66^2")).toBe("'PERHITUNGAN FC'!I67*0.5/@'PERHITUNGAN FC'!I66:K66^2");
+        expect(irisanImplisit('(A1:A5)*2')).toBe('(@A1:A5)*2');
+    });
+
+    it('keeps ranges inside function arguments, text and sheet names', () => {
+        expect(irisanImplisit('SUM(A1:A5)*2')).toBeNull();
+        expect(irisanImplisit('IF(A1:A5>0,1,2)+B1')).toBeNull();
+        expect(irisanImplisit('A1&"B1:B2"')).toBeNull();
+        expect(irisanImplisit("'x A1:B2 y'!C3+1")).toBeNull();
+        expect(irisanImplisit('SUM(A1:A5)+B1:B3')).toBe('SUM(A1:A5)+@B1:B3');
+    });
+
     it('leaves everything else alone', () => {
         expect(irisanImplisit('A1')).toBeNull();
         expect(irisanImplisit('\'INPUT DATA\'!F24')).toBeNull();
         expect(irisanImplisit('SUM(A1:A5)')).toBeNull();
-        expect(irisanImplisit('A1:A5*2')).toBeNull();
-        expect(irisanImplisit('A1:B2+C1')).toBeNull();
         expect(irisanImplisit('A1:B2,C1:D2')).toBeNull();
         expect(irisanImplisit('Sheet1:Sheet3!A1:A2')).toBeNull();
         expect(irisanImplisit('MYNAME')).toBeNull();

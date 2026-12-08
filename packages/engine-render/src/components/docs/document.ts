@@ -537,14 +537,7 @@ export class Documents extends DocComponent {
             );
             const skeleton = this.getSkeleton();
             if (drawingHit && skeleton) {
-                const node = skeleton.findNodeByCoord(
-                    this.getInverseCoord(coord),
-                    this.pageLayoutType,
-                    this.pageMarginLeft,
-                    this.pageMarginTop,
-                    undefined,
-                    this.pageAlignmentWidth
-                );
+                const node = skeleton.findNodeByCoord(this.getInverseCoord(coord), this.getOffsetConfig());
                 if (node?.isInsideGlyph) {
                     return true;
                 }

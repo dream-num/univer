@@ -35,12 +35,13 @@ export class DocPageRenderComponent extends Documents {
         }
 
         const local = this.getInverseCoord(coord);
-        const hit = skeleton.findNodeByCoord(local, this.pageLayoutType, this.pageMarginLeft, this.pageMarginTop, undefined, this.pageAlignmentWidth);
+        const config = this.getOffsetConfig();
+        const hit = skeleton.findNodeByCoord(local, config);
         if (hit?.node.content?.trim()) {
             const position = skeleton.findPositionByGlyph(hit.node, hit.segmentPage);
             if (position) {
                 // Reuse the editor's glyph selection geometry, excluding line padding.
-                const converter = new NodePositionConvertToCursor(this.getOffsetConfig(), skeleton);
+                const converter = new NodePositionConvertToCursor(config, skeleton);
                 const { contentBoxPointGroup } = converter.getRangePointData(
                     { ...position, isBack: true },
                     { ...position, isBack: false }

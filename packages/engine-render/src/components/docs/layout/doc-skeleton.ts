@@ -66,6 +66,7 @@ import type {
 } from '../../../basics/interfaces';
 import type { IBoundRectNoAngle, IViewportInfo, Vector2 } from '../../../basics/vector2';
 import type { IDocsCustomBlockRenderViewport } from '../custom-block-render-viewport';
+import type { IDocumentOffsetConfig } from '../document';
 import type { IDocumentPageReferenceResult } from '../document-reference-layout';
 import type { DataStreamTreeNode } from '../view-model/data-stream-tree-node';
 import type { ISlicedTableSkeletonBuildState, ITableSkeletonBuildState } from './block/table';
@@ -1897,6 +1898,12 @@ interface IDistance {
 // owner must consume the hit so the surrounding body cannot receive the next edit.
 const UNRESOLVED_CELL = Symbol('unresolvedCell');
 type DocumentHit = Nullable<INodeInfo> | typeof UNRESOLVED_CELL;
+
+type PageHitLayout = Pick<IDocumentOffsetConfig, 'pageLayoutType' | 'pageMarginLeft' | 'pageMarginTop' | 'pageAlignmentWidth'>;
+
+function usesPositionalHitLayout<T extends [PageLayoutType, ...unknown[]]>(args: T | [PageHitLayout, ...unknown[]]): args is T {
+    return typeof args[0] === 'number';
+}
 
 interface INearestCache {
     nearestNodeList: INodeInfo[];
@@ -5785,15 +5792,17 @@ export class DocumentSkeleton extends Skeleton {
 
     findEditAreaByCoord(
         coord: Vector2,
-        pageLayoutType: PageLayoutType,
-        pageMarginLeft: number,
-        pageMarginTop: number,
-        pageAlignmentWidth?: number
+        ...layout: [config: PageHitLayout] | [type: PageLayoutType, left: number, top: number, alignmentWidth?: number]
     ): {
         editArea: DocumentEditArea;
         pageNumber: number;
         page: Nullable<IDocumentSkeletonPage>;
     } {
+        if (usesPositionalHitLayout(layout)) {
+            const [pageLayoutType, pageMarginLeft, pageMarginTop, pageAlignmentWidth] = layout;
+            return this.findEditAreaByCoord(coord, { pageLayoutType, pageMarginLeft, pageMarginTop, pageAlignmentWidth });
+        }
+        const [{ pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, pageAlignmentWidth }] = layout;
         const { x, y } = coord;
         let editArea = DocumentEditArea.BODY;
         let pageNumber = -1;
@@ -5860,19 +5869,21 @@ export class DocumentSkeleton extends Skeleton {
 
     findNodeByCoord(
         coord: Vector2,
-        pageLayoutType: PageLayoutType,
-        pageMarginLeft: number,
-        pageMarginTop: number,
-        restrictions?: IFindNodeRestrictions,
-        pageAlignmentWidth?: number
+        ...args: [config: PageHitLayout, restrictions?: IFindNodeRestrictions] |
+            [type: PageLayoutType, left: number, top: number, restrictions?: IFindNodeRestrictions, alignmentWidth?: number]
     ): Nullable<INodeInfo> {
-        const target = this.findEditAreaByCoord(coord, pageLayoutType, pageMarginLeft, pageMarginTop, pageAlignmentWidth);
+        if (usesPositionalHitLayout(args)) {
+            const [pageLayoutType, pageMarginLeft, pageMarginTop, restrictions, pageAlignmentWidth] = args;
+            return this.findNodeByCoord(coord, { pageLayoutType, pageMarginLeft, pageMarginTop, pageAlignmentWidth }, restrictions);
+        }
+        const [config, restrictions] = args;
+        const target = this.findEditAreaByCoord(coord, config);
         const reliable = this._canHitTestPage(target.page, target.pageNumber);
         if (!reliable && !(restrictions?.resolveRetainedCaret && target.editArea === DocumentEditArea.BODY && target.page &&
             !target.page.isMaterializationPlaceholder && (!target.page.isLayoutPlaceholder || target.page.skeTables.size))) {
             return null;
         }
-        const hit = this._findNodeByCoord(coord, pageLayoutType, pageMarginLeft, pageMarginTop, target.editArea, restrictions, pageAlignmentWidth);
+        const hit = this._findNodeByCoord(coord, config, target.editArea, restrictions);
         if (hit === UNRESOLVED_CELL) return null;
         if (!reliable && restrictions?.resolveRetainedCaret && hit?.caretOffset != null) return hit;
         if (!reliable && target.page?.isLayoutPlaceholder) return null;
@@ -5924,12 +5935,9 @@ export class DocumentSkeleton extends Skeleton {
 
     private _findNodeByCoord(
         coord: Vector2,
-        pageLayoutType: PageLayoutType,
-        pageMarginLeft: number,
-        pageMarginTop: number,
+        { pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, pageAlignmentWidth }: PageHitLayout,
         editArea: DocumentEditArea,
-        restrictions?: IFindNodeRestrictions,
-        pageAlignmentWidth?: number
+        restrictions?: IFindNodeRestrictions
     ): DocumentHit {
         const { x, y } = coord;
 

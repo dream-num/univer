@@ -38,7 +38,6 @@ import {
     CURSOR_TYPE,
     DocumentEditArea,
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
-    PageLayoutType,
     Vector2,
 } from '@univerjs/engine-render';
 import { filter, take } from 'rxjs';
@@ -246,19 +245,8 @@ export class DocSelectionRenderController extends Disposable implements IRenderM
         }
 
         const { document } = neoGetDocObject(this._context);
-        const {
-            pageLayoutType = PageLayoutType.VERTICAL,
-            pageMarginLeft,
-            pageMarginTop,
-        } = document.getOffsetConfig();
         const skeleton = this._docSkeletonManagerService.getSkeleton();
-        const { editArea } = skeleton.findEditAreaByCoord(
-            coord,
-            pageLayoutType,
-            pageMarginLeft,
-            pageMarginTop,
-            document.pageAlignmentWidth
-        );
+        const { editArea } = skeleton.findEditAreaByCoord(coord, document.getOffsetConfig());
         const viewModel = this._docSkeletonManagerService.getViewModel();
         const preEditArea = viewModel.getEditArea();
 

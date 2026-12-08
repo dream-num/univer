@@ -2960,14 +2960,13 @@ describe('DocSelectionRenderService', () => {
                 }),
             }),
         };
-        const mainComponent = {
+        const offsetConfig = {
+            documentTransform,
             pageAlignmentWidth: 900,
-            getOffsetConfig: () => ({
-                documentTransform,
-                pageMarginLeft: 9,
-                pageMarginTop: 11,
-            }),
+            pageMarginLeft: 9,
+            pageMarginTop: 11,
         };
+        const mainComponent = { getOffsetConfig: () => offsetConfig };
         const { renderUnit, service, univer } = createRealSelectionRenderService({ mainComponent, scene });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
         TestDocSkeletonManagerService.skeleton = {
@@ -2988,15 +2987,12 @@ describe('DocSelectionRenderService', () => {
 
         expect(findNodeByCoord).toHaveBeenCalledWith(
             transformedPoint,
-            0,
-            9,
-            11,
+            offsetConfig,
             {
                 strict: true,
                 segmentId: 'header-1',
                 segmentPage: 2,
-            },
-            900
+            }
         );
         expect(service.getAllTextRanges()[0]).toMatchObject({
             startNodePosition: expect.objectContaining({ glyph: 1, isBack: true }),
@@ -3008,15 +3004,12 @@ describe('DocSelectionRenderService', () => {
         service.setCursorManually(12, 18, true, false, { strict: false });
         expect(findNodeByCoord).toHaveBeenCalledWith(
             transformedPoint,
-            0,
-            9,
-            11,
+            offsetConfig,
             {
                 strict: false,
                 segmentId: 'header-1',
                 segmentPage: 2,
-            },
-            900
+            }
         );
     });
 });

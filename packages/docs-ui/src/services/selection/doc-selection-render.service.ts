@@ -54,7 +54,6 @@ import {
     getSystemHighlightColor,
     GlyphType,
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
-    PageLayoutType,
     ScrollTimer,
     Vector2,
 } from '@univerjs/engine-render';
@@ -1838,23 +1837,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
         const document = this._context.mainComponent as Documents;
         const skeleton = this._docSkeletonManagerService.getSkeleton();
-
-        const {
-            pageLayoutType = PageLayoutType.VERTICAL,
-            pageMarginLeft,
-            pageMarginTop,
-        } = document.getOffsetConfig();
-
-        const nodeInfo = skeleton.findNodeByCoord(
-            coord,
-            pageLayoutType,
-            pageMarginLeft,
-            pageMarginTop,
-            restrictions,
-            document.pageAlignmentWidth
-        );
-
-        return nodeInfo;
+        return skeleton.findNodeByCoord(coord, document.getOffsetConfig(), restrictions);
     }
 
     private _shouldPreserveExternalFocus(): boolean {

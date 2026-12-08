@@ -508,11 +508,6 @@ export class DocDrawingTransformerController extends Disposable {
         const { mainComponent, scene } = currentRender;
         const documentComponent = mainComponent as Documents;
         const activeViewport = scene.getViewports()[0];
-        const {
-            pageLayoutType = PageLayoutType.VERTICAL,
-            pageMarginLeft,
-            pageMarginTop,
-        } = documentComponent.getOffsetConfig();
         let glyphAnchor: Nullable<IDocumentSkeletonGlyph> = null;
         let isBack = false;
         let segmentPageIndex = -1;
@@ -529,11 +524,11 @@ export class DocDrawingTransformerController extends Disposable {
             return;
         }
 
-        const nodeInfo = skeleton?.findNodeByCoord(coord, pageLayoutType, pageMarginLeft, pageMarginTop, {
+        const nodeInfo = skeleton?.findNodeByCoord(coord, documentComponent.getOffsetConfig(), {
             strict: false,
             segmentId: docSelectionRenderService.getSegment(),
             segmentPage: docSelectionRenderService.getSegmentPage(),
-        }, documentComponent.pageAlignmentWidth);
+        });
         if (nodeInfo) {
             const { node, ratioX, segmentPage, segmentId: nodeSegmentId } = nodeInfo;
             isBack = ratioX < HALF;
@@ -585,7 +580,8 @@ export class DocDrawingTransformerController extends Disposable {
         const { mainComponent, scene } = currentRender;
         const documentComponent = mainComponent as Documents;
         const activeViewport = scene.getViewports()[0];
-        const { pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, docsLeft, docsTop } = documentComponent.getOffsetConfig();
+        const offsetConfig = documentComponent.getOffsetConfig();
+        const { pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, docsLeft, docsTop } = offsetConfig;
         const { left, top, angle } = object;
         let { width, height } = object;
         const { positionV, positionH } = drawing.docTransform;
@@ -621,11 +617,11 @@ export class DocDrawingTransformerController extends Disposable {
             return;
         }
 
-        const nodeInfo = skeleton?.findNodeByCoord(coord, pageLayoutType, pageMarginLeft, pageMarginTop, {
+        const nodeInfo = skeleton?.findNodeByCoord(coord, offsetConfig, {
             strict: false,
             segmentId: docSelectionRenderService.getSegment(),
             segmentPage: docSelectionRenderService.getSegmentPage(),
-        }, documentComponent.pageAlignmentWidth);
+        });
         if (nodeInfo) {
             const { node, segmentPage: segmentPageIndex, segmentId: nodeSegmentId } = nodeInfo;
             glyphAnchor = node;

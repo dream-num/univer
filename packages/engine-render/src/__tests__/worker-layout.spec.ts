@@ -668,6 +668,10 @@ describe('worker document layout session', () => {
             const firstY = first.marginTop + 2;
             const secondY = first.pageHeight + second.marginTop + 2;
             expect(hit(firstX, firstY)?.node.content).toBe('B');
+            const centered = { pageAlignmentWidth: first.pageWidth + 200, pageMarginLeft: 0, pageMarginTop: 0 };
+            const point = Vector2.FromArray([firstX + 100, firstY]);
+            expect(skeleton.findEditAreaByCoord(point, centered).page).toBe(first);
+            expect(skeleton.findNodeByCoord(point, centered)?.node).toBe(hit(firstX, firstY)?.node);
             expect(hit(second.marginLeft + 1, secondY)).toBeTruthy();
             skeleton.startIncrementalLayout({
                 reason: 'edit',

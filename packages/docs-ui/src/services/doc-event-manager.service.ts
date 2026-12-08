@@ -428,7 +428,7 @@ function findHoverPageIndex(
 ): number {
     const { docsLeft, docsTop, pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop } = config;
     if (pageLayoutType === PageLayoutType.AUTO) {
-        return skeleton.findEditAreaByCoord(Vector2.create(point.x - docsLeft, point.y - docsTop), pageLayoutType, pageMarginLeft, pageMarginTop).pageNumber;
+        return skeleton.findEditAreaByCoord(Vector2.create(point.x - docsLeft, point.y - docsTop), config).pageNumber;
     }
 
     const vertical = pageLayoutType === PageLayoutType.VERTICAL;

@@ -110,7 +110,6 @@ function updateTextRuns(
     return removeTextRuns;
 }
 
-// eslint-disable-next-line max-lines-per-function, complexity
 export function coverTextRuns(
     updateDataTextRuns: ITextRun[],
     originTextRuns: ITextRun[],

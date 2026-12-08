@@ -140,9 +140,11 @@ export function getTextRangeFromCharIndex(
     fragmentStart?: IDocumentRevisionPosition,
     fragmentEnd?: IDocumentRevisionPosition
 ): Nullable<TextRange> {
-    const startNodePosition = fragmentStart ? skeleton.findNodePositionByRevision(fragmentStart, true, segmentPage)
+    const startNodePosition = fragmentStart
+        ? skeleton.findNodePositionByRevision(fragmentStart, true, segmentPage)
         : skeleton.findNodePositionByCharIndex(startOffset, startIsBack, segmentId, segmentPage);
-    const endNodePosition = fragmentEnd ? skeleton.findNodePositionByRevision(fragmentEnd, false, segmentPage)
+    const endNodePosition = fragmentEnd
+        ? skeleton.findNodePositionByRevision(fragmentEnd, false, segmentPage)
         : skeleton.findNodePositionByCharIndex(endOffset, endIsBack, segmentId, segmentPage);
 
     if (startNodePosition == null || endNodePosition == null) {

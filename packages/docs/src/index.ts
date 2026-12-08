@@ -112,14 +112,13 @@ export type {
 } from './services/doc-block-move-validator.service';
 export { DocContentInsertService } from './services/doc-content-insert.service';
 export type { IDocContentInsertRange } from './services/doc-content-insert.service';
+export { assertDirectDocumentEdit } from './services/doc-direct-review-validation';
 export { DocInterceptorService } from './services/doc-interceptor/doc-interceptor.service';
 export { DOC_INTERCEPTOR_POINT } from './services/doc-interceptor/interceptor-const';
 export { DocLayoutExecutorService } from './services/doc-layout-executor.service';
 export type { IDocLayoutStartOptions } from './services/doc-layout-executor.service';
-export { assertDirectDocumentEdit } from './services/doc-direct-review-validation';
 export type { IDocumentWordCommentRoot } from './services/doc-review.service';
 export { buildDocumentReviewActions, buildSuggestedDocumentEdit, checkDirectDocumentReviewEdit, DocReviewService, getDocumentReviewCardContent, getDocumentReviewTextEdit, getDocumentRevisionContent, isDocumentCommentReferenceArchived, matchesDocumentCommentReference, registerDocumentReviewCommentLookup, validateDocumentReviewSubmission } from './services/doc-review.service';
-export { formatShortDateField } from './services/review-date-field';
 export type { DocumentWriteMode, IDocumentReviewSubmission } from './services/doc-review.service';
 export {
     DOC_SELECTION_OPTION_PRESERVE_CARET,
@@ -157,11 +156,12 @@ export {
     getDocumentDrawingSegmentId,
     getDocumentEditTargetObjectIds,
     getDocumentEditTargetObjectIdsFromActions,
-    getDocumentRevisionTargetObjectIds,
     getDocumentEntityParentPermissionObjectIds,
     getDocumentParagraphParentPermissionObjectIds,
+    getDocumentRevisionTargetObjectIds,
 } from './services/permission/document-permission-resolver';
 export { DocumentPermissionRuleModel } from './services/permission/document-permission-rule.model';
+export { formatShortDateField } from './services/review-date-field';
 export {
     addCustomRangeBySelectionFactory,
     addCustomRangeFactory,

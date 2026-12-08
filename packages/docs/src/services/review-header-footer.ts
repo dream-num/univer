@@ -21,7 +21,12 @@ import { buildLinkActions, buildUnlinkActions } from '../utils/section-header-fo
 import { getTopLevelSectionBreaks } from '../utils/sections';
 
 const referenceKeys: SectionHeaderFooterReferenceKey[] = [
-    'defaultHeaderId', 'defaultFooterId', 'firstPageHeaderId', 'firstPageFooterId', 'evenPageHeaderId', 'evenPageFooterId',
+    'defaultHeaderId',
+    'defaultFooterId',
+    'firstPageHeaderId',
+    'firstPageFooterId',
+    'evenPageHeaderId',
+    'evenPageFooterId',
 ];
 
 function validId(id: unknown): id is string {

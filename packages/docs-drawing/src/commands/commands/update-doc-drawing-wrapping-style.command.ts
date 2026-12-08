@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, IAccessor, ICommand, IMutationInfo, JSONXActions } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
-import type { IDocDrawing } from '../../services/doc-drawing.service';
 import {
     BooleanNumber,
     CommandType,
@@ -29,7 +28,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
-
+import type { IDocDrawing } from '../../services/doc-drawing.service';
 /**
  * Controls how a document drawing participates in text layout.
  *

@@ -15,7 +15,6 @@
  */
 
 import type { DocumentDataModel, ICommand, IMutationInfo, JSONXActions, SectionHeaderFooterKind, SectionHeaderFooterVariant } from '@univerjs/core';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     CommandType,
     DocumentFlavor,
@@ -29,6 +28,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { UnitAction } from '@univerjs/protocol';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { DocReviewService } from '../../services/doc-review.service';
 import { getDocumentPermissionValue } from '../../services/permission/document-permission';
 import { buildLinkActions, buildUnlinkActions } from '../../utils/section-header-footer-link';

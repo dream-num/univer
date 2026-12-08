@@ -24,9 +24,7 @@ import { buildDocumentReviewActions, buildSuggestedDocumentEdit, validateDocumen
 const writer = { id: 'bea', name: 'Bea' };
 
 function fixture(segmentId: string) {
-    const body: IDocumentBody = { dataStream: 'Univer\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'story' }],
-        textRuns: [{ st: 0, ed: 2, ts: { it: 1 } }, { st: 4, ed: 6, ts: { fs: 16 } }],
-        sectionBreaks: [{ startIndex: 7, sectionId: 'section' }] };
+    const body: IDocumentBody = { dataStream: 'Univer\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'story' }], textRuns: [{ st: 0, ed: 2, ts: { it: 1 } }, { st: 4, ed: 6, ts: { fs: 16 } }], sectionBreaks: [{ startIndex: 7, sectionId: 'section' }] };
     const source = createDocumentData('styles', body);
     source.headers = { header: { headerId: 'header', body } };
     source.footers = { footer: { footerId: 'footer', body } };
@@ -51,15 +49,14 @@ function fixture(segmentId: string) {
 it.each(['from', 'to'] as const)('rejects an asymmetric Word text move from its %s card using the destination runs', (card) => {
     const text = '新🙂';
     for (const forward of [true, false]) {
-        const stream = forward ? 'left||' + text + 'right\r\n' : 'left' + text + '||right\r\n';
+        const stream = forward ? `left||${text}right\r\n` : `left${text}||right\r\n`;
         const start = stream.indexOf(text);
         const snapshot = createDocumentData('moved-runs', {
-            dataStream: stream, textRuns: [{ st: start, ed: start + text.length, ts: { bl: 1 } }],
+            dataStream: stream,
+            textRuns: [{ st: start, ed: start + text.length, ts: { bl: 1 } }],
             revisions: {
-                from: { kind: 'delete', author: writer, moveId: 'edit', at: { offset: stream.indexOf('||') + 1, bias: 'left' },
-                    source: { part: 'word/document.xml', id: '4' }, fragment: { dataStream: 'old text' } },
-                to: { kind: 'insert', author: writer, moveId: 'edit', source: { part: 'word/document.xml', id: '6' },
-                    spans: [{ start, end: start + text.length }] },
+                from: { kind: 'delete', author: writer, moveId: 'edit', at: { offset: stream.indexOf('||') + 1, bias: 'left' }, source: { part: 'word/document.xml', id: '4' }, fragment: { dataStream: 'old text' } },
+                to: { kind: 'insert', author: writer, moveId: 'edit', source: { part: 'word/document.xml', id: '6' }, spans: [{ start, end: start + text.length }] },
             },
         });
         const bed = createTestBed(snapshot);
@@ -70,14 +67,14 @@ it.each(['from', 'to'] as const)('rejects an asymmetric Word text move from its 
             validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
             bed.doc.apply(actions);
             const body = bed.doc.getBody()!;
-            expect(body.dataStream).toBe('left|' + text + '|right\r\n');
+            expect(body.dataStream).toBe(`left|${text}|right\r\n`);
             expect(body.textRuns?.some((r) => r.st <= 5 && r.ed >= 5 + text.length && r.ts?.bl === 1)).toBe(true);
             expect(Object.keys(body.revisions ?? {})).toEqual([]);
             bed.doc.apply(undo);
             expect(bed.doc.getBody()!.dataStream).toBe(stream);
             expect(bed.doc.getBody()!.revisions?.from).toMatchObject({ fragment: { dataStream: 'old text' } });
             bed.doc.apply(actions);
-            expect(bed.doc.getBody()!.dataStream).toBe('left|' + text + '|right\r\n');
+            expect(bed.doc.getBody()!.dataStream).toBe(`left|${text}|right\r\n`);
         } finally {
             bed.univer.dispose();
         }
@@ -87,12 +84,10 @@ it.each(['from', 'to'] as const)('rejects an asymmetric Word text move from its 
 it.each(['from', 'to'] as const)('keeps child edits and the adjacent outside deletion ordered when voting on %s', (card) => {
     for (const decision of ['accept', 'reject'] as const) {
         const body: IDocumentBody = { dataStream: 'TDxS!\r\n', revisions: {
-            to: { kind: 'insert', moveId: 'pair', author: writer, spans: [{ start: 0, end: 1 }],
-                moveRange: { start: 0, end: 3, children: ['inside'] } },
+            to: { kind: 'insert', moveId: 'pair', author: writer, spans: [{ start: 0, end: 1 }], moveRange: { start: 0, end: 3, children: ['inside'] } },
             inside: { kind: 'insert', author: writer, spans: [{ start: 1, end: 2 }] },
             outside: { kind: 'delete', author: writer, order: 6, at: { offset: 3, bias: 'right' }, fragment: { dataStream: 'O' } },
-            from: { kind: 'delete', moveId: 'pair', author: writer, source: { part: 'word/document.xml', order: 7 },
-                at: { offset: 3, bias: 'right' }, fragment: { dataStream: 'old' }, moveRange: { start: 3, end: 4, children: ['discard'] } },
+            from: { kind: 'delete', moveId: 'pair', author: writer, source: { part: 'word/document.xml', order: 7 }, at: { offset: 3, bias: 'right' }, fragment: { dataStream: 'old' }, moveRange: { start: 3, end: 4, children: ['discard'] } },
             discard: { kind: 'delete', author: writer, at: { offset: 3, bias: 'left' }, fragment: { dataStream: 'unused' } },
         } };
         const bed = createTestBed(createDocumentData('move-range', body));
@@ -118,15 +113,11 @@ it.each(['from', 'to'] as const)('keeps child edits and the adjacent outside del
 });
 
 it('replays a relocated paragraph with the same identity after its held prefix was independently restored', () => {
-    const body: IDocumentBody = { dataStream: 'A\rB\rS\r!\r\n',
-        paragraphs: [{ startIndex: 1, paragraphId: 'first' }, { startIndex: 3, paragraphId: 'moved' },
-            { startIndex: 5, paragraphId: 'source' }, { startIndex: 7, paragraphId: 'last' }], revisions: {
-            to: { kind: 'insert', author: writer, moveId: 'm', spans: [{ start: 2, end: 4 }],
-                moveRange: { start: 2, end: 4, children: ['prefix'] } },
-            prefix: { kind: 'delete', author: writer, at: { offset: 2, bias: 'left' }, fragment: { dataStream: 'held' } },
-            from: { kind: 'delete', author: writer, moveId: 'm', at: { offset: 4, bias: 'right' }, fragment: { dataStream: '' },
-                moveRange: { start: 4, end: 6, children: [] } },
-        } };
+    const body: IDocumentBody = { dataStream: 'A\rB\rS\r!\r\n', paragraphs: [{ startIndex: 1, paragraphId: 'first' }, { startIndex: 3, paragraphId: 'moved' }, { startIndex: 5, paragraphId: 'source' }, { startIndex: 7, paragraphId: 'last' }], revisions: {
+        to: { kind: 'insert', author: writer, moveId: 'm', spans: [{ start: 2, end: 4 }], moveRange: { start: 2, end: 4, children: ['prefix'] } },
+        prefix: { kind: 'delete', author: writer, at: { offset: 2, bias: 'left' }, fragment: { dataStream: 'held' } },
+        from: { kind: 'delete', author: writer, moveId: 'm', at: { offset: 4, bias: 'right' }, fragment: { dataStream: '' }, moveRange: { start: 4, end: 6, children: [] } },
+    } };
     const [first, second] = [1, 2].map(() => createTestBed(createDocumentData('replay-move', structuredClone(body))));
     try {
         for (const id of ['prefix', 'from']) {
@@ -147,25 +138,20 @@ it('replays a relocated paragraph with the same identity after its held prefix w
 });
 
 it('keeps text typed after the closing token of a moved table in the following paragraph', () => {
-    const grid = '\x1a\x1b\x1cX\r\n\x1d\x0e\x0f';
+    const grid = '\x1A\x1B\x1CX\r\n\x1D\x0E\x0F';
     const start = grid.length + 1;
-    const body: IDocumentBody = { dataStream: grid + '\r' + grid + '中文QA\r\n',
-        tables: [{ tableId: 'target', startIndex: 0, endIndex: grid.length },
-            { tableId: 'source', startIndex: start, endIndex: start + grid.length }],
-        revisions: {
-            to: { kind: 'insert', author: writer, moveId: 'table', spans: [{ start: 0, end: start }],
-                moveRange: { start: 0, end: start, tableId: 'target', children: [] } },
-            from: { kind: 'delete', author: writer, moveId: 'table', at: { offset: start, bias: 'left' }, fragment: { dataStream: '' },
-                moveRange: { start, end: start + grid.length + 5, tableId: 'source', children: [] } },
-            typed: { kind: 'insert', author: writer, spans: [{ start: start + grid.length, end: start + grid.length + 4 }] },
-        } };
+    const body: IDocumentBody = { dataStream: `${grid}\r${grid}中文QA\r\n`, tables: [{ tableId: 'target', startIndex: 0, endIndex: grid.length }, { tableId: 'source', startIndex: start, endIndex: start + grid.length }], revisions: {
+        to: { kind: 'insert', author: writer, moveId: 'table', spans: [{ start: 0, end: start }], moveRange: { start: 0, end: start, tableId: 'target', children: [] } },
+        from: { kind: 'delete', author: writer, moveId: 'table', at: { offset: start, bias: 'left' }, fragment: { dataStream: '' }, moveRange: { start, end: start + grid.length + 5, tableId: 'source', children: [] } },
+        typed: { kind: 'insert', author: writer, spans: [{ start: start + grid.length, end: start + grid.length + 4 }] },
+    } };
     const bed = createTestBed(createDocumentData('table-end', body));
     try {
         const vote = { kind: 'decision', revisionId: 'from', decision: 'accept', author: writer, date: '2026-12-07' } as const;
         const actions = buildDocumentReviewActions(bed.doc, '', vote);
         validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
         bed.doc.apply(actions);
-        expect(bed.doc.getBody()?.dataStream).toBe(grid + '\r中文QA\r\n');
+        expect(bed.doc.getBody()?.dataStream).toBe(`${grid}\r中文QA\r\n`);
         expect(bed.doc.getBody()?.revisions?.typed).toMatchObject({ spans: [{ start, end: start + 4 }] });
         expect(bed.doc.getBody()?.tables?.map((t) => t.tableId)).toEqual(['target']);
     } finally {
@@ -178,8 +164,7 @@ it('keeps an empty moved destination on its side of an independently restored pa
         mark: { kind: 'deleteParagraphMark', author: writer, order: 1, at: { offset: 0, bias: 'left' }, fragment: { dataStream: '\r' } },
         to: { kind: 'insert', author: writer, moveId: 'nested', spans: [], moveRange: { start: 0, end: 0, nestedText: true, children: ['held'] } },
         held: { kind: 'delete', author: writer, order: 0, at: { offset: 0, bias: 'left' }, fragment: { dataStream: 'new' } },
-        from: { kind: 'delete', author: writer, order: 2, moveId: 'nested', at: { offset: 0, bias: 'left' }, fragment: { dataStream: '' },
-            moveRange: { start: 0, end: 3, nestedText: true, children: [] } },
+        from: { kind: 'delete', author: writer, order: 2, moveId: 'nested', at: { offset: 0, bias: 'left' }, fragment: { dataStream: '' }, moveRange: { start: 0, end: 3, nestedText: true, children: [] } },
     } };
     const bed = createTestBed(createDocumentData('held-destination', body));
     try {
@@ -194,10 +179,16 @@ it('keeps an empty moved destination on its side of an independently restored pa
 
 it('validates a historical rejection with a different order of independent sibling deletions', () => {
     const deletion = (order: number, text: string) => ({
-        kind: 'delete' as const, at: { offset: 1, bias: 'left' as const }, order, author: writer, fragment: { dataStream: text },
+        kind: 'delete' as const,
+        at: { offset: 1, bias: 'left' as const },
+        order,
+        author: writer,
+        fragment: { dataStream: text },
     });
     const bed = createTestBed(createDocumentData('archive', { dataStream: 'AB\r\n', revisions: {
-        first: deletion(0, '一'), second: deletion(1, '二'), third: deletion(2, '三'),
+        first: deletion(0, '一'),
+        second: deletion(1, '二'),
+        third: deletion(2, '三'),
     } }));
     try {
         const vote = { kind: 'decision', revisionId: 'first', decision: 'reject', author: writer, date: '2026-12-06T00:00:00Z' } as const;
@@ -254,13 +245,10 @@ it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edit
     const offset = code.indexOf('新');
     const body: IDocumentBody = {
         dataStream: '\x1Fvalue\x1E\r\n',
-        customRanges: [{ rangeType: CustomRangeType.FIELD, rangeId: 'quote', startIndex: 0, endIndex: 6,
-            properties: { fieldType: 'QUOTE', instruction: code, cachedResult: 'value' } }],
+        customRanges: [{ rangeType: CustomRangeType.FIELD, rangeId: 'quote', startIndex: 0, endIndex: 6, properties: { fieldType: 'QUOTE', instruction: code, cachedResult: 'value' } }],
         revisions: {
-            removed: { kind: 'format', target: 'fieldCode', author: writer, spans: anchor, source: { part: 'body', order: 0 },
-                properties: [{ key: 'instruction', before: { offset, text: '旧' } }] },
-            added: { kind: 'format', target: 'fieldCode', author: writer, spans: anchor, source: { part: 'body', order: 1 },
-                properties: [{ key: 'instruction', after: { offset, text: '新' } }] },
+            removed: { kind: 'format', target: 'fieldCode', author: writer, spans: anchor, source: { part: 'body', order: 0 }, properties: [{ key: 'instruction', before: { offset, text: '旧' } }] },
+            added: { kind: 'format', target: 'fieldCode', author: writer, spans: anchor, source: { part: 'body', order: 1 }, properties: [{ key: 'instruction', after: { offset, text: '新' } }] },
             visible: { kind: 'insert', author: writer, spans: [{ start: 1, end: 6 }] },
         },
     };
@@ -288,12 +276,7 @@ it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edit
 });
 
 it.each(['accept', 'reject'] as const)('keeps a LISTNUM field when its numbering change is %s', (decision) => {
-    const body: IDocumentBody = { dataStream: '\x1f\x1e\r\n',
-        customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 1,
-            properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM ', sourceHasSeparator: false } }],
-        revisions: { label: { kind: 'format', target: 'fieldCode', author: writer, spans: [{ start: 0, end: 1 }],
-            properties: [{ key: 'originalNumber', before: '2)' }] } },
-    };
+    const body: IDocumentBody = { dataStream: '\x1F\x1E\r\n', customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 1, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM ', sourceHasSeparator: false } }], revisions: { label: { kind: 'format', target: 'fieldCode', author: writer, spans: [{ start: 0, end: 1 }], properties: [{ key: 'originalNumber', before: '2)' }] } } };
     const bed = createTestBed(createDocumentData('list', body));
     try {
         expect(getDocumentReviewSchema(bed.doc.getSnapshot())).toBe(7);
@@ -309,24 +292,21 @@ it.each(['accept', 'reject'] as const)('keeps a LISTNUM field when its numbering
 });
 
 it.each([
-    [-480, false, '12/8/2026'], [480, false, '12/7/2026'], [-480, true, '3/25/2017'],
+    [-480, false, '12/8/2026'],
+    [480, false, '12/7/2026'],
+    [-480, true, '3/25/2017'],
 ] as const)('evaluates an inserted DATE with reviewer offset %s and lock %s on both peers', (offset, locked, expected) => {
-    const dataStream = '\x1f3/25/2017\x1e\r\n';
-    const source = createDocumentData('date', { dataStream, textRuns: [{ st: 1, ed: 10, ts: { lang: 'en-US', it: 1 } }],
-        customRanges: [{ rangeId: 'date', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 10,
-            properties: { fieldType: 'DATE', instruction: ' DATE ', cachedResult: '3/25/2017', locked: Number(locked) } }],
-        revisions: { date: { kind: 'insert', author: writer, spans: [{ start: 0, end: 11 }] } },
-    });
+    const dataStream = '\x1F3/25/2017\x1E\r\n';
+    const source = createDocumentData('date', { dataStream, textRuns: [{ st: 1, ed: 10, ts: { lang: 'en-US', it: 1 } }], customRanges: [{ rangeId: 'date', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 10, properties: { fieldType: 'DATE', instruction: ' DATE ', cachedResult: '3/25/2017', locked: Number(locked) } }], revisions: { date: { kind: 'insert', author: writer, spans: [{ start: 0, end: 11 }] } } });
     const bed = createTestBed(source);
     try {
-        const vote = { kind: 'decision', revisionId: 'date', decision: 'accept', author: writer,
-            date: '2026-12-07T18:30:00Z', fieldTimezoneOffset: offset } as const;
+        const vote = { kind: 'decision', revisionId: 'date', decision: 'accept', author: writer, date: '2026-12-07T18:30:00Z', fieldTimezoneOffset: offset } as const;
         const actions = buildDocumentReviewActions(bed.doc, '', vote);
         validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
         const undo = JSONX.invertWithDoc(actions, bed.doc.getSnapshot());
         bed.doc.apply(actions);
         const body = bed.doc.getBody()!;
-        expect(body.dataStream).toBe('\x1f' + expected + '\x1e\r\n');
+        expect(body.dataStream).toBe(`\x1F${expected}\x1E\r\n`);
         expect(body.customRanges![0].properties?.cachedResult).toBe(expected);
         expect(body.textRuns![0]).toMatchObject({ st: 1, ed: expected.length + 1, ts: { it: 1 } });
         bed.doc.apply(undo);
@@ -472,10 +452,8 @@ describe.each(['', 'header', 'footer', 'note'])('reviewable formatting in story 
         try {
             const ids = suggest([
                 { t: TextXActionType.RETAIN, len: 6 },
-                { t: TextXActionType.RETAIN, len: 1, coverType: UpdateDocsAttributeType.REPLACE,
-                    body: { dataStream: '', paragraphs: [{ startIndex: 0, paragraphId: 'story', paragraphStyle: { horizontalAlign: 2 } }] } },
-                { t: TextXActionType.RETAIN, len: 1, coverType: UpdateDocsAttributeType.REPLACE,
-                    body: { dataStream: '', sectionBreaks: [{ startIndex: 0, sectionId: 'section', marginTop: 42 }] } },
+                { t: TextXActionType.RETAIN, len: 1, coverType: UpdateDocsAttributeType.REPLACE, body: { dataStream: '', paragraphs: [{ startIndex: 0, paragraphId: 'story', paragraphStyle: { horizontalAlign: 2 } }] } },
+                { t: TextXActionType.RETAIN, len: 1, coverType: UpdateDocsAttributeType.REPLACE, body: { dataStream: '', sectionBreaks: [{ startIndex: 0, sectionId: 'section', marginTop: 42 }] } },
             ]);
             expect(ids.map((id) => content().revisions?.[id]?.kind)).toEqual(['format', 'format']);
             expect(content().sectionBreaks?.[0].marginTop).toBe(42);
@@ -494,17 +472,20 @@ describe('paired moves', () => {
         try {
             const json = JSONX.getInstance();
             const move = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
-                { t: TextXActionType.DELETE, len: 2 }, { t: TextXActionType.RETAIN, len: 4 },
+                { t: TextXActionType.DELETE, len: 2 },
+                { t: TextXActionType.RETAIN, len: 4 },
                 { t: TextXActionType.INSERT, len: 2, body: { dataStream: 'Un' } },
             ], ['body']), writer, true);
             bed.doc.apply(move.actions);
             const peer = { id: 'peer', name: 'Peer' };
             const input = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
-                { t: TextXActionType.RETAIN, len: 5 }, { t: TextXActionType.INSERT, len: 3, body: { dataStream: '乙🙂' } },
+                { t: TextXActionType.RETAIN, len: 5 },
+                { t: TextXActionType.INSERT, len: 3, body: { dataStream: '乙🙂' } },
             ], ['body']), peer);
             bed.doc.apply(input.actions);
             const third = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
-                { t: TextXActionType.RETAIN, len: 8 }, { t: TextXActionType.INSERT, len: 1, body: { dataStream: '丙' } },
+                { t: TextXActionType.RETAIN, len: 8 },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: '丙' } },
             ], ['body']), { id: 'third', name: 'Third' });
             bed.doc.apply(third.actions);
             const vote = { kind: 'decision', decision: 'reject', revisionId: move.submission.revisionIds[endpoint], author: writer, date: move.submission.date } as const;
@@ -535,11 +516,11 @@ describe('paired moves', () => {
             const ids = change.submission.revisionIds;
             expect(ids).toHaveLength(2);
             expect(bed.doc.getBody()!.revisions![ids[0]].moveId).toEqual(bed.doc.getBody()!.revisions![ids[1]].moveId);
-            const vote = {kind:'decision', decision, revisionId:ids[decision === 'accept' ? 0 : 1], author:writer, date:change.submission.date} as const;
+            const vote = { kind: 'decision', decision, revisionId: ids[decision === 'accept' ? 0 : 1], author: writer, date: change.submission.date } as const;
             const actions = buildDocumentReviewActions(bed.doc, '', vote);
             validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
             bed.doc.apply(actions);
-            expect(bed.doc.getBody()!.dataStream).toBe((decision === 'accept' ? 'iverUn' : 'Univer') + '\r\n');
+            expect(bed.doc.getBody()!.dataStream).toBe(`${decision === 'accept' ? 'iverUn' : 'Univer'}\r\n`);
             expect(Object.keys(bed.doc.getBody()!.revisions ?? {})).toEqual([]);
             for (const id of ids) expect(bed.doc.getSnapshot().review?.decisions?.[id].result).toBe(decision === 'accept' ? 'accepted' : 'rejected');
         } finally {

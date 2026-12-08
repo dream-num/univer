@@ -1746,8 +1746,7 @@ describe('misc document commands', () => {
         commandService.registerCommand(DocPageSetupCommand);
         commandService.registerCommand(UpdateDocumentSectionCommand);
         commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
-        const geometry = { pageSize: { width: 816, height: 1056 }, pageOrient: PageOrientType.LANDSCAPE,
-            marginTop: 72, marginBottom: 72, marginRight: 90, marginLeft: 90 };
+        const geometry = { pageSize: { width: 816, height: 1056 }, pageOrient: PageOrientType.LANDSCAPE, marginTop: 72, marginBottom: 72, marginRight: 90, marginLeft: 90 };
         expect(await commandService.executeCommand(DocPageSetupCommand.id, geometry)).toBe(true);
         const body = document.getBody()!;
         expect(body.sectionBreaks![0].pageSize).toEqual({ width: 1056, height: 816 });

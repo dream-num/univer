@@ -36,6 +36,8 @@ import { bangunBuku } from '../data-lembar';
 import { badge, button, el, icon } from '../dom';
 import { pesanGalat } from '../server-controller';
 import { IKON } from './ikon';
+import { pasangTelusurSel } from './telusur-sel';
+import { buatTombolUnduh } from './unduh-xlsx';
 
 /** One Univer instance for the grid, made by the shell so the locale, theme and chrome stay the same as the stage. */
 export interface IUniverData {
@@ -84,7 +86,15 @@ export function createData(opsi: IDataOpsi): IData {
     const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const kirim = button('Kirim perubahan', 'sidik-tombol sidik-kecil-tombol');
-    bar.append(judul, wadahLencana, status, muatUlang, kirim);
+    const unduh = buatTombolUnduh({
+        ambil: () => (bukuAda ? univer?.api.getActiveWorkbook()?.save() : undefined),
+        nama: () => 'parameter-metode',
+        lapor: (teks) => {
+            teksStatus = teks;
+            gambar();
+        },
+    });
+    bar.append(judul, wadahLencana, status, unduh, muatUlang, kirim);
 
     const pengantar = el('p', 'sidik-pengantar sidik-data-pengantar', PENGANTAR_DATA);
 
@@ -102,6 +112,7 @@ export function createData(opsi: IDataOpsi): IData {
 
     let state: StateMasuk | undefined;
     let univer: IUniverData | undefined;
+    let telusur: { dispose: () => void } | undefined;
     let daftar: IParameterMetode[] = [];
     let grid: IGridData = susunGrid([]);
     // The grid was drawn for this role. The edit block and the send read this, never `state` at the moment of the click.
@@ -128,6 +139,7 @@ export function createData(opsi: IDataOpsi): IData {
                 params.cancel = true;
             }
         });
+        telusur = pasangTelusurSel({ univerAPI: baru.api, wadah: badan, wadahTombol: bar, tombolSebelum: muatUlang });
         univer = baru;
         return baru;
     }
@@ -202,6 +214,7 @@ export function createData(opsi: IDataOpsi): IData {
         kirim.hidden = !izin;
         kirim.disabled = sibuk || tahap !== 'ada' || grid.baris.length === 0;
         muatUlang.disabled = sibuk;
+        unduh.disabled = tahap !== 'ada';
         status.textContent = teksStatus;
         status.title = teksStatus;
         spanduk.hidden = galatSpanduk === undefined;
@@ -341,6 +354,8 @@ export function createData(opsi: IDataOpsi): IData {
         dispose() {
             disposed = true;
             urutan += 1;
+            telusur?.dispose();
+            telusur = undefined;
             univer?.lepas();
             univer = undefined;
             bukuAda = false;

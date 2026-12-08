@@ -43,6 +43,8 @@ import { bangunBukuAlat } from '../alat-lembar';
 import { badge, button, el, icon } from '../dom';
 import { tanyaKonfirmasi } from './dialog-konfirmasi';
 import { IKON } from './ikon';
+import { pasangTelusurSel } from './telusur-sel';
+import { buatTombolUnduh } from './unduh-xlsx';
 
 export interface IAlatOpsi {
     client: Pick<IStudioClient, 'alat' | 'tambahAlat' | 'ubahAlat' | 'hapusAlat'>;
@@ -95,7 +97,15 @@ export function createAlat(opsi: IAlatOpsi): IAlatLayar {
     const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const kirim = button('Kirim perubahan', 'sidik-tombol sidik-kecil-tombol');
-    bar.append(judul, wadahLencana, status, tambahBaris, muatUlang, kirim);
+    const unduh = buatTombolUnduh({
+        ambil: () => (bukuAda ? univer?.api.getActiveWorkbook()?.save() : undefined),
+        nama: () => 'alat',
+        lapor: (teks) => {
+            teksStatus = teks;
+            gambar();
+        },
+    });
+    bar.append(judul, wadahLencana, status, unduh, tambahBaris, muatUlang, kirim);
 
     const pengantar = el('p', 'sidik-pengantar sidik-data-pengantar', PENGANTAR_LAYAR_ALAT);
 
@@ -121,6 +131,7 @@ export function createAlat(opsi: IAlatOpsi): IAlatLayar {
 
     let state: StateMasuk | undefined;
     let univer: IUniverData | undefined;
+    let telusur: { dispose: () => void } | undefined;
     let daftar: IAlat[] = [];
     let halamanData: IHalamanAlat | undefined;
     let halaman = 1;
@@ -154,6 +165,7 @@ export function createAlat(opsi: IAlatOpsi): IAlatLayar {
                 params.cancel = true;
             }
         });
+        telusur = pasangTelusurSel({ univerAPI: baru.api, wadah: badan, wadahTombol: bar, tombolSebelum: tambahBaris });
         univer = baru;
         return baru;
     }
@@ -224,6 +236,7 @@ export function createAlat(opsi: IAlatOpsi): IAlatLayar {
         kirim.hidden = !izin;
         tambahBaris.hidden = !izin;
         muatUlang.hidden = !izin;
+        unduh.hidden = !izin || tahap !== 'ada';
         const bisaAksi = izin && !sibuk && tahap === 'ada';
         kirim.disabled = !bisaAksi;
         tambahBaris.disabled = !bisaAksi || jumlahBaru >= MAKS_BARIS_BARU;
@@ -471,6 +484,8 @@ export function createAlat(opsi: IAlatOpsi): IAlatLayar {
             urutan += 1;
             dialogAktif?.batalkan();
             dialogAktif = undefined;
+            telusur?.dispose();
+            telusur = undefined;
             univer?.lepas();
             univer = undefined;
             bukuAda = false;

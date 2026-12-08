@@ -2202,3 +2202,225 @@ button.sidik-baris:disabled {
 .sidik-sisi-daftar {
     overscroll-behavior: contain;
 }
+
+/* ---------- Data Acuan: sheet mode (Univer) ---------- */
+
+.sidik-acuan-lembar-sakelar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 16px;
+}
+
+.sidik-acuan-lembar-sakelar[hidden],
+.sidik-acuan-lembar[hidden] {
+    display: none;
+}
+
+.sidik-acuan-lembar {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 16px;
+}
+
+.sidik-acuan-lembar-catatan {
+    margin: 0;
+}
+
+.sidik-acuan-lembar-info {
+    min-height: 18px;
+    color: var(--teks2);
+}
+
+.sidik-acuan-lembar-host {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
+    width: 100%;
+    height: clamp(360px, 62vh, 680px);
+    overflow: hidden;
+    border: 1px solid var(--garis);
+}
+
+.sidik-acuan-lembar-panel {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+    .sidik-acuan-lembar {
+        padding: 0 8px;
+    }
+
+    .sidik-acuan-lembar-host {
+        height: clamp(320px, 56vh, 520px);
+    }
+}
+
+/* ---------- Telusuri sel ---------- */
+.sidik-telusur {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    display: flex;
+    width: min(340px, 100%);
+    flex-direction: column;
+    border-left: 1px solid var(--garis);
+    background: var(--permukaan);
+    box-shadow: -4px 0 12px rgb(0 0 0 / 10%);
+}
+
+.sidik-telusur[hidden] {
+    display: none;
+}
+
+.sidik-telusur-kepala {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-telusur-judul {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-telusur-ikon {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks-tombol);
+    background: transparent;
+    cursor: pointer;
+}
+
+.sidik-telusur-ikon:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.sidik-telusur-isi {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px 16px;
+}
+
+.sidik-telusur-bagian {
+    margin-bottom: 12px;
+}
+
+.sidik-telusur-sub {
+    margin: 8px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sidik-telusur-sel {
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.sidik-telusur-baris {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.sidik-telusur-nilai {
+    overflow-wrap: anywhere;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.sidik-telusur-rumus {
+    display: block;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.sidik-telusur-awas {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    border-left: 3px solid var(--aksen);
+    background: var(--aksen-tipis);
+    color: var(--aksen-teks);
+}
+
+.sidik-telusur-daftar {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sidik-telusur-butir {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-telusur-aksi {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 4px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidik-telusur-aksi:hover {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-telusur-alamat {
+    overflow-wrap: anywhere;
+    font-weight: 500;
+}
+
+.sidik-telusur-statis {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+}
+
+.sidik-telusur-contoh {
+    padding: 0 6px;
+    overflow-wrap: anywhere;
+}
+
+.sidik-telusur-lencana {
+    display: flex;
+    gap: 4px;
+    padding: 2px 6px;
+}
+
+@media (max-width: 640px) {
+    .sidik-telusur {
+        width: 100%;
+    }
+}

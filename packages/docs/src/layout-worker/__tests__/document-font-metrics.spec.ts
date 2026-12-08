@@ -15,7 +15,7 @@
  */
 
 import { BooleanNumber, DEFAULT_STYLES, JSONX } from '@univerjs/core';
-import { FontCache, getFontStyleString } from '@univerjs/engine-render';
+import { FontCache, getEastAsianGlyphFontFamily, getFontStyleString } from '@univerjs/engine-render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collectDocumentFontFamilies, measureDocumentFontFamilies } from '../document-font-metrics';
 
@@ -60,6 +60,39 @@ describe('document font metrics', () => {
             const font = getFontStyleString({ ff, fs: 12, bl: BooleanNumber.TRUE });
             expect(FontCache.getNormalLineHeight(font)).toBe(18);
         }
+    });
+
+    it.each([
+        { name: 'mixed scripts', style: {}, expected: ['SimSun', 'Meiryo', 'Malgun'], language: undefined },
+        { name: 'zh-TW run', style: { altLang: 'zh-TW' }, expected: ['MingLiU', 'MingLiU', 'MingLiU'], language: undefined },
+        { name: 'zh-TW theme with a Japanese run', style: { altLang: 'ja' }, expected: ['MingLiU', 'MingLiU', 'MingLiU'], language: 'zh-TW' },
+    ])('transfers the main-thread glyph line heights for $name', ({ style, expected, language }) => {
+        const scheme = { language, major: {}, minor: { scriptFonts: { Hans: 'SimSun', Jpan: 'Meiryo', Hang: 'Malgun', Hant: 'MingLiU' } } };
+        const content = '字カ글';
+        const heights: Record<string, number> = { SimSun: 2400, Meiryo: 2600, Malgun: 2800, MingLiU: 3000 };
+        const documentStyle = { textStyle: { ff: 'Georgia' }, eastAsiaFontScheme: scheme };
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            const match = Object.entries(heights).find(([face]) => this.style.font.includes(face));
+            return { height: match?.[1] ?? 2000 } as DOMRect;
+        });
+        const families = new Set<string>();
+        collectDocumentFontFamilies({ body: { dataStream: content, textRuns: [{ st: 0, ed: content.length, ts: style }] } }, families, {
+            documentStyle,
+            locale: 'en-US',
+            seen: new Set(),
+        });
+        const transferred = measureDocumentFontFamilies(families);
+        FontCache.invalidateMetrics(() => true);
+        const base = getFontStyleString(documentStyle.textStyle).fontFamily;
+        const fonts = [...content].map((glyph) => getFontStyleString({ ff: getEastAsianGlyphFontFamily(style, base, scheme, glyph), fs: 12 }));
+        const main = fonts.map((font) => FontCache.getNormalLineHeight(font));
+        expect(fonts.map((font) => font.fontFamily.split(',')[0].trim())).toEqual(expected);
+        expect(main).toEqual(expected.map((face) => heights[face] / 2000 * 12));
+
+        FontCache.invalidateMetrics(() => true);
+        vi.stubGlobal('document', undefined);
+        FontCache.setNormalLineHeightCache(transferred);
+        expect(fonts.map((font) => FontCache.getNormalLineHeight(font))).toEqual(main);
     });
 
     it('transfers both body and cell leading for a classified font with an alias', () => {

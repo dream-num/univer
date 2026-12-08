@@ -16,7 +16,7 @@
 
 import type { IDocumentStyle, ITextStyle } from '@univerjs/core';
 import { BooleanNumber, DEFAULT_STYLES } from '@univerjs/core';
-import { FontCache, getEastAsianGlyphFontFamily, getFontStyleString, resolveDocumentDefaultFont, resolveTextStyleEastAsiaFont } from '@univerjs/engine-render';
+import { collectEastAsianGlyphFontFamilies, FontCache, getFontStyleString, resolveDocumentDefaultFont, resolveTextStyleEastAsiaFont } from '@univerjs/engine-render';
 
 export interface IDocumentFontContext {
     documentStyle: IDocumentStyle;
@@ -30,17 +30,14 @@ function collectResolvedFamilies(style: ITextStyle, families: Set<string>, conte
     context.seen.add(key);
     const { documentStyle, locale } = context;
     const scheme = documentStyle.eastAsiaFontScheme;
-    const textStyle = resolveTextStyleEastAsiaFont(resolveDocumentDefaultFont(style, documentStyle, locale), scheme);
+    const inheritedStyle = { ...documentStyle.textStyle, ...style };
+    const textStyle = resolveTextStyleEastAsiaFont(resolveDocumentDefaultFont(inheritedStyle, documentStyle, locale), scheme);
     const bodyFamily = getFontStyleString(textStyle, documentStyle.fontFamilyFallbacks, documentStyle.fontFamilyClasses).fontFamily;
     // Cells and shared header/footer stories inherit family aliases without the body classification.
     const storyFamily = getFontStyleString(textStyle, documentStyle.fontFamilyFallbacks).fontFamily;
     for (const base of new Set([bodyFamily, storyFamily])) {
         families.add(base);
-        // Without an explicit language, shaping resolves Han, kana and Hangul separately.
-        for (const script of ['漢', 'あ', '한']) {
-            const glyphFamily = getEastAsianGlyphFontFamily(textStyle, base, scheme, script);
-            if (glyphFamily) families.add(glyphFamily);
-        }
+        collectEastAsianGlyphFontFamilies(textStyle, base, scheme, families);
     }
 }
 
@@ -64,7 +61,7 @@ export function collectDocumentFontFamilies(value: unknown, families: Set<string
         return;
     }
     const textStyle = value as { ff?: unknown; eastAsiaFontFamily?: unknown };
-    if (context && (typeof textStyle.ff === 'string' || typeof textStyle.eastAsiaFontFamily === 'string' || 'eastAsiaFontTheme' in textStyle)) {
+    if (context && (typeof textStyle.ff === 'string' || typeof textStyle.eastAsiaFontFamily === 'string' || 'eastAsiaFontTheme' in textStyle || 'altLang' in textStyle)) {
         collectResolvedFamilies(textStyle as ITextStyle, families, context);
     }
     if (typeof textStyle.eastAsiaFontFamily === 'string' && textStyle.eastAsiaFontFamily.trim()) {

@@ -744,11 +744,22 @@ export class NumberValueObject extends BaseValueObject {
         }
 
         const currentValue = this.getValue();
-        const value = valueObject.getValue();
 
         if (valueObject.isNull()) {
             return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
         }
+
+        let _valueObject = valueObject;
+
+        if (_valueObject.isString()) {
+            _valueObject = _valueObject.convertToNumberObjectValue();
+        }
+
+        if (_valueObject.isError()) {
+            return _valueObject;
+        }
+
+        const value = _valueObject.getValue();
 
         if (typeof value === 'string') {
             return ErrorValueObject.create(ErrorType.VALUE);
@@ -1249,8 +1260,18 @@ export class NumberValueObject extends BaseValueObject {
             return valueObject.atan2Inverse(this);
         }
 
+        let _valueObject = valueObject;
+
+        if (_valueObject.isString()) {
+            _valueObject = _valueObject.convertToNumberObjectValue();
+        }
+
+        if (_valueObject.isError()) {
+            return _valueObject;
+        }
+
         const currentValue = this.getValue();
-        const value = valueObject.getValue();
+        const value = _valueObject.getValue();
 
         if (typeof value === 'string') {
             return ErrorValueObject.create(ErrorType.VALUE);
@@ -1373,8 +1394,18 @@ export class NumberValueObject extends BaseValueObject {
             return valueObject.roundInverse(this);
         }
 
+        let _valueObject = valueObject;
+
+        if (_valueObject.isString()) {
+            _valueObject = _valueObject.convertToNumberObjectValue();
+        }
+
+        if (_valueObject.isError()) {
+            return _valueObject;
+        }
+
         const currentValue = this.getValue();
-        const value = valueObject.getValue();
+        const value = _valueObject.getValue();
 
         if (typeof value === 'string') {
             return ErrorValueObject.create(ErrorType.VALUE);
@@ -1405,8 +1436,18 @@ export class NumberValueObject extends BaseValueObject {
             return valueObject.floorInverse(this);
         }
 
+        let _valueObject = valueObject;
+
+        if (_valueObject.isString()) {
+            _valueObject = _valueObject.convertToNumberObjectValue();
+        }
+
+        if (_valueObject.isError()) {
+            return _valueObject;
+        }
+
         const currentValue = this.getValue();
-        const value = valueObject.getValue();
+        const value = _valueObject.getValue();
 
         if (typeof value === 'string') {
             return ErrorValueObject.create(ErrorType.VALUE);
@@ -1437,8 +1478,18 @@ export class NumberValueObject extends BaseValueObject {
             return valueObject.ceilInverse(this);
         }
 
+        let _valueObject = valueObject;
+
+        if (_valueObject.isString()) {
+            _valueObject = _valueObject.convertToNumberObjectValue();
+        }
+
+        if (_valueObject.isError()) {
+            return _valueObject;
+        }
+
         const currentValue = this.getValue();
-        const value = valueObject.getValue();
+        const value = _valueObject.getValue();
 
         if (typeof value === 'string') {
             return ErrorValueObject.create(ErrorType.VALUE);
@@ -1637,6 +1688,102 @@ export class StringValueObject extends BaseValueObject {
 
     override divided(valueObject: BaseValueObject): BaseValueObject {
         return this.convertToNumberObjectValue().divided(valueObject);
+    }
+
+    override mod(valueObject: BaseValueObject): BaseValueObject {
+        return this.convertToNumberObjectValue().mod(valueObject);
+    }
+
+    override pow(valueObject: BaseValueObject): BaseValueObject {
+        return this.convertToNumberObjectValue().pow(valueObject);
+    }
+
+    override sqrt(): BaseValueObject {
+        return this.convertToNumberObjectValue().sqrt();
+    }
+
+    override cbrt(): BaseValueObject {
+        return this.convertToNumberObjectValue().cbrt();
+    }
+
+    override cos(): BaseValueObject {
+        return this.convertToNumberObjectValue().cos();
+    }
+
+    override cosh(): BaseValueObject {
+        return this.convertToNumberObjectValue().cosh();
+    }
+
+    override acos(): BaseValueObject {
+        return this.convertToNumberObjectValue().acos();
+    }
+
+    override acosh(): BaseValueObject {
+        return this.convertToNumberObjectValue().acosh();
+    }
+
+    override sin(): BaseValueObject {
+        return this.convertToNumberObjectValue().sin();
+    }
+
+    override sinh(): BaseValueObject {
+        return this.convertToNumberObjectValue().sinh();
+    }
+
+    override asin(): BaseValueObject {
+        return this.convertToNumberObjectValue().asin();
+    }
+
+    override asinh(): BaseValueObject {
+        return this.convertToNumberObjectValue().asinh();
+    }
+
+    override tan(): BaseValueObject {
+        return this.convertToNumberObjectValue().tan();
+    }
+
+    override tanh(): BaseValueObject {
+        return this.convertToNumberObjectValue().tanh();
+    }
+
+    override atan(): BaseValueObject {
+        return this.convertToNumberObjectValue().atan();
+    }
+
+    override atan2(valueObject: BaseValueObject): BaseValueObject {
+        return this.convertToNumberObjectValue().atan2(valueObject);
+    }
+
+    override atanh(): BaseValueObject {
+        return this.convertToNumberObjectValue().atanh();
+    }
+
+    override log(): BaseValueObject {
+        return this.convertToNumberObjectValue().log();
+    }
+
+    override log10(): BaseValueObject {
+        return this.convertToNumberObjectValue().log10();
+    }
+
+    override exp(): BaseValueObject {
+        return this.convertToNumberObjectValue().exp();
+    }
+
+    override abs(): BaseValueObject {
+        return this.convertToNumberObjectValue().abs();
+    }
+
+    override round(valueObject: BaseValueObject): BaseValueObject {
+        return this.convertToNumberObjectValue().round(valueObject);
+    }
+
+    override floor(valueObject: BaseValueObject): BaseValueObject {
+        return this.convertToNumberObjectValue().floor(valueObject);
+    }
+
+    override ceil(valueObject: BaseValueObject): BaseValueObject {
+        return this.convertToNumberObjectValue().ceil(valueObject);
     }
 
     override compare(valueObject: BaseValueObject, operator: compareToken, isCaseSensitive?: boolean): BaseValueObject {

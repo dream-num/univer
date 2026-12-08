@@ -19,7 +19,12 @@ import { BooleanNumber, CustomRangeType, DataStreamTreeTokenType, getDocumentTra
 
 export function formatShortDateField(locale: string, date: Date, timeZone?: string): string {
     return new Intl.DateTimeFormat(getIntlLocaleTag(locale), {
-        year: 'numeric', month: 'numeric', day: 'numeric', calendar: 'gregory', numberingSystem: 'latn', timeZone,
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        calendar: 'gregory',
+        numberingSystem: 'latn',
+        timeZone,
     }).format(date);
 }
 
@@ -29,7 +34,9 @@ export function getInsertedDateField(body: IDocumentBody | undefined, revisionId
     if (!body || change?.kind !== 'insert' || change.spans.length !== 1 || change.moveId) return;
     const { start, end } = change.spans[0];
     if (body.dataStream[start] !== DataStreamTreeTokenType.CUSTOM_RANGE_START ||
-        body.dataStream[end - 1] !== DataStreamTreeTokenType.CUSTOM_RANGE_END) return;
+        body.dataStream[end - 1] !== DataStreamTreeTokenType.CUSTOM_RANGE_END) {
+        return;
+    }
     return body.customRanges?.find((range) => range.startIndex === start && range.endIndex + 1 === end &&
         range.rangeType === CustomRangeType.FIELD && range.properties?.fieldType === 'DATE' &&
         range.properties.locked !== BooleanNumber.TRUE && range.properties.instruction?.trim().toUpperCase() === 'DATE');
@@ -45,9 +52,11 @@ export function refreshAcceptedDateField(body: IDocumentBody, id: string, date: 
     const intersects = (r: { startIndex: number; endIndex: number }) => r.startIndex <= end && r.endIndex >= start;
     const value = body.dataStream.slice(start + 1, end);
     // Independently reviewed or annotated result text retains its own anchors.
-    if (value !== field.properties?.cachedResult || /[\u0000-\u001f]/.test(value) ||
+    if (value !== field.properties?.cachedResult || /[\u0000-\u001F]/.test(value) ||
         body.customRanges?.some((r) => r !== field && intersects(r)) || body.customDecorations?.some(intersects) ||
-        getDocumentTrackedChangeIds(body, start, end + 1).some((other) => other !== id)) return;
+        getDocumentTrackedChangeIds(body, start, end + 1).some((other) => other !== id)) {
+        return;
+    }
     const runs = (body.textRuns ?? []).filter((run) => run.st <= end && run.ed > start);
     if (runs.some((run) => (run.st > start + 1 && run.st < end) || (run.ed > start + 1 && run.ed < end))) return;
     const resultRun = runs.find((r) => r.st <= start + 1 && r.ed > start + 1);
@@ -64,7 +73,8 @@ export function refreshAcceptedDateField(body: IDocumentBody, id: string, date: 
         return { ...r, st: st + (r.st >= end ? delta : 0), ed: ed + (r.ed >= end ? delta : 0) };
     });
     return new TextX().retain(start).delete(end - start + 1).insert(dataStream.length, {
-        dataStream, textRuns, customRanges: [{ ...field, startIndex: 0, endIndex: dataStream.length - 1,
-            properties: { ...field.properties, cachedResult: updated } }],
+        dataStream,
+        textRuns,
+        customRanges: [{ ...field, startIndex: 0, endIndex: dataStream.length - 1, properties: { ...field.properties, cachedResult: updated } }],
     }).serialize();
 }

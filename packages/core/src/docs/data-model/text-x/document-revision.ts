@@ -22,7 +22,7 @@ import type {
     IDocumentRevisionAuthor,
     IDocumentRevisionSpan,
 } from '../../../types/interfaces/i-document-data';
-import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
+import type { IDeleteAction, IDocumentRevisionUpdate, IInsertAction, TextXAction } from './action-types';
 import { binSearchFirstGreaterThanTarget } from '../../../shared/array-search';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
@@ -74,8 +74,10 @@ function ownershipInRange(body: IDocumentBody, start: number, end: number): ISou
     return result.sort((a, b) => a.start - b.start);
 }
 
-/** Paragraph marks inside a complete field or block belong to that structure's
- * decision. Outside it, Word lets reviewers decide each paragraph mark separately. */
+/**
+ * Paragraph marks inside a complete field or block belong to that structure's
+ * decision. Outside it, Word lets reviewers decide each paragraph mark separately.
+ */
 function trackedTextParts(body: IDocumentBody, start: number, text: string): string[] {
     if (!/[\u0010\u0011\u001E\u001F]/u.test(text)) return text.match(/[^\r]+|\r/gu) ?? [];
 
@@ -123,7 +125,9 @@ export function deletesDocumentRevisionText(body: IDocumentBody, actions: TextXA
     for (const action of actions) {
         if (action.t === TextXActionType.INSERT) continue;
         if (action.t === TextXActionType.DELETE && Object.values(body.revisions).some((revision) =>
-            'spans' in revision && revision.spans.some((span) => span.start < start + action.len && span.end > start))) return true;
+            'spans' in revision && revision.spans.some((span) => span.start < start + action.len && span.end > start))) {
+            return true;
+        }
         start += action.len;
     }
     return false;
@@ -216,13 +220,59 @@ function buildDeletion(body: IDocumentBody, start: number, end: number, offset: 
             for (const piece of captured) {
                 const from = Math.max(span.start, piece.start);
                 const to = Math.min(span.end, piece.end);
-                if (from < to) (deletion.sourceFormats ??= []).push({
-                    revisionId, start: piece.fragmentStart + from - piece.start, end: piece.fragmentStart + to - piece.start,
-                });
+                if (from < to) {
+                    (deletion.sourceFormats ??= []).push({
+                        revisionId,
+                        start: piece.fragmentStart + from - piece.start,
+                        end: piece.fragmentStart + to - piece.start,
+                    });
+                }
             }
         }
     }
     return { revision: deletion, captured };
+}
+
+function getTrackedEditParts(body: IDocumentBody, action: IInsertAction | IDeleteAction, source: number): string[] {
+    const inserting = action.t === TextXActionType.INSERT;
+    const text = inserting ? action.body.dataStream : body.dataStream.slice(source, source + action.len);
+    const sections = inserting ? action.body.sectionBreaks : body.sectionBreaks;
+    const fieldSections = text.includes('\n') && action.valueRangeId && body.customRanges?.some((range) =>
+        range.rangeId === action.valueRangeId && range.properties?.fieldType === 'INDEX' &&
+        range.startIndex < source && source <= range.endIndex) &&
+        [...text.matchAll(/\n/gu)].every(({ index }) => index! > 0 && text[index! - 1] === '\r' &&
+            sections?.some((section) => section.startIndex === index! + (inserting ? 0 : source)));
+    if (text.length !== action.len || /[\u0000-\u0007\u000E-\u000F\u0012-\u001D]/u.test(text) || (text.includes('\n') && !fieldSections)) {
+        throw new Error('Unsupported tracked structure change.');
+    }
+    const parts = fieldSections ? [text] : trackedTextParts(inserting ? action.body : body, inserting ? 0 : source, text);
+    if (text.includes('\b')) {
+        const blocks = inserting ? action.body.customBlocks : body.customBlocks;
+        const indices = new Set(blocks?.filter((block) => block.blockId).map((block) => block.startIndex));
+        for (let at = text.indexOf('\b'); at >= 0; at = text.indexOf('\b', at + 1)) {
+            if (!indices.has(at + (inserting ? 0 : source))) throw new Error('Unsupported tracked inline object.');
+        }
+    }
+    return parts;
+}
+
+function assignMoveId(body: IDocumentBody, actions: TextXAction[], changes: IDocumentRevisionUpdate[]): void {
+    const inserted = actions.filter((a) => a.t === TextXActionType.INSERT);
+    const removed = actions.filter((a) => a.t === TextXActionType.DELETE);
+    let sourceOffset = 0;
+    let deletedText: string | undefined;
+    for (const action of actions) {
+        if (action.t === TextXActionType.DELETE) deletedText = body.dataStream.slice(sourceOffset, sourceOffset + action.len);
+        if (action.t !== TextXActionType.INSERT) sourceOffset += action.len;
+    }
+    if (inserted.length !== 1 || removed.length !== 1 || inserted[0].body.dataStream !== deletedText) {
+        throw new Error('A move must insert the same text it removes.');
+    }
+    if (changes.some((u) => u.revision && 'at' in u.revision) && changes.every((u) => u.revision && u.revision.kind !== 'format')) {
+        const name = `move-${changes[0].revisionId}`;
+        if (Object.values(body.revisions ?? {}).some((r) => r.moveId === name)) throw new Error('Duplicate move range name.');
+        for (const update of changes) update.revision!.moveId = name;
+    }
 }
 
 /** Build once at the writer. Peers replay the submitted identities and authors. */
@@ -282,25 +332,7 @@ export function trackDocumentTextActions(
             precedingInsert = 0;
             continue;
         }
-        const inserting = action.t === TextXActionType.INSERT;
-        const text = inserting ? action.body.dataStream : body.dataStream.slice(source, source + action.len);
-        const sections = inserting ? action.body.sectionBreaks : body.sectionBreaks;
-        const fieldSections = text.includes('\n') && action.valueRangeId && body.customRanges?.some((range) =>
-            range.rangeId === action.valueRangeId && range.properties?.fieldType === 'INDEX' &&
-            range.startIndex < source && source <= range.endIndex) &&
-            [...text.matchAll(/\n/gu)].every(({ index }) => index! > 0 && text[index! - 1] === '\r' &&
-                sections?.some((section) => section.startIndex === index! + (inserting ? 0 : source)));
-        if (text.length !== action.len || /[\u0000-\u0007\u000E-\u000F\u0012-\u001D]/u.test(text) || (text.includes('\n') && !fieldSections)) {
-            throw new Error('Unsupported tracked structure change.');
-        }
-        const parts = fieldSections ? [text] : trackedTextParts(inserting ? action.body : body, inserting ? 0 : source, text);
-        if (text.includes('\b')) {
-            const blocks = inserting ? action.body.customBlocks : body.customBlocks;
-            const indices = new Set(blocks?.filter((block) => block.blockId).map((block) => block.startIndex));
-            for (let at = text.indexOf('\b'); at >= 0; at = text.indexOf('\b', at + 1)) {
-                if (!indices.has(at + (inserting ? 0 : source))) throw new Error('Unsupported tracked inline object.');
-            }
-        }
+        const parts = getTrackedEditParts(body, action, source);
         let offset = 0;
         for (const part of parts) {
             if (action.t === TextXActionType.INSERT) {
@@ -320,9 +352,9 @@ export function trackDocumentTextActions(
                         action.body.paragraphs?.some((p) => p.startIndex === offset) &&
                         !action.body.paragraphs.some((p) => p.startIndex < offset) &&
                         !Reflect.get(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS)
-                        ? getParagraphSplitByInsert(body.paragraphs, source, body.dataStream)?.paragraphId : undefined;
-                    add({ kind: paragraphMark ? 'insertParagraphMark' : 'insert', author, date, spans: [span],
-                        ...(splitId ? { splitParagraphId: splitId } : {}) });
+                        ? getParagraphSplitByInsert(body.paragraphs, source, body.dataStream)?.paragraphId
+                        : undefined;
+                    add({ kind: paragraphMark ? 'insertParagraphMark' : 'insert', author, date, spans: [span], ...(splitId ? { splitParagraphId: splitId } : {}) });
                 }
             } else {
                 for (const slice of getDeletionSlices(body, anchors, source + offset, source + offset + part.length, reordered)) {
@@ -335,9 +367,7 @@ export function trackDocumentTextActions(
                         !Object.values(body.revisions ?? {}).some((r) => r.kind === 'format' && r.target === 'fieldCode' &&
                             r.spans[0]?.start === field.startIndex)) {
                         const { dirty, cachedResult } = field.properties ?? {};
-                        deletion.revision.previousFieldCache = { rangeId: field.rangeId,
-                            ...(typeof dirty === 'number' ? { dirty } : {}),
-                            ...(typeof cachedResult === 'string' ? { cachedResult } : {}) };
+                        deletion.revision.previousFieldCache = { rangeId: field.rangeId, ...(typeof dirty === 'number' ? { dirty } : {}), ...(typeof cachedResult === 'string' ? { cachedResult } : {}) };
                     }
                     add(deletion.revision, deletion.captured);
                     if (deletion.revision.fragment.dataStream.length === action.len) {
@@ -363,25 +393,7 @@ export function trackDocumentTextActions(
             if (moved.kind === 'insert') updates.set(revisionId, { revisionId, revision: { ...moved, spans: joinSpans([...moved.spans, ...extra]) } });
         }
     }
-    if (trackMove) {
-        const inserted = actions.filter((a) => a.t === TextXActionType.INSERT);
-        const removed = actions.filter((a) => a.t === TextXActionType.DELETE);
-        let sourceOffset = 0;
-        let deletedText: string | undefined;
-        for (const action of actions) {
-            if (action.t === TextXActionType.DELETE) deletedText = body.dataStream.slice(sourceOffset, sourceOffset + action.len);
-            if (action.t !== TextXActionType.INSERT) sourceOffset += action.len;
-        }
-        if (inserted.length !== 1 || removed.length !== 1 || inserted[0].body.dataStream !== deletedText) {
-            throw new Error('A move must insert the same text it removes.');
-        }
-        const changes = [...updates.values()];
-        if (changes.some((u) => u.revision && 'at' in u.revision) && changes.every((u) => u.revision && u.revision.kind !== 'format')) {
-            const name = `move-${changes[0].revisionId}`;
-            if (Object.values(body.revisions ?? {}).some((r) => r.moveId === name)) throw new Error('Duplicate move range name.');
-            for (const update of changes) update.revision!.moveId = name;
-        }
-    }
+    if (trackMove) assignMoveId(body, actions, [...updates.values()]);
     if (body.revisions && actions.some((action) => action.t === TextXActionType.DELETE)) {
         const move = revisionPositionMap(actions);
         const dependencies = new Set<string>();
@@ -440,6 +452,63 @@ function decideSource(deletion: IDocumentDeleteRevision, revisionId: string, rej
     return result;
 }
 
+function restoreRejectedDeletion(
+    body: IDocumentBody,
+    revisionId: string,
+    revision: IDocumentDeleteRevision,
+    updates: IDocumentRevisionUpdate[]
+): TextXAction[] {
+    const offset = revision.at.offset;
+    updates[0].restoreOrder = revision.order ?? revision.source?.order ?? 0;
+    const fragment = Tools.deepClone(revision.fragment);
+    if (fragment.paragraphs?.length) {
+        Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
+        Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+    }
+    const actions = new TextX().retain(offset).insert(fragment.dataStream.length, fragment).serialize();
+    const move = revisionPositionMap(actions);
+    const restored = new Map<string, IDocumentRevisionSpan[]>();
+    for (const span of [...revision.sourceSpans ?? [], ...revision.sourceFormats ?? []]) {
+        const spans = restored.get(span.revisionId) ?? [];
+        spans.push({ start: offset + span.start, end: offset + span.end });
+        restored.set(span.revisionId, spans);
+    }
+    for (const [id, spans] of restored) {
+        const origin = body.revisions![id];
+        if (!origin || !('spans' in origin)) throw new Error('Missing insertion revision dependency.');
+        const moved = move(origin);
+        if ('spans' in moved) updates.push({ revisionId: id, revision: { ...origin, spans: joinSpans([...moved.spans, ...spans]) } });
+    }
+    // Fragments at one anchor have a stable reading order. Restoring an earlier
+    // fragment moves later ones past the restored text regardless of cursor bias.
+    // Local delivery order can differ even when all replicas have the same revisions.
+    for (const id of Object.keys(body.revisions!).sort()) {
+        const peer = body.revisions![id];
+        if (id === revisionId || !('at' in peer) || peer.at.offset !== offset) continue;
+        const difference = (peer.order ?? peer.source?.order ?? 0) - (revision.order ?? revision.source?.order ?? 0);
+        const after = difference > 0 || (difference === 0 && id > revisionId);
+        const at = { ...peer.at, offset: offset + (after ? fragment.dataStream.length : 0) };
+        const projected = move(peer);
+        if ('at' in projected) updates.push({ revisionId: id, revision: { ...projected, at } });
+    }
+    // A rejected child deletion at a named range boundary restores text inside that range.
+    for (const [id, owner] of Object.entries(body.revisions!)) {
+        const scope = owner.moveRange;
+        if (!scope || !scope.children.includes(revisionId) || (scope.start !== offset && scope.end !== offset)) continue;
+        const existing = updates.find((u) => u.revisionId === id);
+        const projected = existing?.revision ?? move(owner);
+        const range = move(owner).moveRange!;
+        const moveRange = {
+            ...range,
+            start: scope.start === offset ? offset : range.start,
+            end: scope.end === offset ? offset + fragment.dataStream.length : range.end,
+        };
+        if (existing) existing.revision = { ...projected, moveRange };
+        else updates.push({ revisionId: id, revision: { ...projected, moveRange } });
+    }
+    return actions;
+}
+
 /** Resolve only the selected identity, preserving separately owned text and pending discussions. */
 export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: string, decision: 'accept' | 'reject'): TextXAction[] {
     const revision = body.revisions?.[revisionId];
@@ -469,9 +538,10 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         const control = revision.kind === 'deleteTableCell' && !reject ? getDeletedCellControlEffect(body, revision) : undefined;
         const removed = control ? [{ start: control.start, end: control.end }] : remove ? getRemovableInsertionSpans(body, revision) : [];
         if (control?.replacement) {
-            actions = new TextX().retain(control.start).delete(control.end - control.start)
-                .insert(control.replacement.dataStream.length, control.replacement).updateCustomRanges(control.rangeUpdates!).serialize();
-        } else if (removed.length) actions = removeIntervals(removed);
+            actions = new TextX().retain(control.start).delete(control.end - control.start).insert(control.replacement.dataStream.length, control.replacement).updateCustomRanges(control.rangeUpdates!).serialize();
+        } else if (removed.length) {
+            actions = removeIntervals(removed);
+        }
         if (revision.kind === 'insertParagraphMark' && revision.splitParagraphId && removed.length === 1) {
             const { start, end } = removed[0];
             const paragraphs = body.paragraphs ?? [];
@@ -481,15 +551,15 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
                 !hasParagraphContainerBoundary(body.dataStream, end, next.startIndex)) {
                 const restore: IDocumentBody = { dataStream: '', paragraphs: [{ ...next, startIndex: 0, paragraphId: revision.splitParagraphId }] };
                 Reflect.set(restore, RESTORE_INSERTED_PARAGRAPH_IDS, true);
-                actions = new TextX().retain(start).delete(1).retain(next.startIndex - end)
-                    .retain(1, restore, UpdateDocsAttributeType.REPLACE).serialize();
+                actions = new TextX().retain(start).delete(1).retain(next.startIndex - end).retain(1, restore, UpdateDocsAttributeType.REPLACE).serialize();
             }
         }
         const move = revisionPositionMap(actions);
         const removedRows = revision.tableRow || revision.tableCell ? removed : [];
         for (const [id, dependent] of Object.entries(body.revisions!)) {
             if (removedRows.length && id !== revisionId) {
-                const inside = removedRows.some((removedRow) => 'at' in dependent ? removedRow.start < dependent.at.offset && dependent.at.offset < removedRow.end
+                const inside = removedRows.some((removedRow) => 'at' in dependent
+                    ? removedRow.start < dependent.at.offset && dependent.at.offset < removedRow.end
                     : dependent.spans.length > 0 && dependent.spans.every((s) => removedRow.start <= s.start && s.end <= removedRow.end));
                 if (inside) {
                     updates.push({ revisionId: id, revision: null });
@@ -502,54 +572,7 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
             }
         }
     } else if (reject) {
-        const offset = revision.at.offset;
-        updates[0].restoreOrder = revision.order ?? revision.source?.order ?? 0;
-        const fragment = Tools.deepClone(revision.fragment);
-        if (fragment.paragraphs?.length) {
-            Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
-            Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
-        }
-        actions = new TextX().retain(offset).insert(fragment.dataStream.length, fragment).serialize();
-        const move = revisionPositionMap(actions);
-        const restored = new Map<string, IDocumentRevisionSpan[]>();
-        for (const span of [...revision.sourceSpans ?? [], ...revision.sourceFormats ?? []]) {
-            const spans = restored.get(span.revisionId) ?? [];
-            spans.push({ start: offset + span.start, end: offset + span.end });
-            restored.set(span.revisionId, spans);
-        }
-        for (const [id, spans] of restored) {
-            const origin = body.revisions![id];
-            if (!origin || !('spans' in origin)) throw new Error('Missing insertion revision dependency.');
-            const moved = move(origin);
-            if ('spans' in moved) updates.push({ revisionId: id, revision: { ...origin, spans: joinSpans([...moved.spans, ...spans]) } });
-        }
-        // Fragments at one anchor have a stable reading order. Restoring an earlier
-        // fragment moves later ones past the restored text regardless of cursor bias.
-        // Local delivery order can differ even when all replicas have the same revisions.
-        for (const id of Object.keys(body.revisions!).sort()) {
-            const peer = body.revisions![id];
-            if (id === revisionId || !('at' in peer) || peer.at.offset !== offset) continue;
-            const difference = (peer.order ?? peer.source?.order ?? 0) - (revision.order ?? revision.source?.order ?? 0);
-            const after = difference > 0 || (difference === 0 && id > revisionId);
-            const at = { ...peer.at, offset: offset + (after ? fragment.dataStream.length : 0) };
-            const projected = move(peer);
-            if ('at' in projected) updates.push({ revisionId: id, revision: { ...projected, at } });
-        }
-        // A rejected child deletion at a named range boundary restores text inside that range.
-        for (const [id, owner] of Object.entries(body.revisions!)) {
-            const scope = owner.moveRange;
-            if (!scope || !scope.children.includes(revisionId) || (scope.start !== offset && scope.end !== offset)) continue;
-            const existing = updates.find((u) => u.revisionId === id);
-            const projected = existing?.revision ?? move(owner);
-            const range = move(owner).moveRange!;
-            const moveRange = {
-                ...range,
-                start: scope.start === offset ? offset : range.start,
-                end: scope.end === offset ? offset + fragment.dataStream.length : range.end,
-            };
-            if (existing) existing.revision = { ...projected, moveRange };
-            else updates.push({ revisionId: id, revision: { ...projected, moveRange } });
-        }
+        actions = restoreRejectedDeletion(body, revisionId, revision, updates);
     } else if (revision.sourceSpans?.length) {
         // A fully covered insertion stays pending while any other deletion still owns part of it.
         const sources = new Set<string>();

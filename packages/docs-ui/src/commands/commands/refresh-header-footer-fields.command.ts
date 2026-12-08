@@ -119,7 +119,8 @@ export const UpdateSelectedDocFieldsCommand: ICommand = {
                         continue;
                     }
                     if (canEditDocumentTargets(permissions, unitId, getDocumentEditTargetObjectIds(model, segmentId, {
-                        startOffset: field.startIndex, endOffset: field.endIndex + 1,
+                        startOffset: field.startIndex,
+                        endOffset: field.endIndex + 1,
                     }))) {
                         fieldIds.add(segmentId ? `${segmentId}:${field.rangeId}` : field.rangeId);
                     }

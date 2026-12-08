@@ -35,12 +35,17 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
         const content = () => doc.getSelfOrHeaderFooterModel(segmentId)!.getBody()!;
         const resources = () => segmentId === 'note' ? doc.getSnapshot().notes!.note : doc.getSnapshot();
         const makeDrawing = (drawingId: string) => ({
-            drawingId, drawingType, unitId: source.id, subUnitId: source.id, layoutType: PositionedObjectLayoutType.INLINE,
-            docTransform: { size: { width: 120, height: 80 }, angle: 0,
-                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 } },
+            drawingId,
+            drawingType,
+            unitId: source.id,
+            subUnitId: source.id,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: { size: { width: 120, height: 80 }, angle: 0, positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 } },
         });
         const add = (id: string) => BuildTextUtils.drawing.add({
-            selection: { startOffset: 1, endOffset: 1, collapsed: true, segmentId }, documentDataModel: doc, drawings: [makeDrawing(id)],
+            selection: { startOffset: 1, endOffset: 1, collapsed: true, segmentId },
+            documentDataModel: doc,
+            drawings: [makeDrawing(id)],
         }) || null;
         function suggest(actions: JSONXActions, writer = author) {
             const op = buildSuggestedDocumentEdit(doc, segmentId, actions, writer);
@@ -56,7 +61,8 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
         };
         const remove = () => BuildTextUtils.drawing.remove(doc.getSnapshot(), [{ startOffset: 1, endOffset: 2, collapsed: false }], content(), segmentId)
             .reduce<JSONXActions>((op, next) => JSONX.compose(op, next), JSONX.getInstance().editOp([
-                { t: TextXActionType.RETAIN, len: 1 }, { t: TextXActionType.DELETE, len: 1 },
+                { t: TextXActionType.RETAIN, len: 1 },
+                { t: TextXActionType.DELETE, len: 1 },
             ], getRichTextEditPath(doc, segmentId)));
         return { bed, content, resources, add, suggest, remove, decide };
     }
@@ -95,8 +101,7 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
             const change = buildSuggestedDocumentEdit(bed.doc, segmentId, resize, author);
             validateDocumentReviewSubmission(bed.doc, segmentId, change.actions, change.submission, author.id);
             expect(change.submission).toMatchObject({ preparation, revisionIds: [] });
-            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')),
-                change.submission, author.id)).toThrow();
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')), change.submission, author.id)).toThrow();
             bed.doc.apply(change.actions);
             expect(resources().drawings?.picture.docTransform.size).toEqual({ width: 150, height: 100 });
         } finally {

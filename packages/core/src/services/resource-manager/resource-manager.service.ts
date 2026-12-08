@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IResourceHook, IResourceManagerService, IResourceName, IResources } from './type';
 import { Subject } from 'rxjs';
+import type { IResourceHook, IResourceManagerService, IResourceName, IResources } from './type';
 import { UniverInstanceType } from '../../common/unit';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { ILogService } from '../log/log.service';

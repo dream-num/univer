@@ -17,7 +17,6 @@
 import type { DocumentDataModel, IDocumentStyle } from '@univerjs/core';
 import type { IHeaderFooterProps, IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocumentSkeletonPage } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../../locale/types';
 import {
     BooleanNumber,
     generateRandomId,
@@ -33,6 +32,7 @@ import { DocSkeletonManagerService, RichTextEditingMutation, SetSectionHeaderFoo
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILayoutService, useDependency } from '@univerjs/ui';
 import { useEffect, useReducer } from 'react';
+import type { LocaleKey } from '../../../locale/types';
 import {
     CloseHeaderFooterCommand,
     CoreHeaderFooterCommandId,

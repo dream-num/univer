@@ -17,8 +17,8 @@
 import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core';
 import {
     DisposableCollection,
-    ICommandService,
     DocumentBlockRangeType,
+    ICommandService,
     ILogService,
     IUniverInstanceService,
     LogLevel,

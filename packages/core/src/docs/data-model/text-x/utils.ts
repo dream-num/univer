@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import { getDrawingTextId } from '../drawing-text';
 import type {
     ICustomBlock,
     ICustomColumnGroup,
@@ -34,6 +33,7 @@ import { merge } from '../../../common/lodash';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
+import { getDrawingTextId } from '../drawing-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
 import { normalizeTextRuns } from './apply-utils/common';

@@ -470,11 +470,21 @@ function deleteAtFragment(accessor: IAccessor, doc: DocumentDataModel, skeleton:
     if (!edge || !position) return false;
     const location = skeleton.findGlyphByPosition(edge)?.reviewLocation;
     if (right && location?.length && accessor.get(ICommandService).syncExecuteCommand<IDeleteTextCommandParams>(DeleteTextCommand.id, {
-        unitId: doc.getUnitId(), range: { ...range, startNodePosition: edge }, segmentId, direction: DeleteDirection.RIGHT,
+        unitId: doc.getUnitId(),
+        range: { ...range, startNodePosition: edge },
+        segmentId,
+        direction: DeleteDirection.RIGHT,
         fragmentDelete: { revisionId: position.revisionId, start: position.offset, end: position.offset + location.length },
-    })) return true;
+    })) {
+        return true;
+    }
     accessor.get(DocSelectionManagerService).replaceDocRanges([{
-        startOffset, endOffset: startOffset, startNodePosition: edge, segmentId, segmentPage, style: range.style,
+        startOffset,
+        endOffset: startOffset,
+        startNodePosition: edge,
+        segmentId,
+        segmentPage,
+        style: range.style,
     }], undefined, false);
     return true;
 }

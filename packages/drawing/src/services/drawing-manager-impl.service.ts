@@ -1095,8 +1095,9 @@ export class UnitDrawingService<T extends IDrawingParam & IDrawingRefreshMetadat
         const removeData = JSON1.removeOp([unitId, subUnitId, DrawingMapItemType.data, drawingId], true);
         const index = this._getDrawingOrder(unitId, subUnitId).indexOf(drawingId);
         // An image kept for a pending Word deletion can be absent from the visible order.
-        const op = index < 0 ? removeData : JSON1.type.compose(removeData,
-            JSON1.removeOp([unitId, subUnitId, DrawingMapItemType.order, index], true));
+        const op = index < 0
+            ? removeData
+            : JSON1.type.compose(removeData, JSON1.removeOp([unitId, subUnitId, DrawingMapItemType.order, index], true));
         const invertOp = JSON1.type.invertWithDoc(op, this.drawingManagerData as unknown as JSON1.Doc);
 
         return { op, invertOp };

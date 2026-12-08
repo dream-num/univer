@@ -67,7 +67,6 @@ import type { IDocumentRenderBounds, IDocumentsConfig, IPageMarginLayout } from 
 import type { IDocumentLayoutRenderConfig } from './document-layout-presentation';
 import type { DocumentSkeleton } from './layout/doc-skeleton';
 import type { IDocumentRevisionAppearance } from './layout/revision-layout-projection';
-import { expandedReviewMarkerColor, getReviewMarkerInset, getRevisionThemeColors, simpleReviewMarkerColor } from './layout/revision-layout-projection';
 import type { IDocsTableRenderViewport } from './table-render-viewport';
 import type { DocumentViewModel } from './view-model/document-view-model';
 import { BORDER_TYPE, COLOR_BLACK_RGB, RENDER_CLASS_TYPE } from '../../basics/const';
@@ -92,6 +91,7 @@ import { resolveHeaderFooterFieldGlyph } from './layout/header-footer-field';
 import { getTextHorizontalScale } from './layout/model/glyph';
 import { getPlainTextLineInkBounds } from './layout/model/line';
 import { resolvePageReferenceGlyphs } from './layout/page-reference-glyphs';
+import { expandedReviewMarkerColor, getReviewMarkerInset, getRevisionThemeColors, simpleReviewMarkerColor } from './layout/revision-layout-projection';
 import { FontCache } from './layout/shaping-engine/font-cache';
 import {
     getColorStyleForCanvas,

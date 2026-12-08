@@ -54,7 +54,9 @@ export function getReviewNoteResources(snapshot: IDocumentData, segmentId: strin
         if (range.rangeType !== CustomRangeType.FOOTNOTE && range.rangeType !== CustomRangeType.ENDNOTE) continue;
         const id = range.properties?.noteId;
         if (typeof id === 'string' && snapshot.notes?.[id] && ranges.some(({ startOffset, endOffset }) =>
-            startOffset <= range.startIndex && range.endIndex < endOffset)) removed.add(id);
+            startOffset <= range.startIndex && range.endIndex < endOffset)) {
+            removed.add(id);
+        }
     }
     return { inserted, removed };
 }

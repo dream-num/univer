@@ -42,7 +42,7 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
     const sourceOrder = oldEndpoint?.kind === 'delete' ? oldEndpoint.order ?? oldEndpoint.source?.order ?? 0 : 0;
     const target = getMovedRange(body, endpoints.find((r) => r.kind === 'insert' && r.moveRange));
     if (!source && !target) return;
-    if (!source || !target || source.start < target.end && target.start < source.end) throw new Error('Invalid paired move ranges.');
+    if (!source || !target || (source.start < target.end && target.start < source.end)) throw new Error('Invalid paired move ranges.');
     const reject = decision === 'reject';
     const targetFirst = target.end <= source.start;
     const ranges = reject ? (targetFirst ? [target, source] : [source, target]) : [source];

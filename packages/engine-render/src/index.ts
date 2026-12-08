@@ -99,7 +99,7 @@ export type {
 } from './components/docs/layout/document-layout-types';
 export { formatNoteNumber, resolveNoteReferences } from './components/docs/layout/note-numbering';
 export type { IDocumentRevisionAppearance } from './components/docs/layout/revision-layout-projection';
-export { getDocumentRevisionAppearance, getDocumentRevisionAuthorColor, getRevisionThemeColors, setDocumentRevisionAppearance, getDocumentReviewFilter, getDocumentReviewView, getDocumentRevisionLayout, getReviewDisplayOffset, hasDocumentReviewMarkup, setDocumentReviewFilter, setDocumentReviewView } from './components/docs/layout/revision-layout-projection';
+export { getDocumentReviewFilter, getDocumentReviewView, getDocumentRevisionAppearance, getDocumentRevisionAuthorColor, getDocumentRevisionLayout, getReviewDisplayOffset, getRevisionThemeColors, hasDocumentReviewMarkup, setDocumentReviewFilter, setDocumentReviewView, setDocumentRevisionAppearance } from './components/docs/layout/revision-layout-projection';
 export { FontCache, invalidateDocumentFontMetrics } from './components/docs/layout/shaping-engine/font-cache';
 export {
     compareDocumentSkeletonNestedPagePathOrder,

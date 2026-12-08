@@ -18,7 +18,6 @@ import type { DocumentDataModel, ITextRange, Nullable } from '@univerjs/core';
 import type { DocSkeletonManagerService } from '@univerjs/docs';
 import type { Documents, ITextSelectionStyle } from '@univerjs/engine-render';
 import type { IFindMatch, IFindMoveParams, IFindQuery, IReplaceAllResult } from '@univerjs/find-replace';
-import type { IDocsReplaceCommandParams } from '../commands/commands/docs-replace.command';
 import {
     ColorKit,
     fromCallback,
@@ -36,9 +35,10 @@ import { DocBackScrollRenderController, getTextRangeFromCharIndex } from '@unive
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { FindModel } from '@univerjs/find-replace';
 import { debounceTime, filter, merge, Subject } from 'rxjs';
+import type { IDocsReplaceCommandParams } from '../commands/commands/docs-replace.command';
+import type { IDocFindRange } from '../controllers/utils';
 import { DocsReplaceCommand } from '../commands/commands/docs-replace.command';
 import { findDocRanges } from '../controllers/utils';
-import type { IDocFindRange } from '../controllers/utils';
 
 export const DOCS_FIND_REPLACE_PROVIDER = 'docs-find-replace-provider';
 

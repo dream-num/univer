@@ -362,8 +362,7 @@ function isBoundSdtValueUpdate(
     if (!key || key !== getSdtBindingKey(current) || value === undefined) {
         return false;
     }
-    const segments = ['', ...Object.keys(before.headers ?? {}), ...Object.keys(before.footers ?? {}), ...Object.keys(before.notes ?? {}),
-        ...Object.values(before.drawings ?? {}).filter((drawing) => drawing.textBox).map((drawing) => getDrawingTextSegmentId(drawing.drawingId))];
+    const segments = ['', ...Object.keys(before.headers ?? {}), ...Object.keys(before.footers ?? {}), ...Object.keys(before.notes ?? {}), ...Object.values(before.drawings ?? {}).filter((drawing) => drawing.textBox).map((drawing) => getDrawingTextSegmentId(drawing.drawingId))];
     return segments.some((segmentId) => {
         const previousBody = getSnapshotBody(before, segmentId);
         const nextBody = getSnapshotBody(after, segmentId);

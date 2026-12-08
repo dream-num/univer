@@ -21,9 +21,9 @@ export {
     FDocument,
     type FDocumentTrackedChange,
     type FDocumentTrackedChanges,
-    type IFDocumentReviewResult,
     type IDocumentCustomBlockLayout,
     type IDocumentCustomBlockLayoutItem,
+    type IFDocumentReviewResult,
 } from './f-document';
 export { FDocumentParagraph, isParagraphFacade } from './f-document-paragraph';
 export type { IFDocumentFindTextOptions, IFDocumentParagraphInfo } from './f-document-paragraph';

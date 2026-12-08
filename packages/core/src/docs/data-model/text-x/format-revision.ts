@@ -51,18 +51,17 @@ export function validFormatProperties(revision: IDocumentFormatRevision): boolea
     if (isTableFormatRevision(revision)) return validTableFormatProperties(revision);
     return ['textRun', 'paragraph', 'section'].includes(revision.target) && Array.isArray(revision.properties) &&
         revision.properties.length > 0 && revision.properties.every((prop) =>
-            !!prop && typeof prop.key === 'string' && validKey(revision.target, prop) && (prop.previousRevisionId === undefined || typeof prop.previousRevisionId === 'string') && ('before' in prop || 'after' in prop));
+        !!prop && typeof prop.key === 'string' && validKey(revision.target, prop) && (prop.previousRevisionId === undefined || typeof prop.previousRevisionId === 'string') && ('before' in prop || 'after' in prop));
 }
 
 function diffProperties(target: FormatTarget, before: PropertyBag, after: PropertyBag): Property[] {
     const changes: Property[] = [];
     function diff(left: PropertyBag, right: PropertyBag, parent?: Property['parent']): void {
         for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
-            if (!parent && (key === 'ts' && target === 'textRun' || key === 'paragraphStyle' && target === 'paragraph')) {
+            if (!parent && ((key === 'ts' && target === 'textRun') || (key === 'paragraphStyle' && target === 'paragraph'))) {
                 diff(bag(left[key]), bag(right[key]), key);
             } else if (left[key] !== right[key] && !Tools.diffValue(left[key], right[key])) {
-                const prop = { key, ...(parent && { parent }), ...(left[key] !== undefined && { before: left[key] }),
-                    ...(right[key] !== undefined && { after: right[key] }) };
+                const prop = { key, ...(parent && { parent }), ...(left[key] !== undefined && { before: left[key] }), ...(right[key] !== undefined && { after: right[key] }) };
                 if (!validKey(target, prop)) throw new Error('Cannot track a change of structural identity.');
                 changes.push(prop);
             }
@@ -73,8 +72,7 @@ function diffProperties(target: FormatTarget, before: PropertyBag, after: Proper
 }
 
 /** Partition two sorted run lists at every boundary, including inherited (unformatted) gaps. */
-function visitRuns(before: ITextRun[], after: ITextRun[], length: number,
-    visit: (start: number, end: number, oldRun?: ITextRun, newRun?: ITextRun) => void): void {
+function visitRuns(before: ITextRun[], after: ITextRun[], length: number, visit: (start: number, end: number, oldRun?: ITextRun, newRun?: ITextRun) => void): void {
     let a = 0;
     let b = 0;
     for (let start = 0; start < length;) {
@@ -82,8 +80,7 @@ function visitRuns(before: ITextRun[], after: ITextRun[], length: number,
         while (b < after.length && after[b].ed <= start) b++;
         const left = before[a];
         const right = after[b];
-        const end = Math.min(length, left ? left.st > start ? left.st : left.ed : length,
-            right ? right.st > start ? right.st : right.ed : length);
+        const end = Math.min(length, left ? left.st > start ? left.st : left.ed : length, right ? right.st > start ? right.st : right.ed : length);
         visit(start, end, left?.st <= start ? left : undefined, right?.st <= start ? right : undefined);
         start = end;
     }
@@ -132,8 +129,10 @@ export function captureFormatChanges(body: IDocumentBody, action: IRetainAction,
             changes.push({ target, properties, spans: [{ start: result + start, end: result + end }] });
         }
     }
-    if (edit.textRuns) visitRuns(before.textRuns ?? [], after.textRuns ?? [], len, (st, ed, left, right) =>
-        compare('textRun', st, ed, runStyle(left), runStyle(right)));
+    if (edit.textRuns) {
+        visitRuns(before.textRuns ?? [], after.textRuns ?? [], len, (st, ed, left, right) =>
+            compare('textRun', st, ed, runStyle(left), runStyle(right)));
+    }
     for (const [key, target] of [['paragraphs', 'paragraph'], ['sectionBreaks', 'section']] as const) {
         if (!edit[key]) continue;
         const previous = before[key] ?? [];

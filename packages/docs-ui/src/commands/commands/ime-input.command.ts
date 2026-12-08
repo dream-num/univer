@@ -102,7 +102,9 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
 
             const localRollback = { onlyLocal: true, [DOC_IME_ROLLBACK]: true };
             const rolledBack = commandService.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
-                RichTextEditingMutation.id, rollbackMutationParams, localRollback
+                RichTextEditingMutation.id,
+                rollbackMutationParams,
+                localRollback
             );
             const segmentId = restoredRange.segmentId;
             if (rolledBack && historyParams.createdTextRuns && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns?.length === 0) {
@@ -111,7 +113,9 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
                 if (!commandService.syncExecuteCommand(RichTextEditingMutation.id, {
                     ...rollbackMutationParams,
                     actions: JSONX.getInstance().removeOp(path, []),
-                }, localRollback)) return false;
+                }, localRollback)) {
+                    return false;
+                }
             }
             if (!rolledBack || isCompositionCanceled) return Boolean(rolledBack);
             imeInputManagerService.clearUndoRedoMutationParamsCache();

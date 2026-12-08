@@ -17,7 +17,6 @@
 import type { DocumentDataModel, ISize, PaperType } from '@univerjs/core';
 import type { IConfirmChildrenProps } from '@univerjs/ui';
 import type { ReactNode } from 'react';
-import type { LocaleKey } from '../locale/types';
 import {
     DocumentFlavor,
     IUniverInstanceService,
@@ -33,6 +32,7 @@ import { borderClassName, clsx, InputNumber, resetButtonClassName, Select } from
 import { getTopLevelSectionBreaks } from '@univerjs/docs';
 import { useDependency } from '@univerjs/ui';
 import { useEffect, useState } from 'react';
+import type { LocaleKey } from '../locale/types';
 
 export interface IPageSettingsProps {
     onClose: () => void;

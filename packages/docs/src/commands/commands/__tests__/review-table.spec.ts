@@ -15,7 +15,7 @@
  */
 
 import type { IDocumentBody, JSONXActions } from '@univerjs/core';
-import { CustomRangeType, DataStreamTreeTokenType as T, getDocumentReviewCardGroups, getDocumentReviewedText, JSONX, NumberUnitType, ObjectRelativeFromH, ObjectRelativeFromV, TableAlignmentType, TableRowHeightRule, TableSizeType, TableTextWrapType, TextXActionType, VerticalAlignmentType } from '@univerjs/core';
+import { CustomRangeType, getDocumentReviewCardGroups, getDocumentReviewedText, JSONX, NumberUnitType, ObjectRelativeFromH, ObjectRelativeFromV, DataStreamTreeTokenType as T, TableAlignmentType, TableRowHeightRule, TableSizeType, TableTextWrapType, TextXActionType, VerticalAlignmentType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { buildDocumentReviewActions, buildSuggestedDocumentEdit, validateDocumentReviewSubmission } from '../../../services/doc-review.service';
@@ -23,19 +23,24 @@ import { buildDocumentReviewActions, buildSuggestedDocumentEdit, validateDocumen
 const editor = { id: 'amy', name: 'Amy' };
 
 function tableDocument(revisions?: IDocumentBody['revisions'], importedSeparator = '') {
-    const table = T.TABLE_START + T.TABLE_ROW_START + T.TABLE_CELL_START + 'A\r\n' + T.TABLE_CELL_END + T.TABLE_ROW_END + T.TABLE_END;
+    const table = `${T.TABLE_START + T.TABLE_ROW_START + T.TABLE_CELL_START}A\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
     const source = createDocumentData('table-format', {
-        dataStream: table + importedSeparator + '\r\n', tables: [{ tableId: 't', startIndex: 0, endIndex: table.length }],
+        dataStream: `${table + importedSeparator}\r\n`,
+        tables: [{ tableId: 't', startIndex: 0, endIndex: table.length }],
         paragraphs: [{ startIndex: 4, paragraphId: 'cell' }, { startIndex: table.length + importedSeparator.length, paragraphId: 'end' }],
         sectionBreaks: [{ startIndex: 5, sectionId: 'cell-section' }, { startIndex: table.length + importedSeparator.length + 1, sectionId: 'end-section' }],
         revisions,
     });
     source.tableSource = { t: {
-        tableId: 't', tableRows: [{ tableCells: [{}], trHeight: { hRule: TableRowHeightRule.AUTO, val: { v: 20 } } }],
+        tableId: 't',
+        tableRows: [{ tableCells: [{}], trHeight: { hRule: TableRowHeightRule.AUTO, val: { v: 20 } } }],
         tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
-        align: TableAlignmentType.START, indent: { v: 0 }, textWrap: TableTextWrapType.NONE,
+        align: TableAlignmentType.START,
+        indent: { v: 0 },
+        textWrap: TableTextWrapType.NONE,
         position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 } },
-        dist: { distL: 0, distR: 0, distT: 0, distB: 0 }, size: { type: TableSizeType.SPECIFIED, width: { v: 100 } },
+        dist: { distL: 0, distR: 0, distT: 0, distB: 0 },
+        size: { type: TableSizeType.SPECIFIED, width: { v: 100 } },
     } };
     return source;
 }
@@ -50,7 +55,7 @@ describe('tracked table formatting', () => {
         const body = snapshot.body!;
         const table = snapshot.tableSource!.t;
         const at = body.dataStream.indexOf(T.TABLE_ROW_END);
-        const cell = T.TABLE_CELL_START + 'B\r\n' + T.TABLE_CELL_END;
+        const cell = `${T.TABLE_CELL_START}B\r\n${T.TABLE_CELL_END}`;
         body.dataStream = body.dataStream.slice(0, at) + cell + body.dataStream.slice(at);
         body.tables![0].endIndex += cell.length;
         body.paragraphs![1].startIndex += cell.length;
@@ -62,20 +67,18 @@ describe('tracked table formatting', () => {
             { pos: at, end: at + cell.length - 1, tag: 'cell' },
             { pos: at + 1, end: at + 2, tag: 'block' },
             { pos: at + 1, end: at + 1, tag: 'inline' },
-        ].map(({ pos, end, tag }) => ({ startIndex: pos, endIndex: end, rangeType: CustomRangeType.SDT, rangeId: tag,
-            properties: { kind: 'richText', placement: tag, tag } }));
-        body.revisions = { change: { kind: 'deleteTableCell', tableCell: { tableId: 't', controlContents: true }, author: editor,
-            source: { part: 'word/document.xml', id: '5' }, spans: [{ start: at, end: at + 1 }] } };
+        ].map(({ pos, end, tag }) => ({ startIndex: pos, endIndex: end, rangeType: CustomRangeType.SDT, rangeId: tag, properties: { kind: 'richText', placement: tag, tag } }));
+        body.revisions = { change: { kind: 'deleteTableCell', tableCell: { tableId: 't', controlContents: true }, author: editor, source: { part: 'word/document.xml', id: '5' }, spans: [{ start: at, end: at + 1 }] } };
         const bed = createTestBed(snapshot);
         try {
-            expect(getDocumentReviewedText(bed.doc.getBody()!, 'current')).toContain(T.TABLE_CELL_START + '     ' + '\r\n' + T.TABLE_CELL_END);
+            expect(getDocumentReviewedText(bed.doc.getBody()!, 'current')).toContain(`${T.TABLE_CELL_START}     ` + `\r\n${T.TABLE_CELL_END}`);
             expect(getDocumentReviewedText(bed.doc.getBody()!, 'original')).toContain(cell);
             const vote = { kind: 'decision' as const, decision, revisionId: 'change', author: editor, date: '2026-12-07T00:00:00Z' };
             const actions = buildDocumentReviewActions(bed.doc, '', vote);
             validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, editor.id);
             bed.doc.apply(actions);
             const current = bed.doc.getBody()!;
-            expect(current.dataStream).toContain(T.TABLE_CELL_START + (decision === 'accept' ? '     ' : 'B') + '\r\n' + T.TABLE_CELL_END);
+            expect(current.dataStream).toContain(`${T.TABLE_CELL_START + (decision === 'accept' ? '     ' : 'B')}\r\n${T.TABLE_CELL_END}`);
             expect(bed.doc.getSnapshot().tableSource!.t.tableRows[0].tableCells).toHaveLength(2);
             expect(current.customRanges?.map((r) => r.properties?.tag).sort()).toEqual(['block', 'cell', 'inline']);
             expect(current.customRanges?.find((r) => r.rangeId === 'block')?.properties?.placement).toBe(decision === 'accept' ? 'row' : 'block');
@@ -89,13 +92,13 @@ describe('tracked table formatting', () => {
         const snapshot = tableDocument();
         const table = snapshot.tableSource!.t;
         const body = snapshot.body!;
-        const cell = (value: string) => T.TABLE_CELL_START + value + '\r\n' + T.TABLE_CELL_END;
+        const cell = (value: string) => `${T.TABLE_CELL_START + value}\r\n${T.TABLE_CELL_END}`;
         const row = (values: string[]) => T.TABLE_ROW_START + values.map(cell).join('') + T.TABLE_ROW_END;
         const rows = ['one', 'two', 'three'];
         const data = T.TABLE_START + rows.map((value) => row([value, 'M', '', 'T'])).join('') + T.TABLE_END;
-        body.dataStream = data + '\r\n';
+        body.dataStream = `${data}\r\n`;
         body.tables![0].endIndex = data.length;
-        body.paragraphs = Array.from(body.dataStream.matchAll(/\r/g), (match, i) => ({ startIndex: match.index!, paragraphId: 'p' + i }));
+        body.paragraphs = Array.from(body.dataStream.matchAll(/\r/g), (match, i) => ({ startIndex: match.index!, paragraphId: `p${i}` }));
         body.sectionBreaks = [{ startIndex: body.dataStream.length - 1, sectionId: 'story' }];
         const template = table.tableRows[0];
         table.tableRows = rows.map(() => ({ ...template, tableCells: [{}, {}, {}, {}] }));
@@ -107,15 +110,15 @@ describe('tracked table formatting', () => {
         for (const [rowIndex] of rows.entries()) {
             for (const column of [1, 3]) {
                 const at = cells[rowIndex * 4 + column];
-                const id = rowIndex + '-' + column;
+                const id = `${rowIndex}-${column}`;
                 ids.push(id);
-                body.revisions[id] = { kind: 'deleteTableCell', author: editor, source: { part: 'word/document.xml', id },
-                    tableCell: { tableId: 't', controlContents: true }, spans: [{ start: at, end: at + 1 }] };
+                body.revisions[id] = { kind: 'deleteTableCell', author: editor, source: { part: 'word/document.xml', id }, tableCell: { tableId: 't', controlContents: true }, spans: [{ start: at, end: at + 1 }] };
                 for (const [placement, startIndex, endIndex] of [
-                    ['cell', at, at + 4], ['block', at + 1, at + 2], ['inline', at + 1, at + 1],
+                    ['cell', at, at + 4],
+                    ['block', at + 1, at + 2],
+                    ['inline', at + 1, at + 1],
                 ] as const) {
-                    body.customRanges.push({ startIndex, endIndex, rangeId: id + '-' + placement, rangeType: CustomRangeType.SDT,
-                        properties: { kind: 'richText', placement } });
+                    body.customRanges.push({ startIndex, endIndex, rangeId: `${id}-${placement}`, rangeType: CustomRangeType.SDT, properties: { kind: 'richText', placement } });
                 }
             }
         }
@@ -128,14 +131,15 @@ describe('tracked table formatting', () => {
                 bed.doc.apply(actions);
             }
             const current = bed.doc.getBody()!;
-            expect(current.dataStream).toBe(T.TABLE_START + rows.map((value) => row([value, '     '])).join('') + T.TABLE_END + '\r\n');
+            expect(current.dataStream).toBe(`${T.TABLE_START + rows.map((value) => row([value, '     '])).join('') + T.TABLE_END}\r\n`);
             expect(bed.doc.getSnapshot().tableSource!.t.tableRows.map((r) => r.tableCells.length)).toEqual([2, 2, 2]);
             expect(current.customRanges?.filter((r) => r.properties?.showingPlaceholder).map((r) => r.rangeId).sort()).toEqual(
                 ['0-3-inline', '1-3-inline', '2-3-inline']
             );
             for (const [i] of rows.entries()) {
-                expect(current.customRanges?.find((r) => r.rangeId === i + '-3-block')).toMatchObject({
-                    startIndex: current.tables![0].startIndex, endIndex: current.tables![0].endIndex,
+                expect(current.customRanges?.find((r) => r.rangeId === `${i}-3-block`)).toMatchObject({
+                    startIndex: current.tables![0].startIndex,
+                    endIndex: current.tables![0].endIndex,
                     properties: { placement: i === rows.length - 1 ? 'table' : 'block' },
                 });
             }
@@ -147,27 +151,25 @@ describe('tracked table formatting', () => {
     it.each(['accept', 'reject'] as const)('reviews a native vertical merge and its relocated text with %s', (decision) => {
         const snapshot = tableDocument();
         const body = snapshot.body!;
-        const row = (text: string) => T.TABLE_ROW_START + T.TABLE_CELL_START + text + '\r\n' + T.TABLE_CELL_END + T.TABLE_ROW_END;
+        const row = (text: string) => `${T.TABLE_ROW_START + T.TABLE_CELL_START + text}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
         const data = T.TABLE_START + row('AB') + row('') + row('outside') + T.TABLE_END;
-        body.dataStream = data + '\r\n';
+        body.dataStream = `${data}\r\n`;
         body.tables![0].endIndex = data.length;
         body.paragraphs = Array.from(body.dataStream.matchAll(/\r/g), (m, i) => ({ startIndex: m.index!, paragraphId: `p${i}` }));
-        body.sectionBreaks = Array.from(body.dataStream.matchAll(/\n/g), (m, i) => ({ startIndex: m.index!, sectionId: 'section-' + i }));
+        body.sectionBreaks = Array.from(body.dataStream.matchAll(/\n/g), (m, i) => ({ startIndex: m.index!, sectionId: `section-${i}` }));
         const cells = [...data].flatMap((c, i) => c === T.TABLE_CELL_START ? [i] : []);
         const source = { part: 'word/document.xml', id: '1', order: 0 };
         const date = '2026-12-06T00:00:00Z';
         const owner = { author: editor, date, source };
         body.revisions = {
-            merge: { kind: 'format', ...owner, target: 'tableCell', tableId: 't',
-                spans: [{ start: cells[0], end: cells[0] + 1 }], properties: [{ key: 'rowSpan', after: 2 }] },
+            merge: { kind: 'format', ...owner, target: 'tableCell', tableId: 't', spans: [{ start: cells[0], end: cells[0] + 1 }], properties: [{ key: 'rowSpan', after: 2 }] },
             copy: { kind: 'insert', ...owner, source: { ...source, id: '2' }, spans: [{ start: cells[0] + 2, end: cells[0] + 3 }] },
             removed: { kind: 'delete', ...owner, source: { ...source, id: '3' }, order: 0, at: { offset: cells[1] + 1, bias: 'left' }, fragment: { dataStream: 'B' } },
             separate: { kind: 'delete', ...owner, source: { ...source, id: '4' }, order: 1, at: { offset: cells[2] + 1, bias: 'left' }, fragment: { dataStream: 'B' } },
         };
         const table = snapshot.tableSource!.t;
         const template = table.tableRows[0];
-        table.tableRows = [{ ...template, tableCells: [{ rowSpan: 2 }] },
-            { ...template, tableCells: [{ rowSpan: 0, columnSpan: 1, backgroundColor: { rgb: '#ff0000' } }] }, template];
+        table.tableRows = [{ ...template, tableCells: [{ rowSpan: 2 }] }, { ...template, tableCells: [{ rowSpan: 0, columnSpan: 1, backgroundColor: { rgb: '#ff0000' } }] }, template];
         const bed = createTestBed(snapshot);
         try {
             const vote = { kind: 'decision' as const, decision, revisionId: 'merge', author: editor, date };
@@ -178,16 +180,19 @@ describe('tracked table formatting', () => {
             const rows = bed.doc.getSnapshot().tableSource!.t.tableRows;
             expect(rows.map((r) => r.tableCells[0].rowSpan)).toEqual(decision === 'accept' ? [2, 0, undefined] : [undefined, undefined, undefined]);
             expect(rows[1].tableCells[0].backgroundColor).toEqual({ rgb: '#ff0000' });
-            expect(bed.doc.getBody()!.dataStream).toBe(decision === 'accept' ? data + '\r\n' :
-                data.slice(0, cells[1] + 1) + 'B' + data.slice(cells[1] + 1) + '\r\n');
+            expect(bed.doc.getBody()!.dataStream).toBe(decision === 'accept'
+                ? `${data}\r\n` :
+                `${data.slice(0, cells[1] + 1)}B${data.slice(cells[1] + 1)}\r\n`);
         } finally {
             bed.univer.dispose();
         }
     });
 
     it.each([
-        ['from', 'accept', 'target'], ['to', 'accept', 'target'],
-        ['from', 'reject', 't'], ['to', 'reject', 't'],
+        ['from', 'accept', 'target'],
+        ['to', 'accept', 'target'],
+        ['from', 'reject', 't'],
+        ['to', 'reject', 't'],
     ] as const)('reviews a row move from %s with %s', (revisionId, decision, remaining) => {
         const source = tableDocument();
         const body = source.body!;
@@ -221,9 +226,9 @@ describe('tracked table formatting', () => {
     it('preserves an omitted trailing column when rejecting split cells on a restored grid', () => {
         const size = (v: number) => ({ type: TableSizeType.SPECIFIED, width: { v } });
         const rows = ['ABC', 'DEF'].map((letters) => T.TABLE_ROW_START + [...letters].map((c) =>
-            T.TABLE_CELL_START + c + '\r\n' + T.TABLE_CELL_END).join('') + T.TABLE_ROW_END);
+            `${T.TABLE_CELL_START + c}\r\n${T.TABLE_CELL_END}`).join('') + T.TABLE_ROW_END);
         const table = T.TABLE_START + rows.join('') + T.TABLE_END;
-        const stream = table + '\r\n';
+        const stream = `${table}\r\n`;
         const separators = [...stream].flatMap((c, i) => c === '\r' ? [i] : []);
         const anchor = stream.indexOf('C') - 1;
         const source = createDocumentData('restored-grid', {
@@ -235,11 +240,10 @@ describe('tracked table formatting', () => {
         });
         const cell = (v: number) => ({ size: size(v), tcWidthType: 'dxa' as const });
         const trHeight = { hRule: TableRowHeightRule.AUTO, val: { v: 0 } };
-        source.tableSource = { t: { ...tableDocument().tableSource!.t, size: { type: TableSizeType.UNSPECIFIED, width: { v: 0 } },
-            tableColumns: [30, 30, 1, 29, 30].map((v) => ({ size: size(v) })), tableRows: [
-                { trHeight, tableCells: [{ ...cell(61), columnSpan: 3 }, cell(29), cell(30)] },
-                { trHeight, tableCells: [cell(30), cell(30), cell(30)] },
-            ] } };
+        source.tableSource = { t: { ...tableDocument().tableSource!.t, size: { type: TableSizeType.UNSPECIFIED, width: { v: 0 } }, tableColumns: [30, 30, 1, 29, 30].map((v) => ({ size: size(v) })), tableRows: [
+            { trHeight, tableCells: [{ ...cell(61), columnSpan: 3 }, cell(29), cell(30)] },
+            { trHeight, tableCells: [cell(30), cell(30), cell(30)] },
+        ] } };
         const bed = createTestBed(source);
         try {
             const vote = { kind: 'decision', revisionId: 'cell', decision: 'reject', author: editor, date: '2026-12-07' } as const;
@@ -256,13 +260,16 @@ describe('tracked table formatting', () => {
     });
 
     it.each([
-        ['deleteTableCell', 'accept', true, false], ['deleteTableCell', 'reject', false, false],
-        ['insert', 'accept', false, false], ['insert', 'reject', true, false], ['insert', 'reject', true, true],
+        ['deleteTableCell', 'accept', true, false],
+        ['deleteTableCell', 'reject', false, false],
+        ['insert', 'accept', false, false],
+        ['insert', 'reject', true, false],
+        ['insert', 'reject', true, true],
     ] as const)('%s with %s keeps the review decision, cell text and shared grid together (reserved trailing column: %s)', (kind, decision, remove, reserved) => {
         const source = tableDocument();
         const body = source.body!;
         const table = source.tableSource!.t;
-        const cell = T.TABLE_CELL_START + 'B\r\n' + T.TABLE_CELL_END;
+        const cell = `${T.TABLE_CELL_START}B\r\n${T.TABLE_CELL_END}`;
         const end = body.dataStream.indexOf(T.TABLE_ROW_END);
         body.dataStream = body.dataStream.slice(0, end) + cell + body.dataStream.slice(end);
         body.tables![0].endIndex += cell.length;
@@ -301,7 +308,11 @@ describe('tracked table formatting', () => {
         const width = { type: TableSizeType.SPECIFIED, width: { v: 100 } };
         const bed = tableFixture({
             rowWidth: {
-                kind: 'format', target: 'tableRow', tableId: 't', spans: [{ start: 1, end: 2 }], author: editor,
+                kind: 'format',
+                target: 'tableRow',
+                tableId: 't',
+                spans: [{ start: 1, end: 2 }],
+                author: editor,
                 properties: [{ key: 'preferredTableWidth', before: width, after: width }],
             },
         });
@@ -334,8 +345,10 @@ describe('tracked table formatting', () => {
     });
 
     it.each([
-        { accepted: 'visible', acceptFirst: true }, { accepted: 'visible', acceptFirst: false },
-        { accepted: 'hidden', acceptFirst: true }, { accepted: 'hidden', acceptFirst: false },
+        { accepted: 'visible', acceptFirst: true },
+        { accepted: 'visible', acceptFirst: false },
+        { accepted: 'hidden', acceptFirst: true },
+        { accepted: 'hidden', acceptFirst: false },
     ])('keeps the $accepted resize when acceptFirst is $acceptFirst', ({ accepted, acceptFirst }) => {
         const date = '2026-12-06T00:00:00Z';
         const revisions: NonNullable<IDocumentBody['revisions']> = {};
@@ -343,15 +356,13 @@ describe('tracked table formatting', () => {
         for (const [id, width] of [['visible', 100], ['hidden', 125]] as const) {
             const format = { kind: 'format' as const, tableId: 't', spans: [{ start: 0, end: 1 }], author: { id, name: id }, date };
             revisions[id] = { ...format, target: 'table', properties: [{ key: 'size', before: size(80), after: size(width) }] };
-            revisions[id + '-grid'] = { ...format, target: 'tableGrid', tableSizeRevisionId: id,
-                properties: [{ key: 'tableColumns', before: [{ size: size(80) }], after: [{ size: size(width) }] }] };
+            revisions[`${id}-grid`] = { ...format, target: 'tableGrid', tableSizeRevisionId: id, properties: [{ key: 'tableColumns', before: [{ size: size(80) }], after: [{ size: size(width) }] }] };
         }
         const bed = tableFixture(revisions);
         try {
             const rejected = accepted === 'visible' ? 'hidden' : 'visible';
             for (const revisionId of (acceptFirst ? [accepted, rejected] : [rejected, accepted])) {
-                const vote = { kind: 'decision' as const, revisionId, groupRevisionIds: [revisionId, revisionId + '-grid'],
-                    decision: revisionId === accepted ? 'accept' as const : 'reject' as const, author: editor, date };
+                const vote = { kind: 'decision' as const, revisionId, groupRevisionIds: [revisionId, `${revisionId}-grid`], decision: revisionId === accepted ? 'accept' as const : 'reject' as const, author: editor, date };
                 const actions = buildDocumentReviewActions(bed.doc, '', vote);
                 validateDocumentReviewSubmission(bed.doc, '', actions, vote, editor.id);
                 bed.doc.apply(actions);
@@ -476,13 +487,12 @@ describe('tracked table formatting', () => {
         try {
             const before = structuredClone(bed.doc.getBody()!);
             const firstRow = bed.doc.getSnapshot().tableSource!.t.tableRows[0];
-            const row = T.TABLE_ROW_START + T.TABLE_CELL_START + '\r\n' + T.TABLE_CELL_END + T.TABLE_ROW_END;
+            const row = `${T.TABLE_ROW_START + T.TABLE_CELL_START}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
             const position = before.dataStream.indexOf(T.TABLE_END);
             const json = JSONX.getInstance();
             const insert = JSONX.compose(json.insertOp(['tableSource', 't', 'tableRows', 1], firstRow), json.editOp([
                 { t: TextXActionType.RETAIN, len: position },
-                { t: TextXActionType.INSERT, len: row.length, body: { dataStream: row,
-                    paragraphs: [{ startIndex: 2, paragraphId: 'new-cell' }], sectionBreaks: [{ startIndex: 3, sectionId: 'new-section' }] } },
+                { t: TextXActionType.INSERT, len: row.length, body: { dataStream: row, paragraphs: [{ startIndex: 2, paragraphId: 'new-cell' }], sectionBreaks: [{ startIndex: 3, sectionId: 'new-section' }] } },
             ], ['body']));
             const proposal = buildSuggestedDocumentEdit(bed.doc, '', insert, editor);
             validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(proposal.actions)), proposal.submission, editor.id);

@@ -100,6 +100,7 @@ export {
     AlignOperationCommand,
     AlignRightCommand,
 } from './commands/commands/paragraph-align.command';
+export { ISelectedDocReferenceUpdater } from './commands/commands/refresh-header-footer-fields.command';
 export { ReplaceTextRunsCommand } from './commands/commands/replace-content.command';
 export {
     CoverContentCommand,
@@ -149,6 +150,7 @@ export { MoveSelectionOperation } from './commands/operations/doc-cursor.operati
 export type { IMoveCursorOperationParams } from './commands/operations/doc-cursor.operation';
 export { MoveCursorOperation } from './commands/operations/doc-cursor.operation';
 export { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST, DOC_REVIEW_OPERATION_ID, DOC_REVIEW_PANEL, DOC_REVIEW_RIBBON_TAB, openDocReviewPanel } from './commands/operations/doc-review.operation';
+export type { IDocReviewComments, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';
 export { SetDocZoomRatioOperation } from './commands/operations/set-doc-zoom-ratio.operation';
 export type { ISetDocZoomRatioOperationParams } from './commands/operations/set-doc-zoom-ratio.operation';
 export { getCommandSkeleton } from './commands/util';
@@ -284,10 +286,8 @@ export type { IDocRange } from './services/selection/range-interface';
 export { convertPositionsToRectRanges, RectRange } from './services/selection/rect-range';
 export { getCanvasOffsetByEngine, getTextRangeFromCharIndex } from './services/selection/selection-utils';
 export { getAnchorBounding, getLineBounding, TEXT_RANGE_LAYER_INDEX, TextRange } from './services/selection/text-range';
-export { ISelectedDocReferenceUpdater } from './commands/commands/refresh-header-footer-fields.command';
 export { whenDocAndEditorFocused } from './shortcuts/utils';
 export { DOC_VERTICAL_PADDING } from './types/const/padding';
-export type { IDocReviewComments, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';
 export { EditorColorPicker } from './views/EditorColorPicker';
 export { BulletListTypePicker, OrderListTypePicker } from './views/list-type-picker/Picker';
 export { MOBILE_DOC_ELEMENT_MENU, MobileDocElementMenu } from './views/mobile-element-menu/MobileDocElementMenu';

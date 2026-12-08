@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, DocumentReviewView, IDocumentBody, IDocumentData, IDocumentReviewDiagnostic, IDocumentReviewFilter, IDocumentRevision, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType, TextXAction } from '@univerjs/core';
 import type { DocumentWriteMode, IDocumentReviewDecisionResult, IHeaderFooterProps } from '@univerjs/docs';
-import type { IFDocumentTextRange } from './utils';
 import {
     BooleanNumber,
     createSectionId,
@@ -57,6 +56,7 @@ import {
     ReviewDocumentRevisionCommand,
     SetDocumentNameCommand,
 } from '@univerjs/docs';
+import type { IFDocumentTextRange } from './utils';
 import { FDocumentParagraph } from './f-document-paragraph';
 import { FDocumentObjectPermission, FDocumentPermission } from './f-document-permission';
 import { DocsSectionUnsupportedDocumentFlavorError, FDocumentSection } from './f-document-section';

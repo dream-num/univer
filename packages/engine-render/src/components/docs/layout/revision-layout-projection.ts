@@ -155,7 +155,8 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
             if (resizeGrid) changes.push(...getTableFormatRestorations(tables, body, resizeGrid));
             for (const { path, current, previous } of changes) {
                 const target = ['tableSource', ...path];
-                const op: JSONXActions = previous === undefined ? json.removeOp(target, current)
+                const op: JSONXActions = previous === undefined
+                    ? json.removeOp(target, current)
                     : current === undefined ? json.insertOp(target, previous) : json.replaceOp(target, current, previous);
                 tables = (JSONX.apply({ ...document, tableSource: tables }, op) as unknown as IDocumentData).tableSource!;
             }
@@ -444,7 +445,8 @@ function markFormattingRuns(runs: IDocumentReviewTextRun[], revisions: NonNullab
     const resizeParts = new Set([...getTableResizeGroups({ revisions }).values()].flat());
     const spans = Object.entries(revisions).flatMap(([id, revision]) =>
         revision.kind === 'format' && revision.target !== 'table' && revision.target !== 'tableGrid' && !resizeParts.has(id)
-            ? revision.spans.map(({ start, end }) => ({ start, end, id })) : []
+            ? revision.spans.map(({ start, end }) => ({ start, end, id }))
+            : []
     ).sort((left, right) => left.start - right.start || left.end - right.end);
     if (!spans.length) return runs;
     const result: IDocumentReviewTextRun[] = [];

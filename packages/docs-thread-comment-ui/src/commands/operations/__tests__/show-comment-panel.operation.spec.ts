@@ -28,13 +28,13 @@ import {
 } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
+import { DOC_REVIEW_PANEL, openDocReviewPanel } from '@univerjs/docs-ui';
 import { DrawingManagerService, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
 import { ComponentManager, ISidebarService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DOC_REVIEW_PANEL, openDocReviewPanel } from '@univerjs/docs-ui';
 import { DocThreadCommentService } from '../../../services/doc-thread-comment.service';
 import {
     AddDocDrawingCommentOperation,

@@ -370,7 +370,10 @@ describe('selection utils', () => {
         const glyph = { count: 1, content: '中', parent: divide };
         divide.glyphGroup.push(glyph);
         expect(getParagraphInfoByGlyph(glyph as never, '\u0010中文 abc\r')).toEqual({
-            st: 0, ed: 7, content: '\u0010中文 abc\r', nodeIndex: 1,
+            st: 0,
+            ed: 7,
+            content: '\u0010中文 abc\r',
+            nodeIndex: 1,
         });
     });
     beforeEach(() => {

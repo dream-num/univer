@@ -39,8 +39,7 @@ export class DocsThreadCommentResourceController extends Disposable {
     ) {
         super();
         const type = UniverInstanceType.UNIVER_DOC;
-        const attach = (doc: DocumentDataModel) => doc.disposeWithMe(registerDocumentReviewCommentLookup(doc,
-            (id) => this._threadCommentModel.getComment(doc.getUnitId(), DEFAULT_DOC_SUBUNIT_ID, id) ??
+        const attach = (doc: DocumentDataModel) => doc.disposeWithMe(registerDocumentReviewCommentLookup(doc, (id) => this._threadCommentModel.getComment(doc.getUnitId(), DEFAULT_DOC_SUBUNIT_ID, id) ??
                 this._threadCommentModel.getUnit(doc.getUnitId(), true).find((thread) => thread.subUnitId === DEFAULT_DOC_SUBUNIT_ID && thread.root.id === id)?.root));
         this._instances.getAllUnitsForType<DocumentDataModel>(type).forEach(attach);
         this.disposeWithMe(this._instances.getTypeOfUnitAdded$<DocumentDataModel>(type).subscribe(({ unit }) => attach(unit)));

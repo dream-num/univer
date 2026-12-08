@@ -16,7 +16,6 @@
 
 import type { BooleanNumber, DocumentDataModel, ICommand, IHeaderAndFooterBase, IMutationInfo, JSONXActions } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     CommandType,
     DocumentFlavor,
@@ -26,6 +25,7 @@ import {
     JSONX,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { getEmptyHeaderFooterBody } from '../../utils/header-footer-body';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 

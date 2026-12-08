@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, IAccessor, ICommand, IDisposable, IMutationInfo, ITextRangeParam, JSONXActions } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
-import type { IDocDrawing } from '../../services/doc-drawing.service';
 import {
     CommandType,
     DrawingTypeEnum,
@@ -31,6 +30,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, DocReviewService, DocSelectionManagerService, getContentInsertRange, normalizeTextRange, RichTextEditingMutation } from '@univerjs/docs';
+import type { IDocDrawing } from '../../services/doc-drawing.service';
 import { IDocDrawingAdapterService } from '../../services/doc-drawing-adapter.service';
 import { findDocDrawing } from '../../services/doc-drawing-source';
 

@@ -245,7 +245,11 @@ export class DocMoveCursorController extends Disposable {
                 const nextOffset = skeleton.findCharIndexByPosition(adjacent);
                 if (nextOffset != null) {
                     this._textSelectionManagerService.replaceDocRanges([{
-                        startOffset: anchorOffset, endOffset: nextOffset, startNodePosition: anchorNode, endNodePosition: adjacent, style,
+                        startOffset: anchorOffset,
+                        endOffset: nextOffset,
+                        startNodePosition: anchorNode,
+                        endNodePosition: adjacent,
+                        style,
                     }], undefined, false);
                     this._scrollToFocusNodePosition(docDataModel.getUnitId(), nextOffset);
                     return;
@@ -449,7 +453,10 @@ export class DocMoveCursorController extends Disposable {
                 const offset = edge && skeleton.findCharIndexByPosition(edge);
                 if (edge && offset != null) {
                     this._textSelectionManagerService.replaceDocRanges([{
-                        startOffset: offset, endOffset: offset, startNodePosition: edge, style,
+                        startOffset: offset,
+                        endOffset: offset,
+                        startNodePosition: edge,
+                        style,
                     }], undefined, false);
                     this._scrollToFocusNodePosition(docDataModel.getUnitId(), offset);
                     return;

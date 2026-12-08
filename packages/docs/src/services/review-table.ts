@@ -158,7 +158,9 @@ export function reviewCompetingResizes(body: IDocumentBody, size: IDocumentForma
         if (id === grid.tableSizeRevisionId || peer.kind !== 'format' || peer.tableId !== size.tableId ||
             peerGrid.kind !== 'format' || peerGrid.tableSizeRevisionId !== id || changedColumn(peerGrid) !== column ||
             !Tools.diffValue(peer.properties[0].before, size.properties[0].before) ||
-            !Tools.diffValue(peerGrid.properties[0].before, grid.properties[0].before)) continue;
+            !Tools.diffValue(peerGrid.properties[0].before, grid.properties[0].before)) {
+            continue;
+        }
 
         // Rejecting the visible proposal exposes another pending proposal. Accepting one
         // establishes the width that each remaining proposal must restore on rejection.

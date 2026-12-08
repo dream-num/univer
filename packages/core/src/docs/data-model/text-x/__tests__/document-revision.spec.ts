@@ -59,8 +59,7 @@ describe('tracked document text', () => {
             dataStream: 'AB\rC\r\n',
             paragraphs: [{ startIndex: 2, paragraphId: 'para_source' }, { startIndex: 4, paragraphId: 'para_source_restored_1' }],
             revisions: {
-                mark: { kind: 'deleteParagraphMark', author: { name: 'Alice' }, at: { offset: 1, bias: 'left' },
-                    fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_source' }] } },
+                mark: { kind: 'deleteParagraphMark', author: { name: 'Alice' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_source' }] } },
             },
         };
         const actions = buildDocumentRevisionDecision(pending, 'mark', 'reject');
@@ -91,7 +90,7 @@ describe('tracked document text', () => {
                     const accept = revision.author.id === 'B' ? keepInput : keepDeletion;
                     TextX.apply(body, buildDocumentRevisionDecision(body, id, accept ? 'accept' : 'reject'));
                 }
-                const text = '0' + (keepDeletion ? '' : '12') + (keepInput ? '乙🙂' : '') + (keepDeletion ? '' : '345') + '67\r\n';
+                const text = `0${keepDeletion ? '' : '12'}${keepInput ? '乙🙂' : ''}${keepDeletion ? '' : '345'}67\r\n`;
                 expect(body.dataStream).toBe(text);
                 expect(body.revisions).toBeUndefined();
             }
@@ -102,10 +101,10 @@ describe('tracked document text', () => {
         const body = { dataStream: 'abcd xyz\r\n' };
         let id = 0;
         const move = trackDocumentTextActions(body, [
-            ...remove(0, 4), ...insert(4, 'abcd'),
-        ], { id: 'A', name: 'A' }, () => 'A' + ++id, '2026-01-01T00:00:00Z', true);
-        const peer = track(body, [{ t: TextXActionType.RETAIN, len: 2 }, { t: TextXActionType.INSERT, len: 3,
-            body: { dataStream: '乙🙂', customRanges: [], customDecorations: [], textRuns: [] } }], 'B');
+            ...remove(0, 4),
+            ...insert(4, 'abcd'),
+        ], { id: 'A', name: 'A' }, () => `A${++id}`, '2026-01-01T00:00:00Z', true);
+        const peer = track(body, [{ t: TextXActionType.RETAIN, len: 2 }, { t: TextXActionType.INSERT, len: 3, body: { dataStream: '乙🙂', customRanges: [], customDecorations: [], textRuns: [] } }], 'B');
         const result = converge(body, move, peer, priority);
         expect(result.dataStream).toBe(' xyzab乙🙂cd\r\n');
         expect(getDocumentReviewedText(result, 'original')).toBe(body.dataStream);
@@ -142,7 +141,8 @@ describe('tracked document text', () => {
     it.each([0, 2, 4])('restores paragraph identity and current formatting when rejecting a split at %s', (at) => {
         const body: IDocumentBody = { dataStream: 'abcd\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'para_original' }] };
         const change: TextXAction = { t: TextXActionType.INSERT, len: 1, body: {
-            dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }],
+            dataStream: '\r',
+            paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }],
         } };
         TextX.apply(body, track(body, [{ t: TextXActionType.RETAIN, len: at }, change], 'A'));
         expect(body.paragraphs).toHaveLength(2);
@@ -161,7 +161,8 @@ describe('tracked document text', () => {
         };
         const original = structuredClone(body);
         const split: TextXAction = { t: TextXActionType.INSERT, len: 1, body: {
-            dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }],
+            dataStream: '\r',
+            paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }],
         } };
         TextX.apply(body, track(body, [{ t: TextXActionType.RETAIN, len: 1 }, split], 'A'));
         TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
@@ -187,8 +188,7 @@ describe('tracked document text', () => {
         const body: IDocumentBody = {
             dataStream: '交付期为七天。\r\n',
             revisions: {
-                old: { kind: 'delete', at: { offset: 4, bias: 'left' }, order: 0, source: { part: 'body', order: 0 },
-                    author: { name: '甲' }, fragment: { dataStream: '三十天' } },
+                old: { kind: 'delete', at: { offset: 4, bias: 'left' }, order: 0, source: { part: 'body', order: 0 }, author: { name: '甲' }, fragment: { dataStream: '三十天' } },
                 added: { kind: 'insert', author: { name: '乙' }, spans: [{ start: 4, end: 6 }] },
             },
         };
@@ -350,8 +350,7 @@ describe('tracked document text', () => {
         const base: IDocumentBody = { dataStream: 'alpha source beta\r\n' };
         let id = 0;
         const edits = {
-            A: trackDocumentTextActions(base, [...remove(6, 6), ...insert(5, 'source')],
-                { id: 'A', name: 'A' }, () => 'A' + ++id, '2026-01-01T00:00:00Z', true),
+            A: trackDocumentTextActions(base, [...remove(6, 6), ...insert(5, 'source')], { id: 'A', name: 'A' }, () => `A${++id}`, '2026-01-01T00:00:00Z', true),
             B: track(base, insert(8, '乙'), 'B'),
             C: track(base, insert(10, '🙂'), 'C'),
         };
@@ -680,7 +679,8 @@ describe('tracked document text', () => {
         const link = { rangeType: CustomRangeType.HYPERLINK, rangeId: 'link', startIndex: 0, endIndex: 4, properties: { url } };
         const body: IDocumentBody = { dataStream: 'Alpha\r\n', customRanges: [link] };
         const edit: TextXAction = { t: TextXActionType.RETAIN, len: 5, body: {
-            dataStream: '', customRanges: [{ ...link, properties: { url: 'https://example.test/new' } }],
+            dataStream: '',
+            customRanges: [{ ...link, properties: { url: 'https://example.test/new' } }],
         } };
         TextX.apply(body, track(body, [edit], 'A'));
         expect(body.revisions).toMatchObject({ A1: { target: 'fieldCode' }, A2: { target: 'fieldCode' } });
@@ -691,16 +691,13 @@ describe('tracked document text', () => {
     });
 
     it('restores the stale flag and absent cache when rejecting a REF refresh', () => {
-        const field = { rangeId: 'ref', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 4,
-            properties: { fieldType: 'REF', instruction: 'REF mark', dirty: 1 } };
+        const field = { rangeId: 'ref', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 4, properties: { fieldType: 'REF', instruction: 'REF mark', dirty: 1 } };
         const body: IDocumentBody = { dataStream: '\x1Fold\x1E\r\n', customRanges: [structuredClone(field)] };
         const edit: TextXAction[] = [
             { t: TextXActionType.RETAIN, len: 1 },
             { t: TextXActionType.INSERT, len: 3, body: { dataStream: 'new' }, valueRangeId: 'ref' },
             { t: TextXActionType.DELETE, len: 3, valueRangeId: 'ref' },
-            { t: TextXActionType.RETAIN, len: 0, rangeUpdates: [{ rangeId: 'ref',
-                range: { ...field, properties: { ...field.properties, cachedResult: 'new', dirty: 0 } },
-                propertyPaths: [['cachedResult'], ['dirty']] }] },
+            { t: TextXActionType.RETAIN, len: 0, rangeUpdates: [{ rangeId: 'ref', range: { ...field, properties: { ...field.properties, cachedResult: 'new', dirty: 0 } }, propertyPaths: [['cachedResult'], ['dirty']] }] },
         ];
         TextX.apply(body, track(body, edit, 'A'));
         TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));

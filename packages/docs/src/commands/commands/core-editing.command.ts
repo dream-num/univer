@@ -16,15 +16,14 @@
 
 import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ITextRange, Nullable, UpdateDocsAttributeType } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     BuildTextUtils,
     CommandType,
     DeleteDirection,
     generateRandomId,
     getRichTextEditPath,
-    inheritDocumentHyperlink,
     ICommandService,
+    inheritDocumentHyperlink,
     IUniverInstanceService,
     JSONX,
     TextX,
@@ -32,9 +31,10 @@ import {
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
-import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import type { IDeletedFragmentRange, IDocumentReviewSubmission } from '../../services/doc-review.service';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { buildFragmentDeleteEdit, DocReviewService } from '../../services/doc-review.service';
+import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DOC_DELETE_CARET, RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export interface IInsertTextCommandParams {
@@ -196,7 +196,11 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
             if (!suggest || !startNodePosition || direction !== DeleteDirection.RIGHT) return false;
             const { userID, name } = accessor.get(UserManagerService).getCurrentUser();
             const submission: Extract<IDocumentReviewSubmission, { kind: 'suggest' }> = {
-                kind: 'suggest', fragmentDelete: params.fragmentDelete, author: { id: userID, name }, date: new Date().toISOString(), revisionIds: [],
+                kind: 'suggest',
+                fragmentDelete: params.fragmentDelete,
+                author: { id: userID, name },
+                date: new Date().toISOString(),
+                revisionIds: [],
             };
             const edit = buildFragmentDeleteEdit(docDataModel, segmentId ?? '', params.fragmentDelete, submission.author, submission.date, () => {
                 const id = generateRandomId();
@@ -205,9 +209,15 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
             });
             if (!edit) return false;
             return !!commandService.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
-                unitId, segmentId, actions: edit.actions, reviewSubmission: submission, debounce: true,
+                unitId,
+                segmentId,
+                actions: edit.actions,
+                reviewSubmission: submission,
+                debounce: true,
                 textRanges: [{ startOffset, endOffset: startOffset, collapsed: true, startNodePosition: {
-                    ...startNodePosition, isBack: false, fragmentPosition: { revisionId: edit.caretId, offset: 0 },
+                    ...startNodePosition,
+                    isBack: false,
+                    fragmentPosition: { revisionId: edit.caretId, offset: 0 },
                 } }],
             });
         }
@@ -249,14 +259,16 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
 
         const path = getRichTextEditPath(docDataModel, segmentId);
         const textActions = jsonX.editOp(textX.serialize(), path);
-        doMutation.params.actions = suggest ? textActions : appendRemovedDrawingActions(
-            textActions,
-            docDataModel,
-            body,
-            start,
-            end + 1,
-            segmentId
-        );
+        doMutation.params.actions = suggest
+            ? textActions
+            : appendRemovedDrawingActions(
+                textActions,
+                docDataModel,
+                body,
+                start,
+                end + 1,
+                segmentId
+            );
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,

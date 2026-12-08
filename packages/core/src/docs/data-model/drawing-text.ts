@@ -40,10 +40,10 @@ interface ILegacyShapeText {
 
 function plainDrawingTextBody(source?: ILegacyShapeText): IDocumentBody {
     const text = (typeof source?.text === 'string' ? source.text : '').replace(/\r\n|\n/g, '\r');
-    const dataStream = text + '\r\n';
+    const dataStream = `${text}\r\n`;
     const paragraphs: NonNullable<IDocumentBody['paragraphs']> = [];
     for (let offset = dataStream.indexOf('\r'); offset !== -1; offset = dataStream.indexOf('\r', offset + 1)) {
-        paragraphs.push({ startIndex: offset, paragraphId: 'shape-text-' + paragraphs.length });
+        paragraphs.push({ startIndex: offset, paragraphId: `shape-text-${paragraphs.length}` });
     }
     const style: ITextStyle = {};
     if (source?.fontFamily) style.ff = source.fontFamily;

@@ -43,8 +43,7 @@ function previousProperties(earlier: Properties, later: Properties): Properties 
 }
 
 /** Use the newer ownership rule only for unambiguous runs. Threads and captured deletions keep their anchors. */
-export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction[], author: IDocumentRevisionAuthor, date: string,
-    createId: () => string, replied: ReadonlySet<string>): TextXAction[] | undefined {
+export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction[], author: IDocumentRevisionAuthor, date: string, createId: () => string, replied: ReadonlySet<string>): TextXAction[] | undefined {
     if (!body.revisions || !author.id) return;
     const protectedIds = new Set(replied);
     const owners: Array<{ id: string; revision: IDocumentFormatRevision } & IDocumentRevisionSpan> = [];

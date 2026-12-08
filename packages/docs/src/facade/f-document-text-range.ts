@@ -15,10 +15,10 @@
  */
 
 import type { Injector, ITextStyle } from '@univerjs/core';
-import type { FDocument, FDocumentTrackedChanges } from './f-document';
-import type { IFDocumentTextRange } from './utils';
 import { DataStreamTreeTokenType, getDocumentReviewedText, ICommandService, Tools, UpdateDocsAttributeType } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
+import type { FDocument, FDocumentTrackedChanges } from './f-document';
+import type { IFDocumentTextRange } from './utils';
 import { buildPlainTextInsertBody, normalizePlainTextDataStream, replaceBodyRange, retainBodyRange } from './utils';
 
 /** A clipped text-style run in document offsets. */

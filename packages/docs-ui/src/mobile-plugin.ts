@@ -15,7 +15,6 @@
  */
 
 import type { Dependency, DocumentDataModel } from '@univerjs/core';
-import type { IUniverDocsUIConfig } from './config/config';
 import {
     DependentOn,
     ICommandService,
@@ -37,6 +36,7 @@ import {
 } from '@univerjs/docs';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverMobileUIPlugin } from '@univerjs/ui';
+import type { IUniverDocsUIConfig } from './config/config';
 import pkg from '../package.json';
 import {
     AfterSpaceCommand,

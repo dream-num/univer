@@ -15,8 +15,6 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
-import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import {
     dateKit,
     Disposable,
@@ -28,6 +26,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
+import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { IThreadCommentDataSourceService } from '../services/tc-datasource.service';
 import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
 
@@ -101,7 +101,11 @@ export class ThreadCommentModel extends Disposable {
     }
 
     private _visible(unitId: string, subUnitId: string, root: IThreadComment | undefined): boolean {
-        if (root) for (const filter of this._visibilityFilters) if (!filter(unitId, subUnitId, root)) return false;
+        if (root) {
+            for (const filter of this._visibilityFilters) {
+                if (!filter(unitId, subUnitId, root)) return false;
+            }
+        }
         return true;
     }
 
@@ -109,6 +113,7 @@ export class ThreadCommentModel extends Disposable {
         const root = this._ensureCommentMap(unitId, subUnitId).get(id);
         if (root && !root.parentId) this._commentUpdate$.next({ unitId, subUnitId, type: 'syncUpdate', payload: root });
     }
+
     private _commentsMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _threadMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _syncVersions = new Map<string, number>();

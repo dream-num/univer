@@ -52,10 +52,14 @@ export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentRe
     if (review?.schemaVersion === 8) return 8;
     if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) =>
         ('tableCell' in r && r.tableCell?.controlContents) ||
-        (r.kind === 'format' && r.target === 'tableCell' && r.properties.some((p) => p.key === 'rowSpan'))))) return 8;
+        (r.kind === 'format' && r.target === 'tableCell' && r.properties.some((p) => p.key === 'rowSpan'))))) {
+        return 8;
+    }
     if (review?.schemaVersion === 7) return 7;
-    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) => r.kind === 'deleteTableCell' || r.kind === 'insert' && r.tableCell ||
-        r.kind === 'format' && r.properties.some((p) => (r.target === 'fieldCode' && p.key === 'originalNumber') || (r.target === 'tableCell' && p.key === 'columnSpan'))))) return 7;
+    if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((r) => r.kind === 'deleteTableCell' || (r.kind === 'insert' && r.tableCell) ||
+        (r.kind === 'format' && r.properties.some((p) => (r.target === 'fieldCode' && p.key === 'originalNumber') || (r.target === 'tableCell' && p.key === 'columnSpan')))))) {
+        return 7;
+    }
     if (review?.schemaVersion === 6 || bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.kind === 'format' && revision.target === 'fieldCode'))) return 6;
     if (review?.schemaVersion === 5) return 5;
     if (bodies.some((body) => Object.values(body?.revisions ?? {}).some((revision) => revision.moveId || revision.kind === 'deleteTableRow'))) return 5;
@@ -72,7 +76,9 @@ export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentRe
         const noteOffsets = body.customRanges?.filter(isNoteReference).map((range) => range.startIndex).sort((a, b) => a - b);
         if (revisions.some((rev) => 'spans' in rev
             ? containsReviewMarker(rev.spans, noteOffsets)
-            : rev.fragment.customRanges?.some(isNoteReference))) return 3;
+            : rev.fragment.customRanges?.some(isNoteReference))) {
+            return 3;
+        }
         if (minimum === 2) continue;
         const markers = body.customBlocks?.filter((block) => block.blockType === BlockType.ANNOTATION_REFERENCE)
             .map((block) => block.startIndex)
@@ -81,7 +87,9 @@ export function getDocumentReviewSchema(doc: Partial<IDocumentData>): DocumentRe
             ? containsReviewMarker(revision.spans, markers)
             : revision.commentReferenceId || revision.fragment.customBlocks?.some((block) => block.blockType === BlockType.ANNOTATION_REFERENCE))) {
             minimum = 2;
-        } else minimum = 1;
+        } else {
+            minimum = 1;
+        }
     }
     return minimum;
 }
@@ -169,7 +177,9 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
             if (index < 0) continue;
             if (row.cells.length === 1) {
                 return getRemovableInsertionSpans(body, {
-                    kind: 'deleteTableRow', author: revision.author, tableRow: revision.tableCell,
+                    kind: 'deleteTableRow',
+                    author: revision.author,
+                    tableRow: revision.tableCell,
                     spans: [{ start: row.start, end: row.start + 1 }],
                 });
             }
@@ -197,7 +207,9 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
     // Both stories and table cells keep their final paragraph when its insertion mark is rejected.
     return revision.spans.filter(({ start, end }) => {
         if (end !== start + 1 || !body.dataStream.startsWith('\r\n', start) ||
-            (start + 2 !== body.dataStream.length && body.dataStream[start + 2] !== DataStreamTreeTokenType.TABLE_CELL_END)) return true;
+            (start + 2 !== body.dataStream.length && body.dataStream[start + 2] !== DataStreamTreeTokenType.TABLE_CELL_END)) {
+            return true;
+        }
         if (!revision.moveId) return false;
         // Rejecting a whole move also removes its text. The preceding paragraph can then terminate the story.
         const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
@@ -358,7 +370,9 @@ export function getFieldCodeReviewDependencies(body: IDocumentBody): ReadonlyMap
         });
         for (const id of members) {
             const peers = related.get(id) ?? new Set<string>();
-            for (const other of members) if (other !== id) peers.add(other);
+            for (const other of members) {
+                if (other !== id) peers.add(other);
+            }
             related.set(id, peers);
         }
     }

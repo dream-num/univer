@@ -74,7 +74,8 @@ it('keeps the forward paragraph decision stable when it builds Undo and accepts 
             const deletion = (component.e as TextXAction[]).find((action) => action.t === TextXActionType.DELETE)!;
             const inverse = TextX.invert([deletion]);
             expect(inverse.find((action) => action.t === TextXActionType.INSERT)?.body).toMatchObject({
-                [PRESERVE_INSERTED_PARAGRAPH_IDS]: true, [RESTORE_INSERTED_PARAGRAPH_IDS]: true,
+                [PRESERVE_INSERTED_PARAGRAPH_IDS]: true,
+                [RESTORE_INSERTED_PARAGRAPH_IDS]: true,
             });
         });
         expect(JSON.stringify(wire)).toBe(original);
@@ -106,11 +107,11 @@ it.each(['native', 'nested', 'separate', 'online'] as const)('groups imported te
             x: { kind: 'insert', author, spans: [{ start: 0, end: 1 }], source: origin('8', 0) },
             p: { kind: 'insertParagraphMark', author, spans: [{ start: 1, end: 2 }], source: origin('7', 2) },
             y: { kind: 'insert', author, spans: [{ start: 2, end: 3 }], source: origin('9', 3) },
-            ...(mode === 'nested' || mode === 'separate' ? {
-                z: { kind: 'delete' as const, author: { name: 'B' }, at: { offset: 1, bias: 'left' as const },
-                    source: origin('6', 1), fragment: { dataStream: 'Z' },
-                    sourceSpans: mode === 'nested' ? [{ revisionId: 'x', start: 0, end: 1 }] : undefined },
-            } : {}),
+            ...(mode === 'nested' || mode === 'separate'
+                ? {
+                    z: { kind: 'delete' as const, author: { name: 'B' }, at: { offset: 1, bias: 'left' as const }, source: origin('6', 1), fragment: { dataStream: 'Z' }, sourceSpans: mode === 'nested' ? [{ revisionId: 'x', start: 0, end: 1 }] : undefined },
+                }
+                : {}),
         },
     });
     const bed = createTestBed(source);
@@ -144,8 +145,12 @@ it.each([true, false])('checks annotation-card membership again after a direct e
         await doc.getPermission().setPoint(UnitAction.Edit, true);
         expect(doc.insertText(1, ' ', '', 'direct')).toBe(true);
         expect(() => buildDocumentReviewActions(bed.doc, '', {
-            kind: 'decision', decision: 'reject', author: { name: 'Reader' }, date: '2026-01-01T00:00:00Z',
-            revisionId: 'left', groupRevisionIds: members,
+            kind: 'decision',
+            decision: 'reject',
+            author: { name: 'Reader' },
+            date: '2026-01-01T00:00:00Z',
+            revisionId: 'left',
+            groupRevisionIds: members,
         })).toThrow('changed revision group');
         const after = doc.save();
         expect(Object.keys(after.body!.revisions!)).toHaveLength(3);

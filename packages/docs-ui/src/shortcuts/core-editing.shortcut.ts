@@ -17,7 +17,6 @@
 import type { IShortcutItem } from '@univerjs/ui';
 import { DataStreamTreeTokenType } from '@univerjs/core';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
-
 import { EnterCommand, InsertDocControlCharacterCommand } from '../commands/commands/auto-format.command';
 import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
 import { CloseHeaderFooterCommand } from '../commands/commands/doc-header-footer.command';

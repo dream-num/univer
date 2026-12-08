@@ -15,10 +15,10 @@
  */
 
 import type { IDocumentBody, IDocumentDeletedTableCellRevision, IDocumentFormatRevision, ITable, ITableColumn, ITables, IWidthInTableSize } from '../../../types/interfaces/i-document-data';
+import type { IRetainAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType, NumberUnitType, TableSizeType } from '../../../types/interfaces/i-document-data';
 import { DataStreamTreeTokenType as Token } from '../types';
-import type { IRetainAction } from './action-types';
 
 export type TableFormatTarget = 'table' | 'tableGrid' | 'tableRow' | 'tableCell';
 type TableFormat = IDocumentFormatRevision & { target: TableFormatTarget; tableId: string };
@@ -61,12 +61,17 @@ export function getTableFormatPositions(body: IDocumentBody, id: string): ITable
     return { table: ref.startIndex, rows };
 }
 
-/** A revised cell control can own the last paragraph mark as well as its text.
+/**
+ * A revised cell control can own the last paragraph mark as well as its text.
  * Word removes the adjoining empty cell at an interior boundary. At a row end,
  * the cell survives with the control's default rich-text placeholder.
  */
 export function getDeletedCellControlEffect(body: IDocumentBody, revision: IDocumentDeletedTableCellRevision): {
-    start: number; end: number; removeCells: number; replacement?: IDocumentBody; rangeUpdates?: IRetainAction['rangeUpdates'];
+    start: number;
+    end: number;
+    removeCells: number;
+    replacement?: IDocumentBody;
+    rangeUpdates?: IRetainAction['rangeUpdates'];
 } | undefined {
     if (!revision.tableCell.controlContents || !revision.source) return;
     const start = revision.spans[0]?.start;
@@ -83,12 +88,14 @@ export function getDeletedCellControlEffect(body: IDocumentBody, revision: IDocu
     const block = controls.find((r) => r.properties?.placement === 'block');
     if (!cell || !inline || !block || controls.length !== 3 || !controls.every((r) =>
         r.rangeType === CustomRangeType.SDT && r.properties?.kind === 'richText' && !r.properties.lock &&
-        !r.properties.dataBinding && !r.properties.placeholder)) return;
+        !r.properties.dataBinding && !r.properties.placeholder)) {
+        return;
+    }
     const hasPeer = (lo: number, hi: number) => Object.values(body.revisions ?? {}).some((r) => r !== revision &&
         ('at' in r ? lo < r.at.offset && r.at.offset < hi : r.spans.some((s) => s.start < hi && s.end > lo)));
     if (next !== undefined) {
         const after = row.cells[index + 2] ?? row.end - 1;
-        if (row.cells.length > 2 && body.dataStream.slice(next, after) === Token.TABLE_CELL_START + '\r\n' + Token.TABLE_CELL_END &&
+        if (row.cells.length > 2 && body.dataStream.slice(next, after) === `${Token.TABLE_CELL_START}\r\n${Token.TABLE_CELL_END}` &&
             !body.customRanges?.some((r) => r.startIndex < after && r.endIndex >= next &&
                 !(r.rangeType === CustomRangeType.SDT && r.startIndex === table.startIndex && r.endIndex === table.endIndex &&
                     (r.properties?.placement === 'table' || r.properties?.placement === 'block'))) &&
@@ -100,18 +107,19 @@ export function getDeletedCellControlEffect(body: IDocumentBody, revision: IDocu
     if (hasPeer(start, end) || body.customDecorations?.some((r) => r.startIndex < end && r.endIndex >= start)) return;
     const text = body.dataStream.slice(start + 1, end - 3);
     if (!text || /[\u0000-\u001F]/u.test(text) || inline.startIndex !== start + 1 || inline.endIndex !== end - 4 ||
-        body.dataStream.slice(end - 3, end) !== '\r\n' + Token.TABLE_CELL_END) return;
+        body.dataStream.slice(end - 3, end) !== `\r\n${Token.TABLE_CELL_END}`) {
+        return;
+    }
     const placeholder = '     ';
     const shift = placeholder.length - text.length;
     const singleRow = positions.rows.length === 1;
     const placement = singleRow ? 'row' : row === positions.rows.at(-1) ? 'table' : 'block';
-    const container = { ...block, startIndex: singleRow ? row.start : table.startIndex,
-        endIndex: (singleRow ? row.end - 1 : table.endIndex) + shift, properties: { ...block.properties, placement } };
+    const container = { ...block, startIndex: singleRow ? row.start : table.startIndex, endIndex: (singleRow ? row.end - 1 : table.endIndex) + shift, properties: { ...block.properties, placement } };
     const run = body.textRuns?.find((r) => r.st <= start + 1 && r.ed > start + 1);
-    const range = (r: typeof cell, showingPlaceholder: boolean) => ({ ...r, startIndex: start + 1, endIndex: start + placeholder.length,
-        properties: { ...r.properties, placement: 'inline', ...(showingPlaceholder && { showingPlaceholder: true }) } });
+    const range = (r: typeof cell, showingPlaceholder: boolean) => ({ ...r, startIndex: start + 1, endIndex: start + placeholder.length, properties: { ...r.properties, placement: 'inline', ...(showingPlaceholder && { showingPlaceholder: true }) } });
     return { start: start + 1, end: end - 3, removeCells: 0, replacement: {
-        dataStream: placeholder, ...(run && { textRuns: [{ ...run, st: 0, ed: placeholder.length }] }),
+        dataStream: placeholder,
+        ...(run && { textRuns: [{ ...run, st: 0, ed: placeholder.length }] }),
     }, rangeUpdates: [
         { rangeId: block.rangeId, range: container },
         { rangeId: cell.rangeId, range: range(cell, false) },
@@ -169,8 +177,11 @@ export function projectRemovedTableCell(table: ITable, positions: ITableFormatPo
                     c.start += shift;
                     c.end += shift;
                 }
-            } else if (cellIndex === 0) cells[0].start = removed.start;
-            else cells[cellIndex - 1].end = removed.end;
+            } else if (cellIndex === 0) {
+                cells[0].start = removed.start;
+            } else {
+                cells[cellIndex - 1].end = removed.end;
+            }
         }
         for (const cell of cells) {
             lines.add(cell.start);
@@ -275,7 +286,9 @@ export function getTableResizeGroups(body: Pick<IDocumentBody, 'revisions'>): Ma
             const size = revisions[tableSizeRevisionId];
             if (size?.kind === 'format' && size.target === 'table' && size.tableId === revision.tableId &&
                 size.properties.length === 1 && size.properties[0].key === 'size' && Tools.diffValue(size.author, revision.author) &&
-                size.date === revision.date && Tools.diffValue(size.spans, revision.spans)) groups.set(tableSizeRevisionId, [id]);
+                size.date === revision.date && Tools.diffValue(size.spans, revision.spans)) {
+                groups.set(tableSizeRevisionId, [id]);
+            }
             continue;
         }
         if (!revision.source) continue;
@@ -314,7 +327,9 @@ function gridWidth(columns: ITableColumn[]): number {
 function restoreResizedWidth(current: IWidthInTableSize, columns: ITableColumn[], size: Property, grid: Property): unknown {
     const after = size.after as IWidthInTableSize;
     if (!current?.width || !after?.width || current.type !== after.type || current.width.u !== after.width.u ||
-        !Array.isArray(grid.before) || !Array.isArray(grid.after) || columns.length !== grid.after.length) return current;
+        !Array.isArray(grid.before) || !Array.isArray(grid.after) || columns.length !== grid.after.length) {
+        return current;
+    }
     const afterWidth = gridWidth(grid.after);
     if (afterWidth <= 0) return current;
     const scale = after.width.v / afterWidth;
@@ -337,7 +352,9 @@ function verticalMergeCells(table: ITable, positions: ITableFormatPositions, rev
     const property = revision.properties[0];
     if (revision.target !== 'tableCell' || revision.spans.length !== 1 || revision.properties.length !== 1 ||
         property?.key !== 'rowSpan' || !revision.source || property.before !== undefined ||
-        typeof property.after !== 'number' || !Number.isSafeInteger(property.after) || property.after < 2) return [];
+        typeof property.after !== 'number' || !Number.isSafeInteger(property.after) || property.after < 2) {
+        return [];
+    }
     const anchor = revision.spans[0].start;
     const owner = getTableFormatOwnerPath(positions, 'tableCell', anchor);
     if (!owner) return [];
@@ -375,14 +392,18 @@ export function getMergedCellDeletionIds(tables: ITables | undefined, body: IDoc
     const sameEdit = Object.entries(body.revisions ?? {}).filter(([, r]) => r.source?.part === revision.source?.part &&
         r.date === revision.date && Tools.diffValue(r.author, revision.author));
     const copies = sameEdit.flatMap(([, r]) => r.kind === 'insert' && !r.moveId && r.spans.length === 1 &&
-        r.spans[0].start > head.start && r.spans[0].end < head.end ? [body.dataStream.slice(r.spans[0].start, r.spans[0].end)] : []);
+        r.spans[0].start > head.start && r.spans[0].end < head.end
+        ? [body.dataStream.slice(r.spans[0].start, r.spans[0].end)]
+        : []);
     const ids: string[] = [];
     for (const cell of continuations) {
         const entries = sameEdit.filter(([, r]) => r.kind === 'delete' && !r.moveId && r.at.offset > cell.start && r.at.offset < cell.end);
         if (entries.length !== 1) continue;
         const [id, entry] = entries[0];
         if (entry.kind !== 'delete' || !entry.fragment.dataStream || entry.at.offset !== cell.start + 1 ||
-            body.dataStream.slice(cell.start + 1, cell.end) !== '\r\n' + Token.TABLE_CELL_END) continue;
+            body.dataStream.slice(cell.start + 1, cell.end) !== `\r\n${Token.TABLE_CELL_END}`) {
+            continue;
+        }
         const copy = copies.indexOf(entry.fragment.dataStream);
         if (copy >= 0) {
             copies.splice(copy, 1);
@@ -439,8 +460,8 @@ export function validTableFormatProperties(revision: IDocumentFormatRevision): b
         }
         if (p.key === 'columnSpan') {
             return revision.target === 'tableCell' && !!revision.source &&
-                [p.before, p.after].every((value) => value === undefined || typeof value === 'number' &&
-                    Number.isSafeInteger(value) && value >= 1 && value <= 0xFFFFFFFF);
+                [p.before, p.after].every((value) => value === undefined || (typeof value === 'number' &&
+                    Number.isSafeInteger(value) && value >= 1 && value <= 0xFFFFFFFF));
         }
         return isTableFormatProperty(revision.target, p.key);
     });

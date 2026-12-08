@@ -308,7 +308,9 @@ describe('MoveDocBlockCommand', () => {
         testBed.get(DocBlockMoveValidatorService).registerValidator(() => false);
         const original = testBed.doc.getBody()?.dataStream;
         await expect(commands.executeCommand(MoveDocBlockCommand.id, {
-            unitId: testBed.doc.getUnitId(), sourceRange: { startOffset: 0, endOffset: 6 }, targetOffset: 10,
+            unitId: testBed.doc.getUnitId(),
+            sourceRange: { startOffset: 0, endOffset: 6 },
+            targetOffset: 10,
         })).resolves.toBe(false);
         expect(testBed.doc.getBody()?.dataStream).toBe(original);
     });

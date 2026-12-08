@@ -160,8 +160,10 @@ export function rejectFieldCodeEdit(body: IDocumentBody, id: string, revision: I
     const field = body.customRanges?.find((range) => range.rangeType === CustomRangeType.FIELD && range.startIndex === anchor?.start)
         ?? body.customRanges?.find((range) => range.rangeType === CustomRangeType.HYPERLINK && range.startIndex === anchor?.start);
     const code: unknown = field?.rangeType === CustomRangeType.HYPERLINK ? hyperlinkInstruction(field) : field?.properties?.instruction;
-    if (isListNumberRevision(revision) && field?.rangeType === CustomRangeType.FIELD &&
-        field.properties?.fieldType === 'LISTNUM' && revision.spans.length === 1 && anchor.end === anchor.start + 1) {
+    const isListNumber = (r: IDocumentFormatRevision) => field?.rangeType === CustomRangeType.FIELD &&
+        field.properties?.fieldType === 'LISTNUM' && isListNumberRevision(r) && r.spans.length === 1 &&
+        r.spans[0].end === r.spans[0].start + 1;
+    if (isListNumber(revision)) {
         // Word recalculates the display from the remaining fields. The instruction is preserved on either decision.
         return [];
     }
@@ -189,6 +191,7 @@ export function rejectFieldCodeEdit(body: IDocumentBody, id: string, revision: I
     }
     for (const [peerId, peer] of Object.entries(body.revisions ?? {})) {
         if (peerId === id || peer.kind !== 'format' || peer.target !== 'fieldCode' || peer.spans[0]?.start !== anchor.start) continue;
+        if (isListNumber(peer)) continue;
         const other = getFieldCodeEdit(peer);
         if (!other) throw new Error('Invalid field instruction revision.');
         const order = (peer.source?.order ?? 0) - (revision.source?.order ?? 0);

@@ -15,10 +15,12 @@
  */
 
 import type { ICellData, IWorkbookData, Workbook } from '@univerjs/core';
+import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
     CommandType,
     ICommandService,
     IPermissionService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -30,13 +32,19 @@ import {
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import {
     ExclusiveRangeService,
+    executeSheetValueChangeEffects,
     IExclusiveRangeService,
+    InsertColMutation,
+    InsertRowMutation,
     INumfmtService,
     NumfmtService,
     RangeProtectionRuleModel,
+    RemoveColMutation,
+    RemoveRowMutation,
     SetNumfmtMutation,
     SetRangeValuesCommand,
     SetRangeValuesMutation,
+    SetRangeValuesUndoMutationFactory,
     SetSelectionsOperation,
     SheetInterceptorService,
     SheetsSelectionsService,
@@ -122,6 +130,50 @@ describe('SheetTableAutoExpandController', () => {
         univer.__getInjector().get(SheetTableAutoExpandService).registerContribution({ id: 'failure', getMutations: () => ({ redos: [{ id: 'missing-effect', params: { unitId: 'book', subUnitId: 'sheet' } }], undos: [] }) });
         expect(input(7)).toBe(true);
         expect(sent).toHaveLength(1);
+    });
+
+    it.each(['row', 'column'] as const)('includes planned append space in a %s paste and its undo/redo', async (dimension) => {
+        const sheet = workbook.getActiveSheet()!;
+        const edge = dimension === 'row' ? { ...original, endRow: 18 } : { ...original, endColumn: 13 };
+        manager.deleteTable('book', 'orders');
+        manager.addTable('book', 'sheet', 'Edge', edge, Array.from({ length: edge.endColumn - edge.startColumn + 1 }, (_, index) => `Field ${index}`), 'edge');
+        const table = manager.getTable('book', 'edge')!;
+        [InsertRowMutation, InsertColMutation, RemoveRowMutation, RemoveColMutation].forEach((command) => commands.registerCommand(command));
+        const location = { unitId: 'book', subUnitId: 'sheet' };
+        const range = dimension === 'row'
+            ? { startRow: 19, endRow: 20, startColumn: 2, endColumn: 2 }
+            : { startRow: 3, endRow: 3, startColumn: 14, endColumn: 15 };
+        const append = dimension === 'row'
+            ? { ...location, range: { ...range, startRow: 20 } }
+            : { ...location, range: { ...range, startColumn: 15 } };
+        const value: ISetRangeValuesMutationParams = { ...location, cellValue: dimension === 'row'
+            ? { 19: { 2: { v: 'First' } }, 20: { 2: { v: 'Second' } } }
+            : { 3: { 14: { v: 'First' }, 15: { v: 'Second' } } } };
+        const insert = dimension === 'row' ? InsertRowMutation : InsertColMutation;
+        const remove = dimension === 'row' ? RemoveRowMutation : RemoveColMutation;
+        const redos = [{ id: insert.id, params: append }, { id: SetRangeValuesMutation.id, params: value }];
+        const undoValue = univer.__getInjector().invoke(SetRangeValuesUndoMutationFactory, value);
+        const interceptor = univer.__getInjector().get(SheetInterceptorService);
+        const context = interceptor.createValueChangeContext('book', 'sheet', 'paste', sheet, redos, [range])!;
+        const effects = interceptor.onValueChange(context);
+        redos.forEach((redo) => expect(commands.syncExecuteCommand(redo.id, redo.params)).toBe(true));
+        const affiliated = executeSheetValueChangeEffects(effects, commands);
+        univer.__getInjector().get(IUndoRedoService).pushUndoRedo({
+            unitID: 'book',
+            redoMutations: [...redos, ...affiliated.redos],
+            undoMutations: [...affiliated.undos, { id: remove.id, params: append }, { id: SetRangeValuesMutation.id, params: undoValue }],
+        });
+        const expected = dimension === 'row' ? { ...edge, endRow: 20 } : { ...edge, endColumn: 15 };
+        expect(table.getRange()).toEqual(expected);
+        expect([sheet.getRowCount(), sheet.getColumnCount()]).toEqual(dimension === 'row' ? [21, 15] : [20, 16]);
+        expect(sheet.getCellRaw(range.endRow, range.endColumn)?.v).toBe('Second');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(edge);
+        expect([sheet.getRowCount(), sheet.getColumnCount()]).toEqual([20, 15]);
+        expect(sheet.getCellRaw(range.startRow, range.startColumn)?.v).toBeFalsy();
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(expected);
+        expect(sheet.getCellRaw(range.endRow, range.endColumn)?.v).toBe('Second');
     });
 
     it('prepares editor effects with final native number-format writes and the original input snapshot', () => {

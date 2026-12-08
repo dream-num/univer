@@ -61,7 +61,8 @@ export class NumfmtTableAutoExpandController extends Disposable {
                 let pattern = column.style?.n?.pattern;
                 if (!pattern) {
                     for (let row = firstRow; row <= candidate.oldRange.endRow; row++) {
-                        const current = this._numfmt.getValue(context.unitId, context.subUnitId, row, col)?.pattern;
+                        const current = this._numfmt.getValue(context.unitId, context.subUnitId, row, col)?.pattern
+                            ?? worksheet.getComposedCellStyle(row, col).n?.pattern;
                         if (!current || (pattern && pattern !== current)) {
                             return;
                         }

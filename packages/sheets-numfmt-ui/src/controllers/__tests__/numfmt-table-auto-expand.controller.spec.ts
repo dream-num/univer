@@ -23,6 +23,7 @@ import {
     INumfmtService,
     NumfmtService,
     RangeProtectionRuleModel,
+    SetNumfmtMutation,
     SetRangeValuesMutation,
     SheetInterceptorService,
     WorkbookEditablePermission,
@@ -116,6 +117,17 @@ describe('NumfmtTableAutoExpandController', () => {
         [3, 4, 5].forEach((row) => setPattern(row, row === 4 ? '0%' : '$0.00'));
         expect(service.prepare(context())[0].redoEffects).toEqual([]);
         expect(service.prepare(context({ startRow: 3, endRow: 3, startColumn: 5, endColumn: 5 }))[0].redoEffects).toEqual([]);
+    });
+
+    it.each(['uniform', 'mixed'] as const)('inherits only consistent effective source row formats: %s', (formatting) => {
+        const sheet = workbook.getActiveSheet()!;
+        [3, 4, 5].forEach((row) => sheet.getRowManager().setRowStyle(row, { n: { pattern: formatting === 'mixed' && row === 4 ? '0%' : '$0.00' } }));
+        const patch = service.prepare(context())[0];
+        if (formatting === 'mixed') {
+            expect(patch.redoEffects).toEqual([]);
+        } else {
+            expect(patch.redoEffects).toMatchObject([{ id: SetNumfmtMutation.id, params: { refMap: { 0: { pattern: '$0.00' } } } }]);
+        }
     });
 
     it.each(['editor', 'paste', 'fill'] as const)('preserves an existing format on a blank expansion cell for %s', (source) => {

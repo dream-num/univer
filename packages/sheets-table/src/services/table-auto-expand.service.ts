@@ -30,7 +30,13 @@ import {
     Tools,
 } from '@univerjs/core';
 import { FormulaDataModel, LexerTreeBuilder } from '@univerjs/engine-formula';
-import { AddWorksheetMergeMutation, checkRangesEditablePermission, IExclusiveRangeService } from '@univerjs/sheets';
+import {
+    AddWorksheetMergeMutation,
+    checkRangesEditablePermission,
+    IExclusiveRangeService,
+    InsertColMutation,
+    InsertRowMutation,
+} from '@univerjs/sheets';
 import type {
     ITableAutoExpandCandidate,
     ITableAutoExpandContribution,
@@ -71,6 +77,7 @@ export class SheetTableAutoExpandService extends Disposable {
             return [];
         }
         const tables = this._tableManager.getTablesBySubunitId(unitId, subUnitId);
+        const plannedSize = getPlannedSheetSize(context, worksheet);
         const arrayRanges = this._injector.has(FormulaDataModel)
             ? this._injector.get(FormulaDataModel).getArrayFormulaRange()[unitId]?.[subUnitId]
             : undefined;
@@ -94,7 +101,7 @@ export class SheetTableAutoExpandService extends Disposable {
         const patches = new Map<string, ITableAutoExpandPatch>();
         const operationId = generateRandomId();
         const valid = resolveTableAutoExpandCandidates(candidates, (candidate) => {
-            if (candidate.newRange.endRow >= worksheet.getRowCount() || candidate.newRange.endColumn >= worksheet.getColumnCount()) {
+            if (candidate.newRange.endRow >= plannedSize.rowCount || candidate.newRange.endColumn >= plannedSize.columnCount) {
                 return false;
             }
             if (!this._injector.invoke((accessor) => checkRangesEditablePermission(accessor, unitId, subUnitId, candidate.addedRanges))) {
@@ -164,6 +171,23 @@ export class SheetTableAutoExpandService extends Disposable {
         this._contributions.clear();
         super.dispose();
     }
+}
+
+/** Paste may append worksheet space before applying its prepared table effects. */
+function getPlannedSheetSize(context: ISheetValueChangeContext, worksheet: Worksheet) {
+    let rowCount = worksheet.getRowCount();
+    let columnCount = worksheet.getColumnCount();
+    for (const mutation of context.mutations ?? []) {
+        const params = mutation.params as { unitId?: string; subUnitId?: string; range?: IRange };
+        const range = params?.range;
+        if (params?.unitId !== context.unitId || params.subUnitId !== context.subUnitId || !range) continue;
+        if (mutation.id === InsertRowMutation.id && range.startRow === rowCount && Number.isInteger(range.endRow) && range.endRow >= range.startRow) {
+            rowCount = range.endRow + 1;
+        } else if (mutation.id === InsertColMutation.id && range.startColumn === columnCount && Number.isInteger(range.endColumn) && range.endColumn >= range.startColumn) {
+            columnCount = range.endColumn + 1;
+        }
+    }
+    return { rowCount, columnCount };
 }
 
 function hasExistingContent(worksheet: Worksheet, context: ISheetValueChangeContext, range: IRange): boolean {

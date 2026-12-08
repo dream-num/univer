@@ -29,6 +29,7 @@ import {
     EditStateEnum,
     ExclusiveRangeService,
     IExclusiveRangeService,
+    InsertRowMutation,
     RangeProtectionPermissionEditPoint,
     RangeProtectionRuleModel,
     ViewStateEnum,
@@ -129,8 +130,16 @@ describe('SheetTableAutoExpandService', () => {
         expect(service.prepare(context({ ...next, endColumn: 9 })).map((patch) => patch.tableId)).toEqual(['other']);
     });
 
-    it('rejects expansion beyond the worksheet instead of increasing its size', () => {
-        expect(service.prepare(context({ ...next, endRow: 20 }))).toEqual([]);
+    it.each(['no append', 'another sheet', 'insufficient append'])('rejects expansion without enough planned worksheet space: %s', (plan) => {
+        const ctx = context({ ...next, endRow: 21 });
+        if (plan !== 'no append') {
+            ctx.mutations = [{ id: InsertRowMutation.id, params: {
+                unitId: 'book',
+                subUnitId: plan === 'another sheet' ? 'other' : 'sheet',
+                range: { ...next, startRow: 20, endRow: plan === 'another sheet' ? 21 : 20 },
+            } }];
+        }
+        expect(service.prepare(ctx)).toEqual([]);
         expect(workbook.getActiveSheet()!.getRowCount()).toBe(20);
     });
 

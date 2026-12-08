@@ -16,6 +16,7 @@
 
 import { Inject, UniverInstanceType } from '@univerjs/core';
 import type {
+    IFormulaUnitReferenceData,
     IFormulaUnitReferenceResolution,
     IFormulaUnitReferenceResolveInput,
 } from './unit-reference-resolver.service';
@@ -26,7 +27,7 @@ import { FormulaUnitReferenceResolver, normalizeFormulaUnitName } from './unit-r
 
 export class ExternalFormulaUnitReferenceResolver extends FormulaUnitReferenceResolver {
     constructor(
-        @IFormulaCurrentConfigService currentConfigService: IFormulaCurrentConfigService,
+        @IFormulaCurrentConfigService currentConfigService: IFormulaUnitReferenceData,
         @Inject(ExternalReferenceModel) private readonly _externalReferenceModel: ExternalReferenceModel
     ) {
         super(currentConfigService);

@@ -261,8 +261,10 @@ describe('sheet-table-row-col commands', () => {
             getId: () => 't1',
             getRange: () => ({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 5 }),
         };
+        const columnsJson = [{ id: 'new-a', displayName: 'A' }, { id: 'new-b', displayName: 'B' }];
         const accessor = createAccessor([
             [IUniverInstanceService, univerInstanceService],
+            [TableManager, { createInsertedColumns: () => columnsJson }],
             [SheetsSelectionsService, { getCurrentSelections: () => [{ range }] }],
             [SheetsTableController, { getContainerTableWithRange: () => table }],
             [ICommandService, { syncExecuteCommand }],
@@ -274,6 +276,9 @@ describe('sheet-table-row-col commands', () => {
             'sheet.mutation.insert-col',
             'sheet.mutation.set-sheet-table',
         ]);
+        expect(syncExecuteCommand).toHaveBeenCalledWith('sheet.mutation.set-sheet-table', expect.objectContaining({
+            config: expect.objectContaining({ rowColOperation: expect.objectContaining({ columnsJson }) }),
+        }), undefined);
         expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
             unitID: 'u1',
             undoMutations: expect.arrayContaining([expect.objectContaining({ id: 'sheet.mutation.remove-col' })]),
@@ -406,9 +411,10 @@ describe('sheet-table-row-col commands', () => {
             getSubunitId: () => 's1',
             getRange: () => ({ startRow: 0, endRow: 4, startColumn: 1, endColumn: 3 }),
         };
+        const columnsJson = [{ id: 'new-a', displayName: 'A' }];
         const accessor = createAccessor([
             [IUniverInstanceService, univerInstanceService],
-            [TableManager, { getTableById: () => table }],
+            [TableManager, { getTableById: () => table, createInsertedColumns: () => columnsJson }],
             [ICommandService, { syncExecuteCommand }],
             [IUndoRedoService, { pushUndoRedo }],
         ]);
@@ -430,6 +436,7 @@ describe('sheet-table-row-col commands', () => {
             rowColType: 'column',
             index: 2,
             count: 1,
+            columnsJson,
         });
         expect(calls[1][1]).toEqual(expect.objectContaining({
             fromRange: { startRow: 0, endRow: 4, startColumn: 2, endColumn: 10 },

@@ -28,6 +28,7 @@ import type {
     IMoveRangeCommandParams,
     IMoveRowsCommandParams,
     IRemoveRowColCommandParams,
+    IReorderRangeCommandParams,
     ISetColHiddenMutationParams,
     ISetColVisibleMutationParams,
     ISetRowHiddenMutationParams,
@@ -42,6 +43,7 @@ import type {
 } from '@univerjs/sheets';
 import { Disposable, ICommandService, ILogService, Inject, IUniverInstanceService, JSON1, Rectangle } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import { getTransformBoundingBox } from '@univerjs/engine-render';
 import {
     attachRangeWithCoord,
     DeleteRangeMoveLeftCommand,
@@ -58,6 +60,7 @@ import {
     MoveRowsCommand,
     RemoveColCommand,
     RemoveRowCommand,
+    ReorderRangeCommand,
     SetColHiddenCommand,
     SetColHiddenMutation,
     SetColVisibleMutation,
@@ -106,6 +109,9 @@ enum RangeMoveUndoType {
     insertRight,
 }
 
+// Match the subpixel precision used when projecting a sheet drawing anchor.
+const SORT_BOUNDARY_TOLERANCE = 1e-6;
+
 const UPDATE_COMMANDS = [
     InsertRowCommand.id,
     InsertColCommand.id,
@@ -129,6 +135,7 @@ const UPDATE_COMMANDS = [
     MoveColsCommand.id,
     MoveRowsCommand.id,
     MoveRangeCommand.id,
+    ReorderRangeCommand.id,
 ];
 
 const REFRESH_MUTATIONS = [
@@ -175,6 +182,8 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
                     if ([InsertRowCommand.id, InsertColCommand.id, RemoveRowCommand.id, RemoveColCommand.id].includes(id)) {
                         return this._moveRowOrColInterceptor(params as IInsertRowCommandParams | IInsertColCommandParams | IRemoveRowColCommandParams, commandInfo);
+                    } else if (id === ReorderRangeCommand.id) {
+                        return this._reorderRangeInterceptor(params as IReorderRangeCommandParams);
                     } else if ([MoveColsCommand.id, MoveRowsCommand.id, MoveRangeCommand.id].includes(id)) {
                         let target;
                         if (id === MoveRangeCommand.id) {
@@ -620,6 +629,58 @@ export class SheetDrawingTransformAffectedController extends Disposable {
             this._logSkippedDrawingRefresh(drawing, this._currentCommand.id, result);
             return [];
         });
+
+        return this._finalizePlan(unitId, subUnitId, updateDrawings);
+    }
+
+    private _reorderRangeInterceptor(params: IReorderRangeCommandParams) {
+        const { unitId, subUnitId, range, order } = params;
+        const sheetSkeletonParam = this._getCalculatedSkeletonParam(unitId, subUnitId);
+        if (!sheetSkeletonParam) {
+            return { redos: [], undos: [] };
+        }
+
+        const { skeleton } = sheetSkeletonParam;
+        const { startX, startY, endX, endY } = attachRangeWithCoord(skeleton, range);
+        const destinationRowBySourceRow = new Map<number, number>();
+        Object.entries(order).forEach(([destinationRow, sourceRow]) => {
+            destinationRowBySourceRow.set(sourceRow, Number(destinationRow));
+        });
+
+        const updateDrawings: ISheetDrawing[] = [];
+        for (const drawing of Object.values(this._sheetDrawingService.getDrawingData(unitId, subUnitId))) {
+            if (!isCellAnchoredSheetDrawing(drawing) || !drawing.transform) {
+                continue;
+            }
+
+            const field = getSheetDrawingPositionAnchorField(drawing);
+            const position = drawing[field];
+            const from = position?.from;
+            if (!from) {
+                continue;
+            }
+
+            const destinationRow = destinationRowBySourceRow.get(from.row);
+            if (destinationRow == null || destinationRow === from.row) {
+                continue;
+            }
+
+            const { left, top, width, height } = getTransformBoundingBox(drawing.transform);
+            const overflow = Math.max(startX - left, startY - top, left + width - endX, top + height - endY);
+            if (!(overflow <= SORT_BOUNDARY_TOLERANCE)) {
+                continue;
+            }
+
+            // Sorting moves the drawing at its current size and retains its resize behavior for later edits.
+            const result = tryRefreshSheetDrawingPlacement({
+                ...drawing,
+                anchorType: SheetDrawingAnchorType.Position,
+                [field]: { ...position, from: { ...from, row: destinationRow } },
+            }, skeleton);
+            if (result.ok) {
+                updateDrawings.push({ ...result.drawing, anchorType: drawing.anchorType });
+            }
+        }
 
         return this._finalizePlan(unitId, subUnitId, updateDrawings);
     }

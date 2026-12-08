@@ -278,26 +278,38 @@ it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edit
 it('replays a LISTNUM instruction rejection on a second reviewer while preserving the pending numbering decision', () => {
     const spans = [{ start: 0, end: 1 }];
     const source = createDocumentData('listnum-review', {
-        dataStream: '\x1F3\x1E\r\n',
-        customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 2, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM Legal ', cachedResult: '3' } }],
+        dataStream: '\x1F\x1E\r\n',
+        customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 1, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM ', sourceHasSeparator: false } }],
         revisions: {
-            code: { kind: 'format', target: 'fieldCode', author: writer, spans, properties: [{ key: 'instruction', after: { offset: 8, text: ' Legal' } }] },
             label: { kind: 'format', target: 'fieldCode', author: writer, spans, properties: [{ key: 'originalNumber', before: '2' }] },
         },
     });
     const local = createTestBed(source);
     const peer = createTestBed(structuredClone(local.doc.getSnapshot()));
     try {
-        const vote = { kind: 'decision', decision: 'reject', revisionId: 'code', author: writer, date: '2026-12-07T18:30:00Z' } as const;
+        const field = local.doc.getBody()!.customRanges![0];
+        const range = { ...field, properties: { ...field.properties, instruction: ' LISTNUM Legal ' } };
+        const edit = JSONX.getInstance().editOp([
+            { t: TextXActionType.RETAIN, len: 0, rangeUpdates: [{ rangeId: field.rangeId, range, propertyPaths: [['instruction']] }] },
+        ], getRichTextEditPath(local.doc, ''));
+        const author = { id: 'editor', name: 'Editor' };
+        const proposal = buildSuggestedDocumentEdit(local.doc, '', edit, author);
+        const suggested = JSON.parse(JSON.stringify(proposal.actions));
+        validateDocumentReviewSubmission(peer.doc, '', suggested, proposal.submission, author.id);
+        local.doc.apply(proposal.actions);
+        peer.doc.apply(suggested);
+        expect(proposal.submission.revisionIds).toHaveLength(1);
+        const [revisionId] = proposal.submission.revisionIds;
+        const vote = { kind: 'decision', decision: 'reject', revisionId, author: writer, date: '2026-12-07T18:30:00Z' } as const;
         const op = buildDocumentReviewActions(local.doc, '', vote);
         const wire = JSON.parse(JSON.stringify(op));
         validateDocumentReviewSubmission(peer.doc, '', wire, vote, writer.id);
         local.doc.apply(op);
         peer.doc.apply(wire);
         expect(peer.doc.getBody()).toEqual(local.doc.getBody());
-        expect(peer.doc.getBody()?.customRanges?.[0].properties).toMatchObject({ instruction: ' LISTNUM ', cachedResult: '3' });
+        expect(peer.doc.getBody()?.customRanges).toEqual([field]);
         expect(Object.keys(peer.doc.getBody()!.revisions!)).toEqual(['label']);
-        expect(peer.doc.getSnapshot().review?.decisions).toMatchObject({ code: { result: 'rejected' } });
+        expect(peer.doc.getSnapshot().review?.decisions?.[revisionId]?.result).toBe('rejected');
     } finally {
         peer.univer.dispose();
         local.univer.dispose();

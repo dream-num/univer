@@ -15,9 +15,6 @@
  */
 
 import type { ICellData, ICustomRange, IDocumentData, IHyperLinkCustomRange, Injector, IWorkbookData, Nullable } from '@univerjs/core';
-import type { LexerNode } from '../../engine/analysis/lexer-node';
-
-import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import {
     CellValueType,
     CustomRangeType,
@@ -26,6 +23,8 @@ import {
     RichTextValue,
 } from '@univerjs/core';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { LexerNode } from '../../engine/analysis/lexer-node';
+import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import { ErrorType } from '../../basics/error-type';
 import { Lexer } from '../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../engine/analysis/parser';
@@ -915,6 +914,20 @@ describe('Test nested functions', () => {
             const result = calculate('=INDEX(C2:C4,XMATCH(1,(@A2:A4=A3)*(@B2:B4=B3),0))');
 
             expect(result).toStrictEqual([[3]]);
+        });
+
+        it('Nested explicit intersection of a blank cell is 0 as a result but stays blank inside a function', () => {
+            formulaRuntimeService.setCurrent(
+                0,
+                0,
+                formulaRuntimeService.currentRowCount,
+                formulaRuntimeService.currentColumnCount,
+                formulaRuntimeService.currentSubUnitId,
+                formulaRuntimeService.currentUnitId
+            );
+
+            expect(calculate('=@A60:B60')).toBe(0);
+            expect(calculate('=@A60:B60+1')).toBe(1);
         });
 
         it('Nested INDEX returns its selected cell through explicit implicit intersection', () => {

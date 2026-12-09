@@ -14,14 +14,23 @@
  * limitations under the License.
  */
 
-import { IConfigService, Inject, Injector, merge, Plugin, Quantity } from '@univerjs/core';
-import type { IUniverDocsWorkerConfig } from './config/config';
+import type { DocumentDataModel, IDisposable, LocaleService } from '@univerjs/core';
+import { createIdentifier, IConfigService, Inject, Injector, merge, Plugin, Quantity } from '@univerjs/core';
 import pkg from '../package.json';
 import { defaultPluginWorkerConfig, DOCS_WORKER_PLUGIN_CONFIG_KEY } from './config/config';
-import { IDocsWorkerReferenceLayout, startDocsLayoutWorker } from './layout-worker/worker';
+import { startDocsLayoutWorker } from './layout-worker/worker';
 
-export type { IUniverDocsWorkerConfig };
-export { IDocsWorkerReferenceLayout };
+export interface IDocsWorkerReferenceLayout {
+    id: string;
+    registerBody(model: DocumentDataModel, locale: LocaleService): IDisposable;
+    registerHeaderFooter(model: DocumentDataModel, locale: LocaleService): IDisposable;
+}
+
+export const IDocsWorkerReferenceLayout = createIdentifier<IDocsWorkerReferenceLayout>('docs.worker.reference-layout');
+
+export interface IUniverDocsWorkerConfig {
+    referenceLayout?: IDocsWorkerReferenceLayout;
+}
 
 export class UniverDocsWorkerPlugin extends Plugin {
     static override pluginName = 'UNIVER_DOCS_WORKER_PLUGIN';

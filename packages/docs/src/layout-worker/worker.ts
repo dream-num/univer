@@ -17,7 +17,7 @@
 import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
 import type { IDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
 import type { IMessageProtocol } from '@univerjs/rpc';
-import { createIdentifier, DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
+import { DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
 import {
     DocumentLayoutSession,
     FontCache,
@@ -41,6 +41,7 @@ import type {
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
 } from '../services/doc-layout-executor.service';
+import type { IDocsWorkerReferenceLayout } from '../worker';
 import type { IDocsLayoutFontFace } from './config/config';
 import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
 import { DocLayoutExecutorType, DocLayoutSessionStatus } from '../services/doc-layout-executor.service';
@@ -52,14 +53,6 @@ const FONT_PROBE_CONTENT = 'Univer 文档 Worker 0123456789';
 const FONT_PROBE_STYLE = '16px Arial';
 const WORKER_LAYOUT_INTERRUPT_INTERVAL = 8;
 const WORKER_LAYOUT_SLICE_MS = 16;
-
-export interface IDocsWorkerReferenceLayout {
-    id: string;
-    registerBody(model: DocumentDataModel, locale: LocaleService): IDisposable;
-    registerHeaderFooter(model: DocumentDataModel, locale: LocaleService): IDisposable;
-}
-
-export const IDocsWorkerReferenceLayout = createIdentifier<IDocsWorkerReferenceLayout>('docs.worker.reference-layout');
 
 function yieldForWorkerMessage(): Promise<void> {
     return new Promise((resolve) => {

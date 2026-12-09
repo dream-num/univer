@@ -20,8 +20,8 @@ import pkg from '../package.json';
 import { defaultPluginWorkerConfig, DOCS_WORKER_PLUGIN_CONFIG_KEY, IDocsWorkerReferenceLayout } from './config/config';
 import { startDocsLayoutWorker } from './layout-worker/worker';
 
-export type { IUniverDocsWorkerConfig } from './config/config';
-export { IDocsWorkerReferenceLayout } from './config/config';
+export type { IUniverDocsWorkerConfig };
+export { IDocsWorkerReferenceLayout };
 
 export class UniverDocsWorkerPlugin extends Plugin {
     static override pluginName = 'UNIVER_DOCS_WORKER_PLUGIN';

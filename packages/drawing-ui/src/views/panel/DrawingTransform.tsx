@@ -16,14 +16,15 @@
 
 import type { IDrawingParam, Nullable } from '@univerjs/core';
 import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../locale/types';
 import { debounce, LocaleService } from '@univerjs/core';
 import { Checkbox, clsx, InputNumber } from '@univerjs/design';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
+import { getDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
 import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
@@ -79,7 +80,11 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(transformer.keepRatio);
+    const getSceneObject = useCallback(
+        (drawing: IDrawingParam) => scene.getObject?.(getDrawingShapeKeyByDrawingSearch(drawing)) || undefined,
+        [scene]
+    );
+    const [lockRatio, setLockRatio] = useState(() => getDrawingKeepRatio(drawingParam, getSceneObject(drawingParam)));
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -201,6 +206,9 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
                     return;
                 }
 
+                const nextLockRatio = getDrawingKeepRatio(drawingParam, getSceneObject(drawingParam));
+                setLockRatio(nextLockRatio);
+
                 const transform = drawingParam.transform;
 
                 if (transform == null) {
@@ -241,6 +249,25 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
             subscriptions.forEach((sub) => sub.unsubscribe());
         };
     }, []);
+
+    useEffect(() => {
+        const subscription = drawingManagerService.update$.subscribe((drawings) => {
+            const updated = drawings.some((drawing) =>
+                drawing.unitId === unitId && drawing.subUnitId === subUnitId && drawing.drawingId === drawingId
+            );
+            if (!updated) {
+                return;
+            }
+
+            const drawing = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId });
+            if (drawing) {
+                const nextLockRatio = getDrawingKeepRatio(drawing, getSceneObject(drawing));
+                setLockRatio(nextLockRatio);
+            }
+        });
+
+        return () => subscription.unsubscribe();
+    }, [drawingId, drawingManagerService, getSceneObject, subUnitId, unitId]);
 
     const handleWidthChange = debounce((val: number | null) => {
         if (val == null) {
@@ -347,7 +374,17 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
             return;
         }
         setLockRatio(val);
-        transformer.keepRatio = val;
+        const currentDrawing = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId }) ?? drawingParam;
+        drawingManagerService.featurePluginUpdateNotification([{
+            unitId,
+            subUnitId,
+            drawingId,
+            drawingType,
+            locks: {
+                ...currentDrawing.locks,
+                noChangeAspect: val,
+            },
+        }]);
     };
 
     return (

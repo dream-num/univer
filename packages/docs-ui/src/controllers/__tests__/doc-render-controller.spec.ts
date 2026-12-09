@@ -16,25 +16,35 @@
 
 // @vitest-environment jsdom
 
-import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
+import type { DocumentDataModel, ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
 import type { IDocLayoutMountIdentity } from '@univerjs/docs';
-import type { DocumentSkeleton } from '@univerjs/engine-render';
+import type { DocumentSkeleton, IRenderContext } from '@univerjs/engine-render';
 import {
     CustomDecorationType,
     CustomRangeType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
+    ICommandService,
+    ILogService,
+    Injector,
+    IUniverInstanceService,
     JSONX,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     TextXActionType,
+    ThemeService,
 } from '@univerjs/core';
-import { DocLayoutSessionStatus, RichTextEditingMutation } from '@univerjs/docs';
+import { DocLayoutExecutorService, DocLayoutSessionStatus, DocSelectionManagerService, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { IRenderManagerService } from '@univerjs/engine-render';
 import { BehaviorSubject, NEVER, Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DOCS_VIEW_KEY } from '../../basics/docs-view-key';
 import { DocLayoutInteractionService } from '../../services/doc-layout-interaction.service';
+import { DocPageLayoutService } from '../../services/doc-page-layout.service';
+import { DocViewScaleService } from '../../services/doc-view-scale';
+import { IEditorService } from '../../services/editor/editor-manager.service';
+import { DocSelectionRenderService } from '../../services/selection/doc-selection-render.service';
 import { DocBackScrollRenderController } from '../render-controllers/back-scroll.render-controller';
 import { DocRenderController } from '../render-controllers/doc.render-controller';
 
@@ -100,7 +110,6 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
         DOCS_COMPONENT_BACKGROUND_LAYER_INDEX: 0,
         DocBackground: MockDocComponent,
         Documents: MockDocComponent,
-        IRenderManagerService: () => undefined,
         Layer: class MockLayer {
             constructor(..._args: unknown[]) { }
         },
@@ -141,7 +150,6 @@ vi.mock('../../services/selection/convert-text-range', () => ({
 
 function createControllerFixture(options?: {
     documentFlavor?: DocumentFlavor;
-    mobile?: boolean;
     fitToWidth?: {
         align?: 'center' | 'start';
         mode?: 'none' | 'fit-width';
@@ -402,9 +410,11 @@ function createControllerFixture(options?: {
                 : skeletonManager),
         })),
     };
-    const layoutInteractionService = new DocLayoutInteractionService();
+    let layoutInteractionService: DocLayoutInteractionService;
     const layoutExecutorService = {
         getExecutor: vi.fn(() => options?.useWorker ? {} : null),
+        getPendingReferenceLayout: vi.fn(() => null),
+        supportsReferenceLayout: vi.fn(() => true),
         getExecutorStatus: vi.fn(() => ({ state: 'active' })),
         recoverExecutor: vi.fn(() => Promise.resolve()),
         completeRecovery: vi.fn(),
@@ -455,41 +465,37 @@ function createControllerFixture(options?: {
         cancelLayout: vi.fn(() => Promise.resolve()),
         disposeLayoutMount: vi.fn(() => Promise.resolve()),
     };
-    const Controller = DocRenderController as unknown as new (...args: unknown[]) => DocRenderController;
-    const controller = new Controller(
-        context,
-        commandService,
-        selectionRenderService,
-        skeletonManager,
-        {
+    const injector = new Injector([
+        [DocLayoutInteractionService],
+        [ICommandService, { useValue: commandService }],
+        [DocSelectionRenderService, { useValue: selectionRenderService }],
+        [DocSkeletonManagerService, { useValue: skeletonManager }],
+        [IEditorService, { useValue: {
             isEditor: vi.fn(() => editorRenderConfig != null),
             getEditor: vi.fn(() => null),
             getEditorRenderConfig: vi.fn(() => editorRenderConfig),
-        },
-        renderManagerService,
-        {
-            getCurrentUnitOfType: vi.fn(() => ({
-                getUnitId: vi.fn(() => unitId),
-            })),
-            getFocusedUnit: vi.fn(() => ({
-                getUnitId: vi.fn(() => options?.focusedUnitId ?? unitId),
-            })),
-        },
-        pageLayoutService,
-        selectionManager,
-        {
+        } }],
+        [IRenderManagerService, { useValue: renderManagerService }],
+        [IUniverInstanceService, { useValue: {
+            getCurrentUnitOfType: vi.fn(() => ({ getUnitId: vi.fn(() => unitId) })),
+            getFocusedUnit: vi.fn(() => ({ getUnitId: vi.fn(() => options?.focusedUnitId ?? unitId) })),
+        } }],
+        [DocPageLayoutService, { useValue: pageLayoutService }],
+        [DocSelectionManagerService, { useValue: selectionManager }],
+        [DocViewScaleService, { useValue: {
             getOptions: vi.fn(() => ({
                 mode: options?.fitToWidth?.mode ?? 'none',
                 target: options?.fitToWidth?.target ?? 'viewport',
                 align: options?.fitToWidth?.align ?? 'center',
             })),
-        },
-        { currentTheme$, darkMode$ },
-        layoutExecutorService,
-        layoutInteractionService,
-        { getContextValue: vi.fn(() => options?.mobile ?? false) },
-        { error: vi.fn(), warn: vi.fn() }
-    );
+        } }],
+        [ThemeService, { useValue: { currentTheme$, darkMode$ } }],
+        [DocLayoutExecutorService, { useValue: layoutExecutorService }],
+        [ILogService, { useValue: { error: vi.fn(), warn: vi.fn() } }],
+    ]);
+    onTestFinished(() => injector.dispose());
+    layoutInteractionService = injector.get(DocLayoutInteractionService);
+    const controller = injector.createInstance(DocRenderController, context as unknown as IRenderContext<DocumentDataModel>);
 
     return {
         commandCallbacks,

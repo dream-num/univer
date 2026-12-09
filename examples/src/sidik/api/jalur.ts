@@ -131,6 +131,20 @@ export const JALUR_ALUR_ACUAN_TULIS = {
 export const JALUR_PROFIL = {
     gantiSandi: '/studio/me/ganti-sandi',
     organisasi: '/studio/organisasi',
+    logoOrganisasi: '/studio/organisasi/logo',
+} as const;
+
+/** Standards per instrument (contract of API PR 371): the list, one instrument, and the linked standards of one instrument. */
+export const JALUR_ALAT_STANDAR = {
+    daftar: '/studio/alat-standar',
+    satu: (kode: string): string => `/studio/alat-standar/${encodeURIComponent(kode)}`,
+    standar: (kode: string): string => `/studio/alat-standar/${encodeURIComponent(kode)}/standar`,
+} as const;
+
+/** Save a Data Acuan draft straight into force after a fresh simulation (one person). */
+export const JALUR_SIMPAN_LANGSUNG = {
+    simulasi: (id: number): string => `/studio/data-acuan/versi/${id}/simulasi`,
+    simpan: (id: number): string => `/studio/data-acuan/versi/${id}/simpan-langsung`,
 } as const;
 
 /** The feature switches of the lab (`GET` and `PUT`; the server reads and changes the lab of the token only). */

@@ -66,6 +66,7 @@ import { createPengaturan } from './ui/pengaturan';
 import { createPengesahan } from './ui/pengesahan';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
+import { createStandarAlat } from './ui/standar-alat';
 import { pasangTelusurSel } from './ui/telusur-sel';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
 import { simpanBerkas } from './ui/unduh-xlsx';
@@ -154,7 +155,6 @@ const TAB_BAGIAN: Readonly<Partial<Record<KunciBagian, KunciTab>>> = {
     kelolaAlat: 'alat',
     kelolaPelanggan: 'pelanggan',
     kelolaKemampuan: 'kemampuan',
-    kelolaStandar: 'standar',
 };
 
 let hitungEntri = 0;
@@ -203,7 +203,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         cangkang.setTema(mode);
         univerAPI?.toggleDarkMode(mode === 'gelap');
         kelola.setTema(mode === 'gelap');
-        acuan.setTema(mode === 'gelap');
+        standarAlat.setTema(mode === 'gelap');
     }
 
     const beranda = createBeranda({
@@ -254,11 +254,19 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
         onBerubah: () => void muatLencana(),
     });
-    const acuan = createAcuan({
+    // The Data Acuan screen lives inside "Standar & acuan per alat" (its Koreksi tab): one menu, no second screen.
+    const standarAlat = createStandarAlat({
         client: controller.client,
         buatUniver: buatUniverData,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
-        onBukaPengesahan: () => bukaBagian('pengesahan'),
+        buatAcuan: (tambahan) =>
+            createAcuan({
+                client: controller.client,
+                buatUniver: buatUniverData,
+                tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+                onBukaPengesahan: () => bukaBagian('pengesahan'),
+                ...tambahan,
+            }),
     });
     const fitur = createFitur({
         client: controller.client,
@@ -267,7 +275,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     const pengesahan = createPengesahan({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
-        onBukaDataAcuan: () => bukaBagian('dataAcuan'),
+        onBukaDataAcuan: () => bukaBagian('standarAlat'),
     });
     const lembarHitung = createLembarHitung({
         client: controller.client,
@@ -292,7 +300,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBerkas: (berkas) => tambahBerkas(berkas),
         onUnduh: () => void unduhAktif(),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, acuan, fitur, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, pengesahan, lembarHitung, pengaturan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -346,7 +354,6 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'kelolaAlat':
             case 'kelolaPelanggan':
             case 'kelolaKemampuan':
-            case 'kelolaStandar':
                 // One grid screen for all of them; the menu item picks the one list it shows. The grid needs its place
                 // on screen before Univer is made, so it loads after the page is shown.
                 tampilkanHalaman(kelola, cariBagian(kunci).label);
@@ -364,9 +371,9 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 tampilkanHalaman(pengajuanAkun, cariBagian(kunci).label);
                 pengajuanAkun.aktif();
                 break;
-            case 'dataAcuan':
-                tampilkanHalaman(acuan, cariBagian(kunci).label);
-                acuan.aktif();
+            case 'standarAlat':
+                tampilkanHalaman(standarAlat, cariBagian(kunci).label);
+                standarAlat.aktif();
                 break;
             case 'saklarFitur':
                 tampilkanHalaman(fitur, cariBagian(kunci).label);

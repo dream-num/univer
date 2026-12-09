@@ -19,6 +19,8 @@ import type { ITokenStore } from './sesi';
 import type {
     IAkunMenunggu,
     IAlat,
+    IAlatStandarDetail,
+    IAlatStandarRingkas,
     ICatatPenetapan,
     IDaftarFitur,
     IDampakKemampuan,
@@ -35,10 +37,12 @@ import type {
     IHasilHitung,
     IHasilLogin,
     IHasilSimpanFitur,
+    IHasilSimpanLangsung,
     IHasilSuntingSel,
     IHasilUbahKemampuan,
     IIsiAktifkanAcuan,
     IIsiAlat,
+    IIsiAlatStandar,
     IIsiFitur,
     IIsiGantiSandi,
     IIsiKemampuan,
@@ -47,6 +51,7 @@ import type {
     IIsiPengguna,
     IIsiSetujuiAkun,
     IIsiSetujuiPengajuan,
+    IIsiSimpanLangsung,
     IIsiStandar,
     IIsiSuntingSel,
     IKemampuan,
@@ -83,6 +88,7 @@ import type {
     ISetujuiPenetapan,
     ISkemaAcuan,
     IStandar,
+    IStandarTertaut,
     ISuntinganSel,
     ITataLetak,
     IVersiAcuan,
@@ -94,7 +100,7 @@ import type {
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_PROFIL } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_PROFIL, JALUR_SIMPAN_LANGSUNG } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -240,6 +246,20 @@ export interface IStudioClient {
     organisasi: () => Promise<IOrganisasi>;
     /** `PUT /studio/organisasi`: a partial update of the profile. Returns the profile as the server now holds it. */
     simpanOrganisasi: (isi: IIsiOrganisasi) => Promise<IOrganisasi>;
+    /** `POST /studio/organisasi/logo`: uploads the logo (multipart field `logo`, PNG or JPG, at most 2 MB). */
+    unggahLogoOrganisasi: (berkas: Blob, namaBerkas: string) => Promise<void>;
+    /** `DELETE /studio/organisasi/logo`. */
+    hapusLogoOrganisasi: () => Promise<void>;
+    /** `GET /studio/alat-standar`: the instruments with the number of linked standards. */
+    daftarAlatStandar: () => Promise<IAlatStandarRingkas[]>;
+    /** `GET /studio/alat-standar/{kode}`: one instrument with the standards linked to it. */
+    detailAlatStandar: (kode: string) => Promise<IAlatStandarDetail>;
+    /** `PUT /studio/alat-standar/{kode}/standar`: replaces the linked list (empty = default list again). Returns the instrument as it is now. */
+    aturStandarAlat: (kode: string, isi: IIsiAlatStandar) => Promise<IAlatStandarDetail>;
+    /** `POST /studio/data-acuan/versi/{id}/simulasi`: runs a simulation and returns its summary (the impact preview). */
+    simulasiAcuan: (id: number) => Promise<IRingkasanSimulasiAcuan>;
+    /** `POST /studio/data-acuan/versi/{id}/simpan-langsung`: puts a draft in force after a fresh simulation (one person, with a reason). */
+    simpanLangsungAcuan: (id: number, isi: IIsiSimpanLangsung) => Promise<IHasilSimpanLangsung>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -973,6 +993,102 @@ export function parseOrganisasi(raw: unknown): IOrganisasi {
         akreditasi_mulai: teks('akreditasi_mulai'),
         akreditasi_berakhir: teks('akreditasi_berakhir'),
         akreditasi_masih_berlaku: typeof raw.akreditasi_masih_berlaku === 'boolean' ? raw.akreditasi_masih_berlaku : null,
+        logo_url: teks('logo_url'),
+        settings: parseSettingsOrganisasi(raw.settings),
+    };
+}
+
+/** An empty `settings` can come as `[]` from PHP: that is no settings. Only plain values are kept. */
+function parseSettingsOrganisasi(raw: unknown): Record<string, string | number | boolean> {
+    const hasil: Record<string, string | number | boolean> = {};
+    if (!isRec(raw)) {
+        return hasil;
+    }
+    for (const [k, v] of Object.entries(raw)) {
+        if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) {
+            hasil[k] = v;
+        }
+    }
+    return hasil;
+}
+
+export function parseStandarTertaut(raw: unknown, ctx: string): IStandarTertaut {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        standard_id: reqNum(raw, 'standard_id', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        merk: optStr(raw, 'merk', ctx),
+        model: optStr(raw, 'model', ctx),
+        serial_number: optStr(raw, 'serial_number', ctx),
+        no_sertifikat: optStr(raw, 'no_sertifikat', ctx),
+        tertelusur_ke: optStr(raw, 'tertelusur_ke', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        masih_berlaku: raw.masih_berlaku !== false,
+        label: optStr(raw, 'label', ctx),
+        label_cetak: optStr(raw, 'label_cetak', ctx),
+        urutan: optNum(raw, 'urutan', ctx) ?? 0,
+        dihapus: raw.dihapus === true,
+    };
+}
+
+export function parseAlatStandarRingkas(raw: unknown, ctx: string): IAlatStandarRingkas {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        kode: reqStr(raw, 'kode', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        kode_paket_acuan: optStr(raw, 'kode_paket_acuan', ctx),
+        sumber: reqStr(raw, 'sumber', ctx),
+        jumlah_standar: optNum(raw, 'jumlah_standar', ctx) ?? 0,
+    };
+}
+
+export function parseAlatStandarDetail(raw: unknown, ctx: string): IAlatStandarDetail {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    if (!Array.isArray(raw.standar)) {
+        throw kontrakGalat(`${ctx}.standar bukan daftar`);
+    }
+    let paket: IAlatStandarDetail['paket_acuan'] = null;
+    if (isRec(raw.paket_acuan)) {
+        paket = {
+            id: reqNum(raw.paket_acuan, 'id', `${ctx}.paket_acuan`),
+            versi_aktif_id: optNum(raw.paket_acuan, 'versi_aktif_id', `${ctx}.paket_acuan`),
+            nomor_versi_aktif: optNum(raw.paket_acuan, 'nomor_versi_aktif', `${ctx}.paket_acuan`),
+        };
+    }
+    const tak = raw.baris_tidak_terdaftar;
+    const daftarTak = Array.isArray(tak)
+        ? tak.map((x) => (typeof x === 'string' ? x : isRec(x) && typeof x.nama === 'string' ? x.nama : JSON.stringify(x)))
+        : [];
+    const jumlahTak = Array.isArray(tak) ? tak.length : typeof tak === 'number' && Number.isFinite(tak) ? tak : 0;
+    return {
+        kode: reqStr(raw, 'kode', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        kode_paket_acuan: optStr(raw, 'kode_paket_acuan', ctx),
+        paket_acuan: paket,
+        sumber: reqStr(raw, 'sumber', ctx),
+        standar: raw.standar.map((x, i) => parseStandarTertaut(x, `${ctx}.standar[${i}]`)),
+        baris_tidak_terdaftar: { jumlah: jumlahTak, daftar: daftarTak },
+    };
+}
+
+function parseHasilSimpanLangsung(raw: unknown): IHasilSimpanLangsung {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data simpan langsung bukan objek');
+    }
+    return {
+        versi_id: reqNum(raw, 'versi_id', 'data'),
+        paket: optStr(raw, 'paket', 'data'),
+        nomor: optNum(raw, 'nomor', 'data'),
+        status: reqStr(raw, 'status', 'data'),
+        berlaku_mulai: optStr(raw, 'berlaku_mulai', 'data'),
+        simulasi_id: optNum(raw, 'simulasi_id', 'data'),
+        jalur: optStr(raw, 'jalur', 'data'),
     };
 }
 
@@ -1688,6 +1804,40 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async simpanOrganisasi(isi) {
             return parseOrganisasi(unwrapData(await kirimJson('PUT', JALUR_PROFIL.organisasi, { json: isi })));
+        },
+
+        async unggahLogoOrganisasi(berkas, namaBerkas) {
+            const form = new FormData();
+            form.append('logo', berkas, namaBerkas);
+            await kirimJson('POST', JALUR_PROFIL.logoOrganisasi, { form });
+        },
+
+        async hapusLogoOrganisasi() {
+            await kirimJson('DELETE', JALUR_PROFIL.logoOrganisasi);
+        },
+
+        async daftarAlatStandar() {
+            const data = unwrapData(await kirimJson('GET', JALUR_ALAT_STANDAR.daftar));
+            if (!Array.isArray(data)) {
+                throw kontrakGalat('data alat-standar bukan daftar');
+            }
+            return data.map((x, i) => parseAlatStandarRingkas(x, `data[${i}]`));
+        },
+
+        async detailAlatStandar(kode) {
+            return parseAlatStandarDetail(unwrapData(await kirimJson('GET', JALUR_ALAT_STANDAR.satu(kode))), 'data');
+        },
+
+        async aturStandarAlat(kode, isi) {
+            return parseAlatStandarDetail(unwrapData(await kirimJson('PUT', JALUR_ALAT_STANDAR.standar(kode), { json: isi })), 'data');
+        },
+
+        async simulasiAcuan(id) {
+            return parseRingkasanSimulasi(unwrapData(await kirimJson('POST', JALUR_SIMPAN_LANGSUNG.simulasi(id))), 'data');
+        },
+
+        async simpanLangsungAcuan(id, isi) {
+            return parseHasilSimpanLangsung(unwrapData(await kirimJson('POST', JALUR_SIMPAN_LANGSUNG.simpan(id), { json: isi })));
         },
 
         async impor(opsi) {

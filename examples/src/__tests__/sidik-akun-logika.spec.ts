@@ -56,8 +56,8 @@ describe('who may open the account screens', () => {
 
     it('puts the Super Admin account sections in the sidebar, built, after Alat', () => {
         const kunci = BAGIAN_STUDIO.map((b) => b.kunci);
-        expect(kunci.slice(kunci.indexOf('kelolaAlat'), kunci.indexOf('kelolaAlat') + 7)).toEqual(['kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar']);
-        for (const k of ['kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar', 'dataAcuan', 'saklarFitur'] as const) {
+        expect(kunci.slice(kunci.indexOf('kelolaAlat'), kunci.indexOf('kelolaAlat') + 7)).toEqual(['kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'standarAlat']);
+        for (const k of ['kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'standarAlat', 'saklarFitur'] as const) {
             const bagian = BAGIAN_STUDIO.find((b) => b.kunci === k)!;
             expect(bagian.siap).toBe(true);
             expect(bisaDibuka(bagian, [], 'super_admin')).toBe(true);

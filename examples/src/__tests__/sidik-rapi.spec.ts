@@ -48,6 +48,8 @@ const ORG: IOrganisasi = {
     akreditasi_mulai: null,
     akreditasi_berakhir: null,
     akreditasi_masih_berlaku: null,
+    logo_url: null,
+    settings: {},
 };
 
 describe('Data Acuan approval flow: client', () => {

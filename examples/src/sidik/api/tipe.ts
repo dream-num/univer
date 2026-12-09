@@ -789,10 +789,19 @@ export interface IOrganisasi {
     akreditasi_mulai: string | null;
     akreditasi_berakhir: string | null;
     akreditasi_masih_berlaku: boolean | null;
+    /** Address of the logo the lab uploaded, or null when there is none. */
+    logo_url: string | null;
+    /** The certificate settings the lab has set. A key that was never set is absent (the server default applies). */
+    settings: Record<string, string | number | boolean>;
 }
 
-/** Body of `PUT /studio/organisasi`: a partial update; only the keys sent change. */
-export type IIsiOrganisasi = Partial<Pick<IOrganisasi, 'nama' | 'alamat' | 'telepon' | 'email' | 'no_akreditasi' | 'standar_akreditasi' | 'akreditasi_mulai' | 'akreditasi_berakhir'>>;
+/** A value of one certificate setting in a PUT: `null` drops the key (the server default applies again). */
+export type NilaiSettingOrganisasi = string | number | boolean | null;
+
+/** Body of `PUT /studio/organisasi`: a partial update; only the keys sent change. `settings` is a patch per key. */
+export type IIsiOrganisasi = Partial<Pick<IOrganisasi, 'nama' | 'alamat' | 'telepon' | 'email' | 'no_akreditasi' | 'standar_akreditasi' | 'akreditasi_mulai' | 'akreditasi_berakhir'>> & {
+    settings?: Record<string, NilaiSettingOrganisasi>;
+};
 
 /** One feature switch of the lab as `GET /studio/fitur` answers it. Core features are never in this list. */
 export interface IFiturSaklar {
@@ -820,4 +829,67 @@ export interface IHasilSimpanFitur {
     dimatikan: string[];
     dinyalakan: string[];
     daftar: IDaftarFitur;
+}
+
+// ---------- Standar & acuan per alat ----------
+
+/** One instrument in `GET /studio/alat-standar`. `sumber` is `bawaan` (the default list) or `tabel` (the lab's own links). */
+export interface IAlatStandarRingkas {
+    kode: string;
+    nama: string;
+    kode_paket_acuan: string | null;
+    sumber: string;
+    jumlah_standar: number;
+}
+
+/** One standard linked to an instrument, with the identity the certificate prints. */
+export interface IStandarTertaut {
+    standard_id: number;
+    nama: string;
+    merk: string | null;
+    model: string | null;
+    serial_number: string | null;
+    no_sertifikat: string | null;
+    tertelusur_ke: string | null;
+    berlaku_sampai: string | null;
+    masih_berlaku: boolean;
+    label: string | null;
+    label_cetak: string | null;
+    urutan: number;
+    dihapus: boolean;
+}
+
+/** `GET /studio/alat-standar/{kode}`. */
+export interface IAlatStandarDetail {
+    kode: string;
+    nama: string;
+    kode_paket_acuan: string | null;
+    paket_acuan: { id: number; versi_aktif_id: number | null; nomor_versi_aktif: number | null } | null;
+    sumber: string;
+    standar: IStandarTertaut[];
+    /** Rows of the default list that match no standard of the lab (count, plus the names when the server sends them). */
+    baris_tidak_terdaftar: { jumlah: number; daftar: string[] };
+}
+
+/** Body of `PUT /studio/alat-standar/{kode}/standar`. An empty list returns the instrument to its default list. */
+export interface IIsiAlatStandar {
+    standar: Array<{ standard_id: number; label_cetak?: string | null; urutan?: number }>;
+    alasan: string;
+}
+
+/** Body of `POST /studio/data-acuan/versi/{id}/simpan-langsung`. */
+export interface IIsiSimpanLangsung {
+    simulasi_id: number;
+    alasan: string;
+    pengakuan?: Record<string, string>;
+}
+
+export interface IHasilSimpanLangsung {
+    versi_id: number;
+    paket: string | null;
+    nomor: number | null;
+    status: string;
+    berlaku_mulai: string | null;
+    simulasi_id: number | null;
+    jalur: string | null;
 }

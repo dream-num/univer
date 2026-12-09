@@ -14,7 +14,7 @@ import {
 const SUPER_ADMIN = ['workbook.lihat', 'workbook.impor'];
 
 describe('Studio sections', () => {
-    it('keeps the order of the old Flutter Studio sidebar', () => {
+    it('keeps the order of the old Flutter Studio sidebar, with Standar and Data Acuan folded into one menu', () => {
         expect(BAGIAN_STUDIO.map((b) => b.label)).toEqual([
             'Beranda',
             'Kelola Data',
@@ -24,8 +24,7 @@ describe('Studio sections', () => {
             'Pengajuan akun',
             'Pelanggan',
             'Kemampuan (CMC)',
-            'Standar acuan',
-            'Data Acuan',
+            'Standar & acuan per alat',
             'Saklar fitur',
             'Workbook Alat',
             'Lembar Hitung',
@@ -36,7 +35,7 @@ describe('Studio sections', () => {
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar', 'dataAcuan', 'saklarFitur', 'workbookAlat', 'lembarHitung', 'pengesahan', 'impor', 'pengaturan']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'standarAlat', 'saklarFitur', 'workbookAlat', 'lembarHitung', 'pengesahan', 'impor', 'pengaturan']);
     });
 
     it('finds a section by key', () => {
@@ -52,7 +51,7 @@ describe('Studio section badges and tooltips', () => {
     it('shows the planned stage, or "Belum" when none is planned', () => {
         expect(labelLencana(cariBagian('pengesahan'))).toBeNull();
         expect(labelLencana(cariBagian('pengaturan'))).toBeNull();
-        expect(labelLencana(cariBagian('dataAcuan'))).toBeNull();
+        expect(labelLencana(cariBagian('standarAlat'))).toBeNull();
         expect(labelLencana(cariBagian('lembarHitung'))).toBeNull();
         // A section that is not built yet shows its stage (checked on a copy: Pengesahan and Lembar Hitung are built now).
         expect(labelLencana({ ...cariBagian('lembarHitung'), siap: false, tahap: 'S4' })).toBe('S4');
@@ -66,8 +65,8 @@ describe('Studio section badges and tooltips', () => {
 });
 
 describe('Studio section access', () => {
-    it('opens Data Acuan for the Super Admin only (the writes are Super Admin only on the server)', () => {
-        const acuan = cariBagian('dataAcuan');
+    it('opens Standar & acuan per alat for the Super Admin only (the writes are Super Admin only on the server)', () => {
+        const acuan = cariBagian('standarAlat');
         expect(bisaDibuka(acuan, [], 'super_admin')).toBe(true);
         expect(bisaDibuka(acuan, [], 'admin')).toBe(false);
         expect(bisaDibuka(acuan, [], 'teknisi')).toBe(false);

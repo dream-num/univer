@@ -65,14 +65,15 @@ import {
 } from '../acuan-lembar';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { badge, button, el, formatTanggal, icon } from '../dom';
-import { periksaAlasanAlur } from '../pengesahan-logika';
+import { labelButirDiakui, periksaAlasanAlur, teksDampakSimulasi } from '../pengesahan-logika';
+import { pesanSimpanLangsung } from '../standar-alat-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
 
 export interface IAcuanOpsi {
     client: Pick<
         IStudioClient,
-        'paketAcuan' | 'detailPaketAcuan' | 'versiPaketAcuan' | 'isiVersiAcuan' | 'riwayatSelAcuan' | 'hashDrafAcuan' | 'buatDrafAcuan' | 'suntingSelAcuan' | 'buangDrafAcuan' | 'ajukanVersiAcuan'
+        'paketAcuan' | 'detailPaketAcuan' | 'versiPaketAcuan' | 'isiVersiAcuan' | 'riwayatSelAcuan' | 'hashDrafAcuan' | 'buatDrafAcuan' | 'suntingSelAcuan' | 'buangDrafAcuan' | 'ajukanVersiAcuan' | 'simulasiAcuan' | 'simpanLangsungAcuan'
     >;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /**
@@ -82,6 +83,14 @@ export interface IAcuanOpsi {
     buatUniver?: (host: HTMLElement) => IUniverData;
     /** Opens the Pengesahan menu, where a submitted version is simulated, activated or rejected. */
     onBukaPengesahan: () => void;
+    /**
+     * Embedded in "Standar & acuan per alat": the package is chosen from outside (`bukaPaket`), the header of the stand
+     * alone screen is hidden, and Simpan writes the cells, shows the impact of a simulation and puts the version in force
+     * (one person, with a reason). The two person path stays in the Pengesahan menu.
+     */
+    tertanam?: boolean;
+    /** A version was put in force (embedded mode). */
+    onBerlaku?: () => void;
 }
 
 export interface IAcuan extends IHalaman {
@@ -89,6 +98,13 @@ export interface IAcuan extends IHalaman {
     aktif: () => void;
     /** Light or dark, the same as the rest of Studio. */
     setTema: (gelap: boolean) => void;
+    /**
+     * Opens a package from outside (embedded mode); `null` empties the screen. Asks before it drops unsaved cell edits.
+     * False when the user chose to stay.
+     */
+    bukaPaket: (kode: string | null) => Promise<boolean>;
+    /** True while cell edits are not saved yet. */
+    adaPerubahan: () => boolean;
 }
 
 export type ModeTampilAcuan = 'tabel' | 'lembar';
@@ -124,7 +140,8 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     status.setAttribute('role', 'status');
     const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
-    const tombolDraf = button('Buat draf', 'sidik-tombol sidik-kecil-tombol');
+    const tertanam = opsi.tertanam === true;
+    const tombolDraf = button(tertanam ? 'Mulai ubah' : 'Buat draf', 'sidik-tombol sidik-kecil-tombol');
     const tombolBuang = button('Buang draf', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
     const tombolAjukan = button('Ajukan draf', 'sidik-tombol sidik-kecil-tombol');
     kepala.append(judul, pilihPaketEl, pilihVersiEl, status, muatUlang, tombolDraf, tombolAjukan, tombolBuang);
@@ -167,12 +184,12 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     teksUbah.setAttribute('aria-live', 'polite');
     const inputAlasan = el('input');
     inputAlasan.type = 'text';
-    inputAlasan.placeholder = 'Alasan perubahan (minimal 3 huruf, masuk catatan audit)';
+    inputAlasan.placeholder = tertanam ? 'Alasan (minimal 10 huruf, masuk catatan audit)' : 'Alasan perubahan (minimal 3 huruf, masuk catatan audit)';
     inputAlasan.setAttribute('aria-label', 'Alasan perubahan');
     inputAlasan.maxLength = 500;
     inputAlasan.autocomplete = 'off';
     const galatAlasan = el('span', 'sidik-kecil sidik-acuan-galat');
-    const tombolSimpan = button('Simpan perubahan', 'sidik-tombol sidik-kecil-tombol');
+    const tombolSimpan = button(tertanam ? 'Simpan' : 'Simpan perubahan', 'sidik-tombol sidik-kecil-tombol');
     const tombolBatalUbah = button('Buang perubahan', 'sidik-tombol-garis sidik-kecil-tombol');
     barSimpan.append(teksUbah, inputAlasan, galatAlasan, tombolSimpan, tombolBatalUbah);
 
@@ -718,6 +735,12 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         // The note about the second person stays on the screen as long as the screen shows anything.
         catatanPengesahan.hidden = !izin;
+        if (tertanam) {
+            // The instrument list outside picks the package; the header, the intro and the two person path are not shown here.
+            for (const n of [judul, pengantar, catatanPengesahan, pilihPaketEl, pilihVersiEl, tombolAjukan]) {
+                n.hidden = true;
+            }
+        }
         pilihPaketEl.disabled = sibuk;
         pilihVersiEl.disabled = sibuk || paket === undefined;
         muatUlang.disabled = sibuk;
@@ -725,7 +748,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         tombolDraf.disabled = sibuk;
         tombolBuang.hidden = !izin || !bisaUbah();
         tombolBuang.disabled = sibuk;
-        tombolAjukan.hidden = !izin || !bisaUbah();
+        tombolAjukan.hidden = tertanam || !izin || !bisaUbah();
         tombolAjukan.disabled = sibuk;
         status.textContent = sibuk ? 'Memuat dari server...' : '';
 
@@ -756,7 +779,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         infoVersi.append(document.createTextNode(bisaUbah()
             ? ' · sel bisa diubah, satu per satu'
-            : ' · versi ini sudah dikunci; buat draf untuk mengubah isinya'));
+            : tertanam ? ' · versi ini dikunci; tekan Mulai ubah untuk mengubah isinya' : ' · versi ini sudah dikunci; buat draf untuk mengubah isinya'));
     }
 
     function gambarTab(): void {
@@ -910,8 +933,9 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         const tampil = boleh() && tahap === 'siap' && bisaUbah();
         barSimpan.hidden = !tampil;
         teksUbah.textContent = teksUbahDraf(edits.size);
-        tombolSimpan.disabled = sibuk || edits.size === 0;
-        tombolSimpan.textContent = edits.size === 0 ? 'Simpan perubahan' : `Simpan ${edits.size} perubahan`;
+        const sudahDraf = tertanam && versi !== undefined && versi.status === 'draf';
+        tombolSimpan.disabled = sibuk || (edits.size === 0 && !sudahDraf);
+        tombolSimpan.textContent = edits.size === 0 ? (tertanam ? 'Simpan' : 'Simpan perubahan') : `Simpan ${edits.size} perubahan`;
         tombolBatalUbah.disabled = sibuk || edits.size === 0;
         inputAlasan.disabled = sibuk;
     }
@@ -999,7 +1023,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             tabLembar.hidden = true;
             // While a load is under way the sheet stays (hidden) so it is not built twice; it is replaced when the data arrives.
             sembunyikanLembar(tahap !== 'memuat');
-            badan.replaceChildren(kotakKosong(IKON.dataset, tahap === 'memuat' ? 'Memuat dari server...' : 'Pilih paket data acuan di atas.', false));
+            badan.replaceChildren(kotakKosong(IKON.dataset, tahap === 'memuat' ? 'Memuat dari server...' : tertanam ? 'Alat ini belum punya paket koreksi.' : 'Pilih paket data acuan di atas.', false));
             return;
         }
         gambarTab();
@@ -1162,14 +1186,14 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
 
     // ----- actions -----
 
-    async function pilihPaketBaru(kode: string): Promise<void> {
+    async function pilihPaketBaru(kode: string): Promise<boolean> {
         if (kode === '' || kode === paket?.kode) {
             gambarKepala();
-            return;
+            return true;
         }
         if (!(await tanyaBuangUbah())) {
             gambarKepala();
-            return;
+            return false;
         }
         edits.clear();
         galatSel = new Map();
@@ -1179,6 +1203,30 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         terbaca = [];
         lembarAktif = undefined;
         await muatPaket(kode);
+        return true;
+    }
+
+    /** Embedded mode: the screen of an instrument without a package is emptied, not left on the last one. */
+    async function kosongkanPaket(): Promise<boolean> {
+        if (paket === undefined && versi === undefined) {
+            return true;
+        }
+        if (!(await tanyaBuangUbah())) {
+            return false;
+        }
+        urutan += 1;
+        edits.clear();
+        galatSel = new Map();
+        setSpanduk(undefined);
+        paket = undefined;
+        versi = undefined;
+        terbaca = [];
+        lembarAktif = undefined;
+        kodeDiminta = undefined;
+        tahap = 'awal';
+        sibuk = false;
+        gambar();
+        return true;
     }
 
     async function pilihVersiBaru(id: number): Promise<void> {
@@ -1201,6 +1249,24 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         const kode = paket.kode;
         let baruId: number | undefined;
+        if (tertanam) {
+            // One click: the draft is only a copy of the version in force, and its cells are saved later with the reason of the user.
+            sibuk = true;
+            setSpanduk(undefined);
+            gambar();
+            try {
+                baruId = (await opsi.client.buatDrafAcuan(kode, 'Mulai ubah lewat Standar & acuan per alat')).versi_id;
+            } catch (error) {
+                sibuk = false;
+                gagal(error, 'Draf gagal dibuat.');
+                gambar();
+                return;
+            }
+            sibuk = false;
+            edits.clear();
+            await muatPaket(kode, baruId);
+            return;
+        }
         const ok = await dialog.isian(akar, {
             judul: `Buat draf ${paket.nama}`,
             pengantar: 'Draf disalin dari versi yang berlaku hari ini. Isi versi aktif tidak berubah. Satu paket hanya boleh punya satu draf.',
@@ -1304,7 +1370,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         if (sibuk || paket === undefined || versi === undefined || !bisaDisunting(versi)) {
             return;
         }
-        const alasanSalah = periksaAlasanAcuan(inputAlasan.value);
+        const alasanSalah = tertanam ? periksaAlasanAlur(inputAlasan.value.trim()) : periksaAlasanAcuan(inputAlasan.value);
         galatAlasan.textContent = alasanSalah ?? '';
         if (alasanSalah !== null) {
             inputAlasan.focus();
@@ -1331,6 +1397,11 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             setSpanduk(`${galatSel.size} sel perlu diperbaiki (bertanda merah). Tidak ada yang dikirim.`);
             segarkanBadan();
             gambarBar();
+            return;
+        }
+        if (rencana.langkah.length === 0 && tertanam && versi.status === 'draf') {
+            // Cells are already in the draft (an earlier Simpan was not confirmed): go on to the impact preview.
+            await terapkanLangsung(inputAlasan.value.trim());
             return;
         }
         if (rencana.langkah.length === 0) {
@@ -1406,9 +1477,89 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
                 segarkanBadan();
             }
         }
+        if (!disposed && tertanam && !salah && versi !== undefined && versi.status === 'draf') {
+            await terapkanLangsung(alasan);
+            return;
+        }
         if (!disposed) {
             setSpanduk(ringkas, salah ? 'galat' : 'ok');
             gambar();
+        }
+    }
+
+    /**
+     * Embedded mode, after the cells are in the draft: simulate, show what would change, and on a yes put the draft in
+     * force with the same reason. Declining leaves the saved draft, which the next Simpan picks up.
+     */
+    async function terapkanLangsung(alasan: string): Promise<void> {
+        if (paket === undefined || versi === undefined || !bisaDisunting(versi)) {
+            return;
+        }
+        const kode = paket.kode;
+        const id = versi.id;
+        const nomor = versi.nomor;
+        sibuk = true;
+        setSpanduk('Menghitung dampak ke sesi dan sertifikat...', 'ok');
+        gambar();
+        let ringkasan;
+        try {
+            ringkasan = await opsi.client.simulasiAcuan(id);
+        } catch (error) {
+            sibuk = false;
+            if (!disposed) {
+                gagal(error, 'Simulasi gagal.');
+                gambar();
+            }
+            return;
+        }
+        sibuk = false;
+        if (disposed) {
+            return;
+        }
+        setSpanduk(undefined);
+        gambar();
+        const wajib = ringkasan.wajib_diakui;
+        const ya = await dialog.tanya(akar, {
+            judul: `Terapkan v${nomor} sekarang?`,
+            teks: `${teksDampakSimulasi(ringkasan)} Sesudah diterapkan, versi ini langsung berlaku. Alasan: ${alasan}`,
+            daftar: wajib.map((w) => `Saya mengakui: ${labelButirDiakui(w)}`),
+            labelYa: 'Terapkan sekarang',
+            labelBatal: 'Belum',
+            bahaya: wajib.length > 0,
+        });
+        if (!ya || disposed) {
+            if (!disposed) {
+                setSpanduk(`Perubahan tersimpan di draf v${nomor}, belum berlaku. Tekan Simpan lagi untuk menerapkannya.`, 'ok');
+            }
+            return;
+        }
+        if (ringkasan.id === null) {
+            setSpanduk('Simulasi tidak mengembalikan nomor. Coba lagi.');
+            return;
+        }
+        const pengakuan = Object.fromEntries(wajib.map((w) => [w, alasan]));
+        sibuk = true;
+        gambar();
+        try {
+            const hasil = await opsi.client.simpanLangsungAcuan(id, wajib.length > 0 ? { simulasi_id: ringkasan.id, alasan, pengakuan } : { simulasi_id: ringkasan.id, alasan });
+            sibuk = false;
+            if (disposed) {
+                return;
+            }
+            inputAlasan.value = '';
+            edits.clear();
+            galatSel = new Map();
+            await muatPaket(kode);
+            if (!disposed) {
+                setSpanduk(`Versi ${hasil.nomor === null ? '' : `v${hasil.nomor} `}berlaku sekarang.`, 'ok');
+                opsi.onBerlaku?.();
+            }
+        } catch (error) {
+            sibuk = false;
+            if (!disposed && !opsi.tanganiKedaluwarsa(error)) {
+                setSpanduk(pesanSimpanLangsung(error) ?? `Gagal menerapkan. ${pesanGalatAkun(error)}`);
+                gambar();
+            }
         }
     }
 
@@ -1504,6 +1655,13 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             gambar();
         },
         aktif() {
+            if (tertanam) {
+                // The package comes from outside; no list of packages is read.
+                if (tahap === 'siap') {
+                    gambarBadan();
+                }
+                return;
+            }
             if (!sudahDimuat || tahap === 'gagal' || tahap === 'tertutup') {
                 void muatDaftar();
             } else if (tahap === 'siap') {
@@ -1513,6 +1671,13 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         setTema(gelap) {
             temaGelap = gelap;
             univer?.api.toggleDarkMode(gelap);
+        },
+        bukaPaket(kode) {
+            return kode === null ? kosongkanPaket() : pilihPaketBaru(kode);
+        },
+        adaPerubahan() {
+            sinkronSekarang();
+            return edits.size > 0;
         },
         dispose() {
             disposed = true;

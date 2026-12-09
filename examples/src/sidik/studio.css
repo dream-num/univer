@@ -2684,3 +2684,135 @@ button.sidik-baris:disabled {
     flex-wrap: wrap;
     gap: 8px;
 }
+
+/* ---------- Standar & acuan per alat ---------- */
+.sidik-standar-badan {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.sidik-standar-daftar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 0 0 16px;
+}
+
+.sidik-standar-daftar input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-standar-daftar-isi {
+    display: flex;
+    max-height: 70vh;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+}
+
+.sidik-standar-butir {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidik-standar-butir:hover {
+    border-color: var(--garis-kuat);
+}
+
+.sidik-standar-butir-aktif {
+    border-color: var(--info);
+    background: var(--info-tipis);
+}
+
+.sidik-standar-butir-nama {
+    font-weight: 600;
+}
+
+.sidik-standar-panel {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 10px;
+    padding-inline-end: 16px;
+}
+
+.sidik-standar-isi {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-standar-isi[hidden] {
+    display: none;
+}
+
+.sidik-standar-alat-baris {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.sidik-standar-alat-baris[hidden] {
+    display: none;
+}
+
+.sidik-standar-lembar-host {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
+    width: 100%;
+    height: clamp(260px, 48vh, 520px);
+    overflow: hidden;
+    border: 1px solid var(--garis);
+}
+
+.sidik-standar-lembar-host[hidden] {
+    display: none;
+}
+
+@media (max-width: 760px) {
+    .sidik-standar-badan {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidik-standar-daftar {
+        padding: 0 16px;
+    }
+
+    .sidik-standar-daftar-isi {
+        max-height: 200px;
+    }
+}
+
+/* Pengaturan: logo of the organisation. */
+.sidik-logo-org {
+    max-width: 160px;
+    max-height: 80px;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: #fff;
+    object-fit: contain;
+}

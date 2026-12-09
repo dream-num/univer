@@ -23,7 +23,20 @@ import type { IHalaman, StateMasuk } from './tipe';
 import { pesanGalatAkun } from '../akun-logika';
 import { barisAkun, labelPeran } from '../bagian';
 import { badge, button, el, icon } from '../dom';
-import { barisLayanan, barisServer, KUNCI_ORGANISASI, nilaiAwalOrganisasi, periksaFormGantiSandi, periksaFormOrganisasi, TEKS_SERVER_TAK_TERJANGKAU } from '../pengaturan-logika';
+import {
+    barisLayanan,
+    barisServer,
+    KUNCI_ORGANISASI,
+    nilaiAwalOrganisasi,
+    nilaiAwalSettings,
+    periksaBerkasLogo,
+    periksaFormGantiSandi,
+    periksaFormOrganisasi,
+    periksaFormSettings,
+    SETTINGS_ORGANISASI,
+    tampilSetting,
+    TEKS_SERVER_TAK_TERJANGKAU,
+} from '../pengaturan-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
 
@@ -37,7 +50,7 @@ export interface IPengaturanOpsi {
     bacaTema: () => ModeTema;
     onTema: (mode: ModeTema) => void;
     onKeluar: () => void;
-    client: Pick<IStudioClient, 'gantiSandi' | 'organisasi' | 'simpanOrganisasi'>;
+    client: Pick<IStudioClient, 'gantiSandi' | 'organisasi' | 'simpanOrganisasi' | 'unggahLogoOrganisasi' | 'hapusLogoOrganisasi'>;
     /** A 401 or a 426 moves the whole Studio to another screen. Returns true when it did. */
     tanganiKedaluwarsa: (error: unknown) => boolean;
 }
@@ -93,6 +106,8 @@ function kartu(judul: string, ikonSvg: string, ...isi: HTMLElement[]): HTMLEleme
     return k;
 }
 
+const BAWAAN_PILIHAN = 'Bawaan server';
+
 const LABEL_ORGANISASI: Readonly<Record<(typeof KUNCI_ORGANISASI)[number], string>> = {
     nama: 'Nama',
     alamat: 'Alamat',
@@ -114,7 +129,9 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
     const kartuTampilan = el('div');
     const kartuServer = el('div');
     const kartuOrganisasi = el('div');
-    akar.append(kartuAkun, kartuOrganisasi, kartuTampilan, kartuServer);
+    const kartuLogo = el('div');
+    const kartuSettings = el('div');
+    akar.append(kartuAkun, kartuOrganisasi, kartuLogo, kartuSettings, kartuTampilan, kartuServer);
     const dialog = createPenampungDialog();
     const spanduk = el('p', 'sidik-kecil sidik-kartu-isi');
     spanduk.setAttribute('role', 'status');
@@ -184,8 +201,12 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
     function gambarOrganisasi(): void {
         if (state === undefined || state.izin.role !== 'super_admin') {
             kartuOrganisasi.replaceChildren();
+            kartuLogo.replaceChildren();
+            kartuSettings.replaceChildren();
             return;
         }
+        gambarLogo();
+        gambarSettings();
         const ubah = button('Ubah', 'sidik-tombol-garis sidik-kecil-tombol');
         ubah.dataset.aksi = 'ubah-organisasi';
         ubah.disabled = organisasi === undefined;
@@ -202,6 +223,156 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         const baru = kartu('Profil organisasi', IKON.server, ...bagian);
         baru.querySelector('.sidik-kartu-kepala')?.append(ubah);
         kartuOrganisasi.replaceChildren(baru);
+    }
+
+    function gambarLogo(): void {
+        const isi = el('div', 'sidik-kartu-isi');
+        if (organisasi?.logo_url) {
+            const gambar = el('img', 'sidik-logo-org');
+            gambar.src = organisasi.logo_url;
+            gambar.alt = 'Logo organisasi';
+            isi.append(gambar);
+        } else {
+            isi.append(el('p', 'sidik-kecil sidik-teks2', organisasi === undefined ? 'Memuat...' : 'Belum ada logo.'));
+        }
+        const berkas = el('input');
+        berkas.type = 'file';
+        berkas.accept = 'image/png,image/jpeg';
+        berkas.hidden = true;
+        berkas.setAttribute('aria-label', 'Pilih berkas logo');
+        const unggah = button(organisasi?.logo_url ? 'Ganti logo' : 'Unggah logo', 'sidik-tombol-garis sidik-kecil-tombol');
+        unggah.dataset.aksi = 'unggah-logo';
+        unggah.disabled = organisasi === undefined;
+        unggah.addEventListener('click', () => berkas.click());
+        berkas.addEventListener('change', () => {
+            const dipilih = berkas.files?.[0];
+            berkas.value = '';
+            if (dipilih !== undefined) {
+                void unggahLogo(dipilih);
+            }
+        });
+        const baru = kartu('Logo', IKON.unggah, isi);
+        const aksi = el('div', 'sidik-kartu-isi');
+        aksi.append(unggah, berkas);
+        if (organisasi?.logo_url) {
+            const hapus = button('Hapus logo', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
+            hapus.dataset.aksi = 'hapus-logo';
+            hapus.addEventListener('click', () => void hapusLogo());
+            aksi.append(hapus);
+        }
+        aksi.append(el('span', 'sidik-kecil sidik-teks2', 'PNG atau JPG, maksimal 2 MB.'));
+        baru.append(aksi);
+        kartuLogo.replaceChildren(baru);
+    }
+
+    async function unggahLogo(berkas: File): Promise<void> {
+        const salah = periksaBerkasLogo(berkas);
+        if (salah !== null) {
+            lapor(salah);
+            return;
+        }
+        lapor('Mengunggah logo...');
+        try {
+            await opsi.client.unggahLogoOrganisasi(berkas, berkas.name);
+            organisasi = await opsi.client.organisasi();
+            if (!disposed) {
+                lapor('Logo disimpan.');
+                gambarOrganisasi();
+            }
+        } catch (error) {
+            if (!opsi.tanganiKedaluwarsa(error) && !disposed) {
+                lapor(`Logo gagal diunggah. ${pesanGalatAkun(error)}`);
+            }
+        }
+    }
+
+    async function hapusLogo(): Promise<void> {
+        const ya = await dialog.tanya(akar, {
+            judul: 'Hapus logo?',
+            teks: 'Logo tidak lagi tampil di sertifikat berikutnya. Sertifikat yang sudah terbit tidak berubah.',
+            labelYa: 'Hapus logo',
+            labelBatal: 'Batal',
+            bahaya: true,
+        });
+        if (!ya || disposed) {
+            return;
+        }
+        try {
+            await opsi.client.hapusLogoOrganisasi();
+            organisasi = await opsi.client.organisasi();
+            if (!disposed) {
+                lapor('Logo dihapus.');
+                gambarOrganisasi();
+            }
+        } catch (error) {
+            if (!opsi.tanganiKedaluwarsa(error) && !disposed) {
+                lapor(`Logo gagal dihapus. ${pesanGalatAkun(error)}`);
+            }
+        }
+    }
+
+    function gambarSettings(): void {
+        const ubah = button('Ubah', 'sidik-tombol-garis sidik-kecil-tombol');
+        ubah.dataset.aksi = 'ubah-pengaturan-sertifikat';
+        ubah.disabled = organisasi === undefined;
+        ubah.addEventListener('click', () => void ubahSettings());
+        const bagian: HTMLElement[] = [];
+        if (organisasi !== undefined) {
+            const o = organisasi;
+            bagian.push(teksBaris(SETTINGS_ORGANISASI.map((d) => [d.label, tampilSetting(d, o.settings[d.kunci])] as const)));
+        } else {
+            bagian.push(el('p', 'sidik-kecil sidik-teks2 sidik-kartu-isi', galatOrganisasi ?? 'Memuat...'));
+        }
+        const baru = kartu('Pengaturan sertifikat', IKON.pengaturan, ...bagian);
+        baru.querySelector('.sidik-kartu-kepala')?.append(ubah);
+        kartuSettings.replaceChildren(baru);
+    }
+
+    async function ubahSettings(): Promise<void> {
+        const awal = organisasi;
+        if (awal === undefined) {
+            return;
+        }
+        const nilaiAwal = nilaiAwalSettings(awal);
+        const ok = await dialog.isian(akar, {
+            judul: 'Ubah pengaturan sertifikat',
+            pengantar: 'Hanya isian yang berubah yang dikirim. Kosongkan isian untuk memakai bawaan server lagi. Perubahan tercatat di audit server.',
+            labelKirim: 'Simpan',
+            fields: SETTINGS_ORGANISASI.map((d) => ({
+                nama: d.kunci,
+                label: d.label,
+                jenis: d.jenis === 'ya-tidak' ? ('pilih' as const) : ('teks' as const),
+                nilai: nilaiAwal[d.kunci],
+                pilihan: d.jenis === 'ya-tidak' ? [{ nilai: '', label: BAWAAN_PILIHAN }, { nilai: 'ya', label: 'Ya' }, { nilai: 'tidak', label: 'Tidak' }] : undefined,
+                bantuan: d.min !== undefined && d.maks !== undefined ? `Antara ${d.min} dan ${d.maks}.` : undefined,
+            })),
+            kirim: async (nilai) => {
+                const hasil = periksaFormSettings(nilai, awal);
+                if (hasil.isi === undefined) {
+                    return { galat: hasil.galat };
+                }
+                if (hasil.tanpaPerubahan === true) {
+                    return { pesan: 'Tidak ada perubahan untuk dikirim.' };
+                }
+                const isi = hasil.isi;
+                const dijawab = await cobaKirim(
+                    async () => {
+                        organisasi = await opsi.client.simpanOrganisasi({ settings: isi });
+                    },
+                    opsi.tanganiKedaluwarsa,
+                    SETTINGS_ORGANISASI.map((d) => `settings.${d.kunci}`)
+                );
+                // The server names a field `settings.kunci`; the form names it `kunci`.
+                if (dijawab?.galat === undefined) {
+                    return dijawab;
+                }
+                return { ...dijawab, galat: Object.fromEntries(Object.entries(dijawab.galat).map(([k, v]) => [k.replace(/^settings\./, ''), v])) };
+            },
+        });
+        if (ok && !disposed) {
+            lapor('Pengaturan sertifikat disimpan.');
+            gambarOrganisasi();
+        }
     }
 
     async function muatOrganisasi(): Promise<void> {

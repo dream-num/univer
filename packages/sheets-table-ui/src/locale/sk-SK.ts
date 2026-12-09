@@ -176,6 +176,7 @@ const locale: typeof enUS = {
             'clear-filter': 'Vymazať filter',
             cancel: 'Zrušiť',
             confirm: 'Potvrdiť',
+            'search-values': 'Hľadať hodnoty filtra',
             'search-placeholder': 'Použite medzeru na oddelenie kľúčových slov',
             'input-values-placeholder': 'Zadajte hodnoty',
             'select-all': 'Vybrať všetko',

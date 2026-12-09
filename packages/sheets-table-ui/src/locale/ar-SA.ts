@@ -176,6 +176,7 @@ const locale: typeof enUS = {
             'clear-filter': 'مسح التصفية',
             cancel: 'إلغاء',
             confirm: 'تأكيد',
+            'search-values': 'البحث عن قيم التصفية',
             'search-placeholder': 'استخدم المسافة لفصل الكلمات المفتاحية',
             'input-values-placeholder': 'إدخال القيم',
             'select-all': 'تحديد الكل',

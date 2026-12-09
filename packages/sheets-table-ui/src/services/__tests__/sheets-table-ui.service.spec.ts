@@ -126,6 +126,7 @@ function createTestBed(): ITestBed {
         },
     });
     localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     const commandService = injector.get(ICommandService);
     [SetSheetTableFilterCommand, SetSheetTableFilterMutation, SetRangeValuesMutation].forEach((command) => {

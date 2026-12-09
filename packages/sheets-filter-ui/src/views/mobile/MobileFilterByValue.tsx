@@ -61,6 +61,7 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
                             autoFocus
                             className="univer-flex-1"
                             value={searchText}
+                            aria-label={searchLabel}
                             placeholder={searchLabel}
                             onChange={(value) => model.setSearchString(value)}
                             size="small"

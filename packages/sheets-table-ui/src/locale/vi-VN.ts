@@ -178,6 +178,7 @@ const locale: typeof enUS = {
             'clear-filter': 'Xóa lọc',
             cancel: 'Hủy bỏ',
             confirm: 'Xác nhận',
+            'search-values': 'Tìm kiếm giá trị lọc',
             'search-placeholder': 'Sử dụng khoảng trắng để tách các từ khóa',
             'input-values-placeholder': 'Vui lòng nhập',
             'select-all': 'Chọn tất cả',

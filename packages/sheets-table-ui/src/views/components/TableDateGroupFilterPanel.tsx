@@ -82,7 +82,7 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
             if (node.group) {
                 const group = node.group;
                 switch (group.dateTimeGrouping) {
-                    case 'year': title = String(group.year);
+                    case 'year': title = group.year.toLocaleString(locale, { useGrouping: false });
                         break;
                     case 'month': title = monthFormatter.format(new Date(Date.UTC(2000, group.month! - 1, 1)));
                         break;
@@ -137,17 +137,22 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
     const searchKeys = data.flatMap((node) => domains.get(node.key) ?? []).filter((key) => getDateGroupSelectionState(selection, key) !== 'unchecked');
     return (
         <div className="univer-flex univer-h-full univer-flex-col univer-gap-1">
-            <Input value={search} onChange={setSearch} placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')} />
+            <Input
+                value={search}
+                onChange={setSearch}
+                aria-label={localeService.t<LocaleKey>('sheets-table-ui.filter.search-values')}
+                placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')}
+            />
             <div className="univer-flex univer-flex-wrap univer-gap-x-2">
-                <Button variant="link" size="small" onClick={() => dispatch({ kind: 'all' })}>
+                <Button variant="text" size="small" onClick={() => dispatch({ kind: 'all' })}>
                     {localeService.t<LocaleKey>('sheets-table-ui.filter.select-all')}
                     <span dir="auto" className="univer-ms-1 univer-tabular-nums">{`(${selectedCount.toLocaleString(locale)}/${totalCount.toLocaleString(locale)})`}</span>
                 </Button>
-                <Button variant="link" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'clear' })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.clear-selection')}</Button>
+                <Button variant="text" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'clear' })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.clear-selection')}</Button>
                 {search && (
                     <>
-                        <Button variant="link" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'replaceSearch', keys: searchKeys })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.replace-search-selection')}</Button>
-                        <Button variant="link" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'appendSearch', keys: searchKeys })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.append-search-selection')}</Button>
+                        <Button variant="text" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'replaceSearch', keys: searchKeys })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.replace-search-selection')}</Button>
+                        <Button variant="text" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'appendSearch', keys: searchKeys })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.append-search-selection')}</Button>
                     </>
                 )}
             </div>

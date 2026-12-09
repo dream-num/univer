@@ -178,6 +178,7 @@ const locale: typeof enUS = {
             'clear-filter': 'پاک کردن فیلتر',
             cancel: 'انصراف',
             confirm: 'تایید',
+            'search-values': 'جستجوی مقادیر فیلتر',
             'search-placeholder': 'برای جداسازی کلیدواژه‌ها از فاصله استفاده کنید',
             'input-values-placeholder': 'ورود مقادیر',
             'select-all': 'انتخاب همه',

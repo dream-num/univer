@@ -29,7 +29,12 @@ import {
 import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TableColumnFilterTypeEnum } from '../../../types/enum';
-import { cloneTableRecordFilter, compileTableRecordFilter, createTableDateGroupReader, getTableRecordValue } from '../record-filter';
+import {
+    cloneTableRecordFilter,
+    compileTableRecordFilter,
+    createTableDateGroupReader,
+    getTableRecordValue,
+} from '../record-filter';
 
 function createWorkbookData(): IWorkbookData {
     return {

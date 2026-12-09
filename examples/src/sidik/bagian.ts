@@ -67,7 +67,7 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: true },
     { kunci: 'pengesahan', label: 'Pengesahan', siap: true },
     { kunci: 'impor', label: 'Impor', siap: true, izin: 'workbook.impor' },
-    { kunci: 'pengaturan', label: 'Pengaturan', siap: false, tahap: 'S1' },
+    { kunci: 'pengaturan', label: 'Pengaturan', siap: true },
 ];
 
 export const LABEL_BELUM_DIBANGUN = 'Belum dibangun';

@@ -12,6 +12,7 @@ import {
     nilaiKirim,
     perintahHapusBaris,
     perintahStruktur,
+    pilihLembarSasaran,
     rencanaBaris,
     ringkasan,
     sasaranDariMutasi,
@@ -661,5 +662,22 @@ describe('buku kerja', () => {
         const sumber = buku.resources?.find((r) => r.name === 'SHEET_FILTER_PLUGIN');
         const filter = JSON.parse(sumber?.data ?? '{}') as Record<string, { ref: { startRow: number; endRow: number; endColumn: number } }>;
         expect(filter['kelola-standar'].ref).toMatchObject({ startRow: 0, endRow: 2, endColumn: SPEK_STANDAR.kolom.length - 1 });
+    });
+});
+
+describe('Kelola: sheet shown after a reload', () => {
+    const semua = (): boolean => true;
+
+    it('shows the sheet a menu item asked for, not the one the user was on', () => {
+        expect(pilihLembarSasaran('alat', 'kelola-pelanggan', semua)).toBe('kelola-alat');
+    });
+
+    it('keeps the sheet the user was on when nothing was asked (Muat ulang)', () => {
+        expect(pilihLembarSasaran(undefined, 'kelola-pelanggan', semua)).toBe('kelola-pelanggan');
+    });
+
+    it('falls back when the asked sheet is not in the workbook', () => {
+        expect(pilihLembarSasaran('alat', 'kelola-pelanggan', (id) => id === 'kelola-pelanggan')).toBe('kelola-pelanggan');
+        expect(pilihLembarSasaran('alat', undefined, () => false)).toBeUndefined();
     });
 });

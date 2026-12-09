@@ -2657,3 +2657,23 @@ button.sidik-baris:disabled {
         max-height: 220px;
     }
 }
+
+/* Pengaturan: label column of equal width in every table, buttons at their own width. */
+.sidik-pengaturan .sidik-tabel {
+    table-layout: fixed;
+}
+
+.sidik-pengaturan .sidik-tabel th {
+    width: 30%;
+    text-align: left;
+}
+
+.sidik-pengaturan .sidik-kartu-isi button {
+    width: auto;
+}
+
+.sidik-pengaturan .sidik-kartu-isi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

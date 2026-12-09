@@ -65,3 +65,79 @@ export function ringkasVersiApi(versi: string | null): string | null {
     }
     return /^[0-9a-f]{12,}$/i.test(versi) ? versi.slice(0, 7) : versi;
 }
+
+/** A block of the health answer that reports on or off. Null when the answer has no such block. */
+function bacaBool(blok: Record<string, unknown>, kunci: string): boolean | null {
+    return typeof blok[kunci] === 'boolean' ? blok[kunci] : null;
+}
+
+function bacaTeks(blok: Record<string, unknown>, kunci: string): string | null {
+    const nilai = blok[kunci];
+    return typeof nilai === 'string' && nilai !== '' ? nilai : null;
+}
+
+function bacaAngka(blok: Record<string, unknown>, kunci: string): number | null {
+    return typeof blok[kunci] === 'number' && Number.isFinite(blok[kunci]) ? blok[kunci] : null;
+}
+
+/** The full read of `GET /api/health` for the Pengaturan screen. Every field is optional: an older server omits blocks. */
+export interface IKesehatanLengkap extends IKesehatanServer {
+    namaApp: string | null;
+    waktuServer: string | null;
+    phpVersi: string | null;
+    db: string | null;
+    penyimpanan: string | null;
+    antreanMenunggu: number | null;
+    antreanGagal: number | null;
+    sertifikatTertunda: number | null;
+    /** Reasons the server gives when the status is `degraded`. */
+    alasan: string[];
+    pushSiap: boolean | null;
+    surelSiap: boolean | null;
+    pelangganNyala: boolean | null;
+    pelangganPemeliharaan: boolean | null;
+    sumberAcuan: string | null;
+    /** `acuan_dry_run.ada`; null when the block is missing. */
+    acuanDryRunAda: boolean | null;
+    acuanDryRunKode: string | null;
+    pindaiHariIni: number | null;
+    pindaiTerakhir: string | null;
+}
+
+export function parseKesehatanLengkap(raw: unknown): IKesehatanLengkap {
+    const dasar = parseKesehatan(raw);
+    const akar = raw as Record<string, unknown>;
+    const blok = (kunci: string): Record<string, unknown> => (isRec(akar[kunci]) ? (akar[kunci]) : {});
+    const sehat = blok('kesehatan');
+    const antrean = isRec(sehat.antrean) ? sehat.antrean : {};
+    const pindai = blok('pindai');
+    const hariIni = isRec(pindai.hari_ini) ? pindai.hari_ini : {};
+    const dryRun = blok('acuan_dry_run');
+    return {
+        ...dasar,
+        namaApp: bacaTeks(akar, 'app'),
+        waktuServer: bacaTeks(akar, 'time'),
+        phpVersi: bacaTeks(akar, 'php_versi'),
+        db: bacaTeks(sehat, 'db'),
+        penyimpanan: bacaTeks(sehat, 'penyimpanan'),
+        antreanMenunggu: bacaAngka(antrean, 'menunggu'),
+        antreanGagal: bacaAngka(antrean, 'gagal'),
+        sertifikatTertunda: bacaAngka(sehat, 'sertifikat_tertunda'),
+        alasan: Array.isArray(sehat.alasan) ? sehat.alasan.filter((a): a is string => typeof a === 'string') : [],
+        pushSiap: bacaBool(blok('push'), 'siap'),
+        surelSiap: bacaBool(blok('surel'), 'siap'),
+        pelangganNyala: bacaBool(blok('pelanggan'), 'fitur'),
+        pelangganPemeliharaan: bacaBool(blok('pelanggan'), 'maintenance'),
+        sumberAcuan: bacaTeks(blok('data_acuan'), 'sumber'),
+        acuanDryRunAda: bacaBool(dryRun, 'ada'),
+        acuanDryRunKode: bacaTeks(dryRun, 'kode'),
+        pindaiHariIni: bacaAngka(hariIni, 'total'),
+        pindaiTerakhir: bacaTeks(pindai, 'terakhir_pada'),
+    };
+}
+
+/** Same call as `bacaKesehatan`, with every block the Pengaturan screen shows. */
+export async function bacaKesehatanLengkap(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<IKesehatanLengkap> {
+    const res = await fetchImpl(`${normalizeBaseUrl(baseUrl)}/api/health`, { headers: { Accept: 'application/json' } });
+    return parseKesehatanLengkap(await res.json());
+}

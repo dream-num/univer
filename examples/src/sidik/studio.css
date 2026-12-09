@@ -2483,3 +2483,23 @@ button.sidik-baris:disabled {
 .sidik-kelola .sidik-penetapan {
     max-height: 24%;
 }
+
+/* Pengaturan: label column of equal width in every table, buttons at their own width. */
+.sidik-pengaturan .sidik-tabel {
+    table-layout: fixed;
+}
+
+.sidik-pengaturan .sidik-tabel th {
+    width: 30%;
+    text-align: left;
+}
+
+.sidik-pengaturan .sidik-kartu-isi button {
+    width: auto;
+}
+
+.sidik-pengaturan .sidik-kartu-isi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

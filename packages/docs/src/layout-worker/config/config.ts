@@ -28,6 +28,7 @@ export interface IDocsLayoutFontFace {
 }
 
 export interface IUniverDocsLayoutWorkerConfig {
+    /** Optional assertion for hosts that require a specific provider. Otherwise the Worker reports it. */
     referenceLayoutId?: string;
     workerFactory?: () => Worker;
     /** Licensed web fonts to load in both the rendering context and the layout Worker before layout. */

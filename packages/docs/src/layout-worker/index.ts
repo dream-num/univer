@@ -105,6 +105,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     private _workerFailure: Promise<never> | null = null;
     private _initialization: Promise<void>;
     private _initialized = false;
+    referenceLayoutId: string | null | undefined = null;
     private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker();
     private readonly _fontFamilies = new Map<string, { families: Set<string>; context: IDocumentFontContext }>();
     private readonly _fontLoader = new DocsLayoutFontLoader();
@@ -113,7 +114,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         private readonly _workerFactory: () => Worker,
         private readonly _requestTimeoutMs = DEFAULT_DOCS_LAYOUT_WORKER_REQUEST_TIMEOUT_MS,
         private readonly _fontFaces: IDocsLayoutFontFace[] = [],
-        readonly referenceLayoutId?: string
+        private readonly _expectedReferenceLayoutId?: string
     ) {
         super();
         this.disposeWithMe(this._fontLoader);
@@ -246,8 +247,10 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         );
         try {
             await this._withTimeout(this._runtime.initialize(this._fontFaces), 'load Worker fonts');
-            await this._withTimeout(this._verifyCapabilities(), 'verify capabilities');
+            const referenceLayoutId = await this._withTimeout(this._verifyCapabilities(), 'verify capabilities');
             this.ensureNotDisposed();
+            if (this._worker !== worker) throw new Error('Document layout Worker was replaced during initialization.');
+            this.referenceLayoutId = referenceLayoutId;
             this._initialized = true;
         } catch (error) {
             if (this._worker === worker) {
@@ -278,6 +281,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     }
 
     private _disposeRuntime(): void {
+        this.referenceLayoutId = null;
         this._fontFamilies.clear();
         this._initialized = false;
         this._workerFailure = null;
@@ -311,12 +315,12 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         });
     }
 
-    private async _verifyCapabilities(): Promise<void> {
+    private async _verifyCapabilities(): Promise<string | undefined> {
         const capabilities = await this._getRuntime().getCapabilities();
         if (capabilities.protocolVersion !== DOCS_LAYOUT_WORKER_PROTOCOL_VERSION) {
             throw new DocsLayoutWorkerCapabilityError('Document layout Worker protocol version mismatch.');
         }
-        if (this.referenceLayoutId && capabilities.referenceLayoutId !== this.referenceLayoutId) {
+        if (this._expectedReferenceLayoutId && capabilities.referenceLayoutId !== this._expectedReferenceLayoutId) {
             throw new Error('Document layout Worker reference provider does not match the configured provider.');
         }
         if (!capabilities.offscreenCanvas || !capabilities.structuredClone) {
@@ -343,6 +347,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
                 'Document layout Worker font metrics differ from the main rendering context.'
             );
         }
+        return capabilities.referenceLayoutId;
     }
 }
 

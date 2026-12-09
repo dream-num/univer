@@ -125,7 +125,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
 
     constructor(
         private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker(),
-        private readonly _references?: IDocsWorkerReferenceLayout
+        private readonly _getReferences?: () => IDocsWorkerReferenceLayout | undefined
     ) {}
 
     initialize(fontFaces: IDocsLayoutFontFace[] = []): Promise<void> {
@@ -135,7 +135,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     async getCapabilities(): Promise<IDocsLayoutWorkerCapabilities> {
         const metrics = FontCache.getMeasureText(FONT_PROBE_CONTENT, FONT_PROBE_STYLE);
         return {
-            referenceLayoutId: this._references?.id,
+            referenceLayoutId: this._getReferences?.()?.id,
             protocolVersion: DOCS_LAYOUT_WORKER_PROTOCOL_VERSION,
             executor: DocLayoutExecutorType.WORKER,
             offscreenCanvas: typeof OffscreenCanvas !== 'undefined',
@@ -335,7 +335,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     }
 
     private _updateReferenceStories(session: IDocsLayoutWorkerSession, stories: IDocLayoutStartRequest['referenceStories']): void {
-        const provider = this._references;
+        const provider = this._getReferences?.();
         if (provider) {
             if (stories?.body) {
                 session.referenceBody ??= provider.registerBody(session.dataModel, session.localeService);
@@ -573,9 +573,9 @@ class DocsLayoutWorkerChannelService extends ChannelService {
     }
 }
 
-export function startDocsLayoutWorker(references?: IDocsWorkerReferenceLayout): ChannelService {
+export function startDocsLayoutWorker(getReferences?: () => IDocsWorkerReferenceLayout | undefined): ChannelService {
     const performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, references);
+    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, getReferences);
     const channelService = new DocsLayoutWorkerChannelService(createDocsLayoutWorkerMessageProtocol(performanceTracker), runtime);
     channelService.registerChannel(
         DOCS_LAYOUT_WORKER_CHANNEL,

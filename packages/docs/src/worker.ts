@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
-import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import { IConfigService, Inject, Injector, merge, Plugin, Quantity } from '@univerjs/core';
 import type { IUniverDocsWorkerConfig } from './config/config';
 import pkg from '../package.json';
-import { defaultPluginWorkerConfig, DOCS_WORKER_PLUGIN_CONFIG_KEY } from './config/config';
+import { defaultPluginWorkerConfig, DOCS_WORKER_PLUGIN_CONFIG_KEY, IDocsWorkerReferenceLayout } from './config/config';
 import { startDocsLayoutWorker } from './layout-worker/worker';
 
-export type { IDocsWorkerReferenceLayout, IUniverDocsWorkerConfig } from './config/config';
+export { IDocsWorkerReferenceLayout } from './config/config';
+export type { IUniverDocsWorkerConfig } from './config/config';
 
 export class UniverDocsWorkerPlugin extends Plugin {
     static override pluginName = 'UNIVER_DOCS_WORKER_PLUGIN';
@@ -38,6 +39,8 @@ export class UniverDocsWorkerPlugin extends Plugin {
     }
 
     override onStarting(): void {
-        this.disposeWithMe(startDocsLayoutWorker(this._config.referenceLayout));
+        this.disposeWithMe(startDocsLayoutWorker(() =>
+            this._injector.get(IDocsWorkerReferenceLayout, Quantity.OPTIONAL) ?? this._config.referenceLayout
+        ));
     }
 }

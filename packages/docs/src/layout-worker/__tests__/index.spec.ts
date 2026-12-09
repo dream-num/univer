@@ -14,8 +14,13 @@
  * limitations under the License.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { Injector } from '@univerjs/core';
+import { FontCache } from '@univerjs/engine-render';
+import { ChannelService, fromModule } from '@univerjs/rpc';
+import { Subject } from 'rxjs';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DocsLayoutWorkerClientService } from '../index';
+import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from '../protocol';
 
 class FakeWorker {
     readonly terminate = vi.fn();
@@ -48,7 +53,9 @@ class FakeWorker {
 }
 
 function createService(worker: FakeWorker): DocsLayoutWorkerClientService {
-    return new DocsLayoutWorkerClientService(() => worker as unknown as Worker, 15_000);
+    const injector = new Injector();
+    onTestFinished(() => injector.dispose());
+    return injector.createInstance(DocsLayoutWorkerClientService, () => worker as unknown as Worker, 15_000);
 }
 
 /** The first RPC only leaves once the Worker listeners are attached. */
@@ -58,6 +65,52 @@ async function waitForWorkerStart(worker: FakeWorker): Promise<void> {
     }
     expect(worker.posted).toBeGreaterThan(0);
 }
+
+describe('DocsLayoutWorkerClientService reference capabilities', () => {
+    it('discovers the reported provider and drops it when a replacement Worker has none', async () => {
+        const injector = new Injector();
+        const metrics = { width: 12, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2, fontBoundingBoxAscent: 8, fontBoundingBoxDescent: 2 };
+        const measure = vi.spyOn(FontCache, 'getMeasureText').mockReturnValue(metrics);
+        let provider: string | undefined = 'references';
+        const client = injector.createInstance(DocsLayoutWorkerClientService, () => {
+            const worker = new FakeWorker();
+            const requests = new Subject<unknown>();
+            const channel = injector.createInstance(ChannelService, {
+                onMessage: requests,
+                send: (data: unknown) => queueMicrotask(() => worker.dispatch('message', { data })),
+            });
+            vi.spyOn(worker, 'postMessage').mockImplementation((message?: unknown) => {
+                queueMicrotask(() => requests.next(message));
+            });
+            worker.terminate.mockImplementation(() => channel.dispose());
+            channel.registerChannel(DOCS_LAYOUT_WORKER_CHANNEL, fromModule({
+                initialize: async () => {},
+                getCapabilities: async () => ({
+                    protocolVersion: DOCS_LAYOUT_WORKER_PROTOCOL_VERSION,
+                    referenceLayoutId: provider,
+                    offscreenCanvas: true,
+                    structuredClone: true,
+                    fontProbe: { ...metrics, content: 'text', font: '16px Arial' },
+                }),
+            }));
+            return worker as unknown as Worker;
+        });
+        onTestFinished(() => {
+            client.dispose();
+            injector.dispose();
+            measure.mockRestore();
+        });
+        expect(client.referenceLayoutId).toBeNull();
+        await client.initialize();
+        expect(client.referenceLayoutId).toBe('references');
+
+        provider = undefined;
+        const recovery = client.recover();
+        expect(client.referenceLayoutId).toBeNull();
+        await recovery;
+        expect(client.referenceLayoutId).toBeUndefined();
+    });
+});
 
 describe('DocsLayoutWorkerClientService worker failures', () => {
     it('rejects initialization as soon as the Worker reports a load failure', { timeout: 3000 }, async () => {
@@ -97,10 +150,9 @@ describe('DocsLayoutWorkerClientService worker failures', () => {
         const first = new FakeWorker();
         const second = new FakeWorker();
         let created = 0;
-        const service = new DocsLayoutWorkerClientService(
-            () => (created++ === 0 ? first : second) as unknown as Worker,
-            15_000
-        );
+        const injector = new Injector();
+        onTestFinished(() => injector.dispose());
+        const service = injector.createInstance(DocsLayoutWorkerClientService, () => (created++ === 0 ? first : second) as unknown as Worker, 15_000);
 
         const initialization = service.initialize();
         await waitForWorkerStart(first);

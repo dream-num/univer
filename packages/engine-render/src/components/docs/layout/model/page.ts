@@ -274,6 +274,23 @@ export function createSkeletonPage(
     return page;
 }
 
+function getStoryDrawingMargins(
+    body: Nullable<IDocumentBody>,
+    section: ISectionBreakConfig,
+    pageHeight: number,
+    storyMargin: number
+) {
+    const hasMarginAlignedDrawing = body?.customBlocks?.some(({ blockId }) => {
+        const drawing = section.drawings?.[blockId];
+        const position = drawing?.docTransform.positionV;
+        return drawing?.layoutType !== PositionedObjectLayoutType.INLINE &&
+            position?.relativeFrom === ObjectRelativeFromV.MARGIN && position.align != null;
+    });
+
+    // A story reused across pages of the same width can have different physical margins.
+    return hasMarginAlignedDrawing ? [pageHeight, section.marginTop ?? 0, section.marginBottom ?? 0, storyMargin] : undefined;
+}
+
 /**
  * A page field can change the story's glyphs without changing the box available
  * to the body. Stage the new stories before replacing any published page keys.

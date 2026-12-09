@@ -39,6 +39,7 @@ import {
     getTableIdAndSliceIndex,
     getTableLeft,
     getTableSliceId,
+    measureInteractionTableCell,
     resolveTableLayoutColumns,
     startTableSkeletonBuild,
     startTableSkeletonsBuild,
@@ -515,6 +516,22 @@ describe('docs table layout', () => {
         expect(secondColumnTables.map((table) => table.width)).toEqual([130]);
     });
 
+    it('remeasures an edited cell using the active section column width', () => {
+        const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
+        ctx.viewModel = viewModel;
+        curPage.type = DocumentSkeletonPageType.BODY;
+        curPage.sections = [{ columns: [{ width: 100, isFull: true }, { width: 260, isFull: false }] }];
+        tableSource.size = { type: TableSizeType.SPECIFIED, width: { v: 50, u: NumberUnitType.PERCENT } };
+        tableSource.tableColumns = [25, 25].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }));
+        createSkeletonCellPagesMock.mockImplementation((_ctx, _viewModel, _node, _section, table: ITable, _row, col: number) => [
+            makeCellPage(table.tableColumns[col].size.width.v, 16),
+        ]);
+
+        const replacement = measureInteractionTableCell(ctx, curPage, tableNode, 0, 0, makeCellPage(65, 16) as any, sectionBreakConfig);
+
+        expect(replacement?.width).toBe(65);
+    });
+
     it.each([0, 0.005])('reuses precomputed rows when a table is split with a %s px width difference', (widthDifference) => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig } = createContextAndTable();
         const state = startTableSkeletonBuild(ctx, curPage, viewModel, tableNode, sectionBreakConfig)!;
@@ -890,7 +907,10 @@ describe('docs table layout', () => {
         tableNode.children = [createRowNode(1, 20, 2) as any];
         useDocumentFlavor(sectionBreakConfig, DocumentFlavor.TRADITIONAL);
 
-        const precomputed = getNullTableSkeleton(0, 20, { tableId: 'table-1' } as ITable);
+        const precomputed = getNullTableSkeleton(0, 20, createMockTable({
+            ...tableSource,
+            tableColumns: [60, 60].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
+        }));
         const row = {
             index: 0,
             top: 0,

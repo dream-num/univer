@@ -196,7 +196,7 @@ export function measureInteractionTableCell(
 ): IDocumentSkeletonPage | undefined {
     const source = ctx.viewModel.getTableByStartIndex(node.startIndex)?.tableSource;
     if (!source) return;
-    const table = resolveTableForLayout(ctx, page, ctx.viewModel, node, config, source);
+    const table = resolveTableForLayout(ctx, ctx.viewModel, node, config, source, getTableAvailableWidth(page, config));
     const cells = createSkeletonCellPages(ctx, ctx.viewModel, node.children[row].children[column], config, table, row, column);
     if (cells.length !== 1) return;
     const rowHeight = table.tableRows[row].trHeight;
@@ -708,8 +708,8 @@ export function stepTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): 
         state.createCache,
         traditional
     );
-    const measured = precomputedTableSkeletons.get(state.ctx)?.get(state.tableNode);
-    const precomputedRow = measured?.rows[state.rowIndex - (measured.rows[0]?.index ?? 0)];
+    const precomputedTable = state.precomputedTable;
+    const precomputedRow = precomputedTable?.rows[state.rowIndex - (precomputedTable.rows[0]?.index ?? 0)];
     // Pagination uses the same current-generation measurements as the synchronous
     // path. Only cells in rows that actually need splitting must be laid out again.
     const reusePrecomputedRow = state.cellPageHeights == null && canReusePrecomputedTableRow(state.curPage, state.createCache, rowSource, precomputedRow, firstBorderHeight, minimumHeight);
@@ -862,7 +862,7 @@ export function cachePrecomputedSlicedTableSkeletons(
 }
 
 function _finishTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): void {
-    updateTableSkeletonsPosition(state.createCache, state.curPage, state.skeTables, state.table, state.sectionBreakConfig);
+    updateTableSkeletonsPosition(state.createCache, state.availableWidth, state.skeTables, state.table, state.sectionBreakConfig);
     state.skeTables.forEach((table, index) => applyTableOuterBorderSpacing(table, state.sectionBreakConfig, (state.createCache.firstSliceIndex ?? 0) + index > 0, index < state.skeTables.length - 1));
     const policy =
         state.sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
@@ -1799,8 +1799,12 @@ function getPrecomputedTableSkeleton(
     availableWidth: number
 ): IDocumentSkeletonTable | undefined {
     const measured = precomputedTableSkeletons.get(ctx)?.get(tableNode);
-    const measuredWidth = measured && tableLayoutWidths.get(measured);
-    return measuredWidth != null && isSameTableLayoutWidth(measuredWidth, availableWidth) ? measured : undefined;
+    if (!measured) {
+        return undefined;
+    }
+
+    const measuredWidth = tableLayoutWidths.get(measured);
+    return measuredWidth == null || isSameTableLayoutWidth(measuredWidth, availableWidth) ? measured : undefined;
 }
 
 function resolveTableForLayout(

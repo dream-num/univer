@@ -572,9 +572,9 @@ describe('documents render', () => {
 
     it('inherits enclosing cell shading for automatic text inside a nested table cell', () => {
         const T = DataStreamTreeTokenType;
-        const innerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}W\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
-        const outerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}M\r${innerTable}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
-        const dataStream = `${outerTable}\r\n`;
+        const innerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}W\r\n${T.TABLE_CELL_END}${T.TABLE_CELL_START}L\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const outerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}M\r${innerTable}\rE\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${outerTable}\rO\r\n`;
         const innerStart = outerTable.indexOf(innerTable);
         const bed = createParagraphLayoutTestBed('', {
             documentStyle: {
@@ -629,9 +629,12 @@ describe('documents render', () => {
                     },
                     dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
                     size: { type: TableSizeType.SPECIFIED, width: { v: 120 } },
-                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 120 } } }],
+                    tableColumns: [
+                        { size: { type: TableSizeType.SPECIFIED, width: { v: 60 } } },
+                        { size: { type: TableSizeType.SPECIFIED, width: { v: 60 } } },
+                    ],
                     tableRows: [{
-                        tableCells: [{}],
+                        tableCells: [{}, { backgroundColor: { rgb: '#ffffff' } }],
                         trHeight: { val: { v: 24 }, hRule: TableRowHeightRule.AT_LEAST },
                     }],
                 },
@@ -653,6 +656,9 @@ describe('documents render', () => {
             documents.draw(ctx);
             expect(textColors.get('M')).toBe('#ffffff');
             expect(textColors.get('W')).toBe('#ffffff');
+            expect(textColors.get('L')).toBe('#000000');
+            expect(textColors.get('E')).toBe('#ffffff');
+            expect(textColors.get('O')).toBe('#000000');
         } finally {
             documents.dispose();
             colorEngine.dispose();

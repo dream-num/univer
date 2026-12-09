@@ -455,6 +455,9 @@ interface IWordAutoTextDrawContext {
     pageShadingRgb: IRgbColor;
     darkModeText?: { black: number; white: number };
     defaultPageTextColor: string;
+    currentShadingRgb: IRgbColor;
+    currentDefaultTextColor: string;
+    pageCellShadingCache: Map<string, { shadingRgb: IRgbColor; defaultTextColor: string }>;
 }
 
 export class Documents extends DocComponent {
@@ -1339,11 +1342,15 @@ export class Documents extends DocComponent {
         const maxLineAscSin = asc * Math.sin(centerAngle);
         const maxLineAscCos = asc * Math.cos(centerAngle);
         const wordColors = this._wordAutoTextDrawContext;
-        let lineShading = wordColors?.pageShadingRgb;
-        let defaultTextColor = wordColors?.defaultPageTextColor;
-        if (wordColors && (line.backgroundColor?.rgb || line.parent?.parent?.parent?.type === DocumentSkeletonPageType.CELL)) {
-            lineShading = this._getWordLineShading(line, wordColors.pageShadingRgb, wordColors.canvasColorService);
-            if (lineShading !== wordColors.pageShadingRgb) {
+        let lineShading = wordColors?.currentShadingRgb;
+        let defaultTextColor = wordColors?.currentDefaultTextColor;
+        if (wordColors && line.backgroundColor?.rgb) {
+            lineShading = getWordShadingColor(
+                line.backgroundColor.rgb,
+                wordColors.currentShadingRgb,
+                wordColors.canvasColorService
+            );
+            if (lineShading !== wordColors.currentShadingRgb) {
                 defaultTextColor = getWordAutomaticTextColor(lineShading, wordColors.darkModeText);
             }
         }
@@ -1511,7 +1518,8 @@ export class Documents extends DocComponent {
                 drawLiquid.translateSave();
                 drawLiquid.translate(0, rowTop);
 
-                for (const cell of cells) {
+                for (let column = 0; column < cells.length; column++) {
+                    const cell = cells[column];
                     const { left: cellLeft } = cell;
                     drawLiquid.translateSave();
                     drawLiquid.translate(cellLeft, 0);
@@ -1526,6 +1534,7 @@ export class Documents extends DocComponent {
                             ctx,
                             page,
                             cell,
+                            column,
                             extensions,
                             backgroundExtension,
                             preTextBackgroundExtensions,
@@ -1740,49 +1749,66 @@ export class Documents extends DocComponent {
         const darkModeText = renderedBlackLuminance > renderedWhiteLuminance
             ? { black: renderedBlackLuminance, white: renderedWhiteLuminance }
             : undefined;
+        const defaultPageTextColor = getWordAutomaticTextColor(pageShadingRgb, darkModeText);
         return {
             canvasColorService,
             pageShadingRgb,
             darkModeText,
-            defaultPageTextColor: getWordAutomaticTextColor(pageShadingRgb, darkModeText),
+            defaultPageTextColor,
+            currentShadingRgb: pageShadingRgb,
+            currentDefaultTextColor: defaultPageTextColor,
+            pageCellShadingCache: new Map(),
         };
     }
 
-    private _getWordLineShading(
-        line: IDocumentSkeletonLine,
-        pageShading: IRgbColor,
-        canvasColorService?: ICanvasColorService
-    ): IRgbColor {
-        let currentPage: Nullable<IDocumentSkeletonPage> = line.parent?.parent?.parent;
-        let cellShading = pageShading;
-        if (currentPage?.type === DocumentSkeletonPageType.CELL) {
-            const ancestorCells: IDocumentSkeletonPage[] = [];
-            while (currentPage?.type === DocumentSkeletonPageType.CELL && ancestorCells.length < 32) {
-                ancestorCells.push(currentPage);
-                const row = currentPage.parent as Nullable<IDocumentSkeletonRow>;
-                const table = row?.parent as Nullable<IDocumentSkeletonTable>;
-                const parentPage = table?.parent as Nullable<IDocumentSkeletonPage>;
-                if (parentPage === currentPage) {
-                    break;
-                }
-                currentPage = parentPage;
-            }
-            for (let i = ancestorCells.length - 1; i >= 0; i--) {
-                const cellPage = ancestorCells[i];
-                const row = cellPage.parent as Nullable<IDocumentSkeletonRow>;
-                if (!row) {
-                    continue;
-                }
-                const column = row.cells.indexOf(cellPage);
-                if (column < 0) {
-                    continue;
-                }
-                const cell = row.rowSource.tableCells[column];
-                const paintedCell = cell?.rowSpan === 0 ? this._getVerticalMergeStart(row, column)?.cell : cell;
-                cellShading = getWordShadingColor(paintedCell?.backgroundColor?.rgb, cellShading, canvasColorService);
-            }
+    private _applyWordCellShading(
+        wordColors: IWordAutoTextDrawContext,
+        cell: IDocumentSkeletonPage,
+        column: number
+    ): boolean {
+        const row = cell.parent as Nullable<IDocumentSkeletonRow>;
+        const cellSource = column >= 0 ? row?.rowSource.tableCells[column] : undefined;
+        const paintedCell = cellSource?.rowSpan === 0 && row
+            ? this._getVerticalMergeStart(row, column)?.cell
+            : cellSource;
+        const cellBackground = paintedCell?.backgroundColor?.rgb;
+        if (!cellBackground) {
+            return false;
         }
-        return getWordShadingColor(line.backgroundColor?.rgb, cellShading, canvasColorService);
+
+        if (wordColors.currentShadingRgb === wordColors.pageShadingRgb) {
+            let cached = wordColors.pageCellShadingCache.get(cellBackground);
+            if (!cached) {
+                const shadingRgb = getWordShadingColor(
+                    cellBackground,
+                    wordColors.pageShadingRgb,
+                    wordColors.canvasColorService
+                );
+                const defaultTextColor = shadingRgb === wordColors.pageShadingRgb
+                    ? wordColors.defaultPageTextColor
+                    : getWordAutomaticTextColor(shadingRgb, wordColors.darkModeText);
+                cached = { shadingRgb, defaultTextColor };
+                wordColors.pageCellShadingCache.set(cellBackground, cached);
+            }
+            if (cached.shadingRgb === wordColors.currentShadingRgb) {
+                return false;
+            }
+            wordColors.currentShadingRgb = cached.shadingRgb;
+            wordColors.currentDefaultTextColor = cached.defaultTextColor;
+            return true;
+        }
+
+        const shadingRgb = getWordShadingColor(
+            cellBackground,
+            wordColors.currentShadingRgb,
+            wordColors.canvasColorService
+        );
+        if (shadingRgb === wordColors.currentShadingRgb) {
+            return false;
+        }
+        wordColors.currentShadingRgb = shadingRgb;
+        wordColors.currentDefaultTextColor = getWordAutomaticTextColor(shadingRgb, wordColors.darkModeText);
+        return true;
     }
 
     private _drawLineBackground(
@@ -1974,6 +2000,7 @@ export class Documents extends DocComponent {
         ctx: UniverRenderingContext,
         page: IDocumentSkeletonPage,
         cell: IDocumentSkeletonPage,
+        column: number,
         extensions: ComponentExtension<IDocumentSkeletonGlyph | IDocumentSkeletonLine, DOCS_EXTENSION_TYPE, IBoundRectNoAngle[]>[],
         backgroundExtension: Nullable<ComponentExtension<IDocumentSkeletonGlyph | IDocumentSkeletonLine, DOCS_EXTENSION_TYPE, IBoundRectNoAngle[]>>,
         preTextBackgroundExtensions: ComponentExtension<IDocumentSkeletonGlyph | IDocumentSkeletonLine, DOCS_EXTENSION_TYPE, IBoundRectNoAngle[]>[],
@@ -1990,21 +2017,33 @@ export class Documents extends DocComponent {
         }
         this._drawTableCellBordersAndBg(ctx, page, cell, false);
 
-        this._drawNestedPageContent(
-            ctx,
-            page,
-            cell,
-            extensions,
-            backgroundExtension,
-            preTextBackgroundExtensions,
-            glyphExtensionsExcludeBackground,
-            alignOffsetNoAngle,
-            centerAngle,
-            vertexAngle,
-            renderConfig,
-            parentScale,
-            fieldContext
-        );
+        const wordColors = this._wordAutoTextDrawContext;
+        const previousShadingRgb = wordColors?.currentShadingRgb;
+        const previousDefaultTextColor = wordColors?.currentDefaultTextColor;
+        const updatedWordShading = wordColors != null && this._applyWordCellShading(wordColors, cell, column);
+
+        try {
+            this._drawNestedPageContent(
+                ctx,
+                page,
+                cell,
+                extensions,
+                backgroundExtension,
+                preTextBackgroundExtensions,
+                glyphExtensionsExcludeBackground,
+                alignOffsetNoAngle,
+                centerAngle,
+                vertexAngle,
+                renderConfig,
+                parentScale,
+                fieldContext
+            );
+        } finally {
+            if (updatedWordShading && previousShadingRgb != null && previousDefaultTextColor != null) {
+                wordColors.currentShadingRgb = previousShadingRgb;
+                wordColors.currentDefaultTextColor = previousDefaultTextColor;
+            }
+        }
     }
 
     private _drawNestedPageContent(

@@ -295,17 +295,6 @@ function canKeepDiagonalRepairStrips(viewportInfo: IViewportInfo, scaleX: number
         && viewportInfo.diffX !== 0 && viewportInfo.diffY !== 0 && !!viewportInfo.shouldCacheUpdate;
 }
 
-function hasPreparedDocumentText(skeleton: SpreadsheetSkeleton) {
-    let found = false;
-    skeleton.stylesCache.fontMatrix.forValue((_row, _column, font) => {
-        if (font.documentSkeleton) {
-            found = true;
-            return false;
-        }
-    });
-    return found;
-}
-
 function exceedsMergeRepairThreshold(
     cacheBound: IBoundRectNoAngle,
     repaintBounds: IRepaintBound[],
@@ -762,15 +751,9 @@ export class Spreadsheet extends SheetComponent {
             || this._requiresNativeFrozenEdgeRepaint(mainCtx, viewportInfo, repaintBounds);
         const shouldRefreshForNativeGridlines = isScrolling && this._requiresNativeGridlineRepaint(mainCtx, spreadsheetSkeleton, viewportInfo, hasMergeData);
         const shouldRefreshForGapStripes = isScrolling && this._requiresGapStripeRepaint(spreadsheetSkeleton, viewportInfo);
-        // At unit zoom on high-DPR displays, cached native document glyphs can differ at clip edges after a copy.
-        const shouldRefreshForHighDensityText = isScrolling && cachePixelRatio > 2
-            && scaleX === cachePixelRatio && scaleY === cachePixelRatio
-            && (viewportInfo.viewportKey === SHEET_VIEWPORT_KEY.VIEW_MAIN || viewportInfo.viewportKey === SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT)
-            && hasPreparedDocumentText(spreadsheetSkeleton);
         const incompatibleCache = this._scrollCacheStates.has(viewportInfo.viewportKey) && !previousState;
         const shouldRefreshCache = isDirty || isForceDirty || incompatibleCache || isScrollJumpOutsideCache || shouldRefreshForMergeRepairArea
             || shouldRefreshForHorizontalResampling || shouldRefreshForFrozenEdge || shouldRefreshForNativeGridlines || shouldRefreshForGapStripes
-            || shouldRefreshForHighDensityText
             || (shouldCacheUpdate && diffX !== 0 && !this._canPaintHorizontalScrollIncrementally(mainCtx, viewportInfo));
         if (diffBounds.length === 0 || (diffX === 0 && diffY === 0) || shouldRefreshCache) {
             if (shouldRefreshCache) {
@@ -1117,9 +1100,9 @@ export class Spreadsheet extends SheetComponent {
         const sceneScale = this.getScene().getAncestorScale();
         const logicalScaleX = sceneScale.scaleX * canvas.getPixelRatio();
         const logicalScaleY = sceneScale.scaleY * canvas.getPixelRatio();
-        // Native Canvas may report Float32 scales while viewport displacements retain scene precision.
-        const displacementScaleX = a === Math.fround(logicalScaleX) ? logicalScaleX : a;
-        const displacementScaleY = d === Math.fround(logicalScaleY) ? logicalScaleY : d;
+        // Canvas can round the scene and DPR separately before composing its scale.
+        const displacementScaleX = Math.abs(a - logicalScaleX) <= Math.abs(logicalScaleX) * 2 ** -23 ? logicalScaleX : a;
+        const displacementScaleY = Math.abs(d - logicalScaleY) <= Math.abs(logicalScaleY) * 2 ** -23 ? logicalScaleY : d;
         // The repair strips cover one rounding pixel, not precision loss at very large coordinates.
         return Math.abs(current.left - previous.left - viewportInfo.diffX * displacementScaleX) <= 1 + 1e-6
             && Math.abs(current.top - previous.top - viewportInfo.diffY * displacementScaleY) <= 1 + 1e-6

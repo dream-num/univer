@@ -87,6 +87,7 @@ export class RenderPrimitiveCache extends Disposable {
     private _fonts?: FontFaceSet;
     private _textClipBound?: IBoundRectNoAngle;
     private _rasterClipBound?: IBoundRectNoAngle;
+    private _stabilizeText = false;
     private _textClipRepairCanvas?: HTMLCanvasElement;
     private readonly _textPages = new Set<ITextPage>();
     private readonly _pendingTextBitmaps = new Set<IStrokeBitmap>();
@@ -97,7 +98,7 @@ export class RenderPrimitiveCache extends Disposable {
         super();
     }
 
-    draw(ctx: UniverRenderingContext, draw: () => void, textClipBound?: IBoundRectNoAngle, rasterClipBound?: IBoundRectNoAngle): void {
+    draw(ctx: UniverRenderingContext, draw: () => void, textClipBound?: IBoundRectNoAngle, rasterClipBound?: IBoundRectNoAngle, stabilizeText = false): void {
         const original = ctx._context;
         const colorSpace = original?.getContextAttributes?.()?.colorSpace;
         if (this._disposed || ctx.__mode === 'printing' || !original || typeof document === 'undefined'
@@ -107,8 +108,10 @@ export class RenderPrimitiveCache extends Disposable {
         }
         const previousTextClipBound = this._textClipBound;
         const previousRasterClipBound = this._rasterClipBound;
+        const previousStabilizeText = this._stabilizeText;
         this._textClipBound = textClipBound;
         this._rasterClipBound = rasterClipBound;
+        this._stabilizeText = stabilizeText;
         ctx._context = this._getContext(original);
         this._drawDepth++;
         try {
@@ -117,6 +120,7 @@ export class RenderPrimitiveCache extends Disposable {
             ctx._context = original;
             this._textClipBound = previousTextClipBound;
             this._rasterClipBound = previousRasterClipBound;
+            this._stabilizeText = previousStabilizeText;
             if (--this._drawDepth === 0) {
                 // Keep pages immutable while the caller interleaves text and other extensions.
                 this._flushTextBitmaps();
@@ -374,14 +378,22 @@ export class RenderPrimitiveCache extends Disposable {
             || py - metrics.actualBoundingBoxAscent * m.d > (clip?.bottom ?? native.canvas.height) + 2) {
             return;
         }
+        let unstableBaseline = false;
         if (this._textClipBound) {
+            if (this._stabilizeText) {
+                // Float32 multiply/add can cross a native quarter-pixel baseline after an integer scroll.
+                const phaseDistance = Math.abs(py - Math.round(py * 4) / 4);
+                const precision = (Math.abs((args[2] as number) * m.d) + Math.abs(m.f)) * 2 ** -23;
+                const roundedBaseline = Math.fround(Math.fround((args[2] as number) * m.d) + Math.fround(m.f));
+                unstableBaseline = phaseDistance <= precision && (phaseDistance !== 0 || roundedBaseline !== py);
+            }
             const left = px - metrics.actualBoundingBoxLeft * m.a;
             const right = px + metrics.actualBoundingBoxRight * m.a;
             const top = py - metrics.actualBoundingBoxAscent * m.d;
             const bottom = py + metrics.actualBoundingBoxDescent * m.d;
             const clip = this._textClipBound;
-            // Keep native rasterization unless its bounds cull a still-visible antialiased edge.
-            if ((right > clip.left && left < clip.right && bottom > clip.top && top < clip.bottom)
+            const nativeCoverage = !unstableBaseline && right > clip.left && left < clip.right && bottom > clip.top && top < clip.bottom;
+            if (nativeCoverage
                 || right < clip.left - 2 || left > clip.right + 2 || bottom < clip.top - 2 || top > clip.bottom + 2) {
                 fallback();
                 return;
@@ -394,7 +406,7 @@ export class RenderPrimitiveCache extends Disposable {
             return;
         }
         const direction = native.direction === 'inherit' ? (native.canvas.dir as 'ltr' | 'rtl') : native.direction;
-        if (this._textClipBound) {
+        if (this._textClipBound && !unstableBaseline) {
             const left = Math.max(0, Math.floor(px - metrics.actualBoundingBoxLeft * m.a) - 2);
             const top = Math.max(0, Math.floor(py - metrics.actualBoundingBoxAscent * m.d) - 2);
             const width = Math.min(native.canvas.width, Math.ceil(px + metrics.actualBoundingBoxRight * m.a) + 2) - left;

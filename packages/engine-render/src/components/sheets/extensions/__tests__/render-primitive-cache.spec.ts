@@ -463,6 +463,42 @@ describe('render primitive raster cache', () => {
         cache.draw(ctx, () => ctx.fillText('Merged title', 10, 20));
     }
 
+    it.each([
+        { name: 'Float32 baseline', scale: 1.7999999523162842, y: 1006.8999742269516, left: 0, cached: true },
+        { name: 'quarter-pixel merged baseline', scale: 1.100000023841858, y: 259.05000323057175, textY: 427, left: 0, cached: true },
+        { name: 'interior text', scale: 1.7999999523162842, y: 1006, left: 0, cached: false },
+    ])('stabilizes $name without rasterizing safe interior glyphs', ({ scale, y, textY = 22, left, cached }) => {
+        native.canvas.width = 3000;
+        native.canvas.height = 3000;
+        vi.spyOn(native, 'measureText').mockReturnValue({
+            actualBoundingBoxLeft: 0,
+            actualBoundingBoxRight: 10,
+            actualBoundingBoxAscent: 10,
+            actualBoundingBoxDescent: 2,
+        } as TextMetrics);
+        const fill = vi.spyOn(native, 'fillText');
+        const image = vi.spyOn(native, 'drawImage');
+        ctx.setTransform(scale, 0, 0, scale, 0, y);
+        const paint = () => cache.draw(ctx, () => ctx.fillText('stable', 20, textY), {
+            left,
+            top: 0,
+            right: 3000,
+            bottom: 3000,
+        }, undefined, true);
+        paint();
+        if (!cached) {
+            expect(fill).toHaveBeenCalledOnce();
+            expect(image).not.toHaveBeenCalled();
+            return;
+        }
+        expect(fill).not.toHaveBeenCalled();
+        const bitmap = image.mock.calls[0][0] as HTMLCanvasElement;
+        ctx.setTransform(scale, 0, 0, scale, 0, y + 174);
+        paint();
+        expect(image).toHaveBeenCalledTimes(2);
+        expect(bitmap.getContext('2d')!.fillText).toHaveBeenCalledOnce();
+    });
+
     it('preserves the native text transform when matrix readback loses precision', () => {
         const implementation = vi.mocked(native.getTransform).getMockImplementation()!;
         const getTransform = implementation.bind(native);

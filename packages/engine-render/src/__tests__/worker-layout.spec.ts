@@ -187,9 +187,53 @@ describe('worker document layout session', () => {
     });
 
     it.each([
-        { wrap: TableTextWrapType.NONE, beforeTable: 'First column\rSecond line\rThird line\r', pageHeight: 125, heights: [72, 72], pageCount: 2 },
-        { wrap: TableTextWrapType.WRAP, beforeTable: '', pageHeight: 150, heights: [78, 58], pageCount: 1 },
-    ])('publishes table slices across unequal columns with one work unit per step ($wrap)', ({ wrap, beforeTable, pageHeight, heights, pageCount }) => {
+        {
+            label: 'inline across pages',
+            wrap: TableTextWrapType.NONE,
+            beforeTable: 'First column\rSecond line\rThird line\r',
+            pageHeight: 125,
+            heights: [72, 72],
+            pageCount: 2,
+            expectedSlices: undefined,
+            expectedFirstRows: undefined,
+        },
+        {
+            label: 'inline control splits row 2 to column 2',
+            wrap: TableTextWrapType.NONE,
+            beforeTable: '',
+            pageHeight: 150,
+            heights: [78, 58],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 0, width: 100, height: 78 },
+                { top: 0, left: 150, width: 100, height: 58 },
+            ]],
+            expectedFirstRows: undefined,
+        },
+        {
+            label: 'wrapped table stays intact in column 1',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: '',
+            pageHeight: 150,
+            heights: [78, 58],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 0, width: 100, height: 136 },
+            ]],
+            expectedFirstRows: [
+                { top: 0, height: 78 },
+                { top: 78, height: 58 },
+            ],
+        },
+    ])('publishes table slices across unequal columns with one work unit per step ($label)', ({
+        wrap,
+        beforeTable,
+        pageHeight,
+        heights,
+        pageCount,
+        expectedSlices,
+        expectedFirstRows,
+    }) => {
         mockWorkerCanvas();
         const bed = createUnequalColumnTableTestBed({
             columnWidths: [100, 160],
@@ -212,12 +256,14 @@ describe('worker document layout session', () => {
             const geometry = ({ top, left, width, height }: Pick<IDocumentSkeletonTable, 'top' | 'left' | 'width' | 'height'>) =>
                 ({ top, left, width, height });
             synchronous.calculate();
-            const syncSlices = synchronous.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map(geometry));
-            if (wrap === TableTextWrapType.WRAP) {
-                expect(syncSlices).toEqual([[
-                    { top: 0, left: 0, width: 100, height: 78 },
-                    { top: 0, left: 150, width: 100, height: 58 },
-                ]]);
+            const syncPages = synchronous.getSkeletonData()!.pages;
+            const syncSlices = syncPages.map((page) => [...page.skeTables.values()].map(geometry));
+            if (expectedSlices) {
+                expect(syncSlices).toEqual(expectedSlices);
+            }
+            if (expectedFirstRows) {
+                const [firstTable] = [...syncPages[0].skeTables.values()];
+                expect(firstTable.rows.map(({ top, height }) => ({ top, height }))).toEqual(expectedFirstRows);
             }
             const workerSlices = Array.from({ length: pageCount }, (_, index) =>
                 worker.getPage(index)?.page.skeTables.map(([, table]) => geometry(table)));

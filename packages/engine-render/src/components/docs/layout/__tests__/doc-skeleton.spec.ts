@@ -10605,6 +10605,192 @@ describe('doc skeleton', () => {
         skeleton.dispose();
         univer.dispose();
     });
+
+    it.each([false, true])('breaks the 8-paragraph grid repro at 127 pt and fits all 8 on page 1 at 128.5 pt (incremental: %s)', (incremental) => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        const buildRepro = (usableHeightPt: number) => {
+            const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const paragraphs: IParagraph[] = [];
+            const textRuns = [];
+            let offset = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const end = offset + lines[i].length;
+                paragraphs.push({
+                    startIndex: end,
+                    paragraphId: `p-${i + 1}`,
+                    paragraphStyle: {
+                        lineSpacing: 1,
+                        spacingRule: SpacingRule.AUTO,
+                        snapToGrid: BooleanNumber.TRUE,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                        tabStops: [{ offset: 240 / 0.75, alignment: TabStopAlignment.END }],
+                    },
+                });
+                textRuns.push({
+                    st: offset,
+                    ed: end + 1,
+                    ts: { ff: 'SimSun', fs: i % 3 === 0 ? 12 : 9 },
+                });
+                offset = end + 1;
+            }
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs,
+                    textRuns,
+                    sectionBreaks: [{
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'grid-section',
+                        gridType: GridType.LINES,
+                        linePitch: 16.3 / 0.75,
+                    }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300 / 0.75, height: 240 / 0.75 },
+                    marginTop: 30 / 0.75,
+                    marginBottom: (210 - usableHeightPt) / 0.75,
+                    marginLeft: 25 / 0.75,
+                    marginRight: 25 / 0.75,
+                    textStyle: { ff: 'SimSun', fs: 9 },
+                },
+            });
+        };
+
+        try {
+            for (const [usableHeightPt, expectedPageLines] of [[127, [7, 1]], [128.5, [8]]] as const) {
+                const bed = buildRepro(usableHeightPt);
+                const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+                try {
+                    if (incremental) {
+                        completeIncrementalLayout(skeleton);
+                    } else {
+                        skeleton.calculate();
+                    }
+                    const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                        page.sections.reduce((sum, section) =>
+                            sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                    );
+                    expect(pageLineCounts).toEqual(expectedPageLines);
+                } finally {
+                    skeleton.dispose();
+                    bed.viewModel.dispose();
+                    bed.dataModel.dispose();
+                }
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it('moves a short paragraph-anchored wrapped table whole to column 2 after existing column 1 text', () => {
+        mockCanvasTextMetrics();
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable: 'First\rSecond\rThird\rFourth\r',
+            pageHeight: 150,
+            heights: [40, 40],
+            textWrap: TableTextWrapType.WRAP,
+            align: TableAlignmentType.START,
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const [page] = skeleton.getSkeletonData()!.pages;
+            const tables = [...page.skeTables.values()];
+            expect(tables).toHaveLength(1);
+            expect(tables[0].height).toBe(80);
+            expect(tables[0].left).toBeGreaterThanOrEqual(120);
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
+    it.each([ObjectRelativeFromH.PAGE, ObjectRelativeFromH.MARGIN])('measures percentage-width wrapped tables relative to %s against page body width in multi-column sections', (relativeFromH) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${tableStream}\r\n`;
+        const bed = createParagraphLayoutTestBed('', {
+            body: {
+                dataStream,
+                paragraphs: [{ startIndex: tableStream.indexOf('\r'), paragraphId: 'cell-p' }],
+                sectionBreaks: [
+                    { startIndex: tableStream.indexOf('\n'), sectionId: 'cell-s' },
+                    {
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'body-s',
+                        columnProperties: [
+                            { width: 100, paddingEnd: 20 },
+                            { width: 160, paddingEnd: 0 },
+                        ],
+                    },
+                ],
+                tables: [{ tableId: 'wide-float', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                'wide-float': {
+                    tableId: 'wide-float',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.WRAP,
+                    position: {
+                        positionH: { relativeFrom: relativeFromH, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
+                    tableRows: [{
+                        tableCells: [{}],
+                        trHeight: { val: { v: 40 }, hRule: TableRowHeightRule.EXACT },
+                    }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const table = skeleton.getSkeletonData()!.pages[0].skeTables.get('wide-float')!;
+            expect(table.width).toBeCloseTo(280);
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
 });
 
 describe('modern heading collapse', () => {

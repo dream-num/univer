@@ -1799,6 +1799,10 @@ function _getParagraphContentMetrics(
         sectionBreakConfig.renderConfig?.topAlignExactLineSpacing === BooleanNumber.TRUE,
         isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)
     );
+    const usesDocumentGrid = spacingRule === SpacingRule.AUTO &&
+        snapToGrid === BooleanNumber.TRUE &&
+        linePitch > 0 &&
+        (gridType === GridType.LINES || gridType === GridType.LINES_AND_CHARS);
     const wordAutoLeading = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)
         && spacingRule === SpacingRule.AUTO && lineSpacing > 1
         && (snapToGrid === BooleanNumber.FALSE || (gridType !== GridType.LINES && gridType !== GridType.LINES_AND_CHARS))
@@ -1810,6 +1814,13 @@ function _getParagraphContentMetrics(
         paddingTop = naturalFontLeading / 2;
         paddingBottom = wordAutoLeading - paddingTop;
     }
+    // On a document grid, keep the font's normal line height (including natural font
+    // leading) inside the page; only excess grid slack below that box may overhang.
+    const gridTrailingLeading = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        usesDocumentGrid
+        ? Math.max(0, (lineSpacingApply - Math.max(contentHeight, normalLineHeight ?? 0)) / 2)
+        : 0;
+    const wordTrailingLeading = usesDocumentGrid ? gridTrailingLeading : wordAutoLeading;
     const drawingMLBaselineHeight = !positionedCustomBlockOnly && !isZeroWidthNonFlowFloatingAnchorLine &&
         drawingMLLineHeight != null && (spacingRule === SpacingRule.EXACT || (spacingRule === SpacingRule.AUTO && lineSpacing > 1)) &&
         (snapToGrid === BooleanNumber.FALSE || (gridType !== GridType.LINES && gridType !== GridType.LINES_AND_CHARS))
@@ -1856,6 +1867,7 @@ function _getParagraphContentMetrics(
         paddingBottom,
         contentHeight,
         lineSpacingApply,
+        wordTrailingLeading,
     };
 }
 
@@ -1897,6 +1909,7 @@ function _getParagraphLineMetrics(
         isEmptyFramedParagraph,
         isStandalonePageBoundary,
         isEmptyContinuousSectionParagraph,
+        wordTrailingLeading,
     } = metrics;
     let { paddingTop, paddingBottom, contentHeight, lineSpacingApply } = metrics;
 
@@ -2004,6 +2017,7 @@ function _getParagraphLineMetrics(
         borderTopSpace,
         borderBottomSpace,
         minimumLineLeading,
+        wordTrailingLeading: Math.min(wordTrailingLeading, Math.max(0, paddingBottom - borderBottomSpace)),
     };
 }
 
@@ -2195,7 +2209,7 @@ function _getLineOverflowHeight(
     metrics: ReturnType<typeof _getParagraphLineMetrics>,
     lineHeight: number
 ): number {
-    const { paragraphStyle, paragraphEnd, spaceBelowApply, borderBottomSpace, spacingRule, paddingBottom } = metrics;
+    const { paragraphStyle, paragraphEnd, spaceBelowApply, borderBottomSpace, wordTrailingLeading } = metrics;
     // Empty paragraphs and a wrapped paragraph's final continuation carry their
     // after-spacing with the mark. Short sibling cells can end at the page edge.
     const cellParagraphEndSpace = lastPage.type === DocumentSkeletonPageType.CELL &&
@@ -2205,13 +2219,11 @@ function _getLineOverflowHeight(
             (!isParagraphFirstShapedText && paragraphEnd && paragraphStyle.afterAutoSpacing !== BooleanNumber.TRUE))
         ? Math.max(0, spaceBelowApply)
         : 0;
-    // Blank auto-spacing leading may hang below the body margin. Keep the
-    // full line box for explicit minimum and exact heights or painted borders.
+    // Blank auto-spacing leading beyond the required font/grid line box may hang
+    // below the body margin. Keep explicit minimum/exact heights and painted borders inside.
     const trailingLeading = lastPage.type === DocumentSkeletonPageType.BODY &&
-        borderBottomSpace === 0 &&
-        isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
-        spacingRule === SpacingRule.AUTO
-        ? Math.max(0, paddingBottom)
+        borderBottomSpace === 0
+        ? wordTrailingLeading
         : 0;
     return lineHeight - trailingLeading + cellParagraphEndSpace;
 }
@@ -2865,24 +2877,27 @@ function _updateAndPositionTable(
         ctx.viewModel.getSelfOrHeaderFooterViewModel(page.segmentId).getBody()?.renderedPageBreaks?.some((index) => !tableNode.exclude(index)) === true;
     const keepFloatingTableTogether = floating &&
         documentStyle?.compatibilityFlags?.doNotBreakWrappedTables === BooleanNumber.TRUE;
-    if (
-        (tableSource.textWrap === TableTextWrapType.NONE ||
-            (page.type === DocumentSkeletonPageType.BODY &&
-                isTraditionalDocumentCompatibility(sectionBreakConfig.documentCompatibilityPolicy))) &&
+    const canPaginateTable = (tableSource.textWrap === TableTextWrapType.NONE ||
+        (page.type === DocumentSkeletonPageType.BODY &&
+            isTraditionalDocumentCompatibility(sectionBreakConfig.documentCompatibilityPolicy))) &&
         ((localTop + height > section.height && !fitsPhysicalPage && !keepFloatingTableTogether) || table.hasPageBreak === true) &&
-        firstUnPositionedTable.isSlideTable === false
-    ) {
-        if (floating && !renderedTableBreak &&
-            (verticalPosition?.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
-                verticalPosition?.relativeFrom === ObjectRelativeFromV.LINE) &&
-            table.hasPageBreak !== true && column.lines.length > 0) {
-            const nextPosition = __getWrapTablePosition(table, column, 0, lineHeight, 0);
-            // A text-anchored float that fits a fresh column moves with its anchor;
-            // only oversized floats need the row-slicing path below.
-            if (nextPosition != null && nextPosition.top - section.top + height <= section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE) {
-                return true;
-            }
+        firstUnPositionedTable.isSlideTable === false;
+    if (canPaginateTable &&
+        floating && !renderedTableBreak &&
+        (verticalPosition?.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
+            verticalPosition?.relativeFrom === ObjectRelativeFromV.LINE) &&
+        table.hasPageBreak !== true && column.lines.length > 0) {
+        const nextPosition = __getWrapTablePosition(table, column, 0, lineHeight, 0);
+        // A text-anchored float that fits a fresh column moves with its anchor;
+        // only oversized floats fall through to row slicing.
+        if (nextPosition != null && nextPosition.top - section.top + height <= section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE) {
+            return true;
         }
+    }
+    // Word keeps wrapped tables intact inside their anchored column in multi-column
+    // sections instead of flowing rows into the adjacent column.
+    const canSliceTable = canPaginateTable && (!floating || section.columns.length <= 1 || table.hasPageBreak === true);
+    if (canSliceTable) {
         // Need split table.
         skeTablesInParagraph.pop();
         // A page-edge float can occupy the margins, including when its content

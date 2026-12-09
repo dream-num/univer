@@ -20,12 +20,14 @@ import {
     DataStreamTreeTokenType,
     DocumentFlavor,
     NumberUnitType,
+    ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     SpacingRule,
     TableAlignmentType,
     TableRowHeightRule,
     TableSizeType,
+    TableTextWrapType,
     VerticalAlignmentType,
 } from '@univerjs/core';
 import type {
@@ -110,7 +112,7 @@ export function startTableSkeletonBuild(
         console.warn(`Table not found when creating table skeleton at index ${tableNode.startIndex}`);
         return null;
     }
-    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
+    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig, tableSource);
     const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
     const tableSkeleton = getNullTableSkeleton(tableNode.startIndex, tableNode.endIndex, table);
     tableLayoutWidths.set(tableSkeleton, availableWidth);
@@ -203,7 +205,14 @@ export function measureInteractionTableCell(
 ): IDocumentSkeletonPage | undefined {
     const source = ctx.viewModel.getTableByStartIndex(node.startIndex)?.tableSource;
     if (!source) return;
-    const table = resolveTableForLayout(ctx, ctx.viewModel, node, config, source, getTableAvailableWidth(page, config));
+    const table = resolveTableForLayout(
+        ctx,
+        ctx.viewModel,
+        node,
+        config,
+        source,
+        getTableAvailableWidth(page, config, source)
+    );
     const cells = createSkeletonCellPages(ctx, ctx.viewModel, node.children[row].children[column], config, table, row, column);
     if (cells.length !== 1) return;
     const rowHeight = table.tableRows[row].trHeight;
@@ -234,7 +243,12 @@ export function createTableSkeleton(
     tableNode: DataStreamTreeNode,
     sectionBreakConfig: ISectionBreakConfig
 ): Nullable<IDocumentSkeletonTable> {
-    const cached = getPrecomputedTableSkeleton(ctx, tableNode, getTableAvailableWidth(curPage, sectionBreakConfig));
+    const tableSource = viewModel.getTableByStartIndex(tableNode.startIndex)?.tableSource;
+    const cached = getPrecomputedTableSkeleton(
+        ctx,
+        tableNode,
+        getTableAvailableWidth(curPage, sectionBreakConfig, tableSource)
+    );
     if (cached != null) {
         return cached;
     }
@@ -258,7 +272,10 @@ export function remeasureTableForColumn(
     table: IDocumentSkeletonTable
 ): IDocumentSkeletonTable {
     const measuredWidth = tableLayoutWidths.get(table);
-    if (measuredWidth == null || isSameTableLayoutWidth(measuredWidth, getTableAvailableWidth(page, config))) {
+    if (
+        measuredWidth == null ||
+        isSameTableLayoutWidth(measuredWidth, getTableAvailableWidth(page, config, table.tableSource))
+    ) {
         return table;
     }
 
@@ -660,7 +677,7 @@ export function startTableSkeletonsBuild(
     if (tableSource == null) {
         return null;
     }
-    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
+    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig, tableSource);
     const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
     const precomputedTable = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     const skeTables = [getNullTableSkeleton(startIndex, endIndex, table)];
@@ -923,7 +940,8 @@ export function createTableSkeletons(
 ): ISlicedTableSkeletonParams {
     const skeTables: IDocumentSkeletonTable[] = [];
     const { startIndex, endIndex, children: rowNodes } = tableNode;
-    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
+    const tableSource = viewModel.getTableByStartIndex(startIndex)?.tableSource;
+    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig, tableSource);
     const precomputedEntries = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
     const precomputedSliced = precomputedEntries?.find((entry) =>
         isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
@@ -962,7 +980,6 @@ export function createTableSkeletons(
         return { skeTables: [], fromCurrentPage: false };
     }
 
-    const tableSource = viewModel.getTableByStartIndex(startIndex)?.tableSource;
     if (tableSource == null) {
         console.warn(`Table not found when creating sliced table skeletons at index ${startIndex}`);
         return {
@@ -1836,8 +1853,17 @@ export function isSameTableLayoutWidth(left: number, right: number): boolean {
     return left === right || Math.abs(left - right) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE;
 }
 
-function getTableAvailableWidth(page: IDocumentSkeletonPage, config: ISectionBreakConfig): number {
-    if (page.type === DocumentSkeletonPageType.BODY) {
+function getTableAvailableWidth(
+    page: IDocumentSkeletonPage,
+    config: ISectionBreakConfig,
+    tableSource?: ITable
+): number {
+    const relativeFromH = tableSource?.textWrap === TableTextWrapType.WRAP
+        ? tableSource.position?.positionH?.relativeFrom
+        : undefined;
+    const usesPageWidth = relativeFromH === ObjectRelativeFromH.PAGE || relativeFromH === ObjectRelativeFromH.MARGIN;
+
+    if (page.type === DocumentSkeletonPageType.BODY && !usesPageWidth) {
         const columns = getLastSection(page)?.columns;
         if (columns && columns.length > 1) {
             // When all the columns are full, the table starts in the first column of the next page.

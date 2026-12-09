@@ -151,7 +151,7 @@ export class Line extends docExtension {
 
         const color = c === BooleanNumber.TRUE
             ? getColorStyleForCanvas(glyph.ts?.cl) ?? this.extensionOffset.autoTextColor ?? COLOR_BLACK_RGB
-            : getColorStyleForCanvas(colorStyle) ?? COLOR_BLACK_RGB;
+            : getColorStyleForCanvas(colorStyle) ?? this.extensionOffset.autoTextColor ?? COLOR_BLACK_RGB;
         ctx.strokeStyle = color;
 
         this._setLineType(ctx, lineType ?? TextDecoration.SINGLE, lineWidth);

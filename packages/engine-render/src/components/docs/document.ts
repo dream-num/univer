@@ -1714,14 +1714,34 @@ export class Documents extends DocComponent {
         pageShading: IRgbColor,
         canvasColorService?: ICanvasColorService
     ): IRgbColor {
-        const page = line.parent?.parent?.parent;
+        let currentPage: Nullable<IDocumentSkeletonPage> = line.parent?.parent?.parent;
         let cellShading = pageShading;
-        if (page?.type === DocumentSkeletonPageType.CELL) {
-            const row = page.parent as IDocumentSkeletonRow;
-            const column = row.cells.indexOf(page);
-            const cell = row.rowSource.tableCells[column];
-            const paintedCell = cell?.rowSpan === 0 ? this._getVerticalMergeStart(row, column)?.cell : cell;
-            cellShading = getWordShadingColor(paintedCell?.backgroundColor?.rgb, pageShading, canvasColorService);
+        if (currentPage?.type === DocumentSkeletonPageType.CELL) {
+            const ancestorCells: IDocumentSkeletonPage[] = [];
+            while (currentPage?.type === DocumentSkeletonPageType.CELL && ancestorCells.length < 32) {
+                ancestorCells.push(currentPage);
+                const row = currentPage.parent as Nullable<IDocumentSkeletonRow>;
+                const table = row?.parent as Nullable<IDocumentSkeletonTable>;
+                const parentPage = table?.parent as Nullable<IDocumentSkeletonPage>;
+                if (parentPage === currentPage) {
+                    break;
+                }
+                currentPage = parentPage;
+            }
+            for (let i = ancestorCells.length - 1; i >= 0; i--) {
+                const cellPage = ancestorCells[i];
+                const row = cellPage.parent as Nullable<IDocumentSkeletonRow>;
+                if (!row) {
+                    continue;
+                }
+                const column = row.cells.indexOf(cellPage);
+                if (column < 0) {
+                    continue;
+                }
+                const cell = row.rowSource.tableCells[column];
+                const paintedCell = cell?.rowSpan === 0 ? this._getVerticalMergeStart(row, column)?.cell : cell;
+                cellShading = getWordShadingColor(paintedCell?.backgroundColor?.rgb, cellShading, canvasColorService);
+            }
         }
         return getWordShadingColor(line.backgroundColor?.rgb, cellShading, canvasColorService);
     }

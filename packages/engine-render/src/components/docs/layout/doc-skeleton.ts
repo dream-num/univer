@@ -109,6 +109,7 @@ import { dealWithSection, rollbackSectionPages } from './block/section';
 import {
     cachePrecomputedSlicedTableSkeletons,
     cachePrecomputedTableSkeleton,
+    clearPrecomputedSlicedTableSkeletons,
     getLeadingRepeatHeaderRows,
     getTableIdAndSliceIndex,
     getTableSliceId,
@@ -7422,6 +7423,9 @@ export class DocumentSkeleton extends Skeleton {
             return;
         }
 
+        if (tableNode != null) {
+            clearPrecomputedSlicedTableSkeletons(ctx, tableNode);
+        }
         state.pendingTableBuild = null;
 
         const lastPage = getLastPage(ctx.skeleton.pages);

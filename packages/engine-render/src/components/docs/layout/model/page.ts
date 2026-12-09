@@ -438,7 +438,8 @@ function _createSkeletonHeaderFooter(
     segmentId: string,
     isHeader = true,
     areaPage: Nullable<IDocumentSkeletonHeaderFooter>,
-    count = 0
+    count = 0,
+    storyOriginTopOverride?: number
 ): IDocumentSkeletonHeaderFooter {
     // Paragraph offsets in a header/footer must not consume body pagination hints.
     ctx = { ...ctx, isDirty: false, paragraphsOpenNewPage: new Set() };
@@ -522,7 +523,7 @@ function _createSkeletonHeaderFooter(
         pageHeight,
         marginTop,
         marginBottom,
-        storyOriginTop: isHeader ? marginHeader : pageHeight - areaPage.height - marginFooter,
+        storyOriginTop: storyOriginTopOverride ?? (isHeader ? marginHeader : pageHeight - areaPage.height - marginFooter),
     };
     ctx.storyPageVerticalGeometry = Number.isFinite(pageHeight) ? storyPage : undefined;
     const layoutAnchor = ctx.layoutStartPointer[segmentId];
@@ -550,7 +551,8 @@ function _createSkeletonHeaderFooter(
             segmentId,
             isHeader,
             areaPage,
-            count
+            count,
+            storyOriginTopOverride
         );
     }
 
@@ -576,13 +578,33 @@ function _createSkeletonHeaderFooter(
 
     if (!isHeader && ctx.storyPageVerticalGeometry) {
         // The footer's physical origin depends on its measured height and trailing spacing.
-        storyPage.storyOriginTop = pageHeight - page.height - page.marginBottom;
+        const nextStoryOriginTop = pageHeight - page.height - page.marginBottom;
+        storyPage.storyOriginTop = nextStoryOriginTop;
+        let needsWrapRelayout = false;
         for (const drawing of page.skeDrawings.values()) {
             const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
             if (layoutType !== PositionedObjectLayoutType.INLINE &&
                 positionV.relativeFrom === ObjectRelativeFromV.MARGIN && positionV.align != null) {
-                drawing.aTop = getPositionVertical(positionV, page, 0, 0, drawing.height, undefined, false, storyPage) ?? drawing.aTop;
+                const nextATop = getPositionVertical(positionV, page, 0, 0, drawing.height, undefined, false, storyPage) ?? drawing.aTop;
+                if (layoutType !== PositionedObjectLayoutType.WRAP_NONE && Math.abs(nextATop - drawing.aTop) > 0.01) {
+                    needsWrapRelayout = true;
+                }
+                drawing.aTop = nextATop;
             }
+        }
+        if (needsWrapRelayout && count < 10) {
+            resetContext(ctx);
+            return _createSkeletonHeaderFooter(
+                ctx,
+                headerOrFooterViewModel,
+                sectionBreakConfig,
+                skeletonResourceReference,
+                segmentId,
+                isHeader,
+                null,
+                count + 1,
+                nextStoryOriginTop
+            );
         }
     }
 

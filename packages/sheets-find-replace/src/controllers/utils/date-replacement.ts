@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { DateSystem, ICellData, IExcelDateTimeParts, INumfmtLocaleTag } from '@univerjs/core';
-import { CellValueType, excelDateTimePartsToSerial, excelSerialToDateTimeParts, numfmt, regexp } from '@univerjs/core';
+import type { ICellData, IExcelDateTimeParts, INumfmtLocaleTag } from '@univerjs/core';
+import { CellValueType, DateSystem, excelDateTimePartsToSerial, excelSerialToDateTimeParts, numfmt, regexp } from '@univerjs/core';
 import { checkCellValueType } from '@univerjs/sheets';
 
 interface IDateReplacementInput {
@@ -161,9 +161,14 @@ function buildDateTemplate(tokens: numfmt.FormatToken[], locale: numfmt.LocaleDa
             fragments.push(' ');
         } else if (type === tokenTypes.PLUS || type === tokenTypes.MINUS) {
             fragments.push(regexp.escapeRegExp(type === tokenTypes.PLUS ? locale.positive : locale.negative));
+        } else if (type === tokenTypes.LOCALE) {
+            const prefix = String(value).split('-')[0];
+            if (prefix) {
+                fragments.push(regexp.escapeRegExp(prefix));
+            }
         } else if (literalTokens.has(type)) {
             fragments.push(regexp.escapeRegExp(String(value)));
-        } else if (type !== tokenTypes.COLOR && type !== tokenTypes.LOCALE && type !== tokenTypes.FILL) {
+        } else if (type !== tokenTypes.COLOR && type !== tokenTypes.CONDITION && type !== tokenTypes.FILL) {
             return undefined;
         }
     }
@@ -286,33 +291,206 @@ function hasExplicitDateFields(pattern: string, format: numfmt.FormatDateInfo, c
         (!format.seconds || inferred.seconds);
 }
 
+function splitFormatSections(tokens: numfmt.FormatToken[]): numfmt.FormatToken[][] {
+    const sections: numfmt.FormatToken[][] = [[]];
+    for (const token of tokens) {
+        if (token.type === tokenTypes.BREAK) {
+            sections.push([]);
+        } else {
+            sections[sections.length - 1].push(token);
+        }
+    }
+    return sections;
+}
+
+function matchesCondition(serial: number, operator: string, operand: number): boolean {
+    switch (operator) {
+        case '=': return serial === operand;
+        case '>': return serial > operand;
+        case '<': return serial < operand;
+        case '>=': return serial >= operand;
+        case '<=': return serial <= operand;
+        case '<>': return serial !== operand;
+        default: return false;
+    }
+}
+
+function getSectionCondition(section: numfmt.FormatToken[]): [string, number] | undefined {
+    const token = section.find(({ type }) => type === tokenTypes.CONDITION);
+    if (!token || !Array.isArray(token.value) || token.value.length < 2) {
+        return undefined;
+    }
+    return [String(token.value[0]), Number.parseFloat(String(token.value[1]))];
+}
+
+function selectActiveFormatSection(sections: numfmt.FormatToken[][], serial: number): numfmt.FormatToken[] {
+    const numericSections = sections.slice(0, 3);
+    const hasCondition = numericSections.some((section) => getSectionCondition(section) !== undefined);
+    if (hasCondition) {
+        for (let index = 0; index < numericSections.length; index++) {
+            const section = numericSections[index];
+            const condition = getSectionCondition(section) ?? (index === 0 ? ['>', 0] as [string, number] : undefined);
+            if (!condition || matchesCondition(serial, condition[0], condition[1])) {
+                return section;
+            }
+        }
+        return numericSections[numericSections.length - 1] ?? [];
+    }
+
+    if (numericSections.length === 1) {
+        return numericSections[0];
+    }
+    if (numericSections.length === 2) {
+        return serial >= 0 ? numericSections[0] : numericSections[1];
+    }
+    if (serial > 0) {
+        return numericSections[0];
+    }
+    return serial < 0 ? numericSections[1] : numericSections[2];
+}
+
+function parseLocaleTokenCode(value: unknown): { code: string; isNonGregorian: boolean } {
+    const bits = String(value).split('-');
+    const code = bits.length < 2 ? '' : bits.slice(1).join('-');
+    const windowsCode = Number.parseInt(code, 16);
+    const isNonGregorian = Number.isFinite(windowsCode) && ((windowsCode >> 16) & 0xFF) === 6;
+    return { code, isNonGregorian };
+}
+
+function resolveDateReplacementLocale(
+    sections: numfmt.FormatToken[][],
+    activeSection: numfmt.FormatToken[],
+    inputLocale: INumfmtLocaleTag
+): { localeCode: string; localeData: numfmt.LocaleData } | undefined {
+    let patternLocaleCode: string | undefined;
+    for (const section of sections) {
+        for (const token of section) {
+            if (token.type !== tokenTypes.LOCALE) {
+                continue;
+            }
+            const { code, isNonGregorian } = parseLocaleTokenCode(token.value);
+            if (isNonGregorian && section === activeSection) {
+                return undefined;
+            }
+            if (code) {
+                patternLocaleCode = code;
+            }
+        }
+    }
+
+    const localeData = patternLocaleCode
+        ? (numfmt.getLocale(patternLocaleCode) ?? numfmt.getLocale('en'))
+        : (numfmt.getLocale(inputLocale) ?? numfmt.getLocale('en'));
+    if (!localeData) {
+        return undefined;
+    }
+
+    const localeCode = patternLocaleCode && numfmt.getLocale(patternLocaleCode) ? patternLocaleCode : inputLocale;
+    return { localeCode, localeData };
+}
+
+function getSectionSubsecondDigits(section: numfmt.FormatToken[]): number {
+    let maxDigits = 0;
+    let sawDateToken = false;
+    for (let index = 0; index < section.length; index++) {
+        const { type } = section[index];
+        if (type === tokenTypes.DATETIME) {
+            sawDateToken = true;
+        } else if (type === tokenTypes.POINT && sawDateToken && section[index + 1]?.type === tokenTypes.ZERO) {
+            let digits = 0;
+            while (digits < numfmt.MAX_SUBSECOND_DIGITS && section[index + 1]?.type === tokenTypes.ZERO) {
+                digits++;
+                index++;
+            }
+            if (digits > maxDigits) {
+                maxDigits = digits;
+            }
+        }
+    }
+    return maxDigits;
+}
+
+function shouldRoundSubsecondForSection(subsec: number, subsecDigits: number): boolean {
+    if (subsec <= 0 || subsec < 1e-6) {
+        return false;
+    }
+    if (subsec > 0.9999) {
+        return true;
+    }
+    if (subsecDigits === 3) {
+        return subsec > 0.9995;
+    }
+    if (subsecDigits === 2) {
+        return subsec > 0.995;
+    }
+    if (subsecDigits === 1) {
+        return subsec > 0.95;
+    }
+    return subsec >= 0.5;
+}
+
+function getRoundedOriginalDateParts(
+    original: IExcelDateTimeParts,
+    activeSection: numfmt.FormatToken[],
+    dateSystem: DateSystem
+): IExcelDateTimeParts | undefined {
+    const subsecDigits = getSectionSubsecondDigits(activeSection);
+    if (!shouldRoundSubsecondForSection(original.fractionalSecond, subsecDigits)) {
+        return undefined;
+    }
+    if (
+        dateSystem === DateSystem.Date1900 &&
+        original.year === 1900 &&
+        original.month === 2 &&
+        original.day === 28 &&
+        original.hours === 23 &&
+        original.minutes === 59 &&
+        original.seconds === 59
+    ) {
+        return { year: 1900, month: 2, day: 29, hours: 0, minutes: 0, seconds: 0, fractionalSecond: 0 };
+    }
+    const carried = new Date(Date.UTC(
+        original.year,
+        original.month - 1,
+        original.day,
+        original.hours,
+        original.minutes,
+        original.seconds + 1
+    ));
+    return {
+        year: carried.getUTCFullYear(),
+        month: carried.getUTCMonth() + 1,
+        day: carried.getUTCDate(),
+        hours: carried.getUTCHours(),
+        minutes: carried.getUTCMinutes(),
+        seconds: carried.getUTCSeconds(),
+        fractionalSecond: 0,
+    };
+}
+
 function getReplacementDateParts(
-    tokens: numfmt.FormatToken[],
+    sections: numfmt.FormatToken[][],
+    activeSection: numfmt.FormatToken[],
     original: IExcelDateTimeParts,
     input: IDateReplacementInput,
     dateInfo: numfmt.FormatDateInfo
 ): IExcelDateTimeParts | undefined {
     const { displayedText, replacedText, dateSystem, locale } = input;
-    const firstBreak = tokens.findIndex(({ type }) => type === tokenTypes.BREAK);
-    const firstSection = firstBreak < 0 ? tokens : tokens.slice(0, firstBreak);
-    const localeToken = firstSection.find(({ type }) => type === tokenTypes.LOCALE);
-    const localeCode = localeToken && /^-([\da-f]{1,4})$/i.exec(String(localeToken.value))?.[1];
-    const localeData = numfmt.getLocale(localeCode || locale);
-    const unsupportedCalendar = (localeToken && !localeCode) || firstSection.some(({ type, value }) =>
+    const unsupportedCalendar = activeSection.some(({ type, value }) =>
         type === tokenTypes.CALENDAR || type === tokenTypes.DBNUM || type === tokenTypes.NATNUM ||
         (type === tokenTypes.DATETIME && /^[bg]/i.test(String(value)))
     );
-    if (unsupportedCalendar || !localeData) {
+    const resolvedLocale = unsupportedCalendar ? undefined : resolveDateReplacementLocale(sections, activeSection, locale);
+    if (!resolvedLocale) {
         return undefined;
     }
 
-    const conditional = tokens.some(({ type }) => type === tokenTypes.CONDITION);
-    const template = conditional ? undefined : buildDateTemplate(firstSection, localeData);
+    const template = buildDateTemplate(activeSection, resolvedLocale.localeData);
     if (template) {
         return applyDateTemplate(template, displayedText, replacedText, original);
     }
 
-    const options = { dateSystem, locale: localeCode || locale };
+    const options = { dateSystem, locale: resolvedLocale.localeCode };
     if (parseCompleteDateOrTime(displayedText, original, dateInfo, options)) {
         return parseCompleteDateOrTime(replacedText, original, dateInfo, options);
     }
@@ -350,9 +528,22 @@ export function getDateReplacementCellData(input: IDateReplacementInput): ICellD
         return undefined;
     }
 
-    const updated = getReplacementDateParts(tokens, original, input, dateInfo);
-    const candidate = updated && excelDateTimePartsToSerial(updated, options);
-    if (candidate != null && numfmt.format(pattern, candidate, options) === replacedText) {
+    const sections = splitFormatSections(tokens);
+    const activeSection = selectActiveFormatSection(sections, serial);
+    const tryCandidate = (base: IExcelDateTimeParts): number | undefined => {
+        const updated = getReplacementDateParts(sections, activeSection, base, input, dateInfo);
+        const candidate = updated && excelDateTimePartsToSerial(updated, options);
+        if (candidate != null && numfmt.format(pattern, candidate, options) === replacedText) {
+            return candidate;
+        }
+        return undefined;
+    };
+
+    const candidate = tryCandidate(original) ?? (() => {
+        const rounded = getRoundedOriginalDateParts(original, activeSection, dateSystem);
+        return rounded ? tryCandidate(rounded) : undefined;
+    })();
+    if (candidate != null) {
         return { v: candidate, t: CellValueType.NUMBER };
     }
 

@@ -43,6 +43,7 @@ import type {
 } from '@univerjs/sheets';
 import type { IScrollToCellCommandParams } from '@univerjs/sheets-ui';
 import {
+    CellValueType,
     ColorKit,
     CommandType,
     Disposable,
@@ -993,6 +994,9 @@ export class SheetFindModel extends FindModel {
             const newContent = currentContent.f.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
             return { f: newContent, v: null };
         }
+        if (currentContent.f || currentContent.si) {
+            return null;
+        }
 
         // replace rich format text
         const isRichText = !!currentContent.p?.body;
@@ -1017,7 +1021,9 @@ export class SheetFindModel extends FindModel {
 
         const serial = getNumericCellValue(currentContent);
         if (serial === undefined) {
-            return { v: replacedDisplay };
+            return currentContent.t === CellValueType.FORCE_STRING
+                ? { v: replacedDisplay, t: CellValueType.FORCE_STRING }
+                : { v: replacedDisplay };
         }
 
         const pattern = this._getCellNumberFormat(worksheet, startRow, startColumn, displayedContent ?? currentContent);
@@ -1146,13 +1152,13 @@ export function hitCell(worksheet: Worksheet, row: number, col: number, query: I
     VALUE_PASSING_OBJECT.rawData = rawData;
 
     // Deal with formula searching first.
-    const hasFormula = !!rawData?.f;
+    const hasFormula = Boolean(rawData?.f || rawData?.si);
     if (hasFormula) {
         VALUE_PASSING_OBJECT.isFormula = true;
 
         // For formula, it is only replaceable when it matches the raw formula.
         if (findByFormula) {
-            const formulaMatch = matchCellData({ v: rawData.f! }, query);
+            const formulaMatch = rawData?.f ? matchCellData({ v: rawData.f }, query) : false;
             if (formulaMatch) {
                 VALUE_PASSING_OBJECT.hit = true;
                 VALUE_PASSING_OBJECT.replaceable = true;

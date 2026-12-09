@@ -809,6 +809,39 @@ describe('SheetFindModel workbook replacement', () => {
         expect(worksheet.getCell(0, 0)?.v).toBe(replacement);
     });
 
+    it('does not overwrite shared formula followers when replacing values', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 45482.5, t: CellValueType.NUMBER, s: 'year', si: 'shared-1' },
+            1: { v: 12.345, t: CellValueType.NUMBER, s: 'currency', si: 'shared-2' },
+        });
+        model.start({ ...baseQuery, findString: '24' });
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45482.5, t: CellValueType.NUMBER, s: 'year', si: 'shared-1' });
+
+        model.start({ ...baseQuery, findString: '$' });
+        await expect(model.replaceAll('€')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 12.345, t: CellValueType.NUMBER, s: 'currency', si: 'shared-2' });
+    });
+
+    it('preserves FORCE_STRING across repeated replacements on numeric text and invalid-date fallbacks', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 45351, t: CellValueType.NUMBER, s: 'year' },
+            1: { v: '00123', t: CellValueType.FORCE_STRING },
+        });
+        model.start({ ...baseQuery, findString: '24' });
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '2025', t: CellValueType.FORCE_STRING, s: 'year' });
+
+        model.start({ ...baseQuery, findString: '25' });
+        await expect(model.replaceAll('26')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '2026', t: CellValueType.FORCE_STRING, s: 'year' });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2026');
+
+        model.start({ ...baseQuery, findString: '23' });
+        await expect(model.replaceAll('45')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: '00145', t: CellValueType.FORCE_STRING });
+    });
+
     it('keeps the original cell when a match no longer has a displayed value', async () => {
         const { model, worksheet, interceptor } = createWorkbookModel({ 0: { v: 'alpha' } });
         model.start(baseQuery);

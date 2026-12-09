@@ -51,7 +51,17 @@ describe('date replacement', () => {
         { pattern: '[$-409]yyyy', replacement: '2025', change: { year: 2025 }, locale: 'zh-CN' },
         { pattern: 'yyyy;@', replacement: '2025', change: { year: 2025 } },
         { pattern: '[>=1]yyyy-mm-dd;yyyy-mm-dd', replacement: '2025-08-10', change: { year: 2025, month: 8, day: 10 } },
+        { pattern: '[>=1]yyyy;yyyy', replacement: '2025', change: { year: 2025 } },
+        { pattern: '[>=1]m/d;m/d', replacement: '8/9', change: { month: 8 } },
+        { pattern: '[=0]"N/A";yyyy-mm-dd', replacement: '2025-07-09', change: { year: 2025 } },
         { pattern: '[>=1]hh:mm;hh:mm', replacement: '14:42', change: { hours: 14, minutes: 42 } },
+        { pattern: '[$-F800]mmmm dd, yyyy', replacement: 'July 09, 2025', change: { year: 2025 } },
+        { pattern: '[$-F400]h:mm:ss AM/PM', replacement: '1:35:30 PM', change: { minutes: 35 } },
+        { pattern: '[$-en-US]yyyy-mm-dd', replacement: '2025-07-09', change: { year: 2025 } },
+        { pattern: '[$-en-IN]dd/mm/yyyy', replacement: '09/07/2025', change: { year: 2025 } },
+        { pattern: '[$-zh-CN]yyyy"年"m"月"d"日"', replacement: '2025年7月9日', change: { year: 2025 } },
+        { pattern: '[$-00000409]yyyy-mm-dd', replacement: '2025-07-09', change: { year: 2025 } },
+        { pattern: 'mmmm yyyy;[$-409]mmmm yyyy', replacement: 'July 2025', change: { year: 2025 }, locale: 'zh-CN' },
         { pattern: 'yyy', replacement: '2025', change: { year: 2025 } },
         { pattern: 'e', replacement: '2025', change: { year: 2025 } },
         { pattern: 'yy', replacement: '00', change: { year: 2000 } },
@@ -128,6 +138,57 @@ describe('date replacement', () => {
 
     it('reads a number stored as a string in a numeric cell', () => {
         expect(getNumericCellValue({ v: '45482.5', t: CellValueType.NUMBER })).toBe(45482.5);
+    });
+
+    it('preserves numeric serials when subsecond rounding carried the displayed clock field', () => {
+        const halfSec = replaceDate('yyyy-mm-dd hh:mm:ss', '2024-07-09 13:24:35', {
+            original: { ...julyDate, seconds: 30, fractionalSecond: 0.6 },
+        });
+        expect(halfSec?.t).toBe(CellValueType.NUMBER);
+        expect(numfmt.format('yyyy-mm-dd hh:mm:ss', halfSec!.v as number)).toBe('2024-07-09 13:24:35');
+
+        const minuteCarry = replaceDate('yyyy-mm-dd hh:mm', '2024-07-09 13:30', {
+            original: { ...julyDate, seconds: 59, fractionalSecond: 0.6 },
+        });
+        expect(minuteCarry?.t).toBe(CellValueType.NUMBER);
+        expect(numfmt.format('yyyy-mm-dd hh:mm', minuteCarry!.v as number)).toBe('2024-07-09 13:30');
+
+        const csecCarry = replaceDate('ss.00', '32.00', {
+            original: { ...julyDate, seconds: 30, fractionalSecond: 0.996 },
+        });
+        expect(csecCarry?.t).toBe(CellValueType.NUMBER);
+        expect(numfmt.format('ss.00', csecCarry!.v as number)).toBe('32.00');
+
+        // Pure date edit preserves the original subsecond precision.
+        const dateOnly = replaceDate('yyyy-mm-dd', '2025-07-09', {
+            original: { ...julyDate, seconds: 30, fractionalSecond: 0.6 },
+        });
+        expect(dateOnly).toEqual({
+            v: excelDateTimePartsToSerial({ ...julyDate, year: 2025, seconds: 30, fractionalSecond: 0.6 }, { dateSystem: DateSystem.Date1900 }),
+            t: CellValueType.NUMBER,
+        });
+    });
+
+    it('handles 3-section zero dates in Date1904 and rejects cross-section format mismatches safely', () => {
+        const matchingSections = getDateReplacementCellData({
+            serial: 0,
+            pattern: 'yyyy/mm/dd;yyyy-mm-dd;yyyy/mm/dd',
+            displayedText: '1904/01/01',
+            replacedText: '1905/01/01',
+            dateSystem: DateSystem.Date1904,
+            locale: 'en',
+        });
+        expect(matchingSections).toEqual({ v: 366, t: CellValueType.NUMBER });
+
+        const mismatchedSections = getDateReplacementCellData({
+            serial: 0,
+            pattern: 'yyyy-mm-dd;yyyy-mm-dd;yyyy/mm/dd',
+            displayedText: '1904/01/01',
+            replacedText: '1905/01/01',
+            dateSystem: DateSystem.Date1904,
+            locale: 'en',
+        });
+        expect(mismatchedSections).toEqual({ v: '1905/01/01' });
     });
 
     it.each<{ cell: ICellData }>([

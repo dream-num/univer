@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Chỉ số dưới',
             superscript: 'Chỉ số trên',
             underline: 'Gạch chân',
+            underlineStyle: {
+                single: 'Nét đơn',
+                double: 'Nét đôi',
+                dotted: 'Nét chấm',
+                dashed: 'Nét đứt',
+                heavyDash: 'Nét đứt đậm',
+                heavyDashDot: 'Nét gạch chấm đậm',
+                thick: 'Nét liền đậm',
+                wave: 'Nét lượn sóng',
+                doubleWave: 'Nét lượn sóng đôi',
+            },
             textColor: {
                 main: 'Màu chữ',
             },

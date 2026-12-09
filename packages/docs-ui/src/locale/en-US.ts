@@ -68,6 +68,17 @@ const locale = {
             subscript: 'Subscript',
             superscript: 'Superscript',
             underline: 'Underline',
+            underlineStyle: {
+                single: 'Single',
+                double: 'Double',
+                dotted: 'Dotted',
+                dashed: 'Dashed',
+                heavyDash: 'Heavy dashed',
+                heavyDashDot: 'Heavy dash-dot',
+                thick: 'Thick',
+                wave: 'Wavy',
+                doubleWave: 'Double wavy',
+            },
             textColor: {
                 main: 'Text color',
             },

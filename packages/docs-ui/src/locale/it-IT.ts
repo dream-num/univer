@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Pedice',
             superscript: 'Apice',
             underline: 'Sottolineato',
+            underlineStyle: {
+                single: 'Singola',
+                double: 'Doppia',
+                dotted: 'Puntinata',
+                dashed: 'Tratteggiata',
+                heavyDash: 'Tratteggiata spessa',
+                heavyDashDot: 'Tratto e punto spessa',
+                thick: 'Spessa',
+                wave: 'Ondulata',
+                doubleWave: 'Ondulata doppia',
+            },
             textColor: {
                 main: 'Colore testo',
             },

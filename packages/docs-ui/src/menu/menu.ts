@@ -32,6 +32,7 @@ import {
     NamedStyleType,
     PresetListType,
     resolveDocumentParagraphBullet,
+    TextDecoration,
     ThemeService,
     Tools,
     UniverInstanceType,
@@ -63,7 +64,7 @@ import type { LocaleKey } from '../locale/types';
 import { OpenHeaderFooterPanelCommand } from '../commands/commands/doc-header-footer.command';
 import { HorizontalLineCommand } from '../commands/commands/doc-horizontal-line.command';
 import {
-    getStyleInTextRange,
+    getTextRangeStyleInfo,
     ResetInlineFormatTextBackgroundColorCommand,
     ResetInlineFormatTextColorCommand,
     SetInlineFormatBoldCommand,
@@ -101,6 +102,7 @@ import { DocMenuStyleService } from '../services/doc-menu-style.service';
 import { isEastAsianTextAtRange } from '../utils/east-asian-text';
 import { EditorColorPicker } from '../views/EditorColorPicker';
 import { BULLET_LIST_TYPE_COMPONENT, ORDER_LIST_TYPE_COMPONENT } from '../views/list-type-picker/index';
+import { UNDERLINE_STYLES, UnderlineStyleLabel } from '../views/UnderlineStyleLabel';
 
 export function shouldSuppressDocMenuStateRefresh(accessor: IAccessor): boolean {
     let univerInstanceService: IUniverInstanceService;
@@ -545,44 +547,44 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
     };
 }
 
-export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
+export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey, TextDecoration | undefined> {
     const commandService = accessor.get(ICommandService);
+    const underline$ = new Observable<{ active: boolean; type?: TextDecoration }>((subscriber) => {
+        const update = () => {
+            if (shouldSuppressDocMenuStateRefresh(accessor)) {
+                return;
+            }
+
+            const atCursor = getFontStyleAtCursor(accessor);
+            const underline = atCursor?.ts.ul;
+            const active = underline?.s === BooleanNumber.TRUE;
+            const type = active && !atCursor?.mixedUnderline ? underline.t ?? TextDecoration.SINGLE : undefined;
+            subscriber.next({ active, type });
+        };
+        const listener = commandService.onCommandExecuted(({ id }) => {
+            if (id === SetTextSelectionsOperation.id || id === SetInlineFormatCommand.id || id === RichTextEditingMutation.id) {
+                update();
+            }
+        });
+        update();
+        return () => listener.dispose();
+    }).pipe(
+        distinctUntilChanged((a, b) => a.active === b.active && a.type === b.type),
+        shareReplay({ bufferSize: 1, refCount: true })
+    );
 
     return {
         id: SetInlineFormatUnderlineCommand.id,
-        type: MenuItemType.BUTTON,
+        type: MenuItemType.BUTTON_SELECTOR,
         icon: 'UnderlineIcon',
-        title: 'docs-ui.toolbar.underline',
         tooltip: 'docs-ui.toolbar.underline',
-        activated$: new Observable<boolean>((subscriber) => {
-            const calc = () => {
-                if (shouldSuppressDocMenuStateRefresh(accessor)) {
-                    return;
-                }
-
-                const textRun = getFontStyleAtCursor(accessor);
-
-                if (textRun == null) {
-                    subscriber.next(false);
-                    return;
-                }
-
-                const ul = textRun.ts?.ul;
-
-                subscriber.next(ul?.s === BooleanNumber.TRUE);
-            };
-            const disposable = commandService.onCommandExecuted((c) => {
-                const id = c.id;
-
-                if (id === SetTextSelectionsOperation.id || id === SetInlineFormatCommand.id) {
-                    calc();
-                }
-            });
-
-            calc();
-
-            return disposable.dispose;
-        }),
+        activated$: underline$.pipe(map(({ active }) => active)),
+        value$: underline$.pipe(map(({ type }) => type)),
+        selections: UNDERLINE_STYLES.map((style) => ({
+            value: style.type,
+            label: { name: UnderlineStyleLabel.componentKey, props: { style } },
+            params: { underlineType: style.type },
+        })),
         disabled$: disableMenuWhenNoDocRange(accessor),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
     };
@@ -1645,6 +1647,8 @@ const selectionFontStyles = new WeakMap<DocumentDataModel, {
     end: number;
     collapsed: boolean | undefined;
     style: ITextStyle;
+    mixedUnderline: boolean;
+    defaultUnderline: ITextStyle['ul'];
 }>();
 
 function getFontStyleAtCursor(accessor: IAccessor) {
@@ -1704,10 +1708,11 @@ function getFontStyleAtCursor(accessor: IAccessor) {
     const revision = docDataModel.getMutationRevision();
     let cached = selectionFontStyles.get(docDataModel);
     if (!cached || cached.revision !== revision || cached.body !== body ||
-        cached.start !== startOffset || cached.end !== endOffset || cached.collapsed !== collapsed) {
-        const style = getStyleInTextRange(body, activeRange, {});
+        cached.start !== startOffset || cached.end !== endOffset || cached.collapsed !== collapsed ||
+        cached.defaultUnderline !== defaultTextStyle.ul) {
+        const { style, mixedUnderline } = getTextRangeStyleInfo(body, activeRange, { ul: defaultTextStyle.ul });
         Tools.deleteNull(style);
-        cached = { revision, body, start: startOffset, end: endOffset, collapsed, style };
+        cached = { revision, body, start: startOffset, end: endOffset, collapsed, style, mixedUnderline, defaultUnderline: defaultTextStyle.ul };
         selectionFontStyles.set(docDataModel, cached);
     }
     return {
@@ -1718,6 +1723,7 @@ function getFontStyleAtCursor(accessor: IAccessor) {
             ...cacheStyle,
         },
         isEastAsian: isEastAsianTextAtRange(body.dataStream, activeRange.startOffset, activeRange.endOffset),
+        mixedUnderline: cached.mixedUnderline && cacheStyle.ul == null,
     };
 }
 

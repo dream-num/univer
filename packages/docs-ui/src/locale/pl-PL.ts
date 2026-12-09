@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Indeks dolny',
             superscript: 'Indeks górny',
             underline: 'Podkreślenie',
+            underlineStyle: {
+                single: 'Pojedyncze',
+                double: 'Podwójne',
+                dotted: 'Kropkowane',
+                dashed: 'Kreskowane',
+                heavyDash: 'Grube kreskowane',
+                heavyDashDot: 'Grube kreskowo-kropkowe',
+                thick: 'Grube',
+                wave: 'Faliste',
+                doubleWave: 'Podwójne faliste',
+            },
             textColor: {
                 main: 'Kolor tekstu',
             },

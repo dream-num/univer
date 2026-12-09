@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '下標',
             superscript: '上標',
             underline: '底線',
+            underlineStyle: {
+                single: '單線',
+                double: '雙線',
+                dotted: '點線',
+                dashed: '虛線',
+                heavyDash: '粗虛線',
+                heavyDashDot: '粗點畫線',
+                thick: '粗實線',
+                wave: '波浪線',
+                doubleWave: '雙波浪線',
+            },
             textColor: {
                 main: '文字顏色',
             },

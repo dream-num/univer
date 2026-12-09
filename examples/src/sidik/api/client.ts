@@ -1319,7 +1319,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         },
 
         async pengguna(query = {}) {
-            const body = await kirimJson('GET', JALUR_AKUN.pengguna, { query: { status: query.status, page: query.page } });
+            const body = await kirimJson('GET', JALUR_AKUN.pengguna, { query: { status: query.status, search: query.search?.trim(), page: query.page, per_page: query.per_page } });
             return parseHalamanServer(body, query.page ?? 1, parsePenggunaLab);
         },
 
@@ -1384,7 +1384,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         },
 
         async pelanggan(query = {}) {
-            const body = await kirimJson('GET', JALUR_AKUN.pelanggan, { query: { search: query.search?.trim(), page: query.page } });
+            const body = await kirimJson('GET', JALUR_AKUN.pelanggan, { query: { search: query.search?.trim(), page: query.page, per_page: query.per_page } });
             return parseHalamanServer(body, query.page ?? 1, parsePelanggan);
         },
 
@@ -1426,7 +1426,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async kemampuan(query = {}) {
             const body = await kirimJson('GET', JALUR_AKUN.kemampuan, {
-                query: { q: query.q?.trim(), kategori: query.kategori?.trim(), page: query.page },
+                query: { q: query.q?.trim(), kategori: query.kategori?.trim(), page: query.page, per_page: query.per_page },
             });
             return parseHalamanServer(body, query.page ?? 1, parseKemampuan);
         },

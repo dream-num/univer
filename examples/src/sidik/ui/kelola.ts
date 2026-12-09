@@ -17,6 +17,7 @@ import {
     kolomMasukan,
     perintahHapusBaris,
     perintahStruktur,
+    pilihLembarSasaran,
     rencanaBaris,
     ringkasan,
     sasaranDariMutasi,
@@ -817,8 +818,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                 throw error;
             }
         }
-        const sasaran = [aktifId, tabDiminta === undefined ? undefined : `kelola-${tabDiminta}`]
-            .find((s) => s !== undefined && buku.getSheetBySheetId(s) !== null);
+        const sasaran = pilihLembarSasaran(tabDiminta, aktifId, (id) => buku.getSheetBySheetId(id) !== null);
         tabDiminta = undefined;
         if (sasaran !== undefined) {
             const lembar = buku.getSheetBySheetId(sasaran);

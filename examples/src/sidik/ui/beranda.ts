@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 
+import type { IStudioClient } from '../api/client';
+import type { IBarisBeranda, IRingkasanBeranda, KlienBeranda } from '../beranda-logika';
+import type { KunciBagian } from '../bagian';
 import type { IHalaman, StateMasuk } from './tipe';
+import { bolehKelolaAkun } from '../akun-logika';
 import { bolehBagian, cariBagian, labelPeran } from '../bagian';
-import { button, el, icon } from '../dom';
+import { bacaRingkasanBeranda, barisData, barisPerhatian, teksJumlah } from '../beranda-logika';
+import { badge, button, el, icon } from '../dom';
 import { ringkasanBeranda } from '../workbook-daftar';
 import { IKON } from './ikon';
 
@@ -25,6 +30,16 @@ export interface IBerandaOpsi {
     onBuka: () => void;
     /** Loads the list again after a failure. */
     onCobaLagi: () => void;
+    /** Reads the counts of the cards below. */
+    client: KlienBeranda & Pick<IStudioClient, 'parameterMetode'>;
+    tanganiKedaluwarsa: (error: unknown) => boolean;
+    /** Opens another section from a card row. */
+    onBukaBagian: (kunci: KunciBagian) => void;
+}
+
+export interface IBeranda extends IHalaman {
+    /** Beranda was opened: read the counts again. */
+    aktif: () => void;
 }
 
 export const TEKS_BERANDA_KOSONG = 'Belum ada ringkasan untuk akun ini.';
@@ -48,7 +63,7 @@ function kerangka(lebar: string): HTMLElement {
 }
 
 /** Beranda of the old Flutter Studio: a greeting and one card per module the account may see. */
-export function createBeranda(opsi: IBerandaOpsi): IHalaman {
+export function createBeranda(opsi: IBerandaOpsi): IBeranda {
     const akar = el('div', 'sidik-beranda');
     const sapa = el('p', 'sidik-teks2');
     const kartuWorkbook = el('section', 'sidik-kartu');
@@ -58,18 +73,102 @@ export function createBeranda(opsi: IBerandaOpsi): IHalaman {
         el('p', 'sidik-judul-besar', TEKS_BERANDA_KOSONG),
         el('p', 'sidik-kecil', CATATAN_BERANDA_KOSONG)
     );
-    akar.append(sapa, kartuWorkbook, kosong);
+    const kartuPerhatian = el('section', 'sidik-kartu');
+    const kartuData = el('section', 'sidik-kartu');
+    kartuPerhatian.hidden = true;
+    kartuData.hidden = true;
+    akar.append(sapa, kartuPerhatian, kartuData, kartuWorkbook, kosong);
+
+    let state: StateMasuk | undefined;
+    let ringkasan: IRingkasanBeranda | undefined;
+    let memuatRingkasan = false;
+    let perluMuat = false;
+    let urutan = 0;
+    let disposed = false;
+
+    function barisTombol(b: IBarisBeranda): HTMLElement {
+        const tombol = button('', 'sidik-baris');
+        const teks = el('span', 'sidik-baris-teks');
+        teks.append(el('span', 'sidik-baris-nama', b.label));
+        tombol.append(teks, badge(teksJumlah(b.jumlah), b.jumlah === null ? 'awas' : b.perlu ? 'aksen' : 'redup'), icon(IKON.panahKanan, 16));
+        tombol.setAttribute('aria-label', `${b.label}: ${teksJumlah(b.jumlah)}. Buka.`);
+        tombol.addEventListener('click', () => opsi.onBukaBagian(b.bagian));
+        return tombol;
+    }
+
+    function gambarKartuRingkasan(): void {
+        const izin = state !== undefined && bolehKelolaAkun(state.izin);
+        kartuPerhatian.hidden = !izin;
+        kartuData.hidden = !izin;
+        if (!izin) {
+            return;
+        }
+        const kepalaKartu = (judul: string, ikonSvg: string): HTMLElement => {
+            const k = el('div', 'sidik-kartu-kepala');
+            k.append(icon(ikonSvg, 18), el('span', 'sidik-judul-kecil', judul));
+            return k;
+        };
+        const kepalaPerhatian = kepalaKartu('Perlu keputusan', IKON.info);
+        const muatUlang = button('Muat ulang', 'sidik-tombol-teks');
+        muatUlang.disabled = memuatRingkasan;
+        muatUlang.addEventListener('click', () => void muat());
+        kepalaPerhatian.append(muatUlang);
+        if (ringkasan === undefined) {
+            const isi = el('div', 'sidik-kartu-isi');
+            isi.append(kerangka('52%'), kerangka('36%'));
+            kartuPerhatian.replaceChildren(kepalaPerhatian, isi);
+            kartuData.replaceChildren(kepalaKartu('Data lab', IKON.dataset), (() => {
+                const isi2 = el('div', 'sidik-kartu-isi');
+                isi2.append(kerangka('44%'));
+                return isi2;
+            })());
+            return;
+        }
+        kartuPerhatian.replaceChildren(kepalaPerhatian, ...barisPerhatian(ringkasan).map(barisTombol));
+        kartuData.replaceChildren(kepalaKartu('Data lab', IKON.dataset), ...barisData(ringkasan).map(barisTombol));
+    }
+
+    async function muat(): Promise<void> {
+        if (disposed || state === undefined || !bolehKelolaAkun(state.izin)) {
+            return;
+        }
+        perluMuat = false;
+        urutan += 1;
+        const saya = urutan;
+        memuatRingkasan = true;
+        gambarKartuRingkasan();
+        const hasil = await bacaRingkasanBeranda(opsi.client, opsi.tanganiKedaluwarsa);
+        if (disposed || saya !== urutan) {
+            return;
+        }
+        ringkasan = hasil;
+        memuatRingkasan = false;
+        gambarKartuRingkasan();
+    }
 
     const bagianWorkbook = cariBagian('workbookAlat');
 
     return {
         el: akar,
-        perbarui(state: StateMasuk) {
-            sapa.textContent = `Masuk sebagai ${state.pengguna.nama} · ${labelPeran(state.izin.role)}`;
+        aktif() {
+            perluMuat = true;
+            void muat();
+        },
+        dispose() {
+            disposed = true;
+        },
+        perbarui(berikut: StateMasuk) {
+            const baru = state === undefined;
+            state = berikut;
+            gambarKartuRingkasan();
+            if (baru && perluMuat) {
+                void muat();
+            }
+            sapa.textContent = `Masuk sebagai ${berikut.pengguna.nama} · ${labelPeran(berikut.izin.role)}`;
 
-            const tampil = bolehBagian(bagianWorkbook, state.izin.boleh);
+            const tampil = bolehBagian(bagianWorkbook, berikut.izin.boleh);
             kartuWorkbook.hidden = !tampil;
-            kosong.hidden = tampil;
+            kosong.hidden = tampil || bolehKelolaAkun(berikut.izin);
             if (!tampil) {
                 return;
             }
@@ -80,16 +179,16 @@ export function createBeranda(opsi: IBerandaOpsi): IHalaman {
             kepala.append(icon(IKON.grid, 18), el('span', 'sidik-judul-kecil', 'Workbook Alat'), buka);
 
             const isi = el('div', 'sidik-kartu-isi');
-            const gagal = state.galat !== undefined && !state.memuat && state.daftar.length === 0;
+            const gagal = berikut.galat !== undefined && !berikut.memuat && berikut.daftar.length === 0;
             if (gagal) {
                 isi.append(el('p', 'sidik-teks2', 'Ringkasan gagal dimuat.'));
                 const ulang = button('Coba lagi', 'sidik-tombol-garis sidik-kecil-tombol');
                 ulang.addEventListener('click', opsi.onCobaLagi);
                 isi.append(ulang);
-            } else if (state.memuat && state.daftar.length === 0) {
+            } else if (berikut.memuat && berikut.daftar.length === 0) {
                 isi.append(kerangka('52%'), kerangka('36%'));
             } else {
-                const ringkas = ringkasanBeranda(state.daftar);
+                const ringkas = ringkasanBeranda(berikut.daftar);
                 isi.append(
                     el('div', undefined, barisJumlah(ringkas.jumlah, ringkas.belumDipetakan)),
                     el('div', 'sidik-teks2 sidik-kecil', barisSumber(ringkas.perSumber))

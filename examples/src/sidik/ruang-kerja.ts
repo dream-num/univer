@@ -45,8 +45,8 @@ import type { IHalaman, StateMasuk } from './ui/tipe';
 import { applyWorkbenchUIChrome, createUniverDisposer } from '../mount-example';
 import { getEffectiveWorkbenchRegion } from '../workbench-settings';
 import { bacaTotalLencana, bolehKelolaAkun } from './akun-logika';
-import { bacaKesehatan } from './api/kesehatan';
-import { alamatApi } from './api/konfigurasi';
+import { bacaKesehatan, bacaKesehatanLengkap } from './api/kesehatan';
+import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterLengkap } from './master-loader';
@@ -61,6 +61,7 @@ import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
 import { catatanBerkas, createPanggung } from './ui/panggung';
 import { createPengajuanAkun } from './ui/pengajuan-akun';
+import { createPengaturan } from './ui/pengaturan';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
 import { pasangTelusurSel } from './ui/telusur-sel';
@@ -190,20 +191,25 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         muatKesehatan: () => bacaKesehatan(alamatApi()),
         onPilih: (kunci) => bukaBagian(kunci),
         onKeluar: () => void controller.logout(),
-        onTema: (mode) => {
-            tema = mode;
-            simpanTema(mode);
-            terapkanTema(opsi.akarTema, mode);
-            cangkang.setTema(mode);
-            univerAPI?.toggleDarkMode(mode === 'gelap');
-            kelola.setTema(mode === 'gelap');
-            acuan.setTema(mode === 'gelap');
-        },
+        onTema: (mode) => aturTema(mode),
     });
+
+    function aturTema(mode: ModeTema): void {
+        tema = mode;
+        simpanTema(mode);
+        terapkanTema(opsi.akarTema, mode);
+        cangkang.setTema(mode);
+        univerAPI?.toggleDarkMode(mode === 'gelap');
+        kelola.setTema(mode === 'gelap');
+        acuan.setTema(mode === 'gelap');
+    }
 
     const beranda = createBeranda({
         onBuka: () => bukaBagian('workbookAlat'),
         onCobaLagi: () => void controller.muatUlang(''),
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBukaBagian: (kunci) => bukaBagian(kunci),
     });
     const daftar = createDaftarWorkbook({
         onCari: (cari) => void controller.muatUlang(cari),
@@ -254,6 +260,14 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const pengaturan = createPengaturan({
+        host: opsi.host,
+        versiKlien: VERSI_KLIEN,
+        muatKesehatan: () => bacaKesehatanLengkap(alamatApi()),
+        bacaTema: () => tema,
+        onTema: (mode) => aturTema(mode),
+        onKeluar: () => void controller.logout(),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
@@ -261,7 +275,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBerkas: (berkas) => tambahBerkas(berkas),
         onUnduh: () => void unduhAktif(),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, acuan, fitur];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, acuan, fitur, pengaturan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -341,6 +355,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 tampilkanHalaman(fitur, cariBagian(kunci).label);
                 fitur.aktif();
                 break;
+            case 'pengaturan':
+                tampilkanHalaman(pengaturan, cariBagian(kunci).label);
+                pengaturan.aktif();
+                break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);
                 break;
@@ -353,6 +371,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                     void controller.muatUlang('');
                 }
                 tampilkanHalaman(beranda, cariBagian('beranda').label);
+                beranda.aktif();
         }
     }
 

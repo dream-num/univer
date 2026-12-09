@@ -170,6 +170,14 @@ describe('parsers', () => {
 });
 
 describe('Pengguna calls', () => {
+    it('sends a trimmed search text and leaves it out when empty', async () => {
+        const { client, calls } = setup(() => json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } }));
+        await client.pengguna({ search: '  budi ' });
+        await client.pengguna({ search: '   ' });
+        expect(calls[0].search).toBe('?search=budi');
+        expect(calls[1].search).toBe('');
+    });
+
     it('lists a page with the status filter and the Studio headers', async () => {
         const { client, calls } = setup(() => json({ data: [penggunaServer(1), penggunaServer(2, { status: 'pending' })], meta: { current_page: 2, last_page: 4, total: 50 } }));
         const halaman = await client.pengguna({ status: 'pending', page: 2 });

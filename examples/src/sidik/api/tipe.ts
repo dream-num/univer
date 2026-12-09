@@ -376,7 +376,10 @@ export interface IPengguna {
 export interface IQueryPengguna {
     /** `aktif`, `pending` or `nonaktif`. */
     status?: string;
+    /** Free text; the server matches name, email and employee ID (`search` of `GET /studio/users`). */
+    search?: string;
     page?: number;
+    per_page?: number;
 }
 
 /** Body of `POST` and `PUT /studio/users`. Only the columns that change are sent on an update. */
@@ -475,6 +478,7 @@ export interface IPelanggan {
 export interface IQueryPelanggan {
     search?: string;
     page?: number;
+    per_page?: number;
 }
 
 /** Body of `POST` and `PATCH /studio/customers`. `null` clears a nullable column. */
@@ -511,6 +515,7 @@ export interface IQueryKemampuan {
     q?: string;
     kategori?: string;
     page?: number;
+    per_page?: number;
 }
 
 /** Body of `PUT /studio/kemampuan/{id}`: only the changed columns, plus the reason the server writes to the audit trail. */

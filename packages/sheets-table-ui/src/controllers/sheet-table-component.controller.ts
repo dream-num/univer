@@ -15,7 +15,9 @@
  */
 
 import type { IDisposable, Nullable } from '@univerjs/core';
-import { Disposable, IContextService, Inject } from '@univerjs/core';
+import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
+import { Disposable, ICommandService, IContextService, Inject } from '@univerjs/core';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import { SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { IDialogService } from '@univerjs/ui';
 import { distinctUntilChanged, startWith } from 'rxjs';
@@ -35,11 +37,26 @@ export class SheetsTableComponentController extends Disposable {
     constructor(
         @IContextService protected readonly _contextService: IContextService,
         @Inject(SheetCanvasPopManagerService) private _sheetCanvasPopupService: SheetCanvasPopManagerService,
-        @Inject(IDialogService) protected readonly _dialogService: IDialogService
-
+        @Inject(IDialogService) protected readonly _dialogService: IDialogService,
+        @ICommandService private readonly _commandService: ICommandService
     ) {
         super();
         this._initUIPopup();
+
+        // The panel edits one table of one worksheet; leaving the worksheet must close it, including when
+        // the switch is programmatic and therefore never triggers the outside-click handler.
+        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id !== SetWorksheetActiveOperation.id) {
+                return;
+            }
+
+            const params = commandInfo.params as ISetWorksheetActiveOperationParams | undefined;
+            if (this._currentTableFilterInfo && params?.subUnitId === this._currentTableFilterInfo.subUnitId) {
+                return;
+            }
+
+            this.closeFilterPanel();
+        }));
     }
 
     public setCurrentTableFilterInfo(info: ITableFilterPanelInfo): void {

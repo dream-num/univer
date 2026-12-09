@@ -134,6 +134,7 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
 
     protected snapshot: IDocumentData;
     private _mutationRevision = 0;
+    private _layoutMutationRevision = 0;
 
     constructor(snapshot: Partial<IDocumentData>) {
         super();
@@ -309,7 +310,8 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
         } else {
             this.snapshot.settings.zoomRatio = zoomRatio;
         }
-        this._markMutation();
+        // Zoom is saved with the document, but does not change its layout inputs.
+        this._mutationRevision++;
     }
 
     setDisabled(disabled: boolean) {
@@ -329,8 +331,13 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
         return this._mutationRevision;
     }
 
+    getLayoutMutationRevision(): number {
+        return this._layoutMutationRevision;
+    }
+
     protected _markMutation(): void {
         this._mutationRevision++;
+        this._layoutMutationRevision++;
     }
 }
 

@@ -39,7 +39,7 @@ import {
     UniverInstanceService,
     UniverInstanceType,
 } from '@univerjs/core';
-import { FontCache, registerDocumentHeaderFooterReferenceResolver, registerDocumentLayoutPresentation } from '@univerjs/engine-render';
+import { FontCache, registerDocumentHeaderFooterReferenceResolver, registerDocumentLayoutPresentation, registerDocumentReferenceLayoutResolver } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IDocLayoutExecutor } from '../doc-layout-executor.service';
 import {
@@ -102,7 +102,7 @@ function createExecutor(): IDocLayoutExecutor {
     };
 }
 
-function createService(document: DocumentDataModel, registerExecutor = false, textLineGap = 0) {
+function createService(document: DocumentDataModel, registerExecutor: boolean | string = false, textLineGap = 0) {
     const injector = testInjector.createChild();
     injector.add([IContextService, { useClass: ContextService }]);
     injector.add([IConfigService, { useClass: ConfigService }]);
@@ -115,7 +115,10 @@ function createService(document: DocumentDataModel, registerExecutor = false, te
     const univerInstanceService = injector.get(IUniverInstanceService) as UniverInstanceService;
     univerInstanceService.__addUnit(document);
     if (registerExecutor) {
-        injector.get(DocLayoutExecutorService).register(createExecutor());
+        injector.get(DocLayoutExecutorService).register({
+            ...createExecutor(),
+            referenceLayoutId: typeof registerExecutor === 'string' ? registerExecutor : undefined,
+        });
     }
 
     injector.add([DocSkeletonManagerService, {
@@ -217,6 +220,20 @@ describe('DocSkeletonManagerService', () => {
         registration.dispose();
         expect(service.supportsIncrementalLayout()).toBe(true);
         service.dispose();
+    });
+
+    it('requires matching Worker support for the active reference resolver', () => {
+        const model = createDocument();
+        const manager = createService(model, 'provider');
+        for (const id of [undefined, 'unrelated', 'provider']) {
+            const body = registerDocumentReferenceLayoutResolver(model, {
+                workerId: id,
+                hasReferences: () => true,
+                project: () => undefined,
+            });
+            expect(manager.supportsIncrementalLayout()).toBe(id === 'provider');
+            body.dispose();
+        }
     });
 
     it('keeps an internal editor synchronous even if its flavor is paginated', () => {

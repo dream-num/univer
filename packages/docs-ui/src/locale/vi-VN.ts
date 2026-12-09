@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Thu gọn công cụ',
         },
         layout: {
+            locating: 'Đang tìm vị trí đích. Bạn sẽ được chuyển đến đó khi bố cục sẵn sàng.',
+            targetMissing: 'Không tìm thấy đích của liên kết.',
             progress: 'Đang dàn trang tài liệu…',
+            updating: 'Đang cập nhật bố cục…',
+            editedProgress: 'Đang dàn trang tài liệu đã chỉnh sửa…',
             recovering: 'Đang khôi phục bố cục tài liệu…',
         },
         toolbar: {

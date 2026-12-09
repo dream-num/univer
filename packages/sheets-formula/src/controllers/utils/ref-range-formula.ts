@@ -20,7 +20,6 @@ import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import { cellToRange, Direction, isFormulaId, isFormulaString, ObjectMatrix, Rectangle, Tools } from '@univerjs/core';
 import { deserializeRangeWithSheetWithCache, sequenceNodeType, serializeRangeToRefString } from '@univerjs/engine-formula';
 import { EffectRefRangId, handleDeleteRangeMoveLeft, handleDeleteRangeMoveUp, handleInsertCol, handleInsertRangeMoveDown, handleInsertRangeMoveRight, handleInsertRow, handleIRemoveCol, handleIRemoveRow, handleMoveCols, handleMoveRange, handleMoveRows, runRefRangeMutations, SetRangeValuesMutation } from '@univerjs/sheets';
-import { checkFormulaDataNull } from './offset-formula-data';
 
 export enum FormulaReferenceMoveType {
     MoveRange, // range
@@ -234,10 +233,6 @@ export function refRangeFormula(oldFormulaData: IFormulaData, newFormulaData: IF
     const allUnitIds = new Set([...Object.keys(oldFormulaData), ...Object.keys(newFormulaData)]);
 
     allUnitIds.forEach((unitId) => {
-        if (checkFormulaDataNull(oldFormulaData, unitId, fromSheetId)) {
-            return;
-        }
-
         const allSheetIds = new Set([
             ...Object.keys(oldFormulaData[unitId] || {}),
             ...Object.keys(newFormulaData[unitId] || {}),
@@ -714,7 +709,7 @@ export function checkIsSameUnitAndSheet(
             return true;
         }
     } else if (
-        (userUnitId === sequenceRangeUnitId || sequenceRangeUnitId == null || sequenceRangeUnitId.length === 0) &&
+        userUnitId === (sequenceRangeUnitId || currentFormulaUnitId) &&
         userSheetId === sequenceRangeSheetId
     ) {
         return true;

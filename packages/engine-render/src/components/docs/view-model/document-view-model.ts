@@ -602,6 +602,10 @@ export class DocumentViewModel implements IDisposable {
         this._buildHeaderFooterViewModel();
     }
 
+    hasCustomRangeInterceptor(): boolean {
+        return this._interceptor != null;
+    }
+
     registerCustomRangeInterceptor(interceptor: ICustomRangeInterceptor): IDisposable {
         this._interceptor = interceptor;
 
@@ -665,28 +669,46 @@ export class DocumentViewModel implements IDisposable {
         if (snapshot.documentStyle.documentFlavor !== DocumentFlavor.MODERN) {
             return [];
         }
-        this._headingSections ??= getHeadingSections(this._children, (index) => {
-            const paragraph = this.getParagraph(index);
+        if (this._headingSections) {
+            return this._headingSections;
+        }
+        const namedStyles = new Map<string, IParagraphStyle['namedStyleType']>();
+        const paragraphs = this.getBody()?.paragraphs ?? [];
+        this._headingSections = getHeadingSections(this._children, (index) => {
+            const paragraph = this._metadataCachesDirty
+                ? findByStartIndex(paragraphs, index, this._paragraphsOrdered)
+                : this._paragraphCache.get(index);
             if (!paragraph?.styleId || paragraph.paragraphStyle?.namedStyleType != null) {
                 return paragraph;
             }
-            return {
-                ...paragraph,
-                paragraphStyle: resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, {
+            // Heading hierarchy only requires the inherited role. Thousands of body
+            // paragraphs may share one style, including a style with no heading role.
+            if (!namedStyles.has(paragraph.styleId)) {
+                namedStyles.set(paragraph.styleId, resolveDocumentParagraphStyle(snapshot.documentStyle, undefined, {
                     styles: snapshot.styles,
                     paragraphStyleId: paragraph.styleId,
-                }),
-            };
+                }).namedStyleType);
+            }
+            const namedStyleType = namedStyles.get(paragraph.styleId);
+            return namedStyleType == null ? paragraph : { ...paragraph, paragraphStyle: { namedStyleType } };
         });
         return this._headingSections;
+    }
+
+    getCollapsedHeadingSections(): readonly IHeadingSection[] {
+        if (this.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.MODERN ||
+            !this.getBody()?.paragraphs?.some((paragraph) => paragraph.headingCollapsed)) {
+            return [];
+        }
+        return this.getHeadingSections().filter((heading) => heading.collapsed);
     }
 
     getCollapsedHeadingAtOffset(offset: number): IHeadingSection | undefined {
         if (!this._collapsedHeadingSections) {
             this._collapsedHeadingSections = [];
-            for (const section of this.getHeadingSections()) {
+            for (const section of this.getCollapsedHeadingSections()) {
                 const previous = this._collapsedHeadingSections[this._collapsedHeadingSections.length - 1];
-                if (section.collapsed && section.endOffset > section.startOffset &&
+                if (section.endOffset > section.startOffset &&
                     (!previous || section.startOffset >= previous.endOffset)) {
                     this._collapsedHeadingSections.push(section);
                 }

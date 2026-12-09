@@ -15,12 +15,12 @@
  */
 
 import type { IScale } from '@univerjs/core';
+import { BaselineOffset, BooleanNumber, TextDecoration } from '@univerjs/core';
 import type { IDocumentSkeletonGlyph } from '../../../basics/i-document-skeleton-cached';
 import type { IBoundRectNoAngle } from '../../../basics/vector2';
 import type { UniverRenderingContext } from '../../../context';
 import type { IDrawInfo } from '../../extension';
 import type { IDocumentLayoutTextDecoration } from '../document-layout-presentation';
-import { BaselineOffset, BooleanNumber, TextDecoration } from '@univerjs/core';
 import { COLOR_BLACK_RGB, DEFAULT_OFFSET_SPACING } from '../../../basics/const';
 import { calculateRectRotate } from '../../../basics/draw';
 import { GlyphType } from '../../../basics/i-document-skeleton-cached';
@@ -54,11 +54,15 @@ export class Line extends docExtension {
             return;
         }
 
+        const { ul: underline, st: strikethrough, ol: overline, va: baselineOffset, bbl: bottomBorderLine } = textStyle;
+        if (!underline && !strikethrough && !overline && !bottomBorderLine) {
+            return;
+        }
+
         const { asc, dsc } = line;
         const { sp: strikeoutPosition, spo, sbo, bd } = bBox;
         const scale = getScale(parentScale);
         const DELTA = 0.5;
-        const { ul: underline, st: strikethrough, ol: overline, va: baselineOffset, bbl: bottomBorderLine } = textStyle;
 
         if (underline) {
             const originY = underline.offsetReference === 'baseline' ? asc : asc + dsc;

@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Redueix les eines',
         },
         layout: {
+            locating: 'S’està localitzant el text. Hi aniràs quan estigui maquetat.',
+            targetMissing: 'No s’ha trobat la destinació de l’enllaç.',
             progress: 'S’està maquetant el document…',
+            updating: 'S’està actualitzant la maquetació…',
+            editedProgress: 'S’està maquetant el document modificat…',
             recovering: 'S’està restaurant el disseny del document…',
         },
         toolbar: {

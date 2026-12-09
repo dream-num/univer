@@ -51,7 +51,7 @@ function FloatingMenuItem() {
 describe('DesktopWorkbenchContent lifecycle', () => {
     afterEach(cleanup);
 
-    it('renders lifecycle and externally requested skeletons without unmounting ready content', () => {
+    it('commits startup parts before reporting Ready without unmounting content for later skeletons', async () => {
         const lifecycle$ = new BehaviorSubject(LifecycleStages.Starting);
         const lifecycleService = {
             lifecycle$: lifecycle$.asObservable(),
@@ -100,7 +100,10 @@ describe('DesktopWorkbenchContent lifecycle', () => {
             onRendered: (containerElement: HTMLElement) => void;
         }>;
         const mountContainer = document.createElement('div');
-        const onRendered = vi.fn();
+        const initialHeaderValues: Array<string | undefined> = [];
+        const onRendered = vi.fn(() => {
+            initialHeaderValues.push(document.querySelector<HTMLInputElement>('[data-testid="startup-name-box"]')?.value);
+        });
         const result = render(
             <ConnectedWorkbench
                 mountContainer={mountContainer}
@@ -114,12 +117,18 @@ describe('DesktopWorkbenchContent lifecycle', () => {
         expect(result.container.querySelector('[data-u-comp="workbench-layout"]')).not.toBeNull();
         expect(onRendered).not.toHaveBeenCalled();
 
-        lifecycleService.stage = LifecycleStages.Ready;
-        act(() => lifecycle$.next(LifecycleStages.Ready));
+        await act(async () => {
+            injector.get(IUIPartsService).registerComponent(BuiltInUIPart.HEADER, () =>
+                () => <input data-testid="startup-name-box" value="C12" readOnly />);
+            lifecycleService.stage = LifecycleStages.Ready;
+            lifecycle$.next(LifecycleStages.Ready);
+            await Promise.resolve();
+        });
 
         expect(result.container.querySelector('[aria-busy="true"]')).toBeNull();
         expect(result.container.querySelector('[data-u-comp="workbench-layout"]')).not.toBeNull();
         expect(onRendered).toHaveBeenCalledTimes(1);
+        expect(initialHeaderValues).toEqual(['C12']);
 
         lifecycleService.stage = LifecycleStages.Rendered;
         act(() => lifecycle$.next(LifecycleStages.Rendered));

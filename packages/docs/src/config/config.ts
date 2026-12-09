@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable, LocaleService } from '@univerjs/core';
-import { createIdentifier } from '@univerjs/core';
+import type { IDocsWorkerReferenceLayout } from '../layout-worker/worker';
 
 export const DOCS_PLUGIN_CONFIG_KEY = 'docs.config';
 
@@ -28,14 +27,6 @@ export interface IUniverDocsConfig {
 export const defaultPluginConfig: IUniverDocsConfig = {};
 
 export const DOCS_WORKER_PLUGIN_CONFIG_KEY = 'docs.worker.config';
-
-export interface IDocsWorkerReferenceLayout {
-    id: string;
-    registerBody(model: DocumentDataModel, locale: LocaleService): IDisposable;
-    registerHeaderFooter(model: DocumentDataModel, locale: LocaleService): IDisposable;
-}
-
-export const IDocsWorkerReferenceLayout = createIdentifier<IDocsWorkerReferenceLayout>('docs.worker.reference-layout');
 
 export interface IUniverDocsWorkerConfig {
     referenceLayout?: IDocsWorkerReferenceLayout;

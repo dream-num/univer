@@ -397,7 +397,7 @@ describe('sidik versions and words', () => {
     it('shows old and new values of an edit as the server wrote them, and repeats the rule of two people', () => {
         const s: ISuntinganSel = { id: 1, nomor_versi: 2, nilai_lama: '0.5', nilai_baru: null, sumber: 'ketik', alasan: 'x', pengguna: 'A', created_at: null };
         expect(teksSunting(s)).toBe('0.5 → (kosong)');
-        expect(TEKS_PENGESAHAN_ACUAN).toBe('Pengesahan dilakukan orang lain di aplikasi lab (aturan dua orang). Sertifikat yang sudah terbit tidak berubah.');
+        expect(TEKS_PENGESAHAN_ACUAN).toBe('Draf yang sudah benar diajukan dari sini; simulasi dan pengesahan ada di menu Pengesahan (aturan dua orang: yang menyunting tidak boleh mengaktifkan). Sertifikat yang sudah terbit tidak berubah.');
     });
 });
 

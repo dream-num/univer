@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
+import type { IStudioClient } from '../api/client';
 import type { IKesehatanLengkap } from '../api/kesehatan';
+import type { IOrganisasi } from '../api/tipe';
 import type { IBarisPengaturan } from '../pengaturan-logika';
 import type { ModeTema } from './tema';
 import type { IHalaman, StateMasuk } from './tipe';
+import { pesanGalatAkun } from '../akun-logika';
 import { barisAkun, labelPeran } from '../bagian';
 import { badge, button, el, icon } from '../dom';
-import { barisLayanan, barisServer, CATATAN_BELUM_ADA_API, TEKS_SERVER_TAK_TERJANGKAU } from '../pengaturan-logika';
+import { barisLayanan, barisServer, KUNCI_ORGANISASI, nilaiAwalOrganisasi, periksaFormGantiSandi, periksaFormOrganisasi, TEKS_SERVER_TAK_TERJANGKAU } from '../pengaturan-logika';
+import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
 
 export interface IPengaturanOpsi {
@@ -33,6 +37,9 @@ export interface IPengaturanOpsi {
     bacaTema: () => ModeTema;
     onTema: (mode: ModeTema) => void;
     onKeluar: () => void;
+    client: Pick<IStudioClient, 'gantiSandi' | 'organisasi' | 'simpanOrganisasi'>;
+    /** A 401 or a 426 moves the whole Studio to another screen. Returns true when it did. */
+    tanganiKedaluwarsa: (error: unknown) => boolean;
 }
 
 export interface IPengaturan extends IHalaman {
@@ -86,22 +93,39 @@ function kartu(judul: string, ikonSvg: string, ...isi: HTMLElement[]): HTMLEleme
     return k;
 }
 
+const LABEL_ORGANISASI: Readonly<Record<(typeof KUNCI_ORGANISASI)[number], string>> = {
+    nama: 'Nama',
+    alamat: 'Alamat',
+    telepon: 'Telepon',
+    email: 'Email',
+    no_akreditasi: 'No. akreditasi',
+    standar_akreditasi: 'Standar akreditasi',
+    akreditasi_mulai: 'Akreditasi mulai',
+    akreditasi_berakhir: 'Akreditasi berakhir',
+};
+
 /**
- * The Pengaturan section: the signed-in account, the look, and the connection to the API read from the public
- * health route. Read only: the API gives the Studio token no route to change a setting, so nothing here writes.
+ * The Pengaturan section: the signed-in account (own password), the organisation profile, the look, and the
+ * connection to the API read from the public health route. The server status rows are plain facts of the server.
  */
 export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
     const akar = el('div', 'sidik-beranda sidik-pengaturan');
     const kartuAkun = el('div');
     const kartuTampilan = el('div');
     const kartuServer = el('div');
-    const kartuBatas = el('div');
-    akar.append(kartuAkun, kartuTampilan, kartuServer, kartuBatas);
+    const kartuOrganisasi = el('div');
+    akar.append(kartuAkun, kartuOrganisasi, kartuTampilan, kartuServer);
+    const dialog = createPenampungDialog();
+    const spanduk = el('p', 'sidik-kecil sidik-kartu-isi');
+    spanduk.setAttribute('role', 'status');
+    spanduk.hidden = true;
 
     let state: StateMasuk | undefined;
     let urutan = 0;
     let disposed = false;
     let kesehatan: StatusKesehatan = { tahap: 'memuat' };
+    let organisasi: IOrganisasi | undefined;
+    let galatOrganisasi: string | undefined;
 
     function gambarAkun(): void {
         if (state === undefined) {
@@ -116,11 +140,129 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             ['Peran', labelPeran(state.izin.role)],
             ['Izin', `${state.izin.boleh.length} izin dari server`],
         ]);
+        const ganti = button('Ganti sandi', 'sidik-tombol-garis sidik-kecil-tombol');
+        ganti.dataset.aksi = 'ganti-sandi';
+        ganti.addEventListener('click', () => void gantiSandi());
         const aksi = el('div', 'sidik-kartu-isi');
-        aksi.append(keluar);
+        aksi.style.display = 'flex';
+        aksi.style.gap = '8px';
+        aksi.append(ganti, keluar);
         const baru = kartu('Akun yang masuk', IKON.orang, badan, aksi);
         baru.querySelector('.sidik-kartu-kepala')?.append(el('span', 'sidik-kecil sidik-teks2', barisAkun({ peran: state.izin.role, idPegawai: state.pengguna.idPegawai })));
-        kartuAkun.replaceChildren(baru);
+        kartuAkun.replaceChildren(baru, spanduk);
+    }
+
+    function lapor(teks: string): void {
+        spanduk.hidden = teks === '';
+        spanduk.textContent = teks;
+    }
+
+    async function gantiSandi(): Promise<void> {
+        const ok = await dialog.isian(akar, {
+            judul: 'Ganti sandi',
+            pengantar: 'Sandi baru minimal 10 karakter. Perangkat lain yang memakai akun ini keluar sendiri; Studio ini tetap masuk.',
+            labelKirim: 'Ganti sandi',
+            fields: [
+                { nama: 'sandi_lama', label: 'Sandi sekarang', jenis: 'sandi', wajib: true },
+                { nama: 'sandi', label: 'Sandi baru', jenis: 'sandi', wajib: true },
+                { nama: 'sandi_confirmation', label: 'Ulangi sandi baru', jenis: 'sandi', wajib: true },
+            ],
+            kirim: async (nilai) => {
+                const hasil = periksaFormGantiSandi(nilai);
+                if (hasil.isi === undefined) {
+                    return { galat: hasil.galat };
+                }
+                const isi = hasil.isi;
+                return cobaKirim(() => opsi.client.gantiSandi(isi).then(() => undefined), opsi.tanganiKedaluwarsa, ['sandi_lama', 'sandi', 'sandi_confirmation']);
+            },
+        });
+        if (ok && !disposed) {
+            lapor('Sandi diganti. Perangkat lain yang memakai akun ini sudah keluar.');
+        }
+    }
+
+    function gambarOrganisasi(): void {
+        if (state === undefined || state.izin.role !== 'super_admin') {
+            kartuOrganisasi.replaceChildren();
+            return;
+        }
+        const ubah = button('Ubah', 'sidik-tombol-garis sidik-kecil-tombol');
+        ubah.dataset.aksi = 'ubah-organisasi';
+        ubah.disabled = organisasi === undefined;
+        ubah.addEventListener('click', () => void ubahOrganisasi());
+        const bagian: HTMLElement[] = [];
+        if (organisasi !== undefined) {
+            const nilai = nilaiAwalOrganisasi(organisasi);
+            bagian.push(teksBaris(KUNCI_ORGANISASI.map((k) => [LABEL_ORGANISASI[k], nilai[k] === '' ? '-' : nilai[k]] as const)));
+        } else {
+            const kotak = el('div', 'sidik-kartu-isi');
+            kotak.append(el('p', 'sidik-kecil sidik-teks2', galatOrganisasi ?? 'Memuat profil organisasi...'));
+            bagian.push(kotak);
+        }
+        const baru = kartu('Profil organisasi', IKON.server, ...bagian);
+        baru.querySelector('.sidik-kartu-kepala')?.append(ubah);
+        kartuOrganisasi.replaceChildren(baru);
+    }
+
+    async function muatOrganisasi(): Promise<void> {
+        if (state === undefined || state.izin.role !== 'super_admin') {
+            return;
+        }
+        try {
+            const hasil = await opsi.client.organisasi();
+            if (!disposed) {
+                organisasi = hasil;
+                galatOrganisasi = undefined;
+            }
+        } catch (error) {
+            if (opsi.tanganiKedaluwarsa(error) || disposed) {
+                return;
+            }
+            galatOrganisasi = `Profil organisasi gagal dimuat. ${pesanGalatAkun(error)}`;
+        }
+        gambarOrganisasi();
+    }
+
+    async function ubahOrganisasi(): Promise<void> {
+        const awal = organisasi;
+        if (awal === undefined) {
+            return;
+        }
+        const nilaiAwal = nilaiAwalOrganisasi(awal);
+        const ok = await dialog.isian(akar, {
+            judul: 'Ubah profil organisasi',
+            pengantar: 'Hanya isian yang berubah yang dikirim. Perubahan tercatat di audit server.',
+            labelKirim: 'Simpan',
+            fields: KUNCI_ORGANISASI.map((k) => ({
+                nama: k,
+                label: LABEL_ORGANISASI[k],
+                jenis: k === 'email' ? ('email' as const) : ('teks' as const),
+                nilai: nilaiAwal[k],
+                wajib: k === 'nama',
+                bantuan: k.startsWith('akreditasi_') ? 'TTTT-BB-HH, boleh kosong.' : undefined,
+            })),
+            kirim: async (nilai) => {
+                const hasil = periksaFormOrganisasi(nilai, awal);
+                if (hasil.isi === undefined) {
+                    return { galat: hasil.galat };
+                }
+                if (hasil.tanpaPerubahan === true) {
+                    return { pesan: 'Tidak ada perubahan untuk dikirim.' };
+                }
+                const isi = hasil.isi;
+                return cobaKirim(
+                    async () => {
+                        organisasi = await opsi.client.simpanOrganisasi(isi);
+                    },
+                    opsi.tanganiKedaluwarsa,
+                    [...KUNCI_ORGANISASI]
+                );
+            },
+        });
+        if (ok && !disposed) {
+            lapor('Profil organisasi disimpan.');
+            gambarOrganisasi();
+        }
     }
 
     function gambarTampilan(): void {
@@ -170,15 +312,6 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         kartuServer.replaceChildren(baru);
     }
 
-    function gambarBatas(): void {
-        const daftar = el('div', 'sidik-kartu-isi');
-        daftar.style.flexDirection = 'column';
-        for (const teks of CATATAN_BELUM_ADA_API) {
-            daftar.append(el('p', 'sidik-kecil sidik-teks2', teks));
-        }
-        kartuBatas.replaceChildren(kartu('Belum tersedia dari API', IKON.info, daftar));
-    }
-
     async function muat(): Promise<void> {
         urutan += 1;
         const saya = urutan;
@@ -199,20 +332,22 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
 
     gambarTampilan();
     gambarServer();
-    gambarBatas();
 
     return {
         el: akar,
         perbarui(next) {
             state = next;
             gambarAkun();
+            gambarOrganisasi();
         },
         aktif() {
             gambarTampilan();
             void muat();
+            void muatOrganisasi();
         },
         dispose() {
             disposed = true;
+            dialog.batalkanSemua();
         },
     };
 }

@@ -21,27 +21,35 @@ import type { IHalaman, StateMasuk } from './tipe';
 import { pesanGalatAkun } from '../akun-logika';
 import { bolehUbahData } from '../data-grid';
 import { badge, button, el, formatTanggal, icon } from '../dom';
+import { tanggalHariIni } from '../penetapan-logika';
 import {
     angkaRingkasan,
     antreanAcuan,
     antreanPenetapan,
+    AWALAN_FIELD_AKUI,
+    bolehAktifkan,
     catatanSumber,
     jumlahAntrean,
     labelButirDiakui,
     labelStatusAcuan,
     labelStatusSimulasi,
     parameterMenunggu,
+    periksaAlasanAlur,
+    periksaFormAktifkan,
     petakanBerbatas,
     sesiTerdampak,
     STATUS_ACUAN_DIAJUKAN,
     teksDampakSimulasi,
 } from '../pengesahan-logika';
+import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
 import { createPanelPenetapan } from './penetapan';
 
 export interface IPengesahanOpsi {
-    client: Pick<IStudioClient, 'parameterMetode' | 'setujuiPenetapan' | 'tarikPenetapan' | 'paketAcuan' | 'alurPaketAcuan' | 'simulasiVersiAcuan'>;
+    client: Pick<IStudioClient, 'parameterMetode' | 'setujuiPenetapan' | 'tarikPenetapan' | 'paketAcuan' | 'alurPaketAcuan' | 'simulasiVersiAcuan' | 'jalankanSimulasiAcuan' | 'tolakVersiAcuan' | 'aktifkanVersiAcuan'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
+    /** Opens the Data Acuan menu, where a draft is edited and submitted. */
+    onBukaDataAcuan: () => void;
 }
 
 export interface IPengesahan extends IHalaman {
@@ -51,12 +59,13 @@ export interface IPengesahan extends IHalaman {
 
 export const JUDUL_LAYAR_PENGESAHAN = 'Pengesahan';
 export const PENGANTAR_PENGESAHAN = 'Satu antrean untuk semua yang menunggu orang kedua: penetapan metode hitung (TM) dan versi Data Acuan. Server yang memutuskan; pesan penolakannya ditampilkan apa adanya.';
-export const CATATAN_ACUAN = 'Pengesahan versi Data Acuan dilakukan di aplikasi lab oleh Super Admin (orang kedua, dengan konfirmasi sandi). Akun Studio tunggal tidak bisa mengajukan, menyimulasikan, atau mengesahkannya; bagian ini hanya menampilkan antrean dan dampak simulasi.';
+export const CATATAN_ACUAN = 'Versi yang diajukan disimulasikan dulu, lalu diaktifkan atau ditolak di sini. Draf diubah dan diajukan di menu Data Acuan. Akun yang membuat, menyunting, atau mengajukan sebuah versi tidak boleh mengaktifkannya: server menolak dan pesannya ditampilkan apa adanya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const MAKS_SESI_TAMPIL = 100;
 
 /** The "Pengesahan" screen (stage S3): waiting parameter decisions (approve, withdraw) and Data Acuan versions waiting for activation. */
 export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
+    const dialog = createPenampungDialog();
     const akar = el('div', 'sidik-kelola sidik-pengesahan');
 
     const kepala = el('div', 'sidik-kelola-kepala');
@@ -104,14 +113,17 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     let alur: Record<string, IVersiAlurAcuan[]> = {};
     let sudahMuat = false;
     let sibuk = false;
+    let aksiJalan = false;
     let urutan = 0;
     let disposed = false;
     // Open simulation reports by version id, kept across redraws.
     const laporan = new Map<number, ILaporanSimulasiAcuan | 'memuat' | string>();
     const terbuka = new Set<number>();
 
-    function setSpanduk(teks: string | undefined): void {
+    function setSpanduk(teks: string | undefined, jenis: 'galat' | 'ok' = 'galat'): void {
         spanduk.hidden = teks === undefined || teks === '';
+        spanduk.classList.toggle('sidik-spanduk-ok', jenis === 'ok');
+        spanduk.setAttribute('role', jenis === 'ok' ? 'status' : 'alert');
         teksSpanduk.textContent = teks ?? '';
     }
 
@@ -212,6 +224,115 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         }
     }
 
+    function selesaiAksi(teks: string): void {
+        // `muat` clears the banner as it starts, so the sentence is set after it.
+        void muat();
+        setSpanduk(teks, 'ok');
+    }
+
+    async function simulasikan(v: IVersiAlurAcuan): Promise<void> {
+        if (sibuk || aksiJalan) {
+            return;
+        }
+        aksiJalan = true;
+        gambar();
+        try {
+            const pesan = await opsi.client.jalankanSimulasiAcuan(v.id);
+            selesaiAksi(pesan === '' ? 'Simulasi selesai.' : pesan);
+        } catch (error) {
+            if (!opsi.tanganiKedaluwarsa(error)) {
+                setSpanduk(`Simulasi gagal. ${pesanGalatAkun(error)}`);
+            }
+        } finally {
+            aksiJalan = false;
+            if (!disposed) {
+                gambar();
+            }
+        }
+    }
+
+    async function tolak(butir: IButirAcuan): Promise<void> {
+        const v = butir.versi;
+        const ok = await dialog.isian(akar, {
+            judul: `Tolak ${butir.namaPaket} v${v.nomor}`,
+            pengantar: 'Versi ini tidak jadi berlaku dan keluar dari antrean. Alasan masuk ke catatan audit.',
+            labelKirim: 'Tolak versi',
+            bahaya: true,
+            fields: [{ nama: 'alasan', label: 'Alasan menolak', jenis: 'teks', wajib: true, bantuan: '10 sampai 2000 huruf.' }],
+            kirim: async (nilai) => {
+                const alasan = (nilai.alasan ?? '').trim();
+                const salah = periksaAlasanAlur(alasan);
+                if (salah !== null) {
+                    return { galat: { alasan: salah } };
+                }
+                return cobaKirim(() => opsi.client.tolakVersiAcuan(v.id, alasan).then(() => undefined), opsi.tanganiKedaluwarsa, ['alasan']);
+            },
+        });
+        if (ok && !disposed) {
+            selesaiAksi(`${butir.namaPaket} v${v.nomor} ditolak.`);
+        }
+    }
+
+    async function aktifkan(butir: IButirAcuan): Promise<void> {
+        const v = butir.versi;
+        const wajib = v.simulasi.wajib_diakui;
+        const nama = (kode: string): string => `${AWALAN_FIELD_AKUI}${kode}`;
+        const ok = await dialog.isian(akar, {
+            judul: `Aktifkan ${butir.namaPaket} v${v.nomor}`,
+            pengantar: 'Versi ini menjadi yang berlaku mulai tanggal di bawah. Sertifikat yang sudah terbit tidak berubah. Sandi akun ini diminta sebagai konfirmasi dan tidak disimpan.',
+            labelKirim: 'Aktifkan versi',
+            fields: [
+                { nama: 'berlaku_mulai', label: 'Berlaku mulai', jenis: 'teks', wajib: true, nilai: tanggalHariIni(), bantuan: 'TTTT-BB-HH, tidak boleh sebelum hari ini.' },
+                ...wajib.map((kode) => ({ nama: nama(kode), label: `Pengakuan: ${labelButirDiakui(kode)}`, jenis: 'teks' as const, wajib: true, bantuan: 'Alasan menerima dampak ini, minimal 10 huruf.' })),
+                { nama: 'catatan', label: 'Catatan keputusan', jenis: 'teks' as const },
+                { nama: 'password', label: 'Sandi akun ini', jenis: 'sandi' as const, wajib: true },
+            ],
+            kirim: async (nilai) => {
+                const hasil = periksaFormAktifkan(nilai, wajib);
+                if (hasil.isi === undefined) {
+                    return { galat: hasil.galat };
+                }
+                const isi = hasil.isi;
+                return cobaKirim(
+                    () => opsi.client.aktifkanVersiAcuan(v.id, isi).then(() => undefined),
+                    opsi.tanganiKedaluwarsa,
+                    ['berlaku_mulai', 'password', 'catatan', ...wajib.map(nama)]
+                );
+            },
+        });
+        if (ok && !disposed) {
+            selesaiAksi(`${butir.namaPaket} v${v.nomor} diaktifkan.`);
+        }
+    }
+
+    function barisAksi(butir: IButirAcuan): HTMLElement {
+        const v = butir.versi;
+        const baris = el('div', 'sidik-pengesahan-aksi');
+        if (v.status !== STATUS_ACUAN_DIAJUKAN) {
+            const buka = button('Buka di Data Acuan', 'sidik-tombol-garis sidik-kecil-tombol');
+            buka.dataset.aksi = 'buka-acuan';
+            buka.addEventListener('click', () => opsi.onBukaDataAcuan());
+            baris.append(buka);
+            return baris;
+        }
+        const izin = bisaUbah();
+        const sim = button(v.simulasi.status === 'belum_ada' ? 'Jalankan simulasi' : 'Simulasi ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+        sim.dataset.aksi = 'simulasi';
+        sim.disabled = !izin || sibuk || aksiJalan;
+        sim.addEventListener('click', () => void simulasikan(v));
+        const aktif = button('Aktifkan', 'sidik-tombol sidik-kecil-tombol');
+        aktif.dataset.aksi = 'aktifkan';
+        aktif.disabled = !izin || sibuk || aksiJalan || !bolehAktifkan(v);
+        aktif.title = bolehAktifkan(v) ? '' : 'Jalankan simulasi dulu; versi hanya bisa diaktifkan dengan simulasi terbaru.';
+        aktif.addEventListener('click', () => void aktifkan(butir));
+        const tolakTombol = button('Tolak', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
+        tolakTombol.dataset.aksi = 'tolak';
+        tolakTombol.disabled = !izin || sibuk || aksiJalan;
+        tolakTombol.addEventListener('click', () => void tolak(butir));
+        baris.append(sim, aktif, tolakTombol);
+        return baris;
+    }
+
     function kartuAcuan(butir: IButirAcuan): HTMLElement {
         const v = butir.versi;
         const kartu = el('article', 'sidik-kartu sidik-pengesahan-versi');
@@ -241,6 +362,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         if (peringatanSumber !== null) {
             kartu.append(el('p', 'sidik-kecil sidik-teks2', `Catatan server: ${peringatanSumber}`));
         }
+        kartu.append(barisAksi(butir));
         if (v.simulasi.status !== 'belum_ada') {
             const total = angkaRingkasan(v.simulasi.ringkasan, 'sesi_total');
             const buka = terbuka.has(v.id);
@@ -355,6 +477,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         },
         dispose() {
             disposed = true;
+            dialog.batalkanSemua();
             panel.dispose();
         },
     };

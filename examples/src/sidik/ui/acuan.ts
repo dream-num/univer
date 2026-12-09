@@ -22,8 +22,8 @@ import type { NilaiSel } from '../api/angka-teks';
 import type { IStudioClient } from '../api/client';
 import type { IKolomAcuan, ILembarAcuan, IPaketAcuan, IRiwayatSelAcuan, IVersiAcuan } from '../api/tipe';
 import type { JenisSpanduk } from './daftar-kelola';
-import type { IUniverData } from './data';
 import type { IHalaman, StateMasuk } from './tipe';
+import type { IUniverData } from './univer-host';
 import {
     bacaVersi,
     berubahDariLama,
@@ -65,13 +65,14 @@ import {
 } from '../acuan-lembar';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { badge, button, el, formatTanggal, icon } from '../dom';
+import { periksaAlasanAlur } from '../pengesahan-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
 
 export interface IAcuanOpsi {
     client: Pick<
         IStudioClient,
-        'paketAcuan' | 'detailPaketAcuan' | 'versiPaketAcuan' | 'isiVersiAcuan' | 'riwayatSelAcuan' | 'hashDrafAcuan' | 'buatDrafAcuan' | 'suntingSelAcuan' | 'buangDrafAcuan'
+        'paketAcuan' | 'detailPaketAcuan' | 'versiPaketAcuan' | 'isiVersiAcuan' | 'riwayatSelAcuan' | 'hashDrafAcuan' | 'buatDrafAcuan' | 'suntingSelAcuan' | 'buangDrafAcuan' | 'ajukanVersiAcuan'
     >;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /**
@@ -79,6 +80,8 @@ export interface IAcuanOpsi {
      * has only the table mode.
      */
     buatUniver?: (host: HTMLElement) => IUniverData;
+    /** Opens the Pengesahan menu, where a submitted version is simulated, activated or rejected. */
+    onBukaPengesahan: () => void;
 }
 
 export interface IAcuan extends IHalaman {
@@ -94,7 +97,7 @@ export const TEKS_LEMBAR_GAGAL = 'Lembar tidak bisa dibuka, jadi tampilan Tabel 
 
 export const JUDUL_LAYAR_ACUAN = 'Data Acuan';
 export const PENGANTAR_LAYAR_ACUAN
-    = 'Data acuan lab (konstanta, tabel koreksi, pita CMC) per paket dan versi. Studio hanya membuat draf dan mengubah satu sel draf; angka tidak dibulatkan dan setiap perubahan butuh alasan serta tercatat.';
+    = 'Data acuan lab (konstanta, tabel koreksi, pita CMC) per paket dan versi. Buat draf, ubah selnya satu per satu, lalu ajukan; angka tidak dibulatkan dan setiap perubahan butuh alasan serta tercatat.';
 
 interface IJejakSesi {
     waktu: string;
@@ -123,7 +126,8 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const tombolDraf = button('Buat draf', 'sidik-tombol sidik-kecil-tombol');
     const tombolBuang = button('Buang draf', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
-    kepala.append(judul, pilihPaketEl, pilihVersiEl, status, muatUlang, tombolDraf, tombolBuang);
+    const tombolAjukan = button('Ajukan draf', 'sidik-tombol sidik-kecil-tombol');
+    kepala.append(judul, pilihPaketEl, pilihVersiEl, status, muatUlang, tombolDraf, tombolAjukan, tombolBuang);
 
     const pengantar = el('p', 'sidik-pengantar', PENGANTAR_LAYAR_ACUAN);
     const catatanPengesahan = el('p', 'sidik-acuan-catatan sidik-kecil', TEKS_PENGESAHAN_ACUAN);
@@ -709,7 +713,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
 
     function gambarKepala(): void {
         const izin = boleh();
-        for (const n of [pengantar, catatanPengesahan, pilihPaketEl, pilihVersiEl, muatUlang, tombolDraf, tombolBuang]) {
+        for (const n of [pengantar, catatanPengesahan, pilihPaketEl, pilihVersiEl, muatUlang, tombolDraf, tombolAjukan, tombolBuang]) {
             n.hidden = !izin;
         }
         // The note about the second person stays on the screen as long as the screen shows anything.
@@ -721,6 +725,8 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         tombolDraf.disabled = sibuk;
         tombolBuang.hidden = !izin || !bisaUbah();
         tombolBuang.disabled = sibuk;
+        tombolAjukan.hidden = !izin || !bisaUbah();
+        tombolAjukan.disabled = sibuk;
         status.textContent = sibuk ? 'Memuat dari server...' : '';
 
         pilihPaketEl.replaceChildren(
@@ -750,7 +756,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         infoVersi.append(document.createTextNode(bisaUbah()
             ? ' · sel bisa diubah, satu per satu'
-            : ' · baca saja: hanya draf yang bisa diubah'));
+            : ' · versi ini sudah dikunci; buat draf untuk mengubah isinya'));
     }
 
     function gambarTab(): void {
@@ -1217,8 +1223,41 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         });
         if (ok && !disposed) {
             edits.clear();
-            setSpanduk('Draf dibuat. Ubah sel satu per satu; pengesahan dilakukan orang lain di aplikasi lab.', 'ok');
+            setSpanduk('Draf dibuat. Ubah sel satu per satu, lalu ajukan draf untuk disahkan.', 'ok');
             await muatPaket(kode, baruId);
+        }
+    }
+
+    async function ajukanDraf(): Promise<void> {
+        if (paket === undefined || versi === undefined || !bisaDisunting(versi)) {
+            return;
+        }
+        if (edits.size > 0 || galatSel.size > 0) {
+            setSpanduk('Simpan atau buang perubahan sel yang belum tersimpan dulu, baru ajukan draf.');
+            return;
+        }
+        const kode = paket.kode;
+        const id = versi.id;
+        const nomor = versi.nomor;
+        const ok = await dialog.isian(akar, {
+            judul: `Ajukan draf v${nomor}`,
+            pengantar: 'Isi draf dikunci dan masuk antrean Pengesahan. Sesudah itu draf tidak bisa disunting lagi; yang mengaktifkannya harus akun lain.',
+            labelKirim: 'Ajukan draf',
+            fields: [{ nama: 'alasan', label: 'Alasan mengajukan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. 10 sampai 2000 huruf.' }],
+            kirim: async (nilai) => {
+                const alasan = (nilai.alasan ?? '').trim();
+                const salah = periksaAlasanAlur(alasan);
+                if (salah !== null) {
+                    return { galat: { alasan: salah } };
+                }
+                return cobaKirim(() => opsi.client.ajukanVersiAcuan(id, alasan).then(() => undefined), opsi.tanganiKedaluwarsa, ['alasan']);
+            },
+        });
+        if (ok && !disposed) {
+            edits.clear();
+            galatSel = new Map();
+            setSpanduk(`Draf v${nomor} diajukan. Simulasi dan pengesahan ada di menu Pengesahan.`, 'ok', { label: 'Buka Pengesahan', jalankan: () => opsi.onBukaPengesahan() });
+            await muatPaket(kode, id);
         }
     }
 
@@ -1424,6 +1463,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     });
     tombolDraf.addEventListener('click', () => void buatDraf());
     tombolBuang.addEventListener('click', () => void buangDraf());
+    tombolAjukan.addEventListener('click', () => void ajukanDraf());
     tombolSimpan.addEventListener('click', () => void simpan());
     tombolBatalUbah.addEventListener('click', () => {
         edits.clear();

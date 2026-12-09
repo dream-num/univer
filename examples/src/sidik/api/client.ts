@@ -37,9 +37,12 @@ import type {
     IHasilSimpanFitur,
     IHasilSuntingSel,
     IHasilUbahKemampuan,
+    IIsiAktifkanAcuan,
     IIsiAlat,
     IIsiFitur,
+    IIsiGantiSandi,
     IIsiKemampuan,
+    IIsiOrganisasi,
     IIsiPelanggan,
     IIsiPengguna,
     IIsiSetujuiAkun,
@@ -53,6 +56,7 @@ import type {
     ILembarMeta,
     ILogAlurAcuan,
     IOpsiImpor,
+    IOrganisasi,
     IPaketAcuan,
     IParameterMetode,
     IPelanggan,
@@ -90,7 +94,7 @@ import type {
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALUR_ACUAN, JALUR_FITUR } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_PROFIL } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -222,6 +226,20 @@ export interface IStudioClient {
     suntingSelAcuan: (id: number, isi: IIsiSuntingSel) => Promise<IHasilSuntingSel>;
     /** `DELETE /studio/data-acuan/versi/{id}`: discards a draft. Rows and edits stay in the log. */
     buangDrafAcuan: (id: number, alasan: string) => Promise<void>;
+    /** `POST /studio/data-acuan/versi/{id}/ajukan`: freezes a draft and puts it in the Pengesahan queue. Returns the message of the server. */
+    ajukanVersiAcuan: (id: number, alasan: string) => Promise<string>;
+    /** `POST /studio/data-acuan/versi/{id}/simulasi`: runs the simulation over the sessions. Read the report with `simulasiVersiAcuan`. */
+    jalankanSimulasiAcuan: (id: number) => Promise<string>;
+    /** `POST /studio/data-acuan/versi/{id}/tolak`: rejects a submitted version with a reason of at least 10 characters. */
+    tolakVersiAcuan: (id: number, alasan: string) => Promise<string>;
+    /** `POST /studio/data-acuan/versi/{id}/aktifkan`: activates a version after a simulation, the acknowledgements and the password. */
+    aktifkanVersiAcuan: (id: number, isi: IIsiAktifkanAcuan) => Promise<string>;
+    /** `POST /studio/me/ganti-sandi`: the own password. Other sessions of the account are signed out by the server. */
+    gantiSandi: (isi: IIsiGantiSandi) => Promise<string>;
+    /** `GET /studio/organisasi`: the profile of the lab. */
+    organisasi: () => Promise<IOrganisasi>;
+    /** `PUT /studio/organisasi`: a partial update of the profile. Returns the profile as the server now holds it. */
+    simpanOrganisasi: (isi: IIsiOrganisasi) => Promise<IOrganisasi>;
 }
 
 export function normalizeBaseUrl(url: string): string {
@@ -940,6 +958,24 @@ export function parseHasilSimpanFitur(body: unknown): IHasilSimpanFitur {
     };
 }
 
+export function parseOrganisasi(raw: unknown): IOrganisasi {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data organisasi bukan objek');
+    }
+    const teks = (kunci: string): string | null => (typeof raw[kunci] === 'string' ? raw[kunci] : null);
+    return {
+        nama: reqStr(raw, 'nama', 'data'),
+        alamat: teks('alamat'),
+        telepon: teks('telepon'),
+        email: teks('email'),
+        no_akreditasi: teks('no_akreditasi'),
+        standar_akreditasi: teks('standar_akreditasi'),
+        akreditasi_mulai: teks('akreditasi_mulai'),
+        akreditasi_berakhir: teks('akreditasi_berakhir'),
+        akreditasi_masih_berlaku: typeof raw.akreditasi_masih_berlaku === 'boolean' ? raw.akreditasi_masih_berlaku : null,
+    };
+}
+
 // ---------- Data Acuan ----------
 
 /** An id or a version number the server may send as a number or as text. */
@@ -1620,6 +1656,38 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async buangDrafAcuan(id, alasan) {
             await kirimJson('DELETE', JALUR_ACUAN.buangDraf(id), { json: { alasan } });
+        },
+
+        async ajukanVersiAcuan(id, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_ALUR_ACUAN_TULIS.ajukan(id), { json: { alasan } }));
+        },
+
+        async jalankanSimulasiAcuan(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_ALUR_ACUAN_TULIS.simulasi(id)));
+        },
+
+        async tolakVersiAcuan(id, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_ALUR_ACUAN_TULIS.tolak(id), { json: { alasan } }));
+        },
+
+        async aktifkanVersiAcuan(id, isi) {
+            const json: Record<string, unknown> = { berlaku_mulai: isi.berlaku_mulai, password: isi.password, pengakuan: isi.pengakuan };
+            if (isi.catatan !== undefined && isi.catatan.trim() !== '') {
+                json.catatan = isi.catatan.trim();
+            }
+            return pesanJawaban(await kirimJson('POST', JALUR_ALUR_ACUAN_TULIS.aktifkan(id), { json }));
+        },
+
+        async gantiSandi(isi) {
+            return pesanJawaban(await kirimJson('POST', JALUR_PROFIL.gantiSandi, { json: isi }));
+        },
+
+        async organisasi() {
+            return parseOrganisasi(unwrapData(await kirimJson('GET', JALUR_PROFIL.organisasi)));
+        },
+
+        async simpanOrganisasi(isi) {
+            return parseOrganisasi(unwrapData(await kirimJson('PUT', JALUR_PROFIL.organisasi, { json: isi })));
         },
 
         async impor(opsi) {

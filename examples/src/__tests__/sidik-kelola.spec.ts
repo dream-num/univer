@@ -34,7 +34,6 @@ import {
     SPEK_ALAT,
     SPEK_KEMAMPUAN,
     SPEK_PARAMETER,
-    SPEK_PENGGUNA,
     SPEK_STANDAR,
     tabUntukPeran,
     TEKS_ISI_BERLAKU_MULAI,
@@ -213,9 +212,6 @@ describe('rencana perubahan baris', () => {
         const sel = SPEK_KEMAMPUAN.kolom.map(() => '');
         sel[4] = '10';
         expect(rencanaBaris(SPEK_KEMAMPUAN, sel, undefined)).toMatchObject({ jenis: 'tolak' });
-        const pengguna = SPEK_PENGGUNA.kolom.map(() => '');
-        pengguna[1] = 'Budi';
-        expect(rencanaBaris(SPEK_PENGGUNA, pengguna, undefined)).toMatchObject({ jenis: 'tolak' });
     });
 });
 
@@ -589,9 +585,6 @@ describe('tab per peran', () => {
         expect(SPEK_ALAT.tambah && SPEK_ALAT.ubah && SPEK_ALAT.hapus).toBeTruthy();
         expect(SPEK_KEMAMPUAN.tambah).toBeUndefined();
         expect(SPEK_KEMAMPUAN.ubah && SPEK_KEMAMPUAN.hapus).toBeTruthy();
-        expect(SPEK_PENGGUNA.tambah).toBeUndefined();
-        expect(SPEK_PENGGUNA.hapus).toBeUndefined();
-        expect(SPEK_PENGGUNA.ubah).toBeDefined();
     });
 
     it('setiap kolom masukan punya field API, kolom pertama adalah ID yang terkunci', () => {

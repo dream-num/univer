@@ -24,9 +24,9 @@
  *   Alat              GET, POST, PATCH, DELETE /studio/equipments
  *   Pelanggan         GET, POST, PUT, DELETE /studio/customers
  *   Kemampuan (CMC)   GET, PUT, DELETE /studio/kemampuan (no POST: a new capability is not made from Studio)
- *   Pengguna          GET, PUT /studio/users (no POST: it needs a password; no DELETE: an account is deactivated)
  *
  * Categories have no Studio route at all, and Data Acuan keeps its own screen (versions, drafts and the approval flow).
+ * Accounts (Pengguna) are not a tab: they have their own menu, and a function lives in one menu only.
  */
 
 import type {
@@ -34,17 +34,14 @@ import type {
     IIsiAlat,
     IIsiKemampuan,
     IIsiPelanggan,
-    IIsiPengguna,
     IIsiStandar,
     IKemampuan,
     IParameterMetode,
     IPelanggan,
-    IPengguna,
     IStandar,
 } from './api/tipe';
 import type { IBaris, IKolom, ISpekTab, Rencana } from './kelola-inti';
 import { teksKonfirmasiHapusKemampuan, teksKonfirmasiLampiran } from './akun-logika';
-import { PERAN_PENGGUNA } from './api/jalur';
 import { labelCakupan, labelStatusPenetapan, penetapanTerakhir } from './data-grid';
 import { bacaSemuaHalaman, nilaiKirim, tanggalHari, teksServer } from './kelola-inti';
 
@@ -153,7 +150,7 @@ export const SPEK_PARAMETER: ISpekTab = {
     judul: 'Parameter Metode',
     kolom: KOLOM_PARAM,
     perluSuperAdmin: false,
-    alasanBacaSaja: 'Parameter Metode tidak bisa dihapus atau diganti langsung; ubah Pilihan untuk mencatat penetapan.',
+    alasanTanpaBaris: 'Parameter Metode tidak punya baris yang dihapus atau ditambah; ubah Pilihan untuk mencatat penetapan.',
     muat: async (c) => (await c.parameterMetode()).map(barisParameter),
     rencanaKhusus: rencanaParameter,
     ubah: async (c, baris, isi) => {
@@ -353,7 +350,8 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
     kunci: 'kemampuan',
     judul: 'CMC',
     perluSuperAdmin: true,
-    alasanBacaSaja: 'Kemampuan baru tidak dibuat dari Studio.',
+    // TODO(api): no POST /studio/kemampuan yet. When the route exists, give this tab `tambah` and drop this reason.
+    alasanTanpaBaris: 'Baris kemampuan baru belum bisa dibuat dari Studio: server belum punya rute tambah.',
     kolom: [
         { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
         { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'server' },
@@ -399,40 +397,8 @@ export function pertanyaanHapusKemampuan(k: IKemampuan): string {
     return k.dari_akreditasi ? `${dasar} ${teksKonfirmasiLampiran(k.nama_alat)}` : dasar;
 }
 
-// ---------- Pengguna ----------
-
-export function barisPengguna(p: IPengguna): IBaris {
-    return {
-        id: String(p.id),
-        ref: p,
-        sel: larik(String(p.id), p.nama, p.email ?? '', p.employee_id ?? '', p.department ?? '', p.role, p.kode_teknisi ?? '', p.status),
-    };
-}
-
-export const SPEK_PENGGUNA: ISpekTab = {
-    kunci: 'pengguna',
-    judul: 'Pengguna',
-    perluSuperAdmin: true,
-    alasanBacaSaja: 'Akun lab tidak dibuat atau dihapus dari lembar: akun baru butuh sandi, dan akun dinonaktifkan, bukan dihapus. Pakai layar Pengguna.',
-    kolom: [
-        { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
-        { kunci: 'nama', judul: 'Nama', lebar: 220, peran: 'masukan', field: 'nama', tidakKosong: true },
-        { kunci: 'email', judul: 'Email', lebar: 240, peran: 'masukan', field: 'email', tidakKosong: true },
-        { kunci: 'pegawai', judul: 'ID pegawai', lebar: 120, peran: 'masukan', field: 'employee_id', tidakKosong: true },
-        { kunci: 'departemen', judul: 'Departemen', lebar: 170, peran: 'masukan', field: 'department' },
-        { kunci: 'peran', judul: 'Peran', lebar: 110, peran: 'masukan', field: 'role', tidakKosong: true, pilihan: PERAN_PENGGUNA },
-        { kunci: 'kodeTeknisi', judul: 'Kode teknisi', lebar: 110, peran: 'server' },
-        { kunci: 'status', judul: 'Status', lebar: 100, peran: 'server' },
-    ],
-    muat: async (c) => {
-        const { data } = await bacaSemuaHalaman((halaman) => c.pengguna({ page: halaman }));
-        return data.map(barisPengguna);
-    },
-    ubah: async (c, baris, isi) => barisPengguna(await c.ubahPengguna(Number(baris.id), isi as IIsiPengguna)),
-};
-
 /** Every tab, in the order of the sheet bar. */
-export const SEMUA_TAB: readonly ISpekTab[] = [SPEK_PARAMETER, SPEK_STANDAR, SPEK_ALAT, SPEK_PELANGGAN, SPEK_KEMAMPUAN, SPEK_PENGGUNA];
+export const SEMUA_TAB: readonly ISpekTab[] = [SPEK_PARAMETER, SPEK_STANDAR, SPEK_ALAT, SPEK_PELANGGAN, SPEK_KEMAMPUAN];
 
 export function cariTab(kunci: string): ISpekTab | undefined {
     return SEMUA_TAB.find((t) => t.kunci === kunci);
@@ -444,6 +410,11 @@ export function bolehUbahTab(spek: ISpekTab, peran: string | null | undefined): 
         return false;
     }
     return spek.perluSuperAdmin ? peran === 'super_admin' : ['super_admin', 'studio'].includes(peran);
+}
+
+/** The one tab a menu item opens. Empty for an account that may not see it. */
+export function tabUntukLingkup(peran: string | null | undefined, kunci: string): ISpekTab[] {
+    return tabUntukPeran(peran).filter((t) => t.kunci === kunci);
 }
 
 /** The tabs this account sees: Parameter Metode for every role that may open Kelola Data, the rest for Super Admin only. */

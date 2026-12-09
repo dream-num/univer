@@ -763,6 +763,37 @@ export interface ILaporanSimulasiAcuan extends IRingkasanSimulasiAcuan {
     sesi: ISesiSimulasiAcuan[];
 }
 
+/** Body of `POST /studio/data-acuan/versi/{id}/aktifkan`. `pengakuan` maps each item the simulation lists to the approver's reason. */
+export interface IIsiAktifkanAcuan {
+    berlaku_mulai: string;
+    password: string;
+    pengakuan: Record<string, string>;
+    catatan?: string;
+}
+
+/** Body of `POST /studio/me/ganti-sandi`. */
+export interface IIsiGantiSandi {
+    sandi_lama: string;
+    sandi: string;
+    sandi_confirmation: string;
+}
+
+/** The organisation of the lab as `GET /studio/organisasi` answers it (the fields the Studio edits). */
+export interface IOrganisasi {
+    nama: string;
+    alamat: string | null;
+    telepon: string | null;
+    email: string | null;
+    no_akreditasi: string | null;
+    standar_akreditasi: string | null;
+    akreditasi_mulai: string | null;
+    akreditasi_berakhir: string | null;
+    akreditasi_masih_berlaku: boolean | null;
+}
+
+/** Body of `PUT /studio/organisasi`: a partial update; only the keys sent change. */
+export type IIsiOrganisasi = Partial<Pick<IOrganisasi, 'nama' | 'alamat' | 'telepon' | 'email' | 'no_akreditasi' | 'standar_akreditasi' | 'akreditasi_mulai' | 'akreditasi_berakhir'>>;
+
 /** One feature switch of the lab as `GET /studio/fitur` answers it. Core features are never in this list. */
 export interface IFiturSaklar {
     kode: string;

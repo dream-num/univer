@@ -37,11 +37,11 @@ import type { KunciBagian } from './bagian';
 import type { KunciTab } from './kelola-inti';
 import type { IServerController } from './server-controller';
 import type { ICangkang } from './ui/cangkang';
-import type { IUniverData } from './ui/data';
 import type { IDialogSesi } from './ui/dialog-sesi';
 import type { ITelusurSel } from './ui/telusur-sel';
 import type { ModeTema } from './ui/tema';
 import type { IHalaman, StateMasuk } from './ui/tipe';
+import type { IUniverData } from './ui/univer-host';
 import { applyWorkbenchUIChrome, createUniverDisposer } from '../mount-example';
 import { getEffectiveWorkbenchRegion } from '../workbench-settings';
 import { bacaTotalLencana, bolehKelolaAkun } from './akun-logika';
@@ -233,11 +233,12 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBuka: (id) => void controller.buka(id),
     });
     const impor = createImpor({ onBerkas: (berkas) => tambahBerkas(berkas) });
-    // One workbook for every master data list (Parameter Metode, Standar, Alat, Pelanggan, CMC, Pengguna): a cell is saved as it is edited.
+    // One grid screen for the master data lists (Parameter Metode, Standar, Alat, Pelanggan, CMC); the menu item picks the one list it shows. A cell is saved as it is edited.
     const kelola = createKelola({
         client: controller.client,
         buatUniver: buatUniverKelola,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBukaPengesahan: () => bukaBagian('pengesahan'),
     });
     const pengguna = createPengguna({
         client: controller.client,
@@ -257,6 +258,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         buatUniver: buatUniverData,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBukaPengesahan: () => bukaBagian('pengesahan'),
     });
     const fitur = createFitur({
         client: controller.client,
@@ -265,6 +267,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     const pengesahan = createPengesahan({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBukaDataAcuan: () => bukaBagian('dataAcuan'),
     });
     const lembarHitung = createLembarHitung({
         client: controller.client,
@@ -279,6 +282,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         bacaTema: () => tema,
         onTema: (mode) => aturTema(mode),
         onKeluar: () => void controller.logout(),
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
@@ -342,7 +347,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'kelolaPelanggan':
             case 'kelolaKemampuan':
             case 'kelolaStandar':
-                // One workbook for all of them; the menu item only picks the sheet to open first. The grid needs its place
+                // One grid screen for all of them; the menu item picks the one list it shows. The grid needs its place
                 // on screen before Univer is made, so it loads after the page is shown.
                 tampilkanHalaman(kelola, cariBagian(kunci).label);
                 kelola.aktif(TAB_BAGIAN[kunci]);

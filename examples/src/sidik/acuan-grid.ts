@@ -37,7 +37,7 @@ import { angkaDariTeks, jelaskanGalatAkun, kanonikDesimal, samaAngka } from './a
 import { AngkaTeks, keNilaiSel } from './api/angka-teks';
 import { isApiError } from './api/galat';
 
-export const TEKS_PENGESAHAN_ACUAN = 'Pengesahan dilakukan orang lain di aplikasi lab (aturan dua orang). Sertifikat yang sudah terbit tidak berubah.';
+export const TEKS_PENGESAHAN_ACUAN = 'Draf yang sudah benar diajukan dari sini; simulasi dan pengesahan ada di menu Pengesahan (aturan dua orang: yang menyunting tidak boleh mengaktifkan). Sertifikat yang sudah terbit tidak berubah.';
 
 export const MIN_ALASAN_ACUAN = 3;
 export const MAKS_ALASAN_ACUAN = 500;

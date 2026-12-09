@@ -2524,6 +2524,13 @@ button.sidik-baris:disabled {
     gap: 6px;
 }
 
+.sidik-pengesahan-aksi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
 .sidik-pengesahan-versi p,
 .sidik-lembar-param p {
     margin: 0;

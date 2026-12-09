@@ -20,7 +20,8 @@
  * Nothing is recalculated: numbers shown here are counters the server sent.
  */
 
-import type { ILaporanSimulasiAcuan, IPaketAcuan, IParameterMetode, IPenetapanParameter, IRingkasanSimulasiAcuan, IVersiAlurAcuan } from './api/tipe';
+import type { NilaiForm } from './akun-logika';
+import type { IIsiAktifkanAcuan, ILaporanSimulasiAcuan, IPaketAcuan, IParameterMetode, IPenetapanParameter, IRingkasanSimulasiAcuan, IVersiAlurAcuan } from './api/tipe';
 import { STATUS_MENUNGGU } from './penetapan-logika';
 
 export const STATUS_ACUAN_DRAF = 'draf';
@@ -180,7 +181,7 @@ export function catatanSumber(ringkasan: Readonly<Record<string, unknown>> | nul
 /** The sentence that says what the new version would change. Counts only; the sessions are listed under it. */
 export function teksDampakSimulasi(s: IRingkasanSimulasiAcuan): string {
     if (s.status === 'belum_ada') {
-        return 'Belum disimulasikan: dampak ke sesi dan sertifikat belum diketahui. Simulasi dijalankan dari aplikasi lab oleh Master Data.';
+        return 'Belum disimulasikan: dampak ke sesi dan sertifikat belum diketahui. Jalankan simulasi sebelum mengaktifkan.';
     }
     const total = angkaRingkasan(s.ringkasan, 'sesi_total');
     const berubah = angkaRingkasan(s.ringkasan, 'sesi_berubah');
@@ -217,4 +218,71 @@ export interface IJumlahAntrean {
 export function jumlahAntrean(penetapan: readonly IButirPenetapan[], acuan: readonly IButirAcuan[]): IJumlahAntrean {
     const menungguAcuan = acuan.filter((b) => b.versi.status === STATUS_ACUAN_DIAJUKAN).length;
     return { penetapan: penetapan.length, acuan: menungguAcuan, total: penetapan.length + menungguAcuan };
+}
+
+// ---------- Data Acuan: submit, reject, activate (the forms) ----------
+
+/** The server wants 10 to 2000 characters for a submit or a reject, and at least 10 for every acknowledgement. */
+export const MIN_ALASAN_ALUR = 10;
+export const MAKS_ALASAN_ALUR = 2000;
+/** The dialog field of an acknowledgement is named with this prefix and the code of the item. */
+export const AWALAN_FIELD_AKUI = 'akui_';
+
+/** The sentence under the reason field, or null when the reason is fine. The server checks again. */
+export function periksaAlasanAlur(alasan: string): string | null {
+    const panjang = [...alasan.trim()].length;
+    if (panjang < MIN_ALASAN_ALUR) {
+        return `Tulis alasan, minimal ${MIN_ALASAN_ALUR} huruf.`;
+    }
+    return panjang > MAKS_ALASAN_ALUR ? `Alasan terlalu panjang, maksimal ${MAKS_ALASAN_ALUR} huruf.` : null;
+}
+
+/** A real calendar date written `YYYY-MM-DD`. */
+export function tanggalSah(teks: string): boolean {
+    const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(teks);
+    if (cocok === null) {
+        return false;
+    }
+    const d = new Date(Date.UTC(Number(cocok[1]), Number(cocok[2]) - 1, Number(cocok[3])));
+    return d.getUTCFullYear() === Number(cocok[1]) && d.getUTCMonth() === Number(cocok[2]) - 1 && d.getUTCDate() === Number(cocok[3]);
+}
+
+export interface IHasilFormAktifkan {
+    isi?: IIsiAktifkanAcuan;
+    galat: Record<string, string>;
+}
+
+/**
+ * The typed values of the activation dialog: the start date, one reason for every item the simulation lists, the
+ * password (kept as typed, never trimmed) and an optional note. A refusal here only saves a round trip; the server decides.
+ */
+export function periksaFormAktifkan(nilai: NilaiForm, wajibDiakui: readonly string[]): IHasilFormAktifkan {
+    const galat: Record<string, string> = {};
+    const mulai = (nilai.berlaku_mulai ?? '').trim();
+    if (!tanggalSah(mulai)) {
+        galat.berlaku_mulai = 'Tulis tanggal berlaku mulai: TTTT-BB-HH.';
+    }
+    const pengakuan: Record<string, string> = {};
+    for (const kode of wajibDiakui) {
+        const alasan = (nilai[`${AWALAN_FIELD_AKUI}${kode}`] ?? '').trim();
+        if ([...alasan].length < MIN_ALASAN_ALUR) {
+            galat[`${AWALAN_FIELD_AKUI}${kode}`] = `Tulis alasan pengakuan, minimal ${MIN_ALASAN_ALUR} huruf.`;
+        } else {
+            pengakuan[kode] = alasan;
+        }
+    }
+    const sandi = nilai.password ?? '';
+    if (sandi === '') {
+        galat.password = 'Isi sandi akun ini untuk mengonfirmasi.';
+    }
+    if (Object.keys(galat).length > 0) {
+        return { galat };
+    }
+    const catatan = (nilai.catatan ?? '').trim();
+    return { galat, isi: { berlaku_mulai: mulai, password: sandi, pengakuan, ...(catatan === '' ? {} : { catatan }) } };
+}
+
+/** Whether the version may be activated now: it waits for the second person and its simulation is the latest. */
+export function bolehAktifkan(versi: Pick<IVersiAlurAcuan, 'status' | 'simulasi'>): boolean {
+    return versi.status === STATUS_ACUAN_DIAJUKAN && versi.simulasi.status === 'terbaru';
 }

@@ -34,7 +34,7 @@ import { isApiError } from './api/galat';
 import { hentikan, mungkinTersimpan, TEKS_BELUM_PASTI } from './data-grid';
 import { pesanGalat } from './server-controller';
 
-export type KunciTab = 'parameter' | 'standar' | 'alat' | 'pelanggan' | 'kemampuan' | 'pengguna';
+export type KunciTab = 'parameter' | 'standar' | 'alat' | 'pelanggan' | 'kemampuan';
 
 /** id: the key of the row (locked). server: computed by the server (locked, grey). masukan: the user types. */
 export type PeranKolom = 'id' | 'server' | 'masukan';
@@ -75,8 +75,8 @@ export interface ISpekTab {
     kolom: readonly IKolom[];
     /** Role that may change this tab. The server is the real gate; this decides what the sheet allows. */
     perluSuperAdmin: boolean;
-    /** Why the tab is read only, when it is (shown to the user). */
-    alasanBacaSaja?: string;
+    /** Why the tab takes no new or deleted rows, when it does not (shown to the user). */
+    alasanTanpaBaris?: string;
     muat: (client: IStudioClient) => Promise<IBaris[]>;
     tambah?: (client: IStudioClient, isi: Record<string, unknown>) => Promise<IBaris>;
     ubah?: (client: IStudioClient, baris: IBaris, isi: Record<string, unknown>) => Promise<IBaris>;
@@ -286,7 +286,7 @@ export function rencanaBaris(spek: ISpekTab, sel: readonly string[], baris: IBar
         return spek.rencanaKhusus(sel, baris, berubah);
     }
     if (spek.ubah === undefined) {
-        return { jenis: 'tolak', kolom: berubah, pesan: spek.alasanBacaSaja ?? `${spek.judul} hanya bisa dibaca.` };
+        return { jenis: 'tolak', kolom: berubah, pesan: spek.alasanTanpaBaris ?? `${spek.judul} tidak menerima baris baru atau hapus baris di sini.` };
     }
     const isi: Record<string, unknown> = {};
     const galat: Array<[number, string]> = [];
@@ -404,7 +404,7 @@ export async function jalankanRencana(
             return { ...hasilKosong('ok', rencana.kolom, 'Tersimpan.'), baris: baru };
         }
         if (baris === undefined || spek.ubah === undefined) {
-            return hasilKosong('ditolak', rencana.kolom, spek.alasanBacaSaja ?? `${spek.judul} hanya bisa dibaca.`);
+            return hasilKosong('ditolak', rencana.kolom, spek.alasanTanpaBaris ?? `${spek.judul} tidak menerima baris baru atau hapus baris di sini.`);
         }
         const pertanyaan = spek.perluKonfirmasi?.(baris, rencana.isi);
         if (pertanyaan !== undefined && !(await tanya(pertanyaan))) {
@@ -620,7 +620,7 @@ export async function bacaSemuaHalaman<T>(
     return { data, terpotong: true };
 }
 
-/** The sentence under the sheet of a tab that was read only in part. */
+/** The sentence under the sheet of a tab whose list was cut at the limit. */
 export const TEKS_TERPOTONG = 'Daftar ini lebih panjang dari batas yang dimuat; sebagian baris belum tampil.';
 
 // ---------- reading what changed ----------

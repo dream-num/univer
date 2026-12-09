@@ -1,13 +1,11 @@
 import type { FUniver } from '@univerjs/core/facade';
 import { CellValueType, CommandType } from '@univerjs/core';
 import type { IStudioClient } from '../api/client';
-import type { IParameterMetode } from '../api/tipe';
 import type { GayaTanda, IBaris, IHasilBaris, ISpekTab, KunciTab } from '../kelola-inti';
 import type { IIsiTab } from '../kelola-lembar';
-import type { IUniverData } from './data';
 import type { IDialogKonfirmasi } from './dialog-konfirmasi';
 import type { IHalaman, StateMasuk } from './tipe';
-import { bolehUbahData } from '../data-grid';
+import type { IUniverData } from './univer-host';
 import { badge, button, el, icon } from '../dom';
 import {
     AntreanBaris,
@@ -29,11 +27,10 @@ import {
     teksSelKelola,
 } from '../kelola-inti';
 import { bangunBukuKelola, GAYA, gayaKolom, idLembar } from '../kelola-lembar';
-import { bolehUbahTab, pertanyaanHapusKemampuan, tabUntukPeran } from '../kelola-spek';
+import { bolehUbahTab, cariTab, pertanyaanHapusKemampuan, tabUntukLingkup } from '../kelola-spek';
 import { pesanGalat } from '../server-controller';
 import { tanyaKonfirmasi } from './dialog-konfirmasi';
 import { IKON } from './ikon';
-import { createPanelPenetapan } from './penetapan';
 import { buatTombolUnduh } from './unduh-xlsx';
 
 export interface IKelolaOpsi {
@@ -42,18 +39,20 @@ export interface IKelolaOpsi {
     buatUniver: (host: HTMLElement) => Promise<IUniverData>;
     /** A 426 moves the whole Studio to the "update" screen. Returns true when it did. */
     tanganiKedaluwarsa: (error: unknown) => boolean;
+    /** Opens the Pengesahan menu, where the decisions of Parameter Metode wait for approval. */
+    onBukaPengesahan: () => void;
 }
 
 export interface IKelola extends IHalaman {
-    /** The screen was opened: read every tab from the server. `tab` opens that sheet first. */
+    /** The screen was opened: read the list of this tab from the server. A menu item shows one list; no menu repeats another. */
     aktif: (tab?: KunciTab) => void;
     setTema: (gelap: boolean) => void;
 }
 
 export const JUDUL_KELOLA = 'Kelola Data';
 export const PENGANTAR_KELOLA
-    = 'Satu workbook untuk semua data master. Ubah sel seperti di Excel: begitu Enter, Tab atau pindah sel, perubahan langsung dikirim ke server dan sampai ke aplikasi. Kolom abu-abu dihitung server. Baris baru: ketik di baris kosong di bawah data. Hapus baris: klik kanan, Hapus baris.';
-export const PETUNJUK_BACA_SAJA_KELOLA = 'Akun ini hanya bisa membaca. Perubahan sel tidak dikirim dan dikembalikan.';
+    = 'Ubah sel seperti di Excel: begitu Enter, Tab atau pindah sel, perubahan langsung dikirim ke server dan sampai ke aplikasi. Kolom abu-abu dihitung server. Baris baru: ketik di baris kosong di bawah data. Hapus baris: klik kanan, Hapus baris.';
+export const PETUNJUK_TANPA_IZIN_KELOLA = 'Akun ini tidak punya izin mengubah data ini. Perubahan sel tidak dikirim dan dikembalikan.';
 export const TEKS_KELOLA_GAGAL = 'Data gagal dimuat.';
 
 const JEDA_KIRIM_MS = 250;
@@ -87,6 +86,9 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const wadahLencana = el('span');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
+    const tautanPengesahan = button('Keputusan menunggu: buka Pengesahan', 'sidik-tombol-garis sidik-kecil-tombol');
+    tautanPengesahan.hidden = true;
+    tautanPengesahan.addEventListener('click', () => opsi.onBukaPengesahan());
     const pulihkan = button('Pulihkan sel merah', 'sidik-tombol-garis sidik-kecil-tombol');
     pulihkan.title = 'Mengembalikan sel yang ditolak server ke nilai terakhir yang tersimpan.';
     pulihkan.hidden = true;
@@ -100,7 +102,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             gambar();
         },
     });
-    bar.append(judul, wadahLencana, status, pulihkan, unduh, muatUlang);
+    bar.append(judul, wadahLencana, status, tautanPengesahan, pulihkan, unduh, muatUlang);
 
     const pengantar = el('p', 'sidik-pengantar sidik-data-pengantar', PENGANTAR_KELOLA);
     const spanduk = el('div', 'sidik-spanduk-galat sidik-data-spanduk');
@@ -109,22 +111,11 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const teksSpanduk = el('span');
     spanduk.append(icon(IKON.galat), teksSpanduk);
 
-    const panelPenetapan = createPanelPenetapan({
-        client: opsi.client,
-        tanganiKedaluwarsa: opsi.tanganiKedaluwarsa,
-        muatUlang: () => muat(),
-        lapor: (teks) => {
-            teksStatus = teks;
-            gambar();
-        },
-    });
-    panelPenetapan.el.hidden = true;
-
     const badan = el('div', 'sidik-data-badan');
     const lembarHost = el('div', 'sidik-data-lembar');
     const lapis = el('div', 'sidik-data-lapis');
     badan.append(lembarHost, lapis);
-    akar.append(bar, pengantar, spanduk, panelPenetapan.el, badan);
+    akar.append(bar, pengantar, spanduk, badan);
 
     let state: StateMasuk | undefined;
     let univer: IUniverData | undefined;
@@ -136,6 +127,8 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     let galatSpanduk: string | undefined;
     let urutan = 0;
     let tabDiminta: KunciTab | undefined;
+    /** The one tab this screen shows now; the menu item that opened it decides. */
+    let lingkup: KunciTab = 'parameter';
     /** Writes of this screen into the sheet (a refresh, a mark): they are not the user's edits. */
     let tulis = 0;
 
@@ -152,7 +145,6 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const dialogAktif = new Set<IDialogKonfirmasi>();
     let hasilBatch: IHasilBaris[] = [];
     let timerRingkas: ReturnType<typeof setTimeout> | undefined;
-    let daftarParameter: IParameterMetode[] = [];
 
     const antrean = new AntreanBaris(JEDA_KIRIM_MS, (kunci) => kirimBaris(kunci));
 
@@ -350,9 +342,11 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     }
 
     function gambar(): void {
-        const semuaBacaSaja = tabs.length > 0 && tabs.every((t) => !bisaUbah(t));
-        wadahLencana.replaceChildren(semuaBacaSaja ? badge('Hanya baca', 'awas') : badge('Langsung tersimpan', 'lulus'));
-        pengantar.textContent = semuaBacaSaja ? PETUNJUK_BACA_SAJA_KELOLA : PENGANTAR_KELOLA;
+        const tanpaIzin = tahap === 'ada' && tabs.length > 0 && tabs.every((t) => !bisaUbah(t));
+        judul.textContent = cariTab(lingkup)?.judul ?? JUDUL_KELOLA;
+        tautanPengesahan.hidden = lingkup !== 'parameter';
+        wadahLencana.replaceChildren(tanpaIzin ? badge('Tanpa izin ubah', 'awas') : badge('Langsung tersimpan', 'lulus'));
+        pengantar.textContent = tanpaIzin ? PETUNJUK_TANPA_IZIN_KELOLA : PENGANTAR_KELOLA;
         const teks = antrean.sibuk > 0 ? 'Menyimpan...' : teksStatus;
         status.textContent = teks;
         status.title = teks;
@@ -367,11 +361,6 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     function lapor(teks: string): void {
         teksStatus = teks;
         gambar();
-    }
-
-    function tampilkanPanel(): void {
-        const aktif = univer?.api.getActiveWorkbook()?.getActiveSheet().getSheetId();
-        panelPenetapan.el.hidden = !bukuAda || aktif !== 'kelola-parameter';
     }
 
     // ---------- Univer ----------
@@ -429,7 +418,6 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                 lapor(`Galat: ${pesanGalat(error)}`);
             }
         });
-        api.addEvent(api.Event.ActiveSheetChanged, () => tampilkanPanel());
         if (temaGelap) {
             api.toggleDarkMode(true);
         }
@@ -440,14 +428,14 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     /** Why the user may not type in this cell, or undefined when they may. */
     function alasanTerkunci(spek: ISpekTab, idSheet: string, r: number, c: number): string | undefined {
         if (!bisaUbah(spek)) {
-            return PETUNJUK_BACA_SAJA_KELOLA;
+            return PETUNJUK_TANPA_IZIN_KELOLA;
         }
         const kolom = spek.kolom[c];
         if (r < BARIS_DATA_PERTAMA || kolom === undefined || kolom.peran !== 'masukan') {
             return TEKS_KOLOM_TERKUNCI;
         }
         if ((ambilBayangan(idSheet)[r] ?? '') === '' && spek.tambah === undefined) {
-            return spek.alasanBacaSaja ?? 'Baris baru tidak bisa dibuat di tab ini.';
+            return spek.alasanTanpaBaris ?? 'Baris baru tidak bisa dibuat di tab ini.';
         }
         return undefined;
     }
@@ -483,7 +471,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                     const semula = r < BARIS_DATA_PERTAMA ? kolom.judul : c === 0 ? id : (baris?.sel[c] ?? '');
                     if (sekarang !== semula) {
                         kembalikan.push({ r, c, teks: semula, gaya: r < BARIS_DATA_PERTAMA ? GAYA.judul : gayaKolom(kolom) });
-                        sebab = bisaUbah(spek) ? TEKS_KOLOM_TERKUNCI : PETUNJUK_BACA_SAJA_KELOLA;
+                        sebab = bisaUbah(spek) ? TEKS_KOLOM_TERKUNCI : PETUNJUK_TANPA_IZIN_KELOLA;
                     }
                     continue;
                 }
@@ -653,10 +641,6 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         for (const c of hasil.kolom) {
             pasangTanda(spek, baruRow, baru.id, c, 'ok', '', true);
         }
-        if (spek.kunci === 'parameter') {
-            daftarParameter = daftarParameter.map((p) => (p.kunci === baru.id ? (baru.ref as IParameterMetode) : p));
-            panelPenetapan.isi(daftarParameter, bisaUbah(spek));
-        }
         percobaan.delete(`${spek.kunci}|${baru.id}`);
     }
 
@@ -707,7 +691,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     async function hapusBaris(spek: ISpekTab, dari: number, sampai: number): Promise<void> {
         const idSheet = idLembar(spek);
         if (!bisaUbah(spek) || spek.hapus === undefined) {
-            lapor(!bisaUbah(spek) ? PETUNJUK_BACA_SAJA_KELOLA : `Baris ${spek.judul} tidak bisa dihapus dari lembar. ${spek.alasanBacaSaja ?? ''}`.trim());
+            lapor(!bisaUbah(spek) ? PETUNJUK_TANPA_IZIN_KELOLA : `Baris ${spek.judul} tidak bisa dihapus dari lembar. ${spek.alasanTanpaBaris ?? ''}`.trim());
             return;
         }
         const terpilih: Array<{ r: number; id: string; baris: IBaris }> = [];
@@ -828,7 +812,6 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         }
         bukuAda = true;
         terapkanTandaTertunda();
-        tampilkanPanel();
     }
 
     async function muat(): Promise<void> {
@@ -848,7 +831,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         teksStatus = 'Memuat dari server...';
         gambar();
         const aktifId = univer?.api.getActiveWorkbook()?.getActiveSheet().getSheetId();
-        tabs = tabUntukPeran(peran());
+        tabs = tabUntukLingkup(peran(), lingkup);
         bisaPerTab.clear();
         const hasil = await Promise.all(tabs.map(async (spek) => {
             try {
@@ -877,12 +860,9 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         });
         const gagal = hasil.filter((h) => h.galat !== undefined);
         try {
-            const param = hasil.find((h) => h.spek.kunci === 'parameter');
-            daftarParameter = param === undefined ? [] : param.baris.map((b) => b.ref as IParameterMetode);
             await pasang(isi, aktifId);
             tahap = 'ada';
-            panelPenetapan.isi(daftarParameter, param !== undefined && isi.find((t) => t.spek.kunci === 'parameter')?.bisaUbah === true && bolehUbahData(state?.izin));
-            teksStatus = gagal.length === 0 ? `${tabs.length} lembar dimuat.` : '';
+            teksStatus = gagal.length === 0 ? `${tabs[0]?.judul ?? 'Daftar'} dimuat.` : '';
             if (gagal.length > 0) {
                 galatSpanduk = `Sebagian lembar gagal dimuat (${gagal.map((g) => g.spek.judul).join(', ')}): ${pesanGalat(gagal[0].galat)}`;
             }
@@ -927,7 +907,8 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             gambar();
         },
         aktif(tab) {
-            tabDiminta = tab;
+            lingkup = tab ?? 'parameter';
+            tabDiminta = lingkup;
             void muat();
         },
         setTema(gelap) {
@@ -947,7 +928,6 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             for (const d of dialogAktif) {
                 d.batalkan();
             }
-            panelPenetapan.dispose();
             univer?.lepas();
             univer = undefined;
             bukuAda = false;

@@ -89,8 +89,8 @@ export const JENIS_AKUN: ReadonlyArray<{ nilai: string; label: string }> = [
 
 /**
  * Paths of the Data Acuan screen. Reading uses the lab routes that accept a Studio token (`/data-acuan/*`); the three
- * writes and the hash live under `/studio/data-acuan/*`. There is NO path here for submit, simulate, reject or
- * activate: those need a second person and the server refuses a Studio token for them.
+ * writes and the hash live under `/studio/data-acuan/*`. The approval flow (submit, simulate, reject, activate) is in
+ * `JALUR_ALUR_ACUAN_TULIS`; a test guards that this object stays free of it.
  */
 export const JALUR_ACUAN = {
     paket: '/data-acuan/paket',
@@ -108,12 +108,29 @@ export const JALUR_ACUAN = {
 
 /**
  * READ side of the Data Acuan version flow (draft, submitted, last simulation), for the Pengesahan screen. Both are GET
- * routes a Studio token may read. Kept apart from `JALUR_ACUAN` on purpose: that object has no path for submit, simulate,
- * reject or activate (a test guards it), and these two only read what another account already did.
+ * routes a Studio token may read.
  */
 export const JALUR_ALUR_ACUAN = {
     paketAlur: (kode: string): string => `/data-acuan/paket/${encodeURIComponent(kode)}/alur`,
     laporanSimulasi: (id: number): string => `/data-acuan/versi/${id}/simulasi`,
+} as const;
+
+/**
+ * WRITE side of the Data Acuan approval flow (contract `docs/perintah-frontend-studio-acuan.md`, 9 Dec 2026): submit,
+ * simulate, reject and activate a version, all `super_admin` on a Studio token. The server keeps the two person rule
+ * (`pengesah_ikut_menyunting`) and the Studio only shows its answer.
+ */
+export const JALUR_ALUR_ACUAN_TULIS = {
+    ajukan: (id: number): string => `/studio/data-acuan/versi/${id}/ajukan`,
+    simulasi: (id: number): string => `/studio/data-acuan/versi/${id}/simulasi`,
+    tolak: (id: number): string => `/studio/data-acuan/versi/${id}/tolak`,
+    aktifkan: (id: number): string => `/studio/data-acuan/versi/${id}/aktifkan`,
+} as const;
+
+/** The own account and the organisation of the Studio token (contract `docs/perintah-frontend-studio-organisasi.md`). */
+export const JALUR_PROFIL = {
+    gantiSandi: '/studio/me/ganti-sandi',
+    organisasi: '/studio/organisasi',
 } as const;
 
 /** The feature switches of the lab (`GET` and `PUT`; the server reads and changes the lab of the token only). */

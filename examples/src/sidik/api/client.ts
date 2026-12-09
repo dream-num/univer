@@ -48,6 +48,8 @@ import type {
     IIsiSuntingSel,
     IKemampuan,
     IKolomAcuan,
+    ILaporanSimulasiAcuan,
+    ILogAlurAcuan,
     ILembarAcuan,
     ILembarMeta,
     IOpsiImpor,
@@ -67,7 +69,9 @@ import type {
     IQueryPengajuanAkun,
     IQueryPengguna,
     IRingkasanImpor,
+    IRingkasanSimulasiAcuan,
     IRiwayatSelAcuan,
+    ISesiSimulasiAcuan,
     IRiwayatWorkbook,
     ISaranPelanggan,
     ISelKanonik,
@@ -79,13 +83,14 @@ import type {
     ITataLetak,
     IVersiAcuan,
     IVersiAcuanRingkas,
+    IVersiAlurAcuan,
     IWorkbookDetail,
     IWorkbookRingkas,
     NilaiAngka,
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_FITUR } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALUR_ACUAN, JALUR_FITUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -205,6 +210,10 @@ export interface IStudioClient {
     isiVersiAcuan: (id: number) => Promise<IVersiAcuan>;
     /** `GET /data-acuan/versi/{id}/sel/{lembar}/{kunci}/{kolom}/riwayat`. */
     riwayatSelAcuan: (id: number, lembar: string, kunci: string, kolom: string) => Promise<IRiwayatSelAcuan>;
+    /** `GET /data-acuan/paket/{kode}/alur`: versions of a package with status, last simulation summary and log. */
+    alurPaketAcuan: (kode: string) => Promise<IVersiAlurAcuan[]>;
+    /** `GET /data-acuan/versi/{id}/simulasi`: the sessions of the last simulation report of a version. */
+    simulasiVersiAcuan: (id: number) => Promise<ILaporanSimulasiAcuan>;
     /** `GET /studio/data-acuan/versi/{id}/hash`: the hash a draft edit must be based on. */
     hashDrafAcuan: (id: number) => Promise<string>;
     /** `POST /studio/data-acuan/paket/{kode}/draf`: a draft copied from the version in force today. */
@@ -1004,6 +1013,80 @@ function parseSkemaAcuan(raw: unknown): ISkemaAcuan | null {
     return { skema_versi: optIdTeks(raw, 'skema_versi'), lembar: raw.lembar.map((l, i) => parseLembarAcuan(l, `skema.lembar[${i}]`)) };
 }
 
+function parseRingkasanSimulasi(raw: unknown, ctx: string): IRingkasanSimulasiAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        status: reqStr(raw, 'status', ctx),
+        id: optNum(raw, 'id', ctx),
+        dijalankan_oleh: optIdTeks(raw, 'dijalankan_oleh'),
+        selesai: optStr(raw, 'selesai', ctx),
+        ringkasan: isRec(raw.ringkasan) ? raw.ringkasan : null,
+        wajib_diakui: parseDaftarTeks(raw.wajib_diakui),
+    };
+}
+
+function parseLogAlur(raw: unknown, ctx: string): ILogAlurAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        aksi: reqStr(raw, 'aksi', ctx),
+        status_dari: optStr(raw, 'status_dari', ctx),
+        status_ke: optStr(raw, 'status_ke', ctx),
+        alasan: optStr(raw, 'alasan', ctx),
+        pada: optStr(raw, 'pada', ctx),
+    };
+}
+
+export function parseVersiAlurAcuan(raw: unknown, ctx: string): IVersiAlurAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        paket: optStr(raw, 'paket', ctx),
+        nomor: reqNum(raw, 'nomor', ctx),
+        status: reqStr(raw, 'status', ctx),
+        berlaku_mulai: optStr(raw, 'berlaku_mulai', ctx),
+        alasan: optStr(raw, 'alasan', ctx),
+        dibuat_oleh: optIdTeks(raw, 'dibuat_oleh'),
+        diajukan_oleh: optIdTeks(raw, 'diajukan_oleh'),
+        diajukan_pada: optStr(raw, 'diajukan_pada', ctx),
+        simulasi: parseRingkasanSimulasi(raw.simulasi, `${ctx}.simulasi`),
+        log: Array.isArray(raw.log) ? raw.log.map((l, i) => parseLogAlur(l, `${ctx}.log[${i}]`)) : [],
+    };
+}
+
+function parseSesiSimulasi(raw: unknown, ctx: string): ISesiSimulasiAcuan {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const galat = raw.galat;
+    return {
+        sesi_id: reqNum(raw, 'sesi_id', ctx),
+        nomor_sesi: optIdTeks(raw, 'nomor_sesi'),
+        status_sesi: optStr(raw, 'status_sesi', ctx),
+        tanggal_kalibrasi: optStr(raw, 'tanggal_kalibrasi', ctx),
+        sudah_terbit: raw.sudah_terbit === true,
+        nomor_sertifikat_terbit: parseDaftarTeks(raw.nomor_sertifikat_terbit),
+        berubah: raw.berubah === true,
+        cetak_berubah: raw.cetak_berubah === true,
+        vonis_berubah: raw.vonis_berubah === true,
+        jumlah_selisih: Array.isArray(raw.selisih) ? raw.selisih.length : 0,
+        jumlah_cetak: Array.isArray(raw.cetak) ? raw.cetak.length : 0,
+        galat: typeof galat === 'string' ? galat : galat === null || galat === undefined ? null : 'galat',
+    };
+}
+
+export function parseLaporanSimulasiAcuan(raw: unknown, ctx: string): ILaporanSimulasiAcuan {
+    const ringkas = parseRingkasanSimulasi(raw, ctx);
+    const laporan = isRec(raw) && isRec(raw.laporan) ? raw.laporan : null;
+    const sesi = laporan !== null && Array.isArray(laporan.sesi) ? laporan.sesi : [];
+    return { ...ringkas, sesi: sesi.map((s, i) => parseSesiSimulasi(s, `${ctx}.laporan.sesi[${i}]`)) };
+}
+
 export function parsePaketAcuan(raw: unknown, ctx: string): IPaketAcuan {
     if (!isRec(raw)) {
         throw kontrakGalat(`${ctx} bukan objek`);
@@ -1490,6 +1573,18 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         async riwayatSelAcuan(id, lembar, kunci, kolom) {
             const pohon = await kirimJson('GET', JALUR_ACUAN.riwayatSel(id, lembar, kunci, kolom), { angkaTeks: true }) as NodeJson | undefined;
             return parseRiwayatSelAcuan(pohon instanceof Map ? pohon.get('data') : undefined);
+        },
+
+        async alurPaketAcuan(kode) {
+            const data = unwrapData(await kirimJson('GET', JALUR_ALUR_ACUAN.paketAlur(kode)));
+            if (!Array.isArray(data)) {
+                throw kontrakGalat('data bukan daftar');
+            }
+            return data.map((v, i) => parseVersiAlurAcuan(v, `data[${i}]`));
+        },
+
+        async simulasiVersiAcuan(id) {
+            return parseLaporanSimulasiAcuan(unwrapData(await kirimJson('GET', JALUR_ALUR_ACUAN.laporanSimulasi(id))), 'data');
         },
 
         async hashDrafAcuan(id) {

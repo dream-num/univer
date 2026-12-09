@@ -696,6 +696,68 @@ export interface IHasilSuntingSel {
     kolom: string;
 }
 
+// ---------- Data Acuan version flow (read side: queue and simulation) ----------
+
+/**
+ * Summary of the last simulation of a version (`simulasi` of `GET /data-acuan/paket/{kode}/alur`). `status` is
+ * `belum_ada`, `terbaru`, `kedaluwarsa` or `gagal`; kept as text because the server owns the words.
+ * `ringkasan` is the server's counters object as it came (`sesi_total`, `sesi_berubah`, ...), read with `angkaRingkasan`.
+ */
+export interface IRingkasanSimulasiAcuan {
+    status: string;
+    id: number | null;
+    dijalankan_oleh: string | null;
+    selesai: string | null;
+    ringkasan: Record<string, unknown> | null;
+    /** Items the approver must acknowledge before activating (`terbit_cetak_berubah`, `sesi_gagal`, ...). */
+    wajib_diakui: string[];
+}
+
+export interface ILogAlurAcuan {
+    aksi: string;
+    status_dari: string | null;
+    status_ke: string | null;
+    alasan: string | null;
+    pada: string | null;
+}
+
+/** One version of a package in the flow list (`GET /data-acuan/paket/{kode}/alur`). */
+export interface IVersiAlurAcuan {
+    id: number;
+    paket: string | null;
+    nomor: number;
+    status: string;
+    berlaku_mulai: string | null;
+    alasan: string | null;
+    dibuat_oleh: string | null;
+    diajukan_oleh: string | null;
+    diajukan_pada: string | null;
+    simulasi: IRingkasanSimulasiAcuan;
+    log: ILogAlurAcuan[];
+}
+
+/** One calibration session in a simulation report: whether the new version would change its numbers. */
+export interface ISesiSimulasiAcuan {
+    sesi_id: number;
+    nomor_sesi: string | null;
+    status_sesi: string | null;
+    tanggal_kalibrasi: string | null;
+    sudah_terbit: boolean;
+    nomor_sertifikat_terbit: string[];
+    berubah: boolean;
+    cetak_berubah: boolean;
+    vonis_berubah: boolean;
+    /** How many points differ and how many printed lines differ. Only counted here, never recalculated. */
+    jumlah_selisih: number;
+    jumlah_cetak: number;
+    galat: string | null;
+}
+
+/** `GET /data-acuan/versi/{id}/simulasi`: the summary plus the sessions of the last report. */
+export interface ILaporanSimulasiAcuan extends IRingkasanSimulasiAcuan {
+    sesi: ISesiSimulasiAcuan[];
+}
+
 /** One feature switch of the lab as `GET /studio/fitur` answers it. Core features are never in this list. */
 export interface IFiturSaklar {
     kode: string;

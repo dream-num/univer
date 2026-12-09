@@ -1,0 +1,220 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Logic of the "Pengesahan" screen: one queue of everything that waits for a second person. No DOM here. The server
+ * decides every rule; this file only picks what goes in the queue, words the state, and counts what a simulation says.
+ * Nothing is recalculated: numbers shown here are counters the server sent.
+ */
+
+import type { ILaporanSimulasiAcuan, IPaketAcuan, IParameterMetode, IPenetapanParameter, IRingkasanSimulasiAcuan, IVersiAlurAcuan } from './api/tipe';
+import { STATUS_MENUNGGU } from './penetapan-logika';
+
+export const STATUS_ACUAN_DRAF = 'draf';
+export const STATUS_ACUAN_DIAJUKAN = 'diajukan';
+
+/** A parameter decision waiting for the TM: what the approve and withdraw dialogs of `ui/penetapan.ts` need, plus words. */
+export interface IButirPenetapan {
+    kunci: string;
+    alat: string;
+    namaParameter: string;
+    penetapan: IPenetapanParameter;
+    labelPilihan: string;
+    labelBerlaku: string;
+}
+
+/** Label of an option code in the parameter, or the code itself when the registry does not list it. */
+export function labelPilihan(parameter: IParameterMetode, kode: string): string {
+    return parameter.pilihan.find((p) => p.kode === kode)?.label ?? kode;
+}
+
+/** Decisions with status `menunggu_tm`, oldest first (the one that waited longest is on top). */
+export function antreanPenetapan(daftar: readonly IParameterMetode[]): IButirPenetapan[] {
+    const hasil: IButirPenetapan[] = [];
+    for (const parameter of daftar) {
+        for (const penetapan of parameter.penetapan) {
+            if (penetapan.status !== STATUS_MENUNGGU || penetapan.id === null) {
+                continue;
+            }
+            hasil.push({
+                kunci: parameter.kunci,
+                alat: parameter.alat,
+                namaParameter: parameter.nama,
+                penetapan,
+                labelPilihan: labelPilihan(parameter, penetapan.nilai),
+                labelBerlaku: labelPilihan(parameter, parameter.aktif_sekarang),
+            });
+        }
+    }
+    return hasil.sort((a, b) => {
+        const ta = a.penetapan.dicatat_pada ?? '';
+        const tb = b.penetapan.dicatat_pada ?? '';
+        if (ta !== tb) {
+            return ta < tb ? -1 : 1;
+        }
+        return (a.penetapan.id ?? 0) - (b.penetapan.id ?? 0);
+    });
+}
+
+/** The registry reduced to the waiting decisions: parameters with none are dropped. Fed to the decisions table of `ui/penetapan.ts`. */
+export function parameterMenunggu(daftar: readonly IParameterMetode[]): IParameterMetode[] {
+    return daftar
+        .map((p) => ({ ...p, penetapan: p.penetapan.filter((x) => x.status === STATUS_MENUNGGU && x.id !== null) }))
+        .filter((p) => p.penetapan.length > 0);
+}
+
+/** True when the decision was recorded by the account that is looking at it (a second person should approve). */
+export function diajukanOlehSaya(p: IPenetapanParameter, emailSaya: string | null | undefined): boolean {
+    return emailSaya !== null && emailSaya !== undefined && emailSaya !== '' && p.pengaju !== null && p.pengaju.toLowerCase() === emailSaya.toLowerCase();
+}
+
+export const TEKS_PENGAJU_SAMA = 'Diajukan oleh akun ini. Persetujuan sebaiknya oleh orang kedua (TM); bila server menolak, pesannya ditampilkan apa adanya.';
+
+// ---------- Data Acuan ----------
+
+const LABEL_STATUS_ACUAN: Readonly<Record<string, string>> = {
+    draf: 'Draf (belum diajukan)',
+    diajukan: 'Menunggu pengesahan',
+    terjadwal: 'Terjadwal',
+    aktif: 'Aktif',
+    pensiun: 'Pensiun',
+    ditolak: 'Ditolak',
+    ditarik: 'Ditarik',
+    dibuang: 'Dibuang',
+};
+
+export function labelStatusAcuan(status: string): string {
+    return LABEL_STATUS_ACUAN[status] ?? status;
+}
+
+const LABEL_STATUS_SIMULASI: Readonly<Record<string, string>> = {
+    belum_ada: 'Belum disimulasikan',
+    terbaru: 'Simulasi terbaru',
+    kedaluwarsa: 'Simulasi kedaluwarsa (data berubah sejak dijalankan)',
+    gagal: 'Simulasi gagal',
+};
+
+export function labelStatusSimulasi(status: string): string {
+    return LABEL_STATUS_SIMULASI[status] ?? status;
+}
+
+const LABEL_AKUI: Readonly<Record<string, string>> = {
+    terbit_cetak_berubah: 'Ada sertifikat terbit yang cetakannya berubah',
+    bersama_antar_varian: 'Data dipakai bersama antar varian alat',
+    bersama_antar_paket: 'Data dipakai bersama antar paket',
+    sesi_gagal: 'Ada sesi yang gagal dihitung dalam simulasi',
+};
+
+export function labelButirDiakui(kode: string): string {
+    return LABEL_AKUI[kode] ?? kode;
+}
+
+export interface IButirAcuan {
+    paket: string;
+    namaPaket: string;
+    versi: IVersiAlurAcuan;
+}
+
+/** Versions that are still draft or submitted. Submitted (waiting for the second person) first, then drafts; newest first. */
+export function antreanAcuan(paket: readonly IPaketAcuan[], alur: Readonly<Record<string, readonly IVersiAlurAcuan[]>>): IButirAcuan[] {
+    const hasil: IButirAcuan[] = [];
+    for (const p of paket) {
+        for (const versi of alur[p.kode] ?? []) {
+            if (versi.status === STATUS_ACUAN_DIAJUKAN || versi.status === STATUS_ACUAN_DRAF) {
+                hasil.push({ paket: p.kode, namaPaket: p.nama, versi });
+            }
+        }
+    }
+    const urut = (s: string): number => (s === STATUS_ACUAN_DIAJUKAN ? 0 : 1);
+    return hasil.sort((a, b) => urut(a.versi.status) - urut(b.versi.status) || a.paket.localeCompare(b.paket) || b.versi.nomor - a.versi.nomor);
+}
+
+/**
+ * Runs `kerja` over `butir` with at most `batas` calls at once and keeps the order of the results. A call that throws
+ * does not stop the others: its slot holds `{ galat }`. The package list of the server does not say which package has a
+ * submitted version (`jumlah_diajukan` is only in the answer of one package), so every package's flow is read this way.
+ */
+export async function petakanBerbatas<T, R>(butir: readonly T[], batas: number, kerja: (satu: T) => Promise<R>): Promise<Array<{ nilai: R } | { galat: unknown }>> {
+    const hasil: Array<{ nilai: R } | { galat: unknown }> = new Array<{ nilai: R } | { galat: unknown }>(butir.length);
+    let berikut = 0;
+    async function pekerja(): Promise<void> {
+        while (berikut < butir.length) {
+            const i = berikut;
+            berikut += 1;
+            try {
+                hasil[i] = { nilai: await kerja(butir[i]) };
+            } catch (galat) {
+                hasil[i] = { galat };
+            }
+        }
+    }
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(batas, butir.length)) }, pekerja));
+    return hasil;
+}
+
+/** A counter of the simulation summary, 0 when absent or not a finite number. */
+export function angkaRingkasan(ringkasan: Readonly<Record<string, unknown>> | null, kunci: string): number {
+    const nilai = ringkasan?.[kunci];
+    return typeof nilai === 'number' && Number.isFinite(nilai) ? nilai : 0;
+}
+
+/** The server's own warning about the source of the data (for example that the production calculation does not read DB versions yet). Null when none. */
+export function catatanSumber(ringkasan: Readonly<Record<string, unknown>> | null): string | null {
+    const nilai = ringkasan?.catatan_sumber;
+    return typeof nilai === 'string' && nilai.trim() !== '' ? nilai : null;
+}
+
+/** The sentence that says what the new version would change. Counts only; the sessions are listed under it. */
+export function teksDampakSimulasi(s: IRingkasanSimulasiAcuan): string {
+    if (s.status === 'belum_ada') {
+        return 'Belum disimulasikan: dampak ke sesi dan sertifikat belum diketahui. Simulasi dijalankan dari aplikasi lab oleh Master Data.';
+    }
+    const total = angkaRingkasan(s.ringkasan, 'sesi_total');
+    const berubah = angkaRingkasan(s.ringkasan, 'sesi_berubah');
+    const cetak = angkaRingkasan(s.ringkasan, 'cetak_berubah');
+    const terbit = angkaRingkasan(s.ringkasan, 'terbit_cetak_berubah');
+    const vonis = angkaRingkasan(s.ringkasan, 'vonis_berubah');
+    const gagal = angkaRingkasan(s.ringkasan, 'sesi_gagal');
+    const bagian = [`${berubah} dari ${total} sesi berubah angkanya`, `${cetak} cetakan sesi berubah`];
+    if (terbit > 0) {
+        bagian.push(`${terbit} di antaranya sudah terbit sebagai sertifikat`);
+    }
+    if (vonis > 0) {
+        bagian.push(`${vonis} vonis lulus/tidak berubah`);
+    }
+    if (gagal > 0) {
+        bagian.push(`${gagal} sesi gagal dihitung`);
+    }
+    return `${bagian.join(', ')}.`;
+}
+
+/** Sessions of a report that change something, those with a printed certificate first. */
+export function sesiTerdampak(laporan: ILaporanSimulasiAcuan): ILaporanSimulasiAcuan['sesi'] {
+    return laporan.sesi
+        .filter((s) => s.berubah || s.cetak_berubah || s.vonis_berubah || s.galat !== null)
+        .sort((a, b) => Number(b.sudah_terbit) - Number(a.sudah_terbit) || a.sesi_id - b.sesi_id);
+}
+
+export interface IJumlahAntrean {
+    penetapan: number;
+    acuan: number;
+    total: number;
+}
+
+export function jumlahAntrean(penetapan: readonly IButirPenetapan[], acuan: readonly IButirAcuan[]): IJumlahAntrean {
+    const menungguAcuan = acuan.filter((b) => b.versi.status === STATUS_ACUAN_DIAJUKAN).length;
+    return { penetapan: penetapan.length, acuan: menungguAcuan, total: penetapan.length + menungguAcuan };
+}

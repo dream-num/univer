@@ -36,7 +36,7 @@ describe('Studio sections', () => {
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar', 'dataAcuan', 'saklarFitur', 'workbookAlat', 'impor']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaStandar', 'dataAcuan', 'saklarFitur', 'workbookAlat', 'lembarHitung', 'pengesahan', 'impor']);
     });
 
     it('finds a section by key', () => {
@@ -50,16 +50,18 @@ describe('Studio section badges and tooltips', () => {
     });
 
     it('shows the planned stage, or "Belum" when none is planned', () => {
-        expect(labelLencana(cariBagian('pengesahan'))).toBe('S3');
+        expect(labelLencana(cariBagian('pengesahan'))).toBeNull();
         expect(labelLencana(cariBagian('pengaturan'))).toBe('S1');
         expect(labelLencana(cariBagian('dataAcuan'))).toBeNull();
-        expect(labelLencana(cariBagian('lembarHitung'))).toBe('S4');
+        expect(labelLencana(cariBagian('lembarHitung'))).toBeNull();
+        // A section that is not built yet shows its stage (checked on a copy: Pengesahan and Lembar Hitung are built now).
+        expect(labelLencana({ ...cariBagian('lembarHitung'), siap: false, tahap: 'S4' })).toBe('S4');
     });
 
     it('says honestly why a section is dimmed', () => {
-        expect(petunjukBelumSiap(cariBagian('lembarHitung'))).toBe('Belum tersedia. Dibangun di Tahap 4.');
+        expect(petunjukBelumSiap({ ...cariBagian('lembarHitung'), siap: false, tahap: 'S4' })).toBe('Belum tersedia. Dibangun di Tahap 4.');
         // A section with no planned stage says so (no section is in that state at the moment, so the text is checked on a copy).
-        expect(petunjukBelumSiap({ ...cariBagian('lembarHitung'), tahap: undefined })).toBe('Belum tersedia. Bagian ini belum dijadwalkan di Studio web.');
+        expect(petunjukBelumSiap({ ...cariBagian('lembarHitung'), siap: false, tahap: undefined })).toBe('Belum tersedia. Bagian ini belum dijadwalkan di Studio web.');
     });
 });
 
@@ -92,7 +94,8 @@ describe('Studio section access', () => {
         expect(bisaDibuka(cariBagian('workbookAlat'), SUPER_ADMIN)).toBe(true);
         expect(bisaDibuka(cariBagian('workbookAlat'), [])).toBe(false);
         // Allowed by the server does not open a section that is not built.
-        expect(bisaDibuka(cariBagian('pengesahan'), SUPER_ADMIN)).toBe(false);
+        expect(bisaDibuka({ ...cariBagian('pengesahan'), siap: false }, SUPER_ADMIN)).toBe(false);
+        expect(bisaDibuka(cariBagian('pengesahan'), SUPER_ADMIN)).toBe(true);
     });
 
     it('opens the equipment section for the role Super Admin only, whatever the permission list says', () => {

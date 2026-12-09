@@ -2483,3 +2483,177 @@ button.sidik-baris:disabled {
 .sidik-kelola .sidik-penetapan {
     max-height: 24%;
 }
+
+/* ---------- Pengesahan (S3) and Lembar Hitung (S4) ---------- */
+
+.sidik-pengesahan-bagian {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-pengesahan .sidik-penetapan {
+    max-height: none;
+    margin: 0;
+    padding: 0;
+}
+
+.sidik-pengesahan-acuan {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sidik-pengesahan-versi {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+}
+
+.sidik-pengesahan-versi-kepala {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sidik-pengesahan-versi-baris {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sidik-pengesahan-versi p,
+.sidik-lembar-param p {
+    margin: 0;
+}
+
+.sidik-pengesahan-dampak {
+    font-weight: 600;
+}
+
+.sidik-pengesahan-versi > button {
+    align-self: flex-start;
+}
+
+.sidik-lembar-badan {
+    display: grid;
+    min-height: 0;
+    flex: 1;
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.sidik-lembar-alat {
+    position: sticky;
+    top: 0;
+    display: flex;
+    max-height: calc(100vh - 220px);
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-lembar-cari {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-lembar-daftar {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.sidik-lembar-alat-tombol {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--teks);
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidik-lembar-alat-tombol:hover {
+    background: color-mix(in srgb, var(--teks) 5%, transparent);
+}
+
+.sidik-lembar-alat-tombol[aria-current='true'] {
+    border-color: var(--garis-kuat);
+    background: var(--permukaan);
+}
+
+.sidik-lembar-alat-nama {
+    display: flex;
+    flex-direction: column;
+}
+
+.sidik-lembar-rincian {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sidik-lembar-alat-kepala,
+.sidik-lembar-param-kepala {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sidik-lembar-param {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+}
+
+.sidik-lembar-tanda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.sidik-lembar-riwayat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sidik-lembar-aksi {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+@media (max-width: 899.98px) {
+    .sidik-lembar-badan {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidik-lembar-alat {
+        position: static;
+        max-height: 220px;
+    }
+}

@@ -57,6 +57,8 @@ import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
+import { createLembarHitung } from './ui/lembar-hitung';
+import { createPengesahan } from './ui/pengesahan';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
 import { catatanBerkas, createPanggung } from './ui/panggung';
@@ -254,6 +256,16 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const pengesahan = createPengesahan({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
+    const lembarHitung = createLembarHitung({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBukaWorkbook: (id) => void controller.buka(id),
+        onBukaPengesahan: () => bukaBagian('pengesahan'),
+    });
     const panggung = createPanggung({
         onKembali: () => bukaBagian('workbookAlat'),
         onPilih: (key) => jalankanDiam(() => aktifkan(key)),
@@ -261,7 +273,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBerkas: (berkas) => tambahBerkas(berkas),
         onUnduh: () => void unduhAktif(),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, acuan, fitur];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, acuan, fitur, pengesahan, lembarHitung];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -340,6 +352,14 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'saklarFitur':
                 tampilkanHalaman(fitur, cariBagian(kunci).label);
                 fitur.aktif();
+                break;
+            case 'pengesahan':
+                tampilkanHalaman(pengesahan, cariBagian(kunci).label);
+                pengesahan.aktif();
+                break;
+            case 'lembarHitung':
+                tampilkanHalaman(lembarHitung, cariBagian(kunci).label);
+                lembarHitung.aktif();
                 break;
             case 'workbookAlat':
                 tampilkanHalaman(daftar, cariBagian(kunci).label);

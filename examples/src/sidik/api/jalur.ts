@@ -106,5 +106,15 @@ export const JALUR_ACUAN = {
     hash: (id: number): string => `/studio/data-acuan/versi/${id}/hash`,
 } as const;
 
+/**
+ * READ side of the Data Acuan version flow (draft, submitted, last simulation), for the Pengesahan screen. Both are GET
+ * routes a Studio token may read. Kept apart from `JALUR_ACUAN` on purpose: that object has no path for submit, simulate,
+ * reject or activate (a test guards it), and these two only read what another account already did.
+ */
+export const JALUR_ALUR_ACUAN = {
+    paketAlur: (kode: string): string => `/data-acuan/paket/${encodeURIComponent(kode)}/alur`,
+    laporanSimulasi: (id: number): string => `/data-acuan/versi/${id}/simulasi`,
+} as const;
+
 /** The feature switches of the lab (`GET` and `PUT`; the server reads and changes the lab of the token only). */
 export const JALUR_FITUR = '/studio/fitur';

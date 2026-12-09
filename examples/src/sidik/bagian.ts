@@ -64,8 +64,8 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'dataAcuan', label: 'Data Acuan', siap: true, peran: 'super_admin' },
     { kunci: 'saklarFitur', label: 'Saklar fitur', siap: true, peran: 'super_admin' },
     { kunci: 'workbookAlat', label: 'Workbook Alat', siap: true, izin: 'workbook.lihat' },
-    { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: false, tahap: 'S4' },
-    { kunci: 'pengesahan', label: 'Pengesahan', siap: false, tahap: 'S3' },
+    { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: true },
+    { kunci: 'pengesahan', label: 'Pengesahan', siap: true },
     { kunci: 'impor', label: 'Impor', siap: true, izin: 'workbook.impor' },
     { kunci: 'pengaturan', label: 'Pengaturan', siap: false, tahap: 'S1' },
 ];

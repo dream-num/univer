@@ -62,7 +62,7 @@ import { UniverPrintingContext, UniverRenderingContext } from '../../../context'
 import { DrawingGroupObject } from '../../../drawing-group';
 import { Engine } from '../../../engine';
 import { MAIN_VIEW_PORT_KEY, Scene } from '../../../scene';
-import { CanvasColorService } from '../../../services/canvas-color.service';
+import { CanvasColorService, ICanvasColorService } from '../../../services/canvas-color.service';
 import { Image } from '../../../shape/image';
 import { Path } from '../../../shape/path';
 import { Rect } from '../../../shape/rect';
@@ -572,11 +572,11 @@ describe('documents render', () => {
 
     it('inherits enclosing cell shading for automatic text inside a nested table cell', () => {
         const T = DataStreamTreeTokenType;
-        const innerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}N\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
-        const outerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${innerTable}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const innerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}W\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const outerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}M\r${innerTable}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
         const dataStream = `${outerTable}\r\n`;
         const innerStart = outerTable.indexOf(innerTable);
-        const bed = createParagraphLayoutTestBed('N', {
+        const bed = createParagraphLayoutTestBed('', {
             documentStyle: {
                 documentFlavor: DocumentFlavor.TRADITIONAL,
                 pageSize: { width: 320, height: 240 },
@@ -614,7 +614,7 @@ describe('documents render', () => {
                     size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
                     tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
                     tableRows: [{
-                        tableCells: [{ backgroundColor: { rgb: '#c00000' } }],
+                        tableCells: [{ backgroundColor: { rgb: '#000000' } }],
                         trHeight: { val: { v: 40 }, hRule: TableRowHeightRule.AT_LEAST },
                     }],
                 },
@@ -638,19 +638,24 @@ describe('documents render', () => {
             },
         });
         const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        bed.injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
         const documents = bed.injector.createInstance(Documents, 'nested-cell-auto-text-color', skeleton);
+        const colorEngine = bed.injector.createInstance(Engine, 'nested-cell-engine', { elementWidth: 320, elementHeight: 240, dpr: 1 });
+        const colorScene = new Scene('nested-cell-scene', colorEngine);
         try {
             skeleton.calculate();
-            scene.addObject(documents, 1);
-            const ctx = canvas.getContext();
+            colorScene.addObject(documents, 1);
+            const ctx = colorEngine.getCanvas().getContext();
             const textColors = new Map<string, string>();
             vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
                 textColors.set(String(text), String(ctx.fillStyle));
             });
             documents.draw(ctx);
-            expect(textColors.get('N')).toBe('#ffffff');
+            expect(textColors.get('M')).toBe('#ffffff');
+            expect(textColors.get('W')).toBe('#ffffff');
         } finally {
             documents.dispose();
+            colorEngine.dispose();
             skeleton.dispose();
             bed.viewModel.dispose();
             bed.dataModel.dispose();

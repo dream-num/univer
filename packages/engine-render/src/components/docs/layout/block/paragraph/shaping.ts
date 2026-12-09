@@ -48,7 +48,6 @@ import { getDocsCustomBlockRenderViewport } from '../../../custom-block-render-v
 import {
     getDocumentCompatibilityPolicy,
     getDocumentFontStyle,
-    isLegacyWordCompatibilityMode,
     isTraditionalDocumentCompatibility,
 } from '../../../document-compatibility';
 import { resolveHeaderFooterFieldGlyph } from '../../header-footer-field';
@@ -615,8 +614,7 @@ function setTabAlignedTextWidths(
     shapedTextList: IShapedText[],
     traditionalLayout: boolean,
     fixedTabStops: BooleanNumber | undefined,
-    tabStops: IParagraphStyle['tabStops'],
-    legacyWordLayout: boolean
+    tabStops: IParagraphStyle['tabStops']
 ): void {
     const hasAlignmentTab = traditionalLayout && fixedTabStops !== BooleanNumber.TRUE &&
         tabStops?.some((stop) => !stop.clear && (stop.alignment === TabStopAlignment.CENTER ||
@@ -636,7 +634,7 @@ function setTabAlignedTextWidths(
                 if (alignmentTab && hasVisibleGlyph) {
                     const first = getFirstTabToken(shapedTextList, index, glyphIndex + 1);
                     glyph.tabFirstTokenWidth = first?.width;
-                    if (first && legacyWordLayout && /^\d+(?:[–-]\d+)?,?$/.test(first.text)) {
+                    if (first && /^\d+(?:[–-]\d+)?,?$/.test(first.text)) {
                         glyph.tabAlignedNumberWidth = first.tokenWidth;
                     }
                 }
@@ -904,13 +902,11 @@ export function shaping(
         addCJKLatinSpacing(shapedTextList);
     }
 
-    const wordCompatibilityMode = Number(ctx.dataModel.documentStyle.compatibilitySettings?.compatibilityMode);
     setTabAlignedTextWidths(
         shapedTextList,
         traditionalLayout,
         paragraphStyle.fixedTabStops,
-        resolvedParagraphStyle.tabStops,
-        isLegacyWordCompatibilityMode(wordCompatibilityMode)
+        resolvedParagraphStyle.tabStops
     );
 
     return shapedTextList;

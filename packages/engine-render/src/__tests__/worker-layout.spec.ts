@@ -15,6 +15,7 @@
  */
 
 import {
+    AlignTypeH,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -30,6 +31,7 @@ import {
     LocaleService,
     LocaleType,
     NamedStyleType,
+    NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -181,6 +183,94 @@ describe('worker document layout session', () => {
         vi.unstubAllGlobals();
         Reflect.set(FontCache, '_context', null);
         FontCache.invalidateMetrics(() => true);
+    });
+
+    it.each([
+        { wrap: TableTextWrapType.NONE, beforeTable: 'First column\rSecond line\rThird line\r', pageHeight: 125, heights: [72, 72], pageCount: 2 },
+        { wrap: TableTextWrapType.WRAP, beforeTable: '', pageHeight: 150, heights: [78, 58], pageCount: 1 },
+    ])('publishes table slices across unequal columns with one work unit per step ($wrap)', ({ wrap, beforeTable, pageHeight, heights, pageCount }) => {
+        mockWorkerCanvas();
+        const T = DataStreamTreeTokenType;
+        const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        const table = `${T.TABLE_START}${row.repeat(heights.length)}${T.TABLE_END}`;
+        const dataStream = `${beforeTable}${table}\r\n`;
+        const tableEnd = beforeTable.length + table.length;
+        const bed = createParagraphLayoutTestBed('', {
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)]
+                    .filter(({ index }) => index !== tableEnd)
+                    .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
+                sectionBreaks: [
+                    ...[...dataStream.matchAll(/\n/g)].slice(0, -1).map(({ index }) => ({
+                        startIndex: index,
+                        sectionId: `cell-${index}`,
+                    })),
+                    {
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'columns',
+                        columnProperties: [{ width: 100, paddingEnd: 20 }, { width: 160, paddingEnd: 0 }],
+                    },
+                ],
+                tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.CENTER,
+                    indent: { v: 0 },
+                    textWrap: wrap,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, align: AlignTypeH.CENTER },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
+                    tableRows: heights.map((height) => ({
+                        tableCells: [{}],
+                        cantSplit: BooleanNumber.TRUE,
+                        trHeight: { val: { v: height }, hRule: TableRowHeightRule.EXACT },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: pageHeight },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const locale = bed.injector.get(LocaleService);
+        const synchronous = DocumentSkeleton.create(bed.viewModel, locale);
+        const worker = bed.injector.createInstance(DocumentLayoutSession, bed.dataModel, locale);
+        try {
+            const generation = worker.start();
+            let { progress } = worker.step(generation, 0, 1);
+            for (let step = 0; step < 200 && !progress.complete; step++) {
+                ({ progress } = worker.step(generation, 0, 1));
+            }
+            expect(progress).toMatchObject({ complete: true, publishedPageCount: pageCount });
+            const geometry = ({ top, left, width, height }: Pick<IDocumentSkeletonTable, 'top' | 'left' | 'width' | 'height'>) =>
+                ({ top, left, width, height });
+            synchronous.calculate();
+            const pages = synchronous.getSkeletonData()!.pages;
+            expect(pages).toHaveLength(pageCount);
+            const syncSlices = pages.map((page) => [...page.skeTables.values()].map(geometry));
+            if (wrap === TableTextWrapType.WRAP) {
+                expect(syncSlices).toEqual([[
+                    { top: 0, left: 0, width: 100, height: 78 },
+                    { top: 0, left: 150, width: 100, height: 58 },
+                ]]);
+            }
+            expect(pages.map((_page, index) => worker.getPage(index)?.page.skeTables.map(([, table]) => geometry(table))))
+                .toEqual(syncSlices);
+        } finally {
+            worker.dispose();
+            synchronous.dispose();
+        }
     });
 
     it.each([[false, 1, true], [true, 1, true], [false, 40, true], [false, 2200, true], [false, 1, false]] as const)('publishes the final caret page against stable references (empty: %s, characters: %i, has stable prefix: %s)', (empty, count, hasStablePrefix) => {

@@ -109,6 +109,7 @@ import { dealWithSection, rollbackSectionPages } from './block/section';
 import {
     cachePrecomputedSlicedTableSkeletons,
     cachePrecomputedTableSkeleton,
+    clearAllPrecomputedTableSkeletons,
     clearPrecomputedSlicedTableSkeletons,
     getLeadingRepeatHeaderRows,
     getTableIdAndSliceIndex,
@@ -4194,6 +4195,7 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         state.cancelled = true;
+        clearAllPrecomputedTableSkeletons(state.ctx);
         state.referencePagination?.return();
         if (state.retainReferenceCheckpoint && hasDocumentReferenceLayout(state.ctx.viewModel.getDataModel())) {
             // Main accumulates pending mutations against its acknowledged layout.
@@ -7801,6 +7803,7 @@ export class DocumentSkeleton extends Skeleton {
 
     private _restartDirtyIncrementalLayout(state: IIncrementalLayoutState): void {
         const { ctx } = state;
+        clearAllPrecomputedTableSkeletons(ctx);
         this._continuousBreaks.delete(ctx.skeleton);
         state.continuousTextBase = undefined;
         const layoutAnchor = ctx.layoutStartPointer[''];
@@ -7949,6 +7952,7 @@ export class DocumentSkeleton extends Skeleton {
     }
 
     private _restartPagination(state: IIncrementalLayoutState, retry: ILayoutContext): void {
+        clearAllPrecomputedTableSkeletons(state.ctx);
         state.replayTablePageSection = undefined;
         state.continuousTextBase = undefined;
         state.continuousPublicationCache = undefined;

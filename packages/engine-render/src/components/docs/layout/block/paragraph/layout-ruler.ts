@@ -1371,26 +1371,20 @@ function getExplicitTabOffset(
     tab: IDocumentSkeletonGlyph,
     allowNumericTabOverflow: boolean
 ): number {
-    const { tabAlignedNumberWidth: numberWidth, tabFirstTokenWidth: firstTokenWidth } = tab;
+    const { tabAlignedNumberWidth: numberWidth } = tab;
     const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, tabStart, stop, columnTabTolerance);
     const target = Math.min(stop.offset, boundary);
-    if (stop.alignment === TabStopAlignment.END && allowNumericTabOverflow &&
+    if (stop.alignment === TabStopAlignment.END &&
         numberWidth != null && numberWidth > 0 && numberWidth <= divide.width &&
         isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
         paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE &&
-        tabStart <= target && target - followingWidth < tabStart) {
+        tabStart <= target && target - followingWidth < tabStart &&
+        (allowNumericTabOverflow || tabStart + numberWidth <= boundary + 1e-6)) {
         // A page list can wrap after its first number when the whole list cannot align to the stop.
         return Math.max(tabStart, target - numberWidth);
     }
     if (isAlignmentTabStop(stop) && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
         paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE) {
-        if (stop.alignment === TabStopAlignment.END && firstTokenWidth != null &&
-            tabStart + firstTokenWidth < target && tabStart + followingWidth > target &&
-            tabStart + followingWidth <= boundary && target + followingWidth - firstTokenWidth > boundary) {
-            // The whole field fits unaligned, but aligning its first breakable
-            // group sends the remaining words past the line edge (#8139).
-            return target - firstTokenWidth;
-        }
         return getWordAlignmentTabOffset(stop, tabStart, followingWidth, boundary);
     }
     if (stop.alignment === TabStopAlignment.END) {
@@ -2642,6 +2636,31 @@ function __updateWrapTablePosition(
     table.left = left;
 }
 
+function __getWrapTableLeft(
+    table: IDocumentSkeletonTable,
+    column: IDocumentSkeletonColumn,
+    page: IDocumentSkeletonPage,
+    isPageBreak = false
+): number {
+    const { positionH } = table.tableSource.position;
+    const { width } = table;
+    // An omitted table offset starts at its anchor, not at the physical page edge.
+    const horizontalPosition = positionH.align == null && positionH.posOffset == null && positionH.percent == null
+        ? { ...positionH, posOffset: 0 }
+        : positionH;
+    // Page and margin anchors use page coordinates; table skeletons use the content origin.
+    const horizontalOrigin = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
+        positionH.relativeFrom === ObjectRelativeFromH.MARGIN
+        ? page.marginLeft
+        : 0;
+    const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, isPageBreak) ?? 0) - horizontalOrigin;
+    // Word keeps an oversized, aligned nested table at the cell's content start.
+    // Explicit offsets still allow authored positioning outside that cell.
+    return page.type === DocumentSkeletonPageType.CELL && positionH.align != null
+        ? Math.max(0, computedLeft)
+        : computedLeft;
+}
+
 function __getWrapTablePosition(
     table: IDocumentSkeletonTable,
     column: IDocumentSkeletonColumn,
@@ -2656,30 +2675,15 @@ function __getWrapTablePosition(
     }
 
     const isPageBreak = __checkPageBreak(column);
-    const { tableSource, width, height } = table;
-    const { positionH, positionV } = tableSource.position;
+    const { positionV } = table.tableSource.position;
 
-    // An omitted table offset starts at its anchor, not at the physical page edge.
-    const horizontalPosition = positionH.align == null && positionH.posOffset == null && positionH.percent == null
-        ? { ...positionH, posOffset: 0 }
-        : positionH;
-    // Page and margin anchors use page coordinates; table skeletons use the content origin.
-    const horizontalOrigin = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
-        positionH.relativeFrom === ObjectRelativeFromH.MARGIN
-        ? page.marginLeft
-        : 0;
-    const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, isPageBreak) ?? 0) - horizontalOrigin;
-    // Word keeps an oversized, aligned nested table at the cell's content start.
-    // Explicit offsets still allow authored positioning outside that cell.
-    const left = page.type === DocumentSkeletonPageType.CELL && positionH.align != null
-        ? Math.max(0, computedLeft)
-        : computedLeft;
+    const left = __getWrapTableLeft(table, column, page, isPageBreak);
     const computedTop = getPositionVertical(
         positionV,
         page,
         sectionTop + lineTop,
         lineHeight,
-        height,
+        table.height,
         drawingAnchorTop == null ? undefined : sectionTop + drawingAnchorTop,
         isPageBreak
     ) ?? 0;
@@ -2819,6 +2823,11 @@ function _updateAndPositionTable(
             default: {
                 throw new Error(`Unsupported table text wrap type: ${tableSource.textWrap}`);
             }
+        }
+    } else if (tableSource.textWrap === TableTextWrapType.WRAP) {
+        table.top = section.top;
+        if (tableSource.position.positionH.relativeFrom === ObjectRelativeFromH.COLUMN) {
+            table.left = __getWrapTableLeft(table, column, page);
         }
     }
 

@@ -1667,7 +1667,7 @@ export interface IStoryPageVerticalGeometry {
 
 export function getPositionVertical(
     positionV: IObjectPositionV,
-    page: IDocumentSkeletonPage,
+    page: Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>,
     lineTop: number,
     lineHeight: number,
     objectHeight: number,
@@ -1693,6 +1693,10 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
             const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
             const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            // An auto-height cell or pageless area has no lower edge during measurement.
+            if (!Number.isFinite(pageHeight)) {
+                return topAlignedTop;
+            }
             const availableHeight = pageHeight - marginTop - marginBottom - objectHeight;
             if (align === AlignTypeV.BOTTOM) {
                 return topAlignedTop + availableHeight;
@@ -1709,6 +1713,9 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
             const { pageHeight } = page;
+            if (!Number.isFinite(pageHeight)) {
+                return 0;
+            }
             let absoluteTop = 0;
             if (align === AlignTypeV.BOTTOM) {
                 absoluteTop = pageHeight - objectHeight;

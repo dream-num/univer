@@ -16,7 +16,6 @@
 
 import { IPermissionService, LocaleService, LocaleType } from '@univerjs/core';
 import {
-    ExclusiveRangeService,
     IExclusiveRangeService,
     SheetsSelectionsService,
     WorkbookEditablePermission,
@@ -35,7 +34,6 @@ it('keeps default object paste accessible while disabling cell-writing paste opt
     const { univer, get } = clipboardTestBed();
     onTestFinished(() => univer.dispose());
     const injector = univer.__getInjector();
-    injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
     const localeService = get(LocaleService);
     localeService.load({ [LocaleType.EN_US]: enUS });
     localeService.setLocale(LocaleType.EN_US);

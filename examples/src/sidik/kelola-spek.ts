@@ -35,13 +35,14 @@ import type {
     IIsiKemampuan,
     IIsiPelanggan,
     IIsiStandar,
+    IIsiTambahKemampuan,
     IKemampuan,
     IParameterMetode,
     IPelanggan,
     IStandar,
 } from './api/tipe';
 import type { IBaris, IKolom, ISpekTab, Rencana } from './kelola-inti';
-import { teksKonfirmasiHapusKemampuan, teksKonfirmasiLampiran } from './akun-logika';
+import { angkaDariTeks, teksKonfirmasiHapusKemampuan, teksKonfirmasiLampiran } from './akun-logika';
 import { labelCakupan, labelStatusPenetapan, penetapanTerakhir } from './data-grid';
 import { bacaSemuaHalaman, nilaiKirim, tanggalHari, teksServer } from './kelola-inti';
 
@@ -350,8 +351,8 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
     kunci: 'kemampuan',
     judul: 'CMC',
     perluSuperAdmin: true,
-    // TODO(api): no POST /studio/kemampuan yet. When the route exists, give this tab `tambah` and drop this reason.
-    alasanTanpaBaris: 'Baris kemampuan baru belum bisa dibuat dari Studio: server belum punya rute tambah.',
+    // A new capability needs a category and a reason, so it is made with the "Tambah kemampuan" form, not by typing in an empty row.
+    alasanTanpaBaris: 'Kemampuan baru dibuat lewat tombol Tambah kemampuan di atas lembar.',
     kolom: [
         { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
         { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'server' },
@@ -390,6 +391,54 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
         return k.dari_akreditasi ? teksKonfirmasiLampiran(k.nama_alat) : undefined;
     },
 };
+
+export const FIELD_KEMAMPUAN_BARU = ['kategori_kode', 'nama_alat', 'alasan', 'parameter', 'satuan', 'keterangan', 'range_min', 'range_max', 'range_note', 'ketidakpastian_terbaik', 'satuan_ketidakpastian', 'faktor_cakupan', 'metode'] as const;
+
+export interface IHasilFormKemampuanBaru {
+    isi?: IIsiTambahKemampuan;
+    galat: Record<string, string>;
+}
+
+/**
+ * The typed values of the "Tambah kemampuan" form. Required: category code, name and a reason of 3 to 500 characters.
+ * A number is kept as typed (comma allowed) and sent as a JSON number; an empty optional field is left out. The server
+ * checks the rest (U above 0, k from 1 to 10) and its sentences are shown under the field.
+ */
+export function periksaFormKemampuanBaru(nilai: Readonly<Record<string, string>>): IHasilFormKemampuanBaru {
+    const galat: Record<string, string> = {};
+    const teks = (k: string): string => (nilai[k] ?? '').trim();
+    const isi: Record<string, string | number> = {};
+    for (const k of ['kategori_kode', 'nama_alat'] as const) {
+        if (teks(k) === '') {
+            galat[k] = k === 'nama_alat' ? 'Isi nama alat.' : 'Isi kode kategori.';
+        } else {
+            isi[k] = teks(k);
+        }
+    }
+    const panjang = [...teks('alasan')].length;
+    if (panjang < 3 || panjang > 500) {
+        galat.alasan = 'Tulis alasan, 3 sampai 500 huruf.';
+    } else {
+        isi.alasan = teks('alasan');
+    }
+    for (const k of ['parameter', 'satuan', 'keterangan', 'range_note', 'satuan_ketidakpastian', 'metode'] as const) {
+        if (teks(k) !== '') {
+            isi[k] = teks(k);
+        }
+    }
+    for (const k of ['range_min', 'range_max', 'ketidakpastian_terbaik', 'faktor_cakupan'] as const) {
+        if (teks(k) === '') {
+            continue;
+        }
+        const n = angkaDariTeks(teks(k));
+        if (n === null) {
+            galat[k] = 'Tulis angka, mis. 0.0004.';
+        } else {
+            isi[k] = n;
+        }
+    }
+    return Object.keys(galat).length > 0 ? { galat } : { galat, isi: isi as unknown as IIsiTambahKemampuan };
+}
 
 /** The question before a capability row is deleted. */
 export function pertanyaanHapusKemampuan(k: IKemampuan): string {

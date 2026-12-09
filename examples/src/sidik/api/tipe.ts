@@ -533,6 +533,23 @@ export interface IIsiKemampuan {
     keterangan?: string | null;
 }
 
+/** Body of `POST /studio/kemampuan`: a new capability row. Numbers go out as JSON numbers. */
+export interface IIsiTambahKemampuan {
+    kategori_kode: string;
+    nama_alat: string;
+    alasan: string;
+    parameter?: string;
+    satuan?: string;
+    keterangan?: string;
+    range_min?: number;
+    range_max?: number;
+    range_note?: string;
+    ketidakpastian_terbaik?: number;
+    satuan_ketidakpastian?: string;
+    faktor_cakupan?: number;
+    metode?: string;
+}
+
 /** Counts of sessions not yet approved that use the capability (their numbers are NOT recomputed by an edit). */
 export interface IDampakKemampuan {
     sesi_belum_disetujui: number;

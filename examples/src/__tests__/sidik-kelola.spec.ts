@@ -674,3 +674,17 @@ describe('Kelola: sheet shown after a reload', () => {
         expect(pilihLembarSasaran('alat', undefined, () => false)).toBeUndefined();
     });
 });
+
+describe('Kelola: large lists load 100 rows per call (server maximum), not the default 15', () => {
+    it('asks CMC and customers for per_page 100 and stops at the last page', async () => {
+        const halaman = (_n: number, ada: boolean) => ({ data: [], adaBerikut: ada });
+        const kemampuan = vi.fn(async (q: { page?: number }) => halaman(q.page ?? 1, (q.page ?? 1) < 2));
+        const pelanggan = vi.fn(async (q: { page?: number }) => halaman(q.page ?? 1, false));
+        const c = { kemampuan, pelanggan } as unknown as IStudioClient;
+        await SPEK_KEMAMPUAN.muat(c);
+        const spekPelanggan = SEMUA_TAB.find((t) => t.kunci === 'pelanggan')!;
+        await spekPelanggan.muat(c);
+        expect(kemampuan.mock.calls.map(([q]) => q)).toEqual([{ page: 1, per_page: 100 }, { page: 2, per_page: 100 }]);
+        expect(pelanggan.mock.calls.map(([q]) => q)).toEqual([{ page: 1, per_page: 100 }]);
+    });
+});

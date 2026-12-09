@@ -312,7 +312,7 @@ export const SPEK_PELANGGAN: ISpekTab = {
         { kunci: 'jumlahAlat', judul: 'Jumlah alat', lebar: 110, peran: 'server', tipe: 'bulat' },
     ],
     muat: async (c) => {
-        const { data } = await bacaSemuaHalaman((halaman) => c.pelanggan({ page: halaman }));
+        const { data } = await bacaSemuaHalaman((halaman) => c.pelanggan({ page: halaman, per_page: PER_HALAMAN }));
         return data.map(barisPelanggan);
     },
     tambah: async (c, isi) => barisPelanggan(await c.tambahPelanggan(isi as IIsiPelanggan)),
@@ -370,7 +370,7 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
         { kunci: 'sumber', judul: 'Sumber', lebar: 170, peran: 'server' },
     ],
     muat: async (c) => {
-        const { data } = await bacaSemuaHalaman((halaman) => c.kemampuan({ page: halaman }));
+        const { data } = await bacaSemuaHalaman((halaman) => c.kemampuan({ page: halaman, per_page: PER_HALAMAN }));
         return data.map(barisKemampuan);
     },
     ubah: async (c, baris, isi) => {

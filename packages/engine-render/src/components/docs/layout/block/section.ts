@@ -207,7 +207,7 @@ export function rollbackSectionPages(
         }
 
         if (findFirstDirtyLine) {
-            for (const [tableId, table] of [...page.skeTables.entries()]) {
+            for (const [tableId, table] of page.skeTables.entries()) {
                 const sourceTableId = table.tableSource?.tableId;
                 const isRetained = retainedTableIds?.has(tableId) === true ||
                     (sourceTableId != null && retainedTableIds?.has(sourceTableId) === true);

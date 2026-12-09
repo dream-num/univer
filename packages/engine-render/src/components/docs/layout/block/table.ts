@@ -903,8 +903,11 @@ export function cachePrecomputedSlicedTableSkeletons(
 
 export function clearPrecomputedSlicedTableSkeletons(
     ctx: ILayoutContext,
-    tableNode: DataStreamTreeNode
+    tableNode: Nullable<DataStreamTreeNode>
 ): void {
+    if (tableNode == null) {
+        return;
+    }
     precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
     precomputedTableSkeletons.get(ctx)?.delete(tableNode);
 }

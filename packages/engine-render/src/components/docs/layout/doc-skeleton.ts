@@ -7425,9 +7425,7 @@ export class DocumentSkeleton extends Skeleton {
             return;
         }
 
-        if (tableNode != null) {
-            clearPrecomputedSlicedTableSkeletons(ctx, tableNode);
-        }
+        clearPrecomputedSlicedTableSkeletons(ctx, tableNode);
         state.pendingTableBuild = null;
 
         const lastPage = getLastPage(ctx.skeleton.pages);

@@ -125,13 +125,13 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     readonly type = DocLayoutExecutorType.WORKER;
 
     constructor(
-        private readonly _performanceTracker: DocsLayoutWorkerPerformanceTracker,
-        private readonly _getReferences: () => IDocsWorkerReferenceLayout | null
+        private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker(),
+        private readonly _getReferences?: () => IDocsWorkerReferenceLayout | null
     ) {}
 
     initialize(fontFaces: IDocsLayoutFontFace[] = []): Promise<void> {
         // Worker entry points can register optional layout plugins after starting the RPC channel.
-        this._references = this._getReferences();
+        this._references = this._getReferences?.() ?? null;
         return this._fontLoader.load(fontFaces);
     }
 

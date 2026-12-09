@@ -275,6 +275,17 @@ describe('Standar per instrument: client', () => {
         expect(panggilan.map((p) => `${p.metode} ${p.path}`)).toEqual(['GET /api/studio/alat-standar', 'GET /api/studio/alat-standar/timbangan']);
     });
 
+    it('names unmatched default rows by their label, never as raw JSON (contract shape)', async () => {
+        const { client } = klien(() => json({ data: { ...DETAIL, baris_tidak_terdaftar: [
+            { label: 'Victor 14+/992613877', label_cetak: null },
+            { label: 'Termo lama', label_cetak: 'Termometer Std.' },
+            { label_cetak: null },
+        ] } }));
+        const detail = await client.detailAlatStandar('timbangan');
+        expect(detail.baris_tidak_terdaftar).toEqual({ jumlah: 3, daftar: ['Victor 14+/992613877', 'Termo lama', '(tanpa nama)'] });
+        expect(teksBarisTakTerdaftar(detail)).not.toContain('{');
+    });
+
     it('puts the linked list with the reason, and an empty list goes as []', async () => {
         const { client, panggilan } = klien(() => json({ data: DETAIL }));
         await client.aturStandarAlat('timbangan', { standar: [{ standard_id: 1, urutan: 1 }], alasan: 'Urutan sesuai form' });

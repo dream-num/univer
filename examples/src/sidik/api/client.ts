@@ -1066,7 +1066,21 @@ export function parseAlatStandarDetail(raw: unknown, ctx: string): IAlatStandarD
     }
     const tak = raw.baris_tidak_terdaftar;
     const daftarTak = Array.isArray(tak)
-        ? tak.map((x) => (typeof x === 'string' ? x : isRec(x) && typeof x.nama === 'string' ? x.nama : JSON.stringify(x)))
+        ? tak.map((x) => {
+            if (typeof x === 'string') {
+                return x;
+            }
+            if (isRec(x)) {
+                  // Contract: `{label, label_cetak}`; older servers sent `nama`. Never show raw JSON.
+                for (const k of ['label', 'label_cetak', 'nama'] as const) {
+                    const v = x[k];
+                    if (typeof v === 'string' && v.trim() !== '') {
+                        return v.trim();
+                    }
+                }
+            }
+            return '(tanpa nama)';
+        })
         : [];
     const jumlahTak = Array.isArray(tak) ? tak.length : typeof tak === 'number' && Number.isFinite(tak) ? tak : 0;
     return {

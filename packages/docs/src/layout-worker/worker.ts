@@ -121,14 +121,17 @@ function applyRecordPatch<T>(
 export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     private readonly _sessions = new Map<string, IDocsLayoutWorkerSession>();
     private readonly _fontLoader = new DocsLayoutFontLoader();
+    private _references: IDocsWorkerReferenceLayout | null = null;
     readonly type = DocLayoutExecutorType.WORKER;
 
     constructor(
-        private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker(),
-        private readonly _references?: IDocsWorkerReferenceLayout
+        private readonly _performanceTracker: DocsLayoutWorkerPerformanceTracker,
+        private readonly _getReferences: () => IDocsWorkerReferenceLayout | null
     ) {}
 
     initialize(fontFaces: IDocsLayoutFontFace[] = []): Promise<void> {
+        // Worker entry points can register optional layout plugins after starting the RPC channel.
+        this._references = this._getReferences();
         return this._fontLoader.load(fontFaces);
     }
 
@@ -573,9 +576,9 @@ class DocsLayoutWorkerChannelService extends ChannelService {
     }
 }
 
-export function startDocsLayoutWorker(references?: IDocsWorkerReferenceLayout): ChannelService {
+export function startDocsLayoutWorker(getReferences: () => IDocsWorkerReferenceLayout | null): ChannelService {
     const performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, references);
+    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, getReferences);
     const channelService = new DocsLayoutWorkerChannelService(createDocsLayoutWorkerMessageProtocol(performanceTracker), runtime);
     channelService.registerChannel(
         DOCS_LAYOUT_WORKER_CHANNEL,

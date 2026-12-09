@@ -15,6 +15,7 @@
  */
 
 import type { DocumentDataModel, IDisposable, LocaleService } from '@univerjs/core';
+import { createIdentifier } from '@univerjs/core';
 
 export const DOCS_PLUGIN_CONFIG_KEY = 'docs.config';
 
@@ -33,6 +34,8 @@ export interface IDocsWorkerReferenceLayout {
     registerBody(model: DocumentDataModel, locale: LocaleService): IDisposable;
     registerHeaderFooter(model: DocumentDataModel, locale: LocaleService): IDisposable;
 }
+
+export const IDocsWorkerReferenceLayout = createIdentifier<IDocsWorkerReferenceLayout>('docs.worker.reference-layout');
 
 export interface IUniverDocsWorkerConfig {
     referenceLayout?: IDocsWorkerReferenceLayout;

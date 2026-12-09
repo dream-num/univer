@@ -49,6 +49,7 @@ import type {
     IIsiSetujuiPengajuan,
     IIsiStandar,
     IIsiSuntingSel,
+    IIsiTambahKemampuan,
     IKemampuan,
     IKolomAcuan,
     ILaporanSimulasiAcuan,
@@ -198,6 +199,8 @@ export interface IStudioClient {
     kemampuan: (query?: IQueryKemampuan) => Promise<IHalamanServer<IKemampuan>>;
     /** `PUT /studio/kemampuan/{id}`: edits CMC columns with a reason. Issued certificates do not change. */
     ubahKemampuan: (id: number, isi: IIsiKemampuan) => Promise<IHasilUbahKemampuan>;
+    /** `POST /studio/kemampuan` (201): a new capability row with a reason. The server checks every field. */
+    tambahKemampuan: (isi: IIsiTambahKemampuan) => Promise<IKemampuan>;
     /** `DELETE /studio/kemampuan/{id}` with a reason. The server refuses while equipment still uses the name. */
     hapusKemampuan: (id: number, alasan: string, konfirmasiLampiran: boolean) => Promise<string>;
     /** `GET /studio/fitur`: every feature switch of the lab with its state. */
@@ -1557,6 +1560,10 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
                 kemampuan: parseKemampuan(unwrapData(body), 'data'),
                 dampak: isRec(body) ? parseDampakKemampuan(body.dampak) : null,
             };
+        },
+
+        async tambahKemampuan(isi) {
+            return parseKemampuan(unwrapData(await kirimJson('POST', JALUR_AKUN.kemampuan, { json: isi })), 'data');
         },
 
         async hapusKemampuan(id, alasan, konfirmasiLampiran) {

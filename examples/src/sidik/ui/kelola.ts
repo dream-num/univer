@@ -27,8 +27,9 @@ import {
     teksSelKelola,
 } from '../kelola-inti';
 import { bangunBukuKelola, GAYA, gayaKolom, idLembar } from '../kelola-lembar';
-import { bolehUbahTab, cariTab, pertanyaanHapusKemampuan, tabUntukLingkup } from '../kelola-spek';
+import { bolehUbahTab, cariTab, FIELD_KEMAMPUAN_BARU, periksaFormKemampuanBaru, pertanyaanHapusKemampuan, tabUntukLingkup } from '../kelola-spek';
 import { pesanGalat } from '../server-controller';
+import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { tanyaKonfirmasi } from './dialog-konfirmasi';
 import { IKON } from './ikon';
 import { buatTombolUnduh } from './unduh-xlsx';
@@ -89,6 +90,9 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const tautanPengesahan = button('Keputusan menunggu: buka Pengesahan', 'sidik-tombol-garis sidik-kecil-tombol');
     tautanPengesahan.hidden = true;
     tautanPengesahan.addEventListener('click', () => opsi.onBukaPengesahan());
+    const tambahKemampuan = button('Tambah kemampuan', 'sidik-tombol sidik-kecil-tombol');
+    tambahKemampuan.dataset.aksi = 'tambah-kemampuan';
+    tambahKemampuan.hidden = true;
     const pulihkan = button('Pulihkan sel merah', 'sidik-tombol-garis sidik-kecil-tombol');
     pulihkan.title = 'Mengembalikan sel yang ditolak server ke nilai terakhir yang tersimpan.';
     pulihkan.hidden = true;
@@ -102,7 +106,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             gambar();
         },
     });
-    bar.append(judul, wadahLencana, status, tautanPengesahan, pulihkan, unduh, muatUlang);
+    bar.append(judul, wadahLencana, status, tautanPengesahan, tambahKemampuan, pulihkan, unduh, muatUlang);
 
     const pengantar = el('p', 'sidik-pengantar sidik-data-pengantar', PENGANTAR_KELOLA);
     const spanduk = el('div', 'sidik-spanduk-galat sidik-data-spanduk');
@@ -345,6 +349,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         const tanpaIzin = tahap === 'ada' && tabs.length > 0 && tabs.every((t) => !bisaUbah(t));
         judul.textContent = cariTab(lingkup)?.judul ?? JUDUL_KELOLA;
         tautanPengesahan.hidden = lingkup !== 'parameter';
+        tambahKemampuan.hidden = lingkup !== 'kemampuan' || tahap !== 'ada' || !tabs.some((t) => bisaUbah(t));
         wadahLencana.replaceChildren(tanpaIzin ? badge('Tanpa izin ubah', 'awas') : badge('Langsung tersimpan', 'lulus'));
         pengantar.textContent = tanpaIzin ? PETUNJUK_TANPA_IZIN_KELOLA : PENGANTAR_KELOLA;
         const teks = antrean.sibuk > 0 ? 'Menyimpan...' : teksStatus;
@@ -356,6 +361,43 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         muatUlang.disabled = tahap === 'memuat';
         unduh.disabled = tahap !== 'ada';
         gambarLapis();
+    }
+
+    const dialogBaru = createPenampungDialog();
+
+    async function bukaTambahKemampuan(): Promise<void> {
+        const ok = await dialogBaru.isian(akar, {
+            judul: 'Tambah kemampuan',
+            pengantar: 'Baris CMC baru. Sertifikat yang sudah terbit tidak berubah. Server memeriksa tiap isian.',
+            labelKirim: 'Tambah kemampuan',
+            fields: [
+                { nama: 'kategori_kode', label: 'Kode kategori', jenis: 'teks', wajib: true },
+                { nama: 'nama_alat', label: 'Nama alat', jenis: 'teks', wajib: true },
+                { nama: 'parameter', label: 'Parameter', jenis: 'teks' },
+                { nama: 'range_min', label: 'Range min', jenis: 'teks' },
+                { nama: 'range_max', label: 'Range maks', jenis: 'teks' },
+                { nama: 'range_note', label: 'Catatan rentang', jenis: 'teks' },
+                { nama: 'satuan', label: 'Satuan', jenis: 'teks' },
+                { nama: 'ketidakpastian_terbaik', label: 'Ketidakpastian terbaik', jenis: 'teks', bantuan: 'Lebih besar dari 0.' },
+                { nama: 'satuan_ketidakpastian', label: 'Satuan U', jenis: 'teks' },
+                { nama: 'faktor_cakupan', label: 'Faktor cakupan (k)', jenis: 'teks', bantuan: '1 sampai 10.' },
+                { nama: 'metode', label: 'Metode', jenis: 'teks' },
+                { nama: 'keterangan', label: 'Keterangan', jenis: 'teks' },
+                { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. 3 sampai 500 huruf.' },
+            ],
+            kirim: async (nilai) => {
+                const hasil = periksaFormKemampuanBaru(nilai);
+                if (hasil.isi === undefined) {
+                    return { galat: hasil.galat };
+                }
+                const isi = hasil.isi;
+                return cobaKirim(() => opsi.client.tambahKemampuan(isi).then(() => undefined), opsi.tanganiKedaluwarsa, [...FIELD_KEMAMPUAN_BARU]);
+            },
+        });
+        if (ok && !disposed) {
+            teksStatus = 'Kemampuan ditambahkan.';
+            void muat();
+        }
     }
 
     function lapor(teks: string): void {
@@ -898,6 +940,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
 
     muatUlang.addEventListener('click', () => void muat());
     pulihkan.addEventListener('click', () => pulihkanMerah());
+    tambahKemampuan.addEventListener('click', () => void bukaTambahKemampuan());
     gambar();
 
     return {
@@ -919,6 +962,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             disposed = true;
             urutan += 1;
             antrean.hentikan();
+            dialogBaru.batalkanSemua();
             if (timerRingkas !== undefined) {
                 clearTimeout(timerRingkas);
             }

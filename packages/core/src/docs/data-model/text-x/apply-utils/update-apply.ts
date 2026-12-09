@@ -115,7 +115,7 @@ export function coverTextRuns(
     originTextRuns: ITextRun[],
     coverType: UpdateDocsAttributeType
 ) {
-    if (originTextRuns.length === 0) {
+    if (updateDataTextRuns.length === 0 || originTextRuns.length === 0) {
         return updateDataTextRuns;
     }
 

@@ -2217,13 +2217,13 @@ function _getLineOverflowHeight(
             (!isParagraphFirstShapedText && paragraphEnd && paragraphStyle.afterAutoSpacing !== BooleanNumber.TRUE))
         ? Math.max(0, spaceBelowApply)
         : 0;
-    // Blank trailing auto-spacing below the natural font line box may overhang
-    // the body margin; keep top leading, explicit minimum/exact heights, and borders inside.
+    // Blank trailing spacing below the natural font line box may overhang the
+    // body margin for auto and grid-snapped at-least lines; keep exact heights and borders inside.
     if (
         lastPage.type === DocumentSkeletonPageType.BODY &&
         borderBottomSpace === 0 &&
         isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
-        spacingRule === SpacingRule.AUTO
+        (spacingRule === SpacingRule.AUTO || spacingRule === SpacingRule.AT_LEAST)
     ) {
         const fontLeading = Math.max(0, (normalLineHeight ?? 0) - contentHeight);
         return lineHeight - Math.max(0, paddingBottom - fontLeading / 2);
@@ -3196,7 +3196,7 @@ function _reLayoutCheck(
         if (floatObjectCache.page.pageNumber !== page.pageNumber) {
             floatObjectCache.page.skeDrawings.delete(floatObject.id);
             if (floatObject.type === FloatObjectType.TABLE && floatObjectCache.page.skeTables != null) {
-                for (const tableId of [...floatObjectCache.page.skeTables.keys()]) {
+                for (const tableId of floatObjectCache.page.skeTables.keys()) {
                     if (tableId === floatObject.id || tableId.startsWith(`${floatObject.id}#`)) {
                         floatObjectCache.page.skeTables.delete(tableId);
                     }
@@ -3636,9 +3636,16 @@ export function getLineHeightMetrics(
 
     if (spacingRule === SpacingRule.AT_LEAST) {
         const naturalLineHeight = Math.max(glyphLineHeight, normalLineHeight ?? 0);
-        const lineSpacingApply = Math.max(lineSpacing, naturalLineHeight);
-        // Word places excess minimum spacing above the natural font box.
-        const paddingBottom = ((minimumSpacingBeforeText ? naturalLineHeight : lineSpacingApply) - glyphLineHeight) / 2;
+        const usesGrid = minimumSpacingBeforeText &&
+            snapToGrid === BooleanNumber.TRUE &&
+            usesLineGridType &&
+            linePitch > 0;
+        const baseLineHeight = usesGrid
+            ? Math.ceil((naturalLineHeight - 1e-6) / linePitch) * linePitch
+            : naturalLineHeight;
+        const lineSpacingApply = Math.max(lineSpacing, baseLineHeight);
+        // Word places excess minimum spacing above the natural/grid line box.
+        const paddingBottom = ((minimumSpacingBeforeText ? baseLineHeight : lineSpacingApply) - glyphLineHeight) / 2;
 
         return {
             paddingTop: lineSpacingApply - glyphLineHeight - paddingBottom,

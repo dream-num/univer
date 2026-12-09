@@ -1151,6 +1151,121 @@ describe('layout-ruler', () => {
         expect(text.map((value, index) => value.endsWith(ends[index]))).toEqual(ends.map(() => true));
     });
 
+    it('lays out wrapping alignment tabs without Array.prototype.findLastIndex', () => {
+        const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'findLastIndex');
+        try {
+            delete (Array.prototype as { findLastIndex?: unknown }).findLastIndex;
+            const content = 'Prefix\tFirst Second Third Fourth Fifth';
+            const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 200, height: 400 },
+                    marginLeft: 20,
+                    marginRight: 20,
+                    textStyle: { fs: 11 },
+                },
+                body: {
+                    paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                        tabStops: [{ offset: 160, alignment: TabStopAlignment.END }],
+                    } }],
+                },
+            });
+            const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+            const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+            const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+            expect(lines.length).toBeGreaterThan(1);
+        } finally {
+            if (descriptor) {
+                Reflect.defineProperty(Array.prototype, 'findLastIndex', descriptor);
+            }
+        }
+    });
+
+    it('keeps line glyphs monotonic and within column bounds when an unbreakable word follows an end tab', () => {
+        const content = 'A\thttps://ex-verylongsegmentexceedingwidth1234567890';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                autoHyphenation: BooleanNumber.FALSE,
+                pageSize: { width: 240, height: 400 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset: 200, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        expect(lines.length).toBeGreaterThan(1);
+        const firstLineGlyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+        for (let index = 0; index < firstLineGlyphs.length; index++) {
+            const glyph = firstLineGlyphs[index];
+            expect(glyph.left + glyph.width).toBeLessThanOrEqual(200.01);
+            if (index > 0) {
+                const prev = firstLineGlyphs[index - 1];
+                expect(glyph.left).toBeGreaterThanOrEqual(prev.left + prev.width - 0.01);
+            }
+        }
+    });
+
+    it.each([160, 200])('clamps a CENTER tab stop at or past the column right edge (%s)', (offset) => {
+        const content = 'AA\tBBBBBBBBBB';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 400 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset, alignment: TabStopAlignment.CENTER }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        expect(lines).toHaveLength(1);
+        const visibleGlyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup).filter((glyph) => glyph.content.trim().length > 0);
+        const lastVisible = visibleGlyphs[visibleGlyphs.length - 1];
+        expect(lastVisible.left + lastVisible.width).toBeCloseTo(160, 1);
+    });
+
+    it('does not emit a blank tab-only line for an oversized word after an end tab', () => {
+        const content = 'AA\tSupercalifragilisticexpialidocious';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                autoHyphenation: BooleanNumber.FALSE,
+                pageSize: { width: 200, height: 400 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset: 160, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        const lineTexts = lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('').replace(/\r$/, ''));
+        for (const lineText of lineTexts) {
+            expect(lineText).not.toBe('\t');
+        }
+    });
+
     it.each([
         { mode: '11', punctuation: ')', hangingPunctuation: undefined, rows: 1 },
         { mode: '14', punctuation: ')', hangingPunctuation: BooleanNumber.TRUE, rows: 1 },

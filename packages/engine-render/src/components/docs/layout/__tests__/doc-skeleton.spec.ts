@@ -6092,6 +6092,106 @@ describe('doc skeleton', () => {
         }
     );
 
+    it.each([
+        { columnWidths: [100, 160] },
+        { columnWidths: [100, 120, 160] },
+    ])('completes incremental layout for a multi-row percentage table across unequal columns ($columnWidths)', ({ columnWidths }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        const table = `${T.TABLE_START}${row}${row}${row}${T.TABLE_END}`;
+        const beforeTable = 'First column\rSecond line\rThird line\r';
+        const tableEnd = beforeTable.length + table.length;
+        const dataStream = `${beforeTable}${table}\r\n`;
+        const totalColumnWidth = columnWidths.reduce((sum, width) => sum + width, 0) + (columnWidths.length - 1) * 20;
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: `unequal-columns-incremental-${columnWidths.join('-')}`,
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].filter((match) => match.index !== tableEnd).map((match) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p-${match.index}`,
+                })),
+                sectionBreaks: [
+                    ...[...dataStream.matchAll(/\n/g)].slice(0, -1).map((match) => ({
+                        startIndex: match.index!,
+                        sectionId: `cell-${match.index}`,
+                    })),
+                    {
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'columns',
+                        columnProperties: columnWidths.map((width, index) => ({
+                            width,
+                            paddingEnd: index < columnWidths.length - 1 ? 20 : 0,
+                        })),
+                    },
+                ],
+                tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
+                    tableRows: [0, 1, 2].map(() => ({
+                        tableCells: [{}],
+                        cantSplit: BooleanNumber.TRUE,
+                        trHeight: { val: { v: 80 }, hRule: TableRowHeightRule.EXACT },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: totalColumnWidth + 40, height: 125 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const viewModel = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+        try {
+            const snapshotSlices = () => skeleton.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map((item) => ({
+                tableId: item.tableId,
+                width: Math.round(item.width * 100) / 100,
+                left: Math.round(item.left * 100) / 100,
+                rowCount: item.rows.length,
+            })));
+            skeleton.calculate();
+            const syncSlices = snapshotSlices();
+            expect(syncSlices.flat().reduce((sum, slice) => sum + slice.rowCount, 0)).toBe(3);
+
+            skeleton.makeDirty(true);
+            const generation = skeleton.startIncrementalLayout({ reason: 'initial', anchor: 0 });
+            let complete = false;
+            for (let step = 0; step < 200; step++) {
+                const progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+                if (progress.complete) {
+                    complete = true;
+                    break;
+                }
+            }
+            expect(complete).toBe(true);
+            expect(snapshotSlices()).toEqual(syncSlices);
+        } finally {
+            skeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            univer.dispose();
+            measureSpy.mockRestore();
+        }
+    });
+
     it.each([false, true].flatMap((incremental) => [1, 2].map((columnCount) => ({ incremental, columnCount }))))('continues after the current inline table slice ($incremental/$columnCount columns)', ({ incremental, columnCount }) => {
         mockCanvasTextMetrics();
         const T = DataStreamTreeTokenType;
@@ -8708,6 +8808,87 @@ describe('doc skeleton', () => {
             const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
             expect(header.marginTop + header.skeDrawings.get('header')!.aTop).toBeCloseTo(physicalTop);
             expect(footerOrigin + footer.skeDrawings.get('footer')!.aTop).toBeCloseTo(physicalTop);
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+            measureSpy.mockRestore();
+        }
+    });
+
+    it('re-flows multi-line footer text around a bottom-margin wrapped drawing', () => {
+        const measureSpy = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const footerStream = '\bLine1\rLine2\rLine3\rLine4\r\n';
+        const model = new DocumentDataModel({
+            id: 'footer-wrap-margin-bottom',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginLeft: 40,
+                marginRight: 40,
+                marginTop: 50,
+                marginBottom: 50,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultFooterId: 'footer',
+            },
+            footers: {
+                footer: {
+                    footerId: 'footer',
+                    body: {
+                        dataStream: footerStream,
+                        paragraphs: [...footerStream.matchAll(/\r/g)].map((match) => ({
+                            startIndex: match.index!,
+                            paragraphId: `fp-${match.index}`,
+                            paragraphStyle: {
+                                spacingRule: SpacingRule.EXACT,
+                                lineSpacing: 16,
+                                spaceAbove: { v: 0 },
+                                spaceBelow: { v: 0 },
+                            },
+                        })),
+                        customBlocks: [{ startIndex: 0, blockId: 'footer-box' }],
+                    },
+                },
+            },
+            drawings: {
+                'footer-box': {
+                    unitId: 'footer-wrap-margin-bottom',
+                    subUnitId: 'footer-box',
+                    drawingId: 'footer-box',
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 100, height: 40 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const drawing = footer.skeDrawings.get('footer-box')!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(footerOrigin + drawing.aTop + drawing.height).toBeCloseTo(page.pageHeight - page.originMarginBottom);
+
+            const firstLine = footer.sections[0].columns[0].lines[0];
+            const textDivide = firstLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'L'))!;
+            expect(textDivide).toBeDefined();
+            expect(textDivide.left).toBeGreaterThanOrEqual(100);
         } finally {
             skeleton.dispose();
             view.dispose();

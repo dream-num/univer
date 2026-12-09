@@ -502,7 +502,7 @@ function _divideOperator(
         const { hyphenationZone } = sectionBreakConfig;
         if (fit.beyondWidth) {
             if (fit.alignmentTab && !shouldKeepOverflowingTextOnLine(sectionBreakConfig)) {
-                const retry = moveOrAlignWordTab(divide, glyphGroup, fit.alignmentTab);
+                const retry = tryMoveWordAlignmentTabToNextLine(divide, glyphGroup, fit.alignmentTab);
                 if (retry) {
                     updateDivideInfo(divide, { isFull: true });
                     _divideOperator(ctx, retry, pages, sectionBreakConfig, paragraphConfig, isParagraphFirstShapedText, breakPointType, defaultSpanMetrics);
@@ -689,6 +689,11 @@ function _appendOverflowingGlyphs(
     updateDivideInfo(divide, {
         isFull: true,
     });
+    const sealAlignmentTab = () => {
+        if (fit.alignmentTab) {
+            alignWordTabOnSealedDivide(divide, fit.alignmentTab);
+        }
+    };
     const hyphenLineCount = _getConsecutiveHyphenLineCount(divideInfo.divide);
     const { consecutiveHyphenLimit = Number.POSITIVE_INFINITY } = sectionBreakConfig;
 
@@ -704,12 +709,14 @@ function _appendOverflowingGlyphs(
             glyphGroup[0].content === DataStreamTreeTokenType.PARAGRAPH)
     ) {
         addGlyphToDivide(divide, glyphGroup, preOffsetLeft);
+        sealAlignmentTab();
     } else if (
         // If a line of text ends with consecutive spaces, the spaces should not be placed on the second line.
         divideInfo.isLast && !isGlyphGroupBeyondContentBox(glyphGroup, fitOffsetLeft, divide.width, drawingML) &&
         isGlyphGroupEndWithWhiteSpaces(glyphGroup, drawingML)
     ) {
         addGlyphToDivide(divide, glyphGroup, preOffsetLeft);
+        sealAlignmentTab();
     } else if (
         !isLast &&
         divide?.glyphGroup.length === 0 &&
@@ -752,6 +759,7 @@ function _appendOverflowingGlyphs(
         ) {
             // Preserve the shaped word when the obstacle, rather than the
             // column, is too narrow. Normal long-word breaking still applies.
+            sealAlignmentTab();
             _lineOperator(ctx, glyphGroup, pages, sectionBreakConfig, paragraphConfig, isParagraphFirstShapedText, breakPointType, defaultSpanMetrics);
             return;
         }
@@ -807,6 +815,7 @@ function _appendOverflowingGlyphs(
             }
             addGlyphToDivide(divide, sliceGlyphGroup, preOffsetLeft);
         }
+        sealAlignmentTab();
 
         if (glyphGroup.length) {
             if (!canStreamGlyphs) {
@@ -837,6 +846,7 @@ function _appendOverflowingGlyphs(
         }
     } else if (hyphenLineCount > consecutiveHyphenLimit) {
         const hyphenSliceGlyphGroup = _popHyphenSlice(divide);
+        sealAlignmentTab();
 
         if (hyphenSliceGlyphGroup.length > 0) {
             updateDivideInfo(divide, {
@@ -858,6 +868,7 @@ function _appendOverflowingGlyphs(
             defaultSpanMetrics
         );
     } else {
+        sealAlignmentTab();
         _divideOperator(
             ctx,
             glyphGroup,
@@ -1180,7 +1191,13 @@ function getLastWordAlignmentTab(
         !isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)) {
         return;
     }
-    const index = divide.glyphGroup.findLastIndex((glyph) => glyph.glyphType === GlyphType.TAB);
+    let index = -1;
+    for (let i = divide.glyphGroup.length - 1; i >= 0; i--) {
+        if (divide.glyphGroup[i].glyphType === GlyphType.TAB) {
+            index = i;
+            break;
+        }
+    }
     const tab = divide.glyphGroup[index];
     if (!tab || tab.ts?.positionedTab) {
         return;
@@ -1194,30 +1211,45 @@ function getLastWordAlignmentTab(
     }
 }
 
-function moveOrAlignWordTab(
+function getLastVisibleGlyphIndexAfterTab(glyphs: IDocumentSkeletonGlyph[], tabIndex: number): number {
+    let last = glyphs.length - 1;
+    while (last > tabIndex && (glyphs[last].width === 0 || !glyphs[last].content.trim())) {
+        last -= 1;
+    }
+    return last;
+}
+
+function tryMoveWordAlignmentTabToNextLine(
     divide: IDocumentSkeletonDivide,
     followingGlyphs: IDocumentSkeletonGlyph[],
     alignmentTab: NonNullable<ReturnType<typeof getLastWordAlignmentTab>>
 ): IDocumentSkeletonGlyph[] | undefined {
+    const { index } = alignmentTab;
+    const glyphs = divide.glyphGroup;
+    if (getLastVisibleGlyphIndexAfterTab(glyphs, index) !== index) {
+        return;
+    }
+    // The break is before the tab, provided the old divide has something to
+    // keep. On an empty line the usual long-word fallback makes progress.
+    const hasTextBefore = glyphs.slice(0, index).some((glyph) => glyph.width > 0);
+    const hasTextAfter = followingGlyphs.some((glyph) => glyph.width > 0 && glyph.content.trim());
+    if (hasTextBefore && hasTextAfter) {
+        return [...glyphs.splice(index), ...followingGlyphs];
+    }
+}
+
+function alignWordTabOnSealedDivide(
+    divide: IDocumentSkeletonDivide,
+    alignmentTab: NonNullable<ReturnType<typeof getLastWordAlignmentTab>>
+): void {
     const { index, start, stop, boundary } = alignmentTab;
     const glyphs = divide.glyphGroup;
     const tab = glyphs[index];
-    let last = glyphs.length - 1;
-    while (last > index && (glyphs[last].width === 0 || !glyphs[last].content.trim())) {
-        last -= 1;
-    }
-    if (last === index) {
-        // The break is before the tab, provided the old divide has something to
-        // keep. On an empty line the usual long-word fallback makes progress.
-        const hasTextBefore = glyphs.slice(0, index).some((glyph) => glyph.width > 0);
-        const hasTextAfter = followingGlyphs.some((glyph) => glyph.width > 0 && glyph.content.trim());
-        if (hasTextBefore && hasTextAfter) {
-            return [...glyphs.splice(index), ...followingGlyphs];
-        }
+    if (!tab || tab.tabAlignedNumberWidth != null) {
         return;
     }
-
-    if (tab.tabAlignedNumberWidth != null) {
+    const last = getLastVisibleGlyphIndexAfterTab(glyphs, index);
+    if (last <= index) {
         return;
     }
     // Only the part of the field that stayed in this divide contributes to alignment.
@@ -1273,7 +1305,9 @@ function _adjustIncomingTabStops(
                     glyph.width = Math.max(0, width);
                     glyph.tabLeader = stop.leader;
                 }
+                const fullColumnWidth = divide.parent?.parent?.width ?? divide.width;
                 if (wordAlignment && width <= 0 && glyph.tabFirstTokenWidth && position > origin &&
+                    glyph.tabFirstTokenWidth <= fullColumnWidth &&
                     !(allowNumericTabOverflow && glyph.tabAlignedNumberWidth != null)) {
                     const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, position, stop, columnTabTolerance);
                     wrapTab ||= position + glyph.tabFirstTokenWidth > Math.max(origin + divide.width, boundary);
@@ -1373,7 +1407,7 @@ function getWordAlignmentTabOffset(stop: ITabStop, tabStart: number, fieldWidth:
     // The column boundary remains the usable stop for imported positions just
     // outside the column, including the permitted legacy twip roundoff.
     const offset = Math.min(stop.offset, boundary) - alignmentWidth;
-    return stop.offset < boundary && offset + fieldWidth > boundary && offset > tabStart
+    return offset + fieldWidth > boundary && offset > tabStart
         ? boundary - fieldWidth
         : offset;
 }

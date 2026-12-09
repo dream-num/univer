@@ -570,6 +570,151 @@ describe('documents render', () => {
         }
     });
 
+    it('inherits enclosing cell shading for automatic text inside a nested table cell', () => {
+        const T = DataStreamTreeTokenType;
+        const innerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}N\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const outerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${innerTable}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${outerTable}\r\n`;
+        const innerStart = outerTable.indexOf(innerTable);
+        const bed = createParagraphLayoutTestBed('N', {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p-${match.index}`,
+                })),
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match) => ({
+                    startIndex: match.index!,
+                    sectionId: `s-${match.index}`,
+                })),
+                tables: [
+                    { tableId: 'outer', startIndex: 0, endIndex: outerTable.length },
+                    { tableId: 'inner', startIndex: innerStart, endIndex: innerStart + innerTable.length },
+                ],
+            },
+            tableSource: {
+                outer: {
+                    tableId: 'outer',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    tableRows: [{
+                        tableCells: [{ backgroundColor: { rgb: '#c00000' } }],
+                        trHeight: { val: { v: 40 }, hRule: TableRowHeightRule.AT_LEAST },
+                    }],
+                },
+                inner: {
+                    tableId: 'inner',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 120 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 120 } } }],
+                    tableRows: [{
+                        tableCells: [{}],
+                        trHeight: { val: { v: 24 }, hRule: TableRowHeightRule.AT_LEAST },
+                    }],
+                },
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const documents = bed.injector.createInstance(Documents, 'nested-cell-auto-text-color', skeleton);
+        try {
+            skeleton.calculate();
+            scene.addObject(documents, 1);
+            const ctx = canvas.getContext();
+            const textColors = new Map<string, string>();
+            vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
+                textColors.set(String(text), String(ctx.fillStyle));
+            });
+            documents.draw(ctx);
+            expect(textColors.get('N')).toBe('#ffffff');
+        } finally {
+            documents.dispose();
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
+    it('uses resolved automatic text color for auto-colored underlines over dark shading while preserving explicit underline color', () => {
+        const content = 'AutoDark';
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+            body: {
+                paragraphs: [{
+                    startIndex: content.length,
+                    paragraphId: 'shaded',
+                    paragraphStyle: {
+                        shading: { backgroundColor: { rgb: '#c00000' } },
+                    },
+                }],
+                textRuns: [
+                    {
+                        st: 0,
+                        ed: 4,
+                        ts: {
+                            ul: { s: BooleanNumber.TRUE, c: BooleanNumber.FALSE, cl: { rgb: 'auto' } },
+                        },
+                    },
+                    {
+                        st: 4,
+                        ed: 8,
+                        ts: {
+                            ul: { s: BooleanNumber.TRUE, c: BooleanNumber.FALSE, cl: { rgb: '#000000' } },
+                        },
+                    },
+                ],
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const documents = bed.injector.createInstance(Documents, 'auto-underline-color', skeleton);
+        try {
+            skeleton.calculate();
+            scene.addObject(documents, 1);
+            const ctx = canvas.getContext();
+            const strokeColors: string[] = [];
+            vi.spyOn(ctx, 'stroke').mockImplementation(() => {
+                strokeColors.push(String(ctx.strokeStyle));
+            });
+            documents.draw(ctx);
+            expect(strokeColors).toContain('#ffffff');
+            expect(strokeColors).toContain('#000000');
+        } finally {
+            documents.dispose();
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
     it.each([1, 2])('renders text on a narrow translated print page at scale %s', (scale) => {
         const bed = createParagraphLayoutTestBed('Visible text', {
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 300, height: 240 }, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 },

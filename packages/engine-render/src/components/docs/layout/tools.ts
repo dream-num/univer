@@ -1658,7 +1658,7 @@ export function getPositionHorizon(
     }
 }
 
-interface IStoryPageVerticalGeometry {
+export interface IStoryPageVerticalGeometry {
     pageHeight: number;
     marginTop: number;
     marginBottom: number;

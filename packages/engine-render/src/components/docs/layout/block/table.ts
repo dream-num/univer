@@ -63,9 +63,15 @@ const TABLE_LAYOUT_MEASUREMENT_TOLERANCE = 0.01;
 const tableLayoutWidths = new WeakMap<IDocumentSkeletonTable, number>();
 // Body, header and footer streams can share both table IDs and character offsets.
 const precomputedTableSkeletons = new WeakMap<ILayoutContext, WeakMap<DataStreamTreeNode, IDocumentSkeletonTable>>();
+interface IPrecomputedSlicedTableSkeleton {
+    availableWidth: number;
+    availableHeight: number;
+    result: ISlicedTableSkeletonParams;
+}
+
 const precomputedSlicedTableSkeletons = new WeakMap<
     ILayoutContext,
-    WeakMap<DataStreamTreeNode, { availableWidth: number; availableHeight: number; result: ISlicedTableSkeletonParams }>
+    WeakMap<DataStreamTreeNode, IPrecomputedSlicedTableSkeleton[]>
 >();
 
 export interface ITableSkeletonBuildState {
@@ -858,7 +864,26 @@ export function cachePrecomputedSlicedTableSkeletons(
         cache = new WeakMap();
         precomputedSlicedTableSkeletons.set(ctx, cache);
     }
-    cache.set(tableNode, { availableWidth, availableHeight, result });
+    const entries = cache.get(tableNode) ?? [];
+    const existingIndex = entries.findIndex((entry) =>
+        isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
+        Math.abs(entry.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
+    );
+    const nextEntry = { availableWidth, availableHeight, result };
+    if (existingIndex >= 0) {
+        entries[existingIndex] = nextEntry;
+    } else {
+        entries.push(nextEntry);
+    }
+    cache.set(tableNode, entries);
+}
+
+export function clearPrecomputedSlicedTableSkeletons(
+    ctx: ILayoutContext,
+    tableNode: DataStreamTreeNode
+): void {
+    precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
+    precomputedTableSkeletons.get(ctx)?.delete(tableNode);
 }
 
 function _finishTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): void {
@@ -888,14 +913,16 @@ export function createTableSkeletons(
     const skeTables: IDocumentSkeletonTable[] = [];
     const { startIndex, endIndex, children: rowNodes } = tableNode;
     const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig);
-    const precomputedSliced = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
-    if (
-        precomputedSliced != null &&
-        isSameTableLayoutWidth(precomputedSliced.availableWidth, availableWidth) &&
-        Math.abs(precomputedSliced.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
-    ) {
-        precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
-        precomputedTableSkeletons.get(ctx)?.delete(tableNode);
+    const precomputedEntries = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
+    const precomputedSliced = precomputedEntries?.find((entry) =>
+        isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
+        Math.abs(entry.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
+    );
+    if (precomputedSliced != null) {
+        if (ctx.deferSlicedTableLayout == null) {
+            precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
+            precomputedTableSkeletons.get(ctx)?.delete(tableNode);
+        }
         return precomputedSliced.result;
     }
 

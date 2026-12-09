@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'منخفض',
             superscript: 'مرتفع',
             underline: 'تسطير',
+            underlineStyle: {
+                single: 'مفرد',
+                double: 'مزدوج',
+                dotted: 'منقّط',
+                dashed: 'متقطّع',
+                heavyDash: 'متقطّع سميك',
+                heavyDashDot: 'شرطة ونقطة سميكة',
+                thick: 'سميك',
+                wave: 'متموّج',
+                doubleWave: 'متموّج مزدوج',
+            },
             textColor: {
                 main: 'لون النص',
             },

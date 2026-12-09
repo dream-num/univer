@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Subíndex',
             superscript: 'Superíndex',
             underline: 'Subratllat',
+            underlineStyle: {
+                single: 'Simple',
+                double: 'Doble',
+                dotted: 'De punts',
+                dashed: 'De guions',
+                heavyDash: 'De guions gruixuts',
+                heavyDashDot: 'De guions i punts gruixuts',
+                thick: 'Gruixut',
+                wave: 'Ondulat',
+                doubleWave: 'Ondulat doble',
+            },
             textColor: {
                 main: 'Color del text',
             },

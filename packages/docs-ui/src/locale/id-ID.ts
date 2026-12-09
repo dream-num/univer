@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Subskrip',
             superscript: 'Superskrip',
             underline: 'Garis bawah',
+            underlineStyle: {
+                single: 'Tunggal',
+                double: 'Ganda',
+                dotted: 'Titik-titik',
+                dashed: 'Putus-putus',
+                heavyDash: 'Putus-putus tebal',
+                heavyDashDot: 'Setrip-titik tebal',
+                thick: 'Tebal',
+                wave: 'Bergelombang',
+                doubleWave: 'Gelombang ganda',
+            },
             textColor: {
                 main: 'Warna teks',
             },

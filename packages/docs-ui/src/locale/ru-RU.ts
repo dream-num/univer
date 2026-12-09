@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Нижний индекс',
             superscript: 'Верхний индекс',
             underline: 'Подчеркнутый',
+            underlineStyle: {
+                single: 'Одинарная',
+                double: 'Двойная',
+                dotted: 'Точечная',
+                dashed: 'Штриховая',
+                heavyDash: 'Толстая штриховая',
+                heavyDashDot: 'Толстая штрихпунктирная',
+                thick: 'Толстая',
+                wave: 'Волнистая',
+                doubleWave: 'Двойная волнистая',
+            },
             textColor: {
                 main: 'Цвет текста',
             },

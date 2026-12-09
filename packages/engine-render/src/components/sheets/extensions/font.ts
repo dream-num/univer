@@ -122,7 +122,7 @@ interface IRenderFontContext {
     /** Sheet content bounds, retaining a two-physical-pixel antialiasing halo. */
     viewBound?: IBoundRectNoAngle;
     glyphClipBound?: IBoundRectNoAngle;
-    cacheDocumentGlyphs?: boolean;
+    /** Physical damage clip used to match incremental text with full redraws. */
     textClipBound?: IBoundRectNoAngle;
 }
 
@@ -265,7 +265,6 @@ export class Font extends SheetExtension {
             checkOutOfViewBound: checkOutOfViewBound || true,
             diffRanges: verticalOverflow ? plainTextRanges : diffRanges,
             spreadsheetSkeleton,
-            cacheDocumentGlyphs,
             textClipBound: moreBoundsInfo.textClipBound,
         } as IRenderFontContext;
         ctx.save();
@@ -523,7 +522,7 @@ export class Font extends SheetExtension {
 
         ctx.translate(renderFontCtx.startX + FIX_ONE_PIXEL_BLUR_OFFSET, renderFontCtx.startY + FIX_ONE_PIXEL_BLUR_OFFSET);
         if (fontCache.documentSkeleton) {
-            if (renderFontCtx.cacheDocumentGlyphs || !textClipBound) {
+            if (this.constructor !== Font || !textClipBound) {
                 this._renderDocuments(ctx, row, col, renderFontCtx, spreadsheetSkeleton.overflowCache);
             } else {
                 this._primitiveCache.draw(ctx, () => this._renderDocuments(ctx, row, col, renderFontCtx, spreadsheetSkeleton.overflowCache), fontCache.shrinkScale ? undefined : textClipBound, renderFontCtx.textClipBound, true);

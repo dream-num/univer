@@ -238,6 +238,29 @@ describe('SheetRangeThemeModel', () => {
         expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeUndefined();
     });
 
+    it('should evict pre-primed row visibility on ruleless sheets when marked dirty', () => {
+        const stripedTheme = new RangeThemeStyle('ruleless-dirty-theme', {
+            firstRowStyle: { bg: { rgb: '#ffffff' } },
+            secondRowStyle: { bg: { rgb: '#eeeeee' } },
+            lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+        });
+        model.registerRangeThemeStyle(unitId, stripedTheme);
+
+        // Prime visibility while the sheet has no rules, then hide/filter rows and mark dirty.
+        model.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
+        filteredRows.add(1);
+        filteredRows.add(4);
+        model.markZebraCrossingCacheDirty(unitId, subUnitId);
+
+        const range: IRange = { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 };
+        model.registerRangeThemeRule('ruleless-dirty-theme', { unitId, subUnitId, range });
+
+        expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bg?.rgb).toBe('#ffffff');
+        expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bg?.rgb).toBe('#eeeeee');
+        expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeDefined();
+        expect(model.getCellStyle(unitId, subUnitId, 4, 0)?.bd?.b).toBeUndefined();
+    });
+
     it('should serialize/deserialize and remove unit resources', () => {
         const customTheme = new RangeThemeStyle('json-theme', {
             wholeStyle: { bg: { rgb: '#ddddee' } as any },

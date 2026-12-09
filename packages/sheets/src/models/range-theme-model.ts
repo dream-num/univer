@@ -199,11 +199,11 @@ export class SheetRangeThemeModel extends Disposable {
 
     /** @internal */
     markZebraCrossingCacheDirty(unitId: string, subUnitId: string): void {
+        this._rowVisibleFuncSet.get(unitId)?.delete(subUnitId);
         if (!this._zebraCrossingCacheMap.get(unitId)?.get(subUnitId)?.size) {
             return;
         }
 
-        this._rowVisibleFuncSet.get(unitId)?.delete(subUnitId);
         let dirtySheets = this._dirtyZebraSheets.get(unitId);
         if (!dirtySheets) {
             dirtySheets = new Set();

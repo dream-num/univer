@@ -329,6 +329,58 @@ describe('test controller of sheets filter', () => {
         }
     });
 
+    it('isolates filter subscriptions when unitId and subUnitId contain NUL characters', () => {
+        const headless = new Univer();
+        try {
+            headless.registerPlugin(UniverSheetsPlugin);
+            headless.registerPlugin(UniverSheetsFilterPlugin);
+            const range = { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 };
+
+            const createBookData = (unitId: string, subUnitId: string): IWorkbookData => {
+                const base = testWorkbookDataWithFilterFactory();
+                const sheet = { ...base.sheets.sheet1, id: subUnitId };
+                return {
+                    ...base,
+                    id: unitId,
+                    sheetOrder: [subUnitId],
+                    sheets: { [subUnitId]: sheet },
+                };
+            };
+
+            const firstTarget = { unitId: 'a', subUnitId: 'b\0c' };
+            const secondTarget = { unitId: 'a\0b', subUnitId: 'c' };
+            headless.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, createBookData(firstTarget.unitId, firstTarget.subUnitId));
+            headless.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, createBookData(secondTarget.unitId, secondTarget.subUnitId));
+
+            const injector = headless.__getInjector();
+            injector.get(IUniverInstanceService).focusUnit(firstTarget.unitId);
+            const commands = injector.get(ICommandService);
+            const themes = injector.get(SheetRangeThemeModel);
+            for (const target of [firstTarget, secondTarget]) {
+                const theme = new RangeThemeStyle('nul-key-theme', {
+                    lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+                });
+                themes.registerRangeThemeStyle(target.unitId, theme);
+                themes.registerRangeThemeRule(theme.getName(), { ...target, range });
+            }
+
+            expect(commands.syncExecuteCommand(SetSheetsFilterRangeMutation.id, { ...firstTarget, range })).toBe(true);
+            expect(themes.getCellStyle(firstTarget.unitId, firstTarget.subUnitId, 4, 0)?.bd?.b).toBeDefined();
+
+            expect(commands.syncExecuteCommand(SetSheetsFilterRangeMutation.id, { ...secondTarget, range })).toBe(true);
+            expect(commands.syncExecuteCommand(SetSheetsFilterCriteriaMutation.id, {
+                ...firstTarget,
+                col: 0,
+                criteria: { colId: 0, filters: { filters: ['A2', 'A'] } },
+            })).toBe(true);
+
+            expect(themes.getCellStyle(firstTarget.unitId, firstTarget.subUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(themes.getCellStyle(firstTarget.unitId, firstTarget.subUnitId, 4, 0)?.bd?.b).toBeUndefined();
+        } finally {
+            headless.dispose();
+        }
+    });
+
     describe('test remote structural range transforms', () => {
         it('shifts a filter range by the full inserted row count even when the insert ends beyond it', () => {
             const controller = get(SheetsFilterController);

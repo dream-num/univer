@@ -68,6 +68,7 @@ import { BreakLineCommand } from '../../../commands/commands/break-line.command'
 import { IMEInputCommand } from '../../../commands/commands/ime-input.command';
 import { DocAutoFormatService } from '../../../services/doc-auto-format.service';
 import { DocIMEInputManagerService } from '../../../services/doc-ime-input-manager.service';
+import { DocLayoutCoordinatorService } from '../../../services/doc-layout-coordinator.service';
 import { DocLayoutInteractionService } from '../../../services/doc-layout-interaction.service';
 import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import { DocMobileElementMenuService } from '../../../services/doc-mobile-element-menu.service';
@@ -418,6 +419,35 @@ describe('DocRenderController bounded input publication', () => {
         }
     });
 
+    it('hands off the range extended by idle lookahead before the Worker starts', async () => {
+        vi.useFakeTimers();
+        const idle: Array<() => void> = [];
+        vi.stubGlobal('requestIdleCallback', (run: () => void) => idle.push(run));
+        const editor = createEditor(500, false, false, DocumentFlavor.MODERN);
+        try {
+            const end = 200;
+            const extend = vi.spyOn(editor.skeleton, 'extendContinuousInteraction').mockReturnValue(end);
+            const handoff = vi.spyOn(DocLayoutCoordinatorService.prototype, 'scheduleWorker');
+            expect(await editor.commands.executeCommand(InsertTextCommand.id, {
+                unitId: editor.unitId,
+                range: { startOffset: 5, endOffset: 5, collapsed: true },
+                body: { dataStream: 'X' },
+            })).toBe(true);
+            for (let frame = 0; frame < 60 && !extend.mock.calls.length; frame++) {
+                await vi.advanceTimersByTimeAsync(10);
+                for (const run of idle.splice(0)) run();
+            }
+            expect(extend).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(handoff).toHaveBeenCalledOnce();
+            expect(handoff.mock.calls[0][4]).toEqual(expect.objectContaining({ mode: 'continuous', endOffset: end }));
+        } finally {
+            editor.dispose();
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        }
+    });
+
     it('keeps short Modern edits and spaces complete while Worker initialization is pending', async () => {
         const editor = createEditor(3, false, false, DocumentFlavor.MODERN);
         try {
@@ -443,11 +473,20 @@ describe('DocRenderController bounded input publication', () => {
             await Promise.resolve();
             expect(editor.model.getBody()?.dataStream.startsWith('HelloA 中B\rC world')).toBe(true);
             expect(editor.skeleton.getLayoutProgress()?.complete ?? true).toBe(true);
+            const body = editor.model.getBody()!.dataStream;
+            const tail = body.indexOf('Paragraph 2') + 'Paragraph 2'.length;
+            editor.selection.replaceDocRanges([{ startOffset: tail, endOffset: tail }], true, { shouldFocus: false });
+            editor.input.textContent = 'D';
+            editor.input.dispatchEvent(new InputEvent('input', { data: 'D', inputType: 'insertText' }));
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(editor.model.getBody()!.dataStream).toBe(`${body.slice(0, tail)}D${body.slice(tail)}`);
+            expect(editor.skeleton.hasCompleteLayout()).toBe(true);
             await vi.advanceTimersByTimeAsync(1_000);
             expect(editor.startWorkerLayout).toHaveBeenCalledTimes(1);
             expect(beginExternalLayout).not.toHaveBeenCalled();
             expect(applyLayoutPublication).not.toHaveBeenCalled();
-            expect(editor.selection.getActiveTextRange()?.endOffset).toBe(11);
+            expect(editor.selection.getActiveTextRange()?.endOffset).toBe(tail + 1);
         } finally {
             editor.dispose();
         }
@@ -472,6 +511,41 @@ describe('DocRenderController bounded input publication', () => {
             expect(pages.every((page) => page.sections.length > 0)).toBe(true);
         } finally {
             editor.dispose();
+        }
+    });
+
+    it('retains the displayed caret page while the Worker paginates a later edit', async () => {
+        vi.useFakeTimers();
+        const editor = createEditor(80, false);
+        try {
+            const page = editor.skeleton.getSkeletonData()!.pages[0];
+            const change = page.ed + 5;
+            expect(editor.skeleton.getSkeletonData()!.pages.length).toBeGreaterThan(1);
+            vi.spyOn(editor.skeleton, 'getAppliedPaginatedLayoutVersion').mockReturnValue('acknowledged');
+            const prepare = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
+            editor.render.with(DocRenderController).reRender(editor.unitId, change, {
+                oldStart: change,
+                oldEnd: change + 1,
+                newEnd: change + 1,
+            }, 5);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(prepare).not.toHaveBeenCalled();
+            expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
+            expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
+
+            expect(editor.skeleton.getLayoutProgress()?.reason).toBe('edit');
+            editor.render.with(DocRenderController).reRender(editor.unitId, change + 2, {
+                oldStart: change + 2,
+                oldEnd: change + 3,
+                newEnd: change + 3,
+            }, 5);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(prepare).not.toHaveBeenCalled();
+            expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
+            expect(editor.startWorkerLayout).toHaveBeenCalledTimes(2);
+        } finally {
+            editor.dispose();
+            vi.useRealTimers();
         }
     });
 

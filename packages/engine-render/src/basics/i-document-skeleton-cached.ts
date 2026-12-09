@@ -20,6 +20,7 @@ import type {
     DataStreamTreeTokenType,
     IColorStyle,
     IDocDrawingBase,
+    IMargin,
     INestingLevel,
     IParagraphBorder,
     IParagraphProperties,
@@ -46,6 +47,8 @@ export interface IDocumentSkeletonCached extends ISkeletonResourceReference {
 }
 
 export interface IParagraphList {
+    /** Child counters closed by this parent, retained across Worker transfer for earlier edit checkpoints. */
+    closedLevels?: IParagraphList[][];
     bullet: IDocumentSkeletonBullet;
     paragraph: IDocumentLayoutParagraph;
 }
@@ -90,7 +93,14 @@ export enum DocumentSkeletonPageType {
     NOTE,
 };
 
+/** Visible divide ranges relative to the physical page start, including nested cell ownership. */
+export interface IDocumentPageCharacterIndex {
+    ranges: number[];
+    children?: { start: number; end: number; index: IDocumentPageCharacterIndex }[];
+}
+
 export interface IDocumentSkeletonPage {
+    characterIndex?: IDocumentPageCharacterIndex;
     /**
      * Preserves page geometry while incremental pagination rebuilds a later page.
      * A placeholder can retain cloned flow nodes as a non-interactive visual preview;
@@ -146,6 +156,8 @@ export interface IDocumentSkeletonPage {
     ed: number; // endIndex
     /** Whether this cell page is only a layout placeholder covered by a merged cell. */
     isMergedCellCovered?: boolean;
+    /** Identity of the sole editable paragraph when a retained cell was laid out empty. */
+    emptyCellParagraphId?: string;
     skeDrawings: Map<string, IDocumentSkeletonDrawing>;
     skeTables: Map<string, IDocumentSkeletonTable>; // table skeletons in the page
     skeColumnGroups: Map<string, IDocumentSkeletonColumnGroup>; // column group skeletons in the page
@@ -176,7 +188,17 @@ export interface IDocumentSkeletonNote {
 
 export interface IDocumentSkeletonHeaderFooter extends IDocumentSkeletonPage {}
 
+export type IDocumentSectionPageGeometry = Pick<
+    IDocumentSkeletonPage,
+    'pageWidth' | 'pageHeight' | 'pageOrient' | 'originMarginTop' | 'originMarginBottom' |
+    'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
+>;
+
 export interface IDocumentSkeletonSection {
+    /** Original geometry when a continuous section was merged into a page with different margins or dimensions. */
+    sourcePageGeometry?: IDocumentSectionPageGeometry;
+    /** Authored margins when this section continued on a physical page with different margins. */
+    declaredMargins?: IMargin;
     columns: IDocumentSkeletonColumn[];
     colCount: number; // column count
     // section coordinate system relative to page

@@ -210,6 +210,8 @@ describe('doc hyperlink popup operations', () => {
         const layout = univer.__getInjector().get(ILayoutService);
         const focus = layout.registerFocusHandler(UniverInstanceType.UNIVER_DOC, () => input.focus());
         const replaceDocRanges = vi.spyOn(selectionManager, 'replaceDocRanges');
+        popupService.showInfoPopup({ unitId, linkId: 'bookmark-link', segmentId: '', startIndex: 6, endIndex: 10 });
+        expect(popupService.showing?.linkId).toBe('bookmark-link');
 
         const result = await commandService.executeCommand(ClickDocHyperLinkOperation.id, {
             unitId,
@@ -225,6 +227,7 @@ describe('doc hyperlink popup operations', () => {
             { preserveCaret: true }
         );
         expect(document.activeElement).toBe(input);
+        expect(popupService.showing).toBeNull();
         focus.dispose();
         input.remove();
     });

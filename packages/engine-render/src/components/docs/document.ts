@@ -83,6 +83,7 @@ import { getTableIdAndSliceIndex } from './layout/block/table';
 import { resolveHeaderFooterFieldGlyph } from './layout/header-footer-field';
 import { getTextHorizontalScale } from './layout/model/glyph';
 import { getPlainTextLineInkBounds } from './layout/model/line';
+import { resolvePageReferenceGlyphs } from './layout/page-reference-glyphs';
 import { FontCache } from './layout/shaping-engine/font-cache';
 import { getColorStyleForCanvas } from './layout/style/color';
 import {
@@ -122,6 +123,8 @@ interface IDocumentTablePaintExtension {
     uKey: string;
     /** Inclusive body offsets whose table glyphs must be dispatched even offscreen. */
     getOffscreenTablePaintRanges?(): readonly (readonly [number, number])[] | undefined;
+    /** Without a declaration, every body custom range can require offscreen glyph dispatch. */
+    needsOffscreenTableCustomRange?(range: ICustomRange): boolean;
 }
 
 function canCullWithCanvasState(ctx: UniverRenderingContext): boolean {
@@ -186,7 +189,7 @@ function getSpacedTableFrame(table: IDocumentSkeletonTable) {
     };
 }
 
-function getTablePaintExtent(table: IDocumentSkeletonTable): ITablePaintExtent | null {
+function getTablePaintExtent(table: IDocumentSkeletonTable, traditional: boolean): ITablePaintExtent | null {
     let top = 0;
     let bottom = table.height;
     let maxBorderWidth = 1;
@@ -195,6 +198,10 @@ function getTablePaintExtent(table: IDocumentSkeletonTable): ITablePaintExtent |
         // A merged cell can extend past the row that owns its content and borders.
         top = Math.min(top, row.top);
         for (const cell of row.cells) {
+            // A floating nested table is painted outside its cell clip in paginated documents.
+            if (traditional && cell.skeTables.size && [...cell.skeTables.values()].some((nested) => nested.tableSource.textWrap === TableTextWrapType.WRAP)) {
+                return null;
+            }
             if (!shouldClipNestedPageContent(cell) || ![cell.pageHeight, cell.pageWidth].every(Number.isFinite) ||
                 cell.pageHeight < 0 || cell.pageWidth < 0) {
                 return null;
@@ -390,6 +397,7 @@ function resolveHeaderFooterFieldGlyphGroup(
 }
 
 export interface IDocumentOffsetConfig extends IPageMarginLayout {
+    pageAlignmentWidth?: number;
     docsLeft: number;
     docsTop: number;
     documentTransform: Transform;
@@ -440,6 +448,7 @@ export class Documents extends DocComponent {
         revision: number;
         ranges: readonly ICustomRange[];
         intervals: [number, number][] | null;
+        extensions: readonly IDocumentTablePaintExtension[];
     };
 
     private readonly _tablePaintExtents = new WeakMap<IDocumentSkeletonCached, WeakMap<IDocumentSkeletonTable, ITablePaintExtent | null>>();
@@ -506,6 +515,7 @@ export class Documents extends DocComponent {
 
         return {
             documentTransform,
+            pageAlignmentWidth: this.pageAlignmentWidth,
             pageLayoutType,
             pageMarginLeft,
             pageMarginTop,
@@ -527,12 +537,7 @@ export class Documents extends DocComponent {
             );
             const skeleton = this.getSkeleton();
             if (drawingHit && skeleton) {
-                const node = skeleton.findNodeByCoord(
-                    this.getInverseCoord(coord),
-                    this.pageLayoutType,
-                    this.pageMarginLeft,
-                    this.pageMarginTop
-                );
+                const node = skeleton.findNodeByCoord(this.getInverseCoord(coord), this.getOffsetConfig());
                 if (node?.isInsideGlyph) {
                     return true;
                 }
@@ -557,6 +562,7 @@ export class Documents extends DocComponent {
         const { docsLeft } = this.getOffsetConfig();
         return documentSkeletonTableIterator(pages, {
             includeCells: false,
+            pageAlignmentWidth: this.pageAlignmentWidth,
             pageMarginTop: this.pageMarginTop,
             resolveViewport: false,
             skeFooters,
@@ -632,7 +638,7 @@ export class Documents extends DocComponent {
             extension.clearCache();
         }
 
-        const canClipTables = isContinuousLayout && !this._glyphPaintSink && viewportRenderClips.has(ctx);
+        const canClipTables = (isContinuousLayout || isTraditionalLayout) && ctx.__mode !== 'printing' && !this._glyphPaintSink && viewportRenderClips.has(ctx);
         let extensionTablePaintRanges: readonly [number, number][] | null | undefined;
         const backgroundExtension = extensions.find((e) => e.uKey === 'DefaultDocsBackgroundExtension');
         const preTextBackgroundExtensions = extensions.filter((e) => e.type === DOCS_EXTENSION_TYPE.BACKGROUND);
@@ -640,13 +646,25 @@ export class Documents extends DocComponent {
             .filter((e) => e.type === DOCS_EXTENSION_TYPE.SPAN && e.uKey !== 'DefaultDocsBackgroundExtension');
 
         // broadcasting the pageTop and pageLeft for each page in the document with multiple pages.
-        let pageTop = 0;
-        let pageLeft = 0;
+        const alignmentWidth = ctx.__mode === 'printing' ? undefined : this.pageAlignmentWidth;
 
         for (let i = 0, len = pages.length; i < len; i++) {
             const page = pages[i];
+            const pageLeft = this._drawLiquid.alignPage(page, alignmentWidth);
+            const pageTop = this._drawLiquid.y;
             const firstPageInSection = !renderedSections.has(page.sectionId);
             renderedSections.add(page.sectionId);
+            if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
+                this._drawLiquid.translatePage(
+                    page,
+                    this.pageLayoutType,
+                    this.pageMarginLeft,
+                    this.pageMarginTop
+                );
+
+                continue;
+            }
+
             const pageBorders = (page.sectionId == null ? undefined : sectionBorders.get(page.sectionId)) ?? dataModel?.documentStyle.pageBorders;
             const {
                 marginTop: pagePaddingTop = 0,
@@ -690,19 +708,6 @@ export class Documents extends DocComponent {
             const vertexAngle = degToRad(vertexAngleDeg);
             const finalAngle = vertexAngle - centerAngle;
 
-            if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
-                const { x, y } = this._drawLiquid.translatePage(
-                    page,
-                    this.pageLayoutType,
-                    this.pageMarginLeft,
-                    this.pageMarginTop
-                );
-                pageLeft += x;
-                pageTop += y;
-
-                continue;
-            }
-
             const clipsToPhysicalPage = isTraditionalLayout && Number.isFinite(pageWidth) && Number.isFinite(page.pageHeight);
             if (clipsToPhysicalPage) {
                 ctx.save();
@@ -717,13 +722,14 @@ export class Documents extends DocComponent {
 
             if (skeTables.size > 0) {
                 let tables: Iterable<[string, IDocumentSkeletonTable]> = skeTables;
+                const visibleRows = isContinuousLayout && canClipTables ? new Map<IDocumentSkeletonTable, IDocumentSkeletonRow[]>() : undefined;
                 if (canClipTables && centerAngle === 0 && vertexAngle === 0 && !renderConfig.stackedText &&
                     renderConfig.useCustomGlyphRenderer !== BooleanNumber.TRUE && renderConfig.paintTextOutline !== BooleanNumber.TRUE) {
                     if (extensionTablePaintRanges === undefined) {
                         extensionTablePaintRanges = getExtensionTablePaintRanges(extensions) ?? null;
                     }
                     if (extensionTablePaintRanges != null) {
-                        tables = this._getTablesInViewport(ctx, page, skeletonData, dataModel, extensionTablePaintRanges);
+                        tables = this._getTablesInViewport(ctx, page, skeletonData, dataModel, extensionTablePaintRanges, extensions, visibleRows);
                     }
                 }
                 ctx.save();
@@ -741,7 +747,8 @@ export class Documents extends DocComponent {
                     vertexAngle,
                     renderConfig,
                     parentScale,
-                    bodyFieldContext
+                    bodyFieldContext,
+                    visibleRows
                 );
                 ctx.restore();
             }
@@ -879,19 +886,20 @@ export class Documents extends DocComponent {
                 ctx,
             });
 
-            const { x, y } = this._drawLiquid.translatePage(
+            this._drawLiquid.translatePage(
                 page,
                 this.pageLayoutType,
                 this.pageMarginLeft,
                 this.pageMarginTop
             );
-            pageLeft += x;
-            pageTop += y;
         }
         this._glyphPaintSink?.(this._glyphPaints);
     }
 
-    private _getTablePaintRanges(model: DocumentDataModel | undefined): readonly [number, number][] | null {
+    private _getTablePaintRanges(
+        model: DocumentDataModel | undefined,
+        extensions: readonly IDocumentTablePaintExtension[]
+    ): readonly [number, number][] | null {
         const ranges = model?.getBody?.()?.customRanges;
         if (ranges != null && !Array.isArray(ranges)) {
             this._tablePaintRanges = undefined;
@@ -904,7 +912,10 @@ export class Documents extends DocComponent {
 
         const revision = model.getMutationRevision();
         let index = this._tablePaintRanges;
-        if (index?.model !== model || index.revision !== revision || index.ranges !== ranges) {
+        if (index?.model !== model || index.revision !== revision || index.ranges !== ranges ||
+            index.extensions.length !== extensions.length || extensions.some((extension, i) => extension !== index!.extensions[i])) {
+            const consumers = extensions.filter((extension) => !isBuiltInDocumentExtension(extension));
+            const declared = consumers.length > 0 && consumers.every((extension) => typeof extension.needsOffscreenTableCustomRange === 'function');
             let intervals: [number, number][] | null = [];
             for (const range of ranges) {
                 if (range == null || !hasValidTablePaintOffsets(range.startIndex, range.endIndex)) {
@@ -912,9 +923,11 @@ export class Documents extends DocComponent {
                     intervals = null;
                     break;
                 }
-                intervals.push([range.startIndex, range.endIndex]);
+                if (!declared || consumers.some((extension) => extension.needsOffscreenTableCustomRange!(range))) {
+                    intervals.push([range.startIndex, range.endIndex]);
+                }
             }
-            index = { model, revision, ranges, intervals: intervals && mergeIntervals(intervals) };
+            index = { model, revision, ranges, extensions, intervals: intervals && mergeIntervals(intervals) };
             this._tablePaintRanges = index;
         }
         return index.intervals;
@@ -925,7 +938,9 @@ export class Documents extends DocComponent {
         page: IDocumentSkeletonPage,
         skeletonData: IDocumentSkeletonCached,
         dataModel: DocumentDataModel | undefined,
-        extensionRanges: readonly [number, number][]
+        extensionRanges: readonly [number, number][],
+        extensions: readonly IDocumentTablePaintExtension[],
+        visibleRows?: Map<IDocumentSkeletonTable, IDocumentSkeletonRow[]>
     ): Iterable<[string, IDocumentSkeletonTable]> {
         const tables = page.skeTables;
         const clip = viewportRenderClips.get(ctx);
@@ -960,7 +975,7 @@ export class Documents extends DocComponent {
             const [, table] = entry;
             let extent = extents.get(table);
             if (extent === undefined) {
-                extent = getTablePaintExtent(table);
+                extent = getTablePaintExtent(table, this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL);
                 extents.set(table, extent);
             }
             const tableY = originY + table.top;
@@ -977,13 +992,27 @@ export class Documents extends DocComponent {
                 viewportTop,
                 viewportBottom
             );
-            if (overlaps || hasTablePaintRange(extensionRanges, table)) {
+            if (hasTablePaintRange(extensionRanges, table)) {
                 visibleTables.push(entry);
+                continue;
+            }
+            if (overlaps) {
+                visibleTables.push(entry);
+                if (visibleRows && table.rows.length > 1 && (tableY + extent.top < viewportTop || tableY + extent.bottom > viewportBottom)) {
+                    paintRanges ??= this._getTablePaintRanges(dataModel, extensions);
+                    if (paintRanges && !hasTablePaintRange(paintRanges, table)) {
+                        // A merged cell paints from its owning row even when that row starts above the clip.
+                        visibleRows.set(table, table.rows.filter((row) => {
+                            const top = tableY + row.top;
+                            return top - padding <= viewportBottom && row.cells.some((cell) => top + cell.pageHeight + padding >= viewportTop);
+                        }));
+                    }
+                }
                 continue;
             }
 
             // Custom ranges can trigger render work such as formula preparation even outside the viewport.
-            paintRanges ??= this._getTablePaintRanges(dataModel);
+            paintRanges ??= this._getTablePaintRanges(dataModel, extensions);
             if (paintRanges == null) {
                 return tables;
             }
@@ -1017,6 +1046,7 @@ export class Documents extends DocComponent {
         const { verticalAlign = VerticalAlign.TOP, wrapStrategy = WrapStrategy.UNSPECIFIED } = renderConfig;
         const isVertical = renderConfig.vertexAngle === VERTICAL_ROTATE_ANGLE && renderConfig.centerAngle === VERTICAL_ROTATE_ANGLE;
         const fieldContext = this._getEmbeddedPageFieldContext();
+        const pageReferences = !fieldContext && !isContinuousLayout ? this.getSkeleton()?.getPendingPageReferences?.() : undefined;
         const clip = bounds?.glyphClipBound;
         const matrix = clip ? ctx.getTransform() : undefined;
         // Unknown extensions and deferred streams must receive their original complete glyph sequence.
@@ -1121,7 +1151,9 @@ export class Documents extends DocComponent {
 
                         for (let i = 0; i < divideLength; i++) {
                             const divide = divides[i];
-                            const glyphGroup = fieldContext ? resolveHeaderFooterFieldGlyphGroup(divide, fieldContext) : divide.glyphGroup;
+                            const glyphGroup = fieldContext
+                                ? resolveHeaderFooterFieldGlyphGroup(divide, fieldContext)
+                                : pageReferences ? resolvePageReferenceGlyphs(divide, pageReferences) : divide.glyphGroup;
 
                             this._drawLiquid.translateSave();
                             this._drawLiquid.translateDivide(divide, isVertical && wrapStrategy === WrapStrategy.WRAP, verticalAlign, rotatedHeightStore);
@@ -1273,6 +1305,7 @@ export class Documents extends DocComponent {
         const maxLineAscSin = asc * Math.sin(centerAngle);
         const maxLineAscCos = asc * Math.cos(centerAngle);
 
+        const horizontal = centerAngle === 0 && vertexAngle === 0;
         for (const glyph of glyphGroup) {
             if (!glyph.content) {
                 continue;
@@ -1281,25 +1314,27 @@ export class Documents extends DocComponent {
             const { x, y } = this._drawLiquid;
             const originTranslate = Vector2.create(x, y);
             const centerPoint = Vector2.create(spanWidth / 2, lineHeight / 2);
-            const spanStartPoint = calculateRectRotate(
-                originTranslate.addByPoint(spanLeft + xOffset, 0),
-                centerPoint,
-                centerAngle,
-                vertexAngle,
-                alignOffset
-            );
-            const spanPointWithFont = renderConfig.stackedText
-                ? Vector2.create(
+            const left = spanLeft + xOffset;
+            const spanStartPoint = horizontal
+                ? Vector2.create(x + left + alignOffset.x, y + alignOffset.y)
+                : calculateRectRotate(originTranslate.addByPoint(left, 0), centerPoint, centerAngle, vertexAngle, alignOffset);
+            let spanPointWithFont: Vector2;
+            if (renderConfig.stackedText) {
+                spanPointWithFont = Vector2.create(
                     spanStartPoint.x + centerPoint.x - glyph.bBox.width / 2,
                     spanStartPoint.y + centerPoint.y + (glyph.bBox.aba - glyph.bBox.abd) / 2
-                )
-                : calculateRectRotate(
+                );
+            } else if (horizontal) {
+                spanPointWithFont = Vector2.create(spanStartPoint.x, y + asc + alignOffset.y);
+            } else {
+                spanPointWithFont = calculateRectRotate(
                     originTranslate.addByPoint(spanLeft + maxLineAscSin + xOffset, maxLineAscCos),
                     centerPoint,
                     centerAngle,
                     vertexAngle,
                     alignOffset
                 );
+            }
             const extensionOffset: IExtensionConfig = {
                 originTranslate,
                 spanStartPoint,
@@ -1372,7 +1407,8 @@ export class Documents extends DocComponent {
         vertexAngle: number,
         renderConfig: IDocumentLayoutRenderConfig,
         parentScale: IScale,
-        fieldContext?: IHeaderFooterFieldContext
+        fieldContext?: IHeaderFooterFieldContext,
+        visibleRows?: ReadonlyMap<IDocumentSkeletonTable, IDocumentSkeletonRow[]>
     ) {
         const drawLiquid = this._drawLiquid;
         if (drawLiquid == null) {
@@ -1382,7 +1418,8 @@ export class Documents extends DocComponent {
         const renderUnitId = this._getRenderUnitId();
 
         for (const [tableId, tableSkeleton] of skeTables) {
-            const { top: tableTop, left: tableLeft, rows } = tableSkeleton;
+            const { top: tableTop, left: tableLeft } = tableSkeleton;
+            const rows = visibleRows?.get(tableSkeleton) ?? tableSkeleton.rows;
             const sourceTableId = getTableIdAndSliceIndex(tableId).tableId;
             // Printed tables follow paper geometry, independently of editor scrolling and viewport registration.
             const viewport = ctx.__mode === 'printing'
@@ -1407,7 +1444,7 @@ export class Documents extends DocComponent {
                 drawLiquid.translate(-viewport.scrollLeft, 0);
             }
 
-            this._drawTableCellBackgrounds(ctx, page, tableSkeleton);
+            this._drawTableCellBackgrounds(ctx, page, tableSkeleton, rows);
             this._drawSpacedTableFrame(ctx, page, tableSkeleton);
 
             for (const row of rows) {
@@ -1518,7 +1555,8 @@ export class Documents extends DocComponent {
     private _drawTableCellBackgrounds(
         ctx: UniverRenderingContext,
         page: IDocumentSkeletonPage,
-        tableSkeleton: IDocumentSkeletonTable
+        tableSkeleton: IDocumentSkeletonTable,
+        rows = tableSkeleton.rows
     ) {
         if (this._drawLiquid == null) {
             return;
@@ -1528,7 +1566,7 @@ export class Documents extends DocComponent {
         const tableX = this._drawLiquid.x + page.marginLeft;
         const tableY = this._drawLiquid.y + page.marginTop;
 
-        for (const row of tableSkeleton.rows) {
+        for (const row of rows) {
             row.cells.forEach((cell, index) => {
                 if ((cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
                     return;

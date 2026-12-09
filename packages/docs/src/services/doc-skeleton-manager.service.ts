@@ -29,8 +29,8 @@ import {
     SHEET_TEXT_LINE_GAP,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout, SheetCellDocumentViewModel } from '@univerjs/engine-render';
-import { BehaviorSubject, takeUntil } from 'rxjs';
+import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation, SheetCellDocumentViewModel } from '@univerjs/engine-render';
+import { BehaviorSubject, Subject, takeUntil } from 'rxjs';
 import { DocLayoutExecutorService } from './doc-layout-executor.service';
 /**
  * This service is for document build and manage doc skeletons. It also manages
@@ -39,6 +39,9 @@ import { DocLayoutExecutorService } from './doc-layout-executor.service';
 export class DocSkeletonManagerService extends RxDisposable implements IRenderModule {
     private _skeleton: DocumentSkeleton;
     private _docViewModel: DocumentViewModel;
+
+    private readonly _layoutRequested$ = new Subject<void>();
+    readonly layoutRequested$ = this._layoutRequested$.asObservable();
 
     private readonly _currentSkeleton$ = new BehaviorSubject<Nullable<DocumentSkeleton>>(null);
     readonly currentSkeleton$ = this._currentSkeleton$.asObservable();
@@ -73,6 +76,7 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
     override dispose(): void {
         super.dispose();
 
+        this._layoutRequested$.complete();
         this._currentSkeletonBefore$.complete();
         this._currentSkeleton$.complete();
     }
@@ -95,9 +99,17 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
         return this._docLayoutExecutorService.getExecutor() != null &&
             !isInternalEditorID(this._context.unitId) &&
             !getDocumentLayoutPresentation(this._context.unit) &&
-            !hasDocumentHeaderFooterReferenceLayout(this._context.unit) &&
-            !hasDocumentReferenceLayout(this._context.unit) &&
+            this._docLayoutExecutorService.supportsReferenceLayout(this._context.unit) &&
             (documentFlavor === DocumentFlavor.TRADITIONAL || documentFlavor === DocumentFlavor.MODERN);
+    }
+
+    requestLayout(): void {
+        this._skeleton.makeDirty(true);
+        if (this.supportsIncrementalLayout()) {
+            this._layoutRequested$.next();
+        } else {
+            this.recalculate();
+        }
     }
 
     recalculate(): DocumentSkeleton {

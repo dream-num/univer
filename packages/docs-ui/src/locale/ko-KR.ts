@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: '도구 접기',
         },
         layout: {
+            locating: '이동할 위치를 찾고 있습니다. 레이아웃이 준비되면 자동으로 이동합니다.',
+            targetMissing: '링크 대상을 찾을 수 없습니다.',
             progress: '문서 레이아웃을 처리하는 중…',
+            updating: '레이아웃 업데이트 중…',
+            editedProgress: '수정된 문서의 레이아웃을 처리하는 중…',
             recovering: '문서 레이아웃을 복구하는 중…',
         },
         toolbar: {

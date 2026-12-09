@@ -392,15 +392,29 @@ function getEqualityValueKeys(value: BaseValueObject): Array<string | number> {
     return keys;
 }
 
-type EqualityIndex = Map<string | number, Array<[number, number]>>;
+type Positions = Array<[number, number]>;
+// A null bucket denotes a dense key that must still be evaluated by scanning.
+type EqualityIndex = Map<string | number, Positions | null>;
+type RecordMatchCount = (matches: number) => void;
 
-// A range version is reusable only while its backing matrix is private and its calculation is live.
-const passEqualityIndexes = new WeakMap<FormulaCalculationCache, WeakMap<object, EqualityIndex | null>>();
+interface ICriteriaPair {
+    range: ArrayValueObject;
+    criteriaArray: ArrayValueObject;
+    recordMatchCount?: RecordMatchCount;
+}
+
+interface IDeferredEqualityIndex {
+    denseKey?: string;
+}
+
+// Range identities are reusable only while their backing matrix is private and the calculation is live.
+const passEqualityIndexes = new WeakMap<FormulaCalculationCache, WeakMap<object, EqualityIndex | IDeferredEqualityIndex>>();
 
 function getOrBuildEqualityIndex(
     range: ArrayValueObject,
-    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined
-): EqualityIndex | undefined {
+    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined,
+    keys: Array<string | number>
+): EqualityIndex | RecordMatchCount | undefined {
     if (!localIndexes && !range[worksheetComparisonIndex]()) {
         return;
     }
@@ -427,34 +441,66 @@ function getOrBuildEqualityIndex(
         });
     }
 
-    let index = indexes.get(identity);
-    // Scalar criteria have no local reuse. Wait for a second query on the same worksheet snapshot.
-    if (index === undefined && !localIndexes) {
-        indexes.set(identity, null);
+    const previous = indexes.get(identity);
+    if (previous instanceof Map) {
+        return previous;
+    }
+    const firstKey = keys[0];
+    if (!previous && !localIndexes && typeof firstKey === 'string') {
+        const deferred: IDeferredEqualityIndex = {};
+        indexes.set(identity, deferred);
+        // The first scalar scan already visits the matches. Reuse its count before allocating coordinates.
+        return (matches) => {
+            if (matches >= range.getRowCount() * range.getColumnCount() / 2) {
+                deferred.denseKey = firstKey;
+            }
+        };
+    }
+    if (previous?.denseKey !== undefined && keys.includes(previous.denseKey)) {
         return;
     }
-    if (!index) {
-        index = buildEqualityIndex(range);
-        indexes.set(identity, index);
-    }
-
+    const index = buildEqualityIndex(range, previous?.denseKey);
+    indexes.set(identity, index);
     return index;
 }
 
-function buildEqualityIndex(range: ArrayValueObject): EqualityIndex {
+function buildEqualityIndex(range: ArrayValueObject, denseKey?: string): EqualityIndex {
     const index: EqualityIndex = new Map();
+    if (denseKey !== undefined) {
+        index.set(denseKey, null);
+    }
+    const denseThreshold = range.getRowCount() * range.getColumnCount() / 2;
+    let denseExample: BaseValueObject | undefined;
     range.iterator((value, row, column) => {
         if (!value) {
             return;
         }
-        const position: [number, number] = [row, column];
-        for (const key of getEqualityValueKeys(value)) {
-            let matches = index.get(key);
-            if (!matches) {
-                matches = [];
-                index.set(key, matches);
+        // Identical text in the same date system has the same set of equality keys.
+        if (denseExample && value.isString() && value.getValue() === denseExample.getValue() &&
+            value.getDateSystem() === denseExample.getDateSystem()) {
+            return;
+        }
+        const keys = getEqualityValueKeys(value);
+        if (denseKey !== undefined && keys.length === 1 && keys[0] === denseKey) {
+            denseExample = value;
+            return;
+        }
+        let position: [number, number] | undefined;
+        for (const key of keys) {
+            const matches = index.get(key);
+            if (matches === null) {
+                continue;
             }
-            matches.push(position);
+            if ((matches?.length ?? 0) + 1 >= denseThreshold) {
+                index.set(key, null);
+                continue;
+            }
+            position ??= [row, column];
+            if (matches) {
+                matches.push(position);
+            } else {
+                index.set(key, [position]);
+            }
         }
     });
     return index;
@@ -464,30 +510,40 @@ function getIndexedPositions(
     localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined,
     keys: Array<string | number>,
     range: ArrayValueObject
-): Array<[number, number]> | undefined {
+): Positions | RecordMatchCount | undefined {
     // Only literal text has an unambiguous single bucket on the scalar path.
     if (!localIndexes && (keys.length !== 1 || typeof keys[0] !== 'string')) {
         return;
     }
-    const index = getOrBuildEqualityIndex(range, localIndexes);
-    if (!index) {
-        return;
+    const index = getOrBuildEqualityIndex(range, localIndexes, keys);
+    if (!(index instanceof Map)) {
+        return index;
     }
-    const buckets = keys.map((key) => index.get(key) ?? []);
-    const candidateCount = buckets.reduce((count, bucket) => count + bucket.length, 0);
+    const buckets: Positions[] = [];
+    let candidateCount = 0;
+    for (const key of keys) {
+        const matches = index.get(key);
+        if (matches === null) {
+            return;
+        }
+        if (matches) {
+            buckets.push(matches);
+            candidateCount += matches.length;
+        }
+    }
     // ponytail: conservatively bound candidate copies; refine overlapping buckets only if profiling warrants it.
     if (candidateCount >= range.getRowCount() * range.getColumnCount() / 2) {
         return undefined;
     }
-    if (buckets.length === 1) {
-        return buckets[0];
+    if (buckets.length <= 1) {
+        return buckets[0] ?? [];
     }
     return Array.from(new Set(buckets.flat())).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 export function createEqualityCandidateReader(multipleCriteria: boolean) {
     const localIndexes = multipleCriteria ? new Map<ArrayValueObject, EqualityIndex>() : undefined;
-    return (range: ArrayValueObject, operand: BaseValueObject): Array<[number, number]> | undefined => {
+    return (range: ArrayValueObject, operand: BaseValueObject) => {
         const keys = getEqualityValueKeys(operand);
         if (keys.length === 0) return;
         return getIndexedPositions(localIndexes, keys, range);
@@ -571,19 +627,22 @@ function getCriteriaKeySegment(value: Nullable<BaseValueObject>): string {
 }
 
 function getCriteriaPositions(
-    pairs: Array<{ range: ArrayValueObject; criteriaArray: ArrayValueObject }>,
+    pairs: ICriteriaPair[],
     row: number,
     column: number,
     localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined
 ): Array<[number, number]> | undefined {
-    for (const { range, criteriaArray } of pairs) {
+    for (const pair of pairs) {
+        const { range, criteriaArray } = pair;
         const keys = getExactCriteriaKeys(criteriaArray.get(row, column));
         if (!keys) {
             continue;
         }
         const positions = getIndexedPositions(localIndexes, keys, range);
         // ponytail: stop at the first selective index; compare all criteria on its candidates.
-        if (positions !== undefined) {
+        if (typeof positions === 'function') {
+            pair.recordMatchCount = positions;
+        } else if (positions !== undefined) {
             return positions;
         }
     }
@@ -627,10 +686,7 @@ export function getPairedRangeAndCriteriaResult(
     const { formulaName, maxRowLength, maxColumnLength, isNumberSensitive = false, targetRange } = params;
 
     // Align all criteria values to the same dimension as the maximum criteria range.
-    const rangeAndCriteriaArrays: Array<{
-        range: ArrayValueObject;
-        criteriaArray: ArrayValueObject;
-    }> = [];
+    const rangeAndCriteriaArrays: ICriteriaPair[] = [];
 
     for (let i = 0; i < variants.length; i++) {
         if (i % 2 === 1) {
@@ -711,7 +767,7 @@ export function getPairedRangeAndCriteriaResult(
             return;
         }
 
-        rangeAndCriteriaArrays.forEach(({ range: sourceRange, criteriaArray }) => {
+        rangeAndCriteriaArrays.forEach(({ range: sourceRange, criteriaArray, recordMatchCount }) => {
             // Preserve paired row/column offsets and reuse the existing comparison semantics.
             const range = positions === undefined ? sourceRange : pickRangePositions(sourceRange, positions);
             const criteriaValueObject = criteriaArray.get(rowIndex, columnIndex);
@@ -725,7 +781,12 @@ export function getPairedRangeAndCriteriaResult(
 
             // When comparing non-numbers and numbers, countifs does not take the result
             if (isNumberSensitive) {
-                compareResult = filterSameValueObjectResult(compareResult, range, criteriaValueObject);
+                compareResult = filterSameValueObjectResult(
+                    compareResult,
+                    range,
+                    criteriaValueObject,
+                    positions === undefined ? recordMatchCount : undefined
+                );
             }
 
             if (finalCompareResult === undefined) {
@@ -787,13 +848,15 @@ function compareCriteriaRange(range: ArrayValueObject, criteria: BaseValueObject
 export function filterSameValueObjectResult(
     array: ArrayValueObject,
     range: ArrayValueObject,
-    criteria: BaseValueObject
+    criteria: BaseValueObject,
+    recordTextMatchCount?: RecordMatchCount
 ): ArrayValueObject {
     const [operator, criteriaObject] = criteria.isString()
         ? findCompareToken(`${criteria.getValue()}`, criteria.getDateSystem())
         : [compareToken.EQUALS, criteria];
 
-    return array.mapValue((valueObject, r, c) => {
+    let textMatches = 0;
+    const filtered = array.mapValue((valueObject, r, c) => {
         const rangeValueObject = range.get(r, c);
         const isBlankStringCriteria = criteriaObject.isString() && criteriaObject.getValue() === '';
 
@@ -867,6 +930,9 @@ export function filterSameValueObjectResult(
         }
 
         if (rangeValueObject && isSameValueObjectType(rangeValueObject, criteriaObject)) {
+            if (recordTextMatchCount && valueObject.getValue() === true) {
+                textMatches++;
+            }
             return valueObject;
         }
 
@@ -907,6 +973,8 @@ export function filterSameValueObjectResult(
 
         return BooleanValueObject.create(false);
     });
+    recordTextMatchCount?.(textMatches);
+    return filtered;
 }
 
 function isSameLowerBoundBucket(rangeValue: string, criteriaValue: string): boolean {

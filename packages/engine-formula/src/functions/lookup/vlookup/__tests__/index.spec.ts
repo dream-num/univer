@@ -251,6 +251,21 @@ function createWorksheetLookup(rows: (string | number | null)[][]) {
 }
 
 describe('VLOOKUP', () => {
+    it.each(['*', '?', '~'])('finds a later literal %s inside a wildcard pattern with an anchored suffix', (marker) => {
+        const { lookup } = createWorksheetLookup([
+            [`商品${marker}旧${marker}X-Ab-统计外`, 1],
+            [`商品${marker}旧${marker}X-Ab-统计`, 17],
+        ]);
+        expect(lookup(`商*~${marker}?-aB-*统计`)).toBe(17);
+    });
+
+    it('counts wildcard characters before case folding in an escaped pattern', () => {
+        const { lookup } = createWorksheetLookup([['İ*', 17], ['i\u0307*', 23]]);
+        expect(lookup('?~*')).toBe(17);
+        expect(lookup('??~*')).toBe(23);
+        expect(lookup('i\u0307~*')).toBe(23);
+    });
+
     it('keeps column and row positions separate when both lookups share a worksheet range', () => {
         const { table, lookup } = createWorksheetLookup([
             ['start', 'key', 'other'],

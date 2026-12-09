@@ -181,6 +181,48 @@ describe('COUNTIFS array criteria', () => {
 });
 
 describe('Conditional aggregate indexed equality semantics', () => {
+    it('scans dense text without building coordinates and still indexes rare values on the same sheet', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const rows = Array.from({ length: 200 }, (_, i) => [i < 198 ? 'Active' : 'Rare']);
+            const range = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject(rows),
+                rowCount: rows.length,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            const count = (key: string) => getPairedRangeAndCriteriaResult([range, StringValueObject.create(key)], {
+                formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS,
+                maxRowLength: 1,
+                maxColumnLength: 1,
+                isNumberSensitive: true,
+            })[0][0].getValue();
+
+            expect(count('Active')).toBe(198);
+            const scans = vi.spyOn(range, 'iterator');
+            const reads = vi.spyOn(range, 'get');
+            try {
+                expect(count('ACTIVE')).toBe(198);
+                expect(scans).not.toHaveBeenCalled();
+                expect(count('rare')).toBe(2);
+                expect(count('Active')).toBe(198);
+                reads.mockClear();
+                expect(count('Rare')).toBe(2);
+                expect(count('missing')).toBe(0);
+                expect(reads.mock.calls.length).toBeLessThan(rows.length);
+            } finally {
+                reads.mockRestore();
+                scans.mockRestore();
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it('reuses scalar text matches across criteria and stops reusing them after a worksheet edit', () => {
         const injector = new Injector([[FormulaCacheService]]);
         try {

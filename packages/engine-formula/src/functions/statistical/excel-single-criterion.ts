@@ -146,8 +146,14 @@ function calculateResult(
     let sum = 0;
     let count = 0;
     let error: BaseValueObject | undefined;
+    const candidatesOrRecorder = criterion.indexedOperand && candidates(source, criterion.indexedOperand);
+    const recordMatchCount = typeof candidatesOrRecorder === 'function' ? candidatesOrRecorder : undefined;
+    let matches = 0;
     const visit = (cell: Nullable<BaseValueObject>, row: number, column: number) => {
         if (!cell || !criterion.matches(cell)) return true;
+        if (recordMatchCount) {
+            matches++;
+        }
         if (operation === 'count') {
             count++;
         } else {
@@ -163,13 +169,13 @@ function calculateResult(
         }
         return true;
     };
-    const selected = criterion.indexedOperand && candidates(source, criterion.indexedOperand);
-    if (selected) {
-        for (const [row, column] of selected) {
+    if (Array.isArray(candidatesOrRecorder)) {
+        for (const [row, column] of candidatesOrRecorder) {
             if (!visit(source.get(row, column), row, column)) break;
         }
     } else {
         source.iterator(visit);
+        recordMatchCount?.(matches);
     }
     if (error) return error;
     if (!Number.isFinite(sum)) return ErrorValueObject.create(ErrorType.NUM);

@@ -102,7 +102,7 @@ import { DocMenuStyleService } from '../services/doc-menu-style.service';
 import { isEastAsianTextAtRange } from '../utils/east-asian-text';
 import { EditorColorPicker } from '../views/EditorColorPicker';
 import { BULLET_LIST_TYPE_COMPONENT, ORDER_LIST_TYPE_COMPONENT } from '../views/list-type-picker/index';
-import { UNDERLINE_STYLES, UnderlineStyleLabel } from '../views/UnderlineStyleLabel';
+import { UnderlineStylePicker } from '../views/UnderlineStylePicker';
 
 export function shouldSuppressDocMenuStateRefresh(accessor: IAccessor): boolean {
     let univerInstanceService: IUniverInstanceService;
@@ -547,7 +547,7 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
     };
 }
 
-export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey, TextDecoration | undefined> {
+export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey, TextDecoration | undefined, TextDecoration | undefined> {
     const commandService = accessor.get(ICommandService);
     const underline$ = new Observable<{ active: boolean; type?: TextDecoration }>((subscriber) => {
         const update = () => {
@@ -573,18 +573,20 @@ export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuSelectorItem
         shareReplay({ bufferSize: 1, refCount: true })
     );
 
+    const underlineType$ = underline$.pipe(map(({ type }) => type));
     return {
         id: SetInlineFormatUnderlineCommand.id,
         type: MenuItemType.BUTTON_SELECTOR,
+        slot: true,
         icon: 'UnderlineIcon',
         tooltip: 'docs-ui.toolbar.underline',
         activated$: underline$.pipe(map(({ active }) => active)),
-        value$: underline$.pipe(map(({ type }) => type)),
-        selections: UNDERLINE_STYLES.map((style) => ({
-            value: style.type,
-            label: { name: UnderlineStyleLabel.componentKey, props: { style } },
-            params: { underlineType: style.type },
-        })),
+        value$: underlineType$,
+        selections: [{
+            label: { name: UnderlineStylePicker.componentKey, selectable: false, hoverable: false },
+            value$: underlineType$,
+            params: (underlineType) => ({ underlineType }),
+        }],
         disabled$: disableMenuWhenNoDocRange(accessor),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
     };

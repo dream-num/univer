@@ -2935,6 +2935,57 @@ describe('layout-ruler', () => {
         expect(metrics.paddingBottom).toBe(metrics.paddingTop);
     });
 
+    it('uses the grid line box as the floor for traditional at-least spacing and keeps excess above the text', () => {
+        const linePitch = 16.3 / 0.75;
+        const glyphHeight = 9 / 0.75;
+        const normalLineHeight = (9 * 83 / 64) / 0.75;
+        const expectedPaddingBottom = (linePitch - glyphHeight) / 2;
+
+        for (const minimumPt of [10, 16, 20, 30, 35]) {
+            const minimumPx = minimumPt / 0.75;
+            const expectedTotal = Math.max(minimumPx, linePitch);
+            const metrics = getLineHeightMetrics(
+                glyphHeight,
+                0,
+                linePitch,
+                GridType.LINES,
+                minimumPx,
+                SpacingRule.AT_LEAST,
+                BooleanNumber.TRUE,
+                true,
+                true,
+                normalLineHeight,
+                false,
+                undefined,
+                false,
+                true
+            );
+
+            expect(getLineBoxHeight(metrics)).toBeCloseTo(expectedTotal, 6);
+            expect(metrics.paddingBottom).toBeCloseTo(expectedPaddingBottom, 6);
+            expect(metrics.paddingTop).toBeCloseTo(expectedTotal - glyphHeight - expectedPaddingBottom, 6);
+        }
+
+        // Modern docs (minimumSpacingBeforeText = false) keep their non-grid at-least box.
+        const modernMetrics = getLineHeightMetrics(
+            glyphHeight,
+            0,
+            linePitch,
+            GridType.LINES,
+            16 / 0.75,
+            SpacingRule.AT_LEAST,
+            BooleanNumber.TRUE,
+            true,
+            true,
+            normalLineHeight,
+            false,
+            undefined,
+            false,
+            false
+        );
+        expect(getLineBoxHeight(modernMetrics)).toBeCloseTo(16 / 0.75, 6);
+    });
+
     it('treats exact spacing as the requested line box height even when glyphs are taller', () => {
         const metrics = getLineHeightMetrics(16, 0, 15.6, GridType.LINES, 10, SpacingRule.EXACT, BooleanNumber.FALSE, true);
 

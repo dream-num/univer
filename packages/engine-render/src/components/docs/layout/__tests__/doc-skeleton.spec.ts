@@ -10711,6 +10711,133 @@ describe('doc skeleton', () => {
         }
     });
 
+    it.each([false, true])('matches Word 1-twip page-fit thresholds for AT_LEAST spacing on a document grid (incremental: %s)', (incremental) => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        interface IAtLeastGridCase {
+            minPt: number;
+            snapToGrid: BooleanNumber;
+            mixedRuns?: boolean;
+            failPt: number;
+            fitPt: number;
+        }
+
+        const buildAtLeastRepro = (usableHeightPt: number, item: IAtLeastGridCase) => {
+            const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const paragraphs: IParagraph[] = [];
+            const textRuns = [];
+            let offset = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const end = offset + lines[i].length;
+                const isLast = i === lines.length - 1;
+                paragraphs.push({
+                    startIndex: end,
+                    paragraphId: `p-${i + 1}`,
+                    paragraphStyle: {
+                        lineSpacing: isLast ? item.minPt / 0.75 : 1,
+                        spacingRule: isLast ? SpacingRule.AT_LEAST : SpacingRule.AUTO,
+                        snapToGrid: isLast ? item.snapToGrid : BooleanNumber.TRUE,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                        tabStops: [{ offset: 240 / 0.75, alignment: TabStopAlignment.END }],
+                    },
+                });
+                if (isLast && item.mixedRuns) {
+                    const splitAt = offset + 3;
+                    textRuns.push(
+                        { st: offset, ed: splitAt, ts: { ff: 'SimSun', fs: 9 } },
+                        { st: splitAt, ed: end + 1, ts: { ff: 'SimSun', fs: 12 } }
+                    );
+                } else {
+                    textRuns.push({
+                        st: offset,
+                        ed: end + 1,
+                        ts: { ff: 'SimSun', fs: isLast ? 9 : (i % 3 === 0 ? 12 : 9) },
+                    });
+                }
+                offset = end + 1;
+            }
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs,
+                    textRuns,
+                    sectionBreaks: [{
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'grid-section',
+                        gridType: GridType.LINES,
+                        linePitch: 16.3 / 0.75,
+                    }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300 / 0.75, height: 240 / 0.75 },
+                    marginTop: 30 / 0.75,
+                    marginBottom: (210 - usableHeightPt) / 0.75,
+                    marginLeft: 25 / 0.75,
+                    marginRight: 25 / 0.75,
+                    textStyle: { ff: 'SimSun', fs: 9 },
+                },
+            });
+        };
+
+        try {
+            const cases: ReadonlyArray<IAtLeastGridCase> = [
+                { minPt: 10, snapToGrid: BooleanNumber.TRUE, failPt: 128.05, fitPt: 128.1 },
+                { minPt: 16, snapToGrid: BooleanNumber.TRUE, failPt: 128.05, fitPt: 128.1 },
+                { minPt: 20, snapToGrid: BooleanNumber.TRUE, failPt: 131.75, fitPt: 131.8 },
+                { minPt: 30, snapToGrid: BooleanNumber.TRUE, failPt: 141.75, fitPt: 141.8 },
+                { minPt: 35, snapToGrid: BooleanNumber.TRUE, failPt: 146.75, fitPt: 146.8 },
+                { minPt: 16, snapToGrid: BooleanNumber.FALSE, failPt: 130.05, fitPt: 130.1 },
+                { minPt: 20, snapToGrid: BooleanNumber.TRUE, mixedRuns: true, failPt: 133.7, fitPt: 133.75 },
+            ];
+            for (const item of cases) {
+                for (const [usableHeightPt, expectedPageLines] of [[item.failPt, [7, 1]], [item.fitPt, [8]]] as const) {
+                    const bed = buildAtLeastRepro(usableHeightPt, item);
+                    const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+                    try {
+                        if (incremental) {
+                            completeIncrementalLayout(skeleton);
+                        } else {
+                            skeleton.calculate();
+                        }
+                        const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                            page.sections.reduce((sum, section) =>
+                                sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                        );
+                        expect(pageLineCounts).toEqual(expectedPageLines);
+                    } finally {
+                        skeleton.dispose();
+                        bed.viewModel.dispose();
+                        bed.dataModel.dispose();
+                    }
+                }
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
     it('keeps natural top leading inside the body margin for non-grid multiple auto line spacing', () => {
         Reflect.set(FontCache, '_context', null);
         FontCache.invalidateMetrics(() => true);

@@ -151,7 +151,7 @@ import { createSkeletonPage, getNextSkeletonPageNumber, getPageVerticalMargin, r
 import { createSkeletonSection } from './model/section';
 import { formatNoteNumber, resolveNoteReferences } from './note-numbering';
 import { layoutPagelessDocumentNotes } from './pageless-note-layout';
-import { applyReferenceLayoutPatch, getInitialReferenceLayoutInvalidation, getReferenceLayoutInvalidation, getRenderedRevisionLayout, getRevisionCaretStep, getRevisionFragmentGlyph, projectDocumentReferenceLayout, remapReferenceLayout, referenceLayoutPasses } from './reference-layout-projection';
+import { applyReferenceLayoutPatch, getInitialReferenceLayoutInvalidation, getReferenceLayoutInvalidation, getRenderedRevisionLayout, getRevisionCaretStep, getRevisionFragmentGlyph, projectDocumentReferenceLayout, referenceLayoutPasses, remapReferenceLayout } from './reference-layout-projection';
 import type { IDocumentRevisionLayout } from './revision-layout-projection';
 import { getDocumentReviewView, getReviewDisplayOffset, getReviewMarkerInset, hasDocumentReviewMarkup, markReviewStories, projectDocumentRevisionSnapshot, setDocumentReviewView } from './revision-layout-projection';
 import { FontCache } from './shaping-engine/font-cache';

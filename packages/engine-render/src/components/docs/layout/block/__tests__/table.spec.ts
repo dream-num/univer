@@ -576,7 +576,7 @@ describe('docs table layout', () => {
         expect(createSkeletonCellPagesMock.mock.calls.length).toBe(callsBeforeConsume);
     });
 
-    it('defers split-table work only after the normal layout path provides its exact context', () => {
+    it('replays deferred table slices with their original positions after a placement attempt', () => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig } = createContextAndTable();
         type DeferredRequest = Parameters<NonNullable<ILayoutContext['deferSlicedTableLayout']>>[0];
         let request: DeferredRequest | undefined;
@@ -623,14 +623,17 @@ describe('docs table layout', () => {
             state.result!
         );
 
-        expect(createTableSkeletons(
-            ctx,
-            curPage,
-            viewModel,
-            tableNode,
-            sectionBreakConfig,
-            90
-        )).toBe(state.result);
+        ctx.deferSlicedTableLayout = () => true;
+        const initialPositions = state.result!.skeTables.map(({ top, left }) => ({ top, left }));
+        const firstAttempt = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
+        const firstSlice = firstAttempt.skeTables.shift()!;
+        firstSlice.top = 180;
+        firstSlice.left = 120;
+        firstSlice.parent = curPage;
+
+        const replay = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
+        expect(replay.skeTables.map(({ top, left }) => ({ top, left }))).toEqual(initialPositions);
+        expect(replay.skeTables[0].parent).toBeUndefined();
     });
 
     it('uses every nested cell page when estimating a table inside a cell', () => {

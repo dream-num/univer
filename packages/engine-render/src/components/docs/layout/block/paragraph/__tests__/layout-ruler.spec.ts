@@ -1125,7 +1125,6 @@ describe('layout-ruler', () => {
         { mode: '14', count: 49, offset: 400, suffix: '93', ends: ['93'] },
         { mode: '15', count: 49, offset: 400, suffix: '93', ends: ['b', '93'] },
         { mode: '15', count: 44, offset: 384, suffix: '93, 94', ends: ['93,', '94'] },
-        { mode: '15', count: 44, offset: 384, suffix: 'AB, CD', ends: ['AB,', 'CD'] },
     ])('matches Word end-tab wrapping in compatibility mode $mode ($suffix)', ({ mode, count, offset, suffix, ends }) => {
         const content = `${'ax'.repeat(Math.floor(count / 2))}${count % 2 ? 'b' : ''}\t${suffix}`;
         const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
@@ -1149,6 +1148,32 @@ describe('layout-ruler', () => {
         expect(lines).toHaveLength(ends.length);
         const text = lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content)).join('').trim());
         expect(text.map((value, index) => value.endsWith(ends[index]))).toEqual(ends.map(() => true));
+    });
+
+    it.each([260, 300])('keeps ordinary text on one line when it cannot right-align at the %s px tab stop', (offset) => {
+        const content = 'Exhibit\tA sample paragraph with a label and several words';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                pageSize: { width: 520, height: 800 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        expect(lines).toHaveLength(1);
+        const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+        expect(glyphs.map((glyph) => glyph.content).join('').trimEnd()).toBe(content);
+        expect(glyphs.find((glyph) => glyph.glyphType === GlyphType.TAB)?.width).toBe(0);
     });
 
     it('lays out wrapping alignment tabs without Array.prototype.findLastIndex', () => {

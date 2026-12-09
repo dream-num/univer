@@ -56,7 +56,7 @@ import {
 } from '../model/page';
 import { resolveTableAutoFitColumns } from '../table-auto-fit';
 import { getCellBorderWidth, getTableCellSpacing, getTableOuterBorder, hasTableCellSpacing, resolveTableCellSpacing } from '../table-cell-spacing';
-import { getLastNotFullColumnInfo, getLastSection } from '../tools';
+import { getLastNotFullColumnInfo, getLastSection, getPositionVertical } from '../tools';
 
 const TABLE_LAYOUT_MEASUREMENT_TOLERANCE = 0.01;
 
@@ -67,6 +67,7 @@ interface IPrecomputedSlicedTableSkeleton {
     availableWidth: number;
     availableHeight: number;
     result: ISlicedTableSkeletonParams;
+    initialPositions: Array<Pick<IDocumentSkeletonTable, 'top' | 'left'>>;
 }
 
 const precomputedSlicedTableSkeletons = new WeakMap<
@@ -869,7 +870,12 @@ export function cachePrecomputedSlicedTableSkeletons(
         isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
         Math.abs(entry.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
     );
-    const nextEntry = { availableWidth, availableHeight, result };
+    const nextEntry = {
+        availableWidth,
+        availableHeight,
+        result,
+        initialPositions: result.skeTables.map(({ top, left }) => ({ top, left })),
+    };
     if (existingIndex >= 0) {
         entries[existingIndex] = nextEntry;
     } else {
@@ -884,6 +890,11 @@ export function clearPrecomputedSlicedTableSkeletons(
 ): void {
     precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
     precomputedTableSkeletons.get(ctx)?.delete(tableNode);
+}
+
+export function clearAllPrecomputedTableSkeletons(ctx: ILayoutContext): void {
+    precomputedSlicedTableSkeletons.delete(ctx);
+    precomputedTableSkeletons.delete(ctx);
 }
 
 function _finishTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): void {
@@ -920,10 +931,19 @@ export function createTableSkeletons(
     );
     if (precomputedSliced != null) {
         if (ctx.deferSlicedTableLayout == null) {
-            precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
-            precomputedTableSkeletons.get(ctx)?.delete(tableNode);
+            clearPrecomputedSlicedTableSkeletons(ctx, tableNode);
         }
-        return precomputedSliced.result;
+        const { result, initialPositions } = precomputedSliced;
+        // Checkpoint replay discards the previous placement. Keep the measured row
+        // and cell graph, but give placement a fresh queue and restore each root.
+        const replayedTables = result.skeTables.map((table, index) => {
+            const { top, left } = initialPositions[index];
+            table.top = top;
+            table.left = left;
+            table.parent = undefined;
+            return table;
+        });
+        return { skeTables: replayedTables, fromCurrentPage: result.fromCurrentPage };
     }
 
     if (
@@ -1590,17 +1610,27 @@ function _verticalAlignInCell(
 
         marginTop = Math.max(originMarginTop, marginTop);
 
-        // Cell margins also carry text alignment. Page/margin anchors must stay fixed when that offset changes.
+        // Cell margins include text alignment, but page/margin anchors use the original cell box.
         const alignmentDelta = marginTop - cellPageSkeleton.marginTop;
         cellPageSkeleton.skeDrawings?.forEach((drawing) => {
-            const { layoutType, docTransform } = drawing.drawingOrigin;
-            const relativeFrom = docTransform.positionV.relativeFrom;
-            if (
-                layoutType !== PositionedObjectLayoutType.INLINE &&
-                (relativeFrom === ObjectRelativeFromV.PAGE || relativeFrom === ObjectRelativeFromV.MARGIN)
-            ) {
-                drawing.aTop -= alignmentDelta;
+            const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
+            const { relativeFrom, align } = positionV;
+            if (layoutType === PositionedObjectLayoutType.INLINE ||
+                (relativeFrom !== ObjectRelativeFromV.PAGE && relativeFrom !== ObjectRelativeFromV.MARGIN)) {
+                return;
             }
+            if (align == null || !Number.isFinite(cellPageSkeleton.pageHeight)) {
+                drawing.aTop -= alignmentDelta;
+                return;
+            }
+            const alignedTop = getPositionVertical(positionV, {
+                pageHeight: cellPageSkeleton.pageHeight,
+                marginTop: originMarginTop,
+                marginBottom: originMarginBottom,
+            }, 0, 0, drawing.height) ?? 0;
+            // PAGE alignment is relative to the cell edge, MARGIN to its content edge.
+            const physicalTop = relativeFrom === ObjectRelativeFromV.PAGE ? alignedTop : originMarginTop + alignedTop;
+            drawing.aTop = physicalTop - marginTop;
         });
         cellPageSkeleton.marginTop = marginTop;
     }

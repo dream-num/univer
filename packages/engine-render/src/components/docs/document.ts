@@ -450,6 +450,13 @@ export interface IDocumentGlyphPaint {
     draw(context: UniverRenderingContext): void;
 }
 
+interface IWordAutoTextDrawContext {
+    canvasColorService?: ICanvasColorService;
+    pageShadingRgb: IRgbColor;
+    darkModeText?: { black: number; white: number };
+    defaultPageTextColor: string;
+}
+
 export class Documents extends DocComponent {
     private _glyphPaintSink?: (paints: readonly IDocumentGlyphPaint[]) => void;
     private _glyphPaints: IDocumentGlyphPaint[] = [];
@@ -486,6 +493,7 @@ export class Documents extends DocComponent {
     readonly pageRender$ = this._pageRender$.asObservable();
 
     private _drawLiquid: Nullable<Liquid> = new Liquid();
+    private _wordAutoTextDrawContext?: IWordAutoTextDrawContext;
 
     private _inactiveAreaOpacity = 1;
     private readonly _pageFieldContext?: IDocumentsConfig['pageFieldContext'];
@@ -619,17 +627,33 @@ export class Documents extends DocComponent {
 
     override draw(ctx: UniverRenderingContext, bounds?: IDocumentRenderBounds) {
         const skeletonData = this.getSkeleton()?.getSkeletonData();
-
-        if (skeletonData == null || this._drawLiquid == null) {
+        const drawLiquid = this._drawLiquid;
+        if (skeletonData == null || drawLiquid == null) {
             return;
         }
 
+        const isTraditionalLayout = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
+        const previousDrawContext = this._wordAutoTextDrawContext;
+        this._wordAutoTextDrawContext = isTraditionalLayout ? this._getWordAutoTextDrawContext() : undefined;
+        try {
+            this._drawPages(ctx, bounds, skeletonData, drawLiquid, isTraditionalLayout);
+        } finally {
+            this._wordAutoTextDrawContext = previousDrawContext;
+        }
+    }
+
+    private _drawPages(
+        ctx: UniverRenderingContext,
+        bounds: IDocumentRenderBounds | undefined,
+        skeletonData: IDocumentSkeletonCached,
+        drawLiquid: Liquid,
+        isTraditionalLayout: boolean
+    ): void {
         this._glyphPaints = [];
-        this._drawLiquid.reset();
+        drawLiquid.reset();
 
         const { pages, skeHeaders, skeFooters } = skeletonData;
         const isContinuousLayout = this.getSkeleton()?.getViewModel?.().getDataModel().documentStyle.documentFlavor === DocumentFlavor.MODERN;
-        const isTraditionalLayout = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
         const bodyFieldContext = this._getEmbeddedPageFieldContext();
         const dataModel = this.getSkeleton()?.getViewModel?.().getDataModel();
         const sectionBorders = new Map((dataModel?.getBody?.()?.sectionBreaks ?? [])
@@ -660,12 +684,12 @@ export class Documents extends DocComponent {
 
         for (let i = 0, len = pages.length; i < len; i++) {
             const page = pages[i];
-            const pageLeft = this._drawLiquid.alignPage(page, alignmentWidth);
-            const pageTop = this._drawLiquid.y;
+            const pageLeft = drawLiquid.alignPage(page, alignmentWidth);
+            const pageTop = drawLiquid.y;
             const firstPageInSection = !renderedSections.has(page.sectionId);
             renderedSections.add(page.sectionId);
             if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
-                this._drawLiquid.translatePage(
+                drawLiquid.translatePage(
                     page,
                     this.pageLayoutType,
                     this.pageMarginLeft,
@@ -722,7 +746,7 @@ export class Documents extends DocComponent {
             if (clipsToPhysicalPage) {
                 ctx.save();
                 ctx.beginPath();
-                ctx.rect(this._drawLiquid.x, this._drawLiquid.y, pageWidth, page.pageHeight);
+                ctx.rect(drawLiquid.x, drawLiquid.y, pageWidth, page.pageHeight);
                 ctx.clip();
             }
 
@@ -896,7 +920,7 @@ export class Documents extends DocComponent {
                 ctx,
             });
 
-            this._drawLiquid.translatePage(
+            drawLiquid.translatePage(
                 page,
                 this.pageLayoutType,
                 this.pageMarginLeft,
@@ -1314,22 +1338,16 @@ export class Documents extends DocComponent {
         const { asc = 0, lineHeight = 0 } = line;
         const maxLineAscSin = asc * Math.sin(centerAngle);
         const maxLineAscCos = asc * Math.cos(centerAngle);
-        const traditional = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
-        const canvasColorService = traditional ? this.getScene()?.getEngine()?.canvasColorService : undefined;
-        const pageShading = traditional
-            ? new ColorKit(canvasColorService?.getRenderColor(WORD_DEFAULT_PAGE_COLOR) ?? WORD_DEFAULT_PAGE_COLOR)
-            : undefined;
-        const lineShading = pageShading ? this._getWordLineShading(line, pageShading.toRgb(), canvasColorService) : undefined;
-        const renderedBlackLuminance = canvasColorService
-            ? new ColorKit(canvasColorService.getRenderColor(COLOR_BLACK_RGB)).getLuminance()
-            : 0;
-        const renderedWhiteLuminance = pageShading?.getLuminance() ?? 1;
-        // In dark mode the canvas converts both logical colors before painting.
-        const darkModeText = renderedBlackLuminance > renderedWhiteLuminance
-            ? { black: renderedBlackLuminance, white: renderedWhiteLuminance }
-            : undefined;
-        const defaultTextColor = lineShading ? getWordAutomaticTextColor(lineShading, darkModeText) : undefined;
-        const textColorsByShading = lineShading ? new Map<IColorStyle, string>() : undefined;
+        const wordColors = this._wordAutoTextDrawContext;
+        let lineShading = wordColors?.pageShadingRgb;
+        let defaultTextColor = wordColors?.defaultPageTextColor;
+        if (wordColors && (line.backgroundColor?.rgb || line.parent?.parent?.parent?.type === DocumentSkeletonPageType.CELL)) {
+            lineShading = this._getWordLineShading(line, wordColors.pageShadingRgb, wordColors.canvasColorService);
+            if (lineShading !== wordColors.pageShadingRgb) {
+                defaultTextColor = getWordAutomaticTextColor(lineShading, wordColors.darkModeText);
+            }
+        }
+        let textColorsByShading: Map<IColorStyle, string> | undefined;
 
         const horizontal = centerAngle === 0 && vertexAngle === 0;
         for (const glyph of glyphGroup) {
@@ -1371,12 +1389,13 @@ export class Documents extends DocComponent {
             };
 
             const background = glyph.ts?.bg;
-            if (background && lineShading && textColorsByShading) {
+            if (background && lineShading && wordColors) {
+                textColorsByShading ??= new Map();
                 let textColor = textColorsByShading.get(background);
                 if (!textColor) {
                     // Character shading is painted from getColorStyle in Background.
-                    const shading = getWordShadingColor(getColorStyle(background), lineShading, canvasColorService);
-                    textColor = getWordAutomaticTextColor(shading, darkModeText);
+                    const shading = getWordShadingColor(getColorStyle(background), lineShading, wordColors.canvasColorService);
+                    textColor = getWordAutomaticTextColor(shading, wordColors.darkModeText);
                     textColorsByShading.set(background, textColor);
                 }
                 extensionOffset.autoTextColor = textColor;
@@ -1707,6 +1726,26 @@ export class Documents extends DocComponent {
         const documentFlavor = skeleton?.getViewModel?.()?.getSnapshot?.()?.documentStyle?.documentFlavor;
 
         return documentFlavor;
+    }
+
+    private _getWordAutoTextDrawContext(): IWordAutoTextDrawContext {
+        const canvasColorService = this.getScene()?.getEngine()?.canvasColorService;
+        const pageShading = new ColorKit(canvasColorService?.getRenderColor(WORD_DEFAULT_PAGE_COLOR) ?? WORD_DEFAULT_PAGE_COLOR);
+        const pageShadingRgb = pageShading.toRgb();
+        const renderedBlackLuminance = canvasColorService
+            ? new ColorKit(canvasColorService.getRenderColor(COLOR_BLACK_RGB)).getLuminance()
+            : 0;
+        const renderedWhiteLuminance = pageShading.getLuminance();
+        // Dark mode transforms both logical colors before the canvas paints them.
+        const darkModeText = renderedBlackLuminance > renderedWhiteLuminance
+            ? { black: renderedBlackLuminance, white: renderedWhiteLuminance }
+            : undefined;
+        return {
+            canvasColorService,
+            pageShadingRgb,
+            darkModeText,
+            defaultPageTextColor: getWordAutomaticTextColor(pageShadingRgb, darkModeText),
+        };
     }
 
     private _getWordLineShading(

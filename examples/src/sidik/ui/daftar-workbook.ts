@@ -38,7 +38,7 @@ export interface IDaftarWorkbookOpsi {
 }
 
 export const JEDA_CARI_MS = 300;
-export const PENGANTAR_DAFTAR = 'Mode Asli Excel — baca saja. Sel persis seperti tersimpan di workbook master.';
+export const PENGANTAR_DAFTAR = 'Master Excel persis seperti tersimpan. Ubah angka standar dan koreksi di Standar & acuan per alat, metode hitung di Lembar Hitung; ganti master lewat Impor.';
 export const TEKS_BELUM_DIPETAKAN = 'Belum dipetakan';
 export const CATATAN_BELUM_DIPETAKAN = 'Belum punya profil kalibrasi — menunggu keputusan peta workbook.';
 export const TEKS_DAFTAR_KOSONG = 'Belum ada workbook yang diimpor.';

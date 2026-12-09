@@ -36,7 +36,7 @@ export interface IRiwayat extends IHalaman {
 }
 
 export const PENGANTAR_RIWAYAT
-    = 'Studio memegang satu master aktif per jenis. Impor master baru menggantikan yang aktif; yang lama disimpan di sini, tidak dihapus. Versi lama dibuka baca saja.';
+    = 'Studio memegang satu master aktif per jenis. Impor master baru menggantikan yang aktif; yang lama disimpan di sini, tidak dihapus. Versi lama dibuka sebagai arsip.';
 export const TEKS_RIWAYAT_KOSONG = 'Belum ada riwayat untuk master ini.';
 export const TEKS_RIWAYAT_GAGAL = 'Riwayat gagal dimuat.';
 export const TEKS_RIWAYAT_HILANG = 'Master ini sudah diarsipkan/diganti.';

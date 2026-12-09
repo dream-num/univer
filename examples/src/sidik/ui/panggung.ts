@@ -63,7 +63,7 @@ export interface IPanggung {
 
 export const TEKS_BANNER_RIWAYAT = 'Riwayat — bukan master aktif';
 export const TEKS_BANNER_RIWAYAT_RINCI
-    = 'Versi lama yang sudah digantikan. Tampil baca saja — tidak bisa diedit atau dihitung ulang.';
+    = 'Versi lama yang sudah digantikan, disimpan sebagai arsip. Ubah data lewat versi yang aktif.';
 
 const FORMAT_ANGKA = new Intl.NumberFormat('id-ID');
 

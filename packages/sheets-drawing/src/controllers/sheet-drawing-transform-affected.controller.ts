@@ -87,6 +87,7 @@ import type { ISheetDrawing, ISheetDrawingPosition } from '../services/sheet-dra
 import { transformSheetDrawingReference } from '../basics/drawing-reference';
 import {
     drawingPositionToTransform,
+    isDrawingAxisSwapped,
     transformToAxisAlignPosition,
     transformToDrawingPosition,
 } from '../basics/transform-position';
@@ -660,25 +661,108 @@ export class SheetDrawingTransformAffectedController extends Disposable {
                 continue;
             }
 
-            const destinationRow = destinationRowBySourceRow.get(from.row);
-            if (destinationRow == null || destinationRow === from.row) {
-                continue;
-            }
-
             const { left, top, width, height } = getTransformBoundingBox(drawing.transform);
             const overflow = Math.max(startX - left, startY - top, left + width - endX, top + height - endY);
             if (!(overflow <= SORT_BOUNDARY_TOLERANCE)) {
                 continue;
             }
+            if (width === 0) {
+                const anchorTo = position.to;
+                const inStartCol = from.column >= range.startColumn && from.column <= range.endColumn;
+                const inEndCol = drawing.anchorType !== SheetDrawingAnchorType.Both || !anchorTo
+                    || anchorTo.column <= range.endColumn
+                    || (anchorTo.column === range.endColumn + 1 && anchorTo.columnOffset === 0);
+                if (!inStartCol || !inEndCol) {
+                    continue;
+                }
+            }
 
-            // Sorting moves the drawing at its current size and retains its resize behavior for later edits.
+            if (isDrawingAxisSwapped(drawing.transform.angle)) {
+                const visualTopCell = skeleton.getCellIndexAndOffsetByPosition(left, top, 1, 1, { x: 0, y: 0 });
+                const sourceRow = Math.min(range.endRow, Math.max(range.startRow, visualTopCell.row));
+                const destinationRow = destinationRowBySourceRow.get(sourceRow);
+                if (destinationRow == null || destinationRow === sourceRow) {
+                    continue;
+                }
+
+                const sourceRowTop = attachRangeWithCoord(skeleton, {
+                    startRow: sourceRow,
+                    endRow: sourceRow,
+                    startColumn: range.startColumn,
+                    endColumn: range.startColumn,
+                }).startY;
+                const destRowTop = attachRangeWithCoord(skeleton, {
+                    startRow: destinationRow,
+                    endRow: destinationRow,
+                    startColumn: range.startColumn,
+                    endColumn: range.startColumn,
+                }).startY;
+                const shiftedTransform = { ...drawing.transform, top: (drawing.transform.top ?? 0) + (destRowTop - sourceRowTop) };
+                const shiftedAxisPos = transformToAxisAlignPosition(shiftedTransform, skeleton);
+                const nextPos = drawing.anchorType === SheetDrawingAnchorType.Both && position.to
+                    ? {
+                        ...position,
+                        from: { ...shiftedAxisPos.from, column: from.column, columnOffset: from.columnOffset },
+                        to: { ...shiftedAxisPos.to, column: position.to.column, columnOffset: position.to.columnOffset },
+                    }
+                    : { ...position, from: shiftedAxisPos.from, to: shiftedAxisPos.to };
+                const result = tryRefreshSheetDrawingPlacement({
+                    ...drawing,
+                    transform: shiftedTransform,
+                    [field]: nextPos,
+                }, skeleton);
+                if (result.ok) {
+                    updateDrawings.push(result.drawing);
+                }
+                continue;
+            }
+
+            const destinationRow = destinationRowBySourceRow.get(from.row);
+            if (destinationRow == null || destinationRow === from.row) {
+                continue;
+            }
+
+            // Sorting moves the drawing vertically while preserving horizontal markers and Both-anchor semantics.
+            let nextPosition = { ...position, from: { ...from, row: destinationRow } };
+            if (drawing.anchorType === SheetDrawingAnchorType.Both && position.to) {
+                if (position.to.row === from.row) {
+                    nextPosition = {
+                        ...position,
+                        from: { ...from, row: destinationRow },
+                        to: { ...position.to, row: destinationRow },
+                    };
+                } else {
+                    const destStartY = attachRangeWithCoord(skeleton, {
+                        startRow: destinationRow,
+                        endRow: destinationRow,
+                        startColumn: from.column,
+                        endColumn: from.column,
+                    }).startY;
+                    const verticalEnd = skeleton.getCellIndexAndOffsetByPosition(
+                        left,
+                        destStartY + from.rowOffset + (drawing.transform.height ?? 0),
+                        1,
+                        1,
+                        { x: 0, y: 0 }
+                    );
+                    nextPosition = {
+                        ...position,
+                        from: { ...from, row: destinationRow },
+                        to: {
+                            ...position.to,
+                            row: verticalEnd.row,
+                            rowOffset: verticalEnd.rowOffset,
+                        },
+                    };
+                }
+            }
+
             const result = tryRefreshSheetDrawingPlacement({
                 ...drawing,
-                anchorType: SheetDrawingAnchorType.Position,
-                [field]: { ...position, from: { ...from, row: destinationRow } },
+                [field]: nextPosition,
             }, skeleton);
             if (result.ok) {
-                updateDrawings.push({ ...result.drawing, anchorType: drawing.anchorType });
+                updateDrawings.push(result.drawing);
             }
         }
 

@@ -24,7 +24,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { syncDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
 import { DrawingTransform } from '../panel/DrawingTransform';
+import { MobileDrawingTransform } from '../panel/MobileDrawingControls';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,6 +64,7 @@ class TestTransformer {
 class TestScene {
     ancestorLeft = 0;
     ancestorTop = 0;
+    readonly objects = new Map<string, { transformerConfig?: { keepRatio?: boolean } }>();
 
     constructor(private readonly _transformer: TestTransformer) {}
 
@@ -72,6 +75,10 @@ class TestScene {
                 height: 400,
             },
         };
+    }
+
+    getObject(key: string) {
+        return this.objects.get(key);
     }
 
     getTransformerByCreate() {
@@ -472,5 +479,91 @@ describe('DrawingTransform behavior', () => {
         expect(inputNumberValue(container, 2)).toBe(44);
         expect(inputNumberValue(container, 3)).toBe(66);
         expect(inputNumberValue(container, 4)).toBe(15);
+    });
+
+    it('uses host transformerConfig.keepRatio=false initially and after undo in both desktop and mobile panels', async () => {
+        const chart: IDrawingParam = {
+            ...createDrawing('chart-1'),
+            drawingType: DrawingTypeEnum.DRAWING_CHART,
+            transform: { left: 10, top: 20, width: 200, height: 100, angle: 0 },
+        };
+        const oKey = getDrawingShapeKeyByDrawingSearch(chart);
+        const sceneObject = { transformerConfig: { keepRatio: false } };
+        renderManagerService.scene.objects.set(oKey, sceneObject);
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: { data: { [chart.drawingId]: chart }, order: [chart.drawingId] },
+        });
+
+        const updates: IDrawingParam[][] = [];
+        drawingManagerService.featurePluginUpdate$.subscribe((update) => updates.push(update));
+
+        const rendered = renderWithRediContext(univer.__getInjector(), chart);
+        root = rendered.root;
+        container = rendered.container;
+
+        expect(getLockRatioInput(container).checked).toBe(false);
+        setInputValue(getNumberInput(container, 0), '300');
+        await waitForDebouncedInput();
+        expect(updates[0][0].transform).toEqual({ width: 300 });
+
+        // Lock then undo: even if update$ fires before syncDrawingKeepRatio restores sceneObject,
+        // getDrawingKeepRatio still recovers ownerKeepRatio (false).
+        const lockedChart = { ...chart, locks: { noChangeAspect: true } };
+        syncDrawingKeepRatio(sceneObject as never, lockedChart, { ownerKeepRatio: false });
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: { data: { [chart.drawingId]: lockedChart }, order: [chart.drawingId] },
+        });
+        act(() => {
+            drawingManagerService.updateNotification([lockedChart]);
+        });
+        expect(getLockRatioInput(container).checked).toBe(true);
+
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: { data: { [chart.drawingId]: chart }, order: [chart.drawingId] },
+        });
+        act(() => {
+            drawingManagerService.updateNotification([chart]);
+        });
+        expect(getLockRatioInput(container).checked).toBe(false);
+
+        act(() => {
+            root!.render(
+                <RediContext.Provider value={{ injector: univer.__getInjector() }}>
+                    <MobileDrawingTransform transformShow drawings={[chart]} />
+                </RediContext.Provider>
+            );
+        });
+        expect(getLockRatioInput(container).checked).toBe(false);
+    });
+
+    it('clears FOCUSING_PANEL_EDITOR on hide and preserves external focus on unfocused unmount', () => {
+        const drawing = createDrawing('image-focus');
+        const injector = univer.__getInjector();
+        const contextService = injector.get(IContextService);
+        const rendered = renderWithRediContext(injector, drawing);
+        root = rendered.root;
+        container = rendered.container;
+
+        act(() => {
+            getNumberInput(container!, 0).focus();
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+
+        act(() => {
+            root!.render(
+                <RediContext.Provider value={{ injector }}>
+                    <DrawingTransform transformShow={false} drawings={[drawing]} />
+                </RediContext.Provider>
+            );
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
+
+        // Simulate another panel editor acquiring focus while DrawingTransform is unfocused.
+        contextService.setContextValue(FOCUSING_PANEL_EDITOR, true);
+        act(() => {
+            root!.unmount();
+        });
+        root = undefined;
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
     });
 });

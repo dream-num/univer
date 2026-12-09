@@ -19,10 +19,10 @@ import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
 import type { FocusEvent } from 'react';
 import { debounce, FOCUSING_PANEL_EDITOR, IContextService, LocaleService } from '@univerjs/core';
 import { Checkbox, clsx, InputNumber } from '@univerjs/design';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
 import { getDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
@@ -82,7 +82,12 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(() => getDrawingKeepRatio(drawingParam));
+    const getSceneObject = useCallback(
+        (drawing: IDrawingParam) => scene.getObject?.(getDrawingShapeKeyByDrawingSearch(drawing)) || undefined,
+        [scene]
+    );
+    const [lockRatio, setLockRatio] = useState(() => getDrawingKeepRatio(drawingParam, getSceneObject(drawingParam)));
+    const ownsPanelEditorFocusRef = useRef(false);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -204,7 +209,7 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
                     return;
                 }
 
-                const nextLockRatio = getDrawingKeepRatio(drawingParam);
+                const nextLockRatio = getDrawingKeepRatio(drawingParam, getSceneObject(drawingParam));
                 setLockRatio(nextLockRatio);
 
                 const transform = drawingParam.transform;
@@ -259,17 +264,28 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
 
             const drawing = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId });
             if (drawing) {
-                const nextLockRatio = getDrawingKeepRatio(drawing);
+                const nextLockRatio = getDrawingKeepRatio(drawing, getSceneObject(drawing));
                 setLockRatio(nextLockRatio);
             }
         });
 
         return () => subscription.unsubscribe();
-    }, [drawingId, drawingManagerService, subUnitId, transformer, unitId]);
+    }, [drawingId, drawingManagerService, getSceneObject, subUnitId, unitId]);
 
-    useEffect(() => () => {
-        contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
+    const releasePanelEditorFocus = useCallback(() => {
+        if (ownsPanelEditorFocusRef.current) {
+            ownsPanelEditorFocusRef.current = false;
+            contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
+        }
     }, [contextService]);
+
+    useEffect(() => {
+        if (!transformShow) {
+            releasePanelEditorFocus();
+        }
+    }, [releasePanelEditorFocus, transformShow]);
+
+    useEffect(() => releasePanelEditorFocus, [releasePanelEditorFocus]);
 
     const handleWidthChange = debounce((val: number | null) => {
         if (val == null) {
@@ -390,13 +406,14 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
     };
 
     const handlePanelFocus = () => {
+        ownsPanelEditorFocusRef.current = true;
         contextService.setContextValue(FOCUSING_PANEL_EDITOR, true);
     };
 
     const handlePanelBlur = (event: FocusEvent<HTMLDivElement>) => {
         const nextTarget = event.relatedTarget;
         if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-            contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
+            releasePanelEditorFocus();
         }
     };
 

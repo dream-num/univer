@@ -19,10 +19,10 @@ import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
 import type { ComponentProps, FocusEvent } from 'react';
 import { debounce, DrawingTypeEnum, FOCUSING_PANEL_EDITOR, ICommandService, IContextService, LocaleService } from '@univerjs/core';
 import { Button, Checkbox, clsx, InputNumber, MobileSelect } from '@univerjs/design';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IconManager, useDependency, useObservable } from '@univerjs/ui';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { filter, map, merge } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
 import { AlignType, SetDrawingAlignOperation } from '../../commands/operations/drawing-align.operation';
@@ -113,7 +113,12 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(() => getDrawingKeepRatio(drawingParam));
+    const getSceneObject = useCallback(
+        (drawing: IDrawingParam) => scene.getObject?.(getDrawingShapeKeyByDrawingSearch(drawing)) || undefined,
+        [scene]
+    );
+    const [lockRatio, setLockRatio] = useState(() => getDrawingKeepRatio(drawingParam, getSceneObject(drawingParam)));
+    const ownsPanelEditorFocusRef = useRef(false);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -179,7 +184,7 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
                 }
                 const drawing = drawingManagerService.getDrawingByParam(drawings[0]);
                 if (drawing != null) {
-                    const nextLockRatio = getDrawingKeepRatio(drawing);
+                    const nextLockRatio = getDrawingKeepRatio(drawing, getSceneObject(drawing));
                     setLockRatio(nextLockRatio);
                     syncTransform(drawing);
                 }
@@ -200,17 +205,28 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
 
             const drawing = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId });
             if (drawing) {
-                const nextLockRatio = getDrawingKeepRatio(drawing);
+                const nextLockRatio = getDrawingKeepRatio(drawing, getSceneObject(drawing));
                 setLockRatio(nextLockRatio);
             }
         });
 
         return () => subscription.unsubscribe();
-    }, [drawingId, drawingManagerService, subUnitId, transformer, unitId]);
+    }, [drawingId, drawingManagerService, getSceneObject, subUnitId, unitId]);
 
-    useEffect(() => () => {
-        contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
+    const releasePanelEditorFocus = useCallback(() => {
+        if (ownsPanelEditorFocusRef.current) {
+            ownsPanelEditorFocusRef.current = false;
+            contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
+        }
     }, [contextService]);
+
+    useEffect(() => {
+        if (!transformShow) {
+            releasePanelEditorFocus();
+        }
+    }, [releasePanelEditorFocus, transformShow]);
+
+    useEffect(() => releasePanelEditorFocus, [releasePanelEditorFocus]);
 
     const notifyTransformChange = (updateParam: IDrawingParam) => {
         drawingManagerService.featurePluginUpdateNotification([updateParam]);
@@ -306,13 +322,14 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
     };
 
     const handlePanelFocus = () => {
+        ownsPanelEditorFocusRef.current = true;
         contextService.setContextValue(FOCUSING_PANEL_EDITOR, true);
     };
 
     const handlePanelBlur = (event: FocusEvent<HTMLDivElement>) => {
         const nextTarget = event.relatedTarget;
         if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-            contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
+            releasePanelEditorFocus();
         }
     };
 

@@ -25,8 +25,21 @@ interface IKeepRatioOverride {
 
 const keepRatioOverrides = new WeakMap<BaseObject, IKeepRatioOverride>();
 
-export function getDrawingKeepRatio(drawing: IDrawingParam): boolean {
-    return drawing.locks?.noChangeAspect ?? DEFAULT_TRANSFORMER_CONFIG.keepRatio;
+export function getDrawingKeepRatio(drawing: IDrawingParam, drawingObject?: BaseObject | null): boolean {
+    if (drawing.locks?.noChangeAspect != null) {
+        return drawing.locks.noChangeAspect;
+    }
+    if (drawingObject) {
+        const configKeepRatio = drawingObject.transformerConfig?.keepRatio;
+        const previous = keepRatioOverrides.get(drawingObject);
+        const ownerKeepRatio = previous && configKeepRatio === previous.appliedKeepRatio
+            ? previous.ownerKeepRatio
+            : configKeepRatio;
+        if (ownerKeepRatio != null) {
+            return ownerKeepRatio;
+        }
+    }
+    return DEFAULT_TRANSFORMER_CONFIG.keepRatio;
 }
 
 export function syncDrawingKeepRatio(

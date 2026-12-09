@@ -256,19 +256,29 @@ interface IUnequalColumnTableOptions {
     columnWidths: number[];
     heights: number[];
     beforeTable: string;
+    afterTable?: string;
     pageHeight: number;
     textWrap?: TableTextWrapType;
     align?: TableAlignmentType;
 }
 
 export function createUnequalColumnTableTestBed(options: IUnequalColumnTableOptions) {
-    const { columnWidths, heights, beforeTable, pageHeight, textWrap = TableTextWrapType.NONE, align = TableAlignmentType.START } = options;
+    const {
+        columnWidths,
+        heights,
+        beforeTable,
+        afterTable = '',
+        pageHeight,
+        textWrap = TableTextWrapType.NONE,
+        align = TableAlignmentType.START,
+    } = options;
     const columnGap = 20;
     const pageWidth = columnWidths.reduce((sum, width) => sum + width, 0) + (columnWidths.length - 1) * columnGap + 40;
     const T = DataStreamTreeTokenType;
     const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
     const table = `${T.TABLE_START}${row.repeat(heights.length)}${T.TABLE_END}`;
-    const dataStream = `${beforeTable}${table}\r\n`;
+    const trailingText = afterTable.length > 0 && !afterTable.endsWith('\r') ? `${afterTable}\r` : afterTable;
+    const dataStream = `${beforeTable}${table}\r${trailingText}\n`;
     const tableEnd = beforeTable.length + table.length;
     return createParagraphLayoutTestBed('', {
         body: {

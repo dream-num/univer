@@ -16,7 +16,7 @@
 
 import type { IDrawingParam } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { DrawingTypeEnum, LocaleType, Univer } from '@univerjs/core';
+import { DrawingTypeEnum, FOCUSING_PANEL_EDITOR, IContextService, LocaleType, Univer } from '@univerjs/core';
 import { DrawingManagerService, getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { RediContext } from '@univerjs/ui';
@@ -25,6 +25,7 @@ import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DrawingTransform } from '../panel/DrawingTransform';
+import { MobileDrawingTransform } from '../panel/MobileDrawingControls';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -383,5 +384,76 @@ describe('DrawingTransform behavior', () => {
         expect(inputNumberValue(container, 2)).toBe(44);
         expect(inputNumberValue(container, 3)).toBe(66);
         expect(inputNumberValue(container, 4)).toBe(15);
+    });
+
+    it('tracks FOCUSING_PANEL_EDITOR on focus, blur, hide, and unmount without clobbering external focus', () => {
+        const drawing = createDrawing('image-focus');
+        const injector = univer.__getInjector();
+        const contextService = injector.get(IContextService);
+        const rendered = renderWithRediContext(injector, drawing);
+        root = rendered.root;
+        container = rendered.container;
+
+        act(() => {
+            getNumberInput(container!, 0).focus();
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+
+        act(() => {
+            getNumberInput(container!, 0).blur();
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
+
+        act(() => {
+            getNumberInput(container!, 0).focus();
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+
+        act(() => {
+            root!.render(
+                <RediContext.Provider value={{ injector }}>
+                    <DrawingTransform transformShow={false} drawings={[drawing]} />
+                </RediContext.Provider>
+            );
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
+
+        contextService.setContextValue(FOCUSING_PANEL_EDITOR, true);
+        act(() => {
+            root!.unmount();
+        });
+        root = undefined;
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+    });
+
+    it('tracks FOCUSING_PANEL_EDITOR on mobile transform panel focus, hide, and unmount', () => {
+        const drawing = createDrawing('mobile-image-focus');
+        const injector = univer.__getInjector();
+        const contextService = injector.get(IContextService);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        act(() => {
+            root!.render(
+                <RediContext.Provider value={{ injector }}>
+                    <MobileDrawingTransform transformShow drawings={[drawing]} />
+                </RediContext.Provider>
+            );
+        });
+
+        act(() => {
+            getNumberInput(container!, 0).focus();
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+
+        act(() => {
+            root!.render(
+                <RediContext.Provider value={{ injector }}>
+                    <MobileDrawingTransform transformShow={false} drawings={[drawing]} />
+                </RediContext.Provider>
+            );
+        });
+        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
     });
 });

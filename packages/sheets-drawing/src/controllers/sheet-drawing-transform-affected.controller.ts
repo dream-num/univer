@@ -28,6 +28,7 @@ import type {
     IMoveRangeCommandParams,
     IMoveRowsCommandParams,
     IRemoveRowColCommandParams,
+    IReorderRangeCommandParams,
     ISetColHiddenMutationParams,
     ISetColVisibleMutationParams,
     ISetRowHiddenMutationParams,
@@ -42,6 +43,7 @@ import type {
 } from '@univerjs/sheets';
 import { Disposable, ICommandService, ILogService, Inject, IUniverInstanceService, JSON1, Rectangle } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import { getTransformBoundingBox } from '@univerjs/engine-render';
 import {
     attachRangeWithCoord,
     DeleteRangeMoveLeftCommand,
@@ -58,6 +60,7 @@ import {
     MoveRowsCommand,
     RemoveColCommand,
     RemoveRowCommand,
+    ReorderRangeCommand,
     SetColHiddenCommand,
     SetColHiddenMutation,
     SetColVisibleMutation,
@@ -84,6 +87,7 @@ import type { ISheetDrawing, ISheetDrawingPosition } from '../services/sheet-dra
 import { transformSheetDrawingReference } from '../basics/drawing-reference';
 import {
     drawingPositionToTransform,
+    isDrawingAxisSwapped,
     transformToAxisAlignPosition,
     transformToDrawingPosition,
 } from '../basics/transform-position';
@@ -105,6 +109,9 @@ enum RangeMoveUndoType {
     insertDown,
     insertRight,
 }
+
+// Match the subpixel precision used when projecting a sheet drawing anchor.
+const SORT_BOUNDARY_TOLERANCE = 1e-6;
 
 const UPDATE_COMMANDS = [
     InsertRowCommand.id,
@@ -129,6 +136,7 @@ const UPDATE_COMMANDS = [
     MoveColsCommand.id,
     MoveRowsCommand.id,
     MoveRangeCommand.id,
+    ReorderRangeCommand.id,
 ];
 
 const REFRESH_MUTATIONS = [
@@ -175,6 +183,8 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
                     if ([InsertRowCommand.id, InsertColCommand.id, RemoveRowCommand.id, RemoveColCommand.id].includes(id)) {
                         return this._moveRowOrColInterceptor(params as IInsertRowCommandParams | IInsertColCommandParams | IRemoveRowColCommandParams, commandInfo);
+                    } else if (id === ReorderRangeCommand.id) {
+                        return this._reorderRangeInterceptor(params as IReorderRangeCommandParams);
                     } else if ([MoveColsCommand.id, MoveRowsCommand.id, MoveRangeCommand.id].includes(id)) {
                         let target;
                         if (id === MoveRangeCommand.id) {
@@ -620,6 +630,141 @@ export class SheetDrawingTransformAffectedController extends Disposable {
             this._logSkippedDrawingRefresh(drawing, this._currentCommand.id, result);
             return [];
         });
+
+        return this._finalizePlan(unitId, subUnitId, updateDrawings);
+    }
+
+    private _reorderRangeInterceptor(params: IReorderRangeCommandParams) {
+        const { unitId, subUnitId, range, order } = params;
+        const sheetSkeletonParam = this._getCalculatedSkeletonParam(unitId, subUnitId);
+        if (!sheetSkeletonParam) {
+            return { redos: [], undos: [] };
+        }
+
+        const { skeleton } = sheetSkeletonParam;
+        const { startX, startY, endX, endY } = attachRangeWithCoord(skeleton, range);
+        const destinationRowBySourceRow = new Map<number, number>();
+        Object.entries(order).forEach(([destinationRow, sourceRow]) => {
+            destinationRowBySourceRow.set(sourceRow, Number(destinationRow));
+        });
+
+        const updateDrawings: ISheetDrawing[] = [];
+        for (const drawing of Object.values(this._sheetDrawingService.getDrawingData(unitId, subUnitId))) {
+            if (!isCellAnchoredSheetDrawing(drawing) || !drawing.transform) {
+                continue;
+            }
+
+            const field = getSheetDrawingPositionAnchorField(drawing);
+            const position = drawing[field];
+            const from = position?.from;
+            if (!from) {
+                continue;
+            }
+
+            const { left, top, width, height } = getTransformBoundingBox(drawing.transform);
+            const overflow = Math.max(startX - left, startY - top, left + width - endX, top + height - endY);
+            if (!(overflow <= SORT_BOUNDARY_TOLERANCE)) {
+                continue;
+            }
+            if (width === 0) {
+                const anchorTo = position.to;
+                const inStartCol = from.column >= range.startColumn && from.column <= range.endColumn;
+                const inEndCol = drawing.anchorType !== SheetDrawingAnchorType.Both || !anchorTo
+                    || anchorTo.column <= range.endColumn
+                    || (anchorTo.column === range.endColumn + 1 && anchorTo.columnOffset === 0);
+                if (!inStartCol || !inEndCol) {
+                    continue;
+                }
+            }
+
+            if (isDrawingAxisSwapped(drawing.transform.angle)) {
+                const visualTopCell = skeleton.getCellIndexAndOffsetByPosition(left, top, 1, 1, { x: 0, y: 0 });
+                const sourceRow = Math.min(range.endRow, Math.max(range.startRow, visualTopCell.row));
+                const destinationRow = destinationRowBySourceRow.get(sourceRow);
+                if (destinationRow == null || destinationRow === sourceRow) {
+                    continue;
+                }
+
+                const sourceRowTop = attachRangeWithCoord(skeleton, {
+                    startRow: sourceRow,
+                    endRow: sourceRow,
+                    startColumn: range.startColumn,
+                    endColumn: range.startColumn,
+                }).startY;
+                const destRowTop = attachRangeWithCoord(skeleton, {
+                    startRow: destinationRow,
+                    endRow: destinationRow,
+                    startColumn: range.startColumn,
+                    endColumn: range.startColumn,
+                }).startY;
+                const shiftedTransform = { ...drawing.transform, top: (drawing.transform.top ?? 0) + (destRowTop - sourceRowTop) };
+                const shiftedAxisPos = transformToAxisAlignPosition(shiftedTransform, skeleton);
+                const nextPos = drawing.anchorType === SheetDrawingAnchorType.Both && position.to
+                    ? {
+                        ...position,
+                        from: { ...shiftedAxisPos.from, column: from.column, columnOffset: from.columnOffset },
+                        to: { ...shiftedAxisPos.to, column: position.to.column, columnOffset: position.to.columnOffset },
+                    }
+                    : { ...position, from: shiftedAxisPos.from, to: shiftedAxisPos.to };
+                const result = tryRefreshSheetDrawingPlacement({
+                    ...drawing,
+                    transform: shiftedTransform,
+                    [field]: nextPos,
+                }, skeleton);
+                if (result.ok) {
+                    updateDrawings.push(result.drawing);
+                }
+                continue;
+            }
+
+            const destinationRow = destinationRowBySourceRow.get(from.row);
+            if (destinationRow == null || destinationRow === from.row) {
+                continue;
+            }
+
+            // Sorting moves the drawing vertically while preserving horizontal markers and Both-anchor semantics.
+            let nextPosition = { ...position, from: { ...from, row: destinationRow } };
+            if (drawing.anchorType === SheetDrawingAnchorType.Both && position.to) {
+                if (position.to.row === from.row) {
+                    nextPosition = {
+                        ...position,
+                        from: { ...from, row: destinationRow },
+                        to: { ...position.to, row: destinationRow },
+                    };
+                } else {
+                    const destStartY = attachRangeWithCoord(skeleton, {
+                        startRow: destinationRow,
+                        endRow: destinationRow,
+                        startColumn: from.column,
+                        endColumn: from.column,
+                    }).startY;
+                    const verticalEnd = skeleton.getCellIndexAndOffsetByPosition(
+                        left,
+                        destStartY + from.rowOffset + (drawing.transform.height ?? 0),
+                        1,
+                        1,
+                        { x: 0, y: 0 }
+                    );
+                    nextPosition = {
+                        ...position,
+                        from: { ...from, row: destinationRow },
+                        to: {
+                            ...position.to,
+                            row: verticalEnd.row,
+                            rowOffset: verticalEnd.rowOffset,
+                        },
+                    };
+                }
+            }
+
+            const result = tryRefreshSheetDrawingPlacement({
+                ...drawing,
+                [field]: nextPosition,
+            }, skeleton);
+            if (result.ok) {
+                updateDrawings.push(result.drawing);
+            }
+        }
 
         return this._finalizePlan(unitId, subUnitId, updateDrawings);
     }

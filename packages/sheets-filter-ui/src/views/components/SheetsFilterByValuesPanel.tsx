@@ -63,6 +63,7 @@ export function FilterByValue(props: { model: ByValuesModel }) {
             <Input
                 autoFocus
                 value={searchText}
+                aria-label={localeService.t<LocaleKey>('sheets-filter-ui.panel.search-placeholder')}
                 placeholder={localeService.t<LocaleKey>('sheets-filter-ui.panel.search-placeholder')}
                 onChange={onSearchValueChange}
             />

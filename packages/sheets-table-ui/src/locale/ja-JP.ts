@@ -176,6 +176,7 @@ const locale: typeof enUS = {
             'clear-filter': 'フィルタをクリア',
             cancel: 'キャンセル',
             confirm: '確認',
+            'search-values': 'フィルター値を検索',
             'search-placeholder': '検索語はスペースで区切る',
             'input-values-placeholder': '値を入力',
             'select-all': 'すべて選択',

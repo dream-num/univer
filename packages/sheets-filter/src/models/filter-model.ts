@@ -14,7 +14,17 @@
  * limitations under the License.
  */
 
-import type { CellValue, DateGroupPreparation, ICellData, ICellInterceptor, IDateGroupContext, IRange, IStyleData, Nullable, Worksheet } from '@univerjs/core';
+import type {
+    CellValue,
+    DateGroupPreparation,
+    ICellData,
+    ICellInterceptor,
+    IDateGroupContext,
+    IRange,
+    IStyleData,
+    Nullable,
+    Worksheet,
+} from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import {
     CellValueType,

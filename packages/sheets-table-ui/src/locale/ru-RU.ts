@@ -178,6 +178,7 @@ const locale: typeof enUS = {
             'clear-filter': 'Очистить фильтр',
             cancel: 'Отмена',
             confirm: 'Подтвердить',
+            'search-values': 'Поиск значений фильтра',
             'search-placeholder': 'Используйте пробел для разделения ключевых слов',
             'input-values-placeholder': 'Введите значения',
             'select-all': 'Выбрать все',

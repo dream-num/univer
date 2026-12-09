@@ -24,7 +24,18 @@ import type {
     IRemoveSheetCommandParams,
     ISetSelectionsOperationParams,
 } from '@univerjs/sheets';
-import { CellValueType, Direction, ICommandService, Inject, Injector, InterceptorEffectEnum, Plugin, RANGE_TYPE, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    CellValueType,
+    Direction,
+    ICommandService,
+    Inject,
+    Injector,
+    InterceptorEffectEnum,
+    Plugin,
+    RANGE_TYPE,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     InsertColByRangeCommand,
     InsertColCommand,

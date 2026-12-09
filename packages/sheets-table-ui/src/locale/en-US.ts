@@ -174,6 +174,7 @@ const locale = {
             'clear-filter': 'Clear Filter',
             cancel: 'Cancel',
             confirm: 'Confirm',
+            'search-values': 'Search filter values',
             'search-placeholder': 'Use space to separate keywords',
             'input-values-placeholder': 'Input values',
             'select-all': 'Select All',

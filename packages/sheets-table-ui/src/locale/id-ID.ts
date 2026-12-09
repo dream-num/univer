@@ -176,6 +176,7 @@ const locale: typeof enUS = {
             'clear-filter': 'Hapus filter',
             cancel: 'Batal',
             confirm: 'Konfirmasi',
+            'search-values': 'Cari nilai filter',
             'search-placeholder': 'Gunakan spasi untuk memisahkan kata kunci',
             'input-values-placeholder': 'Masukkan nilai',
             'select-all': 'Pilih Semua',

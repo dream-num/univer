@@ -37,7 +37,13 @@ import {
     TableManager,
 } from '@univerjs/sheets-table';
 import { SheetsUIPart } from '@univerjs/sheets-ui';
-import { ComponentContainer, useComponentsOfPart, useDependency, useObservable } from '@univerjs/ui';
+import {
+    ComponentContainer,
+    ILayoutService,
+    useComponentsOfPart,
+    useDependency,
+    useObservable,
+} from '@univerjs/ui';
 import { useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
 import type { ITableFilterColorList } from '../../types';
@@ -60,6 +66,7 @@ const FILTER_BY_OPTIONS: Array<{ label: LocaleKey; value: FilterByEnum }> = [
 export function SheetTableFilterPanel() {
     const filterPanelEmbedPointPart = useComponentsOfPart(SheetsUIPart.FILTER_PANEL_EMBED_POINT);
     const localeService = useDependency(LocaleService);
+    const layoutService = useDependency(ILayoutService);
     const filterByItems = FILTER_BY_OPTIONS.map((option) => ({ ...option, label: localeService.t(option.label) }));
     const tableUiService = useDependency(SheetsTableUiService);
     const tableManager = useDependency(TableManager);
@@ -111,6 +118,7 @@ export function SheetTableFilterPanel() {
     const closeDialog = (): void => {
         if (sheetsTableComponentController.getCurrentTableFilterInfo() === tableFilterPanelInfo) {
             sheetsTableComponentController.closeFilterPanel();
+            layoutService.focus(unitId);
         }
     };
     const onCancel = () => {

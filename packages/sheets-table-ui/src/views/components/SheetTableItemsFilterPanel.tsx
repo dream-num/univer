@@ -174,7 +174,13 @@ export function SheetTableItemsFilterPanel(props: ISheetTableItemsFilterPanelPro
 
     return (
         <div className="univer-flex univer-h-full univer-flex-col">
-            <Input autoFocus value={searchText} placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')} onChange={onSearchValueChange} />
+            <Input
+                autoFocus
+                value={searchText}
+                aria-label={localeService.t<LocaleKey>('sheets-table-ui.filter.search-values')}
+                placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')}
+                onChange={onSearchValueChange}
+            />
             <div
                 className={clsx(`
                   univer-mt-2 univer-box-border univer-flex univer-h-[180px] univer-max-h-[180px] univer-flex-grow

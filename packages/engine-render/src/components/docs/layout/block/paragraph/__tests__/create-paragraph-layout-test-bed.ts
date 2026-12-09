@@ -15,7 +15,23 @@
  */
 
 import type { IDocumentData, Injector } from '@univerjs/core';
-import { DocumentDataModel, LocaleService, PRESET_LIST_TYPE, Univer } from '@univerjs/core';
+import {
+    AlignTypeH,
+    BooleanNumber,
+    DataStreamTreeTokenType,
+    DocumentDataModel,
+    DocumentFlavor,
+    LocaleService,
+    NumberUnitType,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PRESET_LIST_TYPE,
+    TableAlignmentType,
+    TableRowHeightRule,
+    TableSizeType,
+    TableTextWrapType,
+    Univer,
+} from '@univerjs/core';
 import { afterEach } from 'vitest';
 import type { IDocumentSkeletonPage } from '../../../../../../basics/i-document-skeleton-cached';
 import type { ISectionBreakConfig } from '../../../../../../basics/interfaces';
@@ -234,4 +250,79 @@ export function createSectionLayoutTestBed(
         sectionBreakConfig,
         curPage,
     };
+}
+
+interface IUnequalColumnTableOptions {
+    columnWidths: number[];
+    heights: number[];
+    beforeTable: string;
+    pageHeight: number;
+    textWrap?: TableTextWrapType;
+    align?: TableAlignmentType;
+}
+
+export function createUnequalColumnTableTestBed(options: IUnequalColumnTableOptions) {
+    const { columnWidths, heights, beforeTable, pageHeight, textWrap = TableTextWrapType.NONE, align = TableAlignmentType.START } = options;
+    const columnGap = 20;
+    const pageWidth = columnWidths.reduce((sum, width) => sum + width, 0) + (columnWidths.length - 1) * columnGap + 40;
+    const T = DataStreamTreeTokenType;
+    const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+    const table = `${T.TABLE_START}${row.repeat(heights.length)}${T.TABLE_END}`;
+    const dataStream = `${beforeTable}${table}\r\n`;
+    const tableEnd = beforeTable.length + table.length;
+    return createParagraphLayoutTestBed('', {
+        body: {
+            dataStream,
+            paragraphs: [...dataStream.matchAll(/\r/g)]
+                .filter(({ index }) => index !== tableEnd)
+                .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
+            sectionBreaks: [
+                ...[...dataStream.matchAll(/\n/g)].slice(0, -1).map(({ index }) => ({
+                    startIndex: index,
+                    sectionId: `cell-${index}`,
+                })),
+                {
+                    startIndex: dataStream.length - 1,
+                    sectionId: 'columns',
+                    columnProperties: columnWidths.map((width, index) => ({
+                        width,
+                        paddingEnd: index < columnWidths.length - 1 ? columnGap : 0,
+                    })),
+                },
+            ],
+            tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+        },
+        tableSource: {
+            table: {
+                tableId: 'table',
+                align,
+                indent: { v: 0 },
+                textWrap,
+                position: {
+                    positionH: textWrap === TableTextWrapType.WRAP
+                        ? { relativeFrom: ObjectRelativeFromH.COLUMN, align: AlignTypeH.CENTER }
+                        : { relativeFrom: ObjectRelativeFromH.COLUMN },
+                    positionV: textWrap === TableTextWrapType.WRAP
+                        ? { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 }
+                        : { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                },
+                dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
+                tableRows: heights.map((height) => ({
+                    tableCells: [{}],
+                    cantSplit: BooleanNumber.TRUE,
+                    trHeight: { val: { v: height }, hRule: TableRowHeightRule.EXACT },
+                })),
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: columnWidths[0] } } }],
+            },
+        },
+        documentStyle: {
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: pageWidth, height: pageHeight },
+            marginTop: 20,
+            marginBottom: 20,
+            marginLeft: 20,
+            marginRight: 20,
+        },
+    });
 }

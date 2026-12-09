@@ -212,7 +212,8 @@ export interface IDocLayoutStepResult extends IDocumentLayoutStepResult, IDocLay
 }
 
 export interface IDocLayoutExecutor {
-    readonly referenceLayoutId?: string;
+    /** Null while the Worker negotiates, undefined when no provider is available. */
+    readonly referenceLayoutId?: string | null;
     readonly type: DocLayoutExecutorType;
     /** When present, foreground layout must wait for the configured rendering and Worker fonts. */
     readonly renderingFontsReady?: Promise<void>;
@@ -515,6 +516,12 @@ export class DocLayoutExecutorService extends Disposable {
                 });
             }
         });
+    }
+
+    getPendingReferenceLayout(model: DocumentDataModel): Promise<void> | null {
+        return this._executor?.referenceLayoutId === null && (hasDocumentReferenceLayout(model) || hasDocumentHeaderFooterReferenceLayout(model))
+            ? this._executorReady
+            : null;
     }
 
     supportsReferenceLayout(model: DocumentDataModel): boolean {

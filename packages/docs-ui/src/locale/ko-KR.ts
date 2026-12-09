@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '아래 첨자',
             superscript: '위 첨자',
             underline: '밑줄',
+            underlineStyle: {
+                single: '한 줄',
+                double: '두 줄',
+                dotted: '점선',
+                dashed: '파선',
+                heavyDash: '굵은 파선',
+                heavyDashDot: '굵은 일점쇄선',
+                thick: '굵은 실선',
+                wave: '물결선',
+                doubleWave: '이중 물결선',
+            },
             textColor: {
                 main: '글자 색상',
             },

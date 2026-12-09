@@ -55,6 +55,7 @@ import {
     FontCache,
     ICanvasColorService,
     IRenderManagerService,
+    registerDocumentReferenceLayoutResolver,
     RenderManagerService,
 } from '@univerjs/engine-render';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
@@ -89,7 +90,7 @@ import { MobileDocBackScrollRenderController } from '../mobile/back-scroll.rende
 import { MobileDocSelectionRenderController } from '../mobile/doc-selection-render.controller';
 import { MobileDocRenderController } from '../mobile/doc.render-controller';
 
-function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout = false, documentFlavor = DocumentFlavor.TRADITIONAL, withFootnote = false, mobile = false, renderingFontsReady?: Promise<void>, worker?: Partial<IDocLayoutExecutor>) {
+function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout = false, documentFlavor = DocumentFlavor.TRADITIONAL, withFootnote = false, mobile = false, renderingFontsReady?: Promise<void>, worker?: Partial<IDocLayoutExecutor>, referenceWorkerId?: string) {
     if (workerBeforeLayout) {
         // Model computation cost separately from fake timers so foreground work yields before Worker handoff.
         let elapsed = 0;
@@ -201,6 +202,11 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
             marginBottom: 20,
         },
     });
+    const references = referenceWorkerId && registerDocumentReferenceLayoutResolver(model, {
+        workerId: referenceWorkerId,
+        hasReferences: () => true,
+        project: () => undefined,
+    });
     const unitId = model.getUnitId();
     const instances = injector.get(IUniverInstanceService);
     instances.setCurrentUnitForType(unitId);
@@ -251,6 +257,7 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
         startWorkerLayout,
         unitId,
         dispose(): void {
+            if (references) references.dispose();
             registration?.dispose();
             univer.dispose();
             root.remove();
@@ -721,6 +728,38 @@ describe('DocRenderController bounded input publication', () => {
                 '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
             ))).toBe(true);
             expect(messages.some((message) => message.includes('recovery failed'))).toBe(false);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it.each(['references', 'other', undefined])('keeps the first page visible while negotiating reference provider %s', async (reportedId) => {
+        let finish!: () => void;
+        const ready = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const editor = createEditor(120, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
+            referenceLayoutId: null,
+            async initialize(this: { referenceLayoutId?: string | null }) {
+                await ready;
+                this.referenceLayoutId = reportedId;
+            },
+            createSession: async () => {},
+            startLayout: () => new Promise(() => {}),
+        }, 'references');
+        try {
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(editor.skeleton.getSkeletonData()?.pages[0].sections.length).toBeGreaterThan(0);
+            expect(editor.skeleton.hasCompleteLayout()).toBe(false);
+            expect(editor.startWorkerLayout).not.toHaveBeenCalled();
+            finish();
+            await vi.advanceTimersByTimeAsync(1_000);
+            if (reportedId === 'references') {
+                expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
+            } else {
+                expect(editor.startWorkerLayout).not.toHaveBeenCalled();
+                expect(editor.skeleton.hasCompleteLayout()).toBe(true);
+            }
         } finally {
             editor.dispose();
         }

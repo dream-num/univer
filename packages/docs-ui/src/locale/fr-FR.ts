@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Indice',
             superscript: 'Exposant',
             underline: 'Souligné',
+            underlineStyle: {
+                single: 'Simple',
+                double: 'Double',
+                dotted: 'Pointillé',
+                dashed: 'Tirets',
+                heavyDash: 'Tirets épais',
+                heavyDashDot: 'Traits et points épais',
+                thick: 'Épais',
+                wave: 'Ondulé',
+                doubleWave: 'Double ondulé',
+            },
             textColor: {
                 main: 'Couleur du texte',
             },

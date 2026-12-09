@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Dolný index',
             superscript: 'Horný index',
             underline: 'Podčiarknutie',
+            underlineStyle: {
+                single: 'Jednoduché',
+                double: 'Dvojité',
+                dotted: 'Bodkované',
+                dashed: 'Čiarkované',
+                heavyDash: 'Hrubé čiarkované',
+                heavyDashDot: 'Hrubé bodkočiarkované',
+                thick: 'Hrubé',
+                wave: 'Vlnité',
+                doubleWave: 'Dvojité vlnité',
+            },
             textColor: {
                 main: 'Farba textu',
             },

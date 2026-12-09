@@ -1226,7 +1226,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         this._restoreRecoveryViewportAnchor(skeleton);
     }
 
-    private _scheduleWorkerLayout(
+    private async _scheduleWorkerLayout(
         layoutRequestId: number,
         unitId: string,
         skeleton: DocumentSkeleton,
@@ -1238,8 +1238,25 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         allowRecovery = true,
         preserveCompletedLayout = false,
         forceFullPublication = false
-    ): void {
-        if (layoutRequestId !== this._layoutRequestId) {
+    ): Promise<void> {
+        // Publish the foreground window immediately. Only the handoff depends on the Worker provider.
+        const pending = this._docLayoutExecutorService.getPendingReferenceLayout(this._context.unit);
+        if (pending) {
+            try {
+                await pending;
+            } catch {
+                // Initialization reports its own failure and unregisters the executor.
+            }
+        }
+        if (this._disposed || layoutRequestId !== this._layoutRequestId) {
+            return;
+        }
+
+        if (!this._docLayoutExecutorService.supportsReferenceLayout(this._context.unit)) {
+            this._pendingWorkerEditBatch = null;
+            skeleton.makeDirty(true);
+            this._docSkeletonManagerService.recalculate();
+            this._docLayoutExecutorService.completeRecovery(unitId);
             return;
         }
 

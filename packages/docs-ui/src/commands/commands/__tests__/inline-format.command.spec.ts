@@ -32,16 +32,23 @@ import {
     ICommandService,
     IUniverInstanceService,
     RedoCommand,
+    TextDecoration,
     ThemeColorType,
     Tools,
     UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation, SetTextSelectionsOperation } from '@univerjs/docs';
+import {
+    DocSelectionManagerService,
+    InsertTextCommand,
+    RichTextEditingMutation,
+    SetTextSelectionsOperation,
+} from '@univerjs/docs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import {
     getStyleInTextRange,
+    getTextRangeStyleInfo,
     ResetInlineFormatTextBackgroundColorCommand,
     ResetInlineFormatTextColorCommand,
     SetInlineFormatBoldCommand,
@@ -57,9 +64,23 @@ import {
     SetInlineFormatTextFillCommand,
     SetInlineFormatUnderlineCommand,
 } from '../inline-format.command';
+import { InsertSpecialCharacterCommand } from '../insert-special-character.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
 describe('getStyleInTextRange', () => {
+    it('distinguishes a mixed line type from a partly underlined selection', () => {
+        const body: IDocumentBody = {
+            dataStream: 'abc\r\n',
+            textRuns: [
+                { st: 0, ed: 1, ts: { ul: { s: BooleanNumber.TRUE } } },
+                { st: 1, ed: 2, ts: { ul: { s: BooleanNumber.TRUE, t: TextDecoration.DOUBLE } } },
+            ],
+        };
+        expect(getTextRangeStyleInfo(body, { startOffset: 0, endOffset: 2, collapsed: false }, {}))
+            .toMatchObject({ style: { ul: { s: BooleanNumber.TRUE } }, mixedUnderline: true });
+        expect(getStyleInTextRange(body, { startOffset: 0, endOffset: 3, collapsed: false }, {}).ul).toBeUndefined();
+    });
+
     it('reports the empty paragraph mark style instead of the preceding paragraph in the toolbar', () => {
         const body: IDocumentBody = {
             dataStream: 'A\r\r\n',
@@ -416,6 +437,56 @@ describe('Test inline format commands', () => {
     });
 
     describe('Set Underline by SetInlineFormatCommand', () => {
+        it('changes the line type across differently formatted runs and restores them on undo', async () => {
+            const unitId = 'underline-styles';
+            const colored = { s: BooleanNumber.TRUE, t: TextDecoration.SINGLE, c: BooleanNumber.FALSE, cl: { rgb: '#225588' } };
+            const document = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+                id: unitId,
+                body: {
+                    dataStream: 'abcdef\r\n',
+                    textRuns: [{ st: 2, ed: 4, ts: { ul: colored } }],
+                    paragraphs: [{ startIndex: 6, paragraphId: 'underline' }],
+                },
+            });
+            get(IUniverInstanceService).focusUnit(unitId);
+            const selections = get(DocSelectionManagerService);
+            selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+            selections.__TEST_ONLY_add([{ startOffset: 1, endOffset: 5, collapsed: false, isActive: true }]);
+
+            const double = { s: BooleanNumber.TRUE, t: TextDecoration.DOUBLE };
+            const runs = [
+                { st: 1, ed: 2, ts: { ul: double } },
+                { st: 2, ed: 4, ts: { ul: { ...colored, t: TextDecoration.DOUBLE } } },
+                { st: 4, ed: 5, ts: { ul: double } },
+            ];
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id, { underlineType: TextDecoration.DOUBLE });
+            expect(document.getBody()?.textRuns).toEqual(runs);
+            await commandService.executeCommand(UndoCommand.id);
+            expect(document.getBody()?.textRuns).toEqual([{ st: 2, ed: 4, ts: { ul: colored } }]);
+            await commandService.executeCommand(RedoCommand.id);
+            expect(document.getBody()?.textRuns).toEqual(runs);
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id);
+            expect(document.getBody()?.textRuns?.every((run) => run.ts?.ul?.s === BooleanNumber.FALSE)).toBe(true);
+        });
+
+        it('uses the last selected line type for new text at the caret', async () => {
+            const selections = get(DocSelectionManagerService);
+            selections.replaceSelectionInfoWithoutRefresh({
+                ...selections.getSelectionInfo()!,
+                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, isActive: true }],
+                rectRanges: [],
+            });
+            commandService.registerCommand(InsertSpecialCharacterCommand);
+            commandService.registerCommand(InsertTextCommand);
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id, { underlineType: TextDecoration.DOUBLE });
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id, { underlineType: TextDecoration.WAVE });
+            await commandService.executeCommand(InsertSpecialCharacterCommand.id, { value: 'ab' });
+            expect(getFormatValueAt('ul', 4)).toEqual({ s: BooleanNumber.TRUE, t: TextDecoration.WAVE });
+            expect(getFormatValueAt('ul', 2)).toBeUndefined();
+            expect(getFormatValueAt('ul', 6)).toBeUndefined();
+            await commandService.executeCommand(UndoCommand.id);
+        });
+
         it('Should change text in range(0, 5) to underline', async () => {
             expect(getFormatValueAt('ul', 1)).toBe(undefined);
 

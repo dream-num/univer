@@ -21,6 +21,8 @@ import { ErrorType } from '../../../../basics/error-type';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
+    { label: 'resolves a doubled tilde', args: ['~~', [['~', '~~']], 0], expected: 1 },
+    { label: 'ignores a trailing escape', args: ['a~', [['a~', 'a']], 0], expected: 2 },
     { label: 'LookupArray asc, default matchType', args: [5, [[2, 3, 6, 7]]], expected: 2 },
     { label: 'LookupArray asc, matchType is -1', args: [5, [[2, 3, 6, 7]], -1], expected: { error: ErrorType.NA } },
     { label: 'LookupArray asc, matchType is 0', args: [5, [[2, 3, 6, 7]], 0], expected: { error: ErrorType.NA } },

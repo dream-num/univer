@@ -70,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'زیرنویس',
             superscript: 'بالانویس',
             underline: 'خط‌کشی',
+            underlineStyle: {
+                single: 'تکی',
+                double: 'دوتایی',
+                dotted: 'نقطه‌چین',
+                dashed: 'خط‌چین',
+                heavyDash: 'خط‌چین ضخیم',
+                heavyDashDot: 'خط و نقطهٔ ضخیم',
+                thick: 'ضخیم',
+                wave: 'موج‌دار',
+                doubleWave: 'موج‌دار دوتایی',
+            },
             textColor: {
                 main: 'رنگ متن',
             },

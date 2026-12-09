@@ -105,7 +105,7 @@ import { getDocsTableRenderViewport, hasDocsTableHorizontalViewport } from '../t
 import { DocumentEditArea, DocumentViewModel } from '../view-model/document-view-model';
 import { getListLevelsBefore, prepareParagraphLineBreaking } from './block/paragraph/linebreaking';
 import { getHyphenationLanguage } from './block/paragraph/shaping';
-import { dealWithSection, rollbackSectionPages } from './block/section';
+import { dealWithSection, getRetainedFloatTableIds, rollbackSectionPages } from './block/section';
 import {
     cachePrecomputedSlicedTableSkeletons,
     cachePrecomputedTableSkeleton,
@@ -7845,7 +7845,7 @@ export class DocumentSkeleton extends Skeleton {
 
         // A float can invalidate a paragraph on an earlier page, outside the
         // single block passed to dealWithSection in this scheduler slice.
-        rollbackSectionPages(layoutAnchor, ctx.skeleton.pages);
+        rollbackSectionPages(layoutAnchor, ctx.skeleton.pages, getRetainedFloatTableIds(ctx, ''));
         state.sectionIndex = sectionIndex;
         state.paragraphIndex = paragraphIndex;
         state.sectionInitialized = false;

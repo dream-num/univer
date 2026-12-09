@@ -1799,10 +1799,6 @@ function _getParagraphContentMetrics(
         sectionBreakConfig.renderConfig?.topAlignExactLineSpacing === BooleanNumber.TRUE,
         isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)
     );
-    const usesDocumentGrid = spacingRule === SpacingRule.AUTO &&
-        snapToGrid === BooleanNumber.TRUE &&
-        linePitch > 0 &&
-        (gridType === GridType.LINES || gridType === GridType.LINES_AND_CHARS);
     const wordAutoLeading = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)
         && spacingRule === SpacingRule.AUTO && lineSpacing > 1
         && (snapToGrid === BooleanNumber.FALSE || (gridType !== GridType.LINES && gridType !== GridType.LINES_AND_CHARS))
@@ -1814,13 +1810,6 @@ function _getParagraphContentMetrics(
         paddingTop = naturalFontLeading / 2;
         paddingBottom = wordAutoLeading - paddingTop;
     }
-    // On a document grid, keep the font's normal line height (including natural font
-    // leading) inside the page; only excess grid slack below that box may overhang.
-    const gridTrailingLeading = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
-        usesDocumentGrid
-        ? Math.max(0, (lineSpacingApply - Math.max(contentHeight, normalLineHeight ?? 0)) / 2)
-        : 0;
-    const wordTrailingLeading = usesDocumentGrid ? gridTrailingLeading : wordAutoLeading;
     const drawingMLBaselineHeight = !positionedCustomBlockOnly && !isZeroWidthNonFlowFloatingAnchorLine &&
         drawingMLLineHeight != null && (spacingRule === SpacingRule.EXACT || (spacingRule === SpacingRule.AUTO && lineSpacing > 1)) &&
         (snapToGrid === BooleanNumber.FALSE || (gridType !== GridType.LINES && gridType !== GridType.LINES_AND_CHARS))
@@ -1866,8 +1855,8 @@ function _getParagraphContentMetrics(
         paddingTop,
         paddingBottom,
         contentHeight,
+        normalLineHeight,
         lineSpacingApply,
-        wordTrailingLeading,
     };
 }
 
@@ -1909,7 +1898,7 @@ function _getParagraphLineMetrics(
         isEmptyFramedParagraph,
         isStandalonePageBoundary,
         isEmptyContinuousSectionParagraph,
-        wordTrailingLeading,
+        normalLineHeight,
     } = metrics;
     let { paddingTop, paddingBottom, contentHeight, lineSpacingApply } = metrics;
 
@@ -2010,6 +1999,7 @@ function _getParagraphLineMetrics(
         paddingTop,
         paddingBottom,
         contentHeight,
+        normalLineHeight,
         marginTop,
         spaceBeforeTable,
         spaceBelowApply,
@@ -2017,7 +2007,6 @@ function _getParagraphLineMetrics(
         borderTopSpace,
         borderBottomSpace,
         minimumLineLeading,
-        wordTrailingLeading: Math.min(wordTrailingLeading, Math.max(0, paddingBottom - borderBottomSpace)),
     };
 }
 
@@ -2209,7 +2198,16 @@ function _getLineOverflowHeight(
     metrics: ReturnType<typeof _getParagraphLineMetrics>,
     lineHeight: number
 ): number {
-    const { paragraphStyle, paragraphEnd, spaceBelowApply, borderBottomSpace, wordTrailingLeading } = metrics;
+    const {
+        paragraphStyle,
+        paragraphEnd,
+        spaceBelowApply,
+        borderBottomSpace,
+        spacingRule,
+        paddingBottom,
+        contentHeight,
+        normalLineHeight,
+    } = metrics;
     // Empty paragraphs and a wrapped paragraph's final continuation carry their
     // after-spacing with the mark. Short sibling cells can end at the page edge.
     const cellParagraphEndSpace = lastPage.type === DocumentSkeletonPageType.CELL &&
@@ -2219,13 +2217,18 @@ function _getLineOverflowHeight(
             (!isParagraphFirstShapedText && paragraphEnd && paragraphStyle.afterAutoSpacing !== BooleanNumber.TRUE))
         ? Math.max(0, spaceBelowApply)
         : 0;
-    // Blank auto-spacing leading beyond the required font/grid line box may hang
-    // below the body margin. Keep explicit minimum/exact heights and painted borders inside.
-    const trailingLeading = lastPage.type === DocumentSkeletonPageType.BODY &&
-        borderBottomSpace === 0
-        ? wordTrailingLeading
-        : 0;
-    return lineHeight - trailingLeading + cellParagraphEndSpace;
+    // Blank trailing auto-spacing below the natural font line box may overhang
+    // the body margin; keep top leading, explicit minimum/exact heights, and borders inside.
+    if (
+        lastPage.type === DocumentSkeletonPageType.BODY &&
+        borderBottomSpace === 0 &&
+        isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        spacingRule === SpacingRule.AUTO
+    ) {
+        const fontLeading = Math.max(0, (normalLineHeight ?? 0) - contentHeight);
+        return lineHeight - Math.max(0, paddingBottom - fontLeading / 2);
+    }
+    return lineHeight + cellParagraphEndSpace;
 }
 
 function _getLineOverflowTolerance(lastPage: IDocumentSkeletonPage, paragraphConfig: IParagraphConfig): number {
@@ -2341,6 +2344,8 @@ function _lineOperator(
         isParagraphFirstShapedText
     );
 
+    const pendingTableInLine = skeTablesInParagraph?.find((item) => !item.hasPositioned);
+    const hadPendingTableFloatCache = pendingTableInLine != null && ctx.floatObjectsCache.has(pendingTableInLine.tableId);
     if (skeTablesInParagraph != null && skeTablesInParagraph.length > 0) {
         needOpenNewPageByTableLayout = _updateAndPositionTable(ctx, lineTop + spaceBeforeTable, lineHeight, lastPage, pages, column, section, skeTablesInParagraph, paragraphConfig.paragraphIndex, sectionBreakConfig, pDrawingAnchor?.get(paragraphIndex)?.top);
     }
@@ -2418,6 +2423,21 @@ function _lineOperator(
         // the old page before its real mark made the complete first line overflow.
         if (isParagraphFirstShapedText) {
             pDrawingAnchor?.delete(paragraphIndex);
+        }
+        // Revert a floating table committed during this line attempt before retrying in the next column/page.
+        // Fitted inline tables precede the following paragraph and stay on the current page when that paragraph overflows.
+        if (
+            !needOpenNewPageByTableLayout &&
+            pendingTableInLine?.hasPositioned &&
+            pendingTableInLine.table.parent === lastPage &&
+            pendingTableInLine.table.tableSource.textWrap === TableTextWrapType.WRAP
+        ) {
+            lastPage.skeTables.delete(pendingTableInLine.tableId);
+            pendingTableInLine.table.parent = undefined;
+            pendingTableInLine.hasPositioned = false;
+            if (!hadPendingTableFloatCache && ctx.floatObjectsCache.get(pendingTableInLine.tableId)?.page === lastPage) {
+                ctx.floatObjectsCache.delete(pendingTableInLine.tableId);
+            }
         }
         setColumnFullState(column, true);
         _columnOperator(
@@ -2613,26 +2633,16 @@ function __updateAndPositionDrawings(
     );
 }
 
-function __updateWrapTablePosition(
+function _checkWrapTableRelayout(
     ctx: ILayoutContext,
     table: IDocumentSkeletonTable,
-    lineTop: number,
-    lineHeight: number,
     column: IDocumentSkeletonColumn,
     paragraphIndex: number,
-    drawingAnchorTop?: number
+    floatId: string = table.tableId
 ) {
-    const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop);
-
-    if (wrapTablePosition == null) {
-        return;
-    }
-
-    const { tableId: id, width, height, tableSource } = table;
-    const { left, top } = wrapTablePosition;
-
+    const { top, left, width, height, tableSource } = table;
     const floatObject: IFloatObject = {
-        id,
+        id: floatId,
         top,
         left,
         width,
@@ -2643,9 +2653,6 @@ function __updateWrapTablePosition(
     };
 
     _reLayoutCheck(ctx, [floatObject], column, paragraphIndex);
-
-    table.top = top;
-    table.left = left;
 }
 
 function __getWrapTableLeft(
@@ -2805,6 +2812,7 @@ function _updateAndPositionTable(
     const { table } = firstUnPositionedTable;
     const { tableSource } = table;
 
+    let hasWrapTablePosition = false;
     if (firstUnPositionedTable.isSlideTable === false || tableSource.textWrap === TableTextWrapType.NONE) {
         switch (tableSource.textWrap) {
             case TableTextWrapType.NONE: {
@@ -2821,15 +2829,12 @@ function _updateAndPositionTable(
                 break;
             }
             case TableTextWrapType.WRAP: {
-                __updateWrapTablePosition(
-                    ctx,
-                    table,
-                    lineTop,
-                    lineHeight,
-                    column,
-                    paragraphIndex,
-                    drawingAnchorTop
-                );
+                const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop);
+                if (wrapTablePosition != null) {
+                    table.top = wrapTablePosition.top;
+                    table.left = wrapTablePosition.left;
+                    hasWrapTablePosition = true;
+                }
                 break;
             }
             default: {
@@ -2882,21 +2887,28 @@ function _updateAndPositionTable(
             isTraditionalDocumentCompatibility(sectionBreakConfig.documentCompatibilityPolicy))) &&
         ((localTop + height > section.height && !fitsPhysicalPage && !keepFloatingTableTogether) || table.hasPageBreak === true) &&
         firstUnPositionedTable.isSlideTable === false;
-    if (canPaginateTable &&
-        floating && !renderedTableBreak &&
-        (verticalPosition?.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
-            verticalPosition?.relativeFrom === ObjectRelativeFromV.LINE) &&
-        table.hasPageBreak !== true && column.lines.length > 0) {
-        const nextPosition = __getWrapTablePosition(table, column, 0, lineHeight, 0);
-        // A text-anchored float that fits a fresh column moves with its anchor;
-        // only oversized floats fall through to row slicing.
-        if (nextPosition != null && nextPosition.top - section.top + height <= section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE) {
-            return true;
-        }
-    }
     // Word keeps wrapped tables intact inside their anchored column in multi-column
     // sections instead of flowing rows into the adjacent column.
     const canSliceTable = canPaginateTable && (!floating || section.columns.length <= 1 || table.hasPageBreak === true);
+    const isTextAnchoredVertical = verticalPosition?.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
+        verticalPosition?.relativeFrom === ObjectRelativeFromV.LINE;
+    if (canPaginateTable &&
+        floating && !renderedTableBreak &&
+        isTextAnchoredVertical &&
+        table.hasPageBreak !== true) {
+        if (column.lines.length > 0) {
+            const nextPosition = __getWrapTablePosition(table, column, 0, lineHeight, 0);
+            // A text-anchored float that fits a fresh column moves with its anchor;
+            // only oversized floats fall through to row slicing.
+            if (nextPosition != null && nextPosition.top - section.top + height <= section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE) {
+                return true;
+            }
+        }
+        const pageHasContent = page.sections.some((sec) => sec.columns.some((col) => col.lines.length > 0));
+        if (!canSliceTable && pageHasContent) {
+            return true;
+        }
+    }
     if (canSliceTable) {
         // Need split table.
         skeTablesInParagraph.pop();
@@ -2942,6 +2954,10 @@ function _updateAndPositionTable(
         if (fromCurrentPage) {
             const firstTable = skeTables.shift()!;
 
+            if (hasWrapTablePosition) {
+                _checkWrapTableRelayout(ctx, firstTable, column, paragraphIndex, tableId);
+            }
+
             page.skeTables.set(firstTable.tableId, firstTable);
             firstTable.parent = page;
             ctx.footnoteLayout?.getTableBodyLimit(page, pages, sectionBreakConfig, firstTable);
@@ -2967,15 +2983,27 @@ function _updateAndPositionTable(
 
         return true;
     } else {
+        if (hasWrapTablePosition) {
+            _checkWrapTableRelayout(ctx, table, column, paragraphIndex, tableId);
+        }
+
         page.skeTables.set(tableId, table);
         table.parent = page;
         ctx.footnoteLayout?.getTableBodyLimit(page, pages, sectionBreakConfig, table);
         firstUnPositionedTable.hasPositioned = true;
 
         if (
-            tableSource.textWrap === TableTextWrapType.WRAP &&
-            tableSource.overlap === BooleanNumber.FALSE &&
-            top + height >= section.top + section.height
+            floating &&
+            (
+                (tableSource.overlap === BooleanNumber.FALSE && top + height >= section.top + section.height) ||
+                (
+                    section.columns.length > 1 &&
+                    page.type === DocumentSkeletonPageType.BODY &&
+                    page.isNaturalPageOverflow === true &&
+                    isTextAnchoredVertical &&
+                    localTop + height > section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE
+                )
+            )
         ) {
             const nextParagraphEnd = ctx.viewModel.getBody()?.dataStream.indexOf(
                 DataStreamTreeTokenType.PARAGRAPH,
@@ -3125,6 +3153,16 @@ function __hasFlowGlyph(glyphGroup: IDocumentSkeletonGlyph[]) {
     });
 }
 
+function _isTableTouchingLineWithoutOverlap(
+    floatObject: IFloatObject,
+    lineHeight: number,
+    lineTop: number
+): boolean {
+    return floatObject.type === FloatObjectType.TABLE &&
+        lineHeight > 0 &&
+        (floatObject.top >= lineTop + lineHeight || floatObject.top + floatObject.height <= lineTop);
+}
+
 function _reLayoutCheck(
     ctx: ILayoutContext,
     floatObjects: IFloatObject[],
@@ -3157,6 +3195,13 @@ function _reLayoutCheck(
         }
         if (floatObjectCache.page.pageNumber !== page.pageNumber) {
             floatObjectCache.page.skeDrawings.delete(floatObject.id);
+            if (floatObject.type === FloatObjectType.TABLE && floatObjectCache.page.skeTables != null) {
+                for (const tableId of [...floatObjectCache.page.skeTables.keys()]) {
+                    if (tableId === floatObject.id || tableId.startsWith(`${floatObject.id}#`)) {
+                        floatObjectCache.page.skeTables.delete(tableId);
+                    }
+                }
+            }
             ctx.floatObjectsCache.delete(floatObject.id);
 
             lineIterator([floatObjectCache.page], (line) => {
@@ -3169,6 +3214,9 @@ function _reLayoutCheck(
 
                 const { width: columnWidth, left: columnLeft } = column;
                 const top = (column.parent?.top ?? 0) + line.top;
+                if (_isTableTouchingLineWithoutOverlap(floatObjectCache.floatObject, lineHeight, top)) {
+                    return;
+                }
                 const collision = collisionDetection(floatObjectCache.floatObject, lineHeight, top, columnLeft, columnWidth);
                 if (collision) {
                     // No need to loop next line.
@@ -3210,6 +3258,10 @@ function _reLayoutCheck(
                 } else {
                     continue;
                 }
+            }
+
+            if (_isTableTouchingLineWithoutOverlap(targetObject, lineHeight, top)) {
+                continue;
             }
 
             const collision = collisionDetection(targetObject, lineHeight, top, columnLeft, columnWidth);

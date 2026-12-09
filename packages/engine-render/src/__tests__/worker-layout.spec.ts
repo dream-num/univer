@@ -191,16 +191,20 @@ describe('worker document layout session', () => {
             label: 'inline across pages',
             wrap: TableTextWrapType.NONE,
             beforeTable: 'First column\rSecond line\rThird line\r',
+            afterTable: '',
             pageHeight: 125,
             heights: [72, 72],
             pageCount: 2,
             expectedSlices: undefined,
-            expectedFirstRows: undefined,
+            expectedRows: undefined,
+            expectedAfterPage: undefined,
+            expectedAfterColumn: undefined,
         },
         {
-            label: 'inline control splits row 2 to column 2',
+            label: 'inline control splits row 2 to column 2 with After',
             wrap: TableTextWrapType.NONE,
             beforeTable: '',
+            afterTable: 'After\r',
             pageHeight: 150,
             heights: [78, 58],
             pageCount: 1,
@@ -208,36 +212,101 @@ describe('worker document layout session', () => {
                 { top: 0, left: 0, width: 100, height: 78 },
                 { top: 0, left: 150, width: 100, height: 58 },
             ]],
-            expectedFirstRows: undefined,
+            expectedRows: undefined,
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
         },
         {
-            label: 'wrapped table stays intact in column 1',
+            label: 'wrapped Case 1 stays intact in column 1 with After in column 2',
             wrap: TableTextWrapType.WRAP,
             beforeTable: '',
+            afterTable: 'After\r',
             pageHeight: 150,
             heights: [78, 58],
             pageCount: 1,
             expectedSlices: [[
                 { top: 0, left: 0, width: 100, height: 136 },
             ]],
-            expectedFirstRows: [
+            expectedRows: [
                 { top: 0, height: 78 },
                 { top: 78, height: 58 },
             ],
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
+        },
+        {
+            label: 'wrapped Case 2 oversized table keeps After on page 1 column 2',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: '',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [78, 96],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 0, width: 100, height: 174 },
+            ]],
+            expectedRows: [
+                { top: 0, height: 78 },
+                { top: 78, height: 96 },
+            ],
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
+        },
+        {
+            label: 'wrapped Case 3 moves oversized table after Intro to page 2 column 1 and After to page 3',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: 'Intro\r',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [78, 58],
+            pageCount: 3,
+            expectedSlices: [
+                [],
+                [{ top: 0, left: 0, width: 100, height: 136 }],
+                [],
+            ],
+            expectedRows: [
+                { top: 0, height: 78 },
+                { top: 78, height: 58 },
+            ],
+            expectedAfterPage: 2,
+            expectedAfterColumn: 0,
+        },
+        {
+            label: 'wrapped Case 3b moves short table after Intro to page 1 column 2 with After',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: 'Intro 1\rIntro 2\rIntro 3\r',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [40, 40],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 120, width: 160, height: 80 },
+            ]],
+            expectedRows: [
+                { top: 0, height: 40 },
+                { top: 40, height: 40 },
+            ],
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
         },
     ])('publishes table slices across unequal columns with one work unit per step ($label)', ({
         wrap,
         beforeTable,
+        afterTable,
         pageHeight,
         heights,
         pageCount,
         expectedSlices,
-        expectedFirstRows,
+        expectedRows,
+        expectedAfterPage,
+        expectedAfterColumn,
     }) => {
         mockWorkerCanvas();
         const bed = createUnequalColumnTableTestBed({
             columnWidths: [100, 160],
             beforeTable,
+            afterTable,
             pageHeight,
             heights,
             textWrap: wrap,
@@ -261,13 +330,39 @@ describe('worker document layout session', () => {
             if (expectedSlices) {
                 expect(syncSlices).toEqual(expectedSlices);
             }
-            if (expectedFirstRows) {
-                const [firstTable] = [...syncPages[0].skeTables.values()];
-                expect(firstTable.rows.map(({ top, height }) => ({ top, height }))).toEqual(expectedFirstRows);
+            const syncRowIndices = syncPages.flatMap((page) =>
+                [...page.skeTables.values()].flatMap((table) => table.rows.map((row) => row.index))
+            );
+            expect(syncRowIndices).toEqual([0, 1]);
+            if (expectedRows) {
+                const table = syncPages.flatMap((page) => [...page.skeTables.values()])[0];
+                expect(table.rows.map(({ top, height }) => ({ top, height }))).toEqual(expectedRows);
+            }
+            if (expectedAfterPage != null && expectedAfterColumn != null) {
+                const afterParagraphIndex = bed.dataModel.getBody()!.dataStream.lastIndexOf('\r');
+                const findAfterLocation = (pages: IDocumentSkeletonPage[]) => {
+                    for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+                        for (const section of pages[pageIndex].sections) {
+                            for (let colIndex = 0; colIndex < section.columns.length; colIndex++) {
+                                if (section.columns[colIndex].lines.some((line) => line.paragraphIndex === afterParagraphIndex)) {
+                                    return { pageIndex, colIndex };
+                                }
+                            }
+                        }
+                    }
+                    return undefined;
+                };
+                expect(findAfterLocation(syncPages)).toEqual({
+                    pageIndex: expectedAfterPage,
+                    colIndex: expectedAfterColumn,
+                });
             }
             const workerSlices = Array.from({ length: pageCount }, (_, index) =>
                 worker.getPage(index)?.page.skeTables.map(([, table]) => geometry(table)));
             expect(workerSlices).toEqual(syncSlices);
+            const workerRowIndices = Array.from({ length: pageCount }, (_, index) =>
+                worker.getPage(index)?.page.skeTables.flatMap(([, table]) => table.rows.map((row) => row.index)) ?? []).flat();
+            expect(workerRowIndices).toEqual([0, 1]);
         } finally {
             worker.dispose();
             synchronous.dispose();

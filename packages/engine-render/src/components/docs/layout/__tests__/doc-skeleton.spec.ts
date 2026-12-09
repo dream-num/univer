@@ -10606,7 +10606,7 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
-    it.each([false, true])('breaks the 8-paragraph grid repro at 127 pt and fits all 8 on page 1 at 128.5 pt (incremental: %s)', (incremental) => {
+    it.each([false, true])('breaks the 8-paragraph SimSun grid repro at exact font-size boundaries (incremental: %s)', (incremental) => {
         Reflect.set(FontCache, '_context', null);
         FontCache.invalidateMetrics(() => true);
         const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -10624,7 +10624,7 @@ describe('doc skeleton', () => {
             },
         } as unknown as CanvasRenderingContext2D);
 
-        const buildRepro = (usableHeightPt: number) => {
+        const buildRepro = (usableHeightPt: number, lastFontSize: number) => {
             const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
             const dataStream = `${lines.join('\r')}\r\n`;
             const paragraphs: IParagraph[] = [];
@@ -10648,7 +10648,7 @@ describe('doc skeleton', () => {
                 textRuns.push({
                     st: offset,
                     ed: end + 1,
-                    ts: { ff: 'SimSun', fs: i % 3 === 0 ? 12 : 9 },
+                    ts: { ff: 'SimSun', fs: i === lines.length - 1 ? lastFontSize : (i % 3 === 0 ? 12 : 9) },
                 });
                 offset = end + 1;
             }
@@ -10678,8 +10678,14 @@ describe('doc skeleton', () => {
         };
 
         try {
-            for (const [usableHeightPt, expectedPageLines] of [[127, [7, 1]], [128.5, [8]]] as const) {
-                const bed = buildRepro(usableHeightPt);
+            const cases: ReadonlyArray<readonly [number, number, readonly number[]]> = [
+                [9, 128.05, [7, 1]],
+                [9, 128.1, [8]],
+                [11, 129.35, [7, 1]],
+                [11, 129.4, [8]],
+            ];
+            for (const [lastFontSize, usableHeightPt, expectedPageLines] of cases) {
+                const bed = buildRepro(usableHeightPt, lastFontSize);
                 const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
                 try {
                     if (incremental) {
@@ -10692,6 +10698,80 @@ describe('doc skeleton', () => {
                             sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
                     );
                     expect(pageLineCounts).toEqual(expectedPageLines);
+                } finally {
+                    skeleton.dispose();
+                    bed.viewModel.dispose();
+                    bed.dataModel.dispose();
+                }
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it('keeps natural top leading inside the body margin for non-grid multiple auto line spacing', () => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        const buildDoc = (usableHeightPx: number) => {
+            const dataStream = 'First\rSecond\r\n';
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs: [
+                        {
+                            startIndex: 5,
+                            paragraphId: 'p1',
+                            paragraphStyle: { lineSpacing: 1, spacingRule: SpacingRule.AUTO, snapToGrid: BooleanNumber.FALSE },
+                        },
+                        {
+                            startIndex: 12,
+                            paragraphId: 'p2',
+                            paragraphStyle: { lineSpacing: 2, spacingRule: SpacingRule.AUTO, snapToGrid: BooleanNumber.FALSE },
+                        },
+                    ],
+                    textRuns: [{ st: 0, ed: dataStream.length, ts: { ff: 'SimSun', fs: 12 } }],
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 's1' }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300, height: usableHeightPx + 40 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                    textStyle: { ff: 'SimSun', fs: 12 },
+                },
+            });
+        };
+
+        try {
+            // 12pt SimSun: contentHeight = 16px, normalLineHeight = 20.8px (fontLeading = 4.8px).
+            // Line 1 takes 20.8px; line 2 needs 20.8px (including natural top & bottom leading),
+            // NOT just contentHeight (16px). Threshold is 41.6px.
+            for (const [usableHeightPx, expectedPages] of [[40, 2], [42, 1]] as const) {
+                const bed = buildDoc(usableHeightPx);
+                const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+                try {
+                    skeleton.calculate();
+                    expect(skeleton.getSkeletonData()!.pages).toHaveLength(expectedPages);
                 } finally {
                     skeleton.dispose();
                     bed.viewModel.dispose();

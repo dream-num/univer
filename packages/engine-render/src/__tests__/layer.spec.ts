@@ -101,6 +101,54 @@ describe('layer', () => {
 
     afterEach(() => injector.dispose());
 
+    it('invalidates object indexes for membership changes, including same-size replacements', () => {
+        const scene = createScene();
+        const layer = scene.getLayer();
+        const first = new TestObject('first');
+        const second = new TestObject('second');
+        const initialVersion = layer.objectsVersion;
+        layer.addObjects([first, second]);
+        expect(layer.objectsVersion).toBeGreaterThan(initialVersion);
+        let version = layer.objectsVersion;
+        first.translate(10, 20);
+        first.hide();
+        first.isInGroup = true;
+        layer.getObjectsByOrder();
+        layer.getObjectsByOrderForPick();
+        expect(layer.objectsVersion).toBe(version);
+        layer.removeObject(first);
+        layer.addObject(new TestObject('first'));
+        expect(layer.getObjects()).toHaveLength(2);
+        expect(layer.objectsVersion).toBeGreaterThan(version);
+        version = layer.objectsVersion;
+        layer.removeObject('first');
+        expect(layer.objectsVersion).toBeGreaterThan(version);
+        version = layer.objectsVersion;
+        layer.removeObjects([second]);
+        expect(layer.objectsVersion).toBeGreaterThan(version);
+        layer.addObject(first);
+        version = layer.objectsVersion;
+        layer.removeObjects(['first']);
+        expect(layer.objectsVersion).toBeGreaterThan(version);
+        version = layer.objectsVersion;
+        layer.clear();
+        expect(layer.objectsVersion).toBeGreaterThan(version);
+        first.dispose();
+        second.dispose();
+    });
+
+    it('invalidates object indexes when group children are inserted into a layer', () => {
+        const scene = createScene();
+        const layer = scene.getLayer();
+        const first = new TestObject('first');
+        const second = new TestObject('second');
+        const version = layer.objectsVersion;
+        layer.addObject(new TestGroup('group', [first, second]));
+        expect(layer.objectsVersion).toBeGreaterThan(version);
+        expect(scene.getObjectIncludeInGroup('first')).toBe(first);
+        expect(scene.getObjectIncludeInGroup('second')).toBe(second);
+    });
+
     it('paints a cache enabled after engine sizing and invalidates it for edits and resize', () => {
         const injector = new Injector([
             [ICanvasColorService, { useClass: DumbCanvasColorService }],

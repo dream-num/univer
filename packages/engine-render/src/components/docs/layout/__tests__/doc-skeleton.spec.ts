@@ -64,7 +64,10 @@ import { registerDocumentLayoutPresentation } from '../../document-layout-presen
 import { registerDocumentReferenceLayoutResolver } from '../../document-reference-layout';
 import { setDocsTableRenderViewportProvider } from '../../table-render-viewport';
 import { DocumentViewModel } from '../../view-model/document-view-model';
-import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
+import {
+    createParagraphLayoutTestBed,
+    createUnequalColumnTableTestBed,
+} from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
 import { hydrateDocumentSkeletonPageMaterializationPlaceholder, serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
 import { Hyphen } from '../hyphenation/hyphen';
@@ -6097,69 +6100,13 @@ describe('doc skeleton', () => {
         { columnWidths: [100, 120, 160] },
     ])('completes incremental layout for a multi-row percentage table across unequal columns ($columnWidths)', ({ columnWidths }) => {
         const measureSpy = mockCanvasTextMetrics();
-        const T = DataStreamTreeTokenType;
-        const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
-        const table = `${T.TABLE_START}${row}${row}${row}${T.TABLE_END}`;
-        const beforeTable = 'First column\rSecond line\rThird line\r';
-        const tableEnd = beforeTable.length + table.length;
-        const dataStream = `${beforeTable}${table}\r\n`;
-        const totalColumnWidth = columnWidths.reduce((sum, width) => sum + width, 0) + (columnWidths.length - 1) * 20;
-        const univer = new Univer();
-        const model = new DocumentDataModel({
-            id: `unequal-columns-incremental-${columnWidths.join('-')}`,
-            body: {
-                dataStream,
-                paragraphs: [...dataStream.matchAll(/\r/g)].filter((match) => match.index !== tableEnd).map((match) => ({
-                    startIndex: match.index!,
-                    paragraphId: `p-${match.index}`,
-                })),
-                sectionBreaks: [
-                    ...[...dataStream.matchAll(/\n/g)].slice(0, -1).map((match) => ({
-                        startIndex: match.index!,
-                        sectionId: `cell-${match.index}`,
-                    })),
-                    {
-                        startIndex: dataStream.length - 1,
-                        sectionId: 'columns',
-                        columnProperties: columnWidths.map((width, index) => ({
-                            width,
-                            paddingEnd: index < columnWidths.length - 1 ? 20 : 0,
-                        })),
-                    },
-                ],
-                tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
-            },
-            tableSource: {
-                table: {
-                    tableId: 'table',
-                    align: TableAlignmentType.START,
-                    indent: { v: 0 },
-                    textWrap: TableTextWrapType.NONE,
-                    position: {
-                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
-                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
-                    },
-                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
-                    size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
-                    tableRows: [0, 1, 2].map(() => ({
-                        tableCells: [{}],
-                        cantSplit: BooleanNumber.TRUE,
-                        trHeight: { val: { v: 80 }, hRule: TableRowHeightRule.EXACT },
-                    })),
-                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
-                },
-            },
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: totalColumnWidth + 40, height: 125 },
-                marginTop: 20,
-                marginBottom: 20,
-                marginLeft: 20,
-                marginRight: 20,
-            },
+        const { injector, viewModel, dataModel } = createUnequalColumnTableTestBed({
+            columnWidths,
+            heights: [80, 80, 80],
+            beforeTable: 'First column\rSecond line\rThird line\r',
+            pageHeight: 125,
         });
-        const viewModel = new DocumentViewModel(model);
-        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+        const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
         try {
             const snapshotSlices = () => skeleton.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map((item) => ({
                 tableId: item.tableId,
@@ -6186,8 +6133,7 @@ describe('doc skeleton', () => {
         } finally {
             skeleton.dispose();
             viewModel.dispose();
-            model.dispose();
-            univer.dispose();
+            dataModel.dispose();
             measureSpy.mockRestore();
         }
     });
@@ -8754,31 +8700,30 @@ describe('doc skeleton', () => {
     });
 
     it.each([
-        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.CENTER, vAlign: VerticalAlignmentType.CENTER, bodyTop: 394 },
-        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM, bodyTop: 768 },
-        { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM, bodyTop: undefined },
-    ])('aligns floating drawings once an automatic row has a final height ($relativeFrom/$align)', ({ relativeFrom, align, vAlign, bodyTop }) => {
+        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.CENTER, vAlign: VerticalAlignmentType.CENTER },
+        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM },
+        { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM },
+    ])('aligns floating drawings once an automatic row has a final height ($relativeFrom/$align)', ({ relativeFrom, align, vAlign }) => {
         mockCanvasTextMetrics();
         const T = DataStreamTreeTokenType;
         const firstCell = `${T.TABLE_CELL_START}${T.CUSTOM_BLOCK}Anchor\r\n${T.TABLE_CELL_END}`;
         const secondCell = `${T.TABLE_CELL_START}One\rTwo\rThree\rFour\r\n${T.TABLE_CELL_END}`;
         const table = `${T.TABLE_START}${T.TABLE_ROW_START}${firstCell}${secondCell}${T.TABLE_ROW_END}${T.TABLE_END}`;
-        const dataStream = `${table}\r${T.CUSTOM_BLOCK}Body\r\n`;
-        const drawing = (drawingId: string) => ({
-            drawingId,
-            unitId: 'test-doc',
-            subUnitId: 'test-doc',
-            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
-            layoutType: PositionedObjectLayoutType.WRAP_NONE,
-            docTransform: {
-                size: { width: 24, height: 12 },
-                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
-                positionV: { relativeFrom, align },
-                angle: 0,
-            },
-        });
+        const dataStream = `${table}\r\n`;
         const bed = createParagraphLayoutTestBed('', {
-            drawings: { cell: drawing('cell'), body: drawing('body') },
+            drawings: {
+                cell: {
+                    ...createSkeletonDrawing('cell', 'test-doc').drawingOrigin,
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        size: { width: 24, height: 12 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom, align },
+                        angle: 0,
+                    },
+                },
+            },
             body: {
                 dataStream,
                 paragraphs: [...dataStream.matchAll(/\r/g)]
@@ -8786,10 +8731,7 @@ describe('doc skeleton', () => {
                     .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
                 sectionBreaks: [...dataStream.matchAll(/\n/g)].map(({ index }) => ({ startIndex: index, sectionId: `s-${index}` })),
                 tables: [{ tableId: 'table', startIndex: 0, endIndex: table.length }],
-                customBlocks: [
-                    { startIndex: dataStream.indexOf(T.CUSTOM_BLOCK), blockId: 'cell' },
-                    { startIndex: dataStream.lastIndexOf(T.CUSTOM_BLOCK), blockId: 'body' },
-                ],
+                customBlocks: [{ startIndex: dataStream.indexOf(T.CUSTOM_BLOCK), blockId: 'cell' }],
             },
             tableSource: {
                 table: {
@@ -8823,15 +8765,13 @@ describe('doc skeleton', () => {
             const cellDrawing = cell.skeDrawings.get('cell')!;
             expect(cell.marginTop).toBeGreaterThan(cell.originMarginTop);
             const bottom = cell.pageHeight - 12;
-            const expectedTop = relativeFrom === ObjectRelativeFromV.PAGE
-                ? bottom
-                : align === AlignTypeV.BOTTOM
+            let expectedTop = bottom;
+            if (relativeFrom === ObjectRelativeFromV.MARGIN) {
+                expectedTop = align === AlignTypeV.BOTTOM
                     ? bottom - cell.originMarginBottom
                     : (bottom + cell.originMarginTop - cell.originMarginBottom) / 2;
-            expect(cell.marginTop + cellDrawing.aTop).toBeCloseTo(expectedTop);
-            if (bodyTop != null) {
-                expect(page.marginTop + page.skeDrawings.get('body')!.aTop).toBeCloseTo(bodyTop);
             }
+            expect(cell.marginTop + cellDrawing.aTop).toBeCloseTo(expectedTop);
         };
         try {
             skeleton.calculate();

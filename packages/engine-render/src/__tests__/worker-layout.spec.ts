@@ -15,7 +15,6 @@
  */
 
 import {
-    AlignTypeH,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -31,7 +30,6 @@ import {
     LocaleService,
     LocaleType,
     NamedStyleType,
-    NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -56,7 +54,10 @@ import { PageLayoutType } from '../basics/i-document-skeleton-cached';
 import { Vector2 } from '../basics/vector2';
 import { registerDocumentReferenceLayoutResolver } from '../components/docs/document-reference-layout';
 import { registerDocumentHeaderFooterReferenceResolver } from '../components/docs/header-footer-reference';
-import { createParagraphLayoutTestBed } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
+import {
+    createParagraphLayoutTestBed,
+    createUnequalColumnTableTestBed,
+} from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
@@ -190,58 +191,13 @@ describe('worker document layout session', () => {
         { wrap: TableTextWrapType.WRAP, beforeTable: '', pageHeight: 150, heights: [78, 58], pageCount: 1 },
     ])('publishes table slices across unequal columns with one work unit per step ($wrap)', ({ wrap, beforeTable, pageHeight, heights, pageCount }) => {
         mockWorkerCanvas();
-        const T = DataStreamTreeTokenType;
-        const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
-        const table = `${T.TABLE_START}${row.repeat(heights.length)}${T.TABLE_END}`;
-        const dataStream = `${beforeTable}${table}\r\n`;
-        const tableEnd = beforeTable.length + table.length;
-        const bed = createParagraphLayoutTestBed('', {
-            body: {
-                dataStream,
-                paragraphs: [...dataStream.matchAll(/\r/g)]
-                    .filter(({ index }) => index !== tableEnd)
-                    .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
-                sectionBreaks: [
-                    ...[...dataStream.matchAll(/\n/g)].slice(0, -1).map(({ index }) => ({
-                        startIndex: index,
-                        sectionId: `cell-${index}`,
-                    })),
-                    {
-                        startIndex: dataStream.length - 1,
-                        sectionId: 'columns',
-                        columnProperties: [{ width: 100, paddingEnd: 20 }, { width: 160, paddingEnd: 0 }],
-                    },
-                ],
-                tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
-            },
-            tableSource: {
-                table: {
-                    tableId: 'table',
-                    align: TableAlignmentType.CENTER,
-                    indent: { v: 0 },
-                    textWrap: wrap,
-                    position: {
-                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, align: AlignTypeH.CENTER },
-                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
-                    },
-                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
-                    size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
-                    tableRows: heights.map((height) => ({
-                        tableCells: [{}],
-                        cantSplit: BooleanNumber.TRUE,
-                        trHeight: { val: { v: height }, hRule: TableRowHeightRule.EXACT },
-                    })),
-                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
-                },
-            },
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 320, height: pageHeight },
-                marginTop: 20,
-                marginBottom: 20,
-                marginLeft: 20,
-                marginRight: 20,
-            },
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable,
+            pageHeight,
+            heights,
+            textWrap: wrap,
+            align: TableAlignmentType.CENTER,
         });
         const locale = bed.injector.get(LocaleService);
         const synchronous = DocumentSkeleton.create(bed.viewModel, locale);
@@ -256,17 +212,16 @@ describe('worker document layout session', () => {
             const geometry = ({ top, left, width, height }: Pick<IDocumentSkeletonTable, 'top' | 'left' | 'width' | 'height'>) =>
                 ({ top, left, width, height });
             synchronous.calculate();
-            const pages = synchronous.getSkeletonData()!.pages;
-            expect(pages).toHaveLength(pageCount);
-            const syncSlices = pages.map((page) => [...page.skeTables.values()].map(geometry));
+            const syncSlices = synchronous.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map(geometry));
             if (wrap === TableTextWrapType.WRAP) {
                 expect(syncSlices).toEqual([[
                     { top: 0, left: 0, width: 100, height: 78 },
                     { top: 0, left: 150, width: 100, height: 58 },
                 ]]);
             }
-            expect(pages.map((_page, index) => worker.getPage(index)?.page.skeTables.map(([, table]) => geometry(table))))
-                .toEqual(syncSlices);
+            const workerSlices = Array.from({ length: pageCount }, (_, index) =>
+                worker.getPage(index)?.page.skeTables.map(([, table]) => geometry(table)));
+            expect(workerSlices).toEqual(syncSlices);
         } finally {
             worker.dispose();
             synchronous.dispose();

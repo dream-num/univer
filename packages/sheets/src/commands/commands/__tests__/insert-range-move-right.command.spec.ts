@@ -1,0 +1,138 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { ICellData, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
+import { ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { MergeCellController } from '../../../controllers/merge-cell.controller';
+import { RefRangeService } from '../../../services/ref-range/ref-range.service';
+import { AddWorksheetMergeMutation } from '../../mutations/add-worksheet-merge.mutation';
+import { InsertColMutation } from '../../mutations/insert-row-col.mutation';
+import { MoveRangeMutation } from '../../mutations/move-range.mutation';
+import { RemoveColMutation } from '../../mutations/remove-row-col.mutation';
+import { RemoveWorksheetMergeMutation } from '../../mutations/remove-worksheet-merge.mutation';
+import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
+import { SetSelectionsOperation } from '../../operations/selection.operation';
+import { InsertRangeMoveRightCommand } from '../insert-range-move-right.command';
+import { createCommandTestBed } from './create-command-test-bed';
+
+function createSheet(columnCount: number, cellData: IObjectMatrixPrimitiveType<ICellData>, mergeData: IRange[] = []) {
+    const bed = createCommandTestBed({
+        id: 'test',
+        name: 'Test',
+        appVersion: '',
+        locale: LocaleType.EN_US,
+        styles: {},
+        sheetOrder: ['sheet'],
+        sheets: { sheet: { id: 'sheet', rowCount: 2, columnCount, cellData, mergeData } },
+    }, [[MergeCellController], [RefRangeService]]);
+    onTestFinished(() => bed.univer.dispose());
+    const locale = bed.get(LocaleService);
+    locale.setLocale(LocaleType.EN_US);
+    locale.setDirection('ltr');
+    bed.get(MergeCellController);
+    const commands = bed.get(ICommandService);
+    for (const command of [
+        InsertRangeMoveRightCommand,
+        InsertColMutation,
+        RemoveColMutation,
+        AddWorksheetMergeMutation,
+        RemoveWorksheetMergeMutation,
+        MoveRangeMutation,
+        SetRangeValuesMutation,
+        SetSelectionsOperation,
+    ]) {
+        commands.registerCommand(command);
+    }
+    return { bed, commands, worksheet: bed.sheet.getActiveSheet()! };
+}
+
+describe('InsertRangeMoveRightCommand', () => {
+    it.each([
+        { columnCount: 6, expectedColumnCount: 6 },
+        { columnCount: 3, expectedColumnCount: 4 },
+    ])('moves one merged range through undo and redo with $columnCount columns', async ({ columnCount, expectedColumnCount }) => {
+        const merge = { startRow: 0, endRow: 0, startColumn: 1, endColumn: 2 };
+        const { commands, worksheet } = createSheet(columnCount, { 0: { 1: { v: 'move' } }, 1: { 1: { v: 'stay' } } }, [merge]);
+        const assertShifted = () => {
+            expect(worksheet.getColumnCount()).toBe(expectedColumnCount);
+            expect(worksheet.getMergeData()).toEqual([{ ...merge, startColumn: 2, endColumn: 3 }]);
+            expect(worksheet.getCellRaw(0, 2)?.v).toBe('move');
+            expect(worksheet.getCellRaw(1, 1)?.v).toBe('stay');
+        };
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        assertShifted();
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(columnCount);
+        expect(worksheet.getMergeData()).toEqual([merge]);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('move');
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        assertShifted();
+    });
+
+    it('unmerges a partially shifted range without expanding for its stationary anchor', async () => {
+        const merge = { startRow: 0, endRow: 1, startColumn: 2, endColumn: 2 };
+        const { commands, worksheet } = createSheet(3, { 0: { 2: { v: 'stay' } }, 1: { 1: { v: 'move' } } }, [merge]);
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(3);
+        expect(worksheet.getMergeData()).toEqual([]);
+        expect(worksheet.getCellRaw(0, 2)?.v).toBe('stay');
+        expect(worksheet.getCellRaw(1, 2)?.v).toBe('move');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getMergeData()).toEqual([merge]);
+    });
+
+    it('appends at the edge for a final-column cell and leaves other rows intact', async () => {
+        const { commands, worksheet } = createSheet(3, { 0: { 2: { v: 'move' } }, 1: { 2: { v: 'stay' } } });
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 2, endColumn: 2 },
+        })).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(4);
+        expect(worksheet.getCellRaw(0, 3)?.v).toBe('move');
+        expect(worksheet.getCellRaw(1, 2)?.v).toBe('stay');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(3);
+        expect(worksheet.getCellRaw(0, 2)?.v).toBe('move');
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 3)?.v).toBe('move');
+    });
+
+    it('notifies RefRangeService watchers on empty rows inside a multi-row shift band', async () => {
+        const { bed, commands, worksheet } = createSheet(6, { 1: { 2: { v: 'C2' } } });
+        const watched: IRange[] = [];
+        const disposable = bed.get(RefRangeService).watchRange(
+            'test',
+            'sheet',
+            { startRow: 0, endRow: 0, startColumn: 2, endColumn: 2 },
+            (_before, after) => {
+                if (after) {
+                    watched.push(after);
+                }
+            }
+        );
+        onTestFinished(() => disposable.dispose());
+
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(watched).toEqual([{ startRow: 0, endRow: 0, startColumn: 3, endColumn: 3 }]);
+        expect(worksheet.getColumnCount()).toBe(6);
+    });
+});

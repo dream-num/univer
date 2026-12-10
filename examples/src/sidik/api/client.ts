@@ -128,6 +128,34 @@ export interface IStudioClientOptions {
     onUnauthorized?: () => void;
     /** Overrides the version sent as `X-Versi-Klien`. */
     versiKlien?: string;
+    /**
+     * Cold start wait. A free host sleeps after idle time and the first answer can take a minute. When set,
+     * a read (GET) or a sign in that fails with a network error or 502/503/504 is tried again with growing
+     * pauses for a limited time. Writes are never repeated. When absent, nothing is retried.
+     */
+    tungguServer?: ITungguServer;
+}
+
+export interface ITungguServer {
+    /** Called with true when the first retry starts and with false when the wait ends (answer or give up). */
+    onMenyalakan?: (aktif: boolean) => void;
+    /** Pauses between tries in ms; the last one repeats. */
+    jeda?: number[];
+    /** Total time to keep trying, in ms. */
+    batasTotalMs?: number;
+    /** Injected in tests. */
+    tidur?: (ms: number) => Promise<void>;
+    /** Injected in tests. */
+    sekarang?: () => number;
+}
+
+export const JEDA_TUNGGU_BAWAAN_MS = [2000, 4000, 8000, 12000, 15000];
+export const BATAS_TUNGGU_BAWAAN_MS = 100_000;
+export const PESAN_SERVER_MENYALA = 'Server sedang dinyalakan, tunggu sebentar (bisa sampai satu menit).';
+
+/** A status a sleeping host (or the proxy in front of it) answers while the app is not up yet. */
+export function statusServerBelumSiap(status: number): boolean {
+    return status === 502 || status === 503 || status === 504;
 }
 
 export interface IStudioClient {
@@ -1432,10 +1460,45 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         if (tokenSent) {
             headers.Authorization = `Bearer ${opts.tokenStore.get()}`;
         }
-        let res: Response;
+        const tunggu = method === 'GET' || path === '/login' ? opts.tungguServer : undefined;
+        const jeda = tunggu?.jeda ?? JEDA_TUNGGU_BAWAAN_MS;
+        const batas = tunggu?.batasTotalMs ?? BATAS_TUNGGU_BAWAAN_MS;
+        const tidur = tunggu?.tidur ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+        const sekarang = tunggu?.sekarang ?? Date.now;
+        const mulai = sekarang();
+        let percobaan = 0;
+        let menunggu = false;
+        let res: Response | undefined;
+        let galatJaringan: unknown;
         try {
-            res = await doFetch(bangunUrl(path, init.query), { method, headers, body });
-        } catch (e) {
+            for (;;) {
+                res = undefined;
+                galatJaringan = undefined;
+                try {
+                    res = await doFetch(bangunUrl(path, init.query), { method, headers, body });
+                } catch (e) {
+                    galatJaringan = e;
+                }
+                const luring = typeof navigator !== 'undefined' && navigator.onLine === false;
+                const belumSiap = res === undefined ? !luring : statusServerBelumSiap(res.status);
+                const pause = jeda[Math.min(percobaan, jeda.length - 1)] ?? 0;
+                if (tunggu === undefined || !belumSiap || sekarang() - mulai + pause > batas) {
+                    break;
+                }
+                if (!menunggu) {
+                    menunggu = true;
+                    tunggu.onMenyalakan?.(true);
+                }
+                percobaan += 1;
+                await tidur(pause);
+            }
+        } finally {
+            if (menunggu) {
+                tunggu?.onMenyalakan?.(false);
+            }
+        }
+        if (res === undefined) {
+            const e = galatJaringan;
             throw new ApiError({
                 status: 0,
                 kind: 'jaringan',

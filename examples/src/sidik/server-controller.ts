@@ -51,6 +51,8 @@ export interface IServerControllerOptions {
     /** Injected in tests; the global fetch by default. */
     fetchImpl?: typeof fetch;
     versiKlien?: string;
+    /** Called with true while a read waits for a sleeping server, false when the wait ends. */
+    onMenyalakan?: (aktif: boolean) => void;
     /** Opens one master in the sheet. When absent the list is read-only. */
     onBukaMaster?: (id: number, client: IStudioClient) => Promise<void>;
 }
@@ -135,6 +137,7 @@ export function createServerController(opts: IServerControllerOptions): IServerC
         tokenStore: opts.tokenStore,
         fetchImpl: opts.fetchImpl,
         versiKlien: opts.versiKlien,
+        tungguServer: opts.onMenyalakan === undefined ? undefined : { onMenyalakan: opts.onMenyalakan },
         onUnauthorized: () => {
             generasi += 1;
             if (state.kind === 'masuk') {

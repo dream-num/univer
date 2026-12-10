@@ -22,6 +22,7 @@ import type { IMasuk } from './ui/masuk';
 import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { createTokenStore } from './api/sesi';
 import { hostServer } from './bagian';
+import { aturBarMenyalakan } from './bar-menyalakan';
 import { el } from './dom';
 import { mulaiPantauVersi } from './pembaruan-versi';
 import { createRuangKerja } from './ruang-kerja';
@@ -60,6 +61,7 @@ export const mount: MountExample = async (host, options) => {
         baseUrl: alamat,
         tokenStore: createTokenStore(),
         versiKlien: VERSI_KLIEN,
+        onMenyalakan: aturBarMenyalakan,
         onBukaMaster: async (id, client) => {
             if (ruang === undefined) {
                 throw new Error(PESAN_STUDIO_BELUM_SIAP);

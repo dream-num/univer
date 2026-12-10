@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, IDocumentBody } from '@univerjs/core';
-import { ColorKit, CustomRangeType, DocumentFlavor, LocaleService, SpacingRule, ThemeService } from '@univerjs/core';
+import { ColorKit, CustomRangeType, DocumentFlavor, SpacingRule, ThemeService } from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
 import { Vector2 } from '../../../../basics/vector2';
@@ -33,7 +33,7 @@ it('hits the change bar beside a footnote and leaves the surrounding margin avai
             sectionBreaks: [{ startIndex: 8, sectionId: 'note-section' }],
         };
     }
-    const { injector, dataModel, viewModel } = createParagraphLayoutTestBed('First\uFFFC\rNext\uFFFC', {
+    const { injector, dataModel } = createParagraphLayoutTestBed('First\uFFFC\rNext\uFFFC', {
         body: {
             paragraphs: [
                 { startIndex: 6, paragraphId: 'first', paragraphStyle },
@@ -56,7 +56,6 @@ it('hits the change bar beside a footnote and leaves the surrounding margin avai
         },
         documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, marginTop: 60, marginBottom: 60 },
     });
-    injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
     const skeleton = injector.get(DocumentSkeleton);
     onTestFinished(() => skeleton.dispose());
     for (const view of ['allMarkup', 'simpleMarkup', 'current'] as const) {
@@ -105,7 +104,7 @@ it('lays out header, footer and note revisions in their own coordinates when the
             },
         };
     }
-    const { injector, dataModel, viewModel } = createParagraphLayoutTestBed('Body\uFFFC\rSecond', {
+    const { injector, dataModel } = createParagraphLayoutTestBed('Body\uFFFC\rSecond', {
         body: {
             paragraphs: [{ startIndex: 5, paragraphId: 'first' }, { startIndex: 12, paragraphId: 'second', paragraphStyle: { pageBreakBefore: 1 } }],
             customRanges: [{ startIndex: 4, endIndex: 4, rangeId: 'n', rangeType: CustomRangeType.FOOTNOTE, wholeEntity: true, properties: { noteId: 'n' } }],
@@ -115,7 +114,6 @@ it('lays out header, footer and note revisions in their own coordinates when the
         notes: { n: { noteId: 'n', type: 'footnote', body: story('n') } },
         documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultHeaderId: 'h', defaultFooterId: 'f', marginTop: 60, marginBottom: 60 },
     });
-    injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
     const skeleton = injector.get(DocumentSkeleton);
     onTestFinished(() => skeleton.dispose());
     const original = JSON.stringify(dataModel.getSnapshot());
@@ -291,12 +289,11 @@ it('preserves the document palette when projecting a supplied body with an addit
 
 describe.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('revision layout in document flavor %s', (documentFlavor) => {
     it.each([false, true])('retains legacy RTL emphasis and resolves absent Word Bi formatting (Word resource %s)', (wordSource) => {
-        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed('AB', {
+        const { injector, dataModel } = createParagraphLayoutTestBed('AB', {
             documentStyle: { documentFlavor, textStyle: { bl: 1, it: 1 } },
             resources: [{ name: 'DOC_WORD_STYLES_PLUGIN', data: wordSource ? '{"stylesXml":"<w:styles/>"}' : '' }],
             body: { textRuns: [{ st: 0, ed: 1, ts: { rtl: 1 } }, { st: 1, ed: 2, ts: { complexScript: true } }] },
         });
-        injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
         const skeleton = injector.get(DocumentSkeleton);
         onTestFinished(() => skeleton.dispose());
         skeleton.calculate();
@@ -307,7 +304,7 @@ describe.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('revision lay
     });
 
     it('uses the deleted and inserted fragments’ complex-script emphasis in each review view', () => {
-        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed('Aא', {
+        const { injector, dataModel } = createParagraphLayoutTestBed('Aא', {
             documentStyle: { documentFlavor },
             body: {
                 textRuns: [{ st: 0, ed: 1, ts: { it: 1 } }, { st: 1, ed: 2, ts: { it: 1, complexScript: true, complexScriptBold: true, complexScriptItalic: false } }],
@@ -317,7 +314,6 @@ describe.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('revision lay
                 },
             },
         });
-        injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
         const skeleton = injector.get(DocumentSkeleton);
         onTestFinished(() => skeleton.dispose());
         const before = JSON.stringify(dataModel.getSnapshot());
@@ -337,14 +333,13 @@ describe.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('revision lay
     });
 
     it('shapes inline deletions at their source anchor and preserves the editable model in every view', () => {
-        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed('AyzB', {
+        const { injector, dataModel } = createParagraphLayoutTestBed('AyzB', {
             documentStyle: { documentFlavor },
             body: { paragraphs: [{ startIndex: 4, paragraphId: 'para_layout_test', paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 18 } }], revisions: {
                 d: { kind: 'delete', author: { name: 'Ada' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'old' } },
                 i: { kind: 'insert', author: { name: 'Bea' }, spans: [{ start: 1, end: 3 }] },
             } },
         });
-        injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
         const skeleton = injector.get(DocumentSkeleton);
         onTestFinished(() => skeleton.dispose());
         const snapshot = JSON.stringify(dataModel.getSnapshot());

@@ -99,6 +99,7 @@ describe('LocaleService', () => {
 
         const fieldName = "A$&B $$ $` $'";
         expect(service.t('between', fieldName, '85')).toBe(`From ${fieldName} to 85`);
+        expect(service.t('between', '$&')).toBe('From $& to {1}');
         expect(service.t('between', '="{1}"', '85')).toBe('From ="{1}" to 85');
         expect(service.t('repeated', 'A', 'B')).toBe('B / A / {1} / {2}');
     });

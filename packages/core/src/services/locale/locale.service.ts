@@ -98,22 +98,31 @@ export class LocaleService extends Disposable {
 
         const keys = key.split('.');
         const resolvedValue = this.resolveKeyPath(this._locales[this._currentLocale], keys);
-        if (typeof resolvedValue === 'string') {
-            if (!args.length) {
-                return resolvedValue;
-            }
-            const replaced = new Set<number>();
-            return resolvedValue.replace(/\{(0|[1-9]\d*)\}/g, (placeholder, digits: string) => {
-                const index = Number(digits);
-                if (index >= args.length || replaced.has(index)) {
-                    return placeholder;
-                }
-                replaced.add(index);
-                return args[index];
-            });
-        } else {
+        if (typeof resolvedValue !== 'string') {
             return key;
         }
+        if (!args.length) {
+            return resolvedValue;
+        }
+        if (args.length === 1) {
+            return resolvedValue.replace('{0}', () => args[0]);
+        }
+
+        // Consume each argument once and scan only the template, so inserted text stays literal.
+        const remaining: Array<string | undefined> = args;
+        const placeholders = /\{(0|[1-9]\d*)\}/g;
+        let result = '';
+        let offset = 0;
+        for (let match = placeholders.exec(resolvedValue); match; match = placeholders.exec(resolvedValue)) {
+            const index = Number(match[1]);
+            const value = remaining[index];
+            if (value !== undefined) {
+                result += resolvedValue.slice(offset, match.index) + value;
+                offset = placeholders.lastIndex;
+                remaining[index] = undefined;
+            }
+        }
+        return result + resolvedValue.slice(offset);
     };
 
     setLocale(locale: string) {

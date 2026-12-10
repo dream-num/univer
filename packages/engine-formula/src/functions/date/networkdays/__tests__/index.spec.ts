@@ -17,12 +17,13 @@
 import { CellValueType, DateSystem } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import type { BaseFunction } from '../../../base-function';
 import { evaluateRegisteredFormula } from '../../../__tests__/evaluate-registered-formula';
 import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { getWeekDayByDateSerialNumber, getWeekendArray } from '../../../../basics/date';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
+import { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
 
@@ -89,6 +90,14 @@ describe('NETWORKDAYS', () => {
     });
 });
 
+function calculateRegisteredValue(fn: BaseFunction, ...args: BaseValueObject[]): BaseValueObject {
+    const result = fn.calculate(...args);
+    if (!(result instanceof BaseValueObject)) {
+        throw new TypeError('Expected a registered formula value');
+    }
+    return result;
+}
+
 function countDayByDay(start: number, end: number, weekend: number | string, holidays: number[], dateSystem: DateSystem): number {
     const weekendDays = getWeekendArray(weekend);
     let count = 0;
@@ -107,12 +116,12 @@ describe('Working-day ranges', () => {
         const invalid = NumberValueObject.create(Number.NaN);
 
         for (const [from, to] of [[invalid, NumberValueObject.create(10)], [NumberValueObject.create(10), invalid]]) {
-            expect(ordinary.calculate(from, to).getValue()).toBe(ErrorType.NUM);
-            expect(ordinary.calculate(from, to, ArrayValueObject.createByArray([[1, 2, 2]])).getValue()).toBe(ErrorType.NUM);
-            expect(ordinary.calculate(from, to, ErrorValueObject.create(ErrorType.NA)).getValue()).toBe(ErrorType.NUM);
+            expect(calculateRegisteredValue(ordinary, from, to).getValue()).toBe(ErrorType.NUM);
+            expect(calculateRegisteredValue(ordinary, from, to, ArrayValueObject.createByArray([[1, 2, 2]])).getValue()).toBe(ErrorType.NUM);
+            expect(calculateRegisteredValue(ordinary, from, to, ErrorValueObject.create(ErrorType.NA)).getValue()).toBe(ErrorType.NUM);
         }
         for (const invalid of [Infinity, -Infinity]) {
-            expect(ordinary.calculate(NumberValueObject.create(invalid), NumberValueObject.create(10)).getValue()).toBe(ErrorType.NUM);
+            expect(calculateRegisteredValue(ordinary, NumberValueObject.create(invalid), NumberValueObject.create(10)).getValue()).toBe(ErrorType.NUM);
         }
     });
 
@@ -131,7 +140,7 @@ describe('Working-day ranges', () => {
         ordinary.setDateSystem(dateSystem);
 
         for (const [from, to] of [[58, 100], [100, 58], [60, 60]]) {
-            expect(ordinary.calculate(NumberValueObject.create(from), NumberValueObject.create(to), holidayArray).getValue())
+            expect(calculateRegisteredValue(ordinary, NumberValueObject.create(from), NumberValueObject.create(to), holidayArray).getValue())
                 .toBe(countDayByDay(from, to, 1, holidays, dateSystem));
         }
     });

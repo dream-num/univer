@@ -99,11 +99,18 @@ export class LocaleService extends Disposable {
         const keys = key.split('.');
         const resolvedValue = this.resolveKeyPath(this._locales[this._currentLocale], keys);
         if (typeof resolvedValue === 'string') {
-            let result = resolvedValue;
-            args.forEach((arg, index) => {
-                result = result.replace(`{${index}}`, () => arg);
+            if (!args.length) {
+                return resolvedValue;
+            }
+            const replaced = new Set<number>();
+            return resolvedValue.replace(/\{(0|[1-9]\d*)\}/g, (placeholder, digits: string) => {
+                const index = Number(digits);
+                if (index >= args.length || replaced.has(index)) {
+                    return placeholder;
+                }
+                replaced.add(index);
+                return args[index];
             });
-            return result;
         } else {
             return key;
         }

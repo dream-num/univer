@@ -89,16 +89,18 @@ describe('LocaleService', () => {
         expect(localeService.t('withParams', 'World')).toBe('Hello, World!');
     });
 
-    it('keeps dollar sequences in user-supplied arguments literal', () => {
+    it('inserts arguments literally when they contain dollar sequences or placeholder text', () => {
         const injector = new Injector([[LocaleService]]);
         onTestFinished(() => injector.dispose());
         const service = injector.get(LocaleService);
-        service.load(testLocales);
+        service.load({ [LocaleType.EN_US]: { between: 'From {0} to {1}', repeated: '{1} / {0} / {1} / {2}' } });
         service.setLocale(LocaleType.EN_US);
         service.setDirection('ltr');
 
         const fieldName = "A$&B $$ $` $'";
-        expect(service.t('withParams', fieldName)).toBe(`Hello, ${fieldName}!`);
+        expect(service.t('between', fieldName, '85')).toBe(`From ${fieldName} to 85`);
+        expect(service.t('between', '="{1}"', '85')).toBe('From ="{1}" to 85');
+        expect(service.t('repeated', 'A', 'B')).toBe('B / A / {1} / {2}');
     });
 
     it('should return the key if translation is not found', () => {

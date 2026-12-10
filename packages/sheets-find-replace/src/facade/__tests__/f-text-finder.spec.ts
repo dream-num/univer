@@ -70,6 +70,8 @@ describe('FTextFinder', () => {
 
         const ok = await finder.replaceWithAsync('c');
         expect(ok).toBe(true);
+        model.replace.mockResolvedValueOnce(false);
+        await expect(finder.replaceWithAsync('c')).resolves.toBe(false);
 
         const p1 = finder.matchCaseAsync(true);
         (finder as any)._state.changeState({ findCompleted: true });

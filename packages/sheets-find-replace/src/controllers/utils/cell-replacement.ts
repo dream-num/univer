@@ -1,0 +1,411 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { DateSystem, ICellData, ICellInterceptor, INumfmtLocaleTag, Workbook, Worksheet } from '@univerjs/core';
+import type { INumfmtService } from '@univerjs/sheets';
+import {
+    CellValueType,
+    getDisplayValueFromCell,
+    getNumfmtParseValueFilter,
+    isDefaultFormat,
+    isFormulaString,
+    isTextFormat,
+    numfmt,
+    willLoseNumericPrecision,
+} from '@univerjs/core';
+
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const MILLISECONDS_PER_SECOND = 1000;
+const EDIT_STYLE_INTERCEPTOR_KEY = 'sheets-find-replace.edit-style';
+// Match the spreadsheet editor's floating-point error margin without a formula-engine dependency.
+const EDIT_SIGNIFICANT_DIGITS = 12;
+const SPREADSHEET_SIGNIFICANT_DIGITS = 15;
+const FLOAT_ERROR_TOLERANCE = 1e-10;
+
+type NumericKind = 'number' | 'percent' | 'duration' | 'temporal';
+type TemporalKind = 'date' | 'time' | 'datetime';
+
+interface IFormatSection {
+    kind: NumericKind;
+    condition?: (serial: number) => boolean;
+    text: boolean;
+    fractionalSeconds: boolean;
+    temporalFormat?: ITemporalFormat | null;
+}
+
+interface ITemporalFormat {
+    kind: TemporalKind;
+    pattern: string;
+    lastDay?: { serial: number; text: string };
+}
+
+export interface ICellReplacementOptions {
+    locale: INumfmtLocaleTag;
+    dateSystem: DateSystem;
+    region: string;
+    sections: Map<string, IFormatSection[]>;
+    lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean };
+}
+
+interface IReplaceableCellEdit {
+    text: string;
+    generalNumber?: boolean;
+    serial?: number;
+    kind?: TemporalKind | 'duration' | 'percent';
+    editPattern?: string;
+}
+
+export function getEffectiveNumberFormat(
+    workbook: Workbook,
+    worksheet: Worksheet,
+    numfmtService: INumfmtService,
+    row: number,
+    column: number
+): string | undefined {
+    const cell = worksheet.getCellWithFilteredInterceptors(
+        row,
+        column,
+        EDIT_STYLE_INTERCEPTOR_KEY,
+        (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
+    );
+    if (!cell) {
+        return undefined;
+    }
+
+    const interceptedFormat = cell.interceptorStyle?.n;
+    if (interceptedFormat !== undefined) {
+        return interceptedFormat?.pattern;
+    }
+
+    const directFormat = workbook.getStyles().get(cell.s)?.n;
+    if (directFormat !== undefined) {
+        return directFormat?.pattern;
+    }
+
+    const legacy = numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column);
+    return legacy?.pattern ?? worksheet.getComposedCellStyleByCellData(row, column, cell).n?.pattern;
+}
+
+function conditionMatches(operator: string, operand: number): (value: number) => boolean {
+    switch (operator) {
+        case '<': return (value) => value < operand;
+        case '<=': return (value) => value <= operand;
+        case '>': return (value) => value > operand;
+        case '>=': return (value) => value >= operand;
+        case '=': return (value) => value === operand;
+        case '<>': return (value) => value !== operand;
+        default: return () => false;
+    }
+}
+
+function readFormatSection(tokens: numfmt.FormatToken[]): IFormatSection {
+    const { AMPM, CONDITION, DATETIME, DURATION, PERCENT, POINT, TEXT, ZERO } = numfmt.tokenTypes;
+    const condition = tokens.find((token) => token.type === CONDITION);
+    let kind: NumericKind = 'number';
+    if (tokens.some((token) => token.type === DURATION)) {
+        kind = 'duration';
+    } else if (tokens.some((token) => token.type === DATETIME || token.type === AMPM)) {
+        kind = 'temporal';
+    } else if (tokens.some((token) => token.type === PERCENT)) {
+        kind = 'percent';
+    }
+
+    return {
+        kind,
+        condition: condition ? conditionMatches(condition.value[0], Number.parseFloat(condition.value[1])) : undefined,
+        text: tokens.some((token) => token.type === TEXT),
+        fractionalSeconds: kind === 'temporal' && tokens.some((token, index) => (
+            token.type === POINT && tokens[index + 1]?.type === ZERO && /^s+$/i.test(tokens[index - 1]?.value)
+        )),
+    };
+}
+
+function getNumericSections(pattern: string, cache: ICellReplacementOptions['sections']): IFormatSection[] {
+    const cached = cache.get(pattern);
+    if (cached) {
+        return cached;
+    }
+
+    const sections: IFormatSection[] = [];
+    if (!isDefaultFormat(pattern) && numfmt.isValidFormat(pattern)) {
+        let tokens: numfmt.FormatToken[] = [];
+        for (const token of numfmt.tokenize(pattern)) {
+            if (token.type === numfmt.tokenTypes.BREAK) {
+                sections.push(readFormatSection(tokens));
+                tokens = [];
+            } else {
+                tokens.push(token);
+            }
+        }
+        sections.push(readFormatSection(tokens));
+    }
+
+    // Follow Core's conditional/sign selection. A short non-conditional format can reserve any section for text.
+    let numericSections = sections.slice(0, 3);
+    if (sections.some((section) => section.condition)) {
+        numericSections[0].condition ??= (serial) => serial > 0;
+    } else {
+        if (sections.length < 4) {
+            numericSections = numericSections.filter((section) => !section.text);
+        }
+        if (numericSections.length > 1) {
+            // The first section also applies to zero when there is no explicit zero section.
+            numericSections[0].condition = (serial) => serial > 0 || (serial === 0 && numericSections.length === 2);
+            numericSections[1].condition = (serial) => serial < 0;
+        }
+    }
+
+    cache.set(pattern, numericSections);
+    return numericSections;
+}
+
+export function extractPureValue(cell: ICellData): string | null {
+    return cell.p?.body?.dataStream ?? (cell.v == null ? null : getDisplayValueFromCell(cell));
+}
+
+export function getNumericCellValue(cell: ICellData): number | undefined {
+    if (cell.p || cell.t === CellValueType.BOOLEAN || cell.t === CellValueType.FORCE_STRING || cell.t === CellValueType.STRING) {
+        return undefined;
+    }
+
+    // Existing workbooks can store a number as a string with an explicit NUMBER type.
+    if (typeof cell.v === 'number' || (cell.t === CellValueType.NUMBER && typeof cell.v === 'string' && cell.v.trim())) {
+        const serial = Number(cell.v);
+        return Number.isFinite(serial) ? serial : undefined;
+    }
+}
+
+function stripFloatError(value: number): number {
+    const digits = Math.floor(Math.abs(value)).toString().length;
+    const rounded = digits < EDIT_SIGNIFICANT_DIGITS ? Number(value.toPrecision(EDIT_SIGNIFICANT_DIGITS)) : value;
+    if (Math.abs(value - rounded) < FLOAT_ERROR_TOLERANCE) {
+        return rounded;
+    }
+    return digits < SPREADSHEET_SIGNIFICANT_DIGITS ? Number(value.toPrecision(SPREADSHEET_SIGNIFICANT_DIGITS)) : value;
+}
+
+function decimalForLocale(locale: INumfmtLocaleTag): string {
+    return numfmt.getLocale(locale)?.decimal ?? '.';
+}
+
+function serializeDuration(serial: number, decimal: string): string {
+    const total = Math.round(Math.abs(serial) * SECONDS_PER_DAY * MILLISECONDS_PER_SECOND);
+    const hours = Math.floor(total / (3600 * MILLISECONDS_PER_SECOND));
+    const minutes = Math.floor(total / (60 * MILLISECONDS_PER_SECOND)) % 60;
+    const seconds = Math.floor(total / MILLISECONDS_PER_SECOND) % 60;
+    const milliseconds = total % MILLISECONDS_PER_SECOND;
+    const fraction = milliseconds ? decimal + String(milliseconds).padStart(3, '0').replace(/0+$/, '') : '';
+    return `${serial < 0 ? '-' : ''}${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}${fraction}`;
+}
+
+function getTemporalFormat(pattern: string, serial: number): ITemporalFormat | null {
+    // Use Core's canonical editor pattern for the selected section with a 24-hour clock.
+    const editPattern = numfmt.getDateTimeEditPattern(pattern, serial)?.replace(/^(?:AM\/PM|A\/P) | (?:AM\/PM|A\/P)$/i, '');
+    if (editPattern) {
+        const kind = numfmt.getFormatInfo(editPattern).type;
+        if (kind === 'date' || kind === 'time' || kind === 'datetime') {
+            return { kind, pattern: editPattern };
+        }
+    }
+    return null;
+}
+
+function serializeTemporal(
+    serial: number,
+    temporal: ITemporalFormat,
+    fractionalSeconds: boolean,
+    options: ICellReplacementOptions
+): string {
+    if (temporal.kind === 'date') {
+        // Date-only text is independent of the hidden time. Keep one day per section during this operation.
+        const day = Math.floor(serial);
+        if (temporal.lastDay?.serial !== day) {
+            temporal.lastDay = { serial: day, text: numfmt.format(temporal.pattern, day, options) };
+        }
+        return temporal.lastDay.text;
+    }
+
+    if (!fractionalSeconds) {
+        return numfmt.format(temporal.pattern, serial, options);
+    }
+
+    const text = numfmt.format(`${temporal.pattern}.000`, serial, options);
+    const decimal = decimalForLocale(options.locale);
+    const decimalIndex = text.lastIndexOf(decimal);
+    if (decimalIndex < 0) {
+        return text;
+    }
+    const fraction = text.slice(decimalIndex + decimal.length).replace(/0+$/, '');
+    return fraction ? text.slice(0, decimalIndex + decimal.length) + fraction : text.slice(0, decimalIndex);
+}
+
+export function serializeCellForReplace(
+    cell: ICellData,
+    pattern: string | undefined,
+    options: ICellReplacementOptions
+): IReplaceableCellEdit | null {
+    const serial = getNumericCellValue(cell);
+    if (serial === undefined || isTextFormat(pattern)) {
+        const text = extractPureValue(cell);
+        return text == null ? null : { text };
+    }
+
+    if (isDefaultFormat(pattern)) {
+        return { text: String(stripFloatError(serial)), generalNumber: true };
+    }
+
+    const section = pattern ? getNumericSections(pattern, options.sections).find(({ condition }) => !condition || condition(serial)) : undefined;
+    if (section?.kind === 'temporal' && pattern && serial >= 0) {
+        if (section.temporalFormat === undefined) {
+            section.temporalFormat = getTemporalFormat(pattern, serial);
+        }
+        const temporal = section.temporalFormat;
+        if (temporal) {
+            return {
+                text: serializeTemporal(serial, temporal, section.fractionalSeconds, options),
+                kind: temporal.kind,
+                serial,
+                editPattern: temporal.pattern,
+            };
+        }
+    }
+
+    const decimal = decimalForLocale(options.locale);
+    if (section?.kind === 'duration') {
+        return { text: serializeDuration(serial, decimal), kind: 'duration', serial };
+    }
+    if (section?.kind === 'percent') {
+        return { text: `${stripFloatError(serial * 100)}%`.replace('.', decimal), kind: 'percent' };
+    }
+    return { text: String(stripFloatError(serial)).replace('.', decimal) };
+}
+
+function parseDuration(text: string): number | undefined {
+    const match = /^\s*([+-])?(\d+):([0-5]?\d):([0-5]?\d)(\.\d{1,10})?\s*$/.exec(text);
+    if (match) {
+        const [, sign, hours, minutes, seconds, fraction] = match;
+        const serial = (Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(fraction ?? 0)) / SECONDS_PER_DAY;
+        if (Number.isFinite(serial)) {
+            return sign === '-' ? -serial : serial;
+        }
+    }
+}
+
+function normalizeCalendarInput(text: string, pattern: string | undefined): string {
+    // When the edit pattern specifies day/month order, keep that order even in locales that prefer the reverse.
+    if (!pattern || pattern.startsWith('y')) {
+        return text;
+    }
+    const match = /^(\d{1,2})([-/])(\d{1,2})\2(\d{4})(?=\s|$)/.exec(text);
+    if (!match) {
+        return text;
+    }
+    const [, first, sep, second, year] = match;
+    const [month, day] = pattern.startsWith('d') ? [second, first] : [first, second];
+    return `${year}${sep}${month}${sep}${day}${text.slice(match[0].length)}`;
+}
+
+function parseTemporalValue(text: string, edit: IReplaceableCellEdit, options: ICellReplacementOptions): number | undefined {
+    const { serial, kind } = edit;
+    if (serial === undefined || kind === undefined) {
+        return undefined;
+    }
+
+    if (kind === 'duration') {
+        return parseDuration(text);
+    }
+    const originalDay = Math.floor(serial);
+    if (kind === 'time') {
+        const time = numfmt.parseTime(text, options)?.v;
+        // Calendar conversion would normalize the fictitious leap day with serial 60.
+        return time === undefined ? undefined : originalDay + time;
+    }
+
+    // Repeated edits to the same date can share validation without retaining every unique input.
+    if (options.lastParsedDate?.text !== text) {
+        const parsed = numfmt.parseDate(text, options);
+        const includesTime = !!parsed?.z && numfmt.getFormatInfo(parsed.z).type === 'datetime';
+        options.lastParsedDate = { text, serial: parsed?.v, includesTime };
+    }
+    const { serial: date, includesTime } = options.lastParsedDate;
+    if (date !== undefined) {
+        return kind === 'date' && !includesTime ? date + (serial - originalDay) : date;
+    }
+}
+
+function normalizeInput(text: string, edit: IReplaceableCellEdit, decimal: string): string {
+    // General displays the raw number with a dot even in regions that use another decimal separator.
+    if (edit.generalNumber && decimal !== '.' && Number.isFinite(Number(text))) {
+        return text.replace('.', decimal);
+    }
+
+    const calendarText = normalizeCalendarInput(text, edit.editPattern);
+    const colon = calendarText.indexOf(':');
+    if (colon < 0 || decimal === '.') {
+        return calendarText;
+    }
+    return calendarText.slice(0, colon) + calendarText.slice(colon).replace(decimal, '.');
+}
+
+export function buildReplacedCellData(
+    text: string,
+    cell: ICellData,
+    pattern: string | undefined,
+    edit: IReplaceableCellEdit,
+    options: ICellReplacementOptions
+): ICellData {
+    if (text === '') {
+        return { v: null, f: null, p: null, t: null };
+    }
+    if (cell.t === CellValueType.FORCE_STRING) {
+        return { v: text, t: CellValueType.FORCE_STRING };
+    }
+    if (isTextFormat(pattern)) {
+        return { v: text, t: CellValueType.STRING };
+    }
+    if (isFormulaString(text)) {
+        return { f: text, v: null, t: null };
+    }
+
+    const decimal = decimalForLocale(options.locale);
+    const input = normalizeInput(text, edit, decimal);
+    const temporalValue = parseTemporalValue(input, edit, options);
+    if (temporalValue !== undefined) {
+        return { v: temporalValue, t: CellValueType.NUMBER };
+    }
+
+    const boolean = numfmt.parseBool(text, options);
+    if (boolean) {
+        return { v: boolean.v ? 1 : 0, t: CellValueType.BOOLEAN };
+    }
+
+    const parsed = getNumfmtParseValueFilter(input, options);
+    if (parsed && typeof parsed.v === 'number' && Number.isFinite(parsed.v)) {
+        if (!parsed.z && isDefaultFormat(pattern) && willLoseNumericPrecision(text.replace(decimal, '.'))) {
+            return { v: text, t: CellValueType.FORCE_STRING };
+        }
+        const data: ICellData = { v: stripFloatError(parsed.v), t: CellValueType.NUMBER };
+        if (parsed.z) {
+            const type = numfmt.getFormatInfo(parsed.z).type;
+            if (type !== edit.kind && (!pattern || type !== numfmt.getFormatInfo(pattern).type)) {
+                data.s = { n: { pattern: parsed.z } };
+            }
+        }
+        return data;
+    }
+
+    return { v: text, t: CellValueType.STRING };
+}

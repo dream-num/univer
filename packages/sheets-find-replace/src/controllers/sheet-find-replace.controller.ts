@@ -16,7 +16,6 @@
 
 import type {
     ICellData,
-    ICellDataForSheetInterceptor,
     IDisposable,
     IRange,
     Nullable,
@@ -43,20 +42,23 @@ import type {
 } from '@univerjs/sheets';
 import type { IScrollToCellCommandParams } from '@univerjs/sheets-ui';
 import {
-    CellValueType,
     ColorKit,
     CommandType,
     Disposable,
     EDITOR_ACTIVATED,
     fromCallback,
+    getNumfmtLocaleTag,
     groupBy,
     ICommandService,
     IContextService,
     Inject,
     Injector,
+    isFormulaString,
     IUniverInstanceService,
+    LocaleService,
     ObjectMatrix,
     regexp,
+    RegionService,
     replaceInDocumentBody,
     rotate,
     ThemeService,
@@ -81,11 +83,11 @@ import {
     SetWorksheetActiveOperation,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
-import { SheetsNumfmtCellContentController } from '@univerjs/sheets-numfmt';
 import { getCoordByCell, getSheetObject, ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { debounceTime, filter, merge, skip, Subject, throttleTime } from 'rxjs';
 import type { ISheetReplaceCommandParams, ISheetReplacement } from '../commands/commands/sheet-replace.command';
 import type { ISheetFindReplaceHighlightShapeProps } from '../views/shapes/find-replace-highlight.shape';
+import type { ICellReplacementOptions } from './utils/cell-replacement';
 import { SheetReplaceCommand } from '../commands/commands/sheet-replace.command';
 import { SheetFindReplaceHighlightShape } from '../views/shapes/find-replace-highlight.shape';
 import {
@@ -96,7 +98,18 @@ import {
     isSamePosition,
     isSelectionSingleCell,
 } from './utils';
-import { getDateReplacementCellData, getNumericCellValue } from './utils/date-replacement';
+import { buildReplacedCellData, extractPureValue, getEffectiveNumberFormat, getNumericCellValue, serializeCellForReplace } from './utils/cell-replacement';
+
+interface IHitCellOptions extends ICellReplacementOptions {
+    getNumberFormat: (worksheet: Worksheet, row: number, column: number) => string | undefined;
+}
+
+interface ICellReplacement {
+    query: IFindQuery;
+    replaceString: string;
+    expression: RegExp;
+    options: IHitCellOptions;
+}
 
 export class SheetsFindReplaceController extends Disposable implements IDisposable {
     private _provider!: SheetsFindReplaceProvider;
@@ -195,8 +208,9 @@ export class SheetFindModel extends FindModel {
         @IContextService private readonly _contextService: IContextService,
         @Inject(ThemeService) private readonly _themeService: ThemeService,
         @Inject(SheetsSelectionsService) _selectionManagerService: SheetsSelectionsService,
-        @Inject(INumfmtService) private readonly _numfmtService: INumfmtService,
-        @Inject(SheetsNumfmtCellContentController) private readonly _numfmtController: SheetsNumfmtCellContentController
+        @INumfmtService private readonly _numfmtService: INumfmtService,
+        @Inject(LocaleService) private readonly _localeService: LocaleService,
+        @Inject(RegionService) private readonly _regionService: RegionService
     ) {
         super();
 
@@ -262,10 +276,11 @@ export class SheetFindModel extends FindModel {
         let firstSearch = true;
 
         const findInWorkbook = () => {
+            const options = this._createHitCellOptions();
             const allCompletes = this._workbook.getSheets()
                 .filter((worksheet) => !worksheet.isSheetHidden()) // We do not search in hidden Worksheets.
                 .map((worksheet) => {
-                    const complete = this._findInWorksheet(worksheet, query, unitId);
+                    const complete = this._findInWorksheet(worksheet, query, unitId, options);
                     const sheetId = worksheet.getSheetId();
 
                     const { results } = complete;
@@ -384,9 +399,10 @@ export class SheetFindModel extends FindModel {
 
             findBySelections = checkShouldFindInSelections();
             const currentSelections = this._workbookSelections.getCurrentSelections();
+            const options = this._createHitCellOptions();
             const newComplete = findBySelections
-                ? this._findInSelections(currentWorksheet, currentSelections as ISelectionWithStyle[], query, unitId)
-                : this._findInWorksheet(currentWorksheet, query, unitId);
+                ? this._findInSelections(currentWorksheet, currentSelections as ISelectionWithStyle[], query, unitId, options)
+                : this._findInWorksheet(currentWorksheet, query, unitId, options);
 
             this._matches = newComplete.results;
             this._matchesPosition = this._tryRestoreLastMatchesPosition(lastMatch, this._matches);
@@ -443,6 +459,7 @@ export class SheetFindModel extends FindModel {
         query: IFindQuery,
         range: IRange,
         unitId: string,
+        options: IHitCellOptions,
         dedupeFn?: (row: number, col: number) => boolean
     ): IFindComplete<ISheetCellMatch> {
         const results: ISheetCellMatch[] = [];
@@ -464,7 +481,7 @@ export class SheetFindModel extends FindModel {
                 continue;
             }
 
-            const { hit, replaceable, isFormula } = hitCell(worksheet, row, col, query, cellData);
+            const { hit, replaceable, isFormula } = hitCell(worksheet, row, col, query, cellData, options);
             if (hit) {
                 const result: ISheetCellMatch = {
                     provider: SHEETS_FIND_REPLACE_PROVIDER_NAME,
@@ -493,14 +510,15 @@ export class SheetFindModel extends FindModel {
         worksheet: Worksheet,
         selections: ISelectionWithStyle[],
         query: IFindQuery,
-        unitId: string
+        unitId: string,
+        options: IHitCellOptions
     ): IFindComplete<ISheetCellMatch> {
         const { findDirection } = query;
 
         const sortFn = findDirection === FindDirection.ROW ? isBehindPositionWithRowPriority : isBehindPositionWithColumnPriority;
         const dedupeSet = new Set<string>();
         const finds = selections
-            .map((selection) => this._findInRange(worksheet, query, selection.range, unitId, (row, col) => {
+            .map((selection) => this._findInRange(worksheet, query, selection.range, unitId, options, (row, col) => {
                 const key = `${row}-${col}`;
                 if (dedupeSet.has(key)) return true;
                 dedupeSet.add(key);
@@ -514,12 +532,12 @@ export class SheetFindModel extends FindModel {
     }
 
     /** Find matches in a given worksheet. */
-    private _findInWorksheet(worksheet: Worksheet, query: IFindQuery, unitId: string): IFindComplete<ISheetCellMatch> {
+    private _findInWorksheet(worksheet: Worksheet, query: IFindQuery, unitId: string, options: IHitCellOptions): IFindComplete<ISheetCellMatch> {
         const rowCount = worksheet.getRowCount();
         const colCount = worksheet.getColumnCount();
         const range: IRange = { startRow: 0, startColumn: 0, endRow: rowCount - 1, endColumn: colCount - 1 };
 
-        return this._findInRange(worksheet, query, range, unitId);
+        return this._findInRange(worksheet, query, range, unitId, options);
     }
 
     private _disposeHighlights(): void {
@@ -903,14 +921,7 @@ export class SheetFindModel extends FindModel {
         if (!worksheet) {
             return false;
         }
-        const newContent = this._getReplacedCellData(
-            match,
-            worksheet,
-            query.findBy === FindBy.FORMULA,
-            query.findString,
-            replaceString,
-            query.caseSensitive ? 'g' : 'ig'
-        );
+        const newContent = this._getReplacedCellData(match, worksheet, this._createReplacement(query, replaceString));
         if (!newContent) {
             return false;
         }
@@ -927,16 +938,14 @@ export class SheetFindModel extends FindModel {
     }
 
     async replaceAll(replaceString: string): Promise<IReplaceAllResult> {
-        if (this._matchesCount === 0 || !this._query) {
+        const query = this._query;
+        if (this._matchesCount === 0 || !query) {
             return { success: 0, failure: 0 };
         }
 
         const unitId = this._workbook.getUnitId();
 
-        const { findString, caseSensitive, findBy } = this._query!;
-        const shouldReplaceFormula = findBy === FindBy.FORMULA;
-        const replaceFlag = caseSensitive ? 'g' : 'ig';
-
+        const replacement = this._createReplacement(query, replaceString);
         const replacements: ISheetReplacement[] = [];
         const matchesByWorksheet = groupBy(this._matches.filter((m) => m.replaceable), (match) => match.range.subUnitId);
         matchesByWorksheet.forEach((matches, subUnitId) => {
@@ -948,7 +957,7 @@ export class SheetFindModel extends FindModel {
             let count = 0;
             for (const match of matches) {
                 const { startColumn, startRow } = match.range.range;
-                const newCellData = this._getReplacedCellData(match, worksheet, shouldReplaceFormula, findString, replaceString, replaceFlag);
+                const newCellData = this._getReplacedCellData(match, worksheet, replacement);
                 if (newCellData && !matrix.getValue(startRow, startColumn)) {
                     matrix.setValue(startRow, startColumn, newCellData);
                     count++;
@@ -969,89 +978,76 @@ export class SheetFindModel extends FindModel {
         } as ISheetReplaceCommandParams);
     }
 
-    private _getReplacedCellData(
-        match: ISheetCellMatch,
-        worksheet: Worksheet,
-        shouldReplaceFormula: boolean,
-        findString: string,
-        replaceString: string,
-        replaceFlag: string
-    ): Nullable<ICellData> {
-        const range = match.range.range;
-        const { startRow, startColumn } = range;
+    private _createHitCellOptions(): IHitCellOptions {
+        return {
+            locale: getNumfmtLocaleTag(this._workbook.getSnapshot().locale ?? this._localeService.getCurrentLocale()),
+            dateSystem: this._workbook.getDateSystem(),
+            region: this._regionService.getCurrentRegion(),
+            sections: new Map(),
+            getNumberFormat: (worksheet, row, column) => getEffectiveNumberFormat(this._workbook, worksheet, this._numfmtService, row, column),
+        };
+    }
 
+    private _createReplacement(query: IFindQuery, replaceString: string): ICellReplacement {
+        return {
+            query,
+            replaceString,
+            expression: regexp.createLiteralRegExp(query.findString, query.caseSensitive ? 'g' : 'gi'),
+            options: this._createHitCellOptions(),
+        };
+    }
+
+    private _getReplacedCellData(match: ISheetCellMatch, worksheet: Worksheet, replacement: ICellReplacement): Nullable<ICellData> {
+        const { startRow, startColumn } = match.range.range;
+        const { query, replaceString, options } = replacement;
         const currentContent = worksheet.getCellRaw(startRow, startColumn);
         if (!currentContent) {
             return null;
         }
 
-        // replace formula
         if (match.isFormula) {
-            if (!shouldReplaceFormula || !currentContent.f) {
+            if (query.findBy !== FindBy.FORMULA || !currentContent.f) {
                 return null;
             }
 
-            const newContent = currentContent.f.replace(regexp.createLiteralRegExp(findString, replaceFlag), replaceString);
-            return { f: newContent, v: null };
+            const formula = currentContent.f;
+            const text = replaceMatchedText(formula, replacement);
+            if (text === null) {
+                return null;
+            }
+            if (isFormulaString(text)) {
+                return { f: text, v: null };
+            }
+            const pattern = options.getNumberFormat(worksheet, startRow, startColumn);
+            return { ...buildReplacedCellData(text, currentContent, pattern, { text: formula }, options), f: null, si: null };
         }
         if (currentContent.f || currentContent.si) {
             return null;
         }
 
-        // replace rich format text
-        const isRichText = !!currentContent.p?.body;
-        if (isRichText) {
-            const clonedRichText = Tools.deepClone(currentContent.p!);
-            replaceInDocumentBody(clonedRichText.body!, findString, replaceString, this._query!.caseSensitive);
-            return { p: clonedRichText };
-        }
-
-        // replace plain text string
         const displayedContent = worksheet.getCell(startRow, startColumn);
-        const displayedValue = extractPureValue(displayedContent ?? currentContent);
-        if (displayedValue == null) {
+        const matchesDisplayedValue = query.findBy === FindBy.VALUE || getNumericCellValue(currentContent) === undefined;
+        if (!displayedContent || (matchesDisplayedValue && !matchText(extractPureValue(displayedContent), query))) {
             return null;
         }
 
-        const patternRegExp = regexp.createLiteralRegExp(findString, replaceFlag);
-        const replacedDisplay = displayedValue.replace(patternRegExp, replaceString);
-        if (replacedDisplay === displayedValue) {
-            return null;
-        }
-
-        const serial = getNumericCellValue(currentContent);
-        if (serial === undefined) {
-            return currentContent.t === CellValueType.FORCE_STRING
-                ? { v: replacedDisplay, t: CellValueType.FORCE_STRING }
-                : { v: replacedDisplay };
-        }
-
-        const pattern = this._getCellNumberFormat(worksheet, startRow, startColumn, displayedContent ?? currentContent);
-        if (pattern) {
-            const dateReplacement = getDateReplacementCellData({
-                serial,
-                pattern,
-                displayedText: displayedValue,
-                replacedText: replacedDisplay,
-                dateSystem: this._workbook.getDateSystem(),
-                locale: this._numfmtController.getLocale(this._workbook),
-                region: this._numfmtController.region,
-            });
-            if (dateReplacement) {
-                return dateReplacement;
+        const richText = currentContent.p;
+        if (richText?.body) {
+            if (replaceMatchedText(richText.body.dataStream, replacement) === null) {
+                return null;
             }
+            const updated = Tools.deepClone(richText);
+            updated.body = replaceInDocumentBody(updated.body!, query.findString, replaceString, query.caseSensitive);
+            return updated.body.dataStream === richText.body.dataStream ? null : { p: updated };
         }
 
-        const rawText = String(currentContent.v);
-        const replacedRaw = rawText.replace(patternRegExp, replaceString);
-        return replacedRaw === rawText ? null : { v: replacedRaw };
-    }
-
-    private _getCellNumberFormat(worksheet: Worksheet, row: number, column: number, cell: ICellDataForSheetInterceptor): string | undefined {
-        const styles = this._workbook.getStyles();
-        const tableFormat = cell.themeStyle?.n;
-        const cellFormat = tableFormat === undefined ? styles.get(cell.s)?.n : styles.getStyleByCell(cell)?.n;
-        return (cellFormat ?? this._numfmtService.getValue(this.unitId, worksheet.getSheetId(), row, column) ?? tableFormat)?.pattern;
+        const pattern = options.getNumberFormat(worksheet, startRow, startColumn);
+        const edit = serializeCellForReplace(currentContent, pattern, options);
+        if (!edit) {
+            return null;
+        }
+        const text = replaceMatchedText(edit.text, replacement);
+        return text === null ? null : buildReplacedCellData(text, currentContent, pattern, edit, options);
     }
 }
 
@@ -1144,85 +1140,57 @@ const VALUE_PASSING_OBJECT: IValuePassingObject = { hit: false, replaceable: fal
  * @param query the parsed query object
  * @returns if the cell is hit, replaceable and is a formula
  */
-export function hitCell(worksheet: Worksheet, row: number, col: number, query: IFindQuery, cellData: ICellData): IValuePassingObject {
-    const { findBy } = query;
-    const findByFormula = findBy === FindBy.FORMULA;
-
+export function hitCell(
+    worksheet: Worksheet,
+    row: number,
+    col: number,
+    query: IFindQuery,
+    cellData: ICellData,
+    options?: IHitCellOptions
+): IValuePassingObject {
+    const findByFormula = query.findBy === FindBy.FORMULA;
     const rawData = worksheet.getCellRaw(row, col);
+    const isFormula = Boolean(rawData?.f || rawData?.si);
     VALUE_PASSING_OBJECT.rawData = rawData;
+    VALUE_PASSING_OBJECT.isFormula = isFormula;
 
-    // Deal with formula searching first.
-    const hasFormula = Boolean(rawData?.f || rawData?.si);
-    if (hasFormula) {
-        VALUE_PASSING_OBJECT.isFormula = true;
-
-        // For formula, it is only replaceable when it matches the raw formula.
-        if (findByFormula) {
-            const formulaMatch = rawData?.f ? matchCellData({ v: rawData.f }, query) : false;
-            if (formulaMatch) {
-                VALUE_PASSING_OBJECT.hit = true;
-                VALUE_PASSING_OBJECT.replaceable = true;
-                return VALUE_PASSING_OBJECT;
-            }
-
-            VALUE_PASSING_OBJECT.hit = false;
-            VALUE_PASSING_OBJECT.replaceable = false;
-            return VALUE_PASSING_OBJECT;
-        }
-
-        // Otherwise, no matter it matches the result value, it should be unreplaceable.
-        VALUE_PASSING_OBJECT.replaceable = false;
-        if (matchCellData(cellData, query)) {
-            VALUE_PASSING_OBJECT.hit = true;
-        } else {
-            VALUE_PASSING_OBJECT.hit = false;
-        }
-
+    if (isFormula && findByFormula) {
+        const hit = matchText(rawData?.f, query);
+        VALUE_PASSING_OBJECT.hit = hit;
+        VALUE_PASSING_OBJECT.replaceable = hit;
         return VALUE_PASSING_OBJECT;
     }
 
-    // If the cell does not match, we should not check the raw data.
-    VALUE_PASSING_OBJECT.isFormula = false;
-    if (!matchCellData(cellData, query)) {
-        VALUE_PASSING_OBJECT.hit = false;
-        VALUE_PASSING_OBJECT.replaceable = false;
-    } else if (!rawData) {
-        VALUE_PASSING_OBJECT.hit = true;
-        VALUE_PASSING_OBJECT.replaceable = false;
-    } else {
-        VALUE_PASSING_OBJECT.hit = true;
-        VALUE_PASSING_OBJECT.replaceable = true;
+    let hit = matchText(extractPureValue(cellData), query);
+    let replaceable = hit && !!rawData && !isFormula && matchText(extractPureValue(rawData), query);
+    if (options && rawData && !isFormula && (hit || findByFormula) && getNumericCellValue(rawData) !== undefined) {
+        const pattern = options.getNumberFormat(worksheet, row, col);
+        const edit = serializeCellForReplace(rawData, pattern, options);
+        replaceable = matchText(edit?.text, query);
+        if (findByFormula) {
+            hit = replaceable;
+        }
     }
 
+    VALUE_PASSING_OBJECT.hit = hit;
+    VALUE_PASSING_OBJECT.replaceable = replaceable;
     return VALUE_PASSING_OBJECT;
 }
 
-function matchCellData(cellData: ICellData, query: IFindQuery): boolean {
-    const value = extractPureValue(cellData);
-    if (!value) {
+function matchText(value: Nullable<string>, query: IFindQuery): boolean {
+    if (!value || !query.findString) {
         return false;
     }
 
-    if (query.matchesTheWholeCell) {
-        return query.caseSensitive
-            ? value === query.findString
-            : value.toLowerCase() === query.findString;
-    }
-    return query.caseSensitive
-        ? value.indexOf(query.findString) > -1
-        : value.toLowerCase().indexOf(query.findString) > -1;
+    const needle = query.caseSensitive ? query.findString : query.findString.toLowerCase();
+    const text = query.caseSensitive ? value : value.toLowerCase();
+    return query.matchesTheWholeCell ? text === needle : text.includes(needle);
 }
 
-function extractPureValue(cell: ICellData): Nullable<string> {
-    const rawValue = cell?.p?.body?.dataStream ?? cell?.v;
-
-    if (typeof rawValue === 'number') {
-        return `${rawValue}`;
+function replaceMatchedText(source: string, { query, replaceString, expression }: ICellReplacement): string | null {
+    if (!matchText(source, query)) {
+        return null;
     }
-
-    if (typeof rawValue === 'boolean') {
-        return rawValue ? '1' : '0';
-    }
-
-    return rawValue;
+    const text = query.matchesTheWholeCell ? replaceString : source.replace(expression, () => replaceString);
+    return text === source ? null : text;
 }

@@ -1890,9 +1890,6 @@ importers:
       '@univerjs/sheets':
         specifier: workspace:*
         version: link:../sheets
-      '@univerjs/sheets-numfmt':
-        specifier: workspace:*
-        version: link:../sheets-numfmt
       '@univerjs/sheets-ui':
         specifier: workspace:*
         version: link:../sheets-ui

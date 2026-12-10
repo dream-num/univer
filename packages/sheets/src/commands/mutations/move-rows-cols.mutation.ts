@@ -96,6 +96,7 @@ export const MoveRowsMutation: IMutation<IMoveRowsMutationParams> = {
         // move cells contents by directly mutating worksheetCellMatrix
         const cellMatrix = worksheet.getCellMatrix();
         cellMatrix.moveRows(fromRow, count, toRow);
+        worksheet.getSpanModel().invalidateRuntimeSpans({ startRow: Math.min(fromRow, toRow), endRow: Math.max(sourceRange.endRow, toRow - 1), startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER });
 
         return true;
     },
@@ -177,6 +178,7 @@ export const MoveColsMutation: IMutation<IMoveColumnsMutationParams> = {
         // move cells contents by directly mutating worksheetCellMatrix
         const cellMatrix = worksheet.getCellMatrix();
         cellMatrix.moveColumns(fromCol, count, toCol);
+        worksheet.getSpanModel().invalidateRuntimeSpans({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn: Math.min(fromCol, toCol), endColumn: Math.max(sourceRange.endColumn, toCol - 1) });
 
         return true;
     },

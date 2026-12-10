@@ -44,6 +44,7 @@ import { CanvasColorService, FontCache, ICanvasColorService, IRenderManagerServi
 import {
     AddWorksheetMergeMutation,
     discreteRangeToRange,
+    IExclusiveRangeService,
     MergeCellController,
     MoveRangeCommand,
     MoveRangeMutation,
@@ -1286,14 +1287,20 @@ describe('Test clipboard', () => {
         expect(Array.from(document.querySelectorAll('td'), (cell) => cell.textContent)).toEqual(['', '151']);
     });
 
-    it('keeps covered merged values out of projected clipboard content', () => {
+    it.each(['native', 'runtime'])('keeps covered %s merged values out of clipboard content and materializes the target merge', async (source) => {
         const target = { unitId: 'test', subUnitId: 'sheet1' };
         const range = { startRow: 30, endRow: 30, startColumn: 0, endColumn: 1 };
         expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
             ...target,
             cellValue: { 30: { 0: { v: 'Anchor' }, 1: { v: 'Covered' } } },
         })).toBe(true);
-        expect(commandService.syncExecuteCommand(AddWorksheetMergeMutation.id, { ...target, ranges: [range] })).toBe(true);
+        const worksheet = get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        if (source === 'runtime') {
+            const spans = worksheet.getSpanModel();
+            spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['derived-report', [range]]])));
+        } else {
+            expect(commandService.syncExecuteCommand(AddWorksheetMergeMutation.id, { ...target, ranges: [range] })).toBe(true);
+        }
         get(SheetSkeletonManagerService).setProjection('sheet1', {
             isRowFiltered: () => false,
             getCell: () => undefined,
@@ -1302,6 +1309,16 @@ describe('Test clipboard', () => {
         expect(content.plain).toBe('Anchor\t');
         expect(content.matrixFragment.getValue(0, 1)?.v).toBeFalsy();
         expect(content.matrixFragment.getValue(0, 0)).toMatchObject({ v: 'Anchor', colSpan: 2 });
+        get(SheetsSelectionsService).addSelections([{ range, primary: null, style: null }]);
+        expect(await sheetClipboardService.copy()).toBe(true);
+        const copyId = sheetClipboardService.copyContentCache().getLastCopyId()!;
+        expect(await sheetClipboardService.pasteByCopyId(copyId, PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, { ...target, subUnitId: 'sheet2', range })).toBe(true);
+        expect(getMergedCells(30, 0, 30, 1, 'sheet2')).toContainEqual(range);
+        if (source === 'runtime') {
+            expect(worksheet.getSnapshot().mergeData).not.toContainEqual(range);
+            expect(await sheetClipboardService.pasteByCopyId(copyId, PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, { ...target, range })).toBe(false);
+            expect(worksheet.getCellRaw(30, 1)?.v).toBe('Covered');
+        }
     });
 
     it.each(['outside selection', 'filtered'] as const)('omits covered HTML values when the merge anchor is %s', (anchor) => {
@@ -1494,6 +1511,77 @@ describe('Test clipboard', () => {
     });
 
     describe('Test cut command in single selection', () => {
+        it.each(['complete source', 'incomplete group', 'unrelated output'])('checks overlapping cut against %s read-only ranges', async (scenario) => {
+            const workbook = get(IUniverInstanceService).getUnit<Workbook>('test')!;
+            commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                cellValue: { 25: { 0: { v: 'A26' } } },
+            });
+            const before = Tools.deepClone(workbook.getSnapshot());
+            const beforeValues = getValues(24, 0, 26, 0)?.map(([cell]) => cell?.v);
+            const registry = get(IExclusiveRangeService);
+            registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+                groupId: 'source',
+                readOnly: true,
+                range: { startRow: 24, endRow: 25, startColumn: 0, endColumn: 0 },
+            }]);
+            if (scenario !== 'complete source') {
+                registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+                    groupId: scenario === 'incomplete group' ? 'source' : 'other',
+                    readOnly: true,
+                    range: { startRow: scenario === 'incomplete group' ? 30 : 26, endRow: scenario === 'incomplete group' ? 30 : 26, startColumn: 0, endColumn: 0 },
+                }]);
+            }
+            const matrix = new ObjectMatrix<ICellData>();
+            matrix.setValue(0, 0, { v: 'A25' });
+            matrix.setValue(1, 0, { v: 'A26' });
+            sheetClipboardService.copyContentCache().set('overlapping-cut', {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                range: { rows: [24, 25], cols: [0] },
+                matrix,
+                copyType: COPY_TYPE.CUT,
+            });
+            const target = { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 25, endRow: 25, startColumn: 0, endColumn: 0 } };
+            expect(await sheetClipboardService.pasteByCopyId('overlapping-cut', undefined, target)).toBe(scenario === 'complete source');
+            if (scenario === 'complete source') {
+                expect(getValues(25, 0, 26, 0)?.map(([cell]) => cell?.v)).toEqual(['A25', 'A26']);
+                expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+                expect(getValues(24, 0, 26, 0)?.map(([cell]) => cell?.v)).toEqual(beforeValues);
+            } else {
+                expect(workbook.getSnapshot()).toEqual(before);
+            }
+        });
+
+        it('retains cross-sheet cut cells and cache when read-only output rejects the destination', async () => {
+            const workbook = get(IUniverInstanceService).getUnit<Workbook>('test')!;
+            const before = Tools.deepClone(workbook.getSnapshot());
+            const registry = get(IExclusiveRangeService);
+            registry.addExclusiveRange('test', 'sheet2', 'third-party', [{
+                groupId: 'report',
+                readOnly: true,
+                range: { startRow: 10, endRow: 10, startColumn: 0, endColumn: 0 },
+            }]);
+            const matrix = new ObjectMatrix<ICellData>();
+            matrix.setValue(0, 0, { v: 'A25' });
+            sheetClipboardService.copyContentCache().set('protected-cut', {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                range: { rows: [24], cols: [0] },
+                matrix,
+                copyType: COPY_TYPE.CUT,
+            });
+            const target = { unitId: 'test', subUnitId: 'sheet2', range: { startRow: 10, endRow: 10, startColumn: 0, endColumn: 0 } };
+            expect(await sheetClipboardService.pasteByCopyId('protected-cut', undefined, target)).toBe(false);
+            expect(workbook.getSnapshot()).toEqual(before);
+            expect(sheetClipboardService.copyContentCache().get('protected-cut')?.matrix).toBe(matrix);
+            registry.clearExclusiveRanges('test', 'sheet2', 'third-party');
+            expect(await sheetClipboardService.pasteByCopyId('protected-cut', undefined, target)).toBe(true);
+            expect(getValues(24, 0, 24, 0)?.[0][0]?.v).toBeUndefined();
+            expect(getValues(10, 0, 10, 0, 'sheet2')?.[0][0]?.v).toBe('A25');
+        });
+
         it('checks range movement before resource hooks and keeps a rejected cut available for retry', async () => {
             const workbook = get(IUniverInstanceService).getUnit<Workbook>('test')!;
             const snapshot = Tools.deepClone(workbook.getSnapshot());
@@ -1741,6 +1829,59 @@ describe('Multiline clipboard cells', () => {
             selections: [{ range: { ...range, rangeType: RANGE_TYPE.NORMAL }, primary: null, style: null }],
         });
     }
+
+    it.each(['expanded', 'tiled'])('protects third-party output in the actual %s destination', async (shape) => {
+        const registry = univer.__getInjector().get(IExclusiveRangeService);
+        const range = { startRow: 11, endRow: 11, startColumn: 0, endColumn: 0 };
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{ groupId: 'report', range, readOnly: true }]);
+        await select({ startRow: 10, endRow: shape === 'tiled' ? 12 : 10, startColumn: 0, endColumn: 0 });
+        const before = Tools.deepClone(workbook.getActiveSheet().getConfig().cellData);
+        expect(await clipboard.legacyPaste(shape === 'tiled' ? '<table><tr><td>repeat</td></tr></table>' : undefined, 'first\nsecond')).toBe(false);
+        expect(workbook.getActiveSheet().getConfig().cellData).toEqual(before);
+        expect(univer.__getInjector().get(IUndoRedoService).getUndoRedoStatus('test')).toEqual({ undos: 0, redos: 0 });
+        registry.clearExclusiveRanges('test', 'sheet1', 'third-party');
+        expect(await clipboard.legacyPaste(shape === 'tiled' ? '<table><tr><td>repeat</td></tr></table>' : undefined, 'first\nsecond')).toBe(true);
+        expect(workbook.getActiveSheet().getCellRaw(11, 0)?.v).toBe(shape === 'expanded' ? 'second' : 'repeat');
+    });
+
+    it('rejects plain text in read-only output while leaving unmodified selected cells alone', async () => {
+        const registry = univer.__getInjector().get(IExclusiveRangeService);
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'report',
+            readOnly: true,
+            range: { startRow: 11, endRow: 11, startColumn: 0, endColumn: 0 },
+        }]);
+        await select({ startRow: 11, endRow: 11, startColumn: 0, endColumn: 0 });
+        expect(await clipboard.legacyPaste(undefined, 'replacement')).toBe(false);
+        expect(workbook.getActiveSheet().getCellRaw(11, 0)).toBeFalsy();
+        await select({ startRow: 10, endRow: 11, startColumn: 0, endColumn: 0 });
+        expect(await clipboard.legacyPaste(undefined, 'replacement')).toBe(true);
+        expect(workbook.getActiveSheet().getCellRaw(10, 0)?.v).toBe('replacement');
+        expect(workbook.getActiveSheet().getCellRaw(11, 0)).toBeFalsy();
+    });
+
+    it('allows unrecognized floating-object paste hooks over read-only cells', async () => {
+        const registry = univer.__getInjector().get(IExclusiveRangeService);
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'report',
+            readOnly: true,
+            range: { startRow: 11, endRow: 11, startColumn: 0, endColumn: 0 },
+        }]);
+        commands.registerCommand(SetWorksheetNameMutation);
+        const beforeCells = Tools.deepClone(workbook.getActiveSheet().getConfig().cellData);
+        const hook = clipboard.addClipboardHook({
+            id: 'unrecognized-floating-object-plan',
+            onPasteUnrecognized: ({ unitId, subUnitId }) => ({
+                redos: [{ id: SetWorksheetNameMutation.id, params: { unitId, subUnitId, name: 'Object pasted' } }],
+                undos: [],
+            }),
+        });
+        onTestFinished(() => hook.dispose());
+        await select({ startRow: 11, endRow: 11, startColumn: 0, endColumn: 0 });
+        expect(await clipboard.legacyPaste()).toBe(true);
+        expect(workbook.getActiveSheet().getName()).toBe('Object pasted');
+        expect(workbook.getActiveSheet().getConfig().cellData).toEqual(beforeCells);
+    });
 
     it('exports multiline cells as Excel-compatible HTML and quoted TSV', async () => {
         await commands.executeCommand(SetRangeValuesMutation.id, {
@@ -2007,6 +2148,11 @@ describe('CHART clipboard without grid selection', () => {
             style: null,
         }]);
         const grid = workbook.getActiveSheet();
+        get(IExclusiveRangeService).addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'report',
+            readOnly: true,
+            range: { startRow: 4, endRow: 4, startColumn: 3, endColumn: 3 },
+        }]);
         const beforeCells = Tools.deepClone(grid.getConfig().cellData);
         const beforeRows = Tools.deepClone(grid.getConfig().rowData);
         const beforeSelections = Tools.deepClone(selections.getCurrentSelections());

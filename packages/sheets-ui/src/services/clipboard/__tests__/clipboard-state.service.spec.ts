@@ -38,6 +38,8 @@ import {
 } from '@univerjs/core';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
+    ExclusiveRangeService,
+    IExclusiveRangeService,
     SetSelectionsOperation,
     SetWorksheetActiveOperation,
     SheetSkeletonService,
@@ -160,6 +162,7 @@ function createTestContext(appVersion = 'Linux') {
     injector.add([IContextService, { useClass: ContextService }]);
     injector.add([IUniverInstanceService, { useClass: UniverInstanceService }]);
     injector.add([SheetsSelectionsService]);
+    injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
     injector.add([IClipboardInterfaceService, { useClass: TestClipboardInterfaceService }]);
     injector.add([IUndoRedoService, { useClass: LocalUndoRedoService }]);
     injector.add([ICommandService, { useClass: CommandService }]);

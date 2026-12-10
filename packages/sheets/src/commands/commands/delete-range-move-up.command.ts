@@ -15,8 +15,6 @@
  */
 
 import type { IAccessor, ICommand, IMutationInfo, IRange } from '@univerjs/core';
-import type { IDeleteRangeMutationParams } from '../../basics/interfaces/mutation-interface';
-
 import {
     CommandType,
     Dimension,
@@ -25,6 +23,7 @@ import {
     IUniverInstanceService,
     sequenceExecute,
 } from '@univerjs/core';
+import type { IDeleteRangeMutationParams } from '../../basics/interfaces/mutation-interface';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { getRemoveRangeMutations } from '../utils/handle-range.mutation';
@@ -60,6 +59,7 @@ export const DeleteRangeMoveUpCommand: ICommand = {
             range = currentSelection?.range as IRange | undefined;
         }
         if (!range) return false;
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ ...range, endRow: Number.MAX_SAFE_INTEGER })) return false;
 
         const deleteRangeMutationParams: IDeleteRangeMutationParams = {
             range,

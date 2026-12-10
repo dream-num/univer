@@ -452,6 +452,15 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         }
 
         const direction = this.direction;
+        const runtime = worksheet.getSpanModel().getRuntimeSpanSource();
+        if (runtime?.hasRanges) {
+            const { startRow, startColumn, endRow, endColumn } = discreteRangeToRange(target);
+            if (runtime.intersect(startRow, startColumn, endRow, endColumn)
+                .some(({ range }) => target.rows.some((row) => row >= range.startRow && row <= range.endRow)
+                    && target.cols.some((column) => column >= range.startColumn && column <= range.endColumn))) {
+                return false;
+            }
+        }
         const activeHooks = this.getActiveHooks(applyType);
         // Prepare and validate before updating the apply type, undoing a previous fill or changing the selection.
         const fillCallbacks = activeHooks.map((hook) => hook.onPrepareFillData?.(

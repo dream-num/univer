@@ -26,7 +26,7 @@ export function resolveRenderRanges(
     if (!resolver) {
         return sourceRanges;
     }
-    const mergedRanges = worksheet.getMergeData().length
+    const mergedRanges = worksheet.hasMergedCells()
         ? sourceRanges.flatMap((range) => worksheet.getMergedCellRange(
             range.startRow,
             range.startColumn,

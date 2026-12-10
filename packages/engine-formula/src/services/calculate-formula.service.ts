@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICellData, IUnitRange, IWorkbookCalculationSettings, Nullable } from '@univerjs/core';
+import type { ICellData, IRange, IUnitRange, IWorkbookCalculationSettings, Nullable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import {
     CellValueType,
@@ -76,6 +76,7 @@ import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../functions/lookup/function-names';
 import { IFormulaCurrentConfigService } from './current-data.service';
 import { IFormulaExternalReferenceDataLoader } from './external-reference-data-loader.service';
+import { IFeatureCalculationManagerService } from './feature-calculation-manager.service';
 import { FormulaResultService } from './formula-result.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from './runtime.service';
 
@@ -124,7 +125,19 @@ interface ICycleFormula {
 
 const DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT = 8;
 
+interface IFeatureOutput {
+    runtimeCellData: IRuntimeUnitDataType;
+    dirtyRanges: IFeatureDirtyRangeType;
+}
+
+const PUBLIC_FEATURE_OWNER = Symbol('public feature output');
+
 export class CalculateFormulaService extends Disposable implements ICalculateFormulaService {
+    private readonly _featureOutputs = new Map<string, Map<string | symbol, IFeatureOutput>>();
+    private readonly _releasedFeatureRanges = new Set<IUnitRange>();
+    private _consumedFeatureRanges: Record<string, IFeatureDirtyRangeType> = Object.create(null);
+    private readonly _pendingFeatureRanges: IUnitRange[] = [];
+    private _activeFeatureCalculation?: { unitId: string; subUnitId: string; featureId: string; invalidated: boolean };
     protected readonly _executionInProgressListener$ = new Subject<IExecutionInProgressParams>();
 
     readonly executionInProgressListener$ = this._executionInProgressListener$.asObservable();
@@ -361,9 +374,126 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         @Inject(Interpreter) protected readonly _interpreter: Interpreter,
         @Inject(AstTreeBuilder) protected readonly _astTreeBuilder: AstTreeBuilder,
         @Inject(FormulaResultService) protected readonly _formulaResultService: FormulaResultService,
-        @Optional(IFormulaExternalReferenceDataLoader) private readonly _externalReferenceDataLoader?: IFormulaExternalReferenceDataLoader
+        @Optional(IFormulaExternalReferenceDataLoader) private readonly _externalReferenceDataLoader?: IFormulaExternalReferenceDataLoader,
+        @Optional(IFeatureCalculationManagerService) protected readonly _features?: IFeatureCalculationManagerService
     ) {
         super();
+        if (_features) {
+            this.disposeWithMe(_features.onChanged$.subscribe(({ unitId, subUnitId, featureIds }) => {
+                const active = this._activeFeatureCalculation;
+                if (active?.unitId === unitId && active.subUnitId === subUnitId && featureIds.includes(active.featureId)) {
+                    active.invalidated = true;
+                }
+                for (const id of featureIds) {
+                    const owners = this._featureOutputs.get(id);
+                    const owner = JSON.stringify([unitId, subUnitId]);
+                    const previous = owners?.get(owner) ?? owners?.get(PUBLIC_FEATURE_OWNER);
+                    if (!owners || !previous) {
+                        continue;
+                    }
+                    this._invalidateFeatureOutput(previous.runtimeCellData);
+                    owners.delete(owner);
+                    owners.delete(PUBLIC_FEATURE_OWNER);
+                    this._publishFeatureOutput(id, owners);
+                    if (!owners.size) {
+                        this._featureOutputs.delete(id);
+                    }
+                }
+            }));
+        }
+    }
+
+    private _invalidateFeatureOutput(cells: IRuntimeUnitDataType): void {
+        for (const [unitId, sheets] of Object.entries(cells)) {
+            for (const [sheetId, matrix] of Object.entries(sheets ?? {})) {
+                const range = matrix.getDataRange();
+                if (range.endRow >= range.startRow && range.endColumn >= range.startColumn) {
+                    this._releasedFeatureRanges.add({ unitId, sheetId, range });
+                }
+            }
+        }
+    }
+
+    protected _loadFeatureDirtyRanges(config: IFormulaDatasetConfig): IUnitRange[] {
+        this._pendingFeatureRanges.length = 0;
+        const released = [...this._releasedFeatureRanges];
+        this._consumedFeatureRanges = { ...this._runtimeService.getRuntimeFeatureRange() };
+        const { dirtyRanges } = this._getArrayFormulaDirtyRangeAndExcludedRange({}, this._consumedFeatureRanges);
+        const pending = [...released, ...dirtyRanges];
+        this._currentConfigService.load(pending.length ? { ...config, dirtyRanges: [...config.dirtyRanges, ...pending] } : config);
+        return released;
+    }
+
+    protected _acknowledgeReleasedRanges(released: IUnitRange[]): void {
+        if (!this._runtimeService.isStopExecution()) {
+            for (const range of released) {
+                this._releasedFeatureRanges.delete(range);
+            }
+        }
+    }
+
+    protected _setFeatureOutput(id: string, unitId: string, sheetId: string, output: IFeatureOutput, plannedRanges: IUnitRange[] = []): void {
+        let owners = this._featureOutputs.get(id);
+        if (!owners) {
+            owners = new Map();
+            this._featureOutputs.set(id, owners);
+        }
+        const publicOutput = owners.get(PUBLIC_FEATURE_OWNER);
+        owners.delete(PUBLIC_FEATURE_OWNER);
+        owners.set(JSON.stringify([unitId, sheetId]), output);
+        this._publishFeatureOutput(id, owners);
+        const ranges: IFeatureDirtyRangeType = { ...this._runtimeService.getRuntimeFeatureRange()[id] };
+        const published = this._getArrayFormulaDirtyRangeAndExcludedRange({}, { [id]: output.dirtyRanges }).dirtyRanges;
+        // Taking ownership replaces the whole public snapshot, including cells this owner no longer supplies.
+        for (const [book, sheets] of Object.entries(publicOutput?.runtimeCellData ?? {})) {
+            const target: Record<string, IRange[]> = ranges[book] = { ...ranges[book] };
+            for (const [sheet, matrix] of Object.entries(sheets ?? {})) {
+                const range = matrix.getDataRange();
+                if (range.endRow >= range.startRow && range.endColumn >= range.startColumn) {
+                    target[sheet] = [...target[sheet] ?? [], range];
+                    published.push({ unitId: book, sheetId: sheet, range });
+                }
+            }
+        }
+        for (const [book, sheets] of Object.entries(output.dirtyRanges)) {
+            const target: Record<string, IRange[]> = ranges[book] = { ...ranges[book] };
+            for (const [sheet, dirty] of Object.entries(sheets ?? {})) {
+                target[sheet] = [...target[sheet] ?? [], ...dirty];
+            }
+        }
+        this._runtimeService.setRuntimeFeatureRange(id, ranges);
+        for (const { unitId, sheetId, range } of published) {
+            const planned = plannedRanges.filter((item) => item.unitId === unitId && item.sheetId === sheetId);
+            for (const pending of Rectangle.subtractMulti([range], planned.map((item) => item.range))) {
+                this._pendingFeatureRanges.push({ unitId, sheetId, range: pending });
+            }
+        }
+        this._consumedFeatureRanges[id] = ranges;
+    }
+
+    private _publishFeatureOutput(id: string, owners: Map<string | symbol, IFeatureOutput>): void {
+        if (owners.size === 1) {
+            const [output] = owners.values();
+            this._runtimeService.setRuntimeFeatureCellData(id, output.runtimeCellData);
+            return;
+        }
+        const cells: IRuntimeUnitDataType = Object.create(null);
+        for (const output of owners.values()) {
+            for (const [book, sheets] of Object.entries(output.runtimeCellData)) {
+                const target: Record<string, ObjectMatrix<Nullable<ICellData>>> = cells[book] ??= Object.create(null);
+                for (const [sheet, matrix] of Object.entries(sheets ?? {})) {
+                    if (!target[sheet]) {
+                        target[sheet] = matrix;
+                    } else {
+                        const combined = new ObjectMatrix<Nullable<ICellData>>();
+                        target[sheet].forValue((r, c, cell) => combined.setValue(r, c, cell));
+                        matrix.forValue((r, c, cell) => combined.setValue(r, c, cell));
+                        target[sheet] = combined;
+                    }
+                }
+            }
+        }
+        this._runtimeService.setRuntimeFeatureCellData(id, cells);
     }
 
     override dispose() {
@@ -374,6 +504,14 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         this._runtimeService.releaseCalculationCache?.();
         super.dispose();
 
+        for (const id of this._featureOutputs.keys()) {
+            this._runtimeService.setRuntimeFeatureCellData(id, {});
+            this._runtimeService.setRuntimeFeatureRange(id, {});
+        }
+        this._featureOutputs.clear();
+        this._releasedFeatureRanges.clear();
+        this._consumedFeatureRanges = Object.create(null);
+        this._pendingFeatureRanges.length = 0;
         this._executionInProgressListener$.complete();
         this._executionCompleteListener$.complete();
     }
@@ -393,6 +531,17 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
      * @param featureData
      */
     setRuntimeFeatureCellData(featureId: string, featureData: IRuntimeUnitDataType) {
+        const previous = this._runtimeService.getRuntimeFeatureCellData()[featureId];
+        if (previous) this._invalidateFeatureOutput(previous);
+        const registrations: string[] = [];
+        for (const [unitId, sheets] of this._features?.getReferenceExecutorMap() ?? []) {
+            for (const [sheetId, features] of sheets) {
+                if (features.has(featureId)) registrations.push(JSON.stringify([unitId, sheetId]));
+            }
+        }
+        // The public setter replaces a feature-wide snapshot; target sheets do not identify its source owner.
+        const owner = registrations.length === 1 ? registrations[0] : PUBLIC_FEATURE_OWNER;
+        this._featureOutputs.set(featureId, new Map([[owner, { runtimeCellData: featureData, dirtyRanges: {} }]]));
         this._runtimeService.setRuntimeFeatureCellData(featureId, featureData);
     }
 
@@ -401,6 +550,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     }
 
     protected async _completeExecution(): Promise<void> {
+        const consumed = { ...this._consumedFeatureRanges };
         const data = this._runtimeService.getAllRuntimeData();
         // Materialized results no longer need calculation caches while model application awaits.
         this._runtimeService.releaseCalculationCache?.();
@@ -408,6 +558,15 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             await this._formulaResultService.applyResult(data);
         } else if (data.functionsExecutedState === FormulaExecutedStateType.NOT_EXECUTED) {
             await this._formulaResultService.applyTreeResult(data);
+        }
+        if (!this._runtimeService.isStopExecution()) {
+            for (const [id, ranges] of Object.entries(consumed)) {
+                // Only acknowledge changes consumed by this plan; listeners may already have published another batch.
+                if (this._runtimeService.getRuntimeFeatureRange()[id] === ranges) {
+                    this._runtimeService.setRuntimeFeatureRange(id, {});
+                }
+                if (this._consumedFeatureRanges[id] === ranges) delete this._consumedFeatureRanges[id];
+            }
         }
         if (this._runtimeService.isStopExecution()) data.functionsExecutedState = FormulaExecutedStateType.STOP_EXECUTION;
         if (!this._disposed) this._executionCompleteListener$.next(data);
@@ -675,7 +834,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
             this._runtimeService.setFormulaExecuteStage(FormulaExecuteStageType.START);
             this._executionInProgressListener$.next(this._runtimeService.getRuntimeState());
-            this._currentConfigService.load(formulaDatasetConfig);
+            const released = this._loadFeatureDirtyRanges(formulaDatasetConfig);
             this._runtimeService.reset();
             this._loadCalculationSettings(formulaDatasetConfig.calculationSettings);
             this._preserveCircularUnits = new Set(formulaDatasetConfig.preserveCircularUnits);
@@ -697,6 +856,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 this._runtimeService.setFormulaExecuteStage(FormulaExecuteStageType.CALCULATION_COMPLETED);
                 this._executionInProgressListener$.next(this._runtimeService.getRuntimeState());
                 await this._completeExecution();
+                this._acknowledgeReleasedRanges(released);
             } finally {
                 this._runtimeService.clearInvertedIndexCache?.();
                 this._runtimeService.reset();
@@ -789,24 +949,33 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             return;
         }
 
-        const { arrayFormulaRange } = executeState;
-
-        // FeatureCalculation dependencies are already part of the indexed calculation plan.
-        // The second pass here is only for array formula spill ranges.
-        const { dirtyRanges, excludedCell } = this._getArrayFormulaDirtyRangeAndExcludedRange(
-            arrayFormulaRange,
-            {}
-        );
-
-        if (dirtyRanges == null || dirtyRanges.length === 0) {
-            return true;
+        const propagated: IUnitRange[] = [];
+        let arrayFormulaRange = executeState.arrayFormulaRange;
+        for (let pass = 0; ; pass++) {
+            // Execution can publish cells outside the footprint discovered before its precedents ran.
+            const { dirtyRanges, excludedCell } = this._getArrayFormulaDirtyRangeAndExcludedRange(
+                arrayFormulaRange,
+                {}
+            );
+            dirtyRanges.push(...this._pendingFeatureRanges.splice(0));
+            const pending = dirtyRanges.filter(({ unitId, sheetId, range }) => !propagated.some((previous) =>
+                previous.unitId === unitId && previous.sheetId === sheetId && Rectangle.contains(previous.range, range)
+            ));
+            if (pending.length === 0) {
+                break;
+            }
+            if (pass >= DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT) {
+                throw new Error('Feature output ranges did not stabilize');
+            }
+            propagated.push(...pending);
+            this._runtimeService.clearArrayObjectCache();
+            this._currentConfigService.loadDirtyRangesAndExcludedCell(pending, excludedCell);
+            const propagatedState = await this._apply(true);
+            if (propagatedState == null) {
+                return;
+            }
+            arrayFormulaRange = propagatedState.arrayFormulaRange;
         }
-
-        this._runtimeService.clearArrayObjectCache();
-
-        this._currentConfigService.loadDirtyRangesAndExcludedCell(dirtyRanges, excludedCell);
-
-        await this._apply(true);
 
         return true;
     }
@@ -1314,11 +1483,24 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
              * and return the dirty area marked by the feature,
              * so as to allow the formulas depending on the dirty area to continue the calculation.
              */
-            const { runtimeCellData, dirtyRanges } = getDirtyData(this._currentConfigService.getDirtyData(true), this._runtimeService.getAllRuntimeData());
+            const registration = this._features?.get(tree.unitId, tree.subUnitId, featureId);
+            if (this._features && registration?.getDirtyData !== getDirtyData) {
+                return false;
+            }
+            const active = { unitId: tree.unitId, subUnitId: tree.subUnitId, featureId, invalidated: false };
+            this._activeFeatureCalculation = active;
+            let output: IFeatureOutput;
+            try {
+                output = getDirtyData(this._currentConfigService.getDirtyData(true), this._runtimeService.getAllRuntimeData());
+            } finally {
+                this._activeFeatureCalculation = undefined;
+            }
 
-            this._runtimeService.setRuntimeFeatureCellData(featureId, runtimeCellData);
-
-            this._runtimeService.setRuntimeFeatureRange(featureId, dirtyRanges);
+            // Even re-registering the same object invalidates work from its previous lifetime.
+            if (this._disposed || active.invalidated || (this._features && this._features.get(tree.unitId, tree.subUnitId, featureId) !== registration)) {
+                return false;
+            }
+            this._setFeatureOutput(featureId, tree.unitId, tree.subUnitId, output, tree.featureDirtyRanges);
             return false;
         }
 

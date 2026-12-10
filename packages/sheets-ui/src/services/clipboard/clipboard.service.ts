@@ -69,6 +69,7 @@ import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine
 import {
     discreteRangeToRange,
     getPrimaryForRange,
+    IExclusiveRangeService,
     MoveRangeCommand,
     rangeToDiscreteRange,
     SetSelectionsOperation,
@@ -729,7 +730,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         for (let c = startColumn; c <= endColumn; c++) {
             discreteRange.cols.push(c);
         }
-        if (copyType === COPY_TYPE.CUT && worksheet.getMergeData().some((merge) =>
+        if (copyType === COPY_TYPE.CUT && worksheet.getEffectiveMergeData().some((merge) =>
             rangeIntersectWithDiscreteRange(merge, discreteRange) && !discreteRangeContainsRange(discreteRange, merge))) {
             return null;
         }
@@ -922,11 +923,38 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         this._clipboardHooks$.next(this._clipboardHooks);
     }
 
+    private _canPasteCells(unitId: string, subUnitId: string, range: IDiscreteRange, payload: ICopyPastePayload, source?: ISheetDiscreteRangeLocation): boolean {
+        if (payload.skipCellCopy || payload.pasteType === PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_FORMAT ||
+            payload.pasteType === PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH) {
+            return true;
+        }
+        const { ranges, mapRange } = virtualizeDiscreteRanges([range]);
+        const selections = mapRange(ranges[0]).map((range) => ({
+            range: { ...range, unitId, sheetId: subUnitId },
+            primary: null,
+            style: null,
+        }));
+        const exclusiveRanges = this._injector.get(IExclusiveRangeService);
+        const features = exclusiveRanges.getInterestGroupId(selections, true);
+        if (!features.length) return true;
+        if (payload.copyType !== COPY_TYPE.CUT || payload.pasteType !== PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE ||
+            source?.unitId !== unitId || source.subUnitId !== subUnitId) {
+            return false;
+        }
+        // A validated move may overlap its own complete output, but never another output or a partial group.
+        return features.every((feature) => {
+            const registered = exclusiveRanges.getExclusiveRanges(unitId, subUnitId, feature) ?? [];
+            return registered.filter((item) => item.readOnly && rangeIntersectWithDiscreteRange(item.range, range)).every((item) =>
+                registered.filter((member) => member.groupId === item.groupId)
+                    .every((member) => discreteRangeContainsRange(source.range, member.range)));
+        });
+    }
+
     private async _executePaste(generateMutations: (hook: ISheetClipboardHook, payload: {
         unitId: string;
         subUnitId: string;
         range: IDiscreteRange;
-    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload): Promise<boolean> {
+    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload, singleCell = false): Promise<boolean> {
         const view = this._getPasteView(location);
         if (!view) {
             return false;
@@ -941,10 +969,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
+        const affectedRange = singleCell ? { rows: [range.rows[0]], cols: [range.cols[0]] } : range;
+        if (!this._canPasteCells(unitId, subUnitId, affectedRange, pastePayload)) {
+            return false;
+        }
         const hooks = this._clipboardHooks;
         const enabledHooks: ISheetClipboardHook[] = [];
         const disableCopying = hooks.some(
-            (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range }, pastePayload) === false
+            (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range: affectedRange }, pastePayload) === false
         );
         if (disableCopying) {
             enabledHooks.forEach((h) => h.onAfterPaste?.(false));
@@ -981,7 +1013,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
     private async _pasteFiles(files: File[], pasteType: IPasteHookValueType, target: ISheetRangeLocation): Promise<boolean> {
         return this._executePaste((h, payload) => {
             return h.onPasteFiles?.(payload, files, { pasteType });
-        }, target, { pasteType });
+        }, target, { pasteType, skipCellCopy: files.length > 0 && files.every((file) => file.type.startsWith('image/')) });
     }
 
     private async _pastePlainText(text: string, pasteType: IPasteHookValueType, target: ISheetRangeLocation): Promise<boolean> {
@@ -993,13 +1025,13 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         }
         return this._executePaste((h, payload) => {
             return h.onPastePlainText?.(payload, text, { pasteType });
-        }, target, { pasteType });
+        }, target, { pasteType }, true);
     }
 
     private _pasteUnrecognized(target: ISheetRangeLocation) {
         return this._executePaste((h, payload) => {
             return h.onPasteUnrecognized?.(payload);
-        }, target, { pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE });
+        }, target, { pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, skipCellCopy: true });
     }
 
     private async _pasteHTML(html: string, pasteType: IPasteHookValueType, formulaClipboardPayload: string | undefined, target: ISheetRangeLocation): Promise<boolean> {
@@ -1114,7 +1146,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
-        const mergeData = worksheet?.getMergeData();
+        const mergeData = worksheet?.getEffectiveMergeData();
 
         if (mergeData.length) {
             const pastedRangeLapWithMergedCell = mergeData.some((m) => {
@@ -1217,7 +1249,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
-        const mergeData = pasteToWorksheet?.getMergeData();
+        const mergeData = pasteToWorksheet?.getEffectiveMergeData();
 
         if (mergeData) {
             const pastedRangeLapWithMergedCell = mergeData.some((m) => {
@@ -1325,12 +1357,16 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             copyType: source?.copyType || COPY_TYPE.COPY,
             copyId: source?.copyId,
             pasteType,
+            skipCellCopy: objectOnly,
         };
+        if (!this._canPasteCells(unitId, subUnitId, pastedRange, payload, source)) {
+            return false;
+        }
         const hooks = this._clipboardHooks;
         const enabledHooks: ISheetClipboardHook[] = [];
         const executePaste = (): boolean => {
             const disableCopying = hooks.some(
-                (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range: pastedRange }, payload) === false
+                (h) => enabledHooks.push(h) && h.onBeforePaste?.({ unitId, subUnitId, range: pastedRange }, payload, cellMatrix) === false
             );
             if (disableCopying) {
                 if (!objectOnly) {
@@ -1746,7 +1782,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return null;
         }
 
-        const mergeData = worksheet.getMergeData();
+        const mergeData = worksheet.getEffectiveMergeData();
         // get all merged cells
         const mergedCellsInRange = mergeData.filter((rect) =>
             discreteRange.rows.includes(rect.startRow) && discreteRange.cols.includes(rect.startColumn)
@@ -1871,7 +1907,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const pasteSelectionRangeRowLen = discreteRange.rows.length;
         const pasteSelectionRangeColLen = discreteRange.cols.length;
 
-        const mergeData = worksheet.getMergeData();
+        const mergeData = worksheet.getEffectiveMergeData();
 
         if (pasteSelectionRangeRowLen % rowCount === 0 && pasteSelectionRangeColLen % colCount === 0) {
             const hasLapWithMerge = mergeData?.some((merge) => rangeIntersectWithDiscreteRange(merge, discreteRange));
@@ -2062,7 +2098,7 @@ function defaultHookMovesCells(
 
 function rowAcrossMergedCell(row: number, startColumn: number, endColumn: number, worksheet: Worksheet): boolean {
     return worksheet
-        .getMergeData()
+        .getEffectiveMergeData()
         .some(
             (mergedCell) =>
                 mergedCell.startRow <= row &&
@@ -2074,7 +2110,7 @@ function rowAcrossMergedCell(row: number, startColumn: number, endColumn: number
 
 function columnAcrossMergedCell(col: number, startRow: number, endRow: number, worksheet: Worksheet): boolean {
     return worksheet
-        .getMergeData()
+        .getEffectiveMergeData()
         .some(
             (mergedCell) =>
                 mergedCell.startColumn <= col &&

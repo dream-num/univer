@@ -48,7 +48,7 @@ import {
     WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
 import { combineLatest, merge, of } from 'rxjs';
-import { debounceTime, map, shareReplay, startWith, switchMap } from 'rxjs/operators';
+import { debounceTime, filter, map, shareReplay, startWith, switchMap } from 'rxjs/operators';
 import type { IEditorBridgeServiceVisibleParam } from '../services/editor-bridge.service';
 import { IEditorBridgeService } from '../services/editor-bridge.service';
 
@@ -104,9 +104,10 @@ export function deriveStateFromActiveSheet$<T>(univerInstanceService: IUniverIns
  * @description Get the current exclusive range disable status
  * @param accessor The accessor
  * @param {Set<string>} [disableGroupSet] The disable group set, if provided, check if the interestGroupIds contains any of the disableGroupSet, otherwise check if the interestGroupIds is not empty
+ * @param {boolean} [readOnly] Only include ranges marked as read-only output.
  * @returns {Observable<boolean>} The current exclusive range disable status
  */
-export function getCurrentExclusiveRangeInterest$(accessor: IAccessor, disableGroupSet?: Set<string>) {
+export function getCurrentExclusiveRangeInterest$(accessor: IAccessor, disableGroupSet?: Set<string>, readOnly = false) {
     const univerInstanceService = accessor.get(IUniverInstanceService);
     const exclusiveRangeService = accessor.get(IExclusiveRangeService);
     const selectionManagerService = accessor.get(SheetsSelectionsService);
@@ -117,21 +118,29 @@ export function getCurrentExclusiveRangeInterest$(accessor: IAccessor, disableGr
             if (!workbook) {
                 return of(false);
             }
-            return workbook.activeSheet$.pipe(
+            return getAliveActiveSheet$(workbook).pipe(
                 switchMap((worksheet) => {
                     if (!worksheet) {
                         return of(false);
                     }
 
-                    return selectionManagerService.selectionMoveEnd$.pipe(
-                        map(() => selectionManagerService.getCurrentSelections()),
-                        startWith(selectionManagerService.getCurrentSelections()),
-                        map((selections) => {
+                    return merge(
+                        selectionManagerService.selectionChanged$,
+                        exclusiveRangeService.exclusiveRangesChange$.pipe(filter((change) =>
+                            change.unitId === workbook.getUnitId() && change.subUnitId === worksheet.getSheetId()))
+                    ).pipe(
+                        startWith(null),
+                        map(() => {
+                            const selections = selectionManagerService.getWorkbookSelections(workbook.getUnitId())
+                                .getSelectionsOfWorksheet(worksheet.getSheetId());
                             if (selections.length === 0) {
                                 return false;
                             }
 
-                            const interestGroupIds = exclusiveRangeService.getInterestGroupId([...selections]);
+                            const interestGroupIds = exclusiveRangeService.getInterestGroupId(selections.map((selection) => ({
+                                ...selection,
+                                range: { ...selection.range, unitId: workbook.getUnitId(), sheetId: worksheet.getSheetId() },
+                            })), readOnly);
                             // if disableGroupSet is provided, check if the interestGroupIds contains any of the disableGroupSet
                             if (disableGroupSet) {
                                 return interestGroupIds.some((groupId) => disableGroupSet.has(groupId));
@@ -151,10 +160,11 @@ export function getCurrentExclusiveRangeInterest$(accessor: IAccessor, disableGr
  * @param accessor The accessor
  * @param {Observable<boolean>} observable$
  * @param {Set<string>} [disableGroupSet] The disable group set, if provided, check if the interestGroupIds contains any of the disableGroupSet, otherwise check if the interestGroupIds is not empty
+ * @param {boolean} [readOnly] Only include ranges marked as read-only output.
  * @returns {Observable<boolean>} The observable combine with exclusive range
  */
-export function getObservableWithExclusiveRange$(accessor: IAccessor, observable$: Observable<boolean>, disableGroupSet?: Set<string>): Observable<boolean> {
-    return combineLatest([observable$, getCurrentExclusiveRangeInterest$(accessor, disableGroupSet)]).pipe(
+export function getObservableWithExclusiveRange$(accessor: IAccessor, observable$: Observable<boolean>, disableGroupSet?: Set<string>, readOnly = false): Observable<boolean> {
+    return combineLatest([observable$, getCurrentExclusiveRangeInterest$(accessor, disableGroupSet, readOnly)]).pipe(
         map(([observable, exclusiveRangeDisable]) => observable || exclusiveRangeDisable)
     );
 }

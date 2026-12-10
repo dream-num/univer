@@ -64,7 +64,7 @@ export class DependencyManagerBaseService extends Disposable {
         this._dependencyEngineCache.reset();
     }
 
-    private _getCellIdsAndRanges(dependencyTree: IFormulaDependencyTree) {
+    private _getCellIdsAndRanges(dependencyTree: Pick<IFormulaDependencyTree, 'rangeList'>) {
         const cellIds: number[] = [];
         const ranges: IUnitRange[] = [];
         for (let i = 0; i < dependencyTree.rangeList.length; i++) {
@@ -184,7 +184,13 @@ export class DependencyManagerBaseService extends Disposable {
         });
     }
 
-    addFeatureFormulaDependency(unitId: string, sheetId: string, featureId: string, dependencyTree: FormulaDependencyTree) {
+    addFeatureFormulaDependency(
+        unitId: string,
+        sheetId: string,
+        featureId: string,
+        dependencyTree: Pick<FormulaDependencyTree, 'rangeList'>,
+        featureNodes?: ICalcNodeRef[]
+    ) {
         const { cellIds, ranges } = this._getCellIdsAndRanges(dependencyTree);
 
         const key = this._dependencyEngineCache.encodeFeatureCalculationId(unitId, sheetId, featureId);
@@ -194,6 +200,7 @@ export class DependencyManagerBaseService extends Disposable {
             {
                 cells: cellIds,
                 ranges,
+                nodes: featureNodes,
             },
             {
                 checkCycle: false,

@@ -32,15 +32,23 @@ import {
     ICommandService,
     IUniverInstanceService,
     RedoCommand,
+    TextDecoration,
+    ThemeColorType,
     Tools,
     UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation, SetTextSelectionsOperation } from '@univerjs/docs';
+import {
+    DocSelectionManagerService,
+    InsertTextCommand,
+    RichTextEditingMutation,
+    SetTextSelectionsOperation,
+} from '@univerjs/docs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import {
     getStyleInTextRange,
+    getTextRangeStyleInfo,
     ResetInlineFormatTextBackgroundColorCommand,
     ResetInlineFormatTextColorCommand,
     SetInlineFormatBoldCommand,
@@ -56,9 +64,23 @@ import {
     SetInlineFormatTextFillCommand,
     SetInlineFormatUnderlineCommand,
 } from '../inline-format.command';
+import { InsertSpecialCharacterCommand } from '../insert-special-character.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
 describe('getStyleInTextRange', () => {
+    it('distinguishes a mixed line type from a partly underlined selection', () => {
+        const body: IDocumentBody = {
+            dataStream: 'abc\r\n',
+            textRuns: [
+                { st: 0, ed: 1, ts: { ul: { s: BooleanNumber.TRUE } } },
+                { st: 1, ed: 2, ts: { ul: { s: BooleanNumber.TRUE, t: TextDecoration.DOUBLE } } },
+            ],
+        };
+        expect(getTextRangeStyleInfo(body, { startOffset: 0, endOffset: 2, collapsed: false }, {}))
+            .toMatchObject({ style: { ul: { s: BooleanNumber.TRUE } }, mixedUnderline: true });
+        expect(getStyleInTextRange(body, { startOffset: 0, endOffset: 3, collapsed: false }, {}).ul).toBeUndefined();
+    });
+
     it('reports the empty paragraph mark style instead of the preceding paragraph in the toolbar', () => {
         const body: IDocumentBody = {
             dataStream: 'A\r\r\n',
@@ -92,6 +114,24 @@ describe('getStyleInTextRange', () => {
         expect(cloneSpy.mock.calls.length).toBeLessThan(10);
 
         cloneSpy.mockRestore();
+    });
+    it('reads the East Asian font family for a CJK selection', () => {
+        const body: IDocumentBody = {
+            dataStream: '原料药ABC\r\n',
+            textRuns: [
+                { st: 0, ed: 3, ts: { ff: 'Times New Roman', eastAsiaFontFamily: '宋体', fs: 18 } },
+                { st: 3, ed: 6, ts: { ff: 'Arial', fs: 18 } },
+            ],
+            paragraphs: [{ paragraphId: 'cjk', startIndex: 8 }],
+        };
+        const range = { startOffset: 0, endOffset: 3, collapsed: false } satisfies ITextRangeWithStyle;
+
+        const style = getStyleInTextRange(body, range, {});
+
+        // The font selector shows eastAsiaFontFamily for CJK text instead of the Latin `ff` slot.
+        expect(style.ff).toBe('Times New Roman');
+        expect(style.eastAsiaFontFamily).toBe('宋体');
+        expect(style.fs).toBe(18);
     });
 });
 
@@ -397,6 +437,56 @@ describe('Test inline format commands', () => {
     });
 
     describe('Set Underline by SetInlineFormatCommand', () => {
+        it('changes the line type across differently formatted runs and restores them on undo', async () => {
+            const unitId = 'underline-styles';
+            const colored = { s: BooleanNumber.TRUE, t: TextDecoration.SINGLE, c: BooleanNumber.FALSE, cl: { rgb: '#225588' } };
+            const document = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+                id: unitId,
+                body: {
+                    dataStream: 'abcdef\r\n',
+                    textRuns: [{ st: 2, ed: 4, ts: { ul: colored } }],
+                    paragraphs: [{ startIndex: 6, paragraphId: 'underline' }],
+                },
+            });
+            get(IUniverInstanceService).focusUnit(unitId);
+            const selections = get(DocSelectionManagerService);
+            selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+            selections.__TEST_ONLY_add([{ startOffset: 1, endOffset: 5, collapsed: false, isActive: true }]);
+
+            const double = { s: BooleanNumber.TRUE, t: TextDecoration.DOUBLE };
+            const runs = [
+                { st: 1, ed: 2, ts: { ul: double } },
+                { st: 2, ed: 4, ts: { ul: { ...colored, t: TextDecoration.DOUBLE } } },
+                { st: 4, ed: 5, ts: { ul: double } },
+            ];
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id, { underlineType: TextDecoration.DOUBLE });
+            expect(document.getBody()?.textRuns).toEqual(runs);
+            await commandService.executeCommand(UndoCommand.id);
+            expect(document.getBody()?.textRuns).toEqual([{ st: 2, ed: 4, ts: { ul: colored } }]);
+            await commandService.executeCommand(RedoCommand.id);
+            expect(document.getBody()?.textRuns).toEqual(runs);
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id);
+            expect(document.getBody()?.textRuns?.every((run) => run.ts?.ul?.s === BooleanNumber.FALSE)).toBe(true);
+        });
+
+        it('uses the last selected line type for new text at the caret', async () => {
+            const selections = get(DocSelectionManagerService);
+            selections.replaceSelectionInfoWithoutRefresh({
+                ...selections.getSelectionInfo()!,
+                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, isActive: true }],
+                rectRanges: [],
+            });
+            commandService.registerCommand(InsertSpecialCharacterCommand);
+            commandService.registerCommand(InsertTextCommand);
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id, { underlineType: TextDecoration.DOUBLE });
+            await commandService.executeCommand(SetInlineFormatUnderlineCommand.id, { underlineType: TextDecoration.WAVE });
+            await commandService.executeCommand(InsertSpecialCharacterCommand.id, { value: 'ab' });
+            expect(getFormatValueAt('ul', 4)).toEqual({ s: BooleanNumber.TRUE, t: TextDecoration.WAVE });
+            expect(getFormatValueAt('ul', 2)).toBeUndefined();
+            expect(getFormatValueAt('ul', 6)).toBeUndefined();
+            await commandService.executeCommand(UndoCommand.id);
+        });
+
         it('Should change text in range(0, 5) to underline', async () => {
             expect(getFormatValueAt('ul', 1)).toBe(undefined);
 
@@ -483,6 +573,24 @@ describe('Test inline format commands', () => {
     });
 
     describe('Set Text color by SetInlineFormatCommand', () => {
+        it('preserves an imported Word theme through unrelated edits and undoing a recolor', async () => {
+            const model = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+            const snapshot = Tools.deepClone(model.getSnapshot());
+            const color = { th: ThemeColorType.ACCENT1, rgb: '#278452', themeRef: 'accent1' } satisfies ITextStyle['cl'];
+            snapshot.body!.textRuns![0].ts!.cl = color;
+            model.reset(snapshot);
+
+            await commandService.executeCommand(SetInlineFormatBoldCommand.id);
+            expect(getFormatValueAt('cl', 1)).toEqual(color);
+            await commandService.executeCommand(SetInlineFormatTextColorCommand.id, { value: '#334455' });
+            expect(getFormatValueAt('cl', 1)).toEqual({ rgb: '#334455' });
+            await commandService.executeCommand(UndoCommand.id);
+            expect(getFormatValueAt('cl', 1)).toEqual(color);
+
+            await commandService.executeCommand(SetInlineFormatTextColorCommand.id, { value: color.rgb });
+            expect(getFormatValueAt('cl', 1)).toEqual({ rgb: color.rgb });
+        });
+
         it('Should change text in range(0, 5) to #000000', async () => {
             expect(getFormatValueAt('cl', 1)).toStrictEqual({
                 rgb: 'rgb(0, 40, 86)',
@@ -647,5 +755,59 @@ describe('Test inline format commands', () => {
                 color: '#222222',
             });
         });
+    });
+});
+
+describe('Test inline format commands on East Asian text', () => {
+    let univer: Univer;
+    let get: Injector['get'];
+    let commandService: ICommandService;
+
+    beforeEach(() => {
+        const testBed = createCommandTestBed({
+            id: 'test-doc',
+            body: {
+                dataStream: '原料药的质量控制\r\n',
+                textRuns: [{ st: 0, ed: 8, ts: { fs: 12 } }],
+                paragraphs: [{ startIndex: 8, paragraphId: 'cjk-paragraph' }],
+                sectionBreaks: [],
+                customBlocks: [],
+            },
+            documentStyle: {
+                pageSize: { width: 594.3, height: 840.51 },
+                marginTop: 72,
+                marginBottom: 72,
+                marginRight: 90,
+                marginLeft: 90,
+            },
+        });
+        univer = testBed.univer;
+        get = testBed.get;
+
+        commandService = get(ICommandService);
+        commandService.registerCommand(SetInlineFormatCommand);
+        commandService.registerCommand(SetInlineFormatFontFamilyCommand);
+        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
+
+        const selectionManager = get(DocSelectionManagerService);
+        selectionManager.__TEST_ONLY_setCurrentSelection({ unitId: 'test-doc', subUnitId: 'test-doc' });
+        selectionManager.__TEST_ONLY_add([{
+            startOffset: 0,
+            endOffset: 8,
+            collapsed: false,
+            isActive: true,
+        }]);
+    });
+
+    afterEach(() => univer.dispose());
+
+    it('applies a picked font to the East Asian slot as well', async () => {
+        await commandService.executeCommand(SetInlineFormatFontFamilyCommand.id, { value: '黑体' });
+
+        const docsModel = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC);
+        const ts = docsModel?.getBody()?.textRuns?.[0].ts;
+
+        expect(ts?.ff).toBe('黑体');
+        expect(ts?.eastAsiaFontFamily).toBe('黑体');
     });
 });

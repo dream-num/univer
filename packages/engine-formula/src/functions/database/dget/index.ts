@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 
+import type { DatabaseCriterionEvaluator } from '../../../basics/database';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { checkCriteria, checkDatabase, checkField, isCriteriaMatch } from '../../../basics/database';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Dget extends BaseFunction {
     override minParams = 3;
@@ -27,6 +29,10 @@ export class Dget extends BaseFunction {
     override maxParams = 3;
 
     override calculate(database: BaseValueObject, field: BaseValueObject, criteria: BaseValueObject) {
+        return this.calculateWithCriterion(database, field, criteria);
+    }
+
+    calculateWithCriterion(database: BaseValueObject, field: BaseValueObject, criteria: BaseValueObject, evaluateCriterion?: DatabaseCriterionEvaluator) {
         const { isError: databaseIsError, errorObject: databaseErrorObject, databaseValues } = checkDatabase(database);
 
         if (databaseIsError) {
@@ -55,7 +61,7 @@ export class Dget extends BaseFunction {
                 continue;
             }
 
-            if (isCriteriaMatch(criteriaValues, databaseValues, r, criteria.getDateSystem())) {
+            if (isCriteriaMatch(criteriaValues, databaseValues, r, criteria.getDateSystem(), evaluateCriterion)) {
                 count++;
                 resultRowIndex = r;
             }
@@ -72,3 +78,5 @@ export class Dget extends BaseFunction {
         return (database as ArrayValueObject).get(resultRowIndex, fieldIndex) as BaseValueObject;
     }
 }
+
+export const DgetFunction: ReturnType<typeof databaseFunction> = databaseFunction(Dget);

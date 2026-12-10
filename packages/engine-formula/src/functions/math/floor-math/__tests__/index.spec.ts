@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { FloorMath } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { FloorMath } from '../index';
 
 describe('Test floor.math function', () => {
-    const testFunction = new FloorMath(FUNCTION_NAMES_MATH.FLOOR_MATH);
+    let testFunction: FloorMath;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction<FloorMath>(FUNCTION_NAMES_MATH.FLOOR_MATH);
+    });
 
     describe('FloorMath', () => {
         it('Value is normal number', () => {
@@ -64,7 +69,15 @@ describe('Test floor.math function', () => {
 
         it('Value is blank cell', () => {
             const number = NumberValueObject.create(2.15);
-            const significance = NullValueObject.create();
+            const significance = ArrayValueObject.create({
+                calculateValueList: [[NullValueObject.create()]],
+                rowCount: 1,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+            });
             const result = testFunction.calculate(number, significance);
             expect(result.getValue()).toBe(0);
         });

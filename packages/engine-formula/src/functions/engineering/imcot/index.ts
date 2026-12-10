@@ -14,47 +14,30 @@
  * limitations under the License.
  */
 
-import { isRealNum } from '@univerjs/core';
+import type { Complex } from '../../../basics/complex';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex } from '../../../basics/complex';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { binaryComplexResult, COMPLEX_TRIG_LIMIT, complexCotHyperbolic, ComplexScalarFunction, complexSinCos } from '../complex-arithmetic';
 
-export class Imcot extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [inumberObject] = variants as BaseValueObject[];
-
-        const inumberValue = `${inumberObject.getValue()}`;
-
-        const complex = new Complex(inumberValue, this.getDateSystem());
-
-        if (complex.isError()) {
+export class Imcot extends ComplexScalarFunction {
+    protected override calculateComplex(value: Complex): BaseValueObject {
+        const r = value.getRealNum();
+        const i = value.getINum();
+        if (Math.abs(r) >= COMPLEX_TRIG_LIMIT) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        if (complex.getRealNum() === 0 && complex.getINum() === 0) {
-            return ErrorValueObject.create(ErrorType.NUM);
+        const round = (real: number, imaginary: number) => binaryComplexResult(real, imaginary, value.getSuffix());
+        if (i === 0) {
+            return round(1 / Math.tan(r), 0);
         }
-
-        const result = complex.Cot();
-
-        if (typeof result === 'number' || isRealNum(result)) {
-            return NumberValueObject.create(+result);
+        if (i > 354.5 || i < -354) {
+            return round(0, -Math.sign(i));
         }
-
-        return StringValueObject.create(result);
+        const [sin, cos] = complexSinCos(r);
+        const [twiceCosh, negativeTwiceSinh] = complexCotHyperbolic(2 * i);
+        const fourCos = 4 * cos;
+        const denominator = twiceCosh + 2 - fourCos * cos;
+        return round(fourCos * sin / denominator, negativeTwiceSinh / denominator);
     }
 }

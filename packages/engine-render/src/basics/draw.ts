@@ -74,7 +74,7 @@ export function drawLineByBorderType(ctx: UniverRenderingContext, type: BORDER_T
     } else if (type === BORDER_TYPE.BOTTOM) {
         drawStartX = startX - lineWidthBuffer;
         drawStartY = endY;
-        drawEndX = endX - lineWidthBuffer;
+        drawEndX = endX + lineWidthBuffer;
         drawEndY = endY;
     } else if (type === BORDER_TYPE.LEFT) {
         drawStartX = startX;
@@ -301,6 +301,9 @@ export function calculateRectRotate(
     radiusVertex: number,
     offsetPoint: Vector2 = Vector2.create(0, 0)
 ) {
+    if (radiusCenter === 0 && radiusVertex === 0) {
+        return startPoint.add(offsetPoint);
+    }
     const rotationVector = startPoint.add(centerPoint).rotateByPoint(radiusVertex);
 
     const newVector = rotationVector.subtract(centerPoint);
@@ -309,7 +312,7 @@ export function calculateRectRotate(
 
     const finalXY = newVector.rotateByPoint(finalAngle, rotationVector);
 
-    const newXY = finalXY.add(offsetPoint).transformCoordinateOnRotate(finalAngle);
+    const newXY = finalXY.addInPlace(offsetPoint).transformCoordinateOnRotate(finalAngle);
 
     return newXY;
 }

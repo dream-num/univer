@@ -15,9 +15,11 @@
  */
 
 import type { Dependency, IDisposable, Nullable } from '@univerjs/core';
+import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import { ICommandService, IContextService, Inject, Injector, LocaleService, RxDisposable, UniverInstanceType } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import {
     ReCalcSheetsFilterMutation,
     RemoveSheetsFilterMutation,
@@ -34,6 +36,7 @@ import {
     CloseFilterPanelOperation,
     FILTER_PANEL_OPENED_KEY,
     OpenFilterPanelOperation,
+    RequestOpenFilterPanelOperation,
 } from '../commands/operations/sheets-filter.operation';
 import { menuSchema } from '../menu/schema';
 import { ISheetsFilterPanelService } from '../services/sheets-filter-panel.service';
@@ -99,6 +102,7 @@ export class SheetsFilterUIDesktopController extends RxDisposable {
             SmartToggleSheetsFilterCommand,
             ChangeFilterByOperation,
             OpenFilterPanelOperation,
+            RequestOpenFilterPanelOperation,
             CloseFilterPanelOperation,
         ].forEach((c) => {
             this.disposeWithMe(this._commandService.registerCommand(c));
@@ -127,6 +131,22 @@ export class SheetsFilterUIDesktopController extends RxDisposable {
                 });
             }
         }));
+        // The panel edits one column of one worksheet. Leaving the worksheet hides the popup, so the panel
+        // must be closed as well; otherwise the "opened" state stays set and the filter buttons of the new
+        // worksheet would not open their panel.
+        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id !== SetWorksheetActiveOperation.id) {
+                return;
+            }
+
+            const params = commandInfo.params as ISetWorksheetActiveOperationParams | undefined;
+            const panelSheetId = this._sheetsFilterPanelService.filterModel?.subUnitId;
+            if (panelSheetId && params?.subUnitId === panelSheetId) {
+                return;
+            }
+
+            this._commandService.syncExecuteCommand(CloseFilterPanelOperation.id);
+        }));
     }
 
     private _popupDisposable?: Nullable<IDisposable>;
@@ -144,8 +164,9 @@ export class SheetsFilterUIDesktopController extends RxDisposable {
             componentKey: FILTER_PANEL_POPUP_KEY,
             direction: 'horizontal',
             onClickOutside: () => this._commandService.syncExecuteCommand(CloseFilterPanelOperation.id),
+            onAnchorDisposed: () => this._commandService.syncExecuteCommand(CloseFilterPanelOperation.id),
             offset: [5, 0],
-        });
+        }, currentFilterModel.unitId, currentFilterModel.subUnitId, undefined, this._sheetsFilterPanelService.renderId);
     }
 
     private _closeFilterPopup(): void {

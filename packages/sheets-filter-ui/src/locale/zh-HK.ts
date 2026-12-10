@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': '切換篩選',
         },
         permission: {
-            filterErr: '你沒有權限使用篩選。',
+            filterErr: '該範圍已被保護，目前沒有篩選權限。如需篩選，請聯絡建立者。',
         },
         panel: {
             'clear-filter': '清除篩選',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': '僅篩選',
             'search-placeholder': '使用空格分隔關鍵字',
             'select-all': '全選',
+            'clear-selection': '清除選取',
+            'selection-count': '已選取 {0}/{1}',
             'input-values-placeholder': '請輸入',
             or: '或',
             and: '和',

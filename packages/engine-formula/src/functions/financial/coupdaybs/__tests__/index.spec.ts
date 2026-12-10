@@ -15,16 +15,21 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Coupdaybs } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Coupdaybs } from '../index';
 
 describe('Test coupdaybs function', () => {
-    const testFunction = new Coupdaybs(FUNCTION_NAMES_FINANCIAL.COUPDAYBS);
+    let testFunction: Coupdaybs;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.COUPDAYBS);
+    });
 
     describe('Coupdaybs', () => {
         it('Value is normal', () => {
@@ -132,7 +137,7 @@ describe('Test coupdaybs function', () => {
             expect(result3.getValue()).toStrictEqual(ErrorType.VALUE);
         });
 
-        it('Value is array', () => {
+        it('coerces each settlement date in the array', () => {
             const settlement = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
                     ['2012-3-29', 'test', true, false, ErrorType.NAME],
@@ -148,7 +153,10 @@ describe('Test coupdaybs function', () => {
             const frequency = NumberValueObject.create(2);
             const basis = NumberValueObject.create(1);
             const result = testFunction.calculate(settlement, maturity, frequency, basis);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(result.isArray()).toBe(true);
+            const array = result as ArrayValueObject;
+            expect(Array.from({ length: array.getColumnCount() }, (_, col) => array.get(0, col)?.getValue()))
+                .toStrictEqual([ErrorType.NUM, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME]);
         });
     });
 });

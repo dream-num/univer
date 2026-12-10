@@ -14,19 +14,20 @@
  * limitations under the License.
  */
 
+import type { FunctionDefinition } from '../base-function';
 import { Compare } from './compare';
 import { Cube } from './cube';
 import { Divided } from './divided';
 import { FUNCTION_NAMES_META } from './function-names';
-import { Minus } from './minus';
+import { ExcelFormulaResultMinus } from './minus';
 import { Multiply } from './multiply';
-import { Plus } from './plus';
+import { ExcelFormulaResultPlus } from './plus';
 
-export const functionMeta = [
+export const functionMeta: FunctionDefinition[] = [
     [Compare, FUNCTION_NAMES_META.COMPARE],
     [Divided, FUNCTION_NAMES_META.DIVIDED],
-    [Minus, FUNCTION_NAMES_META.MINUS],
+    [ExcelFormulaResultMinus, FUNCTION_NAMES_META.MINUS],
     [Multiply, FUNCTION_NAMES_META.MULTIPLY],
-    [Plus, FUNCTION_NAMES_META.PLUS],
+    [ExcelFormulaResultPlus, FUNCTION_NAMES_META.PLUS],
     [Cube, FUNCTION_NAMES_META.CUBE],
 ];

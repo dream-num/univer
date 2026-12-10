@@ -22,7 +22,6 @@ import type {
     IDocumentData,
     ILanguagePack,
     JSONXActions,
-    LocaleType,
     Nullable,
 } from '@univerjs/core';
 import type {
@@ -48,7 +47,7 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import { getDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
+import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
 import { RICH_TEXT_EDITING_MUTATION_ID } from '../commands/mutations/core-editing.mutation-id';
@@ -94,7 +93,7 @@ export interface IDocLayoutCreateSessionRequest {
     sessionEpoch: number;
     snapshot: IDocumentData;
     modelRevision: number;
-    locale: LocaleType;
+    locale: string;
     localeData?: ILanguagePack;
     direction: 'ltr' | 'rtl';
 }
@@ -117,11 +116,20 @@ export interface IDocLayoutMountIdentity {
     viewportEpoch: number;
 }
 
+export interface IDocLayoutReferenceStories {
+    body: boolean;
+    headerFooter: boolean;
+}
+
 export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
+    referenceStories?: IDocLayoutReferenceStories;
     normalFontLineHeights?: Record<string, number>;
     metricsRevision: number;
     baseRevision: number;
     modelRevision: number;
+    supportsAppliedLayoutVersion?: boolean;
+    acknowledgedLayoutVersion?: string;
+    appliedLayoutVersion?: string;
     mutations: IDocLayoutMutationProjection[];
     reason: 'initial' | 'edit';
     anchor?: number;
@@ -204,6 +212,8 @@ export interface IDocLayoutStepResult extends IDocumentLayoutStepResult, IDocLay
 }
 
 export interface IDocLayoutExecutor {
+    /** Null while the Worker negotiates, undefined when no provider is available. */
+    readonly referenceLayoutId?: string | null;
     readonly type: DocLayoutExecutorType;
     /** When present, foreground layout must wait for the configured rendering and Worker fonts. */
     readonly renderingFontsReady?: Promise<void>;
@@ -225,12 +235,20 @@ export interface IDocLayoutExecutor {
     disposeSession(request: IDocLayoutDisposeSessionRequest): Promise<void>;
 }
 
+function hasChangedFontPolicy(previous: IDocumentData['documentStyle'], current: IDocumentData['documentStyle']): boolean {
+    return previous !== current && (previous.fontFamilyFallbacks !== current.fontFamilyFallbacks ||
+        previous.fontFamilyClasses !== current.fontFamilyClasses || previous.eastAsiaFontScheme !== current.eastAsiaFontScheme ||
+        previous.defaultFontTheme !== current.defaultFontTheme || previous.latinFontScheme !== current.latinFontScheme);
+}
+
 interface IDocLayoutManagedSession {
     sessionEpoch: number;
     modelRevision: number;
-    sourceMutationRevision: number;
+    sourceLayoutRevision: number;
     workerRevision: number;
     pendingMutations: IDocLayoutMutationProjection[];
+    referenceResources?: IDocumentData['resources'];
+    documentStyle?: IDocumentData['documentStyle'];
     latestStarts: Map<string, {
         startId: number;
         mountEpoch: number;
@@ -375,6 +393,8 @@ export interface IDocLayoutStartOptions {
     invalidation?: IDocumentLayoutSessionStartOptions['invalidation'];
     modernPageWidth?: number;
     modernHorizontalMargin?: number;
+    acknowledgedLayoutVersion?: string;
+    appliedLayoutVersion?: string;
 }
 
 export class DocLayoutExecutorService extends Disposable {
@@ -498,6 +518,18 @@ export class DocLayoutExecutorService extends Disposable {
         });
     }
 
+    getPendingReferenceLayout(model: DocumentDataModel): Promise<void> | null {
+        return this._executor?.referenceLayoutId === null && (hasDocumentReferenceLayout(model) || hasDocumentHeaderFooterReferenceLayout(model))
+            ? this._executorReady
+            : null;
+    }
+
+    supportsReferenceLayout(model: DocumentDataModel): boolean {
+        const id = this._executor?.referenceLayoutId;
+        return (!hasDocumentReferenceLayout(model) || (!!id && id === getDocumentReferenceLayoutResolver(model)?.workerId)) &&
+            (!hasDocumentHeaderFooterReferenceLayout(model) || (!!id && id === getHeaderFooterReferenceWorkerId(model)));
+    }
+
     getExecutor(): Nullable<IDocLayoutExecutor> {
         return this._executor;
     }
@@ -595,7 +627,9 @@ export class DocLayoutExecutorService extends Disposable {
         }
 
         let session = this._sessions.get(unitId);
-        if (session != null && session.sourceMutationRevision !== dataModel.getMutationRevision()) {
+        if (session != null && (session.sourceLayoutRevision !== dataModel.getLayoutMutationRevision() ||
+            (session.documentStyle && (this._getReferenceResources(dataModel) !== session.referenceResources ||
+                hasChangedFontPolicy(session.documentStyle, dataModel.getSnapshot().documentStyle))))) {
             session.needsResnapshot = true;
         }
         if (session == null || session.needsResnapshot) {
@@ -704,8 +738,8 @@ export class DocLayoutExecutorService extends Disposable {
             return;
         }
 
-        const sourceMutationRevision = dataModel.getMutationRevision();
-        if (sourceMutationRevision !== session.sourceMutationRevision + 1) {
+        const sourceLayoutRevision = dataModel.getLayoutMutationRevision();
+        if (sourceLayoutRevision !== session.sourceLayoutRevision + 1) {
             session.needsResnapshot = true;
             return;
         }
@@ -713,7 +747,7 @@ export class DocLayoutExecutorService extends Disposable {
         const baseRevision = session.modelRevision;
         const modelRevision = baseRevision + 1;
         session.modelRevision = modelRevision;
-        session.sourceMutationRevision = sourceMutationRevision;
+        session.sourceLayoutRevision = sourceLayoutRevision;
         session.pendingMutations.push({
             baseRevision,
             modelRevision,
@@ -744,7 +778,7 @@ export class DocLayoutExecutorService extends Disposable {
             const currentModel = this._getEligibleModel(unitId);
             if (
                 currentModel == null ||
-                currentModel.getMutationRevision() !== session.sourceMutationRevision
+                currentModel.getLayoutMutationRevision() !== session.sourceLayoutRevision
             ) {
                 session.needsResnapshot = true;
                 const result: IDocLayoutStartResult = {
@@ -768,8 +802,17 @@ export class DocLayoutExecutorService extends Disposable {
             const request: IDocLayoutStartRequest = {
                 ...identity,
                 metricsRevision: startId,
+                ...(executor.referenceLayoutId
+                    ? {
+                        referenceStories: {
+                            body: hasDocumentReferenceLayout(currentModel),
+                            headerFooter: hasDocumentHeaderFooterReferenceLayout(currentModel),
+                        },
+                    }
+                    : {}),
                 baseRevision: session.workerRevision,
                 modelRevision: session.modelRevision,
+                supportsAppliedLayoutVersion: true,
                 mutations,
                 ...projections.request,
                 budgetMs,
@@ -847,7 +890,7 @@ export class DocLayoutExecutorService extends Disposable {
         const session: IDocLayoutManagedSession = {
             sessionEpoch: ++this._sessionEpoch,
             modelRevision,
-            sourceMutationRevision: dataModel.getMutationRevision(),
+            sourceLayoutRevision: dataModel.getLayoutMutationRevision(),
             workerRevision: modelRevision,
             pendingMutations: [],
             latestStarts: new Map(),
@@ -944,6 +987,9 @@ export class DocLayoutExecutorService extends Disposable {
         for (const [segmentId, footerModel] of dataModel.footerModelMap) {
             collectSegment(segmentId, footerModel.getBody());
         }
+        for (const [segmentId, noteModel] of dataModel.noteModelMap) {
+            collectSegment(segmentId, noteModel.getBody());
+        }
 
         return presentations;
     }
@@ -971,6 +1017,16 @@ export class DocLayoutExecutorService extends Disposable {
             samples.splice(0, samples.length - DocLayoutExecutorService._performanceSampleLimit);
         }
         target.set(unitId, samples);
+    }
+
+    private _getReferenceResources(model: DocumentDataModel): IDocumentData['resources'] {
+        const resolver = getDocumentReferenceLayoutResolver(model);
+        const snapshot = model.getSnapshot();
+        if (!resolver?.workerId || resolver.workerId !== this._executor?.referenceLayoutId ||
+            snapshot.documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
+            return undefined;
+        }
+        return resolver.getWorkerResources?.(snapshot);
     }
 
     private _createSessionOnNextMacroTask(
@@ -1009,13 +1065,17 @@ export class DocLayoutExecutorService extends Disposable {
 
                     // Mutations committed before the deferred transfer are already present in the
                     // live model snapshot. Fold them into the baseline instead of replaying them.
-                    session.sourceMutationRevision = dataModel.getMutationRevision();
+                    session.sourceLayoutRevision = dataModel.getLayoutMutationRevision();
                     session.workerRevision = session.modelRevision;
                     session.pendingMutations.length = 0;
+                    const snapshot = createDocumentLayoutSnapshot(dataModel.getSnapshot());
+                    session.documentStyle = snapshot.documentStyle;
+                    session.referenceResources = this._getReferenceResources(dataModel);
+                    if (session.referenceResources) snapshot.resources = session.referenceResources;
                     const request: IDocLayoutCreateSessionRequest = {
                         unitId,
                         sessionEpoch: session.sessionEpoch,
-                        snapshot: createDocumentLayoutSnapshot(dataModel.getSnapshot()),
+                        snapshot,
                         modelRevision: session.modelRevision,
                         locale: this._localeService.getCurrentLocale(),
                         localeData: this._localeService.getLocales(),

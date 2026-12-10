@@ -149,6 +149,7 @@ export type {
 export type {
     IAddCommentRequest,
     IAddCommentResponse,
+    ICommentService,
     IDeleteCommentRequest,
     IDeleteCommentResponse,
     IEditCommentRequest,
@@ -162,6 +163,19 @@ export type {
     ISolvedCommentResponse,
     IThread,
 } from './ts/universer/v1/comment';
+export type {
+    IReviewCommentFreezeRequest,
+    IReviewCommentFreezeResponse,
+    IReviewCommentOperationRequest,
+    IReviewCommentOperationResponse,
+    IReviewCommentPendingOperation,
+    IReviewCommentQueryRequest,
+    IReviewCommentQueryResponse,
+    IReviewCommentReply,
+    IReviewCommentSelection,
+    IReviewCommentSummary,
+    IReviewCommentThread,
+} from './ts/universer/v1/comment-review';
 export { FileSource } from './ts/universer/v1/file';
 export type { IFileService, IFileUploadRequest } from './ts/universer/v1/file';
 export type {
@@ -175,6 +189,13 @@ export type {
     IGetUserLicenseResponse,
     ILicenseService,
 } from './ts/universer/v1/license';
+export type {
+    ICompareAndSwapPdfReviewCheckpointRequest,
+    ICompareAndSwapPdfReviewCheckpointResponse,
+    IReadPdfReviewCheckpointRequest,
+    IReadPdfReviewCheckpointResponse,
+} from './ts/universer/v1/pdf-review-checkpoint';
+export type { IPdfReviewExportVersion } from './ts/universer/v1/pdf-review-export';
 export {
     type ICopyFileMetaRequest,
     type ICopyFileMetaResponse,

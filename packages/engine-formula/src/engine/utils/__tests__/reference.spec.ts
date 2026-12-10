@@ -20,6 +20,7 @@ import {
     deserializeRangeWithSheet,
     getAbsoluteRefTypeWithSingleString,
     getAbsoluteRefTypeWitString,
+    getRangeWithRefsString,
     handleRefStringInfo,
     isReferenceStrings,
     isReferenceStringWithEffectiveColumn,
@@ -452,6 +453,38 @@ describe('Test Reference', () => {
 
         expect(isReferenceStringWithEffectiveColumn('XFE1')).toBeFalsy();
     });
+
+    it('resolves each area on its own sheet in input order', () => {
+        const names = new Map([['East,West', 'east-west'], ['Sheet1', 'sheet-1']]);
+        const input = "'East,West'!B2, Sheet1!A1,Sheet1!B1";
+        expect(isReferenceStrings(input)).toBe(true);
+        expect(getRangeWithRefsString(input, (name) => names.get(name) ?? '')).toMatchObject([
+            { sheetId: 'east-west', sheetName: 'East,West', range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } },
+            { sheetId: 'sheet-1', sheetName: 'Sheet1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } },
+            { sheetId: 'sheet-1', sheetName: 'Sheet1', range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 } },
+        ]);
+    });
+
+    it('round-trips qualified areas with literal separators and mixed absolute references', () => {
+        const a1 = "'[Book,1.xlsx]O''Brien, East!'!$B2:C$7";
+        const areas = getRangeWithRefsString(`${a1}, 'Q1-2026'!$A:$B, Données!$1:$2`, (name) => name);
+        expect(areas.map(serializeRangeToRefString)).toEqual([a1, "'Q1-2026'!$A:$B", 'Données!$1:$2']);
+        expect(areas[0]).toMatchObject({
+            unitId: 'Book,1.xlsx',
+            sheetName: "O'Brien, East!",
+            range: { startRow: 1, startColumn: 1, endRow: 6, endColumn: 2 },
+        });
+        expect(areas[1].range.rangeType).toBe(RANGE_TYPE.COLUMN);
+        expect(areas[2].range.rangeType).toBe(RANGE_TYPE.ROW);
+    });
+
+    it.each(['', ',Sheet1!A1', 'Sheet1!A1,', 'A1,,B2', "A1,'East,West!B2", 'A1,1+2', 'A1,XFE1'])(
+        'rejects the entire invalid reference list %j',
+        (input) => {
+            expect(isReferenceStrings(input)).toBe(false);
+            expect(getRangeWithRefsString(input, (name) => name)).toEqual([]);
+        }
+    );
 
     it('isReferenceStrings', () => {
         expect(isReferenceStrings('A1:B10,B30:C20')).toBeTruthy();

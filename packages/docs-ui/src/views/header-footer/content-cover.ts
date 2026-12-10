@@ -26,7 +26,7 @@ import type {
 } from '@univerjs/engine-render';
 import { BooleanNumber, DocumentFlavor } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch } from '@univerjs/drawing';
-import { BaseObject, DocumentEditArea, PageLayoutType, RENDER_CLASS_TYPE, Vector2 } from '@univerjs/engine-render';
+import { BaseObject, DocumentEditArea, getDocPageCenterOffset, PageLayoutType, RENDER_CLASS_TYPE, Vector2 } from '@univerjs/engine-render';
 
 /** A paint-only overlay. It never participates in hit testing or selection. */
 export class HeaderFooterContentCover extends BaseObject {
@@ -66,11 +66,11 @@ export class HeaderFooterContentCover extends BaseObject {
 
     private _collectStoryBounds(data: IDocumentSkeletonCached, content: IBoundRectNoAngle[], viewport?: IViewportInfo): void {
         const { pageLayoutType, pageMarginTop, pageMarginLeft } = this._documents.getOffsetConfig();
-        let pageLeft = 0;
+        let pageOffsetX = 0;
         let pageTop = 0;
         for (const page of data.pages) {
-            if (!page.isLayoutPlaceholder && !page.isMaterializationPlaceholder
-                && !this._documents.isSkipByDiffBounds(page, pageTop, pageLeft, viewport)) {
+            const pageLeft = pageOffsetX + getDocPageCenterOffset(page, this._documents.pageAlignmentWidth);
+            if (!this._documents.isSkipByDiffBounds(page, pageTop, pageLeft, viewport)) {
                 const pageBounds = this._transformBounds({ left: pageLeft, top: pageTop, right: pageLeft + page.pageWidth, bottom: pageTop + page.pageHeight });
                 const header = data.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth);
                 const footer = data.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth);
@@ -86,7 +86,7 @@ export class HeaderFooterContentCover extends BaseObject {
                 }
             }
             if (pageLayoutType === PageLayoutType.HORIZONTAL) {
-                pageLeft += page.pageWidth + pageMarginLeft;
+                pageOffsetX += page.pageWidth + pageMarginLeft;
             } else {
                 pageTop += page.pageHeight + pageMarginTop;
             }

@@ -15,28 +15,29 @@
  */
 
 import type { Injector, IWorkbookData } from '@univerjs/core';
+import { CellValueType, LocaleType } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
-import { CellValueType, LocaleType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { Sumproduct } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import {
+    BooleanValueObject,
+    NullValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../../engine/value-object/primitive-object';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { Divided } from '../../../meta/divided';
-import { FUNCTION_NAMES_META } from '../../../meta/function-names';
-import { Plus } from '../../../meta/plus';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Sum } from '../../sum';
-import { Sumproduct } from '../index';
 
 const getTestWorkbookData = (): IWorkbookData => ({
     id: 'test',
@@ -70,7 +71,11 @@ const getTestWorkbookData = (): IWorkbookData => ({
 });
 
 describe('Test sumproduct function', () => {
-    const testFunction = new Sumproduct(FUNCTION_NAMES_MATH.SUMPRODUCT);
+    let testFunction: Sumproduct;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.SUMPRODUCT);
+    });
     let get: Injector['get'];
     let lexer: Lexer;
     let astTreeBuilder: AstTreeBuilder;
@@ -78,7 +83,8 @@ describe('Test sumproduct function', () => {
     let calculate: (formula: string) => (string | number | boolean | null)[][] | string | number | boolean;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed(getTestWorkbookData());
+        const testBed = createIndexedFormulaTestBed(getTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
@@ -86,7 +92,6 @@ describe('Test sumproduct function', () => {
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
 
-        const functionService = get(IFunctionService);
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
         const formulaRuntimeService = get(IFormulaRuntimeService);
 
@@ -115,13 +120,6 @@ describe('Test sumproduct function', () => {
             sheetItem.columnCount,
             testBed.sheetId,
             testBed.unitId
-        );
-
-        functionService.registerExecutors(
-            new Sumproduct(FUNCTION_NAMES_MATH.SUMPRODUCT),
-            new Sum(FUNCTION_NAMES_MATH.SUM),
-            new Plus(FUNCTION_NAMES_META.PLUS),
-            new Divided(FUNCTION_NAMES_META.DIVIDED)
         );
 
         calculate = (formula: string) => {

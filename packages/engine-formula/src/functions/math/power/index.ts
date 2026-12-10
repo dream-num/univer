@@ -15,34 +15,23 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { coerceNumber, numberResult, powerValue } from '../excel-powers';
 
 export class Power extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 2;
 
-    override calculate(number: BaseValueObject, power: BaseValueObject) {
-        let _number = number;
-
-        if (_number.isString()) {
-            _number = _number.convertToNumberObjectValue();
-        }
-
-        if (_number.isError()) {
-            return _number;
-        }
-
-        let _power = power;
-
-        if (_power.isString()) {
-            _power = _power.convertToNumberObjectValue();
-        }
-
-        if (_power.isError()) {
-            return _power;
-        }
-
-        return _number.pow(_power);
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        return mapFinancialScalars(args, ([base, exponent]) => {
+            const number = coerceNumber(base);
+            if (number.isError()) return number;
+            const power = coerceNumber(exponent);
+            if (power.isError()) return power;
+            const result = powerValue(Number(number.getValue()), Number(power.getValue()));
+            return typeof result === 'number' ? numberResult(result) : ErrorValueObject.create(result);
+        });
     }
 }

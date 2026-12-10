@@ -15,8 +15,8 @@
  */
 
 import type { ICellData, Nullable } from '@univerjs/core';
+import { BuildTextUtils, CellValueType, CustomRangeType, isFormulaId, isFormulaString } from '@univerjs/core';
 import type { ErrorType } from '../../basics/error-type';
-import { BuildTextUtils, isFormulaId, isFormulaString } from '@univerjs/core';
 import { ERROR_TYPE_SET } from '../../basics/error-type';
 
 export function getCellValue(cell: Nullable<ICellData>) {
@@ -29,6 +29,11 @@ export function getCellValue(cell: Nullable<ICellData>) {
 
         if (body == null) {
             return 0;
+        }
+
+        // A calculated hyperlink can have a typed scalar alongside its display text.
+        if (cell.t != null && cell.v != null && body.customRanges?.some((range) => range.rangeType === CustomRangeType.HYPERLINK)) {
+            return cell.v;
         }
 
         const data = body.dataStream;
@@ -44,18 +49,14 @@ function normalizeRichTextFormulaValue(value: string) {
     return value.replace(/\r\n|\r/g, '\n');
 }
 
-/**
- * Extract the formula error from the cell
- * @param cell
- * @returns
- */
+/** Returns the calculated error code, or null for text and other non-error values. */
 export function extractFormulaError(cell: Nullable<ICellData>, isArrayFormulaCell: boolean = false) {
-    // Must contain a formula
     if (!isArrayFormulaCell && !(isFormulaString(cell?.f) || isFormulaId(cell?.si))) {
         return null;
     }
 
-    if (typeof cell?.v === 'string' && ERROR_TYPE_SET.has(cell.v as ErrorType)) {
+    // =1/0 and ="#DIV/0!" have the same stored value. The engine marks the literal text as FORCE_STRING.
+    if (typeof cell?.v === 'string' && cell.t !== CellValueType.FORCE_STRING && ERROR_TYPE_SET.has(cell.v as ErrorType)) {
         return cell.v as ErrorType;
     }
 

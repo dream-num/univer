@@ -14,29 +14,31 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { ErrorType } from '../../../basics/error-type';
+import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { Sum } from '../../math/sum';
 
-/**
- * PERCENTOF is logically equivalent to SUM(dataSubset) / SUM(dataAll).
- * GROUPBY also consumes the function name as an aggregator token through its AST path.
- */
 export class Percentof extends Sum {
     override minParams = 2;
-
     override maxParams = 2;
+    override needsReferenceObject = true;
 
-    override calculate(dataSubset: BaseValueObject, dataAll: BaseValueObject) {
-        const subsetTotal = super.calculate(dataSubset);
-        if (subsetTotal.isError()) {
-            return subsetTotal;
-        }
+    override calculate(subset: FunctionVariantType, all: FunctionVariantType): BaseValueObject {
+        if (subset.isError()) return subset as BaseValueObject;
+        if (all.isError()) return all as BaseValueObject;
+        const subtotal = this._aggregate(subset);
+        if (subtotal.isError()) return subtotal;
+        const total = this._aggregate(all);
+        return total.isError() ? total : subtotal.divided(total);
+    }
 
-        const allTotal = super.calculate(dataAll);
-        if (allTotal.isError()) {
-            return allTotal;
-        }
-
-        return subsetTotal.divided(allTotal);
+    private _aggregate(argument: FunctionVariantType): BaseValueObject {
+        const values = argument.isReferenceObject()
+            ? (argument as BaseReferenceObject).toArrayValueObject()
+            : argument as BaseValueObject;
+        const total = super.calculate(values);
+        return total.isError() && values.isArray() ? ErrorValueObject.create(ErrorType.NUM) : total;
     }
 }

@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'je platný typ',
+            legal: 'Je platný typ',
         },
         validFail: {
             formulaError: 'Referenčný rozsah obsahuje neviditeľné údaje, upravte rozsah',
@@ -96,11 +96,6 @@ const locale: typeof enUS = {
         },
         showTime: {
             label: 'Zobraziť výber času',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Rozsah je chránený a nemáte oprávnenie nastavovať štýly. Ak chcete nastavovať štýly, kontaktujte autora.',
-            },
         },
     },
 };

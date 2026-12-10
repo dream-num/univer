@@ -20,6 +20,7 @@ import type {
     DataStreamTreeTokenType,
     IColorStyle,
     IDocDrawingBase,
+    IMargin,
     INestingLevel,
     IParagraphBorder,
     IParagraphProperties,
@@ -46,6 +47,8 @@ export interface IDocumentSkeletonCached extends ISkeletonResourceReference {
 }
 
 export interface IParagraphList {
+    /** Child counters closed by this parent, retained across Worker transfer for earlier edit checkpoints. */
+    closedLevels?: IParagraphList[][];
     bullet: IDocumentSkeletonBullet;
     paragraph: IDocumentLayoutParagraph;
 }
@@ -90,7 +93,14 @@ export enum DocumentSkeletonPageType {
     NOTE,
 };
 
+/** Visible divide ranges relative to the physical page start, including nested cell ownership. */
+export interface IDocumentPageCharacterIndex {
+    ranges: number[];
+    children?: { start: number; end: number; index: IDocumentPageCharacterIndex }[];
+}
+
 export interface IDocumentSkeletonPage {
+    characterIndex?: IDocumentPageCharacterIndex;
     /**
      * Preserves page geometry while incremental pagination rebuilds a later page.
      * A placeholder can retain cloned flow nodes as a non-interactive visual preview;
@@ -125,6 +135,7 @@ export interface IDocumentSkeletonPage {
 
     pageNumber: number; // page number
     pageNumberStart: number; // start page number
+    pageNumberFormat?: string;
     verticalAlign: boolean; // vertical align, only effective for one page
     angle: number; // rotation angle, only effective for one page
     width: number; // actual or content width，default 0
@@ -145,6 +156,8 @@ export interface IDocumentSkeletonPage {
     ed: number; // endIndex
     /** Whether this cell page is only a layout placeholder covered by a merged cell. */
     isMergedCellCovered?: boolean;
+    /** Identity of the sole editable paragraph when a retained cell was laid out empty. */
+    emptyCellParagraphId?: string;
     skeDrawings: Map<string, IDocumentSkeletonDrawing>;
     skeTables: Map<string, IDocumentSkeletonTable>; // table skeletons in the page
     skeColumnGroups: Map<string, IDocumentSkeletonColumnGroup>; // column group skeletons in the page
@@ -175,7 +188,17 @@ export interface IDocumentSkeletonNote {
 
 export interface IDocumentSkeletonHeaderFooter extends IDocumentSkeletonPage {}
 
+export type IDocumentSectionPageGeometry = Pick<
+    IDocumentSkeletonPage,
+    'pageWidth' | 'pageHeight' | 'pageOrient' | 'originMarginTop' | 'originMarginBottom' |
+    'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
+>;
+
 export interface IDocumentSkeletonSection {
+    /** Original geometry when a continuous section was merged into a page with different margins or dimensions. */
+    sourcePageGeometry?: IDocumentSectionPageGeometry;
+    /** Authored margins when this section continued on a physical page with different margins. */
+    declaredMargins?: IMargin;
     columns: IDocumentSkeletonColumn[];
     colCount: number; // column count
     // section coordinate system relative to page
@@ -285,8 +308,10 @@ export interface IDocumentSkeletonLine {
     paragraphBorders?: IDocumentSkeletonParagraphBorders;
     paragraphPaddingLeft?: number;
     paragraphPaddingRight?: number;
+    paragraphBorderPaddingLeft?: number;
     borderTopSpace?: number;
     borderBottomSpace?: number;
+    minimumLineLeading?: number; // Minimum spacing before the natural font box, outside its paragraph border.
     backgroundColor?: IColorStyle; // backgroundColor
     bullet?: IDocumentSkeletonBullet; // unordered and ordered list bullet
     width?: number; // the actual width of a line
@@ -331,6 +356,12 @@ export interface IDocumentSkeletonGlyph {
     left: number; // left
     count: number; // count, content length，default 1
     content: string; // content
+    /** Runtime text reserved for shared page-field fitting; content keeps the displayed value. */
+    fieldLayoutContent?: string;
+    /** Painted reference expansion that does not advance the original source offset. */
+    referenceSourceBoundary?: boolean;
+    /** A Word manual line break that preserves the preceding text's natural spacing. */
+    suppressLineExpansion?: boolean;
     raw: string;
     adjustability: IAdjustability; // The adjustability of the glyph.
     isJustifiable: boolean; // Whether this glyph is justifiable for CJK scripts.
@@ -347,6 +378,8 @@ export interface IDocumentSkeletonGlyph {
     kerningAdjustment?: number;
     tabLeader?: TabStopLeader;
     tabAlignedTextWidth?: number;
+    /** Width of the first breakable numeric group after an alignment tab. */
+    tabAlignedNumberWidth?: number;
     /** Runtime-only positions for tracked text that shares one shaping glyph. */
     textSpacing?: { content: string; segments: Array<{ content: string; left: number }> };
 }
@@ -358,6 +391,7 @@ export interface IDocumentSkeletonBullet {
     fontStyle?: IDocumentSkeletonFontStyle; // fontStyle converted from IDocumentLayoutTextStyle to canvas font
     startIndexItem: number; // startIndexItem, list start index
     startNumber?: number; // zero-based start number retained across a restarted sequence
+    counterStartsApplied?: readonly string[];
     // bBox: IDocumentSkeletonBoundingBox; // bBox text position information
     nestingLevel?: INestingLevel;
     bulletAlign?: BulletAlignment;
@@ -380,6 +414,7 @@ export interface IDocumentSkeletonDrawing {
     angle: number; // rotation
     initialState: boolean; // whether initialized
     drawingOrigin: IDocDrawingBase;
+    wrapPolygonTopOffset?: number; // Original fragment's top in the merged page.
     columnLeft: number;
     blockAnchorLeft?: number; // Paragraph indent used by floating column anchors.
     normalizeTraditionalColumnAnchor?: boolean; // Preserve the legacy paragraph/column origin when editing positions.
@@ -417,6 +452,7 @@ export interface IDocumentSkeletonBoundingBox {
     fontAscent?: number;
     fontDescent?: number;
     normalLineHeight?: number; // Normal font spacing, including leading when available, for Word AUTO spacing.
+    lineLeading?: number; // Word font leading included in the shared baseline beside inline objects.
     aba: number; // actualBoundingBoxAscent
     abd: number; // actualBoundingBoxDescent
     sp: number; // strikeoutPosition

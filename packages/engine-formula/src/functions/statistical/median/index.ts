@@ -14,13 +14,11 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
-import { getMedianResult } from '../../../basics/statistical';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { numberResult, visitNumbers } from '../excel-center-statistics';
 
 export class Median extends BaseFunction {
     override minParams = 1;
@@ -29,75 +27,17 @@ export class Median extends BaseFunction {
 
     override lazyIfReferenceArrayArgumentIndexes = Array.from({ length: this.maxParams }, (_, index) => index);
 
-    override calculate(...variants: BaseValueObject[]): BaseValueObject {
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
         const values: number[] = [];
-
-        for (let i = 0; i < variants.length; i++) {
-            const variant = variants[i];
-
-            if (variant.isArray()) {
-                let isError = false;
-                let errorObject = ErrorValueObject.create(ErrorType.VALUE);
-
-                (variant as ArrayValueObject).iterator((valueObject) => {
-                    if (valueObject?.isError()) {
-                        isError = true;
-                        errorObject = valueObject as ErrorValueObject;
-                        return false;
-                    }
-
-                    if (valueObject?.isNull() || valueObject?.isBoolean()) {
-                        return true;
-                    }
-
-                    const value = (valueObject as BaseValueObject).getValue();
-
-                    if (!isRealNum(value)) {
-                        return true;
-                    }
-
-                    values.push(+value);
-                });
-
-                if (isError) {
-                    return errorObject;
-                }
-            } else {
-                if (variant.isError()) {
-                    return variant;
-                }
-
-                if (variant.isNull()) {
-                    continue;
-                }
-
-                if (variant.isBoolean()) {
-                    values.push(variant.getValue() ? 1 : 0);
-                    continue;
-                }
-
-                if (variant.isString()) {
-                    const _variant = variant.convertToNumberObjectValue();
-
-                    if (_variant.isError()) {
-                        return _variant;
-                    }
-                }
-
-                const value = variant.getValue();
-
-                if (!isRealNum(value)) {
-                    continue;
-                }
-
-                values.push(+value);
-            }
-        }
-
-        if (values.length === 0) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        return getMedianResult(values);
+        const error = visitNumbers(args, (number) => values.push(number));
+        if (error) return error;
+        if (values.length === 0) return ErrorValueObject.create(ErrorType.NUM);
+        values.sort((left, right) => left - right);
+        const middle = Math.floor(values.length / 2);
+        if (values.length % 2 !== 0) return numberResult(values[middle]);
+        const left = values[middle - 1];
+        const right = values[middle];
+        const sum = left + right;
+        return numberResult(Number.isFinite(sum) ? sum / 2 : left / 2 + right / 2);
     }
 }

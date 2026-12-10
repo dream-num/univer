@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imargument } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { Complex as ComplexFunction } from '../../complex';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imargument } from '../index';
 
 describe('Test imargument function', () => {
-    const testFunction = new Imargument(FUNCTION_NAMES_ENGINEERING.IMARGUMENT);
+    let testFunction: Imargument;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMARGUMENT);
+    });
 
     describe('Imargument', () => {
         it('Value is normal number', () => {
@@ -97,13 +102,20 @@ describe('Test imargument function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0, ErrorType.NUM, 0, ErrorType.VALUE, ErrorType.VALUE, ErrorType.DIV_BY_ZERO],
+                [ErrorType.DIV_BY_ZERO, 0, 0, ErrorType.NUM, 3.141592653589793, ErrorType.NAME],
+            ]);
         });
     });
 });
 
 describe('IMARGUMENT small phases', () => {
-    const fn = new Imargument(FUNCTION_NAMES_ENGINEERING.IMARGUMENT);
+    let fn: Imargument;
+
+    beforeEach(() => {
+        fn = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMARGUMENT);
+    });
 
     function calculate(input: string) {
         return fn.calculate(StringValueObject.create(input)).getValue() as number;
@@ -132,7 +144,7 @@ describe('IMARGUMENT small phases', () => {
     });
 
     it('flushes subnormal results returned by IMARGUMENT after COMPLEX', () => {
-        const complex = new ComplexFunction(FUNCTION_NAMES_ENGINEERING.COMPLEX);
+        const complex = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.COMPLEX);
         for (const sign of [1, -1]) {
             const input = complex.calculate(NumberValueObject.create(1e300), NumberValueObject.create(sign * 1e-20));
             expect(Object.is(fn.calculate(input).getValue(), 0)).toBe(true);

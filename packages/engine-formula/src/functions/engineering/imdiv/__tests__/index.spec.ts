@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imdiv } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imdiv } from '../index';
 
 describe('Test imdiv function', () => {
-    const testFunction = new Imdiv(FUNCTION_NAMES_ENGINEERING.IMDIV);
+    let testFunction: Imdiv;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMDIV);
+    });
 
     describe('Imdiv', () => {
         it('Value is normal number', () => {
@@ -65,7 +71,7 @@ describe('Test imdiv function', () => {
             const inumber1 = NullValueObject.create();
             const inumber2 = StringValueObject.create('10+24i');
             const result = testFunction.calculate(inumber1, inumber2);
-            expect(result.getValue()).toBe(ErrorType.NA);
+            expect(result.getValue()).toBe('0');
         });
 
         it('Value is blank cell', () => {
@@ -82,7 +88,7 @@ describe('Test imdiv function', () => {
             });
             const inumber2 = StringValueObject.create('10+24i');
             const result = testFunction.calculate(inumber1, inumber2);
-            expect(result.getValue()).toBe(0);
+            expect(result.getValue()).toBe('0');
 
             const inumber3 = StringValueObject.create('-238+240i');
             const inumber4 = ArrayValueObject.create({
@@ -129,7 +135,10 @@ describe('Test imdiv function', () => {
             });
             const inumber2 = StringValueObject.create('10+24i');
             const result = testFunction.calculate(inumber1, inumber2);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['0.014792899408284-0.0355029585798817i', ErrorType.NUM, '0.0181952662721894-0.0436686390532544i', ErrorType.VALUE, ErrorType.VALUE, '0'],
+                ['0', '1.4792899408284-3.55029585798817i', '0.0346153846153846-0.0830769230769231i', ErrorType.NUM, '-0.0443786982248521+0.106508875739645i', ErrorType.NAME],
+            ]);
         });
     });
 });

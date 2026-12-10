@@ -15,6 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
+import { regexp } from '@univerjs/core';
 import type { ErrorType } from '../../basics/error-type';
 import type { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import type { Lexer } from '../analysis/lexer';
@@ -22,8 +23,6 @@ import type { LexerNode } from '../analysis/lexer-node';
 import type { AstTreeBuilder } from '../analysis/parser';
 import type { AstRootNode } from '../ast-node/ast-root-node';
 import type { BaseAstNode } from '../ast-node/base-ast-node';
-import type { IFormulaDependencyTree } from '../dependency/dependency-tree';
-import { regexp } from '@univerjs/core';
 import { ERROR_TYPE_SET } from '../../basics/error-type';
 import { ErrorNode } from '../ast-node/base-ast-node';
 
@@ -158,19 +157,5 @@ function isDirtyDefinedForNode(node: BaseAstNode, currentConfigService: IFormula
         }
     }
 
-    return false;
-}
-
-export function includeDefinedName(tree: IFormulaDependencyTree, node: Nullable<AstRootNode>, currentConfigService: IFormulaCurrentConfigService) {
-    /**
-     * Detect whether the dirty map contains a defined name.
-     */
-    // const node = tree.nodeData?.node;
-    if (node != null) {
-        const dirtyDefinedName = isDirtyDefinedForNode(node, currentConfigService, tree.unitId);
-        if (dirtyDefinedName) {
-            return true;
-        }
-    }
     return false;
 }

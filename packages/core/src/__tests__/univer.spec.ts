@@ -16,13 +16,17 @@
 
 import { defaultTheme } from '@univerjs/themes';
 import { BehaviorSubject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { DocumentDataModel } from '../docs/data-model/document-data-model';
 import type { ILocales } from '../shared/locale';
+import type { Workbook } from '../sheets/workbook';
+import { BaseDataModel } from '../bases/base-data-model';
 import { Inject, Injector } from '../common/di';
 import { UnitModel, UniverInstanceType } from '../common/unit';
 import { COMMAND_LOG_EXECUTION_CONFIG_KEY } from '../services/command/command.service';
 import { IConfigService } from '../services/config/config.service';
 import { IUniverInstanceService } from '../services/instance/instance.service';
+import { LifecycleService } from '../services/lifecycle/lifecycle.service';
 import { LocaleService } from '../services/locale/locale.service';
 import { LogLevel } from '../services/log/log.service';
 import { Plugin } from '../services/plugin/plugin.service';
@@ -113,6 +117,21 @@ describe('Univer', () => {
         univer.dispose();
     });
 
+    it.each(['zhCN', 'zh-CN', 'zh-cn', 'ZH-CN', 'sr-Latn-RS'])('preserves the stored locale %s through model edits and serialization', (locale) => {
+        const univer = new Univer({ locale: 'en-US' });
+        const workbook = univer.createUnit<{ locale: string }, Workbook>(UniverInstanceType.UNIVER_SHEET, { locale });
+        const document = univer.createUnit<{ locale: string }, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, { locale });
+        const base = new BaseDataModel({ locale });
+        for (const unit of [workbook, document, base]) {
+            unit.setName('edited');
+        }
+        expect(workbook.save().locale).toBe(locale);
+        expect(document.getSnapshot().locale).toBe(locale);
+        expect(base.getSnapshot().locale).toBe(locale);
+        base.dispose();
+        univer.dispose();
+    });
+
     it('should apply the configured undo redo history limit', () => {
         const unitId = 'undo-redo-limit-doc';
         const univer = new Univer({ undoRedoHistoryLimit: 2 });
@@ -140,19 +159,20 @@ describe('Univer', () => {
         univer.dispose();
     });
 
-    it('should support add/remove dispose callbacks', () => {
-        const univer = new Univer();
-        const removedCallback = vi.fn();
-        const activeCallback = vi.fn();
-
-        const disposable = univer.onDispose(removedCallback);
-        univer.onDispose(activeCallback);
-        disposable.dispose();
+    it('allows mounted consumers to read their injected locale until they release the UI', () => {
+        const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: { title: 'Workbook' } } });
+        const injector = univer.__getInjector();
+        const locale = injector.get(LocaleService);
+        const cleanup: string[] = [];
+        univer.onDispose(() => cleanup.push('owner'));
+        const cancelled = univer.onDispose(() => cleanup.push('cancelled'));
+        cancelled.dispose();
+        injector.get(LifecycleService).onDispose(() => cleanup.push(locale.t('title')));
 
         univer.dispose();
+        univer.dispose();
 
-        expect(removedCallback).not.toHaveBeenCalled();
-        expect(activeCallback).toHaveBeenCalledTimes(1);
+        expect(cleanup).toEqual(['owner', 'Workbook']);
     });
 
     it('creates slide units using the constructor registered when the plugin starts', () => {

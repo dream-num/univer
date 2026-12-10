@@ -177,7 +177,65 @@ function useDocumentFlavor(sectionBreakConfig: Record<string, unknown>, document
 }
 
 describe('table utilities', () => {
+    it.each([false, true].flatMap((traditional) => [false, true].flatMap((omittedColumn) => [false, true]
+        .map((directOverride) => ({ traditional, omittedColumn, directOverride })))))('resolves editable table and row border defaults ($traditional/$omittedColumn/$directOverride)', ({ traditional, omittedColumn, directOverride }) => {
+        const border = (width: number) => ({ color: { rgb: '#123456' }, width: { v: width } });
+        const cells = [directOverride ? { borderTop: border(7), borderLeft: border(0) } : {}];
+        if (!omittedColumn) {
+            cells.push({});
+        }
+        const table = createMockTable({
+            tableColumns: [0, 1].map(() => ({ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } })),
+            borderDefaults: { top: border(1), left: border(1), bottom: border(1), right: border(1), insideHorizontal: border(1), insideVertical: border(1) },
+            tableRows: [
+                { trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO }, tableCells: [{}, {}] },
+                {
+                    trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    gridBefore: omittedColumn ? 1 : 0,
+                    borderDefaults: { top: border(2), left: border(3), bottom: border(4), right: border(0), insideHorizontal: border(5), insideVertical: border(6) },
+                    tableCells: cells,
+                },
+                { trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO }, tableCells: [{}, {}] },
+            ],
+        });
+        const before = JSON.stringify(table);
+        const resolved = resolveTableLayoutColumns(table, 400, traditional);
+        const row = resolved.tableRows[1];
+        expect(row.tableCells[0].borderTop?.width).toEqual({ v: directOverride ? 7 : 5 });
+        expect(row.tableCells[0].borderTop?.tableTopBorder?.width).toEqual(directOverride ? undefined : { v: 2 });
+        expect(row.tableCells[0].borderLeft?.width).toEqual({ v: directOverride ? 0 : omittedColumn ? 6 : 3 });
+        expect(row.tableCells[0].borderBottom?.tableBottomBorder?.width).toEqual({ v: 4 });
+        expect(row.tableCells[row.tableCells.length - 1].borderRight?.width).toEqual({ v: 0 });
+        expect(resolved.tableRows[0].tableCells[0].borderTop?.width).toEqual({ v: 1 });
+        expect(JSON.stringify(table)).toBe(before);
+        expect(resolveTableLayoutColumns(resolved, 400, traditional)).toBe(resolved);
+    });
+
     describe('resolveTableLayoutColumns', () => {
+        it.each([TableSizeType.SPECIFIED, TableSizeType.UNSPECIFIED])('fills omitted grid widths from percentage cells (table type: %s)', (type) => {
+            const table = createMockTable({
+                size: { type, width: { v: 100, u: NumberUnitType.PERCENT } },
+                tableColumns: [{}, {}, {}] as ITable['tableColumns'],
+                tableRows: [{ trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO }, tableCells: [
+                    { size: { type: TableSizeType.SPECIFIED, width: { v: 200 / 3 } }, tcWidthType: 'pct' },
+                    { size: { type: TableSizeType.SPECIFIED, width: { v: 800 / 3 } }, tcWidthType: 'pct', columnSpan: 2 },
+                ] }] as ITable['tableRows'],
+            });
+            const snapshot = JSON.stringify(table);
+            const resolved = resolveTableLayoutColumns(table, 600);
+            expect(resolved.tableColumns.map((column) => column.size.width.v)).toEqual([120, 240, 240]);
+            expect(JSON.stringify(table)).toBe(snapshot);
+        });
+
+        it('allocates remaining width to unspecified columns after an omitted leading grid cell', () => {
+            const table = createMockTable({
+                size: { type: TableSizeType.SPECIFIED, width: { v: 600 } },
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }, {}, {}] as ITable['tableColumns'],
+                tableRows: [{ gridBefore: 1, tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }, {}] }] as ITable['tableRows'],
+            });
+            expect(resolveTableLayoutColumns(table, 900).tableColumns.map((column) => column.size.width.v)).toEqual([100, 200, 300]);
+        });
+
         it('scales imported percentage table grids to the current page or parent-cell width', () => {
             const table = createMockTable({
                 size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
@@ -792,6 +850,41 @@ describe('docs table layout', () => {
 
         expect(fragments).toHaveLength(2);
         expect(fragments.flatMap((row) => row.cells).every((cell) => cell.marginTop === cell.originMarginTop)).toBe(true);
+    });
+
+    it('keeps a row that fits on one page together instead of splitting it', () => {
+        const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
+        const rowSource = tableSource.tableRows[0];
+        rowSource.repeatHeaderRow = BooleanNumber.FALSE;
+        rowSource.cantSplit = BooleanNumber.FALSE;
+        rowSource.tableCells = [
+            { vAlign: VerticalAlignmentType.CENTER },
+            { vAlign: VerticalAlignmentType.CENTER },
+        ];
+        tableNode.children = [createRowNode(1, 20, 2) as any];
+        useDocumentFlavor(sectionBreakConfig, DocumentFlavor.TRADITIONAL);
+
+        const precomputed = getNullTableSkeleton(0, 20, { tableId: 'table-1' } as ITable);
+        const row = {
+            index: 0,
+            top: 0,
+            height: 200,
+            cells: [{ ...makeCellPage(60, 40), sections: [] }, { ...makeCellPage(60, 200), sections: [] }],
+            rowSource,
+            parent: precomputed,
+        } as any;
+        precomputed.rows = [row];
+        precomputed.height = 200;
+        cachePrecomputedTableSkeleton(ctx, tableNode, precomputed);
+
+        createSkeletonCellPagesMock.mockReturnValue([makeCellPage(60, 60), makeCellPage(60, 140)]);
+
+        const result = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
+        const fragments = result.skeTables.flatMap((table) => table.rows).filter((candidate) => candidate.index === 0);
+
+        expect(fragments).toHaveLength(1);
+        expect(result.fromCurrentPage).toBe(false);
+        expect(fragments[0].cells[0].marginTop).toBe(80);
     });
 
     it('propagates an explicit cell page boundary through an ancestor table measured with infinite height', () => {

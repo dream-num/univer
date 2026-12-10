@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'és tipus legal',
+            legal: 'És tipus legal',
         },
         validFail: {
             formulaError: 'L’interval de referència conté dades invisibles, ajusta l’interval',
@@ -96,11 +96,6 @@ const locale: typeof enUS = {
         },
         showTime: {
             label: 'Mostra el selector d’hora',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'L\'interval està protegit i no teniu permís per establir estils. Per establir estils, contacteu amb el creador.',
-            },
         },
     },
 };

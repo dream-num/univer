@@ -14,152 +14,39 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { NegbinomDist } from '../index';
 
-describe('Test negbinomDist function', () => {
-    const testFunction = new NegbinomDist(FUNCTION_NAMES_STATISTICAL.NEGBINOM_DIST);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Cumulative value test', args: [6, 10, 0.5, false], expected: 0.07637023925774432 },
+    { label: 'Cumulative value test', args: [0, 0, 0.5, false], expected: { error: ErrorType.NUM } },
+    { label: 'Cumulative value test', args: [1, 1, 0.5, false], expected: 0.24999999999999997 },
+    { label: 'NumberF and numberS value test', args: [-6, 10, 0.5, true], expected: { error: ErrorType.NUM } },
+    { label: 'NumberF and numberS value test', args: [11, 0.1, 0.5, true], expected: { error: ErrorType.NUM } },
+    { label: 'ProbabilityS value test', args: [6, 10, -0.5, true], expected: { error: ErrorType.NUM } },
+    { label: 'ProbabilityS value test', args: [6, 10, 1.5, true], expected: { error: ErrorType.NUM } },
+    { label: 'ProbabilityS value test', args: [6, 10, 0, true], expected: { error: ErrorType.NUM } },
+    { label: 'ProbabilityS value test', args: [6, 10, 1, true], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 10, 0.5, true],
+        expected: [[0.005859375000000003, { error: ErrorType.VALUE }, 0.005859375000000003, 0.005859375000000003, 0.0009765625, 0.0009765625], [0.0009765625, 1, 0.019287109374999997, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [true, 10, 0.5, true], expected: 0.005859375000000003 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 10, 0.5, true], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [6, { error: ErrorType.NAME }, 0.5, true], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [6, 10, { error: ErrorType.NAME }, true], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [6, 10, 0.5, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [6, 10, 0.5, true], expected: 0.22724914550781244 },
+    { label: 'Value is normal string', args: ['test', 10, 0.5, true], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 10, 0.5, true], expected: 0.0009765625 },
+];
 
-    describe('NegbinomDist', () => {
-        it('Value is normal', () => {
-            const numberF = NumberValueObject.create(6);
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result, true)).toBe(0.227249145508);
-        });
-
-        it('NumberF and numberS value test', () => {
-            const numberF = NumberValueObject.create(-6);
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const numberF2 = NumberValueObject.create(11);
-            const numberS2 = NumberValueObject.create(0.1);
-            const result2 = testFunction.calculate(numberF2, numberS2, probabilityS, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('ProbabilityS value test', () => {
-            const numberF = NumberValueObject.create(6);
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(-0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const probabilityS2 = NumberValueObject.create(1.5);
-            const result2 = testFunction.calculate(numberF, numberS, probabilityS2, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const probabilityS3 = NumberValueObject.create(0);
-            const result3 = testFunction.calculate(numberF, numberS, probabilityS3, cumulative);
-            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
-
-            const probabilityS4 = NumberValueObject.create(1);
-            const result4 = testFunction.calculate(numberF, numberS, probabilityS4, cumulative);
-            expect(getObjectValue(result4)).toBe(ErrorType.NUM);
-        });
-
-        it('Cumulative value test', () => {
-            const numberF = NumberValueObject.create(6);
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(false);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result, true)).toBe(0.0763702392578);
-
-            const numberF2 = NumberValueObject.create(0);
-            const numberS2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(numberF2, numberS2, probabilityS, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const numberF3 = NumberValueObject.create(1);
-            const numberS3 = NumberValueObject.create(1);
-            const result3 = testFunction.calculate(numberF3, numberS3, probabilityS, cumulative);
-            expect(getObjectValue(result3)).toBe(0.25);
-        });
-
-        it('Value is normal string', () => {
-            const numberF = StringValueObject.create('test');
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const numberF = BooleanValueObject.create(true);
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result, true)).toBe(0.005859375);
-        });
-
-        it('Value is null', () => {
-            const numberF = NullValueObject.create();
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result, true)).toBe(0.0009765625);
-        });
-
-        it('Value is error', () => {
-            const numberF = ErrorValueObject.create(ErrorType.NAME);
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const numberF2 = NumberValueObject.create(6);
-            const numberS2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(numberF2, numberS2, probabilityS, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const probabilityS2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(numberF2, numberS, probabilityS2, cumulative);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-
-            const cumulative2 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(numberF2, numberS, probabilityS, cumulative2);
-            expect(getObjectValue(result4)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const numberF = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numberS = NumberValueObject.create(10);
-            const probabilityS = NumberValueObject.create(0.5);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(numberF, numberS, probabilityS, cumulative);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0.005859375, ErrorType.VALUE, 0.005859375, 0.005859375, 0.0009765625, 0.0009765625],
-                [0.0009765625, 1, 0.019287109375, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('NEGBINOM.DIST', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.NEGBINOM_DIST, testCase);
     });
 });

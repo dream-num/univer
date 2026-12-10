@@ -157,6 +157,7 @@ function createHarness() {
         }),
         getDrawingOKey: vi.fn((oKey: string) => ({ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: oKey, drawingType: DrawingTypeEnum.DRAWING_IMAGE, transform: { left: 0, top: 0, width: 10, height: 10, angle: 0 } })),
         getDrawingOrder: vi.fn(() => ['drawing-z']),
+        getDrawingsByGroup: vi.fn(() => []),
         getFocusDrawings: vi.fn(() => [
             { unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-a', drawingType: DrawingTypeEnum.DRAWING_IMAGE },
             { unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-b', drawingType: DrawingTypeEnum.DRAWING_IMAGE },
@@ -197,6 +198,7 @@ function createHarness() {
         drawingManagerService,
         drawingParams,
         group$,
+        ungroup$,
         order$,
         refreshTransform$,
         remove$,
@@ -618,6 +620,112 @@ describe('DrawingUpdateController', () => {
         }]);
 
         expect(harness.drawingManagerService.addNotification).not.toHaveBeenCalled();
+
+        harness.controller.dispose();
+    });
+
+    it('applies full transform to nested DrawingGroupObject children during group and ungroup', () => {
+        const harness = createHarness();
+        const unitId = 'unit-1';
+        const subUnitId = 'sheet-1';
+        const innerKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'inner-group' });
+        const siblingKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'drawing-a' });
+        const outerKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'outer-group' });
+
+        const innerGroup = new DrawingGroupObject(innerKey);
+        innerGroup.setBaseBound({ left: 100, top: 100, width: 160, height: 100 });
+        innerGroup.transformByState({ left: 100, top: 100, width: 160, height: 100, angle: 90 });
+
+        const siblingRect = new Rect(siblingKey, { left: 300, top: 100, width: 60, height: 40, angle: 0 });
+        let outerGroup: DrawingGroupObject | undefined;
+
+        harness.scene.getObjectIncludeInGroup.mockImplementation((key: string) => {
+            if (key === innerKey) return innerGroup;
+            if (key === siblingKey) return siblingRect;
+            return null;
+        });
+        harness.scene.getObject.mockImplementation((key: string) => {
+            if (key === outerKey) return outerGroup;
+            return null;
+        });
+        harness.scene.addObject.mockImplementation((object: unknown) => {
+            if (object instanceof DrawingGroupObject && object.oKey === outerKey) {
+                outerGroup = object;
+                outerGroup.parent = { getParent: () => null, removeObject: harness.scene.removeObject };
+            }
+            return { attachTransformerTo: vi.fn() };
+        });
+
+        harness.group$.next([{
+            parent: {
+                unitId,
+                subUnitId,
+                drawingId: 'outer-group',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                transform: { left: 100, top: 70, width: 260, height: 160, angle: 0 },
+                groupBaseBound: { left: 100, top: 70, width: 260, height: 160 },
+            },
+            children: [
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'inner-group',
+                    drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                    transform: { left: 110, top: 120, width: 140, height: 90, angle: 90 },
+                    groupId: 'outer-group',
+                },
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'drawing-a',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    transform: { left: 300, top: 100, width: 60, height: 40, angle: 0 },
+                    groupId: 'outer-group',
+                },
+            ],
+        }]);
+
+        expect(innerGroup.left).toBe(110);
+        expect(innerGroup.top).toBe(120);
+        expect(innerGroup.width).toBe(140);
+        expect(innerGroup.height).toBe(90);
+        expect(innerGroup.angle).toBe(90);
+
+        harness.ungroup$.next([{
+            parent: {
+                unitId,
+                subUnitId,
+                drawingId: 'outer-group',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                transform: { left: 100, top: 70, width: 520, height: 80, angle: 30 },
+                groupBaseBound: { left: 100, top: 70, width: 260, height: 160 },
+            },
+            children: [
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'inner-group',
+                    drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                    transform: { left: 196.346, top: -51.25, width: 67.5, height: 170, angle: 120 },
+                    groupId: undefined,
+                },
+                {
+                    unitId,
+                    subUnitId,
+                    drawingId: 'drawing-a',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    transform: { left: 457.179, top: 176.507, width: 120, height: 20, angle: 30 },
+                    groupId: undefined,
+                },
+            ],
+        }]);
+
+        expect(innerGroup.left).toBeCloseTo(196.346, 6);
+        expect(innerGroup.top).toBeCloseTo(-51.25, 6);
+        expect(innerGroup.width).toBeCloseTo(67.5, 6);
+        expect(innerGroup.height).toBeCloseTo(170, 6);
+        expect(innerGroup.angle).toBe(120);
+        expect(innerGroup.isInGroup).toBe(false);
 
         harness.controller.dispose();
     });

@@ -14,32 +14,19 @@
  * limitations under the License.
  */
 
-import { LocaleService, LocaleType, Univer } from '@univerjs/core';
 import { FunctionType } from '@univerjs/engine-formula';
-import { afterEach, describe, expect, it } from 'vitest';
-import { generateParam, getFunctionTypeValues } from '../utils';
+import { describe, expect, it } from 'vitest';
+import { generateParam, getFunctionCategories } from '../utils';
 
 describe('formula service utils', () => {
-    let univer: Univer;
-
-    afterEach(() => univer?.dispose());
-
-    it('builds function type options and excludes unsupported groups for built-in formulas', () => {
-        univer = new Univer({
-            locale: LocaleType.EN_US,
-            locales: { [LocaleType.EN_US]: { 'sheets-formula-ui': { functionType: { math: 'Math', logical: 'Logical' } } } },
-        });
-        const localeService = univer.__getInjector().get(LocaleService);
-        const values = getFunctionTypeValues(localeService, false);
-        const labels = new Set(values.map((item) => item.label));
-        const builtInValues = new Set(values.map((item) => item.value));
-
-        expect(labels.has('Math')).toBe(true);
-        expect(labels.has('Logical')).toBe(true);
-        expect(builtInValues.has(`${FunctionType.User}`)).toBe(false);
-        expect(builtInValues.has(`${FunctionType.DefinedName}`)).toBe(false);
-        expect(builtInValues.has(`${FunctionType.Table}`)).toBe(false);
-        expect(getFunctionTypeValues(localeService, true).some((item) => item.value === `${FunctionType.User}`)).toBe(true);
+    it('includes user categories only for custom formulas and excludes non-function groups', () => {
+        const builtIn = getFunctionCategories(false).map(({ id }) => id);
+        expect(builtIn).toContain(FunctionType.Math);
+        expect(builtIn).not.toContain(FunctionType.User);
+        const withCustom = getFunctionCategories(true).map(({ id }) => id);
+        expect(withCustom).toContain(FunctionType.User);
+        expect(withCustom).not.toContain(FunctionType.DefinedName);
+        expect(withCustom).not.toContain(FunctionType.Table);
     });
 
     it('formats required, optional, and repeated parameters for the function helper UI', () => {

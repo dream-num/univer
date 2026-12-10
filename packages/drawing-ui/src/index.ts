@@ -78,6 +78,7 @@ export {
     OBJECT_LIST_FLOATING_SECTION_ID,
 } from './views/object-list-panel/object-list-panel-layer';
 export type { ObjectListPanelSectionId } from './views/object-list-panel/object-list-panel-layer';
+export { ObjectListPanel } from './views/object-list-panel/ObjectListPanel';
 export {
     ObjectListPanelBase,
 } from './views/object-list-panel/ObjectListPanelBase';

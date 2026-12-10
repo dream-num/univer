@@ -17,11 +17,8 @@
 import type { IDataValidationRuleBase } from '@univerjs/core';
 import type { ISheetLocationBase } from '@univerjs/sheets';
 import { BaseDataValidator } from '@univerjs/data-validation';
+import type { LocaleKey } from '../locale/types';
 import { OperatorErrorTitleMap, OperatorTextMap, OperatorTitleMap } from '../types/const/operator-text-map';
-
-export const FORMULA1 = '{FORMULA1}';
-export const FORMULA2 = '{FORMULA2}';
-export const TYPE = '{TYPE}';
 
 export abstract class BaseSheetValidator extends BaseDataValidator {
     override get operatorNames() {
@@ -30,19 +27,22 @@ export abstract class BaseSheetValidator extends BaseDataValidator {
 
     override generateRuleName(rule: IDataValidationRuleBase): string {
         if (!rule.operator) {
-            return this.localeService.t(OperatorTitleMap.NONE).replace(TYPE, this.titleStr);
+            return this.localeService.t<LocaleKey>(OperatorTitleMap.NONE, this.titleStr);
         }
 
-        const ruleName = this.localeService.t(OperatorTitleMap[rule.operator]).replace(FORMULA1, rule.formula1 ?? '').replace(FORMULA2, rule.formula2 ?? '');
-        return `${this.titleStr} ${ruleName}`;
+        return this.localeService.t<LocaleKey>(
+            OperatorTitleMap[rule.operator],
+            rule.formula1 ?? '',
+            rule.formula2 ?? '',
+            this.titleStr
+        );
     }
 
     override generateRuleErrorMessage(rule: IDataValidationRuleBase, _position: ISheetLocationBase) {
         if (!rule.operator) {
-            return this.localeService.t(OperatorErrorTitleMap.NONE).replace(TYPE, this.titleStr);
+            return this.localeService.t<LocaleKey>(OperatorErrorTitleMap.NONE, this.titleStr);
         }
 
-        const errorMsg = this.localeService.t(OperatorErrorTitleMap[rule.operator]).replace(FORMULA1, rule.formula1 ?? '').replace(FORMULA2, rule.formula2 ?? '');
-        return `${errorMsg}`;
+        return this.localeService.t<LocaleKey>(OperatorErrorTitleMap[rule.operator], rule.formula1 ?? '', rule.formula2 ?? '');
     }
 }

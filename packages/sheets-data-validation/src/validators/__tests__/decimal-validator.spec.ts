@@ -16,12 +16,13 @@
 
 import type { IDataValidationRule, Workbook } from '@univerjs/core';
 import type { IValidatorCellInfo } from '@univerjs/data-validation';
-import { DataValidationOperator, DataValidationType } from '@univerjs/core';
+import { DataValidationOperator, DataValidationType, LocaleService, LocaleType } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ITestBed } from '../../facade/__tests__/create-test-bed';
 import type { DecimalValidator } from '../decimal-validator';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
+import enUS from '../../locale/en-US';
 import { getCellValueNumber } from '../decimal-validator';
 
 const BETWEEN_0_AND_100 = {
@@ -36,12 +37,10 @@ const BETWEEN_0_AND_100 = {
 
 describe('DecimalValidator', () => {
     let testBed: ITestBed;
-    let validator: DecimalValidator;
 
     beforeEach(() => {
         // DataValidationController registers the validator with its real dependencies.
         testBed = createFacadeTestBed();
-        validator = testBed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.DECIMAL) as DecimalValidator;
     });
 
     function cellWith(value: string): IValidatorCellInfo {
@@ -63,7 +62,24 @@ describe('DecimalValidator', () => {
         }
     });
 
+    it('keeps formula literals intact in range labels and errors', () => {
+        const localeService = testBed.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const validator = testBed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.DECIMAL) as DecimalValidator;
+        const rule = { ...BETWEEN_0_AND_100, formula1: '="{1} $&"', formula2: '85' };
+        expect(validator.generateRuleName(rule)).toBe('Number is between ="{1} $&" and 85');
+        expect(validator.generateRuleErrorMessage(rule, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            row: 0,
+            col: 0,
+        })).toBe('Value must be between ="{1} $&" and 85');
+    });
+
     it('rejects text that is not a decimal number', async () => {
+        const validator = testBed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.DECIMAL) as DecimalValidator;
         expect(await validator.validator(cellWith(' '), BETWEEN_0_AND_100)).toBe(false);
         expect(await validator.validator(cellWith('0x10'), BETWEEN_0_AND_100)).toBe(false);
         expect(await validator.validator(cellWith('12.5'), BETWEEN_0_AND_100)).toBe(true);

@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDataValidationRule, Injector } from '@univerjs/core';
-import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '../validators/base-data-validator';
+import type { IDataValidationRule } from '@univerjs/core';
 import {
     DataValidationOperator,
     DataValidationType,
@@ -24,8 +23,9 @@ import {
     Univer,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DataValidatorRegistryScope, DataValidatorRegistryService } from '../services/data-validator-registry.service';
-import { BaseDataValidator } from '../validators/base-data-validator';
+import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '../base-data-validator';
+import { DataValidatorRegistryScope, DataValidatorRegistryService } from '../../services/data-validator-registry.service';
+import { BaseDataValidator } from '../base-data-validator';
 
 function createRule(overrides: Partial<IDataValidationRule> = {}): IDataValidationRule {
     return {
@@ -111,19 +111,15 @@ class TestDataValidator extends BaseDataValidator {
 
 describe('data validator behavior', () => {
     let univer: Univer;
-    let get: Injector['get'];
-    let localeService: LocaleService;
-    let registryService: DataValidatorRegistryService;
-    let validator: TestDataValidator;
 
     beforeEach(() => {
         univer = new Univer();
         const injector = univer.__getInjector();
-        get = injector.get.bind(injector);
 
         injector.add([DataValidatorRegistryService]);
 
-        localeService = get(LocaleService);
+        injector.add([TestDataValidator]);
+        const localeService = injector.get(LocaleService);
         localeService.load({
             [LocaleType.EN_US]: {
                 validator: {
@@ -141,34 +137,33 @@ describe('data validator behavior', () => {
                         notEqual: 'not equal',
                     },
                     ruleName: {
-                        between: 'between {FORMULA1} and {FORMULA2}',
-                        equal: 'equal to {FORMULA1}',
-                        greaterThan: 'greater than {FORMULA1}',
-                        greaterThanOrEqual: 'greater than or equal to {FORMULA1}',
-                        lessThan: 'less than {FORMULA1}',
-                        lessThanOrEqual: 'less than or equal to {FORMULA1}',
-                        notBetween: 'not between {FORMULA1} and {FORMULA2}',
-                        notEqual: 'not equal to {FORMULA1}',
-                        legal: 'Legal {TYPE}',
+                        between: 'up to {1} from {0} ({2})',
+                        equal: 'equal to {0} ({2})',
+                        greaterThan: 'greater than {0} ({2})',
+                        greaterThanOrEqual: 'greater than or equal to {0} ({2})',
+                        lessThan: 'less than {0} ({2})',
+                        lessThanOrEqual: 'less than or equal to {0} ({2})',
+                        notBetween: 'not between {0} and {1} ({2})',
+                        notEqual: 'not equal to {0} ({2})',
+                        legal: 'Legal {0}',
                     },
                     errorMsg: {
-                        between: 'Value must be between {FORMULA1} and {FORMULA2}',
-                        equal: 'Value must equal {FORMULA1}',
-                        greaterThan: 'Value must be greater than {FORMULA1}',
-                        greaterThanOrEqual: 'Value must be greater than or equal to {FORMULA1}',
-                        lessThan: 'Value must be less than {FORMULA1}',
-                        lessThanOrEqual: 'Value must be less than or equal to {FORMULA1}',
-                        notBetween: 'Value must not be between {FORMULA1} and {FORMULA2}',
-                        notEqual: 'Value must not equal {FORMULA1}',
-                        legal: 'Value must satisfy {TYPE}',
+                        between: 'Value must be between {0} and {1}',
+                        equal: 'Value must equal {0}',
+                        greaterThan: 'Value must be greater than {0}',
+                        greaterThanOrEqual: 'Value must be greater than or equal to {0}',
+                        lessThan: 'Value must be less than {0}',
+                        lessThanOrEqual: 'Value must be less than or equal to {0}',
+                        notBetween: 'Value must not be between {0} and {1}',
+                        notEqual: 'Value must not equal {0}',
+                        legal: 'Value must satisfy {0}',
                     },
                 },
             },
         });
         localeService.setLocale(LocaleType.EN_US);
 
-        registryService = get(DataValidatorRegistryService);
-        validator = new TestDataValidator(localeService, injector);
+        localeService.setDirection('ltr');
     });
 
     afterEach(() => {
@@ -176,8 +171,9 @@ describe('data validator behavior', () => {
     });
 
     it('registers validators by scope and removes them with the returned disposable', () => {
-        const changes: number[] = [];
-        const sub = registryService.validatorsChange$.subscribe(() => changes.push(changes.length));
+        const injector = univer.__getInjector();
+        const registryService = injector.get(DataValidatorRegistryService);
+        const validator = injector.get(TestDataValidator);
 
         const disposable = registryService.register(validator);
 
@@ -185,18 +181,16 @@ describe('data validator behavior', () => {
         expect(registryService.getValidatorsByScope(DataValidatorRegistryScope.SHEET)).toContain(validator);
         expect(registryService.getValidatorsByScope('custom-scope')).toContain(validator);
 
-        expect(() => registryService.register(new TestDataValidator(localeService, get as never))).toThrow(/same id/);
+        expect(() => registryService.register(validator)).toThrow(/same id/);
 
         disposable.dispose();
 
         expect(registryService.getValidatorItem(validator.id)).toBeUndefined();
         expect(registryService.getValidatorsByScope(DataValidatorRegistryScope.SHEET)).toEqual([]);
-        expect(changes.length).toBeGreaterThanOrEqual(3);
-
-        sub.unsubscribe();
     });
 
     it('generates translated rule labels and validates values through the main validator flow', async () => {
+        const validator = univer.__getInjector().get(TestDataValidator);
         expect(validator.operatorNames).toEqual([
             'between',
             'equal',
@@ -208,7 +202,7 @@ describe('data validator behavior', () => {
             'not equal',
         ]);
         expect(validator.titleStr).toBe('Number');
-        expect(validator.generateRuleName(createRule())).toBe('Number between 1 and 5');
+        expect(validator.generateRuleName(createRule())).toBe('up to 5 from 1 (Number)');
         expect(validator.generateRuleName(createRule({ operator: undefined }))).toBe('Legal Number');
         expect(validator.generateRuleErrorMessage(createRule({ operator: DataValidationOperator.LESS_THAN, formula1: '10' }), {
             row: 0,

@@ -48,7 +48,6 @@ import { OpenConditionalFormattingOperator } from './commands/operations/open-co
 import { defaultPluginConfig, SHEETS_CONDITIONAL_FORMATTING_UI_PLUGIN_CONFIG_KEY } from './config/config';
 import { ConditionalFormattingFormulaRefRangeController } from './controllers/cf-formula-ref-range.controller';
 import { ConditionalFormattingCopyPasteController } from './controllers/cf.copy-paste.controller';
-import { ConditionalFormattingI18nController } from './controllers/cf.i18n.controller';
 import { ConditionalFormattingPanelController } from './controllers/cf.panel.controller';
 import { SheetsCfRenderController } from './controllers/cf.render.controller';
 import { MobileComponentsController } from './controllers/mobile/components.controller';
@@ -95,7 +94,6 @@ export class UniverSheetsConditionalFormattingMobileUIPlugin extends Plugin {
             [MobileComponentsController],
             [SheetsCfRenderController],
             [ConditionalFormattingCopyPasteController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingFormulaRefRangeController],
             [ConditionalFormattingPanelController],
             [ConditionalFormattingMobileMenuController],
@@ -117,7 +115,6 @@ export class UniverSheetsConditionalFormattingMobileUIPlugin extends Plugin {
     override onRendered(): void {
         touchDependencies(this._injector, [
             [ConditionalFormattingCopyPasteController],
-            [ConditionalFormattingI18nController],
         ]);
     }
 

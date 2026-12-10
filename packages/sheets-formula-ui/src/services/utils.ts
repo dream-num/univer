@@ -15,7 +15,7 @@
  */
 
 import type { LocaleService } from '@univerjs/core';
-import type { IFunctionInfo, IFunctionParam } from '@univerjs/engine-formula';
+import type { IFunctionParam } from '@univerjs/engine-formula';
 import { FunctionType } from '@univerjs/engine-formula';
 
 export function getFunctionTypeValues(
@@ -24,26 +24,11 @@ export function getFunctionTypeValues(
 ): Array<{ label: string; value: string }> {
     // Exclude the DefinedName key
     return Object.keys(FunctionType)
-        .filter((key) => isNaN(Number(key)) && key !== 'DefinedName' && key !== 'Table' && (customFormula || key !== 'User'))
+        .filter((key) => Number.isNaN(Number(key)) && key !== 'DefinedName' && key !== 'Table' && (customFormula || key !== 'User'))
         .map((key) => ({
             label: localeService.t(`sheets-formula-ui.functionType.${key.toLocaleLowerCase()}`),
             value: `${FunctionType[key as keyof typeof FunctionType]}`,
         }));
-}
-
-export function getFunctionName(item: IFunctionInfo, localeService: LocaleService) {
-    let functionName = '';
-    if (item.aliasFunctionName) {
-        functionName = localeService.t(item.aliasFunctionName);
-
-        if (functionName === item.aliasFunctionName) {
-            functionName = item.functionName;
-        }
-    } else {
-        functionName = item.functionName;
-    }
-
-    return functionName;
 }
 
 export function generateParam(param: IFunctionParam) {

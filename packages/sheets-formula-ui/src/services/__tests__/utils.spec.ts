@@ -14,26 +14,22 @@
  * limitations under the License.
  */
 
-import type { LocaleService } from '@univerjs/core';
-import type { IFunctionInfo } from '@univerjs/engine-formula';
+import { LocaleService, LocaleType, Univer } from '@univerjs/core';
 import { FunctionType } from '@univerjs/engine-formula';
-import { describe, expect, it } from 'vitest';
-import { generateParam, getFunctionName, getFunctionTypeValues } from '../utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import { generateParam, getFunctionTypeValues } from '../utils';
 
 describe('formula service utils', () => {
-    const localeService = {
-        t: (key: string) => {
-            const dictionary: Record<string, string> = {
-                'sheets-formula-ui.functionType.math': 'Math',
-                'sheets-formula-ui.functionType.logical': 'Logical',
-                'sheets-formula-ui.alias.sum': '求和',
-            };
+    let univer: Univer;
 
-            return dictionary[key] ?? key;
-        },
-    } as LocaleService;
+    afterEach(() => univer?.dispose());
 
     it('builds function type options and excludes unsupported groups for built-in formulas', () => {
+        univer = new Univer({
+            locale: LocaleType.EN_US,
+            locales: { [LocaleType.EN_US]: { 'sheets-formula-ui': { functionType: { math: 'Math', logical: 'Logical' } } } },
+        });
+        const localeService = univer.__getInjector().get(LocaleService);
         const values = getFunctionTypeValues(localeService, false);
         const labels = new Set(values.map((item) => item.label));
         const builtInValues = new Set(values.map((item) => item.value));
@@ -44,12 +40,6 @@ describe('formula service utils', () => {
         expect(builtInValues.has(`${FunctionType.DefinedName}`)).toBe(false);
         expect(builtInValues.has(`${FunctionType.Table}`)).toBe(false);
         expect(getFunctionTypeValues(localeService, true).some((item) => item.value === `${FunctionType.User}`)).toBe(true);
-    });
-
-    it('prefers localized aliases but falls back to the raw function name', () => {
-        expect(getFunctionName({ functionName: 'SUM', aliasFunctionName: 'sheets-formula-ui.alias.sum' } as IFunctionInfo, localeService)).toBe('求和');
-        expect(getFunctionName({ functionName: 'COUNTIF', aliasFunctionName: 'sheets-formula-ui.alias.unknown' } as IFunctionInfo, localeService)).toBe('COUNTIF');
-        expect(getFunctionName({ functionName: 'MAX' } as IFunctionInfo, localeService)).toBe('MAX');
     });
 
     it('formats required, optional, and repeated parameters for the function helper UI', () => {

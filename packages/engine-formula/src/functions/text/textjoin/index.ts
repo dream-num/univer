@@ -16,10 +16,13 @@
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject, formatNumberForFormulaText } from '../../../engine/value-object/base-value-object';
-import { BooleanValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
+import { BooleanValueObject, NullValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { limitedText } from '../excel-text-serialization';
+import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Textjoin extends BaseFunction {
     override minParams = 3;
@@ -175,5 +178,25 @@ export class Textjoin extends BaseFunction {
         }
 
         return textValues;
+    }
+}
+
+export class ExcelTextjoin extends Textjoin {
+    protected override _formatNumber(value: number): string {
+        return formatExcelTextNumber(value);
+    }
+
+    protected override _readIgnoreEmpty(value: BaseValueObject): boolean | ErrorValueObject {
+        if (value instanceof NullValueObject) return value.isOmitted();
+        if (value.isString()) {
+            const text = String(value.getValue()).toUpperCase();
+            if (text === 'TRUE' || text === 'FALSE') return text === 'TRUE';
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        return super._readIgnoreEmpty(value);
+    }
+
+    protected override _createResult(value: string): BaseValueObject {
+        return limitedText(value);
     }
 }

@@ -852,6 +852,41 @@ describe('docs table layout', () => {
         expect(fragments.flatMap((row) => row.cells).every((cell) => cell.marginTop === cell.originMarginTop)).toBe(true);
     });
 
+    it('keeps a row that fits on one page together instead of splitting it', () => {
+        const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
+        const rowSource = tableSource.tableRows[0];
+        rowSource.repeatHeaderRow = BooleanNumber.FALSE;
+        rowSource.cantSplit = BooleanNumber.FALSE;
+        rowSource.tableCells = [
+            { vAlign: VerticalAlignmentType.CENTER },
+            { vAlign: VerticalAlignmentType.CENTER },
+        ];
+        tableNode.children = [createRowNode(1, 20, 2) as any];
+        useDocumentFlavor(sectionBreakConfig, DocumentFlavor.TRADITIONAL);
+
+        const precomputed = getNullTableSkeleton(0, 20, { tableId: 'table-1' } as ITable);
+        const row = {
+            index: 0,
+            top: 0,
+            height: 200,
+            cells: [{ ...makeCellPage(60, 40), sections: [] }, { ...makeCellPage(60, 200), sections: [] }],
+            rowSource,
+            parent: precomputed,
+        } as any;
+        precomputed.rows = [row];
+        precomputed.height = 200;
+        cachePrecomputedTableSkeleton(ctx, tableNode, precomputed);
+
+        createSkeletonCellPagesMock.mockReturnValue([makeCellPage(60, 60), makeCellPage(60, 140)]);
+
+        const result = createTableSkeletons(ctx, curPage, viewModel, tableNode, sectionBreakConfig, 90);
+        const fragments = result.skeTables.flatMap((table) => table.rows).filter((candidate) => candidate.index === 0);
+
+        expect(fragments).toHaveLength(1);
+        expect(result.fromCurrentPage).toBe(false);
+        expect(fragments[0].cells[0].marginTop).toBe(80);
+    });
+
     it('propagates an explicit cell page boundary through an ancestor table measured with infinite height', () => {
         const { ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource } = createContextAndTable();
         tableSource.tableRows = [{

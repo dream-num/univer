@@ -15,8 +15,15 @@
  */
 
 import type { IFormulaDataItem } from '@univerjs/engine-formula';
+import { SetRangeValuesMutation } from '@univerjs/sheets';
 import { describe, expect, it } from 'vitest';
-import { formulaDataItemToCellData, formulaDataToCellData, isFormulaDataItem } from '../ref-range-formula';
+import {
+    formulaDataItemToCellData,
+    formulaDataToCellData,
+    FormulaReferenceMoveType,
+    getFormulaReferenceMoveUndoRedo,
+    isFormulaDataItem,
+} from '../ref-range-formula';
 
 describe('Ref range formula test', () => {
     describe('Util function', () => {
@@ -145,5 +152,71 @@ describe('Ref range formula test', () => {
             expect(isFormulaDataItem({ f: '', si: 'id1' })).toBeTruthy();
             expect(isFormulaDataItem({ f: '', si: undefined })).toBeFalsy();
         });
+    });
+});
+
+describe('formula mutations for structural changes', () => {
+    it('rewrites references in place, skips unchanged formulas, and preserves moved shared formula followers', () => {
+        const oldFormulaData = {
+            book: {
+                sheet: {
+                    0: { 0: { f: '=A3' }, 1: { f: '=1' } },
+                    2: { 0: { f: '=A1', si: 'shared' } },
+                    3: { 0: { f: '=A1', si: 'shared', y: 1 } },
+                },
+            },
+        };
+        const newFormulaData = { book: { sheet: { 0: { 0: { f: '=A4' } } } } };
+        const { undos, redos } = getFormulaReferenceMoveUndoRedo(oldFormulaData, newFormulaData, {
+            unitId: 'book',
+            sheetId: 'sheet',
+            type: FormulaReferenceMoveType.InsertRow,
+            range: { startRow: 2, endRow: 2, startColumn: 0, endColumn: 1 },
+        });
+
+        expect(redos).toStrictEqual([{
+            id: SetRangeValuesMutation.id,
+            params: {
+                unitId: 'book',
+                subUnitId: 'sheet',
+                cellValue: {
+                    0: { 0: { f: '=A4', si: null } },
+                    2: { 0: { f: null, si: null } },
+                    3: { 0: { f: '=A1', si: 'shared' } },
+                    4: { 0: { f: null, si: 'shared' } },
+                },
+            },
+        }]);
+        expect(undos).toStrictEqual([{
+            id: SetRangeValuesMutation.id,
+            params: {
+                unitId: 'book',
+                subUnitId: 'sheet',
+                cellValue: {
+                    0: { 0: { f: '=A3', si: null } },
+                    2: { 0: { f: '=A1', si: 'shared' } },
+                    3: { 0: { f: null, si: 'shared' } },
+                    4: { 0: { f: null, si: null } },
+                },
+            },
+        }]);
+    });
+
+    it('clears a removed formula and restores it on undo', () => {
+        const { undos, redos } = getFormulaReferenceMoveUndoRedo({ book: { sheet: { 1: { 0: { f: '=A1' } } } } }, {}, {
+            unitId: 'book',
+            sheetId: 'sheet',
+            type: FormulaReferenceMoveType.RemoveRow,
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 },
+        });
+
+        expect(redos).toStrictEqual([{
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'book', subUnitId: 'sheet', cellValue: { 1: { 0: { f: null, si: null } } } },
+        }]);
+        expect(undos).toStrictEqual([{
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'book', subUnitId: 'sheet', cellValue: { 1: { 0: { f: '=A1', si: null } } } },
+        }]);
     });
 });

@@ -15,12 +15,12 @@
  */
 
 import type { ICellData, IObjectArrayPrimitiveType, IRowData, Nullable, ObjectMatrix } from '@univerjs/core';
+import { BooleanNumber, isRealNum } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../engine/reference-object/base-reference-object';
 import type { MultiAreaReferenceObject } from '../engine/reference-object/multi-area-reference-object';
 import type { ArrayValueObject } from '../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { FormulaDataModel } from '../models/formula-data.model';
-import { BooleanNumber, isRealNum } from '@univerjs/core';
 import { createNewArray } from '../engine/utils/array-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
@@ -214,28 +214,6 @@ function betaFunctionNaturalLogarithm(alpha: number, beta: number): number {
     return gammaln(alpha) + gammaln(beta) - gammaln(alpha + beta);
 }
 
-export function binomialCDF(x: number, trials: number, probability: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    if (x >= trials) {
-        return 1;
-    }
-
-    if (probability < 0 || probability > 1 || trials <= 0) {
-        return Number.NaN;
-    }
-
-    let result = 0;
-
-    for (let i = 0; i <= x; i++) {
-        result += binomialPDF(i, trials, probability);
-    }
-
-    return result;
-}
-
 export function binomialPDF(x: number, trials: number, probability: number): number {
     if (probability === 0 || probability === 1) {
         if (trials * probability === x) {
@@ -248,99 +226,10 @@ export function binomialPDF(x: number, trials: number, probability: number): num
     return calculateCombin(trials, x) * (probability ** x) * ((1 - probability) ** (trials - x));
 }
 
-export function chisquareCDF(x: number, degFreedom: number): number {
-    if (x <= 0) {
-        return 0;
-    }
-
-    return lowRegGamma(degFreedom / 2, x / 2);
-}
-
 export function chisquareSurvival(x: number, degFreedom: number): number {
     if (x === 0) return 1;
     if (degFreedom === 1) return excelErfc(Math.sqrt(x / 2));
     return lowRegGamma(degFreedom / 2, x / 2, true);
-}
-
-export function chisquarePDF(x: number, degFreedom: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    if (x === 0 && degFreedom === 2) {
-        return 0.5;
-    }
-
-    return Math.exp((degFreedom / 2 - 1) * Math.log(x) - x / 2 - (degFreedom / 2) * Math.log(2) - gammaln(degFreedom / 2));
-}
-
-export function chisquareINV(probability: number, degFreedom: number): number {
-    if (probability <= 0) {
-        return 0;
-    }
-
-    if (probability >= 1) {
-        return Infinity;
-    }
-
-    return 2 * lowRegGammaInverse(probability, degFreedom / 2);
-}
-
-export function centralFCDF(x: number, degFreedom1: number, degFreedom2: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    return incompleteBetaFunction((degFreedom1 * x) / (degFreedom1 * x + degFreedom2), degFreedom1 / 2, degFreedom2 / 2);
-}
-
-export function centralFPDF(x: number, degFreedom1: number, degFreedom2: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    if (x === 0 && degFreedom1 < 2) {
-        return Infinity;
-    }
-
-    if (x === 0 && degFreedom1 === 2) {
-        return 1;
-    }
-
-    let result = 1 / betaFunction(degFreedom1 / 2, degFreedom2 / 2);
-    result *= (degFreedom1 / degFreedom2) ** (degFreedom1 / 2);
-    result *= x ** ((degFreedom1 / 2) - 1);
-    result *= (1 + (degFreedom1 / degFreedom2) * x) ** (-(degFreedom1 + degFreedom2) / 2);
-
-    return result;
-}
-
-export function centralFINV(probability: number, degFreedom1: number, degFreedom2: number): number {
-    if (probability <= 0) {
-        return 0;
-    }
-
-    if (probability >= 1) {
-        return Infinity;
-    }
-
-    return degFreedom2 / (degFreedom1 * (1 / betaINV(probability, degFreedom1 / 2, degFreedom2 / 2) - 1));
-}
-
-export function exponentialCDF(x: number, lambda: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    return 1 - Math.exp(-lambda * x);
-}
-
-export function exponentialPDF(x: number, lambda: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    return lambda * Math.exp(-lambda * x);
 }
 
 export function forecastLinear(x: number, knownYs: number[], knownXs: number[]): number {
@@ -453,38 +342,6 @@ export function gamma(x: number): number {
     return res;
 }
 
-export function gammaCDF(x: number, alpha: number, beta: number): number {
-    if (x <= 0) {
-        return 0;
-    }
-
-    return lowRegGamma(alpha, x / beta);
-}
-
-export function gammaPDF(x: number, alpha: number, beta: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    if (x === 0 && alpha === 1) {
-        return 1 / beta;
-    }
-
-    return Math.exp((alpha - 1) * Math.log(x) - x / beta - gammaln(alpha) - alpha * Math.log(beta));
-}
-
-export function gammaINV(probability: number, alpha: number, beta: number): number {
-    if (probability <= 0) {
-        return 0;
-    }
-
-    if (probability >= 1) {
-        return Infinity;
-    }
-
-    return beta * lowRegGammaInverse(probability, alpha);
-}
-
 export function gammaln(x: number): number {
     const coefficients = [
         76.18009172947146, -86.50532032941677, 24.01409824083091, // eslint-disable-line
@@ -575,124 +432,12 @@ function lowRegGamma(a: number, x: number, upperTail = false): number {
     return upperTail ? upper : 1 - upper;
 };
 
-function lowRegGammaInverse(p: number, a: number): number {
-    if (p <= 0) {
-        return 0;
-    }
-
-    if (p >= 1) {
-        return Math.max(100, a + 100 * Math.sqrt(a));
-    }
-
-    let x;
-
-    if (a > 1) {
-        const _p = (p < 0.5) ? p : 1 - p;
-        const temp = Math.sqrt(-2 * Math.log(_p));
-
-        x = (2.30753 + temp * 0.27061) / (1 + temp * (0.99229 + temp * 0.04481)) - temp;
-
-        if (p < 0.5) {
-            x = -x;
-        }
-
-        x = Math.max(1e-3, a * ((1 - 1 / (9 * a) - x / (3 * Math.sqrt(a))) ** 3));
-    } else {
-        const temp = 1 - a * (0.253 + a * 0.12);
-
-        if (p < temp) {
-            x = (p / temp) ** (1 / a);
-        } else {
-            x = 1 - Math.log(1 - (p - temp) / (1 - temp));
-        }
-    }
-
-    const EPSILON = 1e-8;
-    const aln = gammaln(a);
-
-    let err, t;
-
-    for (let j = 0; j < 12; j++) {
-        if (x <= 0) {
-            return 0;
-        }
-
-        err = lowRegGamma(a, x) - p;
-
-        if (a > 1) {
-            t = Math.exp((a - 1) * (Math.log(a - 1) - 1) - aln) * Math.exp(-(x - (a - 1)) + (a - 1) * (Math.log(x) - Math.log(a - 1)));
-        } else {
-            t = Math.exp(-x + (a - 1) * Math.log(x) - aln);
-        }
-
-        if (t !== 0) {
-            t = (err / t) / (1 - 0.5 * Math.min(1, (err / t) * ((a - 1) / x - 1)));
-        }
-
-        x -= t;
-
-        if (x <= 0) {
-            x = 0.5 * (x + t);
-        }
-
-        if (Math.abs(t) < EPSILON * x) {
-            break;
-        }
-    }
-
-    return x;
-}
-
-export function hypergeometricCDF(x: number, n: number, M: number, N: number): number {
-    let result = 0;
-
-    for (let i = 0; i <= x; i++) {
-        result += hypergeometricPDF(i, n, M, N);
-    }
-
-    return result;
-}
-
 export function hypergeometricPDF(x: number, n: number, M: number, N: number): number {
     if (n - x > N - M) {
         return 0;
     }
 
     return calculateCombin(M, x) * calculateCombin(N - M, n - x) / calculateCombin(N, n);
-}
-
-export function lognormalCDF(x: number, mean: number, standardDev: number): number {
-    if (x < 0) {
-        return 0;
-    }
-
-    return 0.5 + 0.5 * erf((Math.log(x) - mean) / Math.sqrt(2 * standardDev * standardDev));
-}
-
-export function lognormalPDF(x: number, mean: number, standardDev: number): number {
-    if (x <= 0) {
-        return 0;
-    }
-
-    return Math.exp(-Math.log(x) - 0.5 * Math.log(2 * Math.PI) - Math.log(standardDev) - ((Math.log(x) - mean) ** 2) / (2 * standardDev * standardDev));
-}
-
-export function lognormalINV(probability: number, mean: number, standardDev: number): number {
-    return Math.exp(normalINV(probability, mean, standardDev));
-}
-
-export function negbinomialCDF(numberF: number, numberS: number, probabilityS: number): number {
-    if (numberF < 0) {
-        return 0;
-    }
-
-    let result = 0;
-
-    for (let i = 0; i <= numberF; i++) {
-        result += negbinomialPDF(i, numberS, probabilityS);
-    }
-
-    return result;
 }
 
 export function negbinomialPDF(numberF: number, numberS: number, probabilityS: number): number {
@@ -707,39 +452,13 @@ export function normalCDF(x: number, mean: number, standardDev: number): number 
     return 0.5 * (1 + erf((x - mean) / Math.sqrt(2 * standardDev * standardDev)));
 }
 
-export function normalPDF(x: number, mean: number, standardDev: number): number {
-    return Math.exp(-0.5 * Math.log(2 * Math.PI) - Math.log(standardDev) - (x - mean) ** 2 / (2 * standardDev * standardDev));
-}
-
 export function normalINV(probability: number, mean: number, standardDev: number): number {
     // eslint-disable-next-line
     return -1.41421356237309505 * standardDev * erfcINV(2 * probability) + mean;
 }
 
-export function poissonCDF(x: number, mean: number): number {
-    let result = 0;
-
-    for (let i = 0; i <= x; i++) {
-        result += poissonPDF(i, mean);
-    }
-
-    return result;
-}
-
 export function poissonPDF(x: number, mean: number): number {
     return Math.exp(-mean) * (mean ** x) / calculateFactorial(x);
-}
-
-export function studentTCDF(x: number, degFreedom: number): number {
-    const result = 0.5 * incompleteBetaFunction(degFreedom / (x ** 2 + degFreedom), degFreedom / 2, 0.5);
-
-    return x < 0 ? result : 1 - result;
-}
-
-export function studentTPDF(x: number, degFreedom: number): number {
-    const pow = (1 + (x ** 2) / degFreedom) ** (-(degFreedom + 1) / 2);
-
-    return 1 / (Math.sqrt(degFreedom) * betaFunction(0.5, degFreedom / 2)) * pow;
 }
 
 export function studentTINV(probability: number, degFreedom: number): number {

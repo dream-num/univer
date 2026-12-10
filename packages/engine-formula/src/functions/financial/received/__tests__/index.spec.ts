@@ -14,28 +14,23 @@
  * limitations under the License.
  */
 
-import { DateSystem, Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Received } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Received } from '../index';
 
 describe('Test received function', () => {
-    let injector: Injector;
     let testFunction: Received;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Received, { useFactory: () => injector.createInstance(Received, FUNCTION_NAMES_FINANCIAL.RECEIVED) }],
-        ]);
-        testFunction = injector.get(Received);
+        testFunction = getRegisteredFunction<Received>(FUNCTION_NAMES_FINANCIAL.RECEIVED);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Received', () => {
         it('Value is normal', () => {

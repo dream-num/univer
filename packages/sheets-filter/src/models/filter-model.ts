@@ -16,7 +16,6 @@
 
 import type { CellValue, ICellData, IRange, IStyleData, Nullable, Worksheet } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import type { IAutoFilter, IColorFilters, ICustomFilter, ICustomFilters, IFilterColumn, IFilters } from './types';
 import {
     CellValueType,
     ColorKit,
@@ -30,6 +29,7 @@ import {
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
+import type { IAutoFilter, IColorFilters, ICustomFilter, ICustomFilters, IFilterColumn, IFilters } from './types';
 import { createTextNotEqualsFilter, ensureNumeric, getCustomFilterFn, isNumericFilterFn } from './custom-filters';
 import { CustomFilterOperator, FilterBy } from './types';
 
@@ -141,6 +141,14 @@ export class FilterModel extends Disposable {
 
     isRowFiltered(row: number): boolean {
         return this._alreadyFilteredOutRows.has(row);
+    }
+
+    /**
+     * Whether the current criteria hide at least one row. Layout uses it to skip the per-row
+     * filter chain when this worksheet hides nothing.
+     */
+    hasFilteredOutRows(): boolean {
+        return this._alreadyFilteredOutRows.size > 0;
     }
 
     getRange(): IRange {

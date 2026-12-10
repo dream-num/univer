@@ -29,6 +29,7 @@ import { dealWidthParagraph } from './paragraph/paragraph-layout';
 export interface IDealWithSectionOptions {
     startParagraphIndex?: number;
     maxParagraphs?: number;
+    reuseParagraph?: (paragraph: DataStreamTreeNode, page: IDocumentSkeletonPage) => boolean;
 }
 
 export function dealWithSection(
@@ -91,16 +92,18 @@ export function dealWithSection(
                     currentPageCache
                 );
             }
-            skeletonPages = dealWidthParagraph(
-                ctx,
-                viewModel,
-                paragraphNode,
-                currentPageCache,
-                sectionBreakConfig,
-                sectionNode.children[i + 1]?.nodeType === DataStreamTreeNodeType.PARAGRAPH
-                    ? sectionNode.children[i + 1]
-                    : undefined
-            );
+            skeletonPages = options?.reuseParagraph?.(paragraphNode, currentPageCache)
+                ? [currentPageCache]
+                : dealWidthParagraph(
+                    ctx,
+                    viewModel,
+                    paragraphNode,
+                    currentPageCache,
+                    sectionBreakConfig,
+                    sectionNode.children[i + 1]?.nodeType === DataStreamTreeNodeType.PARAGRAPH
+                        ? sectionNode.children[i + 1]
+                        : undefined
+                );
         }
 
         if (paragraphNode.nodeType === DataStreamTreeNodeType.COLUMN_GROUP) {

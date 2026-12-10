@@ -15,8 +15,9 @@
  */
 
 import type { ReactNode } from 'react';
-import { useId } from 'react';
+import { useState } from 'react';
 import { clsx } from '../../helper/clsx';
+import { createComponentId } from '../../helper/create-component-id';
 
 export interface IFieldControlProps {
     'aria-describedby'?: string;
@@ -26,6 +27,7 @@ export interface IFieldControlProps {
 }
 
 export interface IFieldProps {
+    id?: string;
     className?: string;
     labelClassName?: string;
     children: ReactNode | ((controlProps: IFieldControlProps) => ReactNode);
@@ -36,7 +38,8 @@ export interface IFieldProps {
 }
 
 export function Field(props: IFieldProps) {
-    const fieldId = useId();
+    const [generatedId] = useState(createComponentId);
+    const fieldId = props.id ?? generatedId;
     const labelId = `${fieldId}-label`;
     const hasHelp = props.help !== undefined && props.help !== null && typeof props.help !== 'boolean';
     const hasError = props.error !== undefined && props.error !== null && typeof props.error !== 'boolean';

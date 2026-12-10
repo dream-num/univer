@@ -15,22 +15,24 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { erfc, excelErfc } from '../../../basics/engineering';
+import { excelErfc } from '../../../basics/engineering';
 import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_ENGINEERING } from '../function-names';
 
-export class Erfc extends BaseFunction {
+class ErfcScalar extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
 
-    protected _erfc = erfc;
+    protected _erfc = excelErfc;
 
     override calculate(x: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(x);
+        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(x.isString() ? x.convertToNumberObjectValue() : x);
 
         if (isError) {
             return errorObject as ErrorValueObject;
@@ -50,10 +52,4 @@ export class Erfc extends BaseFunction {
     }
 }
 
-export class ExcelErfc extends Erfc {
-    protected override _erfc = excelErfc;
-
-    override calculate(x: BaseValueObject): BaseValueObject {
-        return super.calculate(x.isString() ? x.convertToNumberObjectValue() : x);
-    }
-}
+export class ExcelErfc extends numericArrayFunction(ErfcScalar, FUNCTION_NAMES_ENGINEERING.ERFC) {}

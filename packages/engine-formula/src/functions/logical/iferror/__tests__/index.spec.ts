@@ -14,27 +14,21 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Iferror } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Iferror } from '../index';
 
 describe('Test iferror function', () => {
-    let injector: Injector;
     let testFunction: Iferror;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Iferror, { useFactory: () => injector.createInstance(Iferror, FUNCTION_NAMES_LOGICAL.IFERROR) }],
-        ]);
-        testFunction = injector.get(Iferror);
+        testFunction = getRegisteredFunction<Iferror>(FUNCTION_NAMES_LOGICAL.IFERROR);
     });
-
-    afterEach(() => injector.dispose());
 
     it('coerces array blanks without changing scalar blanks or its input', () => {
         const value = ArrayValueObject.create({ calculateValueList: transformToValueObject([[null], [''], [false], [0]]), rowCount: 4, columnCount: 1, unitId: '', sheetId: '', row: 0, column: 0 });

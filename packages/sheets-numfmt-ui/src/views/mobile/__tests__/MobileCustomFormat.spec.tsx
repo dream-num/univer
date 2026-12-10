@@ -68,10 +68,10 @@ describe('MobileCustomFormat', () => {
         const dialog = document.body.querySelector('[role="dialog"]');
         expect(dialog).not.toBeNull();
         expect(Array.from(dialog!.querySelectorAll('button')).some((button) =>
-            button.textContent?.trim() === 'Custom Format')).toBe(false);
+            button.textContent?.trim() === 'Custom format')).toBe(false);
         const option = getButton('#,##0');
         act(() => option.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-        expect((container.querySelector('[aria-label="Custom Format"]') as HTMLInputElement).value).toBe('#,##0');
+        expect((container.querySelector('[aria-label="Custom format"]') as HTMLInputElement).value).toBe('#,##0');
 
         const confirm = getButton('Confirm');
         act(() => confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -114,7 +114,7 @@ describe('MobileCustomFormat', () => {
         act(() => getButton(localeService.t('sheets-numfmt-ui.confirm')).dispatchEvent(new MouseEvent('click', { bubbles: true })));
         expect(onConfirm).toHaveBeenCalledExactlyOnceWith('m/d/yyyy');
 
-        act(() => injector.get(RegionService).setRegion('enIN'));
+        act(() => injector.get(RegionService).setRegion('en-IN'));
         act(() => select!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
         act(() => getButton('dd/mm/yyyy').dispatchEvent(new MouseEvent('click', { bubbles: true })));
         expect(container.querySelector('input')?.value).toBe('dd/mm/yyyy');

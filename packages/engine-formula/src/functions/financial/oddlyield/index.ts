@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem, excelDateSerial, excelSerialToDate } from '@univerjs/core';
-import { getDateSerialNumberByObject, getTwoDateDaysByBasis } from '../../../basics/date';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { getTwoDateDaysByBasis } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
 import { calculateCoupdays, validCouppcdIsGte0ByTwoDate } from '../../../basics/financial';
 import { getExcelOddLastCouponPeriods, getExcelOddLastDateSerial } from '../../../basics/financial-odd-last';
@@ -24,8 +24,10 @@ import { checkVariantsErrorIsNullorArrayOrBoolean } from '../../../engine/utils/
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_FINANCIAL } from '../function-names';
 
-export class Oddlyield extends BaseFunction {
+class OddlyieldScalar extends BaseFunction {
     override minParams = 7;
 
     override maxParams = 8;
@@ -97,7 +99,7 @@ export class Oddlyield extends BaseFunction {
     }
 
     protected _getDateSerial(value: BaseValueObject): number | ErrorValueObject {
-        return getDateSerialNumberByObject(value, this.getDateSystem());
+        return getExcelOddLastDateSerial(value, this.getDateSystem());
     }
 
     private _validDate(maturitySerialNumber: number, settlementSerialNumber: number, lastInterestSerialNumber: number, frequencyValue: number): boolean {
@@ -111,29 +113,27 @@ export class Oddlyield extends BaseFunction {
     }
 
     protected _getResult(
-        settlementSerialNumber: number,
-        maturitySerialNumber: number,
-        lastInterestSerialNumber: number,
+        settlement: number,
+        maturity: number,
+        lastInterest: number,
         rate: number,
         pr: number,
         redemption: number,
         frequency: number,
         basis: number
     ): BaseValueObject {
-        if (!this._validDate(maturitySerialNumber, settlementSerialNumber, lastInterestSerialNumber, frequency)) {
+        const periods = getExcelOddLastCouponPeriods(settlement, maturity, lastInterest, frequency, basis, this.getDateSystem());
+        if (periods === null) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-        // The odd coupon uses its actual length for all three actual-day bases.
-        const couponBasis = basis >= 1 && basis <= 3 ? 1 : basis;
-        const coupDateSerialNumber = this._getCoupDate(maturitySerialNumber, lastInterestSerialNumber, frequency);
-
-        const fAi = this._getFrac(lastInterestSerialNumber, settlementSerialNumber, coupDateSerialNumber, frequency, couponBasis);
-        const fDCi = this._getFrac(lastInterestSerialNumber, maturitySerialNumber, coupDateSerialNumber, frequency, couponBasis);
-        const fDSCi = this._getFrac(settlementSerialNumber, maturitySerialNumber, coupDateSerialNumber, frequency, couponBasis);
-
-        const result = (frequency * (redemption - pr) + 100 * rate * (fDCi - fAi)) / (fDSCi * pr + 100 * rate * fAi * fDSCi / frequency);
-
-        return NumberValueObject.create(result);
+        if (periods.remaining === 0) {
+            return NumberValueObject.create(0);
+        }
+        const coupon = 100 * rate / frequency;
+        const outstanding = redemption + coupon * periods.total;
+        const dirtyPrice = pr + coupon * periods.accrued;
+        const yld = (outstanding / dirtyPrice - 1) * frequency / periods.remaining;
+        return Number.isFinite(yld) ? NumberValueObject.create(yld) : ErrorValueObject.create(ErrorType.NUM);
     }
 
     private _getCoupDate(maturitySerialNumber: number, lastInterestSerialNumber: number, frequency: number): number {
@@ -210,32 +210,4 @@ export class Oddlyield extends BaseFunction {
     }
 }
 
-export class ExcelOddlyield extends Oddlyield {
-    protected override _getDateSerial(value: BaseValueObject): number | ErrorValueObject {
-        return getExcelOddLastDateSerial(value, this.getDateSystem());
-    }
-
-    protected override _getResult(
-        settlement: number,
-        maturity: number,
-        lastInterest: number,
-        rate: number,
-        pr: number,
-        redemption: number,
-        frequency: number,
-        basis: number
-    ): BaseValueObject {
-        const periods = getExcelOddLastCouponPeriods(settlement, maturity, lastInterest, frequency, basis, this.getDateSystem());
-        if (periods === null) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-        if (periods.remaining === 0) {
-            return NumberValueObject.create(0);
-        }
-        const coupon = 100 * rate / frequency;
-        const outstanding = redemption + coupon * periods.total;
-        const dirtyPrice = pr + coupon * periods.accrued;
-        const yld = (outstanding / dirtyPrice - 1) * frequency / periods.remaining;
-        return Number.isFinite(yld) ? NumberValueObject.create(yld) : ErrorValueObject.create(ErrorType.NUM);
-    }
-}
+export class ExcelOddlyield extends numericArrayFunction(OddlyieldScalar, FUNCTION_NAMES_FINANCIAL.ODDLYIELD) {}

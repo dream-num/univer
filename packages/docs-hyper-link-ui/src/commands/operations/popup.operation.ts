@@ -15,11 +15,11 @@
  */
 
 import type { DocumentDataModel, IAccessor, ICommand, IDocumentBody } from '@univerjs/core';
-import { CommandType, CustomRangeType, isSafeUrl, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { CommandType, CustomRangeType, isSafeUrl, IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
 import { DOC_SELECTION_OPTION_PRESERVE_CARET, DocSelectionManagerService } from '@univerjs/docs';
 import { DocBackScrollRenderController } from '@univerjs/docs-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { ILayoutService } from '@univerjs/ui';
+import { ILayoutService, IMessageService } from '@univerjs/ui';
 import { DocHyperLinkPopupService } from '../../services/hyper-link-popup.service';
 
 export const shouldDisableAddLink = (accessor: IAccessor) => {
@@ -113,9 +113,12 @@ export const ClickDocHyperLinkOperation: ICommand<{ unitId: string; linkId: stri
         const link = sourceBody?.customRanges?.find((range) => range.rangeId === linkId && range.rangeType === CustomRangeType.HYPERLINK)?.properties;
 
         if (link?.bookmarkId || link?.headingId) {
+            // The link preview holds the current layout stable. Release it before waiting for a later page.
+            accessor.get(DocHyperLinkPopupService).hideInfoPopupOnPointerDown();
             const targetBody = doc?.getBody();
             const targetOffset = findInternalLinkTarget(targetBody, link.bookmarkId, link.headingId);
             if (targetOffset == null) {
+                accessor.get(IMessageService).show({ content: accessor.get(LocaleService).t('docs-ui.layout.targetMissing') });
                 return false;
             }
 
@@ -137,7 +140,7 @@ export const ClickDocHyperLinkOperation: ICommand<{ unitId: string; linkId: stri
                 : null;
 
             if (backScrollController) {
-                backScrollController.scrollToRange(range, selectTarget);
+                backScrollController.scrollToRange({ ...range, notifyOnWait: true }, selectTarget);
             } else {
                 selectTarget();
             }

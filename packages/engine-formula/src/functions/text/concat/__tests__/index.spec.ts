@@ -14,29 +14,28 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelConcat } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { excelTextSerializationFunctions } from '../../excel-text-serialization';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
 import { Concat } from '../index';
 
 describe('Test concat function', () => {
-    const testFunction = new Concat(FUNCTION_NAMES_TEXT.CONCAT);
+    let testFunction: ExcelConcat;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.CONCAT);
+    });
 
     describe('Excel CONCAT error propagation', () => {
-        const registration = excelTextSerializationFunctions.find(([, name]) => name === FUNCTION_NAMES_TEXT.CONCAT);
-        if (!registration) {
-            throw new Error('Missing Excel CONCAT registration');
-        }
-        const [ExcelConcat] = registration;
-        const registeredFunction = new ExcelConcat(FUNCTION_NAMES_TEXT.CONCAT);
-        if (!(registeredFunction instanceof Concat)) {
-            throw new Error('The registered Excel CONCAT must extend Concat');
-        }
-        const excelFunction = registeredFunction;
+        let excelFunction: ExcelConcat;
+        beforeEach(() => {
+            excelFunction = getRegisteredFunction<ExcelConcat>(FUNCTION_NAMES_TEXT.CONCAT);
+        });
 
         it.each([
             [ErrorType.NA, 0],
@@ -70,12 +69,13 @@ describe('Test concat function', () => {
         });
     });
 
-    describe('Concat', () => {
-        it('retains native scalar-error handling', () => {
-            const result = testFunction.calculate(StringValueObject.create('before'), ErrorValueObject.create(ErrorType.NA), StringValueObject.create('after'));
-            expect(result.getValue()).toBe('beforeafter');
-        });
+    it('retains native scalar-error handling', () => {
+        const nativeFunction = new Concat(FUNCTION_NAMES_TEXT.CONCAT);
+        const result = nativeFunction.calculate(StringValueObject.create('before'), ErrorValueObject.create(ErrorType.NA), StringValueObject.create('after'));
+        expect(result.getValue()).toBe('beforeafter');
+    });
 
+    describe('Concat', () => {
         it('Text is single cell', () => {
             const text1 = StringValueObject.create('Start ');
             const text2 = StringValueObject.create('End');

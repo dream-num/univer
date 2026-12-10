@@ -85,7 +85,6 @@ function createNumberFormatRibbon(): IMenuSchema[] {
         value$: new BehaviorSubject('General'),
         mobileNumberFormat: {
             kind: 'number-format',
-            title: 'Number format',
             commandId: TEST_NUMFMT_COMMAND_ID,
             detailTitle: 'More formats',
             customTitle: 'Custom format',
@@ -106,6 +105,7 @@ function createNumberFormatRibbon(): IMenuSchema[] {
         children: [{
             key: RibbonStartGroup.NUMBER,
             order: 0,
+            title: 'Number format',
             children: [{
                 key: TEST_NUMFMT_MENU_ID,
                 order: 0,

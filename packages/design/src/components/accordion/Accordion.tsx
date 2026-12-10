@@ -16,9 +16,10 @@
 
 import type { ReactNode } from 'react';
 import { DownIcon } from '@univerjs/icons';
-import { useContext, useId, useState } from 'react';
+import { useContext, useState } from 'react';
 import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { createComponentId } from '../../helper/create-component-id';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 
 interface IAccordionItem {
@@ -28,6 +29,7 @@ interface IAccordionItem {
 }
 
 export interface IAccordionProps {
+    id?: string;
     className?: string;
     items: IAccordionItem[];
     defaultOpenIndex?: number | null;
@@ -38,7 +40,8 @@ export interface IAccordionProps {
 export function Accordion(props: IAccordionProps) {
     const { className, defaultOpenIndex = null, items, onOpenIndexChange } = props;
     const { direction } = useContext(ConfigContext);
-    const accordionId = useId();
+    const [generatedId] = useState(createComponentId);
+    const accordionId = props.id ?? generatedId;
     const [innerOpenIndex, setInnerOpenIndex] = useState<number | null>(defaultOpenIndex);
     const openIndex = props.openIndex !== undefined ? props.openIndex : innerOpenIndex;
 
@@ -113,22 +116,24 @@ export function Accordion(props: IAccordionProps) {
                             aria-labelledby={triggerId}
                             aria-hidden={!isOpen}
                             className={clsx(`
-                              univer-overflow-hidden univer-transition-[max-height,opacity] univer-duration-200
+                              univer-grid univer-transition-[grid-template-rows,opacity] univer-duration-200
                               univer-ease-in-out
                               motion-reduce:univer-transition-none
                             `, {
-                                'univer-max-h-screen univer-opacity-100': isOpen,
-                                'univer-max-h-0 univer-opacity-0': !isOpen,
+                                'univer-grid-rows-[1fr] univer-opacity-100': isOpen,
+                                'univer-invisible univer-grid-rows-[0fr] univer-opacity-0': !isOpen,
                             })}
                         >
-                            <div
-                                className="
-                                  univer-box-border univer-px-3 univer-pb-3 univer-pt-1.5 univer-text-sm
-                                  univer-text-gray-900
-                                  dark:!univer-text-gray-0
-                                "
-                            >
-                                {item.children}
+                            <div className="univer-min-h-0 univer-overflow-hidden">
+                                <div
+                                    className="
+                                      univer-box-border univer-px-3 univer-pb-3 univer-pt-1.5 univer-text-sm
+                                      univer-text-gray-900
+                                      dark:!univer-text-gray-0
+                                    "
+                                >
+                                    {item.children}
+                                </div>
                             </div>
                         </div>
                     </div>

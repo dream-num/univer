@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { NullValueObject } from '../../../engine/value-object/primitive-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
@@ -24,8 +24,6 @@ import { NumberValueObject } from '../../../engine/value-object/primitive-object
 import { BaseFunction } from '../../base-function';
 
 export class Randarray extends BaseFunction {
-    protected readonly excelCompatibility: boolean = false;
-
     override minParams = 0;
 
     override maxParams = 5;
@@ -54,7 +52,7 @@ export class Randarray extends BaseFunction {
         }
 
         const withDefault = (value: BaseValueObject | undefined, fallback: number) => {
-            if (this.excelCompatibility && value?.isNull() && (value as NullValueObject).isOmitted()) {
+            if (value?.isNull() && (value as NullValueObject).isOmitted()) {
                 return NumberValueObject.create(fallback);
             }
             return value ?? NumberValueObject.create(fallback);
@@ -252,7 +250,7 @@ export class Randarray extends BaseFunction {
 
         if (_wholeNumberObject.isString()) {
             const value = String(_wholeNumberObject.getValue()).toUpperCase();
-            _wholeNumberObject = this.excelCompatibility && (value === 'TRUE' || value === 'FALSE')
+            _wholeNumberObject = (value === 'TRUE' || value === 'FALSE')
                 ? NumberValueObject.create(value === 'TRUE' ? 1 : 0)
                 : _wholeNumberObject.convertToNumberObjectValue();
         }

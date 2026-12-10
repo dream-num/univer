@@ -14,151 +14,75 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Searchb } from '../index';
 
-describe('Test searchb function', () => {
-    const testFunction = new Searchb(FUNCTION_NAMES_TEXT.SEARCHB);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'FindText value test', args: [null, 'Hello Univer', 1], expected: 1 },
+    { label: 'FindText value test', args: [false, 'Hello Univer', 1], expected: { error: ErrorType.VALUE } },
+    { label: 'FindText value test', args: ['test', 'Hello Univer', 1], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'FindText value test',
+        args: [{ error: ErrorType.NAME }, 'Hello Univer', 1],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes',
+        args: ['b?d', '中abcd'],
+        expected: 3,
+    },
+    { label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes', args: ['欢*', '你好，欢迎'], expected: 4 },
+    { label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes', args: ['~?', '中?'], expected: 2 },
+    { label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes', args: ['~~', 'a~b'], expected: 2 },
+    {
+        label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes',
+        args: ['~~~*', 'a~*b'],
+        expected: 2,
+    },
+    { label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes', args: ['~x', 'a~xb'], expected: 3 },
+    { label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes', args: ['?b', '😀b'], expected: 2 },
+    {
+        label: 'Matches ? and * as wildcards and ~ as their escape, counting bytes',
+        args: ['x?z', 'abc'],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'More test',
+        args: ['O', 'Hello中文o😊Wo😊rld', [[1, 6, 9, 13]]],
+        expected: [[5, 8, 12, { error: ErrorType.VALUE }]],
+    },
+    { label: 'More test', args: ['2', '2012-2-2', [[1, 2, 5, 7]]], expected: [[1, 4, 6, 8]] },
+    { label: 'More test', args: ['欢迎', '你好，欢迎'], expected: 4 },
+    { label: 'StartNum value test', args: ['univer', 'Hello Univer', null], expected: { error: ErrorType.VALUE } },
+    { label: 'StartNum value test', args: ['univer', 'Hello Univer', true], expected: 7 },
+    { label: 'StartNum value test', args: ['univer', 'Hello Univer', 'test'], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'StartNum value test',
+        args: ['univer', 'Hello Univer', { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'StartNum value test', args: ['univer', 'Hello Univer', 13], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', '中文测试', true, false, null], [0, 'm', 2.34, 'M', -3, { error: ErrorType.NAME }]], 'Miriam McGovern', 2],
+        expected: [[{ error: ErrorType.VALUE }, 7, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, 2], [{ error: ErrorType.VALUE }, 6, { error: ErrorType.VALUE }, 6, { error: ErrorType.VALUE }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is normal', args: ['univer', 'Hello Univer', 1], expected: 7 },
+    { label: 'WithinText value test', args: ['Univer', null, 1], expected: { error: ErrorType.VALUE } },
+    { label: 'WithinText value test', args: ['Univer', false, 1], expected: { error: ErrorType.VALUE } },
+    { label: 'WithinText value test', args: ['Univer', 'test', 1], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'WithinText value test',
+        args: ['Univer', { error: ErrorType.NAME }, 1],
+        expected: { error: ErrorType.NAME },
+    },
+];
 
-    describe('Searchb', () => {
-        it('Value is normal', () => {
-            const findText = StringValueObject.create('univer');
-            const withinText = StringValueObject.create('Hello Univer');
-            const startNum = NumberValueObject.create(1);
-            const result = testFunction.calculate(findText, withinText, startNum);
-            expect(getObjectValue(result)).toStrictEqual(7);
-        });
-
-        it('FindText value test', () => {
-            const findText = NullValueObject.create();
-            const withinText = StringValueObject.create('Hello Univer');
-            const startNum = NumberValueObject.create(1);
-            const result = testFunction.calculate(findText, withinText, startNum);
-            expect(getObjectValue(result)).toStrictEqual(1);
-
-            const findText2 = BooleanValueObject.create(false);
-            const result2 = testFunction.calculate(findText2, withinText, startNum);
-            expect(getObjectValue(result2)).toStrictEqual(ErrorType.VALUE);
-
-            const findText3 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(findText3, withinText, startNum);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.VALUE);
-
-            const findText4 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(findText4, withinText, startNum);
-            expect(getObjectValue(result4)).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('WithinText value test', () => {
-            const findText = StringValueObject.create('Univer');
-            const withinText = NullValueObject.create();
-            const startNum = NumberValueObject.create(1);
-            const result = testFunction.calculate(findText, withinText, startNum);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-
-            const withinText2 = BooleanValueObject.create(false);
-            const result2 = testFunction.calculate(findText, withinText2, startNum);
-            expect(getObjectValue(result2)).toStrictEqual(ErrorType.VALUE);
-
-            const withinText3 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(findText, withinText3, startNum);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.VALUE);
-
-            const withinText4 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(findText, withinText4, startNum);
-            expect(getObjectValue(result4)).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('StartNum value test', () => {
-            const findText = StringValueObject.create('univer');
-            const withinText = StringValueObject.create('Hello Univer');
-            const startNum = NullValueObject.create();
-            const result = testFunction.calculate(findText, withinText, startNum);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-
-            const startNum2 = BooleanValueObject.create(true);
-            const result2 = testFunction.calculate(findText, withinText, startNum2);
-            expect(getObjectValue(result2)).toStrictEqual(7);
-
-            const startNum3 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(findText, withinText, startNum3);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.VALUE);
-
-            const startNum4 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(findText, withinText, startNum4);
-            expect(getObjectValue(result4)).toStrictEqual(ErrorType.NAME);
-
-            const startNum5 = NumberValueObject.create(13);
-            const result5 = testFunction.calculate(findText, withinText, startNum5);
-            expect(getObjectValue(result5)).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const findText = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', '中文测试', true, false, null],
-                    [0, 'm', '2.34', 'M', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const withinText = StringValueObject.create('Miriam McGovern');
-            const startNum = NumberValueObject.create(2);
-            const result = testFunction.calculate(findText, withinText, startNum);
-            expect(getObjectValue(result)).toStrictEqual([
-                [ErrorType.VALUE, 7, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, 2],
-                [ErrorType.VALUE, 6, ErrorType.VALUE, 6, ErrorType.VALUE, ErrorType.NAME],
-            ]);
-        });
-
-        it('More test', () => {
-            const findText = StringValueObject.create('O');
-            const withinText = StringValueObject.create('Hello中文o😊Wo😊rld');
-            const startNum = ArrayValueObject.create('{1,6,9,13}');
-            const result = testFunction.calculate(findText, withinText, startNum);
-            expect(getObjectValue(result)).toStrictEqual([
-                [5, 10, 16, ErrorType.VALUE],
-            ]);
-
-            const findText2 = StringValueObject.create('2');
-            const withinText2 = StringValueObject.create('2012-2-2');
-            const startNum2 = ArrayValueObject.create('{1,2,5,7}');
-            const result2 = testFunction.calculate(findText2, withinText2, startNum2);
-            expect(getObjectValue(result2)).toStrictEqual([
-                [1, 4, 6, 8],
-            ]);
-
-            const findText3 = StringValueObject.create('欢迎');
-            const withinText3 = StringValueObject.create('你好，欢迎');
-            const result3 = testFunction.calculate(findText3, withinText3);
-            expect(getObjectValue(result3)).toStrictEqual(7);
-        });
-
-        it('Matches ? and * as wildcards and ~ as their escape, counting bytes', () => {
-            const cases: [string, string, number | string][] = [
-                ['b?d', '中abcd', 4],
-                ['欢*', '你好，欢迎', 7],
-                ['~?', '中?', 3],
-                ['~~', 'a~b', 2],
-                ['~~~*', 'a~*b', 2],
-                ['~x', 'a~xb', 3],
-                ['?b', '😀b', 1],
-                ['x?z', 'abc', ErrorType.VALUE],
-            ];
-            for (const [find, within, expected] of cases) {
-                const result = testFunction.calculate(StringValueObject.create(find), StringValueObject.create(within));
-                expect(getObjectValue(result)).toStrictEqual(expected);
-            }
-        });
+describe('SEARCHB', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.SEARCHB, testCase);
     });
 });

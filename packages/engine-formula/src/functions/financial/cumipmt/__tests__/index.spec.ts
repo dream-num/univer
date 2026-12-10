@@ -14,150 +14,44 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Cumipmt } from '../index';
 
-describe('Test cumipmt function', () => {
-    const testFunction = new Cumipmt(FUNCTION_NAMES_FINANCIAL.CUMIPMT);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Rate <= 0 or nper <= 0 or pv <= 0', args: [0, 360, 125000, 1, 2, 0], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Rate <= 0 or nper <= 0 or pv <= 0',
+        args: [0.0075, 0, 125000, 1, 2, 0],
+        expected: { error: ErrorType.NUM },
+    },
+    { label: 'Rate <= 0 or nper <= 0 or pv <= 0', args: [0.0075, 360, 0, 1, 2, 0], expected: { error: ErrorType.NUM } },
+    { label: 'Type value is not 0 or 1', args: [0.0075, 360, 125000, 1, 2, 0.1], expected: { error: ErrorType.NUM } },
+    { label: 'Type value is not 0 or 1', args: [0.0075, 360, 125000, 1, 2, 1.1], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[{ number: 40997, format: 'yyyy-m-d' }, 'test', true, false, { error: ErrorType.NAME }]], 360, 125000, 1, 2, 0],
+        expected: [[-10249250000, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [0.0075, 360, 125000, true, 2, 0], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'Value is error',
+        args: [{ error: ErrorType.NAME }, 360, 125000, 1, 2, 0],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'Value is normal', args: [0.0075, 360, 125000, 1, 2, 0], expected: -1874.4879129661426 },
+    { label: 'Value is normal', args: [0.0075, 360, 125000, 1, 2, 1], expected: -930.0128168398438 },
+    { label: 'Value is normal string', args: ['test', 360, 125000, 1, 2, 0], expected: { error: ErrorType.VALUE } },
+    { label: 'StartPeriod < 1 or endPeriod < 1 or startPeriod > endPeriod', args: [0.0075, 360, 125000, 0, 2, 0], expected: { error: ErrorType.NUM } },
+    { label: 'StartPeriod < 1 or endPeriod < 1 or startPeriod > endPeriod', args: [0.0075, 360, 125000, 1, 0, 0], expected: { error: ErrorType.NUM } },
+    { label: 'StartPeriod < 1 or endPeriod < 1 or startPeriod > endPeriod', args: [0.0075, 360, 125000, 3, 2, 0], expected: { error: ErrorType.NUM } },
+    { label: 'StartPeriod < 1 or endPeriod < 1 or startPeriod > endPeriod', args: [0.0075, 360, 125000, 1.1, 1.1, 0], expected: 0 },
+];
 
-    describe('Cumipmt', () => {
-        it('Value is normal', () => {
-            const rate = NumberValueObject.create(0.09 / 12);
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(1);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result, true)).toBe(-1874.48791296614);
-
-            const type2 = NumberValueObject.create(1);
-            const result2 = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type2);
-            expect(getObjectValue(result2, true)).toBe(-930.012816839844);
-        });
-
-        it('Rate <= 0 or nper <= 0 or pv <= 0', () => {
-            const rate = NumberValueObject.create(0);
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(1);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const rate2 = NumberValueObject.create(0.09 / 12);
-            const nper2 = NumberValueObject.create(0);
-            const pv2 = NumberValueObject.create(125000);
-            const result2 = testFunction.calculate(rate2, nper2, pv2, startPeriod, endPeriod, type);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const rate3 = NumberValueObject.create(0.09 / 12);
-            const nper3 = NumberValueObject.create(30 * 12);
-            const pv3 = NumberValueObject.create(0);
-            const result3 = testFunction.calculate(rate3, nper3, pv3, startPeriod, endPeriod, type);
-            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
-        });
-
-        it('StartPeriod < 1 or endPeriod < 1 or startPeriod > endPeriod', () => {
-            const rate = NumberValueObject.create(0.09 / 12);
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(0);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const startPeriod2 = NumberValueObject.create(1);
-            const endPeriod2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(rate, nper, pv, startPeriod2, endPeriod2, type);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const startPeriod3 = NumberValueObject.create(3);
-            const endPeriod3 = NumberValueObject.create(2);
-            const result3 = testFunction.calculate(rate, nper, pv, startPeriod3, endPeriod3, type);
-            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
-
-            const startPeriod4 = NumberValueObject.create(1.1);
-            const endPeriod4 = NumberValueObject.create(1.1);
-            const result4 = testFunction.calculate(rate, nper, pv, startPeriod4, endPeriod4, type);
-            expect(getObjectValue(result4)).toBe(0);
-        });
-
-        it('Type value is not 0 or 1', () => {
-            const rate = NumberValueObject.create(0.09 / 12);
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(1);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0.1);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const type2 = NumberValueObject.create(1.1);
-            const result2 = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const rate = ErrorValueObject.create(ErrorType.NAME);
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(1);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is boolean', () => {
-            const rate = NumberValueObject.create(0.09 / 12);
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = BooleanValueObject.create(true);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is normal string', () => {
-            const rate = StringValueObject.create('test');
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(1);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const rate = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['2012-3-29', 'test', true, false, ErrorType.NAME],
-                ]),
-                rowCount: 1,
-                columnCount: 5,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const nper = NumberValueObject.create(30 * 12);
-            const pv = NumberValueObject.create(125000);
-            const startPeriod = NumberValueObject.create(1);
-            const endPeriod = NumberValueObject.create(2);
-            const type = NumberValueObject.create(0);
-            const result = testFunction.calculate(rate, nper, pv, startPeriod, endPeriod, type);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
+describe('CUMIPMT', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_FINANCIAL.CUMIPMT, testCase);
     });
 });

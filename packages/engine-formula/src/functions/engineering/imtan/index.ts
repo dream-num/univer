@@ -20,14 +20,21 @@ import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { binaryComplexResult, COMPLEX_TRIG_LIMIT, ComplexArgumentFunction, parseArgument } from '../complex-arithmetic';
 
-export class Imtan extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
+export class Imtan extends ComplexArgumentFunction {
+    protected override calculateArgument(inumber: BaseValueObject): BaseValueObject {
+        const value = parseArgument(inumber, this.getDateSystem());
+        if (!(value instanceof Complex)) {
+            return value;
+        }
+        const real = value.getRealNum();
+        if (Math.abs(real) >= COMPLEX_TRIG_LIMIT) {
+            return ErrorValueObject.create(ErrorType.NUM);
+        }
+        if (value.getINum() === 0) {
+            return binaryComplexResult(Math.tan(real), 0, value.getSuffix());
+        }
         const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
 
         if (isError) {

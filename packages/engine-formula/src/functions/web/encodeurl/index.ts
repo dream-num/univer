@@ -17,13 +17,12 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { getTextValueOfNumberFormat } from '../../../basics/format';
 import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 import { formatExcelTextNumber } from '../../text/format-excel-text-number';
 
-export class Encodeurl extends BaseFunction {
+export class ExcelEncodeurl extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
@@ -42,19 +41,7 @@ export class Encodeurl extends BaseFunction {
         return this._handleSingleObject(text);
     }
 
-    protected _handleSingleObject(text: BaseValueObject): BaseValueObject {
-        if (text.isError()) {
-            return text;
-        }
-
-        const textValue = getTextValueOfNumberFormat(text);
-
-        return StringValueObject.create(encodeUrlComponent(textValue));
-    }
-}
-
-export class ExcelEncodeurl extends Encodeurl {
-    protected override _handleSingleObject(value: BaseValueObject): BaseValueObject {
+    protected _handleSingleObject(value: BaseValueObject): BaseValueObject {
         if (value.isError()) return value;
         if (value.isNull()) return StringValueObject.create('');
         const text = value.isNumber()

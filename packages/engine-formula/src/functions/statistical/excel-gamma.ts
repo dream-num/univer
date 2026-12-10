@@ -14,18 +14,21 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { calculateFactorial } from '../../basics/math';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
 import { coerceExcelCumulative } from './excel-distribution-arguments';
-import { gammaDensityTerm, gammaProbability, inverseGammaProbability, logGammaPositive } from './excel-incomplete-gamma';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
+import {
+    gammaDensityTerm,
+    gammaProbability,
+    inverseGammaProbability,
+    logGammaPositive,
+} from './excel-incomplete-gamma';
 
 function gamma(x: number): number {
     // Keep Excel's direct factorial values for small positive integers.
@@ -48,7 +51,7 @@ function gammaDensity(x: number, shape: number, scaled: number): number {
 
 type GammaOperation = 'gamma' | 'log-gamma' | 'distribution' | 'inverse';
 
-function gammaFunction(operation: GammaOperation) {
+export function gammaFunction(operation: GammaOperation): Ctor<BaseFunction> {
     return class ExcelGammaFunction extends BaseFunction {
         override minParams = operation === 'distribution' ? 4 : operation === 'inverse' ? 3 : 1;
 
@@ -88,17 +91,3 @@ function gammaFunction(operation: GammaOperation) {
         }
     };
 }
-
-const ExcelLogGamma = gammaFunction('log-gamma');
-const ExcelGammaDist = gammaFunction('distribution');
-const ExcelGammaInv = gammaFunction('inverse');
-
-export const excelGammaFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [gammaFunction('gamma'), FUNCTION_NAMES_STATISTICAL.GAMMA],
-    [ExcelLogGamma, FUNCTION_NAMES_STATISTICAL.GAMMALN],
-    [ExcelLogGamma, FUNCTION_NAMES_STATISTICAL.GAMMALN_PRECISE],
-    [ExcelGammaDist, FUNCTION_NAMES_STATISTICAL.GAMMA_DIST],
-    [ExcelGammaDist, FUNCTION_NAMES_COMPATIBILITY.GAMMADIST],
-    [ExcelGammaInv, FUNCTION_NAMES_STATISTICAL.GAMMA_INV],
-    [ExcelGammaInv, FUNCTION_NAMES_COMPATIBILITY.GAMMAINV],
-];

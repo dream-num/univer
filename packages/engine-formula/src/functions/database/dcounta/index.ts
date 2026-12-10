@@ -20,6 +20,7 @@ import type { ErrorValueObject } from '../../../engine/value-object/base-value-o
 import { checkCriteria, checkDatabase, checkField, isCriteriaMatch } from '../../../basics/database';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Dcounta extends BaseFunction {
     override minParams = 3;
@@ -67,3 +68,5 @@ export class Dcounta extends BaseFunction {
         return NumberValueObject.create(count);
     }
 }
+
+export const DcountaFunction: ReturnType<typeof databaseFunction> = databaseFunction(Dcounta);

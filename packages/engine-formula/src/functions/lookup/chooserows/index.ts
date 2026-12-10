@@ -33,6 +33,7 @@ export class Chooserows extends BaseFunction {
 
         const arrayRowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
 
+        const arrayColumnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
         const result: BaseValueObject[][] = [];
 
         const indexes = variants.flatMap((variant) => variant.isArray() ? (variant as ArrayValueObject).getArrayValue().flat() : [variant]);
@@ -53,21 +54,12 @@ export class Chooserows extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
-            let searchRowArray = array;
-
-            if (arrayRowCount > 1) {
-                if (variantValue < 0) {
-                    searchRowArray = (array as ArrayValueObject).slice([variantValue + arrayRowCount, variantValue + 1 + arrayRowCount]) as BaseValueObject;
-                } else {
-                    searchRowArray = (array as ArrayValueObject).slice([variantValue - 1, variantValue]) as BaseValueObject;
-                }
+            const sourceRow = variantValue < 0 ? arrayRowCount + variantValue : variantValue - 1;
+            const selected: BaseValueObject[] = [];
+            for (let c = 0; c < arrayColumnCount; c++) {
+                selected.push(array.isArray() ? (array as ArrayValueObject).get(sourceRow, c) ?? NullValueObject.create() : array);
             }
-
-            if (array.isArray()) {
-                result.push(searchRowArray.getArrayValue()[0] as BaseValueObject[]);
-            } else {
-                result.push([array]);
-            }
+            result.push(selected);
         }
 
         return ArrayValueObject.create({

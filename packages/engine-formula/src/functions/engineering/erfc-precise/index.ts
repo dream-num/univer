@@ -14,36 +14,6 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { erfc } from '../../../basics/engineering';
-import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ExcelErfc } from '../erfc';
 
-export class ErfcPrecise extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(x: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(x);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [xObject] = variants as BaseValueObject[];
-
-        const xValue = +xObject.getValue();
-
-        if (Number.isNaN(xValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        const result = erfc(xValue);
-
-        return NumberValueObject.create(result);
-    }
-}
+export class ErfcPrecise extends ExcelErfc {}

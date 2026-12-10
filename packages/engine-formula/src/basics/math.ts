@@ -61,16 +61,6 @@ export function calculateGcd(a: number, b: number): number {
     return _a;
 }
 
-export function calculateLcm(a: number, b: number): number {
-    const den = calculateGcd(a, b);
-
-    if (den === 0) {
-        return 0;
-    }
-
-    return Math.abs(a * b) / den;
-}
-
 export function calculateMdeterm(matrix: number[][]): number {
     const n = matrix.length;
 

@@ -15,6 +15,17 @@
  */
 
 import type { ICellData, Injector, IWorkbookData } from '@univerjs/core';
+import {
+    CellValueType,
+    FormulaType,
+    ILogService,
+    LocaleType,
+    LogLevel,
+    ObjectMatrix,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { IFormulaDatasetConfig } from '../../../basics/common';
 import type { IDefinedNameMapItem } from '../../../services/defined-names.service';
 import type { IAllRuntimeData } from '../../../services/runtime.service';
@@ -23,8 +34,6 @@ import type { BaseReferenceObject } from '../../reference-object/base-reference-
 import type { ArrayValueObject } from '../../value-object/array-value-object';
 import type { BaseValueObject } from '../../value-object/base-value-object';
 import type { LexerNode } from '../lexer-node';
-import { CellValueType, FormulaType, ILogService, LocaleType, LogLevel, ObjectMatrix, Univer, UniverInstanceType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../basics/error-type';
 import { AsyncCustomFunction } from '../../../functions/custom-function';
 import { FUNCTION_NAMES_INFORMATION } from '../../../functions/information/function-names';
@@ -165,28 +174,29 @@ describe('Test indirect', () => {
             testBed.unitId
         );
 
+        const injector = testBed.univer.__getInjector();
         functionService.registerExecutors(
-            new Sum(FUNCTION_NAMES_MATH.SUM),
-            new Subtotal(FUNCTION_NAMES_MATH.SUBTOTAL),
-            new Compare(FUNCTION_NAMES_META.COMPARE),
-            new Plus(FUNCTION_NAMES_META.PLUS),
-            new Minus(FUNCTION_NAMES_META.MINUS),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY),
-            new Divided(FUNCTION_NAMES_META.DIVIDED),
-            new Pi(FUNCTION_NAMES_MATH.PI),
-            new Countif(FUNCTION_NAMES_STATISTICAL.COUNTIF),
-            new Counta(FUNCTION_NAMES_STATISTICAL.COUNTA),
-            new StdevP(FUNCTION_NAMES_STATISTICAL.STDEV_P),
-            new Regexmatch(FUNCTION_NAMES_TEXT.REGEXMATCH),
-            new Hstack(FUNCTION_NAMES_LOOKUP.HSTACK),
-            new Index(FUNCTION_NAMES_LOOKUP.INDEX),
-            new Indirect(FUNCTION_NAMES_LOOKUP.INDIRECT),
-            new Offset(FUNCTION_NAMES_LOOKUP.OFFSET),
-            new Groupby(FUNCTION_NAMES_LOGICAL.GROUPBY),
-            new If(FUNCTION_NAMES_LOGICAL.IF),
-            new Or(FUNCTION_NAMES_LOGICAL.OR),
-            new Percentof(FUNCTION_NAMES_LOGICAL.PERCENTOF),
-            new Isblank(FUNCTION_NAMES_INFORMATION.ISBLANK)
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Subtotal, FUNCTION_NAMES_MATH.SUBTOTAL),
+            injector.createInstance(Compare, FUNCTION_NAMES_META.COMPARE),
+            injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+            injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS),
+            injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
+            injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED),
+            injector.createInstance(Pi, FUNCTION_NAMES_MATH.PI),
+            injector.createInstance(Countif, FUNCTION_NAMES_STATISTICAL.COUNTIF),
+            injector.createInstance(Counta, FUNCTION_NAMES_STATISTICAL.COUNTA),
+            injector.createInstance(StdevP, FUNCTION_NAMES_STATISTICAL.STDEV_P),
+            injector.createInstance(Regexmatch, FUNCTION_NAMES_TEXT.REGEXMATCH),
+            injector.createInstance(Hstack, FUNCTION_NAMES_LOOKUP.HSTACK),
+            injector.createInstance(Index, FUNCTION_NAMES_LOOKUP.INDEX),
+            injector.createInstance(Indirect, FUNCTION_NAMES_LOOKUP.INDIRECT),
+            injector.createInstance(Offset, FUNCTION_NAMES_LOOKUP.OFFSET),
+            injector.createInstance(Groupby, FUNCTION_NAMES_LOGICAL.GROUPBY),
+            injector.createInstance(If, FUNCTION_NAMES_LOGICAL.IF),
+            injector.createInstance(Or, FUNCTION_NAMES_LOGICAL.OR),
+            injector.createInstance(Percentof, FUNCTION_NAMES_LOGICAL.PERCENTOF),
+            injector.createInstance(Isblank, FUNCTION_NAMES_INFORMATION.ISBLANK)
         );
 
         superTableService.registerTable(testBed.unitId, 'Table1', {
@@ -1440,7 +1450,7 @@ describe('Supported formula Excel compatibility', () => {
         ['=MAKEARRAY(-1,2,LAMBDA(r,c,1))', ErrorType.VALUE],
         ['=MAKEARRAY("a",2,LAMBDA(r,c,1))', ErrorType.VALUE],
         ['=MAKEARRAY(NA(),2,LAMBDA(r,c,1))', ErrorType.NA],
-        ['=SUM(MAKEARRAY(2.9,2,LAMBDA(r,c,r*c)))', 9],
+        ['=SUM(MAKEARRAY(2.9,2,LAMBDA(rr,cc,rr*cc)))', ErrorType.VALUE],
         ['=CEILING.MATH(-5.5,,1)', -6],
         ['=FLOOR.MATH(-5.5,,1)', -5],
         ['=CEILING.MATH(-5.5,0,1)', 0],
@@ -1453,7 +1463,7 @@ describe('Supported formula Excel compatibility', () => {
         ['=ARRAYTOTEXT(UNIQUE({1;"1";1}),1)', '{1;"1"}'],
         ['=ARRAYTOTEXT({1,2},2)', ErrorType.VALUE],
         ['=ARRAYTOTEXT({1,2},-1)', ErrorType.VALUE],
-        ['=ARRAYTOTEXT({1,2},0.5)', ErrorType.VALUE],
+        ['=ARRAYTOTEXT({1,2},0.5)', '1, 2'],
         ['=ARRAYTOTEXT(UNIQUE({"a";"A";"b"}),1)', '{"a";"b"}'],
         ['=ARRAYTOTEXT(UNIQUE({1,"1",TRUE,"TRUE"},TRUE),1)', '{1,"1",TRUE,"TRUE"}'],
     ])('calculates %s through the real formula service', async (formula, expected) => {

@@ -15,13 +15,15 @@
  */
 
 import type { ReactElement, ReactNode } from 'react';
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { createComponentId } from '../../helper/create-component-id';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 
 export interface ITooltipProps {
+    id?: string;
     /**
      * The trigger element
      */
@@ -93,7 +95,8 @@ export function Tooltip(props: ITooltipProps) {
     } = props;
 
     const { direction } = useContext(ConfigContext);
-    const tooltipId = useId();
+    const [generatedId] = useState(createComponentId);
+    const tooltipId = props.id ?? generatedId;
 
     // Internal state for uncontrolled mode
     const [uncontrolledVisible, setUncontrolledVisible] = useState(false);

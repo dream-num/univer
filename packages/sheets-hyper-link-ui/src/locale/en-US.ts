@@ -18,7 +18,7 @@ const locale = {
     'sheets-hyper-link-ui': {
         form: {
             tooltip: 'Screen tip',
-            addTitle: 'Insert Link',
+            addTitle: 'Insert link',
             label: 'Label',
             type: 'Type',
             link: 'Link',
@@ -34,7 +34,7 @@ const locale = {
             linkError: 'Please enter a legal link',
         },
         menu: {
-            add: 'Insert Link',
+            add: 'Insert link',
         },
         permission: {
             editErr: 'The range is protected, and you do not have edit permission. To edit, please contact the creator.',

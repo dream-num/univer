@@ -18,7 +18,7 @@ import type { IDocumentBody } from '@univerjs/core';
 import type { IFindQuery } from '@univerjs/find-replace';
 import { CustomRangeType, DataStreamTreeTokenType } from '@univerjs/core';
 import { FindBy, FindDirection, FindScope } from '@univerjs/find-replace';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findDocRanges } from '../utils';
 
 function query(findString: string, overrides: Partial<IFindQuery> = {}): IFindQuery {
@@ -44,6 +44,19 @@ describe('findDocRanges', () => {
         expect(findDocRanges(body, query('apple', { caseSensitive: true }), false)).toEqual([
             { startOffset: 10, endOffset: 15, replaceable: true },
         ]);
+    });
+
+    it('finds plain text on runtimes without Array.prototype.at', () => {
+        const method = vi.spyOn(Array.prototype, 'at').mockImplementation(() => {
+            throw new TypeError('Array.prototype.at is unavailable');
+        });
+        let matches;
+        try {
+            matches = findDocRanges({ dataStream: 'hello\r\n' }, query('hello'), false);
+        } finally {
+            method.mockRestore();
+        }
+        expect(matches).toEqual([{ startOffset: 0, endOffset: 5, replaceable: true }]);
     });
 
     it('uses Docs word segmentation for English and Chinese', () => {

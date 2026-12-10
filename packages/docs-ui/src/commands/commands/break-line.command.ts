@@ -225,9 +225,10 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         const resetParagraphType = previousBullet?.listType === PresetListType.CHECK_LIST_CHECKED ||
             prevParagraph?.paragraphStyle?.headingId;
 
-        // A tracked split owns the inserted mark. Rejecting it must leave the original paragraph mark and its formatting intact.
         const tracking = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest';
-        if (!tracking && prevParagraph && (preserveEmptyParagraphStyle || resetParagraphType)) {
+        // At the end of a heading Word tracks both the inserted mark and the following paragraph's style.
+        const resetTrackedHeading = preserveEmptyParagraphStyle && Boolean(prevParagraph?.paragraphStyle?.headingId);
+        if (prevParagraph && (resetTrackedHeading || (!tracking && (preserveEmptyParagraphStyle || resetParagraphType)))) {
             if (prevParagraphIndex != null && activeTextRange.endOffset < prevParagraphIndex) {
                 textX.push({
                     t: TextXActionType.RETAIN,
@@ -240,7 +241,7 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
                 len: 1,
                 body: {
                     dataStream: '',
-                    ...preserveEmptyParagraphStyle
+                    ...(preserveEmptyParagraphStyle && !tracking)
                         ? {
                             textRuns: [{
                                 st: 0,

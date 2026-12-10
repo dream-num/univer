@@ -14,19 +14,20 @@
  * limitations under the License.
  */
 
-import { DocumentDataModel } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { ISectionBreakConfig } from '../../../../../../basics/interfaces';
-import { DocumentViewModel } from '../../../../view-model/document-view-model';
+import type { DocumentViewModel } from '../../../../view-model/document-view-model';
 import { ArabicHandler, emojiHandler, otherHandler, ThaiHandler, TibetanHandler } from '../language-ruler';
 
-function createViewModel(content: string) {
+import { createDocumentLayoutTestBed } from './create-paragraph-layout-test-bed';
+
+function createViewModel(content: string, textRuns = [{ st: 0, ed: content.length + 2, ts: {} }]) {
     const dataStream = `${content}\r\n`;
     const documentData = {
         id: 'test-doc',
         body: {
             dataStream,
-            textRuns: [{ st: 0, ed: dataStream.length, ts: {} }],
+            textRuns,
             paragraphs: [{ startIndex: content.length, paragraphId: 'para_language_ruler_test' }],
             sectionBreaks: [{ sectionId: 'section_fixture_311', startIndex: content.length + 1 }],
         },
@@ -34,9 +35,7 @@ function createViewModel(content: string) {
         drawings: {},
         drawingsOrder: [],
     };
-    const dataModel = new DocumentDataModel(documentData);
-    const viewModel = new DocumentViewModel(dataModel);
-    return { viewModel, dataModel };
+    return createDocumentLayoutTestBed(documentData);
 }
 
 function getParagraphNode(viewModel: DocumentViewModel) {
@@ -167,6 +166,17 @@ describe('language-ruler', () => {
             expect(result.step).toBe(5);
             expect(result.glyphGroup.length).toBe(1);
             expect(result.glyphGroup[0].content).toBe(arabicText);
+        });
+
+        it.each([[32, 2], [18, 1]])('shapes adjacent Arabic runs with second size %i', (size, expected) => {
+            const text = 'لا';
+            const { viewModel } = createViewModel(text, [
+                { st: 0, ed: 1, ts: { ff: 'Arial', fs: 32 } },
+                { st: 1, ed: 2, ts: { ff: 'Arial', fs: size } },
+            ]);
+            const result = ArabicHandler(0, text, viewModel, getParagraphNode(viewModel), createSectionBreakConfig(), getParagraph(viewModel));
+            expect(result.step).toBe(expected);
+            expect(result.glyphGroup[0].content).toBe(text.slice(0, expected));
         });
 
         it('stops at non-Arabic characters', () => {

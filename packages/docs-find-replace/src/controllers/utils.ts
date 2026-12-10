@@ -70,7 +70,7 @@ export function findDocRanges(
                 startOffset,
                 endOffset,
                 ...(characters[0].fragmentStart && { fragmentStart: characters[0].fragmentStart }),
-                ...(characters.at(-1)?.fragmentEnd && { fragmentEnd: characters.at(-1)!.fragmentEnd }),
+                ...(characters[characters.length - 1].fragmentEnd && { fragmentEnd: characters[characters.length - 1].fragmentEnd }),
                 replaceable: !disabled &&
                     !overlapsWholeEntity &&
                     characters.every((character) => character.replaceable),

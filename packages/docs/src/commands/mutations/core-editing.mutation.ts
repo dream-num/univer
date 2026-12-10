@@ -422,7 +422,9 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                 }
             }
         }
-        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, segmentId, actions)) {
+        // Replies live on the document and can outlast the note or text box they discuss.
+        const editSegmentId = actions?.[0] === 'review' ? '' : segmentId;
+        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, editSegmentId, actions)) {
             params.actions = [];
             return { unitId, actions: [], textRanges: docRanges };
         }
@@ -435,7 +437,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
 
         const { actions: appliedActions, undoActions, preservesStructure } = applyValidatedDocumentActions(
             documentDataModel,
-            segmentId,
+            editSegmentId,
             actions,
             isHistoryReplay
         );

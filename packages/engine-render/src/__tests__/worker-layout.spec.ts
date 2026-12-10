@@ -15,6 +15,7 @@
  */
 
 import {
+    AlignTypeV,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -370,9 +371,10 @@ describe('worker document layout session', () => {
     });
 
     it.each([
-        { anchor: ObjectRelativeFromV.PAGE, offset: 0, percent: 95 },
-        { anchor: ObjectRelativeFromV.MARGIN, offset: 8, percent: 45 },
-    ])('publishes each row and the full body after a wrapped table retries placement ($anchor, $percent%)', ({ anchor, offset, percent }) => {
+        { anchor: ObjectRelativeFromV.PAGE, offset: 0, percent: 95, mode: '15' },
+        { anchor: ObjectRelativeFromV.MARGIN, offset: 8, percent: 45, mode: '15' },
+        { anchor: ObjectRelativeFromV.PAGE, offset: 0, percent: 45, mode: '14' },
+    ])('publishes each row and the full body after a wrapped table retries placement ($anchor, $percent%, mode $mode)', ({ anchor, offset, percent, mode }) => {
         mockWorkerCanvas();
         const bed = createUnequalColumnTableTestBed({
             columnWidths: [100, 160],
@@ -383,6 +385,7 @@ describe('worker document layout session', () => {
             textWrap: TableTextWrapType.WRAP,
         });
         const source = bed.dataModel.getSnapshot().tableSource!.table;
+        bed.dataModel.documentStyle.compatibilitySettings = { compatibilityMode: mode };
         source.position.positionV = { relativeFrom: anchor, posOffset: offset };
         source.size!.width.v = percent;
         const locale = bed.injector.get(LocaleService);
@@ -395,6 +398,11 @@ describe('worker document layout session', () => {
             expect(pages.at(-1)?.ed).toBe(end);
             const tables = pages.flatMap((page) => [...page.skeTables.values()]);
             expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1]);
+            if (mode === '14') {
+                const after = bed.dataModel.getBody()!.dataStream.lastIndexOf('\r');
+                expect(pages).toHaveLength(2);
+                expect(pages[1].sections[0].columns[1].lines.some((line) => line.paragraphIndex === after)).toBe(true);
+            }
             for (const table of tables) {
                 expect(table.width).toBeCloseTo(percent);
             }
@@ -413,6 +421,41 @@ describe('worker document layout session', () => {
             }
         } finally {
             worker.dispose();
+            skeleton.dispose();
+        }
+    });
+
+    it.each([
+        { mode: '12', anchor: ObjectRelativeFromV.MARGIN, position: {}, paperTop: undefined },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: 0 }, paperTop: undefined },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: 1 / 15 }, paperTop: 1 / 15 },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { align: AlignTypeV.TOP }, paperTop: 0 },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { align: AlignTypeV.CENTER }, paperTop: 284 },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: 590 }, paperTop: 568 },
+        { mode: '15', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: -4 }, paperTop: 0 },
+        { mode: '15', anchor: ObjectRelativeFromV.PAGE, position: {}, paperTop: 0 },
+    ])('places a wrapped table against its Word vertical reference ($mode, $anchor, $position)', ({ mode, anchor, position, paperTop }) => {
+        mockWorkerCanvas();
+        const { dataModel, viewModel, injector } = createUnequalColumnTableTestBed({
+            columnWidths: [160],
+            beforeTable: 'Intro\r',
+            pageHeight: 600,
+            heights: [32],
+            textWrap: TableTextWrapType.WRAP,
+        });
+        dataModel.documentStyle.compatibilitySettings = { compatibilityMode: mode };
+        const source = dataModel.getSnapshot().tableSource!.table;
+        source.position.positionV = { relativeFrom: anchor, ...position };
+        const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const table = page.skeTables.get('table')!;
+            const intro = page.sections[0].columns[0].lines[0];
+            const expectedTop = paperTop == null ? intro.top + intro.lineHeight : paperTop - page.marginTop;
+            expect(table.top).toBeCloseTo(expectedTop);
+            expect(source.position.positionV).toEqual({ relativeFrom: anchor, ...position });
+        } finally {
             skeleton.dispose();
         }
     });

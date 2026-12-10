@@ -1926,6 +1926,19 @@ function resolveTableForLayout(
     source: ITable,
     availableWidth: number
 ): ITable {
+    // Legacy Word anchors a wrapped table to its paragraph for a missing or zero vertical offset.
+    // A specified alignment or even a one-twip offset keeps the authored reference.
+    const vertical = source.position?.positionV;
+    if (source.textWrap === TableTextWrapType.WRAP && vertical &&
+        (vertical.relativeFrom === ObjectRelativeFromV.PAGE || vertical.relativeFrom === ObjectRelativeFromV.MARGIN) &&
+        (vertical.posOffset ?? 0) === 0 && vertical.align == null && vertical.percent == null &&
+        isTraditionalDocumentCompatibility(config.documentCompatibilityPolicy) &&
+        isLegacyWordCompatibilityMode(Number(ctx.dataModel?.documentStyle?.compatibilitySettings?.compatibilityMode))) {
+        source = {
+            ...source,
+            position: { ...source.position, positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 } },
+        };
+    }
     const table = resolveTableLayoutColumns(
         source,
         availableWidth,

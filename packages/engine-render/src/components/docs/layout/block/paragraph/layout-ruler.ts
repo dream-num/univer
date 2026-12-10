@@ -2684,7 +2684,8 @@ function __getWrapTablePosition(
     column: IDocumentSkeletonColumn,
     lineTop: number,
     lineHeight: number,
-    drawingAnchorTop?: number
+    drawingAnchorTop?: number,
+    compatibility?: ISectionBreakConfig['documentCompatibilityPolicy']
 ) {
     const page = column.parent?.parent;
     const sectionTop = column.parent?.top ?? 0;
@@ -2696,7 +2697,7 @@ function __getWrapTablePosition(
     const { positionV } = table.tableSource.position;
 
     const left = __getWrapTableLeft(table, column, page, isPageBreak);
-    const computedTop = getPositionVertical(
+    let computedTop = getPositionVertical(
         positionV,
         page,
         sectionTop + lineTop,
@@ -2705,6 +2706,16 @@ function __getWrapTablePosition(
         drawingAnchorTop == null ? undefined : sectionTop + drawingAnchorTop,
         isPageBreak
     ) ?? 0;
+    if (positionV.relativeFrom === ObjectRelativeFromV.PAGE && page.type === DocumentSkeletonPageType.BODY &&
+        isTraditionalDocumentCompatibility(compatibility) && Number.isFinite(page.pageHeight)) {
+        // Alignments are paper-relative; numeric offsets already include the body-origin translation.
+        if (positionV.posOffset == null) {
+            computedTop -= page.marginTop;
+        }
+        if (table.height <= page.pageHeight) {
+            computedTop = Math.max(-page.marginTop, Math.min(computedTop, page.pageHeight - page.marginTop - table.height));
+        }
+    }
     const top =
         page.type === DocumentSkeletonPageType.CELL &&
         (positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
@@ -2828,7 +2839,7 @@ function _updateAndPositionTable(
                 break;
             }
             case TableTextWrapType.WRAP: {
-                const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop);
+                const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop, sectionBreakConfig.documentCompatibilityPolicy);
                 if (wrapTablePosition != null) {
                     table.top = wrapTablePosition.top;
                     table.left = wrapTablePosition.left;
@@ -2865,16 +2876,14 @@ function _updateAndPositionTable(
     }
 
     const verticalPosition = tableSource.position?.positionV;
-    const usesPhysicalPageBounds = tableSource.textWrap === TableTextWrapType.WRAP &&
-        verticalPosition?.relativeFrom === ObjectRelativeFromV.PAGE &&
-        (verticalPosition.posOffset != null || verticalPosition.align != null || verticalPosition.percent != null) &&
-        top < 0;
+    const documentStyle = ctx.dataModel?.documentStyle;
+    const legacyWordLayout = isLegacyWordCompatibilityMode(Number(documentStyle?.compatibilitySettings?.compatibilityMode));
+    const floating = tableSource.textWrap === TableTextWrapType.WRAP;
+    // A legacy page-anchored table can occupy either paper margin.
+    const usesPhysicalPageBounds = floating && verticalPosition?.relativeFrom === ObjectRelativeFromV.PAGE &&
+        (top < 0 || (legacyWordLayout && page.type === DocumentSkeletonPageType.BODY && localTop + height > section.height));
     const fitsPhysicalPage = usesPhysicalPageBounds &&
         top + height <= page.pageHeight - page.marginTop + LINE_LAYOUT_OVERFLOW_TOLERANCE;
-    const documentStyle = ctx.dataModel?.documentStyle;
-    const wordCompatibilityMode = Number(documentStyle?.compatibilitySettings?.compatibilityMode);
-    const legacyWordLayout = isLegacyWordCompatibilityMode(wordCompatibilityMode);
-    const floating = tableSource.textWrap === TableTextWrapType.WRAP;
     // Keep an already split Word table on its anchor page when there is room
     // for its first rows. Choose the row break using the current layout.
     const renderedTableBreak = floating && legacyWordLayout &&
@@ -2997,6 +3006,8 @@ function _updateAndPositionTable(
                     section.columns.length > 1 &&
                     page.type === DocumentSkeletonPageType.BODY &&
                     page.isNaturalPageOverflow === true &&
+                    // In legacy Word layout the following text can use the next column.
+                    !legacyWordLayout &&
                     isTextAnchoredVertical &&
                     localTop + height > section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE
                 )

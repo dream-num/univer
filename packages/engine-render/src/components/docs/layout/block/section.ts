@@ -188,13 +188,15 @@ export function rollbackSectionPages(
                 }
 
                 if (findFirstDirtyLine) {
-                    let columnSplitIndex = column.lines.length ? columnIndex + 1 : columnIndex;
-                    columnSplitIndex = Math.max(columnSplitIndex, 1);
-                    const preColumnIndex = columnSplitIndex - 1;
-                    if (preColumnIndex >= 0) {
-                        section.columns[preColumnIndex].isFull = false;
+                    // Reflow invalidates line content. Later columns retain their section-defined widths and offsets.
+                    if (column.lines.length === 0 && columnIndex > 0) {
+                        section.columns[columnIndex - 1].isFull = false;
                     }
-                    section.columns.splice(columnSplitIndex);
+                    column.isFull = false;
+                    for (let i = columnIndex + 1; i < section.columns.length; i++) {
+                        section.columns[i].lines.length = 0;
+                        section.columns[i].isFull = false;
+                    }
                     break;
                 }
             }

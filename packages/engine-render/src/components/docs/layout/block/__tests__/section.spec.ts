@@ -116,6 +116,11 @@ describe('section', () => {
                             { paragraphIndex: 4 },
                             { paragraphIndex: 10 },
                         ],
+                    }, {
+                        left: 100,
+                        width: 160,
+                        isFull: true,
+                        lines: [{ paragraphIndex: 15 }],
                     }],
                 }],
                 skeTables: new Map([
@@ -129,6 +134,7 @@ describe('section', () => {
 
             expect([...page.skeTables.keys()]).toEqual(['before', 'retained#-#0']);
             expect(page.sections[0].columns[0].lines).toEqual([{ paragraphIndex: 4 }]);
+            expect(page.sections[0].columns[1]).toEqual({ left: 100, width: 160, isFull: false, lines: [] });
         });
 
         it('opens a new page when paragraphsOpenNewPage contains the paragraph endIndex', () => {

@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         review: {
+            codeLanguage: '코드 블록 언어',
+            calloutBackground: '콜아웃 배경색',
             fieldCode: '필드 코드',
             tabMark: '탭 문자',
             lineBreak: '줄 바꿈',

@@ -31,6 +31,7 @@ import { getRemovableInsertionSpans } from '../revision-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
 import { getParagraphSplitByInsert, hasParagraphContainerBoundary, RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
+import { decideCompetingBlockSettings } from './block-setting-revision';
 import { captureReferenceUpdates, rejectFieldCodeEdit, updateReviewedFieldCaches } from './field-code-revision';
 import { captureFormatChanges, continueFormatRevision, rebaseFollowingFormats, restoreFormatActions } from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
@@ -628,7 +629,9 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         if (reject) actions = rejectFieldCodeEdit(body, revisionId, revision, updates);
     } else if (revision.kind === 'format') {
         updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
-        if (reject) actions = restoreFormatActions(body, revision);
+        const competing = revision.target === 'blockSetting' && decideCompetingBlockSettings(body, revisionId, revision, reject, updates);
+        if (competing) actions = competing;
+        else if (reject) actions = restoreFormatActions(body, revision);
         for (const [id, deletion] of Object.entries(body.revisions!)) {
             if (!('at' in deletion) || !deletion.sourceFormats?.some((part) => part.revisionId === revisionId)) continue;
             const spans = deletion.sourceFormats.filter((part) => part.revisionId === revisionId);

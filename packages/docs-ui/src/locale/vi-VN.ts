@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         review: {
+            codeLanguage: 'Ngôn ngữ khối mã',
+            calloutBackground: 'Nền khối chú thích',
             fieldCode: 'Mã trường',
             tabMark: 'Ký tự tab',
             lineBreak: 'Ngắt dòng',

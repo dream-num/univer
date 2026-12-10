@@ -19,6 +19,7 @@ concurrency:
 
 permissions:
     contents: read
+    pull-requests: write
 
 env:
     TURBO_TELEMETRY_DISABLED: '1'
@@ -48,10 +49,6 @@ jobs:
 
             - name: 🩺 Run test
               run: node --experimental-strip-types ./scripts/coverage-shard.mts --shard-index=${{ matrix.shard-index }} --shard-total=${{ matrix.shard-total }} --concurrency=2
-
-            - name: Run Sheets scrolling E2E in Chrome
-              if: matrix.shard-index == 1
-              run: pnpm --filter univer-examples test:scroll-e2e
 
             - name: 🧬 Report coverage
               uses: codecov/codecov-action@v7

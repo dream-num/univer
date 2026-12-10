@@ -81,6 +81,16 @@ interface ISparseExtensionFeatureFlags {
     selectionProtectionRanges: IRange[];
 }
 
+function getScrollDisplacementScale(native: number, zoom: number, pixelRatio: number): number {
+    const logical = zoom * pixelRatio;
+    // Some canvases also round the product after rounding each scale operand.
+    if (native === Math.fround(Math.fround(zoom) * Math.fround(pixelRatio))
+        || Math.abs(native - logical) <= Math.abs(logical) * 2 ** -23) {
+        return logical;
+    }
+    return native;
+}
+
 function pushSparseCellRange(ranges: IRange[], row: number, col: number) {
     const last = ranges[ranges.length - 1];
     if (last && last.startRow === row && last.endRow === row && last.endColumn + 1 === col) {
@@ -1100,11 +1110,8 @@ export class Spreadsheet extends SheetComponent {
         }
         const current = this._getScrollCacheState(mainCtx, viewportInfo);
         const sceneScale = this.getScene().getAncestorScale();
-        const logicalScaleX = sceneScale.scaleX * canvas.getPixelRatio();
-        const logicalScaleY = sceneScale.scaleY * canvas.getPixelRatio();
-        // Canvas can round the scene and DPR separately before composing its scale.
-        const displacementScaleX = Math.abs(a - logicalScaleX) <= Math.abs(logicalScaleX) * 2 ** -23 ? logicalScaleX : a;
-        const displacementScaleY = Math.abs(d - logicalScaleY) <= Math.abs(logicalScaleY) * 2 ** -23 ? logicalScaleY : d;
+        const displacementScaleX = getScrollDisplacementScale(a, sceneScale.scaleX, previous.pixelRatio);
+        const displacementScaleY = getScrollDisplacementScale(d, sceneScale.scaleY, previous.pixelRatio);
         // The repair strips cover one rounding pixel, not precision loss at very large coordinates.
         return Math.abs(current.left - previous.left - viewportInfo.diffX * displacementScaleX) <= 1 + 1e-6
             && Math.abs(current.top - previous.top - viewportInfo.diffY * displacementScaleY) <= 1 + 1e-6

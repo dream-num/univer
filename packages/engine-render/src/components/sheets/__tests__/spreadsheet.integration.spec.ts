@@ -2540,6 +2540,8 @@ describe('spreadsheet integration', () => {
     });
 
     it.each([
+        { zoom: 1.05, pixelRatio: 1.05 },
+        { zoom: 1.2, pixelRatio: 1.07 },
         { zoom: 1.33, pixelRatio: 2 },
         { zoom: 1.34, pixelRatio: 2 },
         { zoom: 1.35, pixelRatio: 2 },
@@ -2550,7 +2552,7 @@ describe('spreadsheet integration', () => {
         { zoom: 0.8, pixelRatio: 1.6 },
         { zoom: 0.9, pixelRatio: 1.6 },
         { zoom: 1.5, pixelRatio: 1.6 },
-    ].flatMap((scale) => ['x', 'y'].flatMap((axis) => ['rounded', 'composed'].map((precision) => ({ ...scale, axis, precision })))))(
+    ].flatMap((scale) => ['x', 'y'].flatMap((axis) => (['rounded', 'composed', 'roundedProduct'] as const).map((precision) => ({ ...scale, axis, precision })))))(
         'preserves the one-pixel scroll allowance with $precision Float32 scales at $zoom / $pixelRatio on $axis',
         ({ zoom, pixelRatio, axis, precision }) => {
             const { spreadsheet, skeleton, viewport, scene, mainCanvas } = fixture;
@@ -2559,7 +2561,8 @@ describe('spreadsheet integration', () => {
             scene.setScaleValueOnly(zoom, zoom);
             const ctx = mainCanvas.getContext();
             const logicalScale = zoom * pixelRatio;
-            const nativeScale = precision === 'composed' ? Math.fround(zoom) * Math.fround(pixelRatio) : Math.fround(logicalScale);
+            const composed = Math.fround(zoom) * Math.fround(pixelRatio);
+            const nativeScale = { composed, rounded: Math.fround(logicalScale), roundedProduct: Math.fround(composed) }[precision];
             const position = createBound(46 * zoom, 24 * zoom, 420, 240);
             ctx.setTransform(nativeScale, 0, 0, nativeScale, 0, 0);
             spreadsheet.renderByViewports(ctx, createViewportInfo(scene, canvas, { viewPortPosition: position }), skeleton);

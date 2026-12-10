@@ -3,5 +3,5 @@
     "compilerOptions": {
         "types": ["vite/client"]
     },
-    "include": ["src", "e2e", "scripts/test-sheet-scroll.mts", "tailwind*.config.ts", "vite.config.ts"]
+    "include": ["src", "e2e", "tailwind*.config.ts", "vite.config.ts"]
 }

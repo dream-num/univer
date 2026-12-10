@@ -1,11 +1,10 @@
 import type { ICellData, ITextRun } from '@univerjs/core';
 import type { Documents, Spreadsheet } from '@univerjs/engine-render';
-import { BooleanNumber, LocaleType, WrapStrategy } from '@univerjs/core';
+import { BooleanNumber, HorizontalAlign, LocaleType, TextDecoration, WrapStrategy } from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import enUS from '@univerjs/preset-sheets-core/locales/en-US';
 import { createUniver } from '@univerjs/presets';
-import '../src/sheets/global.css';
 
 function richCell(text: string, runs: number, shrink: boolean): ICellData {
     const textRuns: ITextRun[] = Array.from({ length: runs }, (_, i) => ({
@@ -27,17 +26,23 @@ const { univer, univerAPI } = createUniver({
 const text = 'Rich text scroll sample';
 const params = new URLSearchParams(location.search);
 const denseShrink = params.has('dense-shrink');
-const allDecorated = params.has('all-decorated');
+const wave = params.has('wave');
+const allDecorated = wave || params.has('all-decorated');
 const decorationColor = '#7246ab';
 const runs = Number(params.get('runs') ?? 1);
 const cells = Array.from({ length: denseShrink ? 100 : 48 }, (_, row) => Array.from({ length: 20 }, (_, col) => {
-    const cell = richCell(denseShrink ? `R${row + 1} C${col + 1} · Sample text` : text, runs, denseShrink || col === 0);
+    const cell = richCell(denseShrink ? `R${row + 1} C${col + 1} · ${wave ? '好👨‍👨‍👦ी שָׁל :) Rôj' : 'Sample text'}` : text, runs, denseShrink || col === 0);
+    if (wave) Object.assign(cell.s!, { ht: HorizontalAlign.CENTER, it: BooleanNumber.TRUE });
     if (denseShrink && (allDecorated || (row % 4 === 0 && col % 2 === 0))) {
         const styles = cell.p!.body!.textRuns!;
         styles[0].ts!.ul = allDecorated
             ? { s: BooleanNumber.TRUE, c: BooleanNumber.FALSE, cl: { rgb: decorationColor } }
             : { s: BooleanNumber.TRUE };
         styles[styles.length - 1].ts!.st = { s: BooleanNumber.TRUE };
+        if (wave) {
+            styles[0].ts!.ul.t = TextDecoration.WAVE;
+            styles[styles.length - 1].ts!.st!.t = TextDecoration.WAVE;
+        }
     }
     return cell;
 }));
@@ -158,9 +163,9 @@ async function testSheet() {
         }
     }
 
-    async function pixels() {
+    async function pixels(snapshot?: ImageBitmap) {
         // Snapshot before readback so Chromium keeps the renderer's canvas on its original backend.
-        const before = await createImageBitmap(canvas);
+        const before = snapshot ?? await createImageBitmap(canvas);
         await force();
         const after = await createImageBitmap(canvas);
         const readback = document.createElement('canvas');
@@ -222,17 +227,30 @@ async function testSheet() {
         },
         scrollShrunkCells: async () => {
             await force();
+            let outboundY = 0;
+            let outboundFrame: ImageBitmap | undefined;
             const redraws = await countFullRedraws(spreadsheet, async () => {
                 for (let i = 1; i <= 24; i++) {
                     viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: Math.min(i, 24 - i) * 60 });
                     await settle();
+                    if (i === 12) {
+                        outboundY = viewport.viewportScrollY;
+                        outboundFrame = await createImageBitmap(canvas);
+                    }
                 }
             });
+            const returnY = viewport.viewportScrollY;
+            if (!outboundFrame) throw new Error('Missing outbound scroll frame');
+            viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: outboundY });
+            await settle();
+            const outboundPixels = await pixels(outboundFrame);
+            viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: 0 });
+            await settle();
             let shrunk = 0;
             spreadsheet.getSkeleton()!.stylesCache.fontMatrix.forValue((_row, _col, font) => {
                 if (font.shrinkScale) shrunk++;
             });
-            return { redraws, shrunk };
+            return { redraws, shrunk, outboundY, returnY, outboundPixels };
         },
         pixels,
         width: () => sheet.getColumnWidth(0),

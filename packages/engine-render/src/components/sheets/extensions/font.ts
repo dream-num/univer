@@ -21,10 +21,12 @@ import type {
     ImageSourceType,
     IRange,
     IScale,
+    IStyleBase,
+    ITextDecoration,
     Nullable,
     ObjectMatrix,
 } from '@univerjs/core';
-import { CellValueType, getDisplayValueFromCell, HorizontalAlign, Tools, WrapStrategy } from '@univerjs/core';
+import { CellValueType, getDisplayValueFromCell, HorizontalAlign, TextDecoration, Tools, WrapStrategy } from '@univerjs/core';
 import type { IBoundRectNoAngle } from '../../../basics/vector2';
 import type { UniverRenderingContext } from '../../../context';
 import type { IDocumentRenderBounds } from '../../docs/doc-component';
@@ -129,6 +131,14 @@ interface IRenderFontContext {
     textClipBound?: IBoundRectNoAngle;
 }
 
+function isWave(decoration?: ITextDecoration): boolean {
+    return !!decoration?.s && (decoration.t === TextDecoration.WAVE || decoration.t === TextDecoration.WAVY_DOUBLE || decoration.t === TextDecoration.WAVY_HEAVY);
+}
+
+function hasWave(style?: Nullable<IStyleBase>): boolean {
+    return !!style && (isWave(style.ul) || isWave(style.st) || isWave(style.ol) || isWave(style.bbl));
+}
+
 export class Font extends SheetExtension {
     override readonly viewportCacheReusable = this.constructor === Font;
 
@@ -172,7 +182,10 @@ export class Font extends SheetExtension {
                 if (font?.documentSkeleton && font.shrinkScale && font.wrapStrategy === WrapStrategy.CLIP
                     && !font.vertexAngle && !font.centerAngle && !font.cellData?.fontRenderExtension
                     && !font.documentSkeleton.getViewModel().getDataModel().getDrawingsOrder()?.length) {
-                    return;
+                    // Wavy decorations use native multi-segment paths and need the full cell clip.
+                    if (!hasWave(font.style) && !font.cellData?.p?.body?.textRuns?.some((run) => hasWave(run.ts))) {
+                        return;
+                    }
                 }
             }
             const cell = skeleton.getCellWithCoordByIndex(row, column, false);

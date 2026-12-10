@@ -95,19 +95,21 @@ describe('render primitive raster cache', () => {
     it('rotates transient decoration surfaces and caches repeated physical strokes', () => {
         const smallCache = injector.createInstance(RenderPrimitiveCache, 2);
         const image = vi.spyOn(native, 'drawImage');
+        const clip = { left: 0, top: 0, right: 100, bottom: 20 };
         const draw = (end: number) => smallCache.draw(ctx, () => {
             ctx.beginPath();
             ctx.moveTo(2, 5);
             ctx.lineTo(end, 5);
             ctx.stroke();
-        }, { left: 0, top: 0, right: 100, bottom: 20 }, undefined, true);
+        }, clip, undefined, true);
         try {
+            draw(31);
             draw(31);
             draw(31);
             draw(31);
             draw(21);
             draw(17);
-            const [first, promoted, hit, second, recycled] = image.mock.calls;
+            const [, first, promoted, hit, second, recycled] = image.mock.calls;
             expect(hit[0]).toBe(promoted[0]);
             expect(hit[0]).not.toBe(first[0]);
             expect(second[0]).not.toBe(first[0]);
@@ -116,6 +118,14 @@ describe('render primitive raster cache', () => {
             expect(recycled[3]).toBeLessThan(first[3]);
             expect(recycled.slice(7)).toEqual(recycled.slice(3, 5));
             expect((hit[0] as HTMLCanvasElement).getContext('2d')!.stroke).toHaveBeenCalledTimes(1);
+            // An undecorated document between two cells keeps both strokes on the transient path.
+            smallCache.draw(ctx, () => {}, clip, undefined, true);
+            draw(23);
+            smallCache.draw(ctx, () => {}, clip, undefined, true);
+            draw(23);
+            const [isolated, repeated] = image.mock.calls.slice(-2);
+            expect(repeated[0]).toBe(isolated[0]);
+            expect(repeated).toHaveLength(9);
             smallCache.clear();
             for (const [source] of image.mock.calls) {
                 expect((source as HTMLCanvasElement).width).toBe(0);

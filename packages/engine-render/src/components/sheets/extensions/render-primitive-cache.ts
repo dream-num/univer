@@ -101,6 +101,8 @@ export class RenderPrimitiveCache extends Disposable {
     private readonly _recentTextStrokes = new Set<string>();
     private readonly _textStrokeCanvases: HTMLCanvasElement[] = [];
     private _nextTextStroke = 0;
+    private _lastTextHadStroke = false;
+    private _adjacentDecoratedText = false;
     private readonly _textPages = new Set<ITextPage>();
     private readonly _pendingTextBitmaps = new Set<IStrokeBitmap>();
     private readonly _textRasterPool: HTMLCanvasElement[] = [];
@@ -117,6 +119,10 @@ export class RenderPrimitiveCache extends Disposable {
             || (colorSpace && colorSpace !== 'srgb')) {
             draw();
             return;
+        }
+        if (this._drawDepth === 0 && stabilizeText && textClipBound) {
+            this._adjacentDecoratedText = this._lastTextHadStroke;
+            this._lastTextHadStroke = false;
         }
         const previousTextClipBound = this._textClipBound;
         const previousRasterClipBound = this._rasterClipBound;
@@ -159,6 +165,8 @@ export class RenderPrimitiveCache extends Disposable {
         this._recentTextStrokes.clear();
         this._textStrokeCanvases.length = 0;
         this._nextTextStroke = 0;
+        this._lastTextHadStroke = false;
+        this._adjacentDecoratedText = false;
         this._textPages.clear();
         this._pendingTextBitmaps.clear();
         this._textRasterPool.length = 0;
@@ -273,38 +281,42 @@ export class RenderPrimitiveCache extends Disposable {
         const localX1 = x1 - left;
         const localY1 = y1 - top;
         const dash = native.getLineDash();
-        const key = JSON.stringify([
-            Math.round(localX0 * 1e6) / 1e6,
-            Math.round(localY0 * 1e6) / 1e6,
-            Math.round(localX1 * 1e6) / 1e6,
-            Math.round(localY1 * 1e6) / 1e6,
-            width,
-            height,
-            native.lineWidth * m.a,
-            native.strokeStyle,
-            native.lineCap,
-            native.lineJoin,
-            native.miterLimit,
-            dash.map((value) => value * m.a),
-            native.lineDashOffset * m.a,
-            path.closed,
-        ]);
-        let bitmap = this._bitmaps.get(key);
-        let useScratch = false;
-        if (!bitmap) {
-            if (this._stabilizeText && this._textClipBound && y0 === y1 && x0 !== x1
-                && width <= TEXT_STROKE_WIDTH && height <= TEXT_STROKE_HEIGHT) {
-                // The second occurrence earns a cached bitmap with this exact geometry and style.
-                useScratch = !this._recentTextStrokes.delete(key);
+        const shortDecoration = this._stabilizeText && this._textClipBound && y0 === y1 && x0 !== x1
+            && width <= TEXT_STROKE_WIDTH && height <= TEXT_STROKE_HEIGHT;
+        if (shortDecoration) this._lastTextHadStroke = true;
+        // Isolated decorated cells do not justify per-stroke keys and persistent bitmap allocations.
+        let key = shortDecoration && !this._adjacentDecoratedText
+            ? undefined
+            : JSON.stringify([
+                Math.round(localX0 * 1e6) / 1e6,
+                Math.round(localY0 * 1e6) / 1e6,
+                Math.round(localX1 * 1e6) / 1e6,
+                Math.round(localY1 * 1e6) / 1e6,
+                width,
+                height,
+                native.lineWidth * m.a,
+                native.strokeStyle,
+                native.lineCap,
+                native.lineJoin,
+                native.miterLimit,
+                dash.map((value) => value * m.a),
+                native.lineDashOffset * m.a,
+                path.closed,
+            ]);
+        let bitmap = key === undefined ? undefined : this._bitmaps.get(key);
+        if (!bitmap && shortDecoration && key !== undefined && !this._recentTextStrokes.delete(key)) {
+            // Admit a repeated physical stroke; keep first occurrences off the bitmap eviction queue.
+            if (this._recentTextStrokes.size >= Math.min(this._maxEntries, TEXT_RASTER_POOL_SIZE)) {
+                this._recentTextStrokes.clear();
             }
+            this._recentTextStrokes.add(key);
+            key = undefined;
+        }
+        const useScratch = key === undefined;
+        if (!bitmap) {
             let canvas: HTMLCanvasElement;
             if (useScratch) {
-                // One-off fractional strokes should not evict reusable bitmaps.
-                if (this._recentTextStrokes.size >= Math.min(this._maxEntries, MAX_CANVASES)) {
-                    this._recentTextStrokes.clear();
-                }
-                this._recentTextStrokes.add(key);
-                canvas = this._nextTextStrokeCanvas();
+                canvas = this._getTextStrokeCanvas(this._adjacentDecoratedText);
             } else {
                 this._trim(width * height);
                 canvas = createCanvasElement();
@@ -359,7 +371,7 @@ export class RenderPrimitiveCache extends Disposable {
                 paint.stroke();
             }
             bitmap = { canvas, pixels: width * height };
-            if (!useScratch) {
+            if (key !== undefined) {
                 this._bitmaps.set(key, bitmap);
                 this._pixels += bitmap.pixels;
                 this._canvasCount++;
@@ -380,10 +392,12 @@ export class RenderPrimitiveCache extends Disposable {
         }
     }
 
-    private _nextTextStrokeCanvas(): HTMLCanvasElement {
+    private _getTextStrokeCanvas(rotate: boolean): HTMLCanvasElement {
         // Rotate surfaces so consecutive GPU copies need not wait for one source to be rewritten.
-        const index = this._nextTextStroke;
-        this._nextTextStroke = (index + 1) % Math.max(1, Math.min(this._maxEntries, TEXT_RASTER_POOL_SIZE));
+        const index = rotate ? this._nextTextStroke : 0;
+        if (rotate) {
+            this._nextTextStroke = (index + 1) % Math.max(1, Math.min(this._maxEntries, TEXT_RASTER_POOL_SIZE));
+        }
         let canvas = this._textStrokeCanvases[index];
         if (!canvas) {
             canvas = createCanvasElement();

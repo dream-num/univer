@@ -92,6 +92,28 @@ describe('render primitive raster cache', () => {
         expect(image).toHaveBeenCalledTimes(scaled ? 1 : 0);
     });
 
+    it('reuses one surface for different scaled decoration strokes and copies only their painted bounds', () => {
+        const image = vi.spyOn(native, 'drawImage');
+        const draw = (end: number) => cache.draw(ctx, () => {
+            ctx.beginPath();
+            ctx.moveTo(2, 5);
+            ctx.lineTo(end, 5);
+            ctx.stroke();
+        }, { left: 0, top: 0, right: 100, bottom: 20 }, undefined, true);
+        draw(31);
+        draw(17);
+        const [first, second] = image.mock.calls;
+        const surface = first[0] as HTMLCanvasElement;
+        expect(second[0]).toBe(surface);
+        expect(second.slice(1, 3)).toEqual([0, 0]);
+        expect(second[3]).toBeLessThan(first[3]);
+        expect(second.slice(7)).toEqual(second.slice(3, 5));
+        expect(surface.getContext('2d')!.clearRect).toHaveBeenCalledTimes(2);
+        cache.clear();
+        expect(surface.width).toBe(0);
+        expect(surface.height).toBe(0);
+    });
+
     it('reuses identical physical strokes after integral translations and restores the native context', () => {
         const stroke = vi.spyOn(native, 'stroke');
         const image = vi.spyOn(native, 'drawImage');

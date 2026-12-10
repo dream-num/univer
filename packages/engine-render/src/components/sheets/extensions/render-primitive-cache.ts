@@ -27,6 +27,8 @@ const MAX_CANVASES = 1024;
 const TEXT_PAGE_WIDTH = 256;
 const TEXT_PAGE_HEIGHT = 64;
 const TEXT_RASTER_POOL_SIZE = 64;
+const TEXT_STROKE_WIDTH = 128;
+const TEXT_STROKE_HEIGHT = 16;
 
 interface ITextPageRow {
     y: number;
@@ -96,6 +98,7 @@ export class RenderPrimitiveCache extends Disposable {
     private _rasterClipBound?: IBoundRectNoAngle;
     private _stabilizeText = false;
     private _textClipRepairCanvas?: HTMLCanvasElement;
+    private _textStrokeCanvas?: HTMLCanvasElement;
     private readonly _textPages = new Set<ITextPage>();
     private readonly _pendingTextBitmaps = new Set<IStrokeBitmap>();
     private readonly _textRasterPool: HTMLCanvasElement[] = [];
@@ -137,6 +140,10 @@ export class RenderPrimitiveCache extends Disposable {
 
     clear(): void {
         const canvases = new Set(Array.from(this._bitmaps.values(), (bitmap) => bitmap.canvas));
+        if (this._textStrokeCanvas) {
+            canvases.add(this._textStrokeCanvas);
+            this._textStrokeCanvas = undefined;
+        }
         for (const page of this._textPages) {
             canvases.add(page.canvas);
         }
@@ -262,32 +269,52 @@ export class RenderPrimitiveCache extends Disposable {
         const localX1 = x1 - left;
         const localY1 = y1 - top;
         const dash = native.getLineDash();
-        const key = JSON.stringify([
-            Math.round(localX0 * 1e6) / 1e6,
-            Math.round(localY0 * 1e6) / 1e6,
-            Math.round(localX1 * 1e6) / 1e6,
-            Math.round(localY1 * 1e6) / 1e6,
-            width,
-            height,
-            native.lineWidth * m.a,
-            native.strokeStyle,
-            native.lineCap,
-            native.lineJoin,
-            native.miterLimit,
-            dash.map((value) => value * m.a),
-            native.lineDashOffset * m.a,
-            path.closed,
-        ]);
-        let bitmap = this._bitmaps.get(key);
+        // Shrunk text can produce a distinct fractional underline or strike for nearly every glyph.
+        // Redraw these short strokes at the same local origin without retaining a canvas per geometry.
+        const useScratch = this._stabilizeText && !!this._textClipBound && y0 === y1 && x0 !== x1
+            && width <= TEXT_STROKE_WIDTH && height <= TEXT_STROKE_HEIGHT;
+        const key = useScratch
+            ? undefined
+            : JSON.stringify([
+                Math.round(localX0 * 1e6) / 1e6,
+                Math.round(localY0 * 1e6) / 1e6,
+                Math.round(localX1 * 1e6) / 1e6,
+                Math.round(localY1 * 1e6) / 1e6,
+                width,
+                height,
+                native.lineWidth * m.a,
+                native.strokeStyle,
+                native.lineCap,
+                native.lineJoin,
+                native.miterLimit,
+                dash.map((value) => value * m.a),
+                native.lineDashOffset * m.a,
+                path.closed,
+            ]);
+        let bitmap = key === undefined ? undefined : this._bitmaps.get(key);
         if (!bitmap) {
-            this._trim(width * height);
-            const canvas = createCanvasElement();
-            canvas.width = width;
-            canvas.height = height;
+            let canvas: HTMLCanvasElement;
+            if (useScratch) {
+                if (!this._textStrokeCanvas) {
+                    this._textStrokeCanvas = createCanvasElement();
+                    this._textStrokeCanvas.width = TEXT_STROKE_WIDTH;
+                    this._textStrokeCanvas.height = TEXT_STROKE_HEIGHT;
+                }
+                canvas = this._textStrokeCanvas;
+            } else {
+                this._trim(width * height);
+                canvas = createCanvasElement();
+                canvas.width = width;
+                canvas.height = height;
+            }
             const paint = canvas.getContext('2d');
             if (!paint) {
                 native.stroke();
                 return;
+            }
+            if (useScratch) {
+                paint.setTransform(1, 0, 0, 1, 0, 0);
+                paint.clearRect(0, 0, width, height);
             }
             paint.setTransform(m.a, 0, 0, m.d, 0, 0);
             paint.lineWidth = native.lineWidth;
@@ -328,15 +355,21 @@ export class RenderPrimitiveCache extends Disposable {
                 paint.stroke();
             }
             bitmap = { canvas, pixels: width * height };
-            this._bitmaps.set(key, bitmap);
-            this._pixels += bitmap.pixels;
-            this._canvasCount++;
+            if (key !== undefined) {
+                this._bitmaps.set(key, bitmap);
+                this._pixels += bitmap.pixels;
+                this._canvasCount++;
+            }
         }
         const smoothing = native.imageSmoothingEnabled;
         native.setTransform(1, 0, 0, 1, 0, 0);
         native.imageSmoothingEnabled = false;
         try {
-            native.drawImage(bitmap.canvas, left, top);
+            if (useScratch) {
+                native.drawImage(bitmap.canvas, 0, 0, width, height, left, top, width, height);
+            } else {
+                native.drawImage(bitmap.canvas, left, top);
+            }
         } finally {
             native.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
             native.imageSmoothingEnabled = smoothing;

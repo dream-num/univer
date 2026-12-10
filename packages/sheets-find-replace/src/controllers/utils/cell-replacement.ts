@@ -109,12 +109,11 @@ function getInheritedNumberFormat(
     cell: ICellDataForSheetInterceptor
 ): string | undefined {
     const tableFormat = cell.themeStyle?.n;
-    if (tableFormat !== undefined && cell.interceptorStyle?.n !== undefined) {
-        return cell.interceptorStyle.n?.pattern;
+    if (tableFormat !== undefined) {
+        return cell.interceptorStyle?.n !== undefined ? cell.interceptorStyle.n?.pattern : tableFormat?.pattern;
     }
 
     if (
-        tableFormat === undefined &&
         typeof worksheet.getRowStyle === 'function' &&
         worksheet.getRowStyle(row)?.n === undefined &&
         worksheet.getColumnStyle(column)?.n === undefined &&
@@ -123,7 +122,8 @@ function getInheritedNumberFormat(
         return undefined;
     }
 
-    return worksheet.getComposedCellStyleByCellData(row, column, { themeStyle: cell.themeStyle }).n?.pattern;
+    const inherited = worksheet.getComposedCellStyleByCellData(row, column, undefined).n?.pattern;
+    return isTextFormat(inherited) ? inherited : undefined;
 }
 
 export function getEffectiveNumberFormat(
@@ -183,6 +183,10 @@ function readFormatSection(tokens: numfmt.FormatToken[]): IFormatSection {
     };
 }
 
+function isSafeNumfmtPattern(pattern: string): boolean {
+    return !isDefaultFormat(pattern) && !(pattern in Object.prototype) && numfmt.isValidFormat(pattern);
+}
+
 function getNumericSections(pattern: string, cache: ICellReplacementOptions['sections']): IFormatSection[] {
     const cached = cache.get(pattern);
     if (cached) {
@@ -190,7 +194,7 @@ function getNumericSections(pattern: string, cache: ICellReplacementOptions['sec
     }
 
     const sections: IFormatSection[] = [];
-    if (!isDefaultFormat(pattern) && numfmt.isValidFormat(pattern)) {
+    if (isSafeNumfmtPattern(pattern)) {
         let tokens: numfmt.FormatToken[] = [];
         for (const token of numfmt.tokenize(pattern)) {
             if (token.type === numfmt.tokenTypes.BREAK) {
@@ -270,13 +274,17 @@ function serializeDuration(serial: number, decimal: string): string {
 }
 
 function getTemporalFormat(pattern: string, serial: number): ITemporalFormat | null {
-    // Use Core's canonical editor pattern for the selected section with a 24-hour clock.
-    const editPattern = numfmt.getDateTimeEditPattern(pattern, serial)?.replace(/^(?:AM\/PM|A\/P) | (?:AM\/PM|A\/P)$/i, '');
-    if (editPattern) {
-        const kind = numfmt.getFormatInfo(editPattern).type;
-        if (kind === 'date' || kind === 'time' || kind === 'datetime') {
-            return { kind, pattern: editPattern };
+    try {
+        // Use Core's canonical editor pattern for the selected section with a 24-hour clock.
+        const editPattern = numfmt.getDateTimeEditPattern(pattern, serial)?.replace(/^(?:AM\/PM|A\/P) | (?:AM\/PM|A\/P)$/i, '');
+        if (editPattern) {
+            const kind = numfmt.getFormatInfo(editPattern).type;
+            if (kind === 'date' || kind === 'time' || kind === 'datetime') {
+                return { kind, pattern: editPattern };
+            }
         }
+    } catch {
+        return null;
     }
     return null;
 }
@@ -454,11 +462,9 @@ function preserveUneditedSubseconds(parsedTime: number, originalTime: number, te
         return parsedTime;
     }
 
-    let adjustedSeconds = parsedTotalSeconds + subsecondDelta;
-    if (adjustedSeconds < 0) {
-        adjustedSeconds += SECONDS_PER_DAY;
-    } else if (adjustedSeconds >= SECONDS_PER_DAY) {
-        adjustedSeconds -= SECONDS_PER_DAY;
+    const adjustedSeconds = parsedTotalSeconds + subsecondDelta;
+    if (adjustedSeconds < 0 || adjustedSeconds >= SECONDS_PER_DAY) {
+        return parsedTime;
     }
     return adjustedSeconds / SECONDS_PER_DAY;
 }
@@ -562,7 +568,7 @@ export function buildReplacedCellData(
         const data: ICellData = { v: stripFloatError(parsed.v), t: CellValueType.NUMBER };
         if (parsed.z) {
             const type = numfmt.getFormatInfo(parsed.z).type;
-            if (type !== edit.kind && (!pattern || type !== numfmt.getFormatInfo(pattern).type)) {
+            if (type !== edit.kind && (!pattern || !isSafeNumfmtPattern(pattern) || type !== numfmt.getFormatInfo(pattern).type)) {
                 data.s = { n: { pattern: parsed.z } };
             }
         }

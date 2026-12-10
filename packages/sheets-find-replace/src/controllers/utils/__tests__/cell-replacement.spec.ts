@@ -137,5 +137,27 @@ describe('cell replacement', () => {
         const datetimeEdit = serializeCellForReplace(datetimeCell, 'yyyy-mm-dd hh:mm:ss', context)!;
         expect(buildReplacedCellData('2024-07-09 13:24:35', datetimeCell, 'yyyy-mm-dd hh:mm:ss', datetimeEdit, context).v).toBeCloseTo(45482 + 48275 / 86400, 9);
         expect(buildReplacedCellData('2025-07-09 13:24:30.000', datetimeCell, 'yyyy-mm-dd hh:mm:ss', datetimeEdit, context).v).toBeCloseTo(45847 + 48270 / 86400, 9);
+
+        const midnightCarryCell = { v: 45482 + 59.75 / 86400, t: CellValueType.NUMBER };
+        const midnightCarryEdit = serializeCellForReplace(midnightCarryCell, 'yyyy-mm-dd hh:mm:ss', context)!;
+        expect(midnightCarryEdit.text).toBe('2024-07-09 00:01:00');
+        expect(buildReplacedCellData('2024-07-09 00:00:00', midnightCarryCell, 'yyyy-mm-dd hh:mm:ss', midnightCarryEdit, context)).toEqual({
+            v: 45482,
+            t: CellValueType.NUMBER,
+        });
+    });
+
+    it('ignores Object.prototype keys when inspecting number format patterns', () => {
+        const context = options();
+        for (const pattern of ['constructor', 'toString', '__proto__']) {
+            const cell = { v: 123, t: CellValueType.NUMBER };
+            const edit = serializeCellForReplace(cell, pattern, context)!;
+            expect(edit).toEqual({ text: '123' });
+            expect(buildReplacedCellData('50%', cell, pattern, edit, context)).toEqual({
+                v: 0.5,
+                t: CellValueType.NUMBER,
+                s: { n: { pattern: '0%' } },
+            });
+        }
     });
 });

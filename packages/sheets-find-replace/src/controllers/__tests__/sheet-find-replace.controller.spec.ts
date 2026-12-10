@@ -752,6 +752,7 @@ describe('SheetFindModel workbook replacement', () => {
         { pattern: 'mmmmm yyyy', serial: 45482 + 48270.125 / 86400, find: '2024', replacement: '2025', expected: 45847 + 48270.125 / 86400 },
         { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '2024', replacement: '2025', expected: 45847 + 48270.125 / 86400 },
         { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '13:', replacement: '14:', expected: 45482 + 51870.125 / 86400 },
+        { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 59.75 / 86400, find: '01:', replacement: '00:', expected: 45482 },
         { pattern: '[h]:mm', serial: 1.25, find: '30', replacement: '31', expected: 31 / 24 },
     ])('edits the serial using the active $pattern section', async ({ pattern, serial, find, replacement, expected }) => {
         const { model, worksheet } = createWorkbookModel({ 0: { v: serial, t: CellValueType.NUMBER, s: { n: { pattern } } } });
@@ -891,6 +892,48 @@ describe('SheetFindModel workbook replacement', () => {
         model.start({ ...baseQuery, findString: '00456', matchesTheWholeCell: true });
         await expect(model.replaceAll('00789')).resolves.toEqual({ success: 1, failure: 0 });
         expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '00789', t: CellValueType.STRING });
+
+        worksheet.setRowStyle(0, { n: { pattern: '0.0' } });
+        model.start({ ...baseQuery, findString: '00789', matchesTheWholeCell: true });
+        await expect(model.replaceAll('00999')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 999, t: CellValueType.NUMBER });
+    });
+
+    it('keeps row-inherited non-text formats aligned with the display controller', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 45482, t: CellValueType.NUMBER },
+            1: { v: 0.5, t: CellValueType.NUMBER },
+        });
+        worksheet.setRowStyle(0, { n: { pattern: 'yyyy' } });
+        expect(worksheet.getCell(0, 0)?.v).toBe(45482);
+        model.start({ ...baseQuery, findString: '45482', matchesTheWholeCell: true });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('45483')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45483, t: CellValueType.NUMBER });
+
+        worksheet.setRowStyle(0, { n: { pattern: '0%' } });
+        expect(worksheet.getCell(0, 1)?.v).toBe(0.5);
+        model.start({ ...baseQuery, findString: '0.5', matchesTheWholeCell: true });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('0.75')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 0.75, t: CellValueType.NUMBER });
+    });
+
+    it('handles Object.prototype number format pattern names without throwing', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 123, t: CellValueType.NUMBER, s: { n: { pattern: 'constructor' } } },
+            1: { v: 123, t: CellValueType.NUMBER, s: { n: { pattern: 'toString' } } },
+        });
+        model.start({ ...baseQuery, findString: '123', findBy: FindBy.FORMULA, matchesTheWholeCell: true });
+        expect(model.matchesCount).toBe(2);
+        await expect(model.replaceAll('456')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 456, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 456, t: CellValueType.NUMBER });
+
+        model.start({ ...baseQuery, findString: '456', findBy: FindBy.VALUE, matchesTheWholeCell: true });
+        await expect(model.replaceAll('50%')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 0.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCellStyle(0, 0)?.n?.pattern).toBe('0%');
     });
 
     it('uses the standard input types and keeps literal replacement text through the write command', async () => {

@@ -436,7 +436,7 @@ describe('documents render', () => {
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('repaints revisions in the active theme without recoloring authored text or print in flavor %i', (documentFlavor) => {
         const author = { name: 'Ada' };
         const source = { part: 'word/document.xml', authorIndex: 0 };
-        const { injector, viewModel, dataModel } = createParagraphLayoutTestBed('XI', { documentStyle: { documentFlavor }, body: {
+        const { injector, dataModel } = createParagraphLayoutTestBed('XI', { documentStyle: { documentFlavor }, body: {
             textRuns: [
                 { st: 0, ed: 1, ts: { cl: { rgb: '#D13438' } } },
                 { st: 1, ed: 2, ts: { textFill: { type: 'solid', color: '#884488' } } },
@@ -447,7 +447,6 @@ describe('documents render', () => {
             },
         } });
         const snapshot = JSON.stringify(dataModel.getSnapshot());
-        injector.add([DocumentSkeleton, { useFactory: () => DocumentSkeleton.create(viewModel, injector.get(LocaleService)) }]);
         const skeleton = injector.get(DocumentSkeleton);
         const screen = injector.createInstance(Documents, 'screen', skeleton);
         const paper = injector.createInstance(Documents, 'paper', skeleton);

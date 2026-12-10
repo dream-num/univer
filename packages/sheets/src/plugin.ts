@@ -15,7 +15,6 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import type { IUniverSheetsConfig } from './config/config';
 import {
     AUTO_HEIGHT_FOR_MERGED_CELLS,
     DependentOn,
@@ -32,6 +31,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import type { IUniverSheetsConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginConfig, SHEETS_PLUGIN_CONFIG_KEY } from './config/config';
 import { ActiveWorksheetController } from './controllers/active-worksheet.controller';
@@ -69,6 +69,7 @@ import {
 import { WorksheetPermissionService } from './services/permission/worksheet-permission/worksheet-permission.service';
 import { SheetRangeThemeService } from './services/range-theme.service';
 import { RefRangeService } from './services/ref-range/ref-range.service';
+import { RuntimeSpanService } from './services/runtime-span/runtime-span.service';
 import { SheetsSelectionsService } from './services/selections/selection.service';
 import { SheetInterceptorService } from './services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from './skeleton/skeleton.service';
@@ -129,6 +130,7 @@ export class UniverSheetsPlugin extends Plugin {
             [SheetInterceptorService],
             [SheetRangeThemeService],
             [SheetSkeletonService],
+            [RuntimeSpanService],
 
             // controllers
             [BasicWorksheetController],

@@ -469,7 +469,7 @@ export class Spreadsheet extends SheetComponent {
         if (!spreadsheetSkeleton || spreadsheetSkeleton.getDisplayProjection()?.placeholder) {
             return;
         }
-        const hasMergeData = spreadsheetSkeleton.worksheet.getMergeData().length > 0;
+        const hasMergeData = spreadsheetSkeleton.worksheet.hasMergedCells();
         const parentScale = this.getParentScale();
 
         const diffRanges = this._refreshIncrementalState && viewportInfo.diffBounds
@@ -744,7 +744,7 @@ export class Spreadsheet extends SheetComponent {
         const isScrollJumpOutsideCache =
             Math.abs(diffX) * scaleX >= cacheCanvas.getWidth() * cachePixelRatio ||
             Math.abs(diffY) * scaleY >= cacheCanvas.getHeight() * cachePixelRatio;
-        const hasMergeData = spreadsheetSkeleton.worksheet.getMergeData().length > 0;
+        const hasMergeData = spreadsheetSkeleton.worksheet.hasMergedCells();
         const isScrolling = diffX !== 0 || diffY !== 0;
         const mergeRepairBounds = this._getMergeRepairBounds(spreadsheetSkeleton, viewportInfo, hasMergeData, isScrolling);
         const repaintBounds = this._getRepaintBounds(viewportInfo, mergeRepairBounds, mainCtx);

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { Injector } from '../../../common/di';
 import { LocaleType } from '../../../types/enum/locale-type';
 import { LocaleService } from '../locale.service';
@@ -87,6 +87,18 @@ describe('LocaleService', () => {
         expect(localeService.t('withParams', '世界')).toBe('你好, 世界!');
         localeService.setLocale(LocaleType.EN_US);
         expect(localeService.t('withParams', 'World')).toBe('Hello, World!');
+    });
+
+    it('keeps dollar sequences in user-supplied arguments literal', () => {
+        const injector = new Injector([[LocaleService]]);
+        onTestFinished(() => injector.dispose());
+        const service = injector.get(LocaleService);
+        service.load(testLocales);
+        service.setLocale(LocaleType.EN_US);
+        service.setDirection('ltr');
+
+        const fieldName = "A$&B $$ $` $'";
+        expect(service.t('withParams', fieldName)).toBe(`Hello, ${fieldName}!`);
     });
 
     it('should return the key if translation is not found', () => {

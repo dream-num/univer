@@ -101,7 +101,7 @@ export class LocaleService extends Disposable {
         if (typeof resolvedValue === 'string') {
             let result = resolvedValue;
             args.forEach((arg, index) => {
-                result = result.replace(`{${index}}`, arg);
+                result = result.replace(`{${index}}`, () => arg);
             });
             return result;
         } else {

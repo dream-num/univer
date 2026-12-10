@@ -190,31 +190,31 @@ describe('test numfmt service', () => {
         const getCellRawSpy = vi.spyOn(sheet, 'getCellRaw');
 
         // Without table theme, direct format wins over interceptorStyle.n and does not reread the sheet.
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             { ...rawFormatted, interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } } },
             { unitId, subUnitId, row: 1, col: 1, workbook, rawData: rawFormatted }
         )).toEqual({ pattern: '0.00' });
 
         // General cell without format returns null without rereading the sheet.
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             rawGeneral,
             { unitId, subUnitId, row: 0, col: 0, workbook, rawData: rawGeneral }
         )).toBeNull();
 
         // When an interceptor drops cell.s, rawData.s is reused instead of rereading the sheet.
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             { v: rawFormatted.v, t: rawFormatted.t },
             { unitId, subUnitId, row: 1, col: 1, workbook, rawData: rawFormatted }
         )).toEqual({ pattern: '0.00' });
 
         // With table theme, cells without direct format inherit themeStyle.n without rereading.
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             { v: 20, t: CellValueType.NUMBER, themeStyle: { n: { pattern: '0.000' } } },
             { unitId, subUnitId, row: 0, col: 0, workbook, rawData: rawGeneral }
         )).toEqual({ pattern: '0.000' });
 
         // With table theme, interceptorStyle.n overrides themeStyle.n and explicit null resets it.
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             {
                 v: 20,
                 t: CellValueType.NUMBER,
@@ -224,7 +224,7 @@ describe('test numfmt service', () => {
             { unitId, subUnitId, row: 0, col: 0, workbook, rawData: rawGeneral }
         )).toEqual({ pattern: 'yyyy-mm-dd' });
 
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             { v: 20, t: CellValueType.NUMBER, s: { n: null }, themeStyle: { n: { pattern: '0.000' } } },
             { unitId, subUnitId, row: 0, col: 0, workbook, rawData: { v: 20, t: CellValueType.NUMBER, s: { n: null } } }
         )).toBeNull();
@@ -232,7 +232,7 @@ describe('test numfmt service', () => {
         expect(getCellRawSpy).not.toHaveBeenCalled();
 
         // Omitting rawData falls back to getValue() to read the stored cell format.
-        expect(numfmtService.getNumfmtValue?.(
+        expect(numfmtService.getNumfmtValue(
             { v: rawFormatted.v, t: rawFormatted.t },
             { unitId, subUnitId, row: 1, col: 1, workbook }
         )).toEqual({ pattern: '0.00' });

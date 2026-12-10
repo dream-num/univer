@@ -130,21 +130,6 @@ export class SheetsNumfmtCellContentController extends Disposable {
         );
     }
 
-    private _getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation & { rawData?: Nullable<ICellData> }) {
-        if (this._numfmtService.getNumfmtValue) {
-            return this._numfmtService.getNumfmtValue(cell, location);
-        }
-        const { unitId, subUnitId: sheetId, row, col, workbook } = location;
-        const tableDxfNumfmt = cell.themeStyle?.n;
-        if (tableDxfNumfmt === undefined) {
-            return workbook.getStyles().get(cell.s)?.n ?? this._numfmtService.getValue(unitId, sheetId, row, col);
-        }
-        const directNumfmt = workbook.getStyles().getStyleByCell(cell)?.n;
-        return directNumfmt !== undefined
-            ? directNumfmt
-            : this._numfmtService.getValue(unitId, sheetId, row, col) ?? tableDxfNumfmt;
-    }
-
     private _formatCell(
         cell: Nullable<ICellDataForSheetInterceptor>,
         location: ISheetLocation & { rawData?: Nullable<ICellData> }
@@ -156,7 +141,7 @@ export class SheetsNumfmtCellContentController extends Disposable {
         const { unitId, subUnitId: sheetId, row, col, workbook } = location;
         const locale = this.getLocale(workbook);
         const dateSystem = workbook.getDateSystem();
-        const numfmtValue = this._getNumfmtValue(cell, location);
+        const numfmtValue = this._numfmtService.getNumfmtValue(cell, location);
         const pattern = numfmtValue?.pattern;
         // General must preserve numeric strings such as '001'.
         if (isDefaultFormat(pattern)) {

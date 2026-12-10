@@ -64,7 +64,7 @@ export interface INumfmtService {
         col: number,
         model?: ObjectMatrix<INumfmtItem>
     ): Nullable<INumfmtItemWithCache>;
-    getNumfmtValue?(
+    getNumfmtValue(
         cell: Nullable<ICellDataForSheetInterceptor>,
         location: ICellNumfmtLocation
     ): Nullable<INumfmtItemWithCache>;

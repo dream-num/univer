@@ -206,6 +206,8 @@ export interface IOpsiImpor {
     /** Id of the active master this import replaces. */
     gantikan?: number;
     kunciJenis?: string;
+    /** The upload is plain bytes of a master that must stay encrypted: the server encrypts it with `sandi` again. */
+    enkripsiUlang?: boolean;
 }
 
 export interface IFilterDaftar {

@@ -35,6 +35,7 @@ import type { IStudioClient } from './api/client';
 import type { IWorkbookRingkas } from './api/tipe';
 import type { KunciBagian } from './bagian';
 import type { KunciTab } from './kelola-inti';
+import type { HasilCobaSandi, PenyediaSandi } from './master-loader';
 import type { IServerController } from './server-controller';
 import type { ICangkang } from './ui/cangkang';
 import type { IDialogSesi } from './ui/dialog-sesi';
@@ -50,7 +51,7 @@ import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterSunting } from './master-loader';
-import { bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
+import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
 import { createAcuan } from './ui/acuan';
 import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createBeranda } from './ui/beranda';
@@ -108,6 +109,8 @@ interface IEntriStudio {
     bytes?: Uint8Array;
     /** Name of that file, with its extension. */
     namaBerkas?: string;
+    /** The sandi of an encrypted original. Memory only; cleared when the tab closes and when the workbench is disposed. */
+    sandi?: string;
     /** Short notice shown under the tabs (why a master is a view only). */
     catatan?: string;
     /** Latest state of the workbook, captured when the user leaves the tab. Undefined until then. */
@@ -450,7 +453,29 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         }
     }
 
-    /** The sandi of an encrypted original is never asked for or kept: such a master opens as a view only. */
+    /** The dialog "Sandi workbook" for an encrypted original. The sandi is checked by the server on each try. */
+    const tanyaSandiDialog: PenyediaSandi = async (coba: (sandi: string) => Promise<HasilCobaSandi>) => {
+        const { selesai } = bukaDialogIsian(cangkang.el, {
+            judul: 'Sandi workbook',
+            fields: [{ nama: 'sandi', label: 'Sandi', jenis: 'sandi', wajib: true }],
+            labelKirim: 'Buka',
+            labelBatal: 'Lihat saja',
+            kirim: async (nilai) => {
+                const sandi = nilai.sandi ?? '';
+                if (sandi === '') {
+                    return { galat: { sandi: 'Isi sandi.' } };
+                }
+                try {
+                    return (await coba(sandi)) === 'ok' ? undefined : { galat: { sandi: 'Sandi salah.' } };
+                } catch (error) {
+                    controller.tanganiKedaluwarsa(error);
+                    return { pesan: bersihkanSandi(`Gagal buka: ${pesanGalat(error)}`, sandi) };
+                }
+            },
+        });
+        await selesai;
+    };
+
     function simpanVersiBaru(): void {
         const entri = cariEntri(kunciAktifEntri);
         const api = univerAPI;
@@ -458,7 +483,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             || entri.bytes === undefined || entri.serverId === undefined) {
             return;
         }
-        const { awal, bytes, serverId } = entri;
+        const { awal, bytes, serverId, sandi } = entri;
         const namaBerkas = entri.namaBerkas ?? `${entri.result.nama}.xlsx`;
         const kini = api.getActiveWorkbook()?.save();
         if (kini === undefined) {
@@ -486,7 +511,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                     if (tambal.status !== 'ok') {
                         return { pesan: 'Gagal simpan: struktur berubah.' };
                     }
-                    const hasil = await controller.client.impor(susunOpsiImpor({ namaBerkas, bytes: tambal.bytes, serverId, alasan }));
+                    const hasil = await controller.client.impor(susunOpsiImpor({ namaBerkas, bytes: tambal.bytes, serverId, alasan, sandi }));
                     // A same-content upload answers `sudah_ada`: nothing new was stored.
                     if (hasil.status === 'sudah_ada') {
                         return { pesan: 'Tidak ada perubahan.' };
@@ -503,7 +528,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                     return undefined;
                 } catch (error) {
                     controller.tanganiKedaluwarsa(error);
-                    return { pesan: pesanGalatSimpan(error) };
+                    return { pesan: pesanGalatSimpan(error, sandi) };
                 }
             },
         });
@@ -710,11 +735,13 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             return;
         }
         if (key !== kunciAktifEntri) {
+            entries[index]!.sandi = undefined;
             entries.splice(index, 1);
             segarkanTab();
             return;
         }
         tinggalkanWorkbook();
+        entries[index]!.sandi = undefined;
         entries.splice(index, 1);
         kunciAktifEntri = undefined;
         await tampilkanEntri(entries[Math.min(index, entries.length - 1)]);
@@ -758,7 +785,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             await jalankan(() => aktifkan(sudahTerbuka.key));
             return;
         }
-        const termuat = await muatMasterSunting(client, id, adalahRiwayat);
+        const termuat = await muatMasterSunting(client, id, adalahRiwayat, tanyaSandiDialog);
         if (disposed) {
             return;
         }
@@ -775,6 +802,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 bytes: termuat.bytes,
                 namaBerkas: termuat.namaBerkas,
                 catatan: termuat.catatan,
+                sandi: termuat.sandi,
             };
             entries.push(entri);
             try {
@@ -868,6 +896,9 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             telusur = undefined;
             lepasUniver?.();
             univerAPI = undefined;
+            for (const entri of entries) {
+                entri.sandi = undefined;
+            }
             entries.length = 0;
             dialog?.el.remove();
             cangkang.dispose();

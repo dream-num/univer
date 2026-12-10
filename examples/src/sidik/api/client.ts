@@ -141,6 +141,8 @@ export interface IStudioClient {
     gambar: (workbookId: number, sha: string) => Promise<Blob>;
     /** `GET /studio/workbook/{id}/berkas`: the original stored file. `perluSandi` is the `X-Sidik-Perlu-Sandi` header. */
     berkasAsli: (workbookId: number) => Promise<IBerkasAsli>;
+    /** `POST /studio/workbook/{id}/berkas`: the PLAIN package of a password protected original. A wrong sandi is 422 `sandi_workbook_salah`. */
+    berkasTerbuka: (workbookId: number, sandi: string) => Promise<Uint8Array>;
     hitung: (workbookId: number, edit: IEditSel[], waktuAcuan?: string | null) => Promise<IHasilHitung>;
     impor: (opsi: IOpsiImpor) => Promise<IRingkasanImpor>;
     /** `GET /studio/parameter-metode`: every method parameter of the registry with all its decisions. */
@@ -1518,6 +1520,11 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             };
         },
 
+        async berkasTerbuka(workbookId, sandi) {
+            const res = await kirim('POST', `/studio/workbook/${workbookId}/berkas`, { json: { sandi }, biner: true });
+            return new Uint8Array(await res.arrayBuffer());
+        },
+
         async hitung(workbookId, edit, waktuAcuan) {
             const json: Record<string, unknown> = { edit };
             if (waktuAcuan !== undefined && waktuAcuan !== null) {
@@ -1883,6 +1890,9 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             }
             if (opsi.gantikan !== undefined) {
                 form.append('gantikan', String(opsi.gantikan));
+            }
+            if (opsi.enkripsiUlang === true) {
+                form.append('enkripsi_ulang', '1');
             }
             if (opsi.kunciJenis !== undefined && opsi.kunciJenis.trim() !== '') {
                 form.append('kunci_jenis', opsi.kunciJenis.trim());

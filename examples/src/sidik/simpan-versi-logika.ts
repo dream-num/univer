@@ -138,7 +138,8 @@ export function susunOpsiImpor(bahan: { namaBerkas: string; bytes: Uint8Array; s
         namaBerkas: namaBerkasAman(bahan.namaBerkas, 'workbook', xlsm ? 'xlsm' : 'xlsx'),
         alasan: bahan.alasan.trim(),
         gantikan: bahan.serverId,
-        ...(bahan.sandi !== undefined && bahan.sandi !== '' ? { sandi: bahan.sandi } : {}),
+        // A master that was opened with a sandi stays encrypted: the server encrypts the plain upload again.
+        ...(bahan.sandi !== undefined && bahan.sandi !== '' ? { sandi: bahan.sandi, enkripsiUlang: true } : {}),
     };
 }
 
@@ -154,8 +155,17 @@ const PESAN_KODE: Record<string, string> = {
     impor_berjalan: 'Masih ada impor lain. Coba lagi.',
 };
 
-/** "Gagal simpan: <reason>" in Indonesian. The edits stay in the sheet. */
-export function pesanGalatSimpan(error: unknown): string {
+/** Removes the sandi from a text before it is shown or logged. */
+export function bersihkanSandi(teks: string, sandi: string | undefined): string {
+    return sandi === undefined || sandi === '' ? teks : teks.split(sandi).join('***');
+}
+
+/** "Gagal simpan: <reason>" in Indonesian. The edits stay in the sheet. The sandi, if given, never appears in it. */
+export function pesanGalatSimpan(error: unknown, sandi?: string): string {
+    return bersihkanSandi(pesanGalatSimpanMentah(error), sandi);
+}
+
+function pesanGalatSimpanMentah(error: unknown): string {
     if (isApiError(error)) {
         if (error.kind === 'jaringan') {
             return 'Gagal simpan: server tidak terjangkau.';

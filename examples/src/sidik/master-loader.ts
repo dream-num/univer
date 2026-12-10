@@ -15,7 +15,7 @@
  */
 
 import type { ImporBerhasil } from '@sidik/xlsx-import';
-import { imporBytes } from '@sidik/xlsx-import';
+import { deteksiBerkas, imporBytes } from '@sidik/xlsx-import';
 import type { SelPerLembar } from './adapter';
 import type { IStudioClient } from './api/client';
 import type { ISelKanonik, IWorkbookDetail } from './api/tipe';
@@ -86,7 +86,18 @@ export interface IMasterSunting extends IMasterTermuat {
     namaBerkas?: string;
     /** Short notice when the master fell back to a view only. */
     catatan?: string;
+    /** The sandi the user typed for an encrypted original. Memory only: the caller keeps it on the tab and clears it. */
+    sandi?: string;
 }
+
+/** Result of one try of the sandi dialog: `salah` keeps the dialog open. */
+export type HasilCobaSandi = 'ok' | 'salah';
+
+/**
+ * Asks the user for the sandi. It calls `coba` with what was typed (as many times as the user retries) and returns when the
+ * dialog is closed: after an `ok`, or when the user chose to look only.
+ */
+export type PenyediaSandi = (coba: (sandi: string) => Promise<HasilCobaSandi>) => Promise<void>;
 
 /**
  * Opens a master. An ACTIVE master tries its original file first (`GET .../berkas`) and reads it with the same importer
@@ -94,16 +105,25 @@ export interface IMasterSunting extends IMasterTermuat {
  * macros). When that is not possible (no original file, password protected, network failure, unreadable file) it falls
  * back to the snapshot from the API, read only, with a short notice. An old version is always the snapshot.
  */
-export async function muatMasterSunting(client: IStudioClient, id: number, riwayat: (d: IWorkbookDetail) => boolean): Promise<IMasterSunting> {
+export async function muatMasterSunting(
+    client: IStudioClient,
+    id: number,
+    riwayat: (d: IWorkbookDetail) => boolean,
+    tanyaSandi?: PenyediaSandi
+): Promise<IMasterSunting> {
     const detail = await client.detailWorkbook(id);
     if (!riwayat(detail)) {
         let catatan: string;
         try {
             const asli = await client.berkasAsli(id);
-            if (asli.perluSandi) {
+            if (asli.perluSandi || deteksiBerkas(asli.bytes) === 'terenkripsi') {
+                const terbuka = tanyaSandi === undefined ? undefined : await bukaDenganSandi(client, id, detail, asli.nama ?? namaBawaan(detail), tanyaSandi);
+                if (terbuka !== undefined) {
+                    return terbuka;
+                }
                 catatan = CATATAN_BERSANDI;
             } else {
-                const nama = asli.nama ?? `${detail.nama}.${detail.sumber === 'xlsm' ? 'xlsm' : 'xlsx'}`;
+                const nama = asli.nama ?? namaBawaan(detail);
                 const hasil = await imporBytes({ nama, bytes: asli.bytes });
                 if (hasil.status === 'ok') {
                     return { hasil, detail, bytes: asli.bytes, namaBerkas: nama };
@@ -121,4 +141,32 @@ export async function muatMasterSunting(client: IStudioClient, id: number, riway
         return { ...snapshot, catatan };
     }
     return muatMasterLengkap(client, id);
+}
+
+/** The nama of the original file when the server did not send one. */
+function namaBawaan(detail: IWorkbookDetail): string {
+    return `${detail.nama}.${detail.sumber === 'xlsm' ? 'xlsm' : 'xlsx'}`;
+}
+
+/** Opens an encrypted original through the sandi dialog. Undefined when the user chose "Lihat saja". */
+async function bukaDenganSandi(client: IStudioClient, id: number, detail: IWorkbookDetail, nama: string, tanyaSandi: PenyediaSandi): Promise<IMasterSunting | undefined> {
+    let hasil: IMasterSunting | undefined;
+    await tanyaSandi(async (sandi) => {
+        let bytes: Uint8Array;
+        try {
+            bytes = await client.berkasTerbuka(id, sandi);
+        } catch (error) {
+            if (error instanceof ApiError && error.kode === 'sandi_workbook_salah') {
+                return 'salah';
+            }
+            throw error;
+        }
+        const baca = await imporBytes({ nama, bytes });
+        if (baca.status !== 'ok') {
+            throw new Error(CATATAN_BERKAS_RUSAK);
+        }
+        hasil = { hasil: baca, detail, bytes, namaBerkas: nama, sandi };
+        return 'ok';
+    });
+    return hasil;
 }

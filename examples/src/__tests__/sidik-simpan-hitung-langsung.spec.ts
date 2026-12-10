@@ -36,11 +36,6 @@ describe('hitung ulang langsung master yang dibuka dari berkas asli', { timeout:
         const injector = univer.__getInjector();
         const unit = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, hasil.data);
         const komando = injector.get(ICommandService);
-        const nilai = (a1: string): unknown => {
-            const r = unit.getActiveSheet()!.getRange(a1);
-            return r.getValue();
-        };
-        void nilai;
         const sel = (baris: number, kolom: number) => unit.getActiveSheet()!.getCellRaw(baris, kolom)?.v;
         // Opened as Excel saved it: cached values stay.
         expect(sel(0, 1)).toBe(6);

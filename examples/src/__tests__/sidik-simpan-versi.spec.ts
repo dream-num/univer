@@ -2,15 +2,15 @@ import type { IWorkbookData } from '@univerjs/core';
 import { bacaInfoPaket, imporBytes, muatExcelJs, tambalXlsx } from '@sidik/xlsx-import';
 import { CellValueType, LocaleType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import type { PenyediaSandi } from '../sidik/master-loader';
 import type { IMockCall } from './sidik-mock';
 import { createStudioClient } from '../sidik/api/client';
 import { ApiError } from '../sidik/api/galat';
 import { createTokenStore } from '../sidik/api/sesi';
 import { rumusUntukExcel } from '../sidik/ekspor-xlsx';
 import { CATATAN_BERSANDI, CATATAN_TANPA_BERKAS, muatMasterSunting } from '../sidik/master-loader';
-import { bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, susunOpsiImpor, teksDaftarPerubahan } from '../sidik/simpan-versi-logika';
+import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, susunOpsiImpor, teksDaftarPerubahan } from '../sidik/simpan-versi-logika';
 import { adalahRiwayat } from '../sidik/workbook-daftar';
-import fixture from './fixtures/api-studio.json';
 import { fixtureHandler, json } from './sidik-mock';
 
 function data(sel: Record<number, Record<number, object>>, nama = 'Data'): IWorkbookData {
@@ -236,4 +236,104 @@ describe('muatMasterSunting', { timeout: 60000 }, () => {
     });
 });
 
-void fixture;
+describe('master bersandi', { timeout: 60000 }, () => {
+    const SANDI = 'sandi-uji-rahasia-123';
+    const SALAH = 'sandi-salah-456';
+
+    function olePenyandi(): Uint8Array {
+        const kepala = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        const nama = [...'EncryptedPackage'].flatMap((c) => [c.charCodeAt(0), 0]);
+        return new Uint8Array([...kepala, ...new Array(64).fill(0), ...nama]);
+    }
+
+    function server(opsi: { header: boolean; plain: Uint8Array }) {
+        const permintaan: Array<{ path: string; method: string; body: string }> = [];
+        const m = new Map<string, string>();
+        const tokenStore = createTokenStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });
+        tokenStore.set('t');
+        const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = new URL(String(input));
+            const method = init?.method ?? 'GET';
+            permintaan.push({ path: url.pathname, method, body: typeof init?.body === 'string' ? init.body : '' });
+            if (url.pathname.endsWith('/berkas') && method === 'GET') {
+                return new Response(olePenyandi() as BodyInit, { status: 200, headers: opsi.header ? { 'X-Sidik-Perlu-Sandi': '1' } : {} });
+            }
+            if (url.pathname.endsWith('/berkas') && method === 'POST') {
+                const { sandi } = JSON.parse(String(init?.body)) as { sandi: string };
+                return sandi === SANDI
+                    ? new Response(opsi.plain as BodyInit, { status: 200 })
+                    : json({ kode: 'sandi_workbook_salah', message: 'Sandi workbook salah.' }, 422);
+            }
+            return fixtureHandler({ method, path: url.pathname, search: url.search });
+        }) as typeof fetch;
+        return { client: createStudioClient({ baseUrl: 'http://localhost:8000', tokenStore, fetchImpl }), permintaan };
+    }
+
+    it.each([[true], [false]])('correct sandi opens the plain package for editing (header %s)', async (header) => {
+        const { client, permintaan } = server({ header, plain: await berkasMaster() });
+        const tanya: PenyediaSandi = async (coba) => {
+            expect(await coba(SANDI)).toBe('ok');
+        };
+        const hasil = await muatMasterSunting(client, 9001, () => false, tanya);
+        expect(hasil.bytes).toBeDefined();
+        expect(hasil.sandi).toBe(SANDI);
+        expect(hasil.catatan).toBeUndefined();
+        const kirim = permintaan.find((p) => p.method === 'POST')!;
+        expect(kirim.path).toBe('/api/studio/workbook/9001/berkas');
+        expect(JSON.parse(kirim.body)).toEqual({ sandi: SANDI });
+    });
+
+    it('a wrong sandi can be retried, then the right one opens it', async () => {
+        const { client } = server({ header: true, plain: await berkasMaster() });
+        const hasilTry: string[] = [];
+        const tanya: PenyediaSandi = async (coba) => {
+            hasilTry.push(await coba(SALAH), await coba(SANDI));
+        };
+        const hasil = await muatMasterSunting(client, 9001, () => false, tanya);
+        expect(hasilTry).toEqual(['salah', 'ok']);
+        expect(hasil.bytes).toBeDefined();
+        expect(hasil.sandi).toBe(SANDI);
+    });
+
+    it('"Lihat saja" opens the snapshot and keeps no sandi', async () => {
+        const { client } = server({ header: true, plain: await berkasMaster() });
+        const hasil = await muatMasterSunting(client, 9001, () => false, async () => undefined);
+        expect(hasil.bytes).toBeUndefined();
+        expect(hasil.sandi).toBeUndefined();
+        expect(hasil.catatan).toBe(CATATAN_BERSANDI);
+    });
+
+    it('without a sandi dialog it is a view only', async () => {
+        const { client } = server({ header: true, plain: await berkasMaster() });
+        const hasil = await muatMasterSunting(client, 9001, () => false);
+        expect(hasil.catatan).toBe(CATATAN_BERSANDI);
+    });
+
+    it('saves with sandi and enkripsi_ulang=1', async () => {
+        const tangkap: Array<{ path: string; body: unknown }> = [];
+        const klien = klienDenganBody(tangkap, () => json({ data: { status: 'diganti', id: 3, nama: 'M', sumber: 'xlsm', sha256: 'a', kunci_jenis: 'k', versi: 2 } }, 201));
+        await klien.impor(susunOpsiImpor({ namaBerkas: 'M.xlsm', bytes: new Uint8Array([1]), serverId: 9, alasan: 'Koreksi data', sandi: SANDI }));
+        const form = tangkap[0]!.body as FormData;
+        expect(form.get('sandi')).toBe(SANDI);
+        expect(form.get('enkripsi_ulang')).toBe('1');
+        expect(form.get('gantikan')).toBe('9');
+    });
+
+    it('a plain master sends neither sandi nor enkripsi_ulang', () => {
+        const opsi = susunOpsiImpor({ namaBerkas: 'M.xlsx', bytes: new Uint8Array([1]), serverId: 9, alasan: 'Koreksi data' });
+        expect(opsi.sandi).toBeUndefined();
+        expect(opsi.enkripsiUlang).toBeUndefined();
+    });
+
+    it('the sandi never shows in a save or open error text', async () => {
+        const galat = new ApiError({ status: 422, kind: 'http', message: `Gagal membuka dengan ${SANDI}`, kode: 'gagal_muat' });
+        expect(pesanGalatSimpan(galat, SANDI)).not.toContain(SANDI);
+        expect(pesanGalatSimpan(new Error(`x ${SANDI} y`), SANDI)).toBe('Gagal simpan: x *** y');
+        expect(bersihkanSandi(`a ${SANDI}`, SANDI)).not.toContain(SANDI);
+        // A wrong sandi is answered by the server without echoing it, and the client error does not carry it.
+        const { client } = server({ header: true, plain: await berkasMaster() });
+        const err = await client.berkasTerbuka(9001, SALAH).catch((e: unknown) => e as Error);
+        expect(String((err as Error).message)).not.toContain(SALAH);
+        expect(JSON.stringify(err)).not.toContain(SALAH);
+    });
+});

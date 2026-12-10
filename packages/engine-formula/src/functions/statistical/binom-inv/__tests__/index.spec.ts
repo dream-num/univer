@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
 import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
+import { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
@@ -50,6 +51,10 @@ describe('BINOM.INV', () => {
         const number = NumberValueObject.create;
         const trials = 1024;
         const midpoint = trials / 2;
-        expect(getObjectValue(testFunction.calculate(number(trials), number(0.5), number(0.5)))).toBe(midpoint);
+        const result = testFunction.calculate(number(trials), number(0.5), number(0.5));
+        if (!(result instanceof BaseValueObject)) {
+            throw new TypeError('Expected a value from BINOM.INV');
+        }
+        expect(getObjectValue(result)).toBe(midpoint);
     });
 });

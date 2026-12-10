@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
 import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
+import { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
@@ -31,7 +32,11 @@ function exactCombination(n: number, k: number): bigint {
     return result;
 }
 
-function expectRelative(actual: unknown, expected: number) {
+function expectRelative(result: unknown, expected: number) {
+    if (!(result instanceof BaseValueObject)) {
+        throw new TypeError('Expected a registered formula value');
+    }
+    const actual = getObjectValue(result);
     expect(typeof actual).toBe('number');
     expect(Number.isFinite(actual)).toBe(true);
     expect(Math.abs((actual as number) / expected - 1)).toBeLessThan(1e-14);
@@ -71,8 +76,8 @@ describe('BINOM.DIST', () => {
         const trials = 1024;
         const midpoint = trials / 2;
         const pmf = Number(exactCombination(trials, midpoint)) * 2 ** -trials;
-        expectRelative(getObjectValue(testFunction.calculate(number(midpoint), number(trials), number(0.5), BooleanValueObject.create(false))), pmf);
+        expectRelative(testFunction.calculate(number(midpoint), number(trials), number(0.5), BooleanValueObject.create(false)), pmf);
         // Symmetry of a fair even binomial: P(X <= n/2) = (1 + P(X = n/2)) / 2.
-        expectRelative(getObjectValue(testFunction.calculate(number(midpoint), number(trials), number(0.5), BooleanValueObject.create(true))), (1 + pmf) / 2);
+        expectRelative(testFunction.calculate(number(midpoint), number(trials), number(0.5), BooleanValueObject.create(true)), (1 + pmf) / 2);
     });
 });

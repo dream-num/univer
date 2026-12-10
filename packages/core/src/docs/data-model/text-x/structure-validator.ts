@@ -18,6 +18,7 @@ import type { ICustomRange, ICustomTable, IDocumentBody, IDocumentData, IDocumen
 import { CustomRangeType, PositionedObjectLayoutType, TableTextWrapType } from '../../../types/interfaces/i-document-data';
 import { getDrawingTextSegmentId } from '../drawing-text';
 import { DataStreamTreeTokenType } from '../types';
+import { isBlockSettingKey } from './block-setting-revision';
 import {
     getBlockRangeInterval,
     getColumnGroupRangeInterval,

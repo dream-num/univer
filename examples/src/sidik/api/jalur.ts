@@ -153,5 +153,5 @@ export const JALUR_FITUR = '/studio/fitur';
 /** Full flow test per instrument profile (contract `docs/perintah-frontend-studio-uji-alur.md`, 10 Dec 2026). */
 export const JALUR_UJI_ALUR = '/studio/uji/alur';
 
-/** The certificate PDF (general route, bearer token). */
-export const JALUR_SERTIFIKAT_UNDUH = (id: number): string => `/certificates/${encodeURIComponent(String(id))}/download`;
+/** The certificate PDF through the Studio gate (the lab route rejects Studio tokens with 403 bukan_aplikasi_ini). */
+export const JALUR_SERTIFIKAT_UNDUH = (id: number): string => `/studio/sertifikat/${encodeURIComponent(String(id))}/unduh`;

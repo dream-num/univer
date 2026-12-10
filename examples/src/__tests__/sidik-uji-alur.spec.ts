@@ -94,7 +94,7 @@ describe('sidik uji alur client', () => {
         const f = vi.fn().mockResolvedValue(new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 }));
         const blob = await klien(f).unduhSertifikat(9);
         expect(blob.size).toBe(4);
-        expect(String(f.mock.calls[0]?.[0])).toBe('http://x/api/certificates/9/download');
+        expect(String(f.mock.calls[0]?.[0])).toBe('http://x/api/studio/sertifikat/9/unduh');
     });
 });
 

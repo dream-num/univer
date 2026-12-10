@@ -258,7 +258,7 @@ export interface IStudioClient {
     jalankanUjiAlur: (isi: IIsiUjiAlur) => Promise<IHasilUjiAlur>;
     /** `DELETE /studio/uji/alur`: removes the "DATA UJI" data of the lab only. */
     bersihkanUjiAlur: () => Promise<IHasilBersihUjiAlur>;
-    /** `GET /certificates/{id}/download`: the certificate PDF as bytes. */
+    /** `GET /studio/sertifikat/{id}/unduh`: the certificate PDF as bytes. */
     unduhSertifikat: (id: number) => Promise<Blob>;
     /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
     paketAcuan: () => Promise<IPaketAcuan[]>;

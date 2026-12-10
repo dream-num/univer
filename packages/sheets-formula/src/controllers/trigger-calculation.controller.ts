@@ -71,19 +71,25 @@ export class TriggerCalculationController extends Disposable {
 
     readonly progress$ = this._progress$.asObservable();
 
-    private _emitProgress(label?: string): void {
-        this._progress$.next({ done: this._doneCalculationTaskCount, count: this._totalCalculationTaskCount, label });
+    private _emitProgress(labelKey?: LocaleKey): void {
+        const progress: ICalculationProgress = {
+            done: this._doneCalculationTaskCount,
+            count: this._totalCalculationTaskCount,
+        };
+        if (labelKey && this._localeService.getLocales()) {
+            progress.label = this._localeService.t<LocaleKey>(labelKey);
+        }
+        this._progress$.next(progress);
     }
 
     private _startProgress(): void {
         this._doneCalculationTaskCount = 0;
         this._totalCalculationTaskCount = 1;
 
-        const analyzing = this._localeService.t<LocaleKey>('sheets-formula.progress.analyzing');
-        this._emitProgress(analyzing);
+        this._emitProgress('sheets-formula.progress.analyzing');
     }
 
-    private _calculateProgress(label: string): void {
+    private _calculateProgress(labelKey: LocaleKey): void {
         if (this._executionInProgressParams) {
             const {
                 totalFormulasToCalculate,
@@ -98,15 +104,14 @@ export class TriggerCalculationController extends Disposable {
                 return;
             }
 
-            this._emitProgress(label);
+            this._emitProgress(labelKey);
         }
     }
 
     private _completeProgress(): void {
         this._doneCalculationTaskCount = this._totalCalculationTaskCount = 1;
 
-        const done = this._localeService.t<LocaleKey>('sheets-formula.progress.done');
-        this._emitProgress(done);
+        this._emitProgress('sheets-formula.progress.done');
     }
 
     clearProgress(): void {
@@ -252,16 +257,16 @@ export class TriggerCalculationController extends Disposable {
     }
 
     private _updateCalculationProgress(stageInfo: IExecutionInProgressParams, showProgress: boolean): void {
-        let label: LocaleKey;
+        let labelKey: LocaleKey;
         switch (stageInfo.stage) {
             case FormulaExecuteStageType.CURRENTLY_CALCULATING:
-                label = 'sheets-formula.progress.calculating';
+                labelKey = 'sheets-formula.progress.calculating';
                 break;
             case FormulaExecuteStageType.START_DEPENDENCY_ARRAY_FORMULA:
-                label = 'sheets-formula.progress.array-analysis';
+                labelKey = 'sheets-formula.progress.array-analysis';
                 break;
             case FormulaExecuteStageType.CURRENTLY_CALCULATING_ARRAY_FORMULA:
-                label = 'sheets-formula.progress.array-calculation';
+                labelKey = 'sheets-formula.progress.array-calculation';
                 break;
             default:
                 return;
@@ -269,7 +274,7 @@ export class TriggerCalculationController extends Disposable {
 
         this._executionInProgressParams = stageInfo;
         if (showProgress) {
-            this._calculateProgress(this._localeService.t<LocaleKey>(label));
+            this._calculateProgress(labelKey);
         }
     }
 

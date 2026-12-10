@@ -14,10 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, it } from 'vitest';
+import { Injector } from '@univerjs/core';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
-import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
+import type { Hlookup } from '../../hlookup/index';
+import type { Vlookup } from '../index';
+import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
+import {
+    ArrayValueObject,
+    createOwnedArray,
+    transformToValueObject,
+} from '../../../../engine/value-object/array-value-object';
+import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { FormulaCacheService } from '../../../../services/formula-cache.service';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
@@ -216,7 +226,122 @@ const cases: IRegisteredFunctionCase[] = [
     },
 ];
 
+function createWorksheetLookup(rows: (string | number | null)[][]) {
+    const injector = new Injector([[FormulaCacheService]]);
+    onTestFinished(() => injector.dispose());
+    const table = ArrayValueObject[createOwnedArray]({
+        calculateValueList: transformToValueObject(rows),
+        rowCount: rows.length,
+        columnCount: rows[0].length,
+        unitId: 'unit',
+        sheetId: 'sheet',
+        row: 3,
+        column: 1,
+        useInvertedIndexCache: true,
+    }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+    const executor = getRegisteredFunction<Vlookup>(FUNCTION_NAMES_LOOKUP.VLOOKUP);
+    const exact = NumberValueObject.create(0);
+    const lookup = (key: string, column = 2) => executor.calculate(
+        StringValueObject.create(key),
+        table,
+        NumberValueObject.create(column),
+        exact
+    ).getValue();
+    return { table, lookup };
+}
+
 describe('VLOOKUP', () => {
+    it.each(['*', '?', '~'])('finds a later literal %s inside a wildcard pattern with an anchored suffix', (marker) => {
+        const { lookup } = createWorksheetLookup([
+            [`商品${marker}旧${marker}X-Ab-统计外`, 1],
+            [`商品${marker}旧${marker}X-Ab-统计`, 17],
+        ]);
+        expect(lookup(`商*~${marker}?-aB-*统计`)).toBe(17);
+    });
+
+    it('counts wildcard characters before case folding in an escaped pattern', () => {
+        const { lookup } = createWorksheetLookup([['İ*', 17], ['i\u0307*', 23]]);
+        expect(lookup('?~*')).toBe(17);
+        expect(lookup('??~*')).toBe(23);
+        expect(lookup('i\u0307~*')).toBe(23);
+    });
+
+    it('keeps column and row positions separate when both lookups share a worksheet range', () => {
+        const { table, lookup } = createWorksheetLookup([
+            ['start', 'key', 'other'],
+            ['other', 11, 12],
+            ['key', 21, 22],
+        ]);
+        const horizontal = getRegisteredFunction<Hlookup>(FUNCTION_NAMES_LOOKUP.HLOOKUP);
+        const across = (key: string) => horizontal.calculate(
+            StringValueObject.create(key),
+            table,
+            NumberValueObject.create(2),
+            NumberValueObject.create(0)
+        ).getValue();
+        expect(lookup('start')).toBe('key');
+        expect(lookup('key')).toBe(21);
+        expect(across('key')).toBe(11);
+        expect(across('other')).toBe(12);
+        expect(lookup('other')).toBe(11);
+    });
+
+    it('extends the searched prefix only as needed and reuses it for different keys and misses', () => {
+        const rows = Array.from({ length: 200 }, (_, i) => [`Item-${i}`, i]);
+        const { table, lookup } = createWorksheetLookup(rows);
+        const reads = vi.spyOn(table, 'get');
+        onTestFinished(() => reads.mockRestore());
+        const searchedRows = () => reads.mock.calls.filter(([, column]) => column === 0).length;
+        expect(lookup('item-0')).toBe(0);
+        expect(lookup('item-2')).toBe(2);
+        expect(searchedRows()).toBeLessThan(10);
+        for (let i = 10; i < rows.length; i += 10) {
+            expect(lookup(`ITEM-${i}`)).toBe(i);
+        }
+        expect(lookup('absent')).toBe(ErrorType.NA);
+        expect(lookup('also absent', 3)).toBe(ErrorType.NA);
+        expect(lookup('item-1')).toBe(1);
+        expect(searchedRows()).toBeLessThanOrEqual(rows.length + 1);
+    });
+
+    it('keeps first text matches across return columns and falls back for wildcard patterns', () => {
+        const { lookup } = createWorksheetLookup([
+            ['Straße', 1, 'first'],
+            ['STRASSE', 2, 'second'],
+            [42, 3, 'number'],
+            ['"42"', 4, 'text'],
+            [null, 5, 'blank'],
+            ['e\u0301', 6, 'accent'],
+            ['a*b', 7, 'star'],
+            ['~abc', 8, 'prefix'],
+            ['~*', 9, 'escaped'],
+        ]);
+        expect(lookup('STRASSE')).toBe(1);
+        expect(lookup('É')).toBe(6);
+        expect(lookup('strasse', 3)).toBe('first');
+        expect(lookup('42')).toBe(4);
+        expect(lookup('a~*b')).toBe(7);
+        expect(lookup('a?b')).toBe(7);
+        expect(lookup('a*b')).toBe(7);
+        expect(lookup('~~*')).toBe(8);
+        expect(lookup('~~~*')).toBe(9);
+        expect(lookup('e')).toBe(ErrorType.NA);
+    });
+
+    it.each(['setter', 'matrix'])('discards previously matched rows after a %s edit', (edit) => {
+        const { table, lookup } = createWorksheetLookup([['old', 1], ['new', 2]]);
+        expect(lookup('old')).toBe(1);
+        expect(lookup('new')).toBe(2);
+        const value = StringValueObject.create('new');
+        if (edit === 'setter') {
+            table.set(0, 0, value);
+        } else {
+            table.getArrayValue()[0][0] = value;
+        }
+        expect(lookup('new')).toBe(1);
+        expect(lookup('old')).toBe(ErrorType.NA);
+    });
+
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_LOOKUP.VLOOKUP, testCase);
     });

@@ -24,7 +24,7 @@ import { CellReferenceObject } from '../../reference-object/cell-reference-objec
 import { ColumnReferenceObject } from '../../reference-object/column-reference-object';
 import { RangeReferenceObject } from '../../reference-object/range-reference-object';
 import { RowReferenceObject } from '../../reference-object/row-reference-object';
-import { ArrayValueObject } from '../../value-object/array-value-object';
+import { ArrayValueObject, createOwnedArray, transformToValueObject } from '../../value-object/array-value-object';
 import { ErrorValueObject } from '../../value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../value-object/primitive-object';
 import { valueObjectCompare } from '../object-compare';
@@ -181,6 +181,85 @@ describe('COUNTIFS array criteria', () => {
 });
 
 describe('Conditional aggregate indexed equality semantics', () => {
+    it('scans dense text without building coordinates and still indexes rare values on the same sheet', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const rows = Array.from({ length: 200 }, (_, i) => [i < 198 ? 'Active' : 'Rare']);
+            const range = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject(rows),
+                rowCount: rows.length,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            const count = (key: string) => getPairedRangeAndCriteriaResult([range, StringValueObject.create(key)], {
+                formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS,
+                maxRowLength: 1,
+                maxColumnLength: 1,
+                isNumberSensitive: true,
+            })[0][0].getValue();
+
+            expect(count('Active')).toBe(198);
+            const scans = vi.spyOn(range, 'iterator');
+            const reads = vi.spyOn(range, 'get');
+            try {
+                expect(count('ACTIVE')).toBe(198);
+                expect(scans).not.toHaveBeenCalled();
+                expect(count('rare')).toBe(2);
+                expect(count('Active')).toBe(198);
+                reads.mockClear();
+                expect(count('Rare')).toBe(2);
+                expect(count('missing')).toBe(0);
+                expect(reads.mock.calls.length).toBeLessThan(rows.length);
+            } finally {
+                reads.mockRestore();
+                scans.mockRestore();
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('reuses scalar text matches across criteria and stops reusing them after a worksheet edit', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const rows = Array.from({ length: 100 }, (_, i) => [`id-${i % 50}`]);
+            const keys = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject(rows),
+                rowCount: rows.length,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            const groups = ArrayValueObject.createByArray(rows.map((_, i) => [i < 50 ? 1 : 0]));
+            const count = (key: string) => getPairedRangeAndCriteriaResult(
+                [keys, StringValueObject.create(key), groups, NumberValueObject.create(1)],
+                { formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS, maxRowLength: 1, maxColumnLength: 1, isNumberSensitive: true }
+            )[0][0].getValue();
+            expect(count('id-0')).toBe(1);
+            expect(count('ID-1')).toBe(1);
+            const reads = vi.spyOn(keys, 'get');
+            try {
+                expect(count('id-2')).toBe(1);
+                expect(count('absent')).toBe(0);
+                expect(reads.mock.calls.length).toBeLessThan(rows.length);
+            } finally {
+                reads.mockRestore();
+            }
+            keys.set(2, 0, StringValueObject.create('absent'));
+            expect(count('id-2')).toBe(0);
+            expect(count('absent')).toBe(1);
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it('refreshes cached array criteria after a setter or a writable matrix edit', () => {
         const injector = new Injector([[FormulaCacheService]]);
         try {

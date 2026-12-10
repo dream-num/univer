@@ -128,6 +128,7 @@ function createControllerTestBed(workbookData?: IWorkbookData) {
             ];
 
             dependencies.forEach((dependency) => this._injector.add(dependency));
+            this._injector.get(SheetInterceptorService);
         }
     }
 
@@ -208,6 +209,106 @@ describe('SheetsNumfmtCellContentController', () => {
         numfmtService.setValues('test', 'sheet1', [{ pattern: '0.0', ranges: [cellToRange(1, 1)] }]);
         expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('1234.5');
         expect(getInterceptedCell(worksheet, workbook, 1, 0, get)?.v).toBe('123');
+    });
+
+    it('exposes effective cell numfmt via getNumfmtValue and skips locale/dateSystem lookup for General cells', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+
+        // General cell returns early before resolving locale or date system.
+        const getLocaleSpy = vi.spyOn(controller, 'getLocale');
+        const getDateSystemSpy = vi.spyOn(workbook, 'getDateSystem');
+        expect(getInterceptedCell(worksheet, workbook, 1, 2, get)?.v).toBe(-12.3);
+        expect(getLocaleSpy).not.toHaveBeenCalled();
+        expect(getDateSystemSpy).not.toHaveBeenCalled();
+
+        // Direct format wins over interceptorStyle.n when no table theme is present.
+        numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+        const rawFormatted = worksheet.getCellRaw(1, 1)!;
+        expect(controller.getNumfmtValue(
+            { ...rawFormatted, interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } } },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 1, workbook, worksheet }
+        )).toEqual({ pattern: '0.00' });
+
+        // With table theme, interceptorStyle.n overrides themeStyle.n and explicit null resets it.
+        expect(controller.getNumfmtValue(
+            {
+                v: 20,
+                t: CellValueType.NUMBER,
+                themeStyle: { n: { pattern: '0.000' } },
+                interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } },
+            },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
+        )).toEqual({ pattern: 'yyyy-mm-dd' });
+        expect(controller.getNumfmtValue(
+            { v: 20, t: CellValueType.NUMBER, s: { n: null }, themeStyle: { n: { pattern: '0.000' } } },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
+        )).toBeNull();
+    });
+
+    it('preserves effective interceptorStyle numfmt across uncached and cached worksheet.getCell reads', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const themeService = get(ThemeService);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const location = { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 2, workbook, worksheet };
+        const interceptorService = get(SheetInterceptorService);
+
+        const tableIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({ ...cell, themeStyle: { n: { pattern: '0.000' } } }),
+        });
+        const upstreamStyleIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT + 1,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({
+                ...cell,
+                interceptorStyle: {
+                    ...cell?.interceptorStyle,
+                    n: { pattern: '[Red]0.00' },
+                },
+            }),
+        });
+
+        try {
+            const firstCell = worksheet.getCell(1, 2)!;
+            expect(firstCell.v).toBe('-12.30');
+            expect(firstCell.interceptorStyle).toEqual({
+                n: { pattern: '[Red]0.00' },
+                cl: { rgb: themeService.getColorFromTheme('red.500') },
+            });
+            expect(controller.getNumfmtValue(firstCell, location)).toEqual({ pattern: '[Red]0.00' });
+
+            // Second read hits the render cache and must still preserve the effective format and color.
+            const cachedCell = worksheet.getCell(1, 2)!;
+            expect(cachedCell.v).toBe('-12.30');
+            expect(cachedCell.interceptorStyle).toEqual({
+                n: { pattern: '[Red]0.00' },
+                cl: { rgb: themeService.getColorFromTheme('red.500') },
+            });
+            expect(controller.getNumfmtValue(cachedCell, location)).toEqual({ pattern: '[Red]0.00' });
+        } finally {
+            upstreamStyleIntercept.dispose();
+            tableIntercept.dispose();
+        }
+    });
+
+    it('formats repeated reads without rewriting a numeric cell supplied by another interceptor', () => {
+        get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const cell = { v: 12.345, t: CellValueType.NUMBER };
+        const intercept = get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            handler: (_cell, _location, next) => next(cell),
+        });
+        try {
+            numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+            expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('12.35');
+            expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('12.35');
+            expect(cell.v).toBe(12.345);
+        } finally {
+            intercept.dispose();
+        }
     });
 
     it('refreshes already formatted cells when the number grouping region changes', async () => {

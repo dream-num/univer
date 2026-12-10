@@ -130,7 +130,11 @@ export class SheetsNumfmtCellContentController extends Disposable {
         );
     }
 
-    private _getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
+    /**
+     * Resolve the effective runtime number format for an intercepted cell using the
+     * worksheet's direct style, `INumfmtService`, table `themeStyle`, and `interceptorStyle` precedence.
+     */
+    public getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
         const { unitId, subUnitId: sheetId, row, col, workbook } = location;
         const tableDxfNumfmt = cell.themeStyle?.n;
         if (tableDxfNumfmt === undefined) {
@@ -144,36 +148,35 @@ export class SheetsNumfmtCellContentController extends Disposable {
 
     private _formatCell(
         cell: Nullable<ICellDataForSheetInterceptor>,
-        location: ISheetLocation & { rawData: Nullable<ICellData> }
+        location: ISheetLocation
     ): Nullable<ICellDataForSheetInterceptor> {
         if (!cell || cell.v == null || cell.t === CellValueType.BOOLEAN || cell.t === CellValueType.FORCE_STRING) {
             return cell;
         }
 
-        const { unitId, subUnitId: sheetId, row, col, workbook } = location;
-        const locale = this.getLocale(workbook);
-        const dateSystem = workbook.getDateSystem();
-        const numfmtValue = this._getNumfmtValue(cell, location);
+        const numfmtValue = this.getNumfmtValue(cell, location);
         const pattern = numfmtValue?.pattern;
         // General must preserve numeric strings such as '001'.
         if (isDefaultFormat(pattern)) {
             return cell;
         }
 
+        const { unitId, subUnitId: sheetId, row, col, workbook } = location;
+        const locale = this.getLocale(workbook);
+        const dateSystem = workbook.getDateSystem();
+
         if (!this._isNumericCell(cell, pattern, locale, dateSystem)) {
             return cell;
         }
 
-        const formattedCell = cell === location.rawData ? { ...cell } : cell;
-
         if (isTextFormat(pattern)) {
-            return this._formatTextCell(cell, formattedCell);
+            return this._formatTextCell(cell);
         }
 
         const cacheParameters = `${unitId}_${sheetId}_${cell.v}_${pattern}_${locale}_${dateSystem}`;
         const cache = this._renderCache.getValue(row, col);
         if (cache && cache.parameters === cacheParameters) {
-            return { ...formattedCell, ...cache.result };
+            return this._applyFormatResult(cell, cache.result);
         }
 
         const info = getPatternPreviewIgnoreGeneral(pattern as string, Number(cell.v), locale, dateSystem, this.region);
@@ -189,18 +192,33 @@ export class SheetsNumfmtCellContentController extends Disposable {
         }
 
         this._renderCache.setValue(row, col, { result: res, parameters: cacheParameters });
-        Object.assign(formattedCell, res);
-        return formattedCell;
+        return this._applyFormatResult(cell, res);
     }
 
-    private _formatTextCell(
+    private _applyFormatResult(
         cell: ICellDataForSheetInterceptor,
-        formattedCell: ICellDataForSheetInterceptor
+        result: ICellDataForSheetInterceptor
     ): ICellDataForSheetInterceptor {
+        if (result.interceptorStyle && cell.interceptorStyle) {
+            return {
+                ...cell,
+                ...result,
+                interceptorStyle: {
+                    ...cell.interceptorStyle,
+                    ...result.interceptorStyle,
+                },
+            };
+        }
+
+        return { ...cell, ...result };
+    }
+
+    private _formatTextCell(cell: ICellDataForSheetInterceptor): ICellDataForSheetInterceptor {
+        const formattedCell = { ...cell };
         // The cell stays text-formatted (keep its marker), but a numeric result
         // must remain numeric and go through General's precision cleanup.
-        if (cell.t === CellValueType.NUMBER && isRealNum(formattedCell.v)) {
-            formattedCell.v = stripErrorMargin(Number(formattedCell.v));
+        if (cell.t === CellValueType.NUMBER && isRealNum(cell.v)) {
+            formattedCell.v = stripErrorMargin(Number(cell.v));
         } else {
             formattedCell.t = CellValueType.STRING;
         }

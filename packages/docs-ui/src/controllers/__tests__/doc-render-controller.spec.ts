@@ -16,25 +16,35 @@
 
 // @vitest-environment jsdom
 
-import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
+import type { DocumentDataModel, ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
 import type { IDocLayoutMountIdentity } from '@univerjs/docs';
-import type { DocumentSkeleton } from '@univerjs/engine-render';
+import type { DocumentSkeleton, IRenderContext } from '@univerjs/engine-render';
 import {
     CustomDecorationType,
     CustomRangeType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
+    ICommandService,
+    ILogService,
+    Injector,
+    IUniverInstanceService,
     JSONX,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     TextXActionType,
+    ThemeService,
 } from '@univerjs/core';
-import { DocLayoutSessionStatus, RichTextEditingMutation } from '@univerjs/docs';
-import { BehaviorSubject, Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { DocLayoutExecutorService, DocLayoutSessionStatus, DocSelectionManagerService, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { IRenderManagerService } from '@univerjs/engine-render';
+import { BehaviorSubject, NEVER, Subject } from 'rxjs';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DOCS_VIEW_KEY } from '../../basics/docs-view-key';
 import { DocLayoutInteractionService } from '../../services/doc-layout-interaction.service';
+import { DocPageLayoutService } from '../../services/doc-page-layout.service';
+import { DocViewScaleService } from '../../services/doc-view-scale';
+import { IEditorService } from '../../services/editor/editor-manager.service';
+import { DocSelectionRenderService } from '../../services/selection/doc-selection-render.service';
 import { DocBackScrollRenderController } from '../render-controllers/back-scroll.render-controller';
 import { DocRenderController } from '../render-controllers/doc.render-controller';
 
@@ -100,7 +110,6 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
         DOCS_COMPONENT_BACKGROUND_LAYER_INDEX: 0,
         DocBackground: MockDocComponent,
         Documents: MockDocComponent,
-        IRenderManagerService: () => undefined,
         Layer: class MockLayer {
             constructor(..._args: unknown[]) { }
         },
@@ -141,7 +150,6 @@ vi.mock('../../services/selection/convert-text-range', () => ({
 
 function createControllerFixture(options?: {
     documentFlavor?: DocumentFlavor;
-    mobile?: boolean;
     fitToWidth?: {
         align?: 'center' | 'start';
         mode?: 'none' | 'fit-width';
@@ -215,6 +223,8 @@ function createControllerFixture(options?: {
     const skeleton = {
         calculate: vi.fn(),
         startIncrementalLayout: vi.fn(() => 1),
+        warmContinuousInteraction: vi.fn(),
+        extendContinuousInteraction: vi.fn(),
         stepIncrementalLayout: vi.fn(() => {
             const progress = layoutProgress.shift() ?? {
                 complete: true,
@@ -250,6 +260,7 @@ function createControllerFixture(options?: {
         cancelIncrementalLayout: vi.fn(),
         beginExternalLayout: vi.fn(),
         cancelExternalLayout: vi.fn(),
+        getAppliedPaginatedLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
         getAppliedContinuousLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
         applyLayoutPublication: vi.fn((): ReturnType<DocumentSkeleton['applyLayoutPublication']> => {
             publicationApplied = true;
@@ -286,6 +297,7 @@ function createControllerFixture(options?: {
     };
     const unitId = options?.unitId ?? 'doc-unit';
     const skeletonManager = {
+        layoutRequested$: NEVER,
         currentSkeletonBefore$: new Subject(),
         getSkeleton: vi.fn(() => skeleton),
         supportsIncrementalLayout: vi.fn(() =>
@@ -373,6 +385,7 @@ function createControllerFixture(options?: {
         resolveSceneHeight: vi.fn((height: number) => height + (options?.bottomReserve ?? 0)),
     };
     const selectionManager = {
+        textSelection$: NEVER,
         refreshSelection: vi.fn(),
         getActiveTextRange: vi.fn(() => options?.activeRange),
         getSelectionInfo: vi.fn(() => ({
@@ -397,9 +410,11 @@ function createControllerFixture(options?: {
                 : skeletonManager),
         })),
     };
-    const layoutInteractionService = new DocLayoutInteractionService();
+    let layoutInteractionService: DocLayoutInteractionService;
     const layoutExecutorService = {
         getExecutor: vi.fn(() => options?.useWorker ? {} : null),
+        getPendingReferenceLayout: vi.fn(() => null),
+        supportsReferenceLayout: vi.fn(() => true),
         getExecutorStatus: vi.fn(() => ({ state: 'active' })),
         recoverExecutor: vi.fn(() => Promise.resolve()),
         completeRecovery: vi.fn(),
@@ -450,41 +465,37 @@ function createControllerFixture(options?: {
         cancelLayout: vi.fn(() => Promise.resolve()),
         disposeLayoutMount: vi.fn(() => Promise.resolve()),
     };
-    const Controller = DocRenderController as unknown as new (...args: unknown[]) => DocRenderController;
-    const controller = new Controller(
-        context,
-        commandService,
-        selectionRenderService,
-        skeletonManager,
-        {
+    const injector = new Injector([
+        [DocLayoutInteractionService],
+        [ICommandService, { useValue: commandService }],
+        [DocSelectionRenderService, { useValue: selectionRenderService }],
+        [DocSkeletonManagerService, { useValue: skeletonManager }],
+        [IEditorService, { useValue: {
             isEditor: vi.fn(() => editorRenderConfig != null),
             getEditor: vi.fn(() => null),
             getEditorRenderConfig: vi.fn(() => editorRenderConfig),
-        },
-        renderManagerService,
-        {
-            getCurrentUnitOfType: vi.fn(() => ({
-                getUnitId: vi.fn(() => unitId),
-            })),
-            getFocusedUnit: vi.fn(() => ({
-                getUnitId: vi.fn(() => options?.focusedUnitId ?? unitId),
-            })),
-        },
-        pageLayoutService,
-        selectionManager,
-        {
+        } }],
+        [IRenderManagerService, { useValue: renderManagerService }],
+        [IUniverInstanceService, { useValue: {
+            getCurrentUnitOfType: vi.fn(() => ({ getUnitId: vi.fn(() => unitId) })),
+            getFocusedUnit: vi.fn(() => ({ getUnitId: vi.fn(() => options?.focusedUnitId ?? unitId) })),
+        } }],
+        [DocPageLayoutService, { useValue: pageLayoutService }],
+        [DocSelectionManagerService, { useValue: selectionManager }],
+        [DocViewScaleService, { useValue: {
             getOptions: vi.fn(() => ({
                 mode: options?.fitToWidth?.mode ?? 'none',
                 target: options?.fitToWidth?.target ?? 'viewport',
                 align: options?.fitToWidth?.align ?? 'center',
             })),
-        },
-        { currentTheme$, darkMode$ },
-        layoutExecutorService,
-        layoutInteractionService,
-        { getContextValue: vi.fn(() => options?.mobile ?? false) },
-        { error: vi.fn(), warn: vi.fn() }
-    );
+        } }],
+        [ThemeService, { useValue: { currentTheme$, darkMode$ } }],
+        [DocLayoutExecutorService, { useValue: layoutExecutorService }],
+        [ILogService, { useValue: { error: vi.fn(), warn: vi.fn() } }],
+    ]);
+    onTestFinished(() => injector.dispose());
+    layoutInteractionService = injector.get(DocLayoutInteractionService);
+    const controller = injector.createInstance(DocRenderController, context as unknown as IRenderContext<DocumentDataModel>);
 
     return {
         commandCallbacks,
@@ -1227,6 +1238,56 @@ describe('doc render controller', () => {
         controller.dispose();
     });
 
+    it('clears recovery on Worker completion when Main already published the complete Modern layout', async () => {
+        vi.useFakeTimers();
+        try {
+            let finishWorker!: () => void;
+            const workerCompletionPromise = new Promise<void>((resolve) => {
+                finishWorker = resolve;
+            });
+            const { commandCallbacks, controller, layoutExecutorService, skeletonManager } = createControllerFixture({
+                documentFlavor: DocumentFlavor.MODERN,
+                useWorker: true,
+                workerCompletes: true,
+                workerCompletionPromise,
+                activeRange: { startOffset: 2, endOffset: 2, isActive: true },
+                layoutProgress: [{
+                    mode: 'continuous',
+                    complete: true,
+                    anchorReady: true,
+                    didPublishAnchor: true,
+                    elapsedTime: 1,
+                    pageCount: 1,
+                    publishedPageCount: 1,
+                }],
+            });
+            commandCallbacks[0]({
+                id: RichTextEditingMutation.id,
+                params: {
+                    unitId: 'doc-unit',
+                    actions: ['body', {
+                        et: 'text-x',
+                        e: [
+                            { t: 'r', len: 2 },
+                            { t: 'i', len: 1, body: { dataStream: 'A' } },
+                        ],
+                    }],
+                },
+            } satisfies ICommandInfo);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(layoutExecutorService.startLayout).toHaveBeenCalledOnce();
+            layoutExecutorService.completeRecovery.mockClear();
+
+            finishWorker();
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(layoutExecutorService.completeRecovery).toHaveBeenCalledWith('doc-unit');
+            expect(skeletonManager.getSkeleton().applyLayoutPublication).not.toHaveBeenCalled();
+            controller.dispose();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('protects the Main continuous block window before handing a Modern tail to the Worker', async () => {
         const { commandCallbacks, controller, layoutExecutorService, skeletonManager } = createControllerFixture({
             documentFlavor: DocumentFlavor.MODERN,
@@ -1379,7 +1440,7 @@ describe('doc render controller', () => {
 
         expect(skeleton.startIncrementalLayout).toHaveBeenCalledWith(expect.objectContaining({
             reason: 'edit',
-            foregroundEndOffset: 901,
+            foregroundEndOffset: 361,
         }));
         controller.dispose();
     });
@@ -2363,6 +2424,25 @@ describe('doc render controller', () => {
             allowMetadataOnlyStructuralTailReuse: true,
         }));
 
+        controller.dispose();
+    });
+
+    it('does not restore a local structural edit selection against its pre-edit page', () => {
+        const { controller, skeletonManager, viewport } = createControllerFixture({
+            useWorker: true,
+            activeRange: { startOffset: 100, endOffset: 100, isActive: true },
+            layoutProgress: [{ complete: false, anchorReady: true, didPublishAnchor: true, elapsedTime: 1 }],
+        });
+
+        // A list mutation can invalidate the document without a single TextX interval.
+        // Its explicit post-edit range will be applied by the selection microtask.
+        controller.reRender('doc-unit', 0, undefined, 101, false);
+        expect(skeletonManager.getSkeleton().startIncrementalLayout).toHaveBeenCalledWith(expect.objectContaining({
+            anchor: 101,
+            priorityAnchor: 101,
+            preserveInteractionWindow: true,
+        }));
+        expect(viewport.scrollByViewportDeltaVal).not.toHaveBeenCalled();
         controller.dispose();
     });
 

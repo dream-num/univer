@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Zbaliť nástroje',
         },
         layout: {
+            locating: 'Vyhľadáva sa cieľ. Po dokončení jeho rozloženia sa naň automaticky presuniete.',
+            targetMissing: 'Cieľ odkazu sa nenašiel.',
             progress: 'Rozkladá sa dokument…',
+            updating: 'Aktualizuje sa rozloženie…',
+            editedProgress: 'Upravuje sa rozloženie zmeneného dokumentu…',
             recovering: 'Obnovuje sa rozloženie dokumentu…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Dolný index',
             superscript: 'Horný index',
             underline: 'Podčiarknutie',
+            underlineStyle: {
+                single: 'Jednoduché',
+                double: 'Dvojité',
+                dotted: 'Bodkované',
+                dashed: 'Čiarkované',
+                heavyDash: 'Hrubé čiarkované',
+                heavyDashDot: 'Hrubé bodkočiarkované',
+                thick: 'Hrubé',
+                wave: 'Vlnité',
+                doubleWave: 'Dvojité vlnité',
+            },
             textColor: {
                 main: 'Farba textu',
             },

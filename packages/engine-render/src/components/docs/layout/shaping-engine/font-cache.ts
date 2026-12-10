@@ -78,6 +78,8 @@ export class FontCache {
 
     private static _globalFontMeasureCache: Map<string, Map<string, IMeasureTextCache>> = new Map();
 
+    private static _pairKerning = new WeakMap<IMeasureTextCache, { pair: string; font: string; split: number; adjustment: number }>();
+
     private static _metricsRevision = 0;
 
     static get metricsRevision(): number {
@@ -90,6 +92,7 @@ export class FontCache {
 
     static invalidateMetrics(matches: (fontStyle: string) => boolean): boolean {
         this._metricsRevision++;
+        this._pairKerning = new WeakMap();
         let changed = false;
         const keys = new Set([
             ...this._globalFontMeasureCache.keys(),
@@ -115,11 +118,15 @@ export class FontCache {
 
         const fontMeasureCache = this._globalFontMeasureCache.get(fontStyle);
         if (fontMeasureCache) {
+            if (fontMeasureCache.has(content)) {
+                this._pairKerning = new WeakMap();
+            }
             fontMeasureCache.set(content, tm);
         }
     }
 
     static clearFontMeasureCache(path: string) {
+        this._pairKerning = new WeakMap();
         const pathArr = path.split('/');
         if (pathArr.length === 1) {
             const fontStyle = pathArr[0];
@@ -133,6 +140,21 @@ export class FontCache {
         }
         this._metricsRevision++;
         return true;
+    }
+
+    static getPairKerningAdjustment(left: string, right: string, fontString: string): number {
+        const pair = left + right;
+        const measured = this.getMeasureText(pair, fontString, 'normal');
+        const cached = this._pairKerning.get(measured);
+        if (cached?.pair === pair && cached.font === fontString && cached.split === left.length) {
+            return cached.adjustment;
+        }
+        // Isolate kerning from ligature and script shaping. The measured pair owns the cached result.
+        const delta = (text: string) => this.getMeasureText(text, fontString, 'normal').width -
+            this.getMeasureText(text, fontString, 'none').width;
+        const adjustment = measured.width - this.getMeasureText(pair, fontString, 'none').width - delta(left) - delta(right);
+        this._pairKerning.set(measured, { pair, font: fontString, split: left.length, adjustment });
+        return adjustment;
     }
 
     static getFontMeasureCache(fontStyle: string, content: string): Nullable<IMeasureTextCache> {
@@ -311,6 +333,12 @@ export class FontCache {
      * @returns IMeasureTextCache
      */
     static getMeasureText(content: string, fontString: string, kerning: CanvasFontKerning = 'auto'): IMeasureTextCache {
+        const cacheKey = kerning === 'auto' ? fontString : `${fontString}\u0000${kerning}`;
+        const mtc = this.getFontMeasureCache(cacheKey, content);
+        if (mtc != null) {
+            return mtc;
+        }
+
         if (!this._context) {
             this._context = this._createMeasureContext();
         }
@@ -327,11 +355,6 @@ export class FontCache {
 
         const ctx = this._context;
 
-        const cacheKey = kerning === 'auto' ? fontString : `${fontString}\u0000${kerning}`;
-        const mtc = this.getFontMeasureCache(cacheKey, content);
-        if (mtc != null) {
-            return mtc;
-        }
         ctx.font = fontString;
         if ('fontKerning' in ctx) {
             ctx.fontKerning = kerning;

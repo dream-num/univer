@@ -227,6 +227,7 @@ describe('Test xlookup', () => {
 
         it('reads a single wildcard character and a tilde literally, and keeps match mode 2 wildcards', () => {
             const cases: [string, string, number | string][] = [
+                ['~~', '{"~";"~~"}', 2],
                 ['?', '{"a";"?"}', 2],
                 ['~*', '{"*";"~*"}', 2],
                 ['a?c', '{"abc";"a?c"}', 2],
@@ -251,6 +252,15 @@ describe('Test xlookup', () => {
                 NumberValueObject.create(2)
             );
             expect(wildcard.getValue()).toBe(1);
+            const reverse = testFunction.calculate(
+                StringValueObject.create('~~*'),
+                ArrayValueObject.create('{"~*","~last"}'),
+                ArrayValueObject.create('{1,2}'),
+                StringValueObject.create('missing'),
+                NumberValueObject.create(2),
+                NumberValueObject.create(-1)
+            );
+            expect(reverse.getValue()).toBe(2);
         });
 
         it('keeps the first fallback candidate in the search direction', () => {

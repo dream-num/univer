@@ -231,23 +231,23 @@ export function compareLiteralStrings(left: string, right: string, operator: com
     }
 }
 
+// Wildcard positions are UTF-16 offsets. A fold such as İ to i plus a combining dot would shift them.
+export function foldWildcardText(text: string): string {
+    if (!/[\u0080-\uFFFF]/.test(text)) {
+        return text.toLowerCase();
+    }
+    return text.replace(/[\s\S]/g, (character) => {
+        const lower = character.toLowerCase();
+        return lower.length === 1 ? lower : character;
+    });
+}
+
 export function compareWithWildcard(currentValue: string, value: string, operator: compareToken, isCaseSensitive = true) {
     let currentText = currentValue;
     let pattern = value;
     if (!isCaseSensitive) {
-        // Wildcards count UTF-16 characters in Excel. Folding must not expand
-        // a character (for example, İ into i plus a combining dot, or ß into ss).
-        const fold = (text: string) => {
-            if (!/[\u0080-\uFFFF]/.test(text)) {
-                return text.toLowerCase();
-            }
-            return text.replace(/[\s\S]/g, (character) => {
-                const lower = character.toLowerCase();
-                return lower.length === 1 ? lower : character;
-            });
-        };
-        currentText = fold(currentText);
-        pattern = fold(pattern);
+        currentText = foldWildcardText(currentText);
+        pattern = foldWildcardText(pattern);
     }
     let result = false;
 

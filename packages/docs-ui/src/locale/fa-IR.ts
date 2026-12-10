@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'جمع کردن ابزارها',
         },
         layout: {
+            locating: 'در حال یافتن مقصد. پس از آماده شدن صفحه‌آرایی، به آنجا منتقل می‌شوید.',
+            targetMissing: 'مقصد پیوند پیدا نشد.',
             progress: 'در حال صفحه‌آرایی سند…',
+            updating: 'در حال به‌روزرسانی صفحه‌آرایی…',
+            editedProgress: 'در حال صفحه‌آرایی سند ویرایش‌شده…',
             recovering: 'در حال بازیابی صفحه‌آرایی سند…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'زیرنویس',
             superscript: 'بالانویس',
             underline: 'خط‌کشی',
+            underlineStyle: {
+                single: 'تکی',
+                double: 'دوتایی',
+                dotted: 'نقطه‌چین',
+                dashed: 'خط‌چین',
+                heavyDash: 'خط‌چین ضخیم',
+                heavyDashDot: 'خط و نقطهٔ ضخیم',
+                thick: 'ضخیم',
+                wave: 'موج‌دار',
+                doubleWave: 'موج‌دار دوتایی',
+            },
             textColor: {
                 main: 'رنگ متن',
             },

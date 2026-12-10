@@ -176,7 +176,7 @@ export class SheetsNumfmtCellContentController extends Disposable {
         const cacheParameters = `${unitId}_${sheetId}_${cell.v}_${pattern}_${locale}_${dateSystem}`;
         const cache = this._renderCache.getValue(row, col);
         if (cache && cache.parameters === cacheParameters) {
-            return { ...cell, ...cache.result };
+            return this._applyFormatResult(cell, cache.result);
         }
 
         const info = getPatternPreviewIgnoreGeneral(pattern as string, Number(cell.v), locale, dateSystem, this.region);
@@ -192,7 +192,25 @@ export class SheetsNumfmtCellContentController extends Disposable {
         }
 
         this._renderCache.setValue(row, col, { result: res, parameters: cacheParameters });
-        return { ...cell, ...res };
+        return this._applyFormatResult(cell, res);
+    }
+
+    private _applyFormatResult(
+        cell: ICellDataForSheetInterceptor,
+        result: ICellDataForSheetInterceptor
+    ): ICellDataForSheetInterceptor {
+        if (result.interceptorStyle && cell.interceptorStyle) {
+            return {
+                ...cell,
+                ...result,
+                interceptorStyle: {
+                    ...cell.interceptorStyle,
+                    ...result.interceptorStyle,
+                },
+            };
+        }
+
+        return { ...cell, ...result };
     }
 
     private _formatTextCell(cell: ICellDataForSheetInterceptor): ICellDataForSheetInterceptor {

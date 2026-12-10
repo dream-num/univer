@@ -128,6 +128,7 @@ function createControllerTestBed(workbookData?: IWorkbookData) {
             ];
 
             dependencies.forEach((dependency) => this._injector.add(dependency));
+            this._injector.get(SheetInterceptorService);
         }
     }
 
@@ -243,6 +244,53 @@ describe('SheetsNumfmtCellContentController', () => {
             { v: 20, t: CellValueType.NUMBER, s: { n: null }, themeStyle: { n: { pattern: '0.000' } } },
             { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
         )).toBeNull();
+    });
+
+    it('preserves effective interceptorStyle numfmt across uncached and cached worksheet.getCell reads', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const themeService = get(ThemeService);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const location = { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 2, workbook, worksheet };
+        const interceptorService = get(SheetInterceptorService);
+
+        const tableIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({ ...cell, themeStyle: { n: { pattern: '0.000' } } }),
+        });
+        const upstreamStyleIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT + 1,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({
+                ...cell,
+                interceptorStyle: {
+                    ...cell?.interceptorStyle,
+                    n: { pattern: '[Red]0.00' },
+                },
+            }),
+        });
+
+        try {
+            const firstCell = worksheet.getCell(1, 2)!;
+            expect(firstCell.v).toBe('-12.30');
+            expect(firstCell.interceptorStyle).toEqual({
+                n: { pattern: '[Red]0.00' },
+                cl: { rgb: themeService.getColorFromTheme('red.500') },
+            });
+            expect(controller.getNumfmtValue(firstCell, location)).toEqual({ pattern: '[Red]0.00' });
+
+            // Second read hits the render cache and must still preserve the effective format and color.
+            const cachedCell = worksheet.getCell(1, 2)!;
+            expect(cachedCell.v).toBe('-12.30');
+            expect(cachedCell.interceptorStyle).toEqual({
+                n: { pattern: '[Red]0.00' },
+                cl: { rgb: themeService.getColorFromTheme('red.500') },
+            });
+            expect(controller.getNumfmtValue(cachedCell, location)).toEqual({ pattern: '[Red]0.00' });
+        } finally {
+            upstreamStyleIntercept.dispose();
+            tableIntercept.dispose();
+        }
     });
 
     it('formats repeated reads without rewriting a numeric cell supplied by another interceptor', () => {

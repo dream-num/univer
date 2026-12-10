@@ -69,9 +69,6 @@ function createModernLayout() {
     const bed = createSectionLayoutTestBed(['First paragraph', '', 'Last paragraph'], {
         documentStyle: { documentFlavor: DocumentFlavor.MODERN, pageSize: { width: 400, height: 600 }, marginTop: 50 },
     });
-    bed.injector.add([DocumentSkeleton, {
-        useFactory: () => DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService),
-    }]);
     const skeleton = bed.injector.get(DocumentSkeleton);
     skeleton.calculate();
     const background = bed.injector.createInstance(DocBackground, 'modern-delayed-skeleton', skeleton);

@@ -65,6 +65,7 @@ import { registerDocumentReferenceLayoutResolver } from '../../document-referenc
 import { setDocsTableRenderViewportProvider } from '../../table-render-viewport';
 import { DocumentViewModel } from '../../view-model/document-view-model';
 import {
+    createDocumentLayoutTestBed,
     createParagraphLayoutTestBed,
     createUnequalColumnTableTestBed,
 } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
@@ -1427,8 +1428,7 @@ describe('doc skeleton', () => {
             })),
             sectionBreaks: [{ startIndex: text.length, sectionId: 'section' }],
         });
-        const univer = new Univer();
-        const model = new DocumentDataModel({
+        const { injector } = createDocumentLayoutTestBed({
             id: 'word-story-grid',
             body: {
                 ...story('Body\rGrid\r'),
@@ -1458,38 +1458,29 @@ describe('doc skeleton', () => {
                 textStyle: { ff: 'Arial', fs: 7.5 },
             },
         });
-        const viewModel = new DocumentViewModel(model);
-        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
-        try {
-            skeleton.calculate();
-            const checkStoryLayout = () => {
-                const data = skeleton.getSkeletonData()!;
-                const [page] = data.pages;
-                expect(page.marginTop).toBe(50);
-                expect(page.marginBottom).toBe(50);
-                expect(page.sections[0].columns[0].lines[1].top).toBe(40);
-                for (const story of [data.skeHeaders.get('header'), data.skeFooters.get('footer')]) {
-                    const [area] = story!.values();
-                    expect(area.sections[0].columns[0].lines).toHaveLength(2);
-                    expect(area.height).toBeLessThan(30);
-                }
-            };
-            checkStoryLayout();
-            completeIncrementalLayout(skeleton);
-            checkStoryLayout();
-        } finally {
-            skeleton.dispose();
-            viewModel.dispose();
-            model.dispose();
-            univer.dispose();
-        }
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkStoryLayout = () => {
+            const data = skeleton.getSkeletonData()!;
+            const [page] = data.pages;
+            expect(page.marginTop).toBe(50);
+            expect(page.marginBottom).toBe(50);
+            expect(page.sections[0].columns[0].lines[1].top).toBe(40);
+            for (const story of [data.skeHeaders.get('header'), data.skeFooters.get('footer')]) {
+                const [area] = story!.values();
+                expect(area.sections[0].columns[0].lines).toHaveLength(2);
+                expect(area.height).toBeLessThan(30);
+            }
+        };
+        checkStoryLayout();
+        completeIncrementalLayout(skeleton);
+        checkStoryLayout();
     });
 
     it.each([TabStopAlignment.CENTER, TabStopAlignment.END])('fits text after an overrun Word tab stop (%s)', (alignment) => {
         mockCanvasTextMetrics();
-        const univer = new Univer();
         const text = 'XXXX\tRating';
-        const model = new DocumentDataModel({
+        const { injector } = createDocumentLayoutTestBed({
             id: 'overrun-tab-stop',
             body: {
                 dataStream: `${text}\r\n`,
@@ -1511,26 +1502,18 @@ describe('doc skeleton', () => {
                 textStyle: { ff: 'Arial', fs: 11 },
             },
         });
-        const viewModel = new DocumentViewModel(model);
-        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
-        try {
-            skeleton.calculate();
-            const checkTabLayout = () => {
-                const lines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
-                expect(lines).toHaveLength(1);
-                const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
-                expect(glyphs.filter((glyph) => glyph.glyphType === GlyphType.TAB).map((glyph) => glyph.width)).toEqual([0]);
-                expect(glyphs.map((glyph) => glyph.content).join('')).toBe(`${text}\r`);
-            };
-            checkTabLayout();
-            completeIncrementalLayout(skeleton);
-            checkTabLayout();
-        } finally {
-            skeleton.dispose();
-            viewModel.dispose();
-            model.dispose();
-            univer.dispose();
-        }
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkTabLayout = () => {
+            const lines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            expect(lines).toHaveLength(1);
+            const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+            expect(glyphs.filter((glyph) => glyph.glyphType === GlyphType.TAB).map((glyph) => glyph.width)).toEqual([0]);
+            expect(glyphs.map((glyph) => glyph.content).join('')).toBe(`${text}\r`);
+        };
+        checkTabLayout();
+        completeIncrementalLayout(skeleton);
+        checkTabLayout();
     });
 
     it.each([
@@ -1539,10 +1522,9 @@ describe('doc skeleton', () => {
         { spacingRule: SpacingRule.EXACT, lineSpacing: 80, bodyHeight: 85, expectedPage: 1 },
     ])('fits the visible bottom of a Word grid line ($spacingRule/$bodyHeight)', ({ spacingRule, lineSpacing, bodyHeight, expectedPage }) => {
         mockCanvasTextMetrics();
-        const univer = new Univer();
         const first = 'First\r';
         const second = 'Date\r';
-        const model = new DocumentDataModel({
+        const { injector } = createDocumentLayoutTestBed({
             id: 'grid-trailing-leading',
             body: {
                 dataStream: `${first}${second}\n`,
@@ -1572,30 +1554,22 @@ describe('doc skeleton', () => {
                 textStyle: { ff: 'Arial', fs: 11 },
             },
         });
-        const viewModel = new DocumentViewModel(model);
-        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
-        try {
-            skeleton.calculate();
-            const checkPagination = () => {
-                const pages = skeleton.getSkeletonData()!.pages;
-                const line = pages[expectedPage]?.sections[0].columns[0].lines.find((item) =>
-                    item.paragraphIndex === first.length + second.length - 1);
-                expect(line).toBeDefined();
-                expect(pages).toHaveLength(expectedPage + 1);
-                if (spacingRule === SpacingRule.AUTO) {
-                    expect(line!.lineHeight).toBeCloseTo(72);
-                    expect(line!.paddingTop).toBeCloseTo(line!.paddingBottom);
-                }
-            };
-            checkPagination();
-            completeIncrementalLayout(skeleton);
-            checkPagination();
-        } finally {
-            skeleton.dispose();
-            viewModel.dispose();
-            model.dispose();
-            univer.dispose();
-        }
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkPagination = () => {
+            const pages = skeleton.getSkeletonData()!.pages;
+            const line = pages[expectedPage]?.sections[0].columns[0].lines.find((item) =>
+                item.paragraphIndex === first.length + second.length - 1);
+            expect(line).toBeDefined();
+            expect(pages).toHaveLength(expectedPage + 1);
+            if (spacingRule === SpacingRule.AUTO) {
+                expect(line!.lineHeight).toBeCloseTo(72);
+                expect(line!.paddingTop).toBeCloseTo(line!.paddingBottom);
+            }
+        };
+        checkPagination();
+        completeIncrementalLayout(skeleton);
+        checkPagination();
     });
 
     it.each([0, 12])('reserves Word header and footer text flow including trailing spacing (%s px)', (spaceAfter) => {
@@ -2855,7 +2829,7 @@ describe('doc skeleton', () => {
         const { injector } = createParagraphLayoutTestBed('30', {
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
         });
-        injector.add([DocumentSkeleton, { useFactory: DocumentSkeleton.create, deps: [DocumentViewModel, LocaleService] }]);
+
         const skeleton = injector.get(DocumentSkeleton);
         const progress = completeIncrementalLayout(skeleton);
         const data = skeleton.getSkeletonData()!;
@@ -5131,7 +5105,7 @@ describe('doc skeleton', () => {
         };
         let text = 'Edit here';
         const bed = createBed(text);
-        bed.injector.add([DocumentSkeleton, { useFactory: DocumentSkeleton.create, deps: [DocumentViewModel, LocaleService] }]);
+
         const skeleton = bed.injector.get(DocumentSkeleton);
         try {
             skeleton.calculate();
@@ -5663,7 +5637,7 @@ describe('doc skeleton', () => {
             }],
             tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }],
         });
-        const { injector, viewModel, dataModel } = createParagraphLayoutTestBed('', {
+        const { injector } = createParagraphLayoutTestBed('', {
             id: 'nested-table-skeleton',
             body: {
                 dataStream,
@@ -5693,7 +5667,7 @@ describe('doc skeleton', () => {
                 marginRight: 20,
             },
         });
-        const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
+        const skeleton = injector.get(DocumentSkeleton);
 
         skeleton.calculate();
 
@@ -5708,10 +5682,6 @@ describe('doc skeleton', () => {
         expect(innerAnchorLine?.lineHeight).toBe(0);
         expect(innerAnchorLine?.top).toBeCloseTo(innerSkeleton.top + innerSkeleton.height);
         expect(outerCellLines.filter((line) => line !== innerAnchorLine).every((line) => line.lineHeight > 0)).toBe(true);
-
-        skeleton.dispose();
-        viewModel.dispose();
-        dataModel.dispose();
         measureSpy.mockRestore();
     });
 
@@ -6011,7 +5981,7 @@ describe('doc skeleton', () => {
             const dataStream = movesColumn
                 ? `${beforeTable}${table}\r\n`
                 : `${table}\r${T.COLUMN_BREAK}Right column\r\n`;
-            const { injector, viewModel, dataModel } = createParagraphLayoutTestBed('', {
+            const { injector } = createParagraphLayoutTestBed('', {
                 id: 'column-percentage-table',
                 body: {
                     dataStream,
@@ -6068,33 +6038,27 @@ describe('doc skeleton', () => {
                     marginRight: 20,
                 },
             });
-            const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
-            try {
-                if (incremental) {
-                    completeIncrementalLayout(skeleton);
-                } else {
-                    skeleton.calculate();
-                }
-                const [page] = skeleton.getSkeletonData()!.pages;
-                const layout = page.skeTables.get('table')!;
-                const [, rightColumn] = page.sections[0].columns;
-                expect(layout.width).toBeCloseTo(103.88);
-                if (movesColumn) {
-                    expect(layout.top).toBe(0);
-                    expect(layout.left).toBeCloseTo(rightColumn.left + (rightColumn.width - layout.width) / 2);
-                    return;
-                }
-                expect(layout.left).toBeCloseTo(-1.94);
-                expect(page.marginLeft + layout.left).toBeGreaterThan(0);
-                expect(layout.left + layout.width).toBeLessThan(rightColumn.left);
-                const firstLine = rightColumn.lines[0];
-                expect(firstLine.top).toBe(0);
-                expect(firstLine.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toContain('Right column');
-            } finally {
-                skeleton.dispose();
-                viewModel.dispose();
-                dataModel.dispose();
+            const skeleton = injector.get(DocumentSkeleton);
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
             }
+            const [page] = skeleton.getSkeletonData()!.pages;
+            const layout = page.skeTables.get('table')!;
+            const [, rightColumn] = page.sections[0].columns;
+            expect(layout.width).toBeCloseTo(103.88);
+            if (movesColumn) {
+                expect(layout.top).toBe(0);
+                expect(layout.left).toBeCloseTo(rightColumn.left + (rightColumn.width - layout.width) / 2);
+                return;
+            }
+            expect(layout.left).toBeCloseTo(-1.94);
+            expect(page.marginLeft + layout.left).toBeGreaterThan(0);
+            expect(layout.left + layout.width).toBeLessThan(rightColumn.left);
+            const firstLine = rightColumn.lines[0];
+            expect(firstLine.top).toBe(0);
+            expect(firstLine.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toContain('Right column');
         }
     );
 
@@ -6103,13 +6067,13 @@ describe('doc skeleton', () => {
         { columnWidths: [100, 120, 160] },
     ])('completes incremental layout for a multi-row percentage table across unequal columns ($columnWidths)', ({ columnWidths }) => {
         const measureSpy = mockCanvasTextMetrics();
-        const { injector, viewModel, dataModel } = createUnequalColumnTableTestBed({
+        const { injector } = createUnequalColumnTableTestBed({
             columnWidths,
             heights: [80, 80, 80],
             beforeTable: 'First column\rSecond line\rThird line\r',
             pageHeight: 125,
         });
-        const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
+        const skeleton = injector.get(DocumentSkeleton);
         try {
             const snapshotSlices = () => skeleton.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map((item) => ({
                 tableId: item.tableId,
@@ -6134,9 +6098,6 @@ describe('doc skeleton', () => {
             expect(complete).toBe(true);
             expect(snapshotSlices()).toEqual(syncSlices);
         } finally {
-            skeleton.dispose();
-            viewModel.dispose();
-            dataModel.dispose();
             measureSpy.mockRestore();
         }
     });
@@ -6508,7 +6469,7 @@ describe('doc skeleton', () => {
             } },
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 220, height: 120 } },
         });
-        injector.add([DocumentSkeleton, { useFactory: DocumentSkeleton.create, deps: [DocumentViewModel, LocaleService] }]);
+
         const skeleton = injector.get(DocumentSkeleton);
         skeleton.calculate();
         const pages = skeleton.getSkeletonData()!.pages;
@@ -8761,7 +8722,7 @@ describe('doc skeleton', () => {
                 marginRight: 20,
             },
         });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
+        const skeleton = bed.injector.get(DocumentSkeleton);
         const verify = () => {
             const [page] = skeleton.getSkeletonData()!.pages;
             const cell = page.skeTables.get('table')!.rows[0].cells[0];
@@ -8776,15 +8737,11 @@ describe('doc skeleton', () => {
             }
             expect(cell.marginTop + cellDrawing.aTop).toBeCloseTo(expectedTop);
         };
-        try {
-            skeleton.calculate();
-            verify();
-            skeleton.makeDirty(true);
-            completeIncrementalLayout(skeleton);
-            verify();
-        } finally {
-            skeleton.dispose();
-        }
+        skeleton.calculate();
+        verify();
+        skeleton.makeDirty(true);
+        completeIncrementalLayout(skeleton);
+        verify();
     });
 
     it.each([
@@ -8793,7 +8750,6 @@ describe('doc skeleton', () => {
         { align: AlignTypeV.BOTTOM, physicalTop: 932 },
     ])('places header and footer drawings at the physical page margins ($align)', ({ align, physicalTop }) => {
         const measureSpy = mockCanvasTextMetrics();
-        const univer = new Univer();
         const story = (drawingId: string) => ({
             dataStream: '\bAnchor\r\n',
             paragraphs: [{ startIndex: 7, paragraphId: 'anchor' }],
@@ -8812,7 +8768,7 @@ describe('doc skeleton', () => {
                 angle: 0,
             },
         });
-        const model = new DocumentDataModel({
+        const { injector } = createDocumentLayoutTestBed({
             id: 'story-margin-anchor',
             body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
             documentStyle: {
@@ -8831,8 +8787,7 @@ describe('doc skeleton', () => {
             footers: { footer: { footerId: 'footer', body: story('footer') } },
             drawings: { header: drawing('header'), footer: drawing('footer') },
         });
-        const view = new DocumentViewModel(model);
-        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        const skeleton = injector.get(DocumentSkeleton);
         try {
             skeleton.calculate();
             const data = skeleton.getSkeletonData()!;
@@ -8843,19 +8798,14 @@ describe('doc skeleton', () => {
             expect(header.marginTop + header.skeDrawings.get('header')!.aTop).toBeCloseTo(physicalTop);
             expect(footerOrigin + footer.skeDrawings.get('footer')!.aTop).toBeCloseTo(physicalTop);
         } finally {
-            skeleton.dispose();
-            view.dispose();
-            model.dispose();
-            univer.dispose();
             measureSpy.mockRestore();
         }
     });
 
     it('re-flows multi-line footer text around a bottom-margin wrapped drawing', () => {
         const measureSpy = mockCanvasTextMetrics();
-        const univer = new Univer();
         const footerStream = '\bLine1\rLine2\rLine3\rLine4\r\n';
-        const model = new DocumentDataModel({
+        const { injector } = createDocumentLayoutTestBed({
             id: 'footer-wrap-margin-bottom',
             body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
             documentStyle: {
@@ -8908,8 +8858,7 @@ describe('doc skeleton', () => {
                 },
             },
         });
-        const view = new DocumentViewModel(model);
-        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        const skeleton = injector.get(DocumentSkeleton);
         try {
             skeleton.calculate();
             const data = skeleton.getSkeletonData()!;
@@ -8924,10 +8873,6 @@ describe('doc skeleton', () => {
             expect(textDivide).toBeDefined();
             expect(textDivide.left).toBeGreaterThanOrEqual(100);
         } finally {
-            skeleton.dispose();
-            view.dispose();
-            model.dispose();
-            univer.dispose();
             measureSpy.mockRestore();
         }
     });
@@ -10689,23 +10634,17 @@ describe('doc skeleton', () => {
             ];
             for (const [lastFontSize, usableHeightPt, expectedPageLines] of cases) {
                 const bed = buildRepro(usableHeightPt, lastFontSize);
-                const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
-                try {
-                    if (incremental) {
-                        completeIncrementalLayout(skeleton);
-                    } else {
-                        skeleton.calculate();
-                    }
-                    const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
-                        page.sections.reduce((sum, section) =>
-                            sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
-                    );
-                    expect(pageLineCounts).toEqual(expectedPageLines);
-                } finally {
-                    skeleton.dispose();
-                    bed.viewModel.dispose();
-                    bed.dataModel.dispose();
+                const skeleton = bed.injector.get(DocumentSkeleton);
+                if (incremental) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
                 }
+                const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                    page.sections.reduce((sum, section) =>
+                        sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                );
+                expect(pageLineCounts).toEqual(expectedPageLines);
             }
         } finally {
             metrics.mockRestore();
@@ -10815,23 +10754,17 @@ describe('doc skeleton', () => {
             for (const item of cases) {
                 for (const [usableHeightPt, expectedPageLines] of [[item.failPt, [7, 1]], [item.fitPt, [8]]] as const) {
                     const bed = buildAtLeastRepro(usableHeightPt, item);
-                    const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
-                    try {
-                        if (incremental) {
-                            completeIncrementalLayout(skeleton);
-                        } else {
-                            skeleton.calculate();
-                        }
-                        const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
-                            page.sections.reduce((sum, section) =>
-                                sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
-                        );
-                        expect(pageLineCounts).toEqual(expectedPageLines);
-                    } finally {
-                        skeleton.dispose();
-                        bed.viewModel.dispose();
-                        bed.dataModel.dispose();
+                    const skeleton = bed.injector.get(DocumentSkeleton);
+                    if (incremental) {
+                        completeIncrementalLayout(skeleton);
+                    } else {
+                        skeleton.calculate();
                     }
+                    const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                        page.sections.reduce((sum, section) =>
+                            sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                    );
+                    expect(pageLineCounts).toEqual(expectedPageLines);
                 }
             }
         } finally {
@@ -10898,15 +10831,9 @@ describe('doc skeleton', () => {
             // NOT just contentHeight (16px). Threshold is 41.6px.
             for (const [usableHeightPx, expectedPages] of [[40, 2], [42, 1]] as const) {
                 const bed = buildDoc(usableHeightPx);
-                const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
-                try {
-                    skeleton.calculate();
-                    expect(skeleton.getSkeletonData()!.pages).toHaveLength(expectedPages);
-                } finally {
-                    skeleton.dispose();
-                    bed.viewModel.dispose();
-                    bed.dataModel.dispose();
-                }
+                const skeleton = bed.injector.get(DocumentSkeleton);
+                skeleton.calculate();
+                expect(skeleton.getSkeletonData()!.pages).toHaveLength(expectedPages);
             }
         } finally {
             metrics.mockRestore();
@@ -10925,19 +10852,13 @@ describe('doc skeleton', () => {
             textWrap: TableTextWrapType.WRAP,
             align: TableAlignmentType.START,
         });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
-        try {
-            skeleton.calculate();
-            const [page] = skeleton.getSkeletonData()!.pages;
-            const tables = [...page.skeTables.values()];
-            expect(tables).toHaveLength(1);
-            expect(tables[0].height).toBe(80);
-            expect(tables[0].left).toBeGreaterThanOrEqual(120);
-        } finally {
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
-        }
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const [page] = skeleton.getSkeletonData()!.pages;
+        const tables = [...page.skeTables.values()];
+        expect(tables).toHaveLength(1);
+        expect(tables[0].height).toBe(80);
+        expect(tables[0].left).toBeGreaterThanOrEqual(120);
     });
 
     it.each([
@@ -10997,16 +10918,10 @@ describe('doc skeleton', () => {
                 marginRight: 20,
             },
         });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.injector.get(LocaleService));
-        try {
-            skeleton.calculate();
-            const table = skeleton.getSkeletonData()!.pages[0].skeTables.get('wide-float')!;
-            expect(table.width).toBeCloseTo(expectedWidth);
-        } finally {
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
-        }
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const table = skeleton.getSkeletonData()!.pages[0].skeTables.get('wide-float')!;
+        expect(table.width).toBeCloseTo(expectedWidth);
     });
 });
 

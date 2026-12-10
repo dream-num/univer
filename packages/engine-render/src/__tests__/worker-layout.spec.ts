@@ -314,7 +314,7 @@ describe('worker document layout session', () => {
             align: TableAlignmentType.CENTER,
         });
         const locale = bed.injector.get(LocaleService);
-        const synchronous = DocumentSkeleton.create(bed.viewModel, locale);
+        const synchronous = bed.injector.get(DocumentSkeleton);
         const worker = bed.injector.createInstance(DocumentLayoutSession, bed.dataModel, locale);
         try {
             const generation = worker.start();
@@ -366,7 +366,6 @@ describe('worker document layout session', () => {
             expect(workerRowIndices).toEqual([0, 1]);
         } finally {
             worker.dispose();
-            synchronous.dispose();
         }
     });
 
@@ -389,7 +388,7 @@ describe('worker document layout session', () => {
         source.position.positionV = { relativeFrom: anchor, posOffset: offset };
         source.size!.width.v = percent;
         const locale = bed.injector.get(LocaleService);
-        const skeleton = DocumentSkeleton.create(bed.viewModel, locale);
+        const skeleton = bed.injector.get(DocumentSkeleton);
         const worker = bed.injector.createInstance(DocumentLayoutSession, bed.dataModel, locale);
         try {
             skeleton.calculate();
@@ -421,7 +420,6 @@ describe('worker document layout session', () => {
             }
         } finally {
             worker.dispose();
-            skeleton.dispose();
         }
     });
 
@@ -436,7 +434,7 @@ describe('worker document layout session', () => {
         { mode: '15', anchor: ObjectRelativeFromV.PAGE, position: {}, paperTop: 0 },
     ])('places a wrapped table against its Word vertical reference ($mode, $anchor, $position)', ({ mode, anchor, position, paperTop }) => {
         mockWorkerCanvas();
-        const { dataModel, viewModel, injector } = createUnequalColumnTableTestBed({
+        const { dataModel, injector } = createUnequalColumnTableTestBed({
             columnWidths: [160],
             beforeTable: 'Intro\r',
             pageHeight: 600,
@@ -446,18 +444,14 @@ describe('worker document layout session', () => {
         dataModel.documentStyle.compatibilitySettings = { compatibilityMode: mode };
         const source = dataModel.getSnapshot().tableSource!.table;
         source.position.positionV = { relativeFrom: anchor, ...position };
-        const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
-        try {
-            skeleton.calculate();
-            const page = skeleton.getSkeletonData()!.pages[0];
-            const table = page.skeTables.get('table')!;
-            const intro = page.sections[0].columns[0].lines[0];
-            const expectedTop = paperTop == null ? intro.top + intro.lineHeight : paperTop - page.marginTop;
-            expect(table.top).toBeCloseTo(expectedTop);
-            expect(source.position.positionV).toEqual({ relativeFrom: anchor, ...position });
-        } finally {
-            skeleton.dispose();
-        }
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const page = skeleton.getSkeletonData()!.pages[0];
+        const table = page.skeTables.get('table')!;
+        const intro = page.sections[0].columns[0].lines[0];
+        const expectedTop = paperTop == null ? intro.top + intro.lineHeight : paperTop - page.marginTop;
+        expect(table.top).toBeCloseTo(expectedTop);
+        expect(source.position.positionV).toEqual({ relativeFrom: anchor, ...position });
     });
 
     it.each([[false, 1, true], [true, 1, true], [false, 40, true], [false, 2200, true], [false, 1, false]] as const)('publishes the final caret page against stable references (empty: %s, characters: %i, has stable prefix: %s)', (empty, count, hasStablePrefix) => {

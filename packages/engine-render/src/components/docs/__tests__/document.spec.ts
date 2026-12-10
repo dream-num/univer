@@ -383,6 +383,7 @@ function attachColumnGroup(page: any) {
 
 describe('documents render', () => {
     let restoreEnv: () => void;
+    let renderInjector: Injector;
     let container: HTMLDivElement;
     let engine: Engine;
     let scene: Scene;
@@ -395,17 +396,18 @@ describe('documents render', () => {
         container.style.height = '520px';
         document.body.appendChild(container);
 
-        engine = new Engine('document-engine', { elementWidth: 800, elementHeight: 500, dpr: 1 });
+        renderInjector = new Injector([[ThemeService], [ICanvasColorService, { useClass: CanvasColorService }]]);
+        engine = renderInjector.createInstance(Engine, 'document-engine', { elementWidth: 800, elementHeight: 500, dpr: 1 });
         engine.mount(container, false);
 
-        scene = new Scene('document-scene', engine);
+        scene = renderInjector.createInstance(Scene, 'document-scene', engine);
         scene.transformByState({
             width: 1200,
             height: 900,
             scaleX: 1,
             scaleY: 1,
         });
-        new Viewport(MAIN_VIEW_PORT_KEY, scene, {
+        renderInjector.createInstance(Viewport, MAIN_VIEW_PORT_KEY, scene, {
             left: 0,
             top: 0,
             width: 600,
@@ -416,13 +418,14 @@ describe('documents render', () => {
             bufferEdgeY: 8,
         });
 
-        canvas = new Canvas({ width: 800, height: 500, pixelRatio: 1 });
+        canvas = renderInjector.createInstance(Canvas, { width: 800, height: 500, pixelRatio: 1 });
     });
 
     afterEach(() => {
         canvas.dispose();
         scene.dispose();
         engine.dispose();
+        renderInjector.dispose();
         restoreEnv();
         container.remove();
         document.body.innerHTML = '';
@@ -489,7 +492,7 @@ describe('documents render', () => {
 
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('renders automatic text against the painted cell shading in %s documents', (documentFlavor) => {
         const bed = createParagraphLayoutTestBed('Outside', { documentStyle: { documentFlavor } });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const skeleton = bed.injector.get(DocumentSkeleton);
         const documents = bed.injector.createInstance(Documents, 'cell-auto-text-color', skeleton);
         try {
             skeleton.calculate();
@@ -527,21 +530,14 @@ describe('documents render', () => {
             }
         } finally {
             documents.dispose();
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
         }
     });
 
     it('paints white automatic text over a #585858 cell in dark mode', () => {
         const bed = createParagraphLayoutTestBed('Outside', { documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL } });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const skeleton = bed.injector.get(DocumentSkeleton);
         const documents = bed.injector.createInstance(Documents, 'dark-cell-auto-text-color', skeleton);
-        const theme = new ThemeService();
-        theme.setDarkMode(true);
-        const colorService = new CanvasColorService(theme);
-        const darkEngine = new Engine('dark-document-engine', { elementWidth: 800, elementHeight: 500, dpr: 1 }, colorService);
-        const darkScene = new Scene('dark-document-scene', darkEngine);
+        renderInjector.get(ThemeService).setDarkMode(true);
         try {
             skeleton.calculate();
             const bodyPage = skeleton.getSkeletonData()!.pages[0];
@@ -549,10 +545,10 @@ describe('documents render', () => {
             const row = bodyPage.skeTables.get('table-1')!.rows[0];
             row.rowSource.tableCells[0].backgroundColor = { rgb: '#a7a7a7' };
             row.cells[0].sections[0].columns[0].lines[1].divides[0].glyphGroup[0].ts = undefined;
-            expect(colorService.getRenderColor('#a7a7a7')).toBe('#585858');
+            expect(renderInjector.get(ICanvasColorService).getRenderColor('#a7a7a7')).toBe('#585858');
 
-            darkScene.addObject(documents, 1);
-            const ctx = darkEngine.getCanvas().getContext();
+            scene.addObject(documents, 1);
+            const ctx = engine.getCanvas().getContext();
             const textColors = new Map<string, string>();
             vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
                 textColors.set(String(text), String(ctx.fillStyle));
@@ -561,12 +557,6 @@ describe('documents render', () => {
             expect(textColors.get('A')).toBe('#ffffff');
         } finally {
             documents.dispose();
-            darkEngine.dispose();
-            colorService.dispose();
-            theme.dispose();
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
         }
     });
 
@@ -640,15 +630,12 @@ describe('documents render', () => {
                 },
             },
         });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
-        bed.injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        const skeleton = bed.injector.get(DocumentSkeleton);
         const documents = bed.injector.createInstance(Documents, 'nested-cell-auto-text-color', skeleton);
-        const colorEngine = bed.injector.createInstance(Engine, 'nested-cell-engine', { elementWidth: 320, elementHeight: 240, dpr: 1 });
-        const colorScene = new Scene('nested-cell-scene', colorEngine);
         try {
             skeleton.calculate();
-            colorScene.addObject(documents, 1);
-            const ctx = colorEngine.getCanvas().getContext();
+            scene.addObject(documents, 1);
+            const ctx = engine.getCanvas().getContext();
             const textColors = new Map<string, string>();
             vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
                 textColors.set(String(text), String(ctx.fillStyle));
@@ -661,10 +648,6 @@ describe('documents render', () => {
             expect(textColors.get('O')).toBe('#000000');
         } finally {
             documents.dispose();
-            colorEngine.dispose();
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
         }
     });
 
@@ -705,7 +688,7 @@ describe('documents render', () => {
                 ],
             },
         });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        const skeleton = bed.injector.get(DocumentSkeleton);
         const documents = bed.injector.createInstance(Documents, 'auto-underline-color', skeleton);
         try {
             skeleton.calculate();
@@ -720,9 +703,6 @@ describe('documents render', () => {
             expect(strokeColors).toContain('#000000');
         } finally {
             documents.dispose();
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
         }
     });
 
@@ -2585,7 +2565,7 @@ describe('documents render', () => {
         { name: 'leaves them to the merge start cell on the same page', split: false, rowIndex: 5, expected: [] },
     ])('draws the merged cell borders across a page break: $name', ({ split, rowIndex, expected }) => {
         const skeleton = { getSkeletonData: () => ({ pages: [] }) } as any;
-        const documents = new Documents('docs-merged-border', skeleton, {
+        const documents = renderInjector.createInstance(Documents, 'docs-merged-border', skeleton, {
             pageLayoutType: PageLayoutType.VERTICAL,
             pageMarginLeft: 0,
             pageMarginTop: 0,

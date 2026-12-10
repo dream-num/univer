@@ -484,6 +484,7 @@ describe('SheetsNumfmtCellContentController', () => {
             },
         });
 
+        expect(worksheet.getCell(1, 4)).toMatchObject({ v: 0, t: CellValueType.NUMBER });
         await commandService.executeCommand(SetNumfmtMutation.id, {
             unitId: 'test',
             subUnitId: 'sheet1',
@@ -491,15 +492,19 @@ describe('SheetsNumfmtCellContentController', () => {
                 1: {
                     pattern: '0.0',
                 },
+                2: { pattern: '$#,##0;(#,##0)' },
             },
             values: {
                 1: {
                     ranges: [cellToRange(1, 1)],
                 },
+                2: { ranges: [cellToRange(1, 4)] },
             },
         });
 
         expect(getInterceptedCell(worksheet, workbook, 1, 1, get)).toMatchObject({ v: '1234.5' });
+
+        expect(worksheet.getCell(1, 4)).toMatchObject({ v: '$0', t: CellValueType.NUMBER });
 
         await commandService.executeCommand(SetRangeValuesMutation.id, {
             unitId: 'test',

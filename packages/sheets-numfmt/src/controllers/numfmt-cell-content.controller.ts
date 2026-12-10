@@ -130,7 +130,11 @@ export class SheetsNumfmtCellContentController extends Disposable {
         );
     }
 
-    private _getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
+    /**
+     * Resolve the effective runtime number format for an intercepted cell using the
+     * worksheet's direct style, `INumfmtService`, table `themeStyle`, and `interceptorStyle` precedence.
+     */
+    public getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
         const { unitId, subUnitId: sheetId, row, col, workbook } = location;
         const tableDxfNumfmt = cell.themeStyle?.n;
         if (tableDxfNumfmt === undefined) {
@@ -150,15 +154,16 @@ export class SheetsNumfmtCellContentController extends Disposable {
             return cell;
         }
 
-        const { unitId, subUnitId: sheetId, row, col, workbook } = location;
-        const locale = this.getLocale(workbook);
-        const dateSystem = workbook.getDateSystem();
-        const numfmtValue = this._getNumfmtValue(cell, location);
+        const numfmtValue = this.getNumfmtValue(cell, location);
         const pattern = numfmtValue?.pattern;
         // General must preserve numeric strings such as '001'.
         if (isDefaultFormat(pattern)) {
             return cell;
         }
+
+        const { unitId, subUnitId: sheetId, row, col, workbook } = location;
+        const locale = this.getLocale(workbook);
+        const dateSystem = workbook.getDateSystem();
 
         if (!this._isNumericCell(cell, pattern, locale, dateSystem)) {
             return cell;

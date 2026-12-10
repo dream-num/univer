@@ -210,6 +210,41 @@ describe('SheetsNumfmtCellContentController', () => {
         expect(getInterceptedCell(worksheet, workbook, 1, 0, get)?.v).toBe('123');
     });
 
+    it('exposes effective cell numfmt via getNumfmtValue and skips locale/dateSystem lookup for General cells', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+
+        // General cell returns early before resolving locale or date system.
+        const getLocaleSpy = vi.spyOn(controller, 'getLocale');
+        const getDateSystemSpy = vi.spyOn(workbook, 'getDateSystem');
+        expect(getInterceptedCell(worksheet, workbook, 1, 2, get)?.v).toBe(-12.3);
+        expect(getLocaleSpy).not.toHaveBeenCalled();
+        expect(getDateSystemSpy).not.toHaveBeenCalled();
+
+        // Direct format wins over interceptorStyle.n when no table theme is present.
+        numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+        const rawFormatted = worksheet.getCellRaw(1, 1)!;
+        expect(controller.getNumfmtValue(
+            { ...rawFormatted, interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } } },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 1, workbook, worksheet }
+        )).toEqual({ pattern: '0.00' });
+
+        // With table theme, interceptorStyle.n overrides themeStyle.n and explicit null resets it.
+        expect(controller.getNumfmtValue(
+            {
+                v: 20,
+                t: CellValueType.NUMBER,
+                themeStyle: { n: { pattern: '0.000' } },
+                interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } },
+            },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
+        )).toEqual({ pattern: 'yyyy-mm-dd' });
+        expect(controller.getNumfmtValue(
+            { v: 20, t: CellValueType.NUMBER, s: { n: null }, themeStyle: { n: { pattern: '0.000' } } },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
+        )).toBeNull();
+    });
+
     it('formats repeated reads without rewriting a numeric cell supplied by another interceptor', () => {
         get(SheetsNumfmtCellContentController);
         const worksheet = workbook.getSheetBySheetId('sheet1')!;

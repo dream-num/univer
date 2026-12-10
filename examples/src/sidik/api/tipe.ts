@@ -926,3 +926,52 @@ export interface IHasilSimpanLangsung {
     simulasi_id: number | null;
     jalur: string | null;
 }
+
+// ---------- Uji alur (full flow test per profile) ----------
+
+/** Result of one profile: the step where it stopped (`ok` = all passed) and the outcome. */
+export interface IBarisUjiAlur {
+    profil: string;
+    nama: string;
+    langkah: string;
+    hasil: string;
+    pesan: string | null;
+    sesi_id: number | null;
+    sertifikat_id: number | null;
+}
+
+export interface IRingkasanUjiAlur {
+    total: number;
+    ok: number;
+    gagal: number;
+    belum: number;
+}
+
+/** `GET /studio/uji/alur`. */
+export interface ILaporanUjiAlur {
+    ringkasan: IRingkasanUjiAlur;
+    laporan: IBarisUjiAlur[];
+}
+
+/** Body of `POST /studio/uji/alur`; every field is optional. */
+export interface IIsiUjiAlur {
+    potongan?: number;
+    profil?: string;
+    ulangi_gagal?: boolean;
+}
+
+/** `data` of `POST /studio/uji/alur`: one call handles one profile. */
+export interface IHasilUjiAlur {
+    selesai: boolean;
+    diproses: number;
+    sisa: number;
+    butuh_akun_kedua: boolean;
+    laporan: IBarisUjiAlur[];
+    ringkasan: IRingkasanUjiAlur | null;
+}
+
+/** `data` of `DELETE /studio/uji/alur`. */
+export interface IHasilBersihUjiAlur {
+    dihapus: Record<string, number>;
+    dilewati: string[];
+}

@@ -73,6 +73,7 @@ import { createRiwayat } from './ui/riwayat';
 import { createStandarAlat } from './ui/standar-alat';
 import { pasangTelusurSel } from './ui/telusur-sel';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
+import { createUjiAlur } from './ui/uji-alur';
 import { simpanBerkas } from './ui/unduh-xlsx';
 import { adalahRiwayat } from './workbook-daftar';
 
@@ -284,6 +285,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const ujiAlur = createUjiAlur({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const pengesahan = createPengesahan({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
@@ -313,7 +318,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onUnduh: () => void unduhAktif(),
         onSimpan: () => simpanVersiBaru(),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, pengesahan, lembarHitung, pengaturan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -391,6 +396,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'saklarFitur':
                 tampilkanHalaman(fitur, cariBagian(kunci).label);
                 fitur.aktif();
+                break;
+            case 'ujiAlur':
+                tampilkanHalaman(ujiAlur, cariBagian(kunci).label);
+                ujiAlur.aktif();
                 break;
             case 'pengesahan':
                 tampilkanHalaman(pengesahan, cariBagian(kunci).label);

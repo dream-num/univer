@@ -149,3 +149,9 @@ export const JALUR_SIMPAN_LANGSUNG = {
 
 /** The feature switches of the lab (`GET` and `PUT`; the server reads and changes the lab of the token only). */
 export const JALUR_FITUR = '/studio/fitur';
+
+/** Full flow test per instrument profile (contract `docs/perintah-frontend-studio-uji-alur.md`, 10 Dec 2026). */
+export const JALUR_UJI_ALUR = '/studio/uji/alur';
+
+/** The certificate PDF (general route, bearer token). */
+export const JALUR_SERTIFIKAT_UNDUH = (id: number): string => `/certificates/${encodeURIComponent(String(id))}/download`;

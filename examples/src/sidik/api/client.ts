@@ -21,6 +21,7 @@ import type {
     IAlat,
     IAlatStandarDetail,
     IAlatStandarRingkas,
+    IBarisUjiAlur,
     IBerkasAsli,
     ICatatPenetapan,
     IDaftarFitur,
@@ -33,6 +34,7 @@ import type {
     IHalamanSel,
     IHalamanServer,
     IHasilAksiPenetapan,
+    IHasilBersihUjiAlur,
     IHasilBuatDraf,
     IHasilCatatPenetapan,
     IHasilHitung,
@@ -41,6 +43,7 @@ import type {
     IHasilSimpanLangsung,
     IHasilSuntingSel,
     IHasilUbahKemampuan,
+    IHasilUjiAlur,
     IIsiAktifkanAcuan,
     IIsiAlat,
     IIsiAlatStandar,
@@ -56,9 +59,11 @@ import type {
     IIsiStandar,
     IIsiSuntingSel,
     IIsiTambahKemampuan,
+    IIsiUjiAlur,
     IKemampuan,
     IKolomAcuan,
     ILaporanSimulasiAcuan,
+    ILaporanUjiAlur,
     ILembarAcuan,
     ILembarMeta,
     ILogAlurAcuan,
@@ -81,6 +86,7 @@ import type {
     IQueryPengguna,
     IRingkasanImpor,
     IRingkasanSimulasiAcuan,
+    IRingkasanUjiAlur,
     IRiwayatSelAcuan,
     IRiwayatWorkbook,
     ISaranPelanggan,
@@ -102,7 +108,7 @@ import type {
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_PROFIL, JALUR_SIMPAN_LANGSUNG } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -131,7 +137,7 @@ export interface IStudioClientOptions {
     /**
      * Cold start wait. A free host sleeps after idle time and the first answer can take a minute. When set,
      * a read (GET) or a sign in that fails with a network error or 502/503/504 is tried again with growing
-     * pauses for a limited time. Writes are never repeated. When absent, nothing is retried.
+     * pauses for a limited time. Writes are never repeated, except a write marked safe to repeat (`ulangiAman`). When absent, nothing is retried.
      */
     tungguServer?: ITungguServer;
 }
@@ -246,6 +252,14 @@ export interface IStudioClient {
     daftarFitur: () => Promise<IDaftarFitur>;
     /** `PUT /studio/fitur`: replaces the whole list of features that are off; the reason goes to the audit trail. */
     simpanFitur: (isi: IIsiFitur) => Promise<IHasilSimpanFitur>;
+    /** `GET /studio/uji/alur`: the last result per profile with the summary. */
+    laporanUjiAlur: () => Promise<ILaporanUjiAlur>;
+    /** `POST /studio/uji/alur`: runs one profile (the server does one per call). 409 `uji_alur_sedang_jalan` while another run holds the lock. Safe to repeat, so a cold start is waited out. */
+    jalankanUjiAlur: (isi: IIsiUjiAlur) => Promise<IHasilUjiAlur>;
+    /** `DELETE /studio/uji/alur`: removes the "DATA UJI" data of the lab only. */
+    bersihkanUjiAlur: () => Promise<IHasilBersihUjiAlur>;
+    /** `GET /certificates/{id}/download`: the certificate PDF as bytes. */
+    unduhSertifikat: (id: number) => Promise<Blob>;
     /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
     paketAcuan: () => Promise<IPaketAcuan[]>;
     /** `GET /data-acuan/paket/{kode}`: one package with its schema, active version and counts. */
@@ -1413,6 +1427,76 @@ function parseHasilSuntingSel(raw: unknown): IHasilSuntingSel {
     };
 }
 
+// ---------- Uji alur ----------
+
+function parseBarisUjiAlur(raw: unknown, ctx: string): IBarisUjiAlur {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        profil: reqStr(raw, 'profil', ctx),
+        nama: typeof raw.nama === 'string' && raw.nama !== '' ? raw.nama : reqStr(raw, 'profil', ctx),
+        langkah: typeof raw.langkah === 'string' ? raw.langkah : '',
+        hasil: typeof raw.hasil === 'string' ? raw.hasil : 'belum',
+        pesan: optStr(raw, 'pesan', ctx),
+        sesi_id: optNum(raw, 'sesi_id', ctx),
+        sertifikat_id: optNum(raw, 'sertifikat_id', ctx),
+    };
+}
+
+function parseRingkasanUjiAlur(raw: unknown, ctx: string): IRingkasanUjiAlur {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return { total: reqNum(raw, 'total', ctx), ok: reqNum(raw, 'ok', ctx), gagal: reqNum(raw, 'gagal', ctx), belum: reqNum(raw, 'belum', ctx) };
+}
+
+function parseDaftarBarisUji(raw: unknown, ctx: string): IBarisUjiAlur[] {
+    if (!Array.isArray(raw)) {
+        throw kontrakGalat(`${ctx} bukan daftar`);
+    }
+    return raw.map((b, i) => parseBarisUjiAlur(b, `${ctx}[${i}]`));
+}
+
+export function parseLaporanUjiAlur(raw: unknown): ILaporanUjiAlur {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data uji alur bukan objek');
+    }
+    return { ringkasan: parseRingkasanUjiAlur(raw.ringkasan, 'data.ringkasan'), laporan: parseDaftarBarisUji(raw.laporan, 'data.laporan') };
+}
+
+export function parseHasilUjiAlur(raw: unknown): IHasilUjiAlur {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data uji alur bukan objek');
+    }
+    return {
+        selesai: raw.selesai === true,
+        diproses: reqNum(raw, 'diproses', 'data'),
+        sisa: reqNum(raw, 'sisa', 'data'),
+        butuh_akun_kedua: raw.butuh_akun_kedua === true,
+        laporan: parseDaftarBarisUji(raw.laporan, 'data.laporan'),
+        ringkasan: raw.ringkasan === undefined || raw.ringkasan === null ? null : parseRingkasanUjiAlur(raw.ringkasan, 'data.ringkasan'),
+    };
+}
+
+export function parseHasilBersihUjiAlur(raw: unknown): IHasilBersihUjiAlur {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data bersih uji alur bukan objek');
+    }
+    const dihapus: Record<string, number> = {};
+    if (isRec(raw.dihapus)) {
+        for (const [k, v] of Object.entries(raw.dihapus)) {
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                dihapus[k] = v;
+            }
+        }
+    }
+    const dilewati = Array.isArray(raw.dilewati)
+        ? raw.dilewati.map((d) => (typeof d === 'string' ? d : isRec(d) ? String(d.pesan ?? d.alasan ?? d.nama ?? d.serial ?? JSON.stringify(d)) : String(d)))
+        : [];
+    return { dihapus, dilewati };
+}
+
 // ---------- client ----------
 
 export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
@@ -1428,6 +1512,8 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         form?: FormData;
         query?: Record<string, string | number | undefined>;
         authed?: boolean;
+        /** A write that is safe to repeat (the server is idempotent): a cold start is waited out like for a read. */
+        ulangiAman?: boolean;
         /** Expect bytes, not JSON (image route). */
         biner?: boolean;
         /** Read the answer with every number kept as text (reference data). The result is a `NodeJson`. */
@@ -1460,7 +1546,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         if (tokenSent) {
             headers.Authorization = `Bearer ${opts.tokenStore.get()}`;
         }
-        const tunggu = method === 'GET' || path === '/login' ? opts.tungguServer : undefined;
+        const tunggu = method === 'GET' || path === '/login' || init.ulangiAman === true ? opts.tungguServer : undefined;
         const jeda = tunggu?.jeda ?? JEDA_TUNGGU_BAWAAN_MS;
         const batas = tunggu?.batasTotalMs ?? BATAS_TUNGGU_BAWAAN_MS;
         const tidur = tunggu?.tidur ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -1810,6 +1896,23 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async simpanFitur(isi) {
             return parseHasilSimpanFitur(await kirimJson('PUT', JALUR_FITUR, { json: isi }));
+        },
+
+        async laporanUjiAlur() {
+            return parseLaporanUjiAlur(unwrapData(await kirimJson('GET', JALUR_UJI_ALUR)));
+        },
+
+        async jalankanUjiAlur(isi) {
+            return parseHasilUjiAlur(unwrapData(await kirimJson('POST', JALUR_UJI_ALUR, { json: isi, ulangiAman: true })));
+        },
+
+        async bersihkanUjiAlur() {
+            return parseHasilBersihUjiAlur(unwrapData(await kirimJson('DELETE', JALUR_UJI_ALUR)));
+        },
+
+        async unduhSertifikat(id) {
+            const res = await kirim('GET', JALUR_SERTIFIKAT_UNDUH(id), { biner: true });
+            return new Blob([await res.arrayBuffer()], { type: 'application/pdf' });
         },
 
         async paketAcuan() {

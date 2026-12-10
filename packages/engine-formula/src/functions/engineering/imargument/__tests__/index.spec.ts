@@ -19,7 +19,7 @@ import type { Imargument } from '../index';
 import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
+import { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
@@ -147,6 +147,9 @@ describe('IMARGUMENT small phases', () => {
         const complex = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.COMPLEX);
         for (const sign of [1, -1]) {
             const input = complex.calculate(NumberValueObject.create(1e300), NumberValueObject.create(sign * 1e-20));
+            if (!(input instanceof BaseValueObject)) {
+                throw new TypeError('Expected a value from COMPLEX');
+            }
             expect(Object.is(fn.calculate(input).getValue(), 0)).toBe(true);
         }
     });

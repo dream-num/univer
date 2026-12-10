@@ -14,25 +14,19 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ForecastEtsStat } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { ForecastEtsStat } from '../index';
 
 describe('FORECAST.ETS.STAT seasonal coefficient', () => {
-    let injector: Injector;
     let testFunction: ForecastEtsStat;
 
     beforeEach(() => {
-        injector = new Injector([
-            [ForecastEtsStat, { useFactory: () => injector.createInstance(ForecastEtsStat, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_STAT) }],
-        ]);
-        testFunction = injector.get(ForecastEtsStat);
+        testFunction = getRegisteredFunction<ForecastEtsStat>(FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_STAT);
     });
-
-    afterEach(() => injector.dispose());
 
     it.each([
         { label: 'four-point period limit', values: [1, 2, 3, 4], period: 2, expected: [0.9, 0.001, Number.EPSILON, 0, 0, 0, 0, 1] },

@@ -16,7 +16,8 @@
 
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, filter, firstValueFrom, map, merge, of, skip } from 'rxjs';
-import { Disposable } from '../../shared/lifecycle';
+import type { IDisposable } from '../../common/di';
+import { Disposable, DisposableCollection, toDisposable } from '../../shared/lifecycle';
 import { takeAfter } from '../../shared/rxjs';
 import { ILogService } from '../log/log.service';
 import { LifecycleNameMap, LifecycleStages } from './lifecycle';
@@ -41,6 +42,7 @@ export class LifecycleService extends Disposable {
     private _lifecycle$ = new BehaviorSubject<LifecycleStages>(LifecycleStages.Starting);
     readonly lifecycle$ = this._lifecycle$.asObservable();
 
+    private readonly _disposingCallbacks = new DisposableCollection();
     private _lock = false;
 
     constructor(@ILogService private readonly _logService: ILogService) {
@@ -64,7 +66,17 @@ export class LifecycleService extends Disposable {
         this._lock = false;
     }
 
+    /** Release consumers such as mounted UI roots while their injected services are still available. */
+    onDispose(callback: () => void): IDisposable {
+        const registration = this._disposingCallbacks.add(callback);
+        return toDisposable(() => registration.dispose(true));
+    }
+
     override dispose(): void {
+        if (this._disposed) {
+            return;
+        }
+        this._disposingCallbacks.dispose();
         this._lifecycle$.complete();
         super.dispose();
     }

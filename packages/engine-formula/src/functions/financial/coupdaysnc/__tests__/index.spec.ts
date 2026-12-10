@@ -15,16 +15,21 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelCoupdaysnc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Coupdaysnc } from '../index';
 
 describe('Test coupdaysnc function', () => {
-    const testFunction = new Coupdaysnc(FUNCTION_NAMES_FINANCIAL.COUPDAYSNC);
+    let testFunction: ExcelCoupdaysnc;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.COUPDAYSNC);
+    });
 
     describe('Coupdaysnc', () => {
         it('Value is normal', () => {

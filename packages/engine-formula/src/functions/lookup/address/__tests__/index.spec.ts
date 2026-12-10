@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Address } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
@@ -26,10 +28,13 @@ import {
 } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Address } from '../index';
 
 describe('Test address', () => {
-    const testFunction = new Address(FUNCTION_NAMES_LOOKUP.ADDRESS);
+    let testFunction: Address;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.ADDRESS);
+    });
     const calculate = (row: number, column: number, abs?: number, a1?: boolean, sheet?: string) => {
         const rowNumber = NumberValueObject.create(row);
         const columnNumber = NumberValueObject.create(column);

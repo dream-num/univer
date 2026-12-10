@@ -15,9 +15,9 @@
  */
 
 import type { Meta } from '@storybook/react';
-import { Button, toast, Toaster } from '@univerjs/design';
-import { useEffect } from 'react';
-import { notification, Notification } from './Notification';
+import { Button, Toaster } from '@univerjs/design';
+import { useEffect, useState } from 'react';
+import { createNotifications, Notification } from './Notification';
 
 const meta: Meta<typeof Notification> = {
     title: 'Components / Notification',
@@ -67,10 +67,10 @@ function NotificationStoryShell({ title, description, children }: { title: strin
     );
 }
 
-function SeedNotifications({ seed }: { seed: 'light' | 'dark' | 'positions' | 'edge' }) {
-    useEffect(() => {
-        toast.dismiss();
+function SeedNotifications({ seed, theme }: { seed: 'light' | 'dark' | 'positions' | 'edge'; theme: 'light' | 'dark' }) {
+    const [notification] = useState(createNotifications);
 
+    useEffect(() => {
         if (seed === 'light') {
             notification.show({
                 type: 'success',
@@ -165,16 +165,17 @@ function SeedNotifications({ seed }: { seed: 'light' | 'dark' | 'positions' | 'e
             });
         }
 
-        return () => {
-            toast.dismiss();
-        };
-    }, [seed]);
+        return notification.dismissAll;
+    }, [notification, seed]);
 
-    return null;
+    return <Toaster id={notification.toasterId} theme={theme} />;
 }
 
-export const InteractivePlayground = {
-    render: () => (
+function InteractiveNotifications() {
+    const [notification] = useState(createNotifications);
+    useEffect(() => notification.dismissAll, [notification]);
+
+    return (
         <NotificationStoryShell
             title="Notification Interaction Lab"
             description="Manual QA scene with actions for all severity levels, persistent loading, and instant cleanup for rapid regression checks."
@@ -233,12 +234,14 @@ export const InteractivePlayground = {
                 >
                     Trigger Loading
                 </Button>
-                <Button onClick={() => toast.dismiss()}>Clear All</Button>
+                <Button onClick={notification.dismissAll}>Clear All</Button>
             </div>
-            <Toaster theme="dark" />
+            <Toaster id={notification.toasterId} theme="dark" />
         </NotificationStoryShell>
-    ),
-};
+    );
+}
+
+export const InteractivePlayground = { render: InteractiveNotifications };
 
 export const VisualRegressionLight = {
     render: () => (
@@ -246,8 +249,7 @@ export const VisualRegressionLight = {
             title="Notification Visual Baseline - Light"
             description="Deterministic scene with four notification levels, fixed copy, and persistent duration for reliable snapshot comparisons."
         >
-            <Toaster theme="light" />
-            <SeedNotifications seed="light" />
+            <SeedNotifications seed="light" theme="light" />
         </NotificationStoryShell>
     ),
 };
@@ -258,8 +260,7 @@ export const VisualRegressionDark = {
             title="Notification Visual Baseline - Dark"
             description="Dark surface contrast baseline covering default message, loading state, and success feedback."
         >
-            <Toaster theme="dark" />
-            <SeedNotifications seed="dark" />
+            <SeedNotifications seed="dark" theme="dark" />
         </NotificationStoryShell>
     ),
 };
@@ -270,8 +271,7 @@ export const PlacementMatrix = {
             title="Notification Placement Matrix"
             description="Regression scene that validates corner placements and overlap behavior across top and bottom viewports."
         >
-            <Toaster theme="dark" />
-            <SeedNotifications seed="positions" />
+            <SeedNotifications seed="positions" theme="dark" />
         </NotificationStoryShell>
     ),
 };
@@ -282,8 +282,7 @@ export const LongContentAndLoading = {
             title="Notification Edge Cases"
             description="Long-copy wrapping, loading cadence, and content rhythm checks under constrained viewport space."
         >
-            <Toaster theme="light" />
-            <SeedNotifications seed="edge" />
+            <SeedNotifications seed="edge" theme="light" />
         </NotificationStoryShell>
     ),
 };

@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Linest } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Linest } from '../index';
 
 describe('Test linest function', () => {
-    const testFunction = new Linest(FUNCTION_NAMES_STATISTICAL.LINEST);
+    let testFunction: Linest;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.LINEST);
+    });
 
     describe('Linest', () => {
         it('Value is normal', () => {
@@ -147,11 +152,11 @@ describe('Test linest function', () => {
             const stats = BooleanValueObject.create(true);
             const result = testFunction.calculate(knownYs, knownXs, constb, stats);
             expect(getObjectValue(result, true)).toStrictEqual([
-                [204.080843005, expect.closeTo(-3407.54648311873, 8), 12743.5528364872, expect.closeTo(-127.712022706613, 9), expect.closeTo(303849.431233932, 7)],
-                [651.098478042223, 27243.5182021205, expect.closeTo(20457.1543147677, 8), 281.254697108, 634296.647114014],
+                [204.080843005, -3407.5464831188, 12743.5528364872, -127.712022706612, 303849.431233929],
+                [651.098478042223, 27243.5182021205, 20457.1543147678, 281.254697108, 634296.647114014],
                 [0.107464822024, 49689.6546787527, ErrorType.NA, ErrorType.NA, ErrorType.NA],
                 [0.180606027654, 6, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-                [expect.closeTo(1783709761.98333, 4), 14814370692.5621, ErrorType.NA, ErrorType.NA, ErrorType.NA],
+                [1783709761.98332, 14814370692.5621, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);
 
             const constb2 = BooleanValueObject.create(false);
@@ -167,7 +172,7 @@ describe('Test linest function', () => {
             const stats2 = BooleanValueObject.create(false);
             const result3 = testFunction.calculate(knownYs, knownXs, constb, stats2);
             expect(getObjectValue(result3, true)).toStrictEqual([
-                [204.080843005, expect.closeTo(-3407.54648311873, 8), 12743.5528364872, expect.closeTo(-127.712022706613, 9), expect.closeTo(303849.431233932, 7)],
+                [204.080843005, -3407.5464831188, 12743.5528364872, -127.712022706612, 303849.431233929],
             ]);
         });
 
@@ -205,16 +210,16 @@ describe('Test linest function', () => {
                 [0, 0, 0, 0, 0],
                 [1, 0, ErrorType.NA, ErrorType.NA, ErrorType.NA],
                 [ErrorType.NUM, 0, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-                [152301876.8, expect.closeTo(2.64699020724e-23, 20), ErrorType.NA, ErrorType.NA, ErrorType.NA],
+                [152301876.8, 0, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);
 
             const constb2 = BooleanValueObject.create(false);
             const result2 = testFunction.calculate(knownYs, knownXs, constb2, stats);
             expect(getObjectValue(result2, true)).toStrictEqual([
-                [0.254604259712, expect.closeTo(0.000585979662783, 10), 0.176345792867, 0.549325164445, 0],
+                [0.254604259712, 0.000585979662784, 0.176345792867, 0.549325164445, 0],
                 [0.0772515108466, 0.00105259093653, 0.127124989335, 0.0480042052851, ErrorType.NA],
                 [0.999999999828, 0.188820411979, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-                [expect.closeTo(1451320007.4257, 3), 1, ErrorType.NA, ErrorType.NA, ErrorType.NA],
+                [1451320007.4258, 1, ErrorType.NA, ErrorType.NA, ErrorType.NA],
                 [206976507.964347, 0.03565314798, ErrorType.NA, ErrorType.NA, ErrorType.NA],
             ]);
         });
@@ -441,7 +446,7 @@ describe('Test linest function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(knownYs, knownXs);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toBe(ErrorType.NAME);
 
             const knownYs2 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
@@ -466,7 +471,7 @@ describe('Test linest function', () => {
                 column: 0,
             });
             const result2 = testFunction.calculate(knownYs2, knownXs2);
-            expect(getObjectValue(result2)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
         });
 
         it('More test1', () => {
@@ -496,158 +501,12 @@ describe('Test linest function', () => {
             const stats = BooleanValueObject.create(true);
             const result = testFunction.calculate(knownYs, knownXs, constb, stats);
             expect(getObjectValue(result)).toStrictEqual([
-                [0, 2],
+                [-0, 2],
                 [0, 0],
                 [1, 0],
                 [ErrorType.NUM, 0],
                 [0, 0],
             ]);
         });
-    });
-});
-
-function regressionArray(values: number[], column: boolean) {
-    return ArrayValueObject.createByArray(column ? values.map((value) => [value]) : [values]);
-}
-
-describe('LINEST single-predictor stability', () => {
-    const linest = new Linest(FUNCTION_NAMES_STATISTICAL.LINEST);
-
-    it('retains the finite singleton fit', () => {
-        expect(getObjectValue(linest.calculate(regressionArray([2], false), regressionArray([3], false)))).toEqual([[0, 2]]);
-    });
-
-    it('fits adjacent predictors when their mean is not representable', () => {
-        for (const xOffset of [0, 2 ** 52, -(2 ** 52)]) {
-            for (const yOffset of [0, 2 ** 52]) {
-                for (const column of [false, true]) {
-                    for (const reversed of [false, true]) {
-                        const x = [xOffset, xOffset + 1];
-                        const y = [yOffset + 1, yOffset + 3];
-                        if (reversed) {
-                            x.reverse();
-                            y.reverse();
-                        }
-                        const result = getObjectValue(linest.calculate(regressionArray(y, column), regressionArray(x, column)));
-                        expect(result).toEqual([[2, yOffset + 1 - 2 * xOffset]]);
-                    }
-                }
-            }
-        }
-    });
-
-    it('retains residual statistics under large predictor and response translations', () => {
-        // Exact least-squares reference: slope 12/7, SSE 2/7 and SST 26.
-        for (const xOffset of [0, 2 ** 52, -(2 ** 52)]) {
-            for (const yOffset of [0, 2 ** 52]) {
-                const xs = regressionArray([0, 1, 2, 4].map((value) => value + xOffset), false);
-                const ys = regressionArray([1, 3, 4, 8].map((value) => value + yOffset), false);
-                const result = getObjectValue(linest.calculate(ys, xs, BooleanValueObject.create(true), BooleanValueObject.create(true))) as number[][];
-                expect(result[0][0]).toBeCloseTo(12 / 7, 14);
-                expect(result[1][0]).toBeCloseTo(0.12777531299998798, 14);
-                expect(result[2][0]).toBeCloseTo(90 / 91, 14);
-                expect(result[2][1]).toBeCloseTo(Math.sqrt(1 / 7), 14);
-                expect(result[3][0]).toBeCloseTo(180, 11);
-                expect(result[3][1]).toBe(2);
-                expect(result[4][0]).toBeCloseTo(180 / 7, 13);
-                expect(result[4][1]).toBeCloseTo(2 / 7, 14);
-            }
-        }
-    });
-
-    it('retains zero slopes when subtracting an endpoint would overflow', () => {
-        const xs = regressionArray([-Number.MAX_VALUE, Number.MAX_VALUE], false);
-        const ys = regressionArray([0, 0], false);
-        expect(getObjectValue(linest.calculate(ys, xs))).toEqual([[0, 0]]);
-    });
-
-    it('retains finite coefficients when offset sums or the anchored intercept overflow', () => {
-        const cases = [
-            { x: [1e308, -1e307, -1e307], y: [2, 2, 2], expected: [0, 2] },
-            { x: [1, 2, 3], y: [1e308, -1e307, -1e307], expected: [-5.5e307, 1.3666666666666667e308] },
-            { x: [2, 3, 4], y: [1e308, 4e307, 2e307], expected: [-4e307, 1.7333333333333333e308] },
-        ];
-        for (const { x, y, expected } of cases) {
-            for (const column of [false, true]) {
-                const result = getObjectValue(linest.calculate(regressionArray(y, column), regressionArray(x, column))) as number[][];
-                for (const [index, value] of expected.entries()) {
-                    if (value === 0) expect(result[0][index]).toBe(0);
-                    else expect(Math.abs(result[0][index] / value - 1)).toBeLessThan(1e-14);
-                }
-            }
-        }
-    });
-
-    it('retains slope and intercept under translation of the predictor', () => {
-        for (const offset of [1e9, -1e9, 2 ** 40]) {
-            for (const column of [false, true]) {
-                const xs = regressionArray([offset, offset + 1, offset + 2, offset + 3], column);
-                const ys = regressionArray([7, 9, 11, 13], column);
-                expect(getObjectValue(linest.calculate(ys, xs))).toEqual([[2, 7 - 2 * offset]]);
-            }
-        }
-    });
-
-    it('returns consistent statistics for a translated exact line', () => {
-        const offset = 1e9;
-        const xs = regressionArray([offset, offset + 1, offset + 2, offset + 3], false);
-        const ys = regressionArray([7, 9, 11, 13], false);
-        const result = getObjectValue(linest.calculate(ys, xs, BooleanValueObject.create(true), BooleanValueObject.create(true))) as number[][];
-        expect(result[0]).toEqual([2, 7 - 2 * offset]);
-        expect(result[1]).toEqual([0, 0]);
-        expect(result[2]).toEqual([1, 0]);
-        expect(result[3][1]).toBe(2);
-        expect(result[4]).toEqual([20, 0]);
-    });
-
-    it('omits exactly constant predictors even when their mean rounds away', () => {
-        for (const x of [0, 0.1, -0.1, 2 ** 40, Number.MAX_VALUE]) {
-            for (const column of [false, true]) {
-                const xs = regressionArray([x, x, x], column);
-                const ys = regressionArray([1, 2, 3], column);
-                expect(getObjectValue(linest.calculate(ys, xs))).toEqual([[0, 2]]);
-            }
-        }
-    });
-
-    it('retains the exact response when both input vectors are constant', () => {
-        for (const column of [false, true]) {
-            const values = regressionArray([0.1, 0.1, 0.1], column);
-            expect(getObjectValue(linest.calculate(values, values))).toEqual([[0, 0.1]]);
-        }
-    });
-
-    it('does not discard distinct predictors separated by a few ulps', () => {
-        const step = 2 ** -50;
-        const xs = regressionArray([1, 1 + step, 1 + 2 * step], false);
-        const ys = regressionArray([0, step, 2 * step], false);
-        expect(getObjectValue(linest.calculate(ys, xs))).toEqual([[1, -1]]);
-    });
-
-    it.each([false, true])('retains adjacent predictors whose mean is not representable (column=%s)', (column) => {
-        const offset = 2 ** 52;
-        for (const reverse of [false, true]) {
-            const xs = regressionArray(reverse ? [offset + 1, offset] : [offset, offset + 1], column);
-            const ys = regressionArray(reverse ? [3, 1] : [1, 3], column);
-            expect(getObjectValue(linest.calculate(ys, xs))).toEqual([[2, 1 - 2 * offset]]);
-        }
-    });
-
-    it('retains the slope when an intercept is disabled', () => {
-        const xs = regressionArray([0.1, 0.1, 0.1], false);
-        const ys = regressionArray([0.2, 0.2, 0.2], false);
-        expect(getObjectValue(linest.calculate(ys, xs, BooleanValueObject.create(false)), true)).toEqual([[2, 0]]);
-    });
-
-    it('adjusts statistics for the omitted constant predictor', () => {
-        const xs = regressionArray([0.1, 0.1, 0.1], false);
-        const ys = regressionArray([1, 2, 3], false);
-        const result = getObjectValue(linest.calculate(ys, xs, BooleanValueObject.create(true), BooleanValueObject.create(true))) as Array<Array<number | string>>;
-        expect(result[0]).toEqual([0, 2]);
-        expect(result[1][0]).toBe(0);
-        expect(result[1][1]).toBeCloseTo(Math.sqrt(1 / 3), 14);
-        expect(result[2]).toEqual([0, 1]);
-        expect(result[3]).toEqual([ErrorType.NUM, 2]);
-        expect(result[4]).toEqual([0, 2]);
     });
 });

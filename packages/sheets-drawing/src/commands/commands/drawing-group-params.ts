@@ -15,9 +15,7 @@
  */
 
 import type { IAccessor, IDrawingParam, Nullable, Workbook } from '@univerjs/core';
-import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
-import { DrawingTypeEnum, IUniverInstanceService, SheetTypes, UniverInstanceType } from '@univerjs/core';
-import { getGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
+import { IUniverInstanceService, SheetTypes, UniverInstanceType } from '@univerjs/core';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
 import { transformToAxisAlignPosition } from '../../basics/transform-position';
@@ -53,76 +51,46 @@ export function anchorTopLevelDrawing(accessor: IAccessor, drawing: IDrawingPara
     return { ...drawing, transform, axisAlignSheetTransform: transformToAxisAlignPosition(transform, skeleton) } as IDrawingParam;
 }
 
-export function ungroupToGroup(ungroupParams: IDrawingGroupUpdateParam[]) {
-    const newGroupParams: IDrawingGroupUpdateParam[] = [];
+/**
+ * Builds a lightweight render-notification payload for group/ungroup undo
+ * mutations without copying heavy drawing content (e.g. image sources or chart
+ * payloads), while explicitly defaulting omitted rotation/flip fields so scene
+ * objects reset cleanly.
+ */
+export function buildDrawingGroupUndoParam(drawing: IDrawingParam): IDrawingParam {
+    const param: IDrawingParam = {
+        unitId: drawing.unitId,
+        subUnitId: drawing.subUnitId,
+        drawingId: drawing.drawingId,
+        drawingType: drawing.drawingType,
+    };
 
-    ungroupParams.forEach((ungroupParam) => {
-        const { parent, children } = ungroupParam;
-        const { drawingId: groupId } = parent;
-        const groupTransform = getGroupState(0, 0, children.map((o) => o.transform || {}));
+    if (drawing.groupId !== undefined) {
+        param.groupId = drawing.groupId;
+    }
 
-        const newChildren = children.map((drawing) => {
-            const transform = drawing.transform || { left: 0, top: 0 };
-            return {
-                ...drawing,
-                transform: {
-                    ...transform,
-                    left: transform.left!,
-                    top: transform.top!,
-                },
-                groupId,
-            };
-        }) as IDrawingParam[];
+    if (drawing.allowTransform !== undefined) {
+        param.allowTransform = drawing.allowTransform;
+    }
 
-        const groupParam = {
-            ...parent,
-            drawingType: DrawingTypeEnum.DRAWING_GROUP,
-            groupBaseBound: { ...parent.groupBaseBound },
-            transform: groupTransform,
-        } as IDrawingParam;
+    if (drawing.groupBaseBound) {
+        param.groupBaseBound = { ...drawing.groupBaseBound };
+    }
 
-        newGroupParams.push({
-            parent: groupParam,
-            children: newChildren,
-        });
-    });
+    if (drawing.transform) {
+        param.transform = {
+            ...drawing.transform,
+            left: drawing.transform.left ?? 0,
+            top: drawing.transform.top ?? 0,
+            width: drawing.transform.width ?? 0,
+            height: drawing.transform.height ?? 0,
+            angle: drawing.transform.angle ?? 0,
+            flipX: drawing.transform.flipX ?? false,
+            flipY: drawing.transform.flipY ?? false,
+            skewX: drawing.transform.skewX ?? 0,
+            skewY: drawing.transform.skewY ?? 0,
+        };
+    }
 
-    return newGroupParams;
-}
-
-export function groupToUngroup(groupParams: IDrawingGroupUpdateParam[]) {
-    const newGroupParams: IDrawingGroupUpdateParam[] = [];
-
-    groupParams.forEach((groupParam) => {
-        const { parent, children } = groupParam;
-        const { transform: groupTransform = { width: 0, height: 0 } } = parent;
-        if (groupTransform == null) {
-            return;
-        }
-        const newChildren = children.map((object) => {
-            const { transform } = object;
-            const newTransform = transformObjectOutOfGroup(transform || {}, groupTransform, groupTransform.width || 0, groupTransform.height || 0, parent.groupBaseBound);
-            return {
-                ...object,
-                transform: newTransform,
-                groupId: undefined,
-            };
-        }) as IDrawingParam[];
-
-        const ungroupParam = {
-            ...parent,
-            drawingType: DrawingTypeEnum.DRAWING_GROUP,
-            transform: {
-                left: 0,
-                top: 0,
-            },
-        } as IDrawingParam;
-
-        newGroupParams.push({
-            parent: ungroupParam,
-            children: newChildren,
-        });
-    });
-
-    return newGroupParams;
+    return param;
 }

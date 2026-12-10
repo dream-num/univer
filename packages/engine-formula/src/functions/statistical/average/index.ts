@@ -16,8 +16,10 @@
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
+import { ErrorType } from '../../../basics/error-type';
+import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { numberResult, visitNumbers } from '../excel-center-statistics';
 
 export class Average extends BaseFunction {
     override minParams = 1;
@@ -25,38 +27,6 @@ export class Average extends BaseFunction {
     override maxParams = 255;
 
     override lazyIfReferenceArrayArgumentIndexes = Array.from({ length: this.maxParams }, (_, index) => index);
-
-    override calculate(...variants: BaseValueObject[]) {
-        let accumulatorSum: BaseValueObject = NumberValueObject.create(0);
-        let accumulatorCount: BaseValueObject = NumberValueObject.create(0);
-        for (let i = 0; i < variants.length; i++) {
-            let variant = variants[i];
-            variant = this._legacyImplicitDerivedArray(variant);
-
-            if (variant.isString() || variant.isBoolean()) {
-                variant = variant.convertToNumberObjectValue();
-            }
-
-            if (variant.isError()) {
-                return variant;
-            }
-
-            if (variant.isArray()) {
-                accumulatorSum = accumulatorSum.plus(variant.sum());
-
-                if (accumulatorSum.isError()) {
-                    return accumulatorSum;
-                }
-
-                accumulatorCount = accumulatorCount.plus(variant.count());
-            } else {
-                accumulatorSum = accumulatorSum.plus(variant);
-                accumulatorCount = accumulatorCount.plus(NumberValueObject.create(1));
-            }
-        }
-
-        return accumulatorSum.divided(accumulatorCount);
-    }
 
     protected _legacyImplicitDerivedArray(variant: BaseValueObject): BaseValueObject {
         if (!variant.isArray()) {
@@ -94,5 +64,16 @@ export class Average extends BaseFunction {
         }
 
         return array.get(rowIndex, columnIndex) as BaseValueObject || variant;
+    }
+
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        let sum = 0;
+        let count = 0;
+        const error = visitNumbers(args.map((argument) => this._legacyImplicitDerivedArray(argument)), (number) => {
+            sum += number;
+            count++;
+        });
+        if (error) return error;
+        return count === 0 ? ErrorValueObject.create(ErrorType.DIV_BY_ZERO) : numberResult(sum / count);
     }
 }

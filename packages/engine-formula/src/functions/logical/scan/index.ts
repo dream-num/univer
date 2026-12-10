@@ -25,8 +25,6 @@ import { NumberValueObject } from '../../../engine/value-object/primitive-object
 import { BaseFunction } from '../../base-function';
 
 export class Scan extends BaseFunction {
-    protected readonly excelCompatibility: boolean = false;
-
     override minParams = 3;
 
     override maxParams = 3;
@@ -54,10 +52,6 @@ export class Scan extends BaseFunction {
 
         _array = _array as BaseValueObject;
 
-        if (!this.excelCompatibility && _initialValue.isError()) {
-            return _initialValue;
-        }
-
         if (_array.isError()) {
             return _array;
         }
@@ -70,21 +64,9 @@ export class Scan extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        if (!this.excelCompatibility && _initialValue.isArray()) {
-            const rowCount = (_initialValue as ArrayValueObject).getRowCount();
-            const columnCount = (_initialValue as ArrayValueObject).getColumnCount();
-
-            if (rowCount > 1 || columnCount > 1) {
-                return ErrorValueObject.create(ErrorType.CALC);
-            }
-
-            _initialValue = (_initialValue as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
         return this._getResult(_initialValue, _array, lambda as LambdaValueObjectObject, _initialValue_reference, _array_reference);
     }
 
-    // eslint-disable-next-line
     private _getResult(
         initialValue: BaseValueObject,
         array: BaseValueObject,
@@ -107,18 +89,7 @@ export class Scan extends BaseFunction {
             const row: BaseValueObject[] = [];
 
             for (let c = 0; c < columnCount; c++) {
-                if (!this.excelCompatibility && accumulator.isError()) {
-                    row.push(accumulator as BaseValueObject);
-                    continue;
-                }
-
                 let valueObject: FunctionVariantType = array.isArray() ? (array as ArrayValueObject).get(r, c) as BaseValueObject : array;
-
-                if (!this.excelCompatibility && valueObject.isError()) {
-                    accumulator = valueObject;
-                    row.push(valueObject);
-                    continue;
-                }
 
                 if (_array_reference) {
                     const { startRow, startColumn } = _array_reference.getRangePosition();
@@ -155,10 +126,6 @@ export class Scan extends BaseFunction {
             }
 
             resultArray.push(row);
-        }
-
-        if (!this.excelCompatibility && rowCount === 1 && columnCount === 1) {
-            return resultArray[0][0];
         }
 
         return ArrayValueObject.create({

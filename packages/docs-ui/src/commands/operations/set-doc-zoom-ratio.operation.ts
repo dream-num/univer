@@ -30,9 +30,7 @@ export const SetDocZoomRatioUndoMutationFactory = (
 
     const documentModel = univerInstanceService.getUnit<DocumentDataModel>(params.unitId, UniverInstanceType.UNIVER_DOC);
 
-    documentModel?.setZoomRatio(params.zoomRatio);
-
-    return { ...params };
+    return { ...params, zoomRatio: documentModel?.zoomRatio ?? 1 };
 };
 
 export const SetDocZoomRatioOperation: IOperation<ISetDocZoomRatioOperationParams> = {

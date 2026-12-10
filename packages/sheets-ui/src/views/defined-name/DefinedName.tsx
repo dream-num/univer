@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Worksheet } from '@univerjs/core';
+import type { Workbook, Worksheet } from '@univerjs/core';
 import type { IDefinedNamesServiceParam } from '@univerjs/engine-formula';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import {
@@ -24,6 +24,7 @@ import {
     IUniverInstanceService,
     SheetTypes,
     ThemeService,
+    UniverInstanceType,
 } from '@univerjs/core';
 import { borderRightClassName, clsx, Dropdown } from '@univerjs/design';
 import {
@@ -45,7 +46,7 @@ import {
     WorkbookEditablePermission,
 } from '@univerjs/sheets';
 import { ILayoutService, useDependency, useObservable } from '@univerjs/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { map, startWith } from 'rxjs';
 import type { IScrollToCellCommandParams } from '../../commands/commands/set-scroll.command';
 import { ScrollToCellCommand } from '../../commands/commands/set-scroll.command';
@@ -59,8 +60,6 @@ import { useActiveWorkbook, useActiveWorksheet } from '../hook';
 import { DefinedNameOverlay } from './DefinedNameOverlay';
 
 export function DefinedName({ disable }: { disable: boolean }) {
-    const [rangeString, setRangeString] = useState('');
-    const [inputValue, setInputValue] = useState('');
     const definedNamesService = useDependency(IDefinedNamesService);
     const commandService = useDependency(ICommandService);
     const univerInstanceService = useDependency(IUniverInstanceService);
@@ -76,8 +75,27 @@ export function DefinedName({ disable }: { disable: boolean }) {
     const isGridSheet = !!worksheet && (worksheet.getConfig().type ?? SheetTypes.GRID) === SheetTypes.GRID;
     const disabled = disable || !isGridSheet;
     const unitId = workbook?.getUnitId();
+    const sheetId = worksheet?.getSheetId();
     const themeService = useDependency(ThemeService);
 
+    const readCurrentRange = useCallback(() => {
+        const currentWorkbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        const currentSheet = currentWorkbook?.getActiveSheet();
+        const currentRange = definedNamesService.getCurrentRange();
+        if (!currentWorkbook || !currentSheet
+            || currentRange.unitId !== currentWorkbook.getUnitId() || currentRange.sheetId !== currentSheet.getSheetId()) {
+            return;
+        }
+
+        const selections = selectionManagerService.getCurrentSelections();
+        const absoluteRef = getAbsoluteRefStringFromSelection(currentWorkbook, selections, lexerTreeBuilder);
+        const definedName = definedNamesService.getDefinedNameByRefString(currentWorkbook.getUnitId(), absoluteRef);
+        return definedName?.name ?? definedNamesService.getCurrentRangeForString();
+    }, [definedNamesService, lexerTreeBuilder, selectionManagerService, univerInstanceService]);
+
+    // The non-replaying range event may precede mounting the name box.
+    const [rangeString, setRangeString] = useState(() => readCurrentRange() ?? '');
+    const [inputValue, setInputValue] = useState(rangeString);
     const [open, setOpen] = useState(false);
     const [isInputEvent, setIsInputEvent] = useState(false);
     const nameBoxRef = useRef<HTMLDivElement>(null);
@@ -138,25 +156,23 @@ export function DefinedName({ disable }: { disable: boolean }) {
     );
 
     useEffect(() => {
-        const subscription = definedNamesService.currentRange$.subscribe(() => {
-            const selections = selectionManagerService.getCurrentSelections();
-            const absoluteRef = getAbsoluteRefStringFromSelection(workbook, selections, lexerTreeBuilder);
-            const definedName = definedNamesService.getDefinedNameByRefString(unitId, absoluteRef);
-
-            if (definedName) {
-                setRangeString(definedName.name);
-                setInputValue(definedName.name);
-            } else {
-                const range = definedNamesService.getCurrentRangeForString();
+        const refreshRange = (clearMissing = false) => {
+            const range = readCurrentRange() ?? (clearMissing ? '' : undefined);
+            if (range !== undefined) {
+                // eslint-disable-next-line react/set-state-in-effect -- Reconcile the external snapshot after subscribing.
                 setRangeString(range);
+                // eslint-disable-next-line react/set-state-in-effect -- Keep the input synchronized with the external snapshot.
                 setInputValue(range);
             }
-        });
+        };
+        const subscription = definedNamesService.currentRange$.subscribe(() => refreshRange());
+        // Cover an update between the initial render and the subscription.
+        refreshRange(true);
 
         return () => {
             subscription.unsubscribe();
         };
-    }, [definedNamesService, lexerTreeBuilder, selectionManagerService, unitId, workbook]);
+    }, [definedNamesService, readCurrentRange, unitId, sheetId, workbook]);
 
     const handleDefinedNamesList = useMemo(() => debounce((value: string) => {
         const hasMatch = definedNames.find((i) => i.name.toLowerCase().includes(value.toLowerCase()));

@@ -144,8 +144,10 @@ function createFilterPanelViewTestBed(workbookData: IWorkbookData, filterConfig?
         }
     }
 
-    injector.get(LocaleService).load({ [LocaleType.EN_US]: enUS });
-    injector.get(LocaleService).setLocale(LocaleType.EN_US);
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     if (filterConfig) {
         univer.registerPlugin(UniverSheetsFilterPlugin, filterConfig);
@@ -273,12 +275,11 @@ function getColorSwatch(container: HTMLElement, color: string): HTMLElement {
     const button = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
         .find((button) => button.style.backgroundColor === color);
 
-    const swatch = button?.parentElement;
-    if (!swatch) {
+    if (!button) {
         throw new Error(`Color swatch "${color}" was not rendered.`);
     }
 
-    return swatch;
+    return button;
 }
 
 function WithColorOptionsFilterModelFactory(): IWorkbookData {
@@ -395,7 +396,7 @@ describe('FilterPanel', () => {
         expect(currentTestBed.panelService.filterBy).toBe(FilterBy.VALUES);
 
         const conditionButton = Array.from(container.querySelectorAll('[data-u-comp="segmented"] button'))
-            .find((button) => button.textContent === 'By Conditions') as HTMLElement;
+            .find((button) => button.textContent === 'By conditions') as HTMLElement;
 
         await act(async () => {
             conditionButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -432,6 +433,31 @@ describe('FilterPanel', () => {
         expect(filters).toContain('Jackson');
         expect(filters).not.toContain('Michael');
         expect(currentTestBed.contextService.getContextValue(FILTER_PANEL_OPENED_KEY)).toBe(false);
+    });
+
+    it('clears and selects the search results before applying the filter', async () => {
+        currentTestBed = createFilterPanelViewTestBed(WithValuesFilterModelFactory());
+        await openPanel(currentTestBed);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await renderPanel(root, currentTestBed);
+
+        const search = container.querySelector<HTMLInputElement>('input[placeholder]')!;
+        await act(async () => {
+            changeInput(search, 'Michael');
+            await awaitTime(550);
+        });
+
+        const confirm = getButton(container, 'Confirm');
+        await act(async () => clickElement(getButton(container!, 'Clear Selection')));
+        expect(confirm.hasAttribute('disabled')).toBe(true);
+        expect(getValueItemCheckbox(container, 'Michael').checked).toBe(false);
+
+        await act(async () => clickElement(getButton(container!, 'Select All')));
+        await act(async () => clickElement(confirm));
+        const filters = currentTestBed.filterService.activeFilterModel?.getFilterColumn(0)?.getColumnData().filters?.filters;
+        expect(new Set(filters)).toEqual(new Set(['Michael', 'Michael Jackson King of Pop']));
     });
 
     it('keeps value criteria unchanged when a changed candidate is cancelled', async () => {
@@ -475,7 +501,7 @@ describe('FilterPanel', () => {
         await renderPanel(root, currentTestBed);
 
         const conditionButton = Array.from(container.querySelectorAll('[data-u-comp="segmented"] button'))
-            .find((button) => button.textContent === 'By Conditions') as HTMLElement;
+            .find((button) => button.textContent === 'By conditions') as HTMLElement;
 
         await act(async () => {
             clickElement(conditionButton);
@@ -488,7 +514,7 @@ describe('FilterPanel', () => {
         });
 
         await act(async () => {
-            clickElement(getDropdownOption('Text Contains'));
+            clickElement(getDropdownOption('Text contains'));
             await awaitTime(20);
         });
 
@@ -525,7 +551,7 @@ describe('FilterPanel', () => {
         await renderPanel(root, currentTestBed);
 
         const colorButton = Array.from(container.querySelectorAll('[data-u-comp="segmented"] button'))
-            .find((button) => button.textContent === 'By Colors') as HTMLElement;
+            .find((button) => button.textContent === 'By colors') as HTMLElement;
 
         await act(async () => {
             clickElement(colorButton);

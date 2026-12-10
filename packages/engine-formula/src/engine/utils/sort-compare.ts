@@ -248,12 +248,13 @@ function compareKeys(left: ISortKey, right: ISortKey): number {
     return Number(leftIndex < left.value.length) - Number(rightIndex < right.value.length);
 }
 
-export function createSortCompare(): (left: string, right: string) => number {
+export function createSortCompare(maxCachedKeys = Infinity): (left: string, right: string) => number {
     const keys = new Map<string, { ascii: string | null; linguistic?: ISortKey }>();
     const cached = (text: string) => {
         let value = keys.get(text);
         if (value === undefined) {
             value = { ascii: /[^a-z0-9]/i.test(text) ? null : text.toLowerCase() };
+            if (keys.size >= maxCachedKeys) keys.clear();
             keys.set(text, value);
         }
         return value;

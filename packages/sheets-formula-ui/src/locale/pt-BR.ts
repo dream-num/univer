@@ -34,12 +34,12 @@ const locale: typeof enUS = {
         },
 
         shortcut: {
-            'quick-sum': 'Soma Rápida',
+            'quick-sum': 'Soma rápida',
         },
 
         insert: {
             tooltip: 'Funções',
-            common: 'Funções Comuns',
+            common: 'Funções comuns',
         },
         prompt: {
             helpExample: 'EXEMPLO',
@@ -65,11 +65,11 @@ const locale: typeof enUS = {
 
         functionType: {
             financial: 'Financeira',
-            date: 'Data e Hora',
-            math: 'Matemática e Trigonométrica',
+            date: 'Data e hora',
+            math: 'Matemática e trigonométrica',
             statistical: 'Estatística',
-            lookup: 'Procura e Referência',
-            database: 'Banco de Dados',
+            lookup: 'Procura e referência',
+            database: 'Banco de dados',
             text: 'Texto',
             logical: 'Lógica',
             information: 'Informação',
@@ -79,15 +79,15 @@ const locale: typeof enUS = {
             web: 'Web',
             array: 'Matriz',
             univer: 'Univer',
-            user: 'Definida pelo Usuário',
-            definedname: 'Nome Definido',
+            user: 'Definida pelo usuário',
+            definedname: 'Nome definido',
         },
         moreFunctions: {
             confirm: 'Confirmar',
             prev: 'Anterior',
             next: 'Próxima',
             searchFunctionPlaceholder: 'Pesquisar função',
-            allFunctions: 'Todas as Funções',
+            allFunctions: 'Todas as funções',
             syntax: 'SINTAXE',
         },
         mobileFunction: {
@@ -100,12 +100,13 @@ const locale: typeof enUS = {
             close: 'Fechar',
         },
         operation: {
-            copyFormulaOnly: 'Copiar Apenas Fórmula',
-            pasteFormula: 'Colar Fórmula',
+            copyFormulaOnly: 'Copiar apenas fórmula',
+            pasteFormula: 'Colar fórmula',
         },
 
         rangeSelector: {
             title: 'Selecionar um intervalo de dados',
+            removeRange: 'Remover intervalo {0}',
             addAnotherRange: 'Adicionar intervalo',
             buttonTooltip: 'Selecionar intervalo de dados',
             placeHolder: 'Selecione o intervalo ou digite.',

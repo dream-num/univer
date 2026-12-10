@@ -14,16 +14,14 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
 import { coerceExcelCumulative, coerceExcelDistributionNumber } from './excel-distribution-arguments';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
 const MIN_NORMAL = 2 ** -1022;
 
@@ -61,7 +59,7 @@ function weibullResult(x: number, shape: number, scale: number, cumulative: bool
     return nonSubnormal(nonSubnormal(shape / denominator) * numerator) * Math.exp(-decay);
 }
 
-function scaleDistributionFunction(weibull: boolean) {
+export function scaleDistributionFunction(weibull: boolean): Ctor<BaseFunction> {
     return class ExcelScaleDistribution extends BaseFunction {
         override minParams = weibull ? 4 : 3;
 
@@ -88,13 +86,3 @@ function scaleDistributionFunction(weibull: boolean) {
         }
     };
 }
-
-const ExcelExponDist = scaleDistributionFunction(false);
-const ExcelWeibullDist = scaleDistributionFunction(true);
-
-export const excelScaleDistributionFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelExponDist, FUNCTION_NAMES_STATISTICAL.EXPON_DIST],
-    [ExcelExponDist, FUNCTION_NAMES_COMPATIBILITY.EXPONDIST],
-    [ExcelWeibullDist, FUNCTION_NAMES_STATISTICAL.WEIBULL_DIST],
-    [ExcelWeibullDist, FUNCTION_NAMES_COMPATIBILITY.WEIBULL],
-];

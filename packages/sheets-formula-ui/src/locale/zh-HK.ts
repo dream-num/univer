@@ -109,6 +109,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: '選擇一個資料範圍',
+            removeRange: '移除範圍 {0}',
             addAnotherRange: '新增範圍',
             buttonTooltip: '選擇資料範圍',
             placeHolder: '框選範圍或輸入',

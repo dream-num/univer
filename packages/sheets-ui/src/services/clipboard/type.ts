@@ -61,6 +61,8 @@ export interface IPasteTarget {
 }
 
 export interface ICopyPastePayload {
+    /** The default cut hook moves the cells and collects their structural rule mutations. */
+    movesCells?: boolean;
     copyType?: COPY_TYPE;
     copyId?: string;
     pasteType: IPasteHookValueType;

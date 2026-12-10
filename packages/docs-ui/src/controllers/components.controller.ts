@@ -129,6 +129,7 @@ import { DOC_SECTION_SETTING_COMPONENT } from '../views/section-setting/componen
 import { SectionSettingIndex } from '../views/section-setting/index';
 import { COMPONENT_DOC_CREATE_TABLE_CONFIRM } from '../views/table/create/component-name';
 import { DocCreateTableConfirm } from '../views/table/create/TableCreate';
+import { UnderlineStylePicker } from '../views/UnderlineStylePicker';
 
 const paragraphSettingIndexKey = 'doc_ui_paragraph-setting-panel';
 
@@ -242,6 +243,7 @@ export class ComponentsController extends Disposable {
         ([
             [BULLET_LIST_TYPE_COMPONENT, BulletListTypePicker],
             [ORDER_LIST_TYPE_COMPONENT, OrderListTypePicker],
+            [UnderlineStylePicker.componentKey, UnderlineStylePicker],
             [DOC_PARAGRAPH_MENU_COMPONENT_KEY, ParagraphMenu],
             [DOC_TABLE_BLOCK_MENU_COMPONENT_KEY, TableBlockMenu],
             [FLOAT_MENU_COMPONENT_KEY, FloatToolbar],

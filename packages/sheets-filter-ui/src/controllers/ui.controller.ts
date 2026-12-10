@@ -15,9 +15,11 @@
  */
 
 import type { Dependency, IDisposable, Nullable } from '@univerjs/core';
+import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import { ICommandService, IContextService, Inject, Injector, LocaleService, RxDisposable, UniverInstanceType } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import {
     ReCalcSheetsFilterMutation,
     RemoveSheetsFilterMutation,
@@ -128,6 +130,22 @@ export class SheetsFilterUIDesktopController extends RxDisposable {
                     content: this._localeService.t(content),
                 });
             }
+        }));
+        // The panel edits one column of one worksheet. Leaving the worksheet hides the popup, so the panel
+        // must be closed as well; otherwise the "opened" state stays set and the filter buttons of the new
+        // worksheet would not open their panel.
+        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id !== SetWorksheetActiveOperation.id) {
+                return;
+            }
+
+            const params = commandInfo.params as ISetWorksheetActiveOperationParams | undefined;
+            const panelSheetId = this._sheetsFilterPanelService.filterModel?.subUnitId;
+            if (panelSheetId && params?.subUnitId === panelSheetId) {
+                return;
+            }
+
+            this._commandService.syncExecuteCommand(CloseFilterPanelOperation.id);
         }));
     }
 

@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Growth } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Growth } from '../index';
 
 describe('Test growth function', () => {
-    const testFunction = new Growth(FUNCTION_NAMES_STATISTICAL.GROWTH);
+    let testFunction: Growth;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.GROWTH);
+    });
 
     describe('Growth', () => {
         it('Value is normal', () => {
@@ -633,7 +638,11 @@ function regressionArray(values: number[], column: boolean) {
 }
 
 describe('GROWTH single-predictor stability', () => {
-    const growth = new Growth(FUNCTION_NAMES_STATISTICAL.GROWTH);
+    let growth: Growth;
+
+    beforeEach(() => {
+        growth = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.GROWTH);
+    });
 
     it('predicts beside adjacent large predictors without overflowing coefficients', () => {
         for (const offset of [0, 2 ** 52, -(2 ** 52)]) {

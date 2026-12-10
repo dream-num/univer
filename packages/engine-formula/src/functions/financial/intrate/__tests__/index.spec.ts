@@ -14,28 +14,23 @@
  * limitations under the License.
  */
 
-import { DateSystem, Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Intrate } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Intrate } from '../index';
 
 describe('Test intrate function', () => {
-    let injector: Injector;
     let testFunction: Intrate;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Intrate, { useFactory: () => injector.createInstance(Intrate, FUNCTION_NAMES_FINANCIAL.INTRATE) }],
-        ]);
-        testFunction = injector.get(Intrate);
+        testFunction = getRegisteredFunction<Intrate>(FUNCTION_NAMES_FINANCIAL.INTRATE);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Intrate', () => {
         it('Value is normal', () => {

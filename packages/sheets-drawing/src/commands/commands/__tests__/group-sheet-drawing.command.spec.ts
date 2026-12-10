@@ -69,4 +69,23 @@ describe('GroupSheetDrawingCommand', () => {
         expect(await testBed.commandService.executeCommand(GroupSheetDrawingCommand.id, [{ parent, children: [] }])).toBe(false);
         testBed.univer.dispose();
     });
+
+    it('returns false when a grouped child does not exist in the drawing service', async () => {
+        const testBed = createSheetsDrawingTestBed();
+        const unitId = testBed.workbook.getUnitId();
+        const subUnitId = testBed.workbook.getActiveSheet()!.getSheetId();
+        const parent = {
+            unitId,
+            subUnitId,
+            drawingId: 'group-1',
+            drawingType: DrawingTypeEnum.DRAWING_GROUP,
+            transform: { left: 0, top: 0, width: 100, height: 100 },
+            groupBaseBound: { left: 0, top: 0, width: 100, height: 100 },
+        };
+        expect(await testBed.commandService.executeCommand(GroupSheetDrawingCommand.id, [{
+            parent,
+            children: [{ ...createShape(unitId, subUnitId, 'missing-child', 0, 0), groupId: parent.drawingId }],
+        }])).toBe(false);
+        testBed.univer.dispose();
+    });
 });

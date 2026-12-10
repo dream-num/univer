@@ -33,8 +33,8 @@ export interface ICreateOrUpdateNoteOptions {
  */
 export interface IFRangeSheetsNoteMixin {
     /**
-     * Get the annotation of the top-left cell in the range
-     * @returns {Nullable<ISheetNote>} The annotation of the top-left cell in the range
+     * Get the annotation of the top-left cell in the range. A merged cell owns its note at its upper-left corner.
+     * @returns {Nullable<ISheetNote>} The annotation of the top-left cell in the range. A merged cell owns its note at its upper-left corner.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -47,7 +47,7 @@ export interface IFRangeSheetsNoteMixin {
      */
     getNote(): Nullable<ISheetNote>;
     /**
-     * Create or update the annotation of the top-left cell in the range
+     * Create or update the annotation of the top-left cell in the range. A merged cell owns its note at its upper-left corner.
      * @param {ICreateOrUpdateNoteOptions} note The annotation to create or update
      * @returns {FRange} This range for method chaining
      * @example
@@ -90,8 +90,7 @@ export class FRangeSheetsNoteMixin extends FRange implements IFRangeSheetsNoteMi
     override createOrUpdateNote(note: ICreateOrUpdateNoteOptions): FRange {
         const unitId = this.getUnitId();
         const sheetId = this.getSheetId();
-        const row = this.getRow();
-        const col = this.getColumn();
+        const { startRow: row, startColumn: col } = this._worksheet.getCellInfoInMergeData(this.getRow(), this.getColumn());
         const oldNote = this._injector.get(SheetsNoteModel).getNote(unitId, sheetId, { row, col });
 
         this._commandService.syncExecuteCommand(
@@ -117,13 +116,14 @@ export class FRangeSheetsNoteMixin extends FRange implements IFRangeSheetsNoteMi
     }
 
     override deleteNote(): FRange {
+        const { startRow: row, startColumn: col } = this._worksheet.getCellInfoInMergeData(this.getRow(), this.getColumn());
         this._commandService.syncExecuteCommand(
             SheetDeleteNoteCommand.id,
             {
                 unitId: this.getUnitId(),
                 sheetId: this.getSheetId(),
-                row: this.getRow(),
-                col: this.getColumn(),
+                row,
+                col,
             }
         );
 
@@ -132,7 +132,8 @@ export class FRangeSheetsNoteMixin extends FRange implements IFRangeSheetsNoteMi
 
     override getNote(): Nullable<ISheetNote> {
         const model = this._injector.get(SheetsNoteModel);
-        return model.getNote(this.getUnitId(), this.getSheetId(), { row: this.getRow(), col: this.getColumn() });
+        const { startRow: row, startColumn: col } = this._worksheet.getCellInfoInMergeData(this.getRow(), this.getColumn());
+        return model.getNote(this.getUnitId(), this.getSheetId(), { row, col });
     }
 }
 

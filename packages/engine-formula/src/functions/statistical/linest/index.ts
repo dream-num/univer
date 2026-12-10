@@ -15,13 +15,22 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { RegressionArgument } from '../regression';
 import { ErrorType } from '../../../basics/error-type';
-import { checkKnownsArrayDimensions, fitSinglePredictor, getKnownsArrayCoefficients, getKnownsArrayValues, getSerialNumbersByRowsColumns, getSlopeAndIntercept } from '../../../basics/statistical';
+import {
+    checkKnownsArrayDimensions,
+    fitSinglePredictor,
+    getKnownsArrayCoefficients,
+    getKnownsArrayValues,
+    getSerialNumbersByRowsColumns,
+    getSlopeAndIntercept,
+} from '../../../basics/statistical';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateRegression } from '../regression';
 
 export class Linest extends BaseFunction {
     override minParams = 1;
@@ -30,9 +39,15 @@ export class Linest extends BaseFunction {
 
     override returnsLegacyArrayAsScalar = true;
 
-    protected readonly useExcelResidualArithmetic: boolean = false;
+    protected readonly useExcelResidualArithmetic: boolean = true;
 
-    override calculate(knownYs: BaseValueObject, knownXs?: BaseValueObject, constb?: BaseValueObject, stats?: BaseValueObject): BaseValueObject {
+    override needsReferenceObject = true;
+
+    override calculate(y: RegressionArgument, x?: RegressionArgument, intercept?: RegressionArgument, stats?: RegressionArgument): BaseValueObject {
+        return calculateRegression(y, x, intercept, stats, (...args) => this._calculateRegression(...args));
+    }
+
+    private _calculateRegression(knownYs: BaseValueObject, knownXs?: BaseValueObject, constb?: BaseValueObject, stats?: BaseValueObject): BaseValueObject {
         const { isError, errorObject } = checkKnownsArrayDimensions(knownYs, knownXs);
 
         if (isError) {
@@ -167,15 +182,12 @@ export class Linest extends BaseFunction {
         const knownYsValuesFlat = knownYsValues.flat();
         const knownXsValuesFlat = knownXsValues.flat();
         const fit = this.useExcelResidualArithmetic ? fitSinglePredictor(knownXsValuesFlat, knownYsValuesFlat, constb, true) : null;
-        const { slope: m, intercept: b, isConstantPredictor, centered } = fit
-            ? { ...fit, isConstantPredictor: false, centered: undefined }
-            : getSlopeAndIntercept(knownXsValuesFlat, knownYsValuesFlat, constb, false);
+        const { slope: m, intercept: b } = fit ?? getSlopeAndIntercept(knownXsValuesFlat, knownYsValuesFlat, constb, false);
 
         if (Number.isNaN(m)) {
             return ErrorValueObject.create(ErrorType.NA);
         }
 
-        const useCenteredFit = centered !== undefined || isConstantPredictor;
         let result: Array<Array<number | string>> = [];
 
         if (stats) {
@@ -186,37 +198,26 @@ export class Linest extends BaseFunction {
             let df = Math.max(0, n - 1);
 
             if (constb) {
-                if (useCenteredFit) {
-                    meanY = centered ? centered.yAnchor + centered.meanYOffset : b;
-                    meanX = centered ? centered.xAnchor + centered.meanXOffset : knownXsValuesFlat[0];
-                    df = Math.max(0, n - (isConstantPredictor ? 1 : 2));
-                } else {
-                    let sumY = 0;
-                    let sumX = 0;
+                let sumY = 0;
+                let sumX = 0;
 
-                    for (let i = 0; i < n; i++) {
-                        sumY += knownYsValuesFlat[i];
-                        sumX += knownXsValuesFlat[i];
-                    }
-
-                    meanY = sumY / n;
-                    meanX = sumX / n;
-                    df = Math.max(0, n - 2);
+                for (let i = 0; i < n; i++) {
+                    sumY += knownYsValuesFlat[i];
+                    sumX += knownXsValuesFlat[i];
                 }
+
+                meanY = sumY / n;
+                meanX = sumX / n;
+                df = Math.max(0, n - 2);
             }
 
             let sstotal = 0;
-            let ssresid = !useCenteredFit && df > 0 ? (fit ?? fitSinglePredictor(knownXsValuesFlat, knownYsValuesFlat, constb)).squaredError : 0;
+            const ssresid = df > 0 ? (fit ?? fitSinglePredictor(knownXsValuesFlat, knownYsValuesFlat, constb)).squaredError : 0;
             let ssx = 0;
 
             for (let i = 0; i < n; i++) {
-                const dy = centered ? (knownYsValuesFlat[i] - centered.yAnchor) - centered.meanYOffset : knownYsValuesFlat[i] - meanY;
-                const dx = centered ? (knownXsValuesFlat[i] - centered.xAnchor) - centered.meanXOffset : knownXsValuesFlat[i] - meanX;
-                sstotal += dy ** 2;
-                if (useCenteredFit && df > 0) {
-                    ssresid += (centered ? dy - m * dx : knownYsValuesFlat[i] - (m * knownXsValuesFlat[i] + b)) ** 2;
-                }
-                ssx += dx ** 2;
+                sstotal += (knownYsValuesFlat[i] - meanY) ** 2;
+                ssx += (knownXsValuesFlat[i] - meanX) ** 2;
             }
 
             const ssreg = sstotal - ssresid;
@@ -238,7 +239,7 @@ export class Linest extends BaseFunction {
                 sey = Math.sqrt(ssresid / df);
             }
 
-            const F = df > 0 && !isConstantPredictor ? (ssreg / 1) / (ssresid / df) : ErrorType.NUM;
+            const F = df > 0 ? (ssreg / 1) / (ssresid / df) : ErrorType.NUM;
 
             // seb = #N/A when const is FALSE
             if (!constb) {

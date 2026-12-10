@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { regexp } from '@univerjs/core';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
+import {
+    BooleanValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
 export class Textsplit extends BaseFunction {
@@ -306,5 +310,19 @@ export class Textsplit extends BaseFunction {
 
     private _isBlankScalarDelimiter(valueObject: BaseValueObject): boolean {
         return !valueObject.isArray() && (valueObject.isNull() || `${valueObject.getValue()}` === '');
+    }
+}
+
+export class ExcelTextsplit extends Textsplit {
+    protected override _createDefaultPadding(): BaseValueObject {
+        return ErrorValueObject.create(ErrorType.NA);
+    }
+
+    protected override _isEmptyInput(value: BaseValueObject): boolean {
+        return super._isEmptyInput(value) || value.getValue() === '';
+    }
+
+    protected override _preserveTextTokens(): boolean {
+        return true;
     }
 }

@@ -55,10 +55,10 @@ const locale: typeof enUS = {
             },
         },
         autoFill: {
-            copy: 'Salin Sel',
-            series: 'Isi Seri',
-            formatOnly: 'Hanya Format',
-            noFormat: 'Tanpa Format',
+            copy: 'Salin sel',
+            series: 'Isi seri',
+            formatOnly: 'Hanya format',
+            noFormat: 'Tanpa format',
         },
         merge: {
             confirm: {

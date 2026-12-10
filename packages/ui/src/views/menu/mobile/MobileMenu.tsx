@@ -15,6 +15,12 @@
  */
 
 import type { Observable } from 'rxjs';
+import { isRealNum, LocaleService } from '@univerjs/core';
+import { borderBottomClassName, clsx } from '@univerjs/design';
+import { CheckMarkIcon, MoreLeftIcon, MoreRightIcon } from '@univerjs/icons';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { combineLatest, isObservable, map, merge, of } from 'rxjs';
+import { scan, startWith } from 'rxjs/operators';
 import type { LocaleKey } from '../../../locale/types';
 import type {
     IDisplayMenuItem,
@@ -25,12 +31,6 @@ import type {
 } from '../../../services/menu/menu';
 import type { IMenuSchema } from '../../../services/menu/menu-manager.service';
 import type { IBaseMenuProps } from '../types';
-import { isRealNum, LocaleService } from '@univerjs/core';
-import { borderBottomClassName, clsx } from '@univerjs/design';
-import { CheckMarkIcon, MoreLeftIcon, MoreRightIcon } from '@univerjs/icons';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { combineLatest, isObservable, map, merge, of } from 'rxjs';
-import { scan, startWith } from 'rxjs/operators';
 import { ComponentManager } from '../../../common/component-manager';
 import { MenuItemType } from '../../../services/menu/menu';
 import { IMenuManagerService } from '../../../services/menu/menu-manager.service';
@@ -677,7 +677,7 @@ function MobileSchemaRow(props: {
             className={clsx(
                 `
                   univer-flex univer-min-h-12 univer-w-full univer-appearance-none univer-items-center univer-gap-3
-                  univer-border-0 univer-bg-gray-0 univer-px-4 univer-py-2 univer-text-left univer-outline-none
+                  univer-border-0 univer-bg-gray-0 univer-px-4 univer-py-2 univer-text-start univer-outline-none
                   univer-transition-colors
                   focus-visible:univer-ring-2 focus-visible:univer-ring-inset focus-visible:univer-ring-primary-500
                   enabled:active:univer-bg-gray-100
@@ -821,7 +821,7 @@ function MobileSelectionOptionRow(props: {
             className={clsx(
                 `
                   univer-relative univer-flex univer-min-h-12 univer-w-full univer-appearance-none univer-items-center
-                  univer-gap-3 univer-border-0 univer-bg-gray-0 univer-px-4 univer-py-2 univer-text-left
+                  univer-gap-3 univer-border-0 univer-bg-gray-0 univer-px-4 univer-py-2 univer-text-start
                   univer-outline-none univer-transition-colors
                   focus-visible:univer-ring-2 focus-visible:univer-ring-inset focus-visible:univer-ring-primary-500
                   enabled:active:univer-bg-gray-100

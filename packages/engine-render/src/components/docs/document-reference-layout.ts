@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable, IDocumentData } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, IDocumentData, JSONXActions } from '@univerjs/core';
 import { DocumentFlavor, toDisposable } from '@univerjs/core';
 
 export interface IDocumentReferenceLayoutPage {
@@ -28,7 +28,23 @@ export interface IDocumentReferenceLayoutPage {
     notes?: { noteId: string; start: number; end: number }[];
 }
 
+export interface IDocumentPageReferenceResult {
+    /** Original body offsets including the field delimiters. */
+    start: number;
+    end: number;
+    value: string;
+}
+
+export type DocumentPageReferenceReader = (page: IDocumentReferenceLayoutPage) => IDocumentPageReferenceResult[];
+
 export interface IDocumentReferenceLayoutResolver {
+    readonly workerId?: string;
+    /** Stable projection until the plugin-owned reference data changes. */
+    getWorkerResources?(document: IDocumentData): IDocumentData['resources'];
+    /** Carry a read-only projection across an ordered edit applied to its registered model. */
+    onModelMutation?(actions: JSONXActions, previousRevision: number): void;
+    /** Resolve independent fields as their bookmark pages settle in this edit generation. */
+    createPageReader?(document: IDocumentData, previous: IDocumentData): DocumentPageReferenceReader | undefined;
     hasReferences(document: IDocumentData): boolean;
     project(document: IDocumentData, pages: IDocumentReferenceLayoutPage[]): IDocumentData | undefined;
 }

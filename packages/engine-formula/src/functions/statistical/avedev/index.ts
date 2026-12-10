@@ -15,13 +15,44 @@
  */
 
 import type { Nullable } from '@univerjs/core';
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { ErrorType } from '../../../basics/error-type';
 import { createNewArray } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+
+/**
+ * Filter the number value object from the array
+ * @param array
+ * @returns
+ */
+function filterNumberValueObject(array: ArrayValueObject) {
+    const newArray: BaseValueObject[][] = [];
+    newArray[0] = [];
+
+    let isError: ErrorValueObject | null = null;
+
+    array.iterator((valueObject: Nullable<BaseValueObject>, _rowIndex: number, _columnIndex: number) => {
+        if (valueObject?.isError()) {
+            isError = valueObject as ErrorValueObject;
+            return false;
+        }
+
+        if (valueObject?.isNumber()) {
+            newArray[0].push(valueObject);
+        }
+    });
+
+    if (isError) {
+        return isError;
+    }
+
+    return createNewArray(newArray, 1, newArray[0].length);
+}
 
 export class Avedev extends BaseFunction {
     override minParams = 1;
@@ -107,31 +138,14 @@ export class Avedev extends BaseFunction {
     }
 }
 
-/**
- * Filter the number value object from the array
- * @param array
- * @returns
- */
-function filterNumberValueObject(array: ArrayValueObject) {
-    const newArray: BaseValueObject[][] = [];
-    newArray[0] = [];
+export class ExcelAvedev extends Avedev {
+    override needsReferenceObject = true;
 
-    let isError: ErrorValueObject | null = null;
-
-    array.iterator((valueObject: Nullable<BaseValueObject>, _rowIndex: number, _columnIndex: number) => {
-        if (valueObject?.isError()) {
-            isError = valueObject as ErrorValueObject;
-            return false;
-        }
-
-        if (valueObject?.isNumber()) {
-            newArray[0].push(valueObject);
-        }
-    });
-
-    if (isError) {
-        return isError;
+    override calculate(...args: FunctionVariantType[]): BaseValueObject {
+        return super.calculate(...args.map((argument) => {
+            if (argument.isReferenceObject()) return (argument as BaseReferenceObject).toArrayValueObject();
+            const value = argument as BaseValueObject;
+            return value.isNull() && (value as NullValueObject).isOmitted() ? NumberValueObject.create(0) : value;
+        }));
     }
-
-    return createNewArray(newArray, 1, newArray[0].length);
 }

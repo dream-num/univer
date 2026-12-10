@@ -14,96 +14,30 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_COMPATIBILITY } from '../../function-names';
-import { Lognormdist } from '../index';
 
-describe('Test lognormdist function', () => {
-    const testFunction = new Lognormdist(FUNCTION_NAMES_COMPATIBILITY.LOGNORMDIST);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'StandardDev value test', args: [15.2069, 6, 0], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 6, 4],
+        expected: [[0.0668072012688581, { error: ErrorType.VALUE }, 0.07377406798431951, 0.0668072012688581, { error: ErrorType.NUM }, { error: ErrorType.NUM }], [{ error: ErrorType.NUM }, 0.3636544740101908, 0.09896660651880768, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [true, 6, 4], expected: 0.0668072012688581 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 6, 4], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [15.2069, { error: ErrorType.NAME }, 4], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [15.2069, 6, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [15.2069, 6, 4], expected: 0.20623272748031882 },
+    { label: 'Value is normal string', args: ['test', 6, 4], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 6, 4], expected: { error: ErrorType.NUM } },
+];
 
-    describe('Lognormdist', () => {
-        it('Value is normal', () => {
-            const x = NumberValueObject.create(15.2069);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result, true)).toBe(0.20623272748);
-        });
-
-        it('StandardDev value test', () => {
-            const x = NumberValueObject.create(15.2069);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(0);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is normal string', () => {
-            const x = StringValueObject.create('test');
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const x = BooleanValueObject.create(true);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result, true)).toBe(0.0668072012689);
-        });
-
-        it('Value is null', () => {
-            const x = NullValueObject.create();
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const x = ErrorValueObject.create(ErrorType.NAME);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const x2 = NumberValueObject.create(15.2069);
-            const mean2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(x2, mean2, standardDev);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const standardDev2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(x2, mean, standardDev2);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const x = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(x, mean, standardDev);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0.0668072012689, ErrorType.VALUE, 0.0737740679843, 0.0668072012689, ErrorType.NUM, ErrorType.NUM],
-                [ErrorType.NUM, 0.36365447401, 0.0989666065188, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('LOGNORMDIST', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_COMPATIBILITY.LOGNORMDIST, testCase);
     });
 });

@@ -281,7 +281,7 @@ describe('worker document layout session', () => {
             heights: [40, 40],
             pageCount: 1,
             expectedSlices: [[
-                { top: 0, left: 120, width: 160, height: 80 },
+                { top: 0, left: 150, width: 100, height: 80 },
             ]],
             expectedRows: [
                 { top: 0, height: 40 },
@@ -366,6 +366,54 @@ describe('worker document layout session', () => {
         } finally {
             worker.dispose();
             synchronous.dispose();
+        }
+    });
+
+    it.each([
+        { anchor: ObjectRelativeFromV.PAGE, offset: 0, percent: 95 },
+        { anchor: ObjectRelativeFromV.MARGIN, offset: 8, percent: 45 },
+    ])('publishes each row and the full body after a wrapped table retries placement ($anchor, $percent%)', ({ anchor, offset, percent }) => {
+        mockWorkerCanvas();
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable: 'Intro1\r',
+            afterTable: 'After',
+            pageHeight: 150,
+            heights: [78, 58],
+            textWrap: TableTextWrapType.WRAP,
+        });
+        const source = bed.dataModel.getSnapshot().tableSource!.table;
+        source.position.positionV = { relativeFrom: anchor, posOffset: offset };
+        source.size!.width.v = percent;
+        const locale = bed.injector.get(LocaleService);
+        const skeleton = DocumentSkeleton.create(bed.viewModel, locale);
+        const worker = bed.injector.createInstance(DocumentLayoutSession, bed.dataModel, locale);
+        try {
+            skeleton.calculate();
+            const pages = skeleton.getSkeletonData()!.pages;
+            const end = bed.dataModel.getBody()!.dataStream.length - 1;
+            expect(pages.at(-1)?.ed).toBe(end);
+            const tables = pages.flatMap((page) => [...page.skeTables.values()]);
+            expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1]);
+            for (const table of tables) {
+                expect(table.width).toBeCloseTo(percent);
+            }
+
+            const generation = worker.start();
+            let { progress } = worker.step(generation, 0, 1);
+            for (let step = 0; !progress.complete && step < 200; step++) {
+                ({ progress } = worker.step(generation, 0, 1));
+            }
+            expect(progress).toMatchObject({ complete: true, publishedPageCount: pages.length });
+            for (const [index, page] of pages.entries()) {
+                const published = worker.getPage(index)!.page;
+                expect([published.st, published.ed]).toEqual([page.st, page.ed]);
+                const expected = [...page.skeTables].map(([id, table]) => [id, table.width, table.rows.map((row) => row.index)]);
+                expect(published.skeTables.map(([id, table]) => [id, table.width, table.rows.map((row) => row.index)])).toEqual(expected);
+            }
+        } finally {
+            worker.dispose();
+            skeleton.dispose();
         }
     });
 

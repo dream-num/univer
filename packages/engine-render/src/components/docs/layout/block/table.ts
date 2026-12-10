@@ -45,6 +45,7 @@ import type { ILayoutContext } from '../tools';
 import { DocumentSkeletonPageType } from '../../../../basics/i-document-skeleton-cached';
 import {
     getDocumentCompatibilityPolicy,
+    isLegacyWordCompatibilityMode,
     isTraditionalDocumentCompatibility,
     shouldAllowImportedTableMarginOverflow,
 } from '../../document-compatibility';
@@ -56,6 +57,7 @@ import {
     startSkeletonCellPagesBuild,
     stepSkeletonCellPagesBuild,
 } from '../model/page';
+import { fitColumnProperties } from '../model/section';
 import { resolveTableAutoFitColumns } from '../table-auto-fit';
 import { getCellBorderWidth, getTableCellSpacing, getTableOuterBorder, hasTableCellSpacing, resolveTableCellSpacing } from '../table-cell-spacing';
 import { getLastNotFullColumnInfo, getLastSection, getPositionVertical } from '../tools';
@@ -112,7 +114,7 @@ export function startTableSkeletonBuild(
         console.warn(`Table not found when creating table skeleton at index ${tableNode.startIndex}`);
         return null;
     }
-    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig, tableSource);
+    const availableWidth = getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource);
     const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
     const tableSkeleton = getNullTableSkeleton(tableNode.startIndex, tableNode.endIndex, table);
     tableLayoutWidths.set(tableSkeleton, availableWidth);
@@ -211,7 +213,7 @@ export function measureInteractionTableCell(
         node,
         config,
         source,
-        getTableAvailableWidth(page, config, source)
+        getTableAvailableWidth(ctx, page, config, source)
     );
     const cells = createSkeletonCellPages(ctx, ctx.viewModel, node.children[row].children[column], config, table, row, column);
     if (cells.length !== 1) return;
@@ -247,7 +249,7 @@ export function createTableSkeleton(
     const cached = getPrecomputedTableSkeleton(
         ctx,
         tableNode,
-        getTableAvailableWidth(curPage, sectionBreakConfig, tableSource)
+        getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource)
     );
     if (cached != null) {
         return cached;
@@ -274,7 +276,7 @@ export function remeasureTableForColumn(
     const measuredWidth = tableLayoutWidths.get(table);
     if (
         measuredWidth == null ||
-        isSameTableLayoutWidth(measuredWidth, getTableAvailableWidth(page, config, table.tableSource))
+        isSameTableLayoutWidth(measuredWidth, getTableAvailableWidth(ctx, page, config, table.tableSource))
     ) {
         return table;
     }
@@ -677,7 +679,7 @@ export function startTableSkeletonsBuild(
     if (tableSource == null) {
         return null;
     }
-    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig, tableSource);
+    const availableWidth = getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource);
     const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
     const precomputedTable = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     const skeTables = [getNullTableSkeleton(startIndex, endIndex, table)];
@@ -944,7 +946,7 @@ export function createTableSkeletons(
     const skeTables: IDocumentSkeletonTable[] = [];
     const { startIndex, endIndex, children: rowNodes } = tableNode;
     const tableSource = viewModel.getTableByStartIndex(startIndex)?.tableSource;
-    const availableWidth = getTableAvailableWidth(curPage, sectionBreakConfig, tableSource);
+    const availableWidth = getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource);
     const precomputedEntries = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
     const precomputedSliced = precomputedEntries?.find((entry) =>
         isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
@@ -1857,26 +1859,49 @@ export function isSameTableLayoutWidth(left: number, right: number): boolean {
 }
 
 function getTableAvailableWidth(
+    ctx: ILayoutContext,
     page: IDocumentSkeletonPage,
     config: ISectionBreakConfig,
     tableSource?: ITable
 ): number {
+    const bodyWidth = Math.max(0, page.pageWidth - (page.marginLeft ?? 0) - (page.marginRight ?? 0));
+    if (page.type !== DocumentSkeletonPageType.BODY) {
+        return bodyWidth;
+    }
+
+    const section = getLastSection(page);
+    const columns = section?.columns;
+    const sectionColumns = columns?.length ? columns : config.columnProperties;
+    if (tableSource?.size?.type === TableSizeType.SPECIFIED && tableSource.size.width.u === NumberUnitType.PERCENT &&
+        isTraditionalDocumentCompatibility(config.documentCompatibilityPolicy)) {
+        // Rollback can remove unvisited columns from the skeleton. Their fitted widths still
+        // participate in Word's narrowest-column basis for percentage tables.
+        const widthColumns = section && section.columns.length < section.colCount && config.columnProperties
+            ? fitColumnProperties(config.columnProperties, bodyWidth)
+            : sectionColumns;
+        const width = widthColumns && widthColumns.length > 1
+            ? widthColumns.reduce((min, column) => Math.min(min, column.width), Number.POSITIVE_INFINITY)
+            : bodyWidth;
+        if (tableSource.legacyIndentAdjustment == null &&
+            isLegacyWordCompatibilityMode(Number(ctx.dataModel?.documentStyle?.compatibilitySettings?.compatibilityMode))) {
+            // Before Word 2013 the outer cell margins are included in the percentage basis.
+            const cells = tableSource.tableRows[0]?.tableCells;
+            const start = cells?.[0]?.margin?.start?.v ?? tableSource.cellMargin?.start?.v ?? 0;
+            const end = cells?.[cells.length - 1]?.margin?.end?.v ?? tableSource.cellMargin?.end?.v ?? 0;
+            return width + start + end;
+        }
+        return width;
+    }
+
     const relativeFromH = tableSource?.textWrap === TableTextWrapType.WRAP
         ? tableSource.position?.positionH?.relativeFrom
         : undefined;
-    const usesPageWidth = relativeFromH === ObjectRelativeFromH.PAGE || relativeFromH === ObjectRelativeFromH.MARGIN;
-
-    if (page.type === DocumentSkeletonPageType.BODY && !usesPageWidth) {
-        const columns = getLastSection(page)?.columns;
-        if (columns && columns.length > 1) {
-            // When all the columns are full, the table starts in the first column of the next page.
-            return getLastNotFullColumnInfo(page)?.column.width ?? columns[0].width;
-        }
-        if (!columns?.length && config.columnProperties && config.columnProperties.length > 1) {
-            return config.columnProperties[0].width;
-        }
+    if (relativeFromH !== ObjectRelativeFromH.PAGE && relativeFromH !== ObjectRelativeFromH.MARGIN &&
+        sectionColumns && sectionColumns.length > 1) {
+        // When all the columns are full, the table starts in the first column of the next page.
+        return (columns?.length ? getLastNotFullColumnInfo(page)?.column.width : undefined) ?? sectionColumns[0].width;
     }
-    return Math.max(0, page.pageWidth - (page.marginLeft ?? 0) - (page.marginRight ?? 0));
+    return bodyWidth;
 }
 
 function getPrecomputedTableSkeleton(

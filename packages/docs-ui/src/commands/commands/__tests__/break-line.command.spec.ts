@@ -374,16 +374,38 @@ describe('break line command', () => {
 
     afterEach(() => univer.dispose());
 
-    it('tracks Enter at the end of a paragraph without rewriting its existing mark', async () => {
+    it.each([
+        ['accept', false],
+        ['accept', true],
+        ['reject', false],
+        ['reject', true],
+    ] as const)('can %s the heading split and its format change in reverse order %s', async (decision, reverse) => {
         const document = get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
         get(DocReviewService).setWriteMode(document, 'suggest');
-
         expect(await commandService.executeCommand(BreakLineCommand.id)).toBe(true);
         expect(getBody()?.dataStream).toBe('Title\r\r\n');
-        expect(Object.values(getBody()?.revisions ?? {})).toMatchObject([
+        const revisions = Object.entries(getBody()?.revisions ?? {});
+        expect(revisions.map(([, revision]) => revision)).toMatchObject([
             { kind: 'insertParagraphMark', spans: [{ start: 5, end: 6 }] },
+            { kind: 'format', target: 'paragraph', spans: [{ start: 6, end: 7 }] },
         ]);
-        expect(getParagraphs()[1]).toMatchObject({ paragraphStyle: { headingId: 'heading-1' } });
+        for (const [revisionId] of reverse ? revisions.reverse() : revisions) {
+            expect(commandService.syncExecuteCommand(ReviewDocumentRevisionCommand.id, {
+                unitId: 'test-doc',
+                revisionId,
+                kind: 'decision',
+                decision,
+            })).toBe(true);
+        }
+        expect(getParagraphs()[0].paragraphStyle?.namedStyleType).toBe(NamedStyleType.HEADING_1);
+        if (decision === 'accept') {
+            expect(getParagraphs()).toHaveLength(2);
+            expect(getParagraphs()[1].paragraphStyle?.headingId).toBeUndefined();
+            expect(getParagraphs()[1].paragraphStyle?.namedStyleType).toBeUndefined();
+        } else {
+            expect(getParagraphs()).toHaveLength(1);
+            expect(getParagraphs()[0].paragraphStyle?.headingId).toBe('heading-1');
+        }
     });
 
     it('splits a heading paragraph and resets heading style for the new paragraph', async () => {

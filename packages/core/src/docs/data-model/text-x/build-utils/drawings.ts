@@ -94,7 +94,8 @@ export function removeDrawingsById(
     documentData: Pick<IDocumentData, 'drawings' | 'drawingsOrder' | 'notes'>,
     ids: Iterable<string>,
     segmentId: string,
-    retained: ReadonlySet<string> = new Set()
+    retained: ReadonlySet<string> = new Set(),
+    onRemove?: (id: string, drawing: NonNullable<IDocumentData['drawings']>[string]) => void
 ): JSONXActions[] {
     const removedIds = new Set(ids);
     if (!removedIds.size) return [];
@@ -131,6 +132,7 @@ export function removeDrawingsById(
             const removeDrawingAction = jsonX.removeOp([...prefix, 'drawings', blockId], drawing);
             if (removeDrawingAction) {
                 actions.push(removeDrawingAction);
+                onRemove?.(blockId, drawing);
             }
         }
 

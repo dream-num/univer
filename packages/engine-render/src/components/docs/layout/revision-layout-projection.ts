@@ -67,12 +67,13 @@ export function getDocumentReviewView(model: DocumentDataModel): DocumentReviewV
 export function hasDocumentReviewMarkup(model: DocumentDataModel): boolean {
     const snapshot = model.getSnapshot();
     if (snapshot.body?.revisions) return true;
-    if (!snapshot.headers && !snapshot.footers && !snapshot.notes) return false;
+    if (!snapshot.headers && !snapshot.footers && !snapshot.notes && !snapshot.drawings) return false;
     const version = model.getMutationRevision();
     const cached = storyMarkup.get(model);
     if (cached?.version === version) return cached.present;
     const present = [snapshot.headers, snapshot.footers, snapshot.notes].some((stories) =>
-        stories && Object.values(stories).some((story) => story.body.revisions));
+        stories && Object.values(stories).some((story) => story.body.revisions)) ||
+        Object.values(snapshot.drawings ?? {}).some((drawing) => !!drawing.textBox?.body.revisions);
     storyMarkup.set(model, { version, present });
     return present;
 }
@@ -307,11 +308,11 @@ export function getRevisionThemeColors(theme: ThemeService, canvas?: ICanvasColo
         }
     }
     const colors = new Map<string, string>();
-    for (const { color: wordColor, themeToken } of appearance?.authorColors ?? defaultAuthorColors) {
+    for (const { color: wordColor, themeToken } of appearance?.authorColors?.length ? appearance.authorColors : defaultAuthorColors) {
         let base = wordColor;
         if (themeToken) {
             const tokenColor = theme.getColorFromTheme(themeToken);
-            if (appearance?.authorColors && typeof tokenColor === 'string') base = tokenColor;
+            if (appearance?.authorColors?.length && typeof tokenColor === 'string') base = tokenColor;
             else base = themeColor(wordColor, themeToken);
         }
         colors.set(wordColor, availableInk(base) ?? availableInk(wordColor) ?? base);
@@ -358,6 +359,7 @@ function assignAuthorColors(document: Pick<IDocumentData, 'body' | 'headers' | '
         return leftKey < rightKey ? -1 : 1;
     });
     const colors = new Map<string, string>();
+    if (!authorColors.length) authorColors = defaultAuthorColors;
     const uses = authorColors.map(() => 0);
     for (const [key, { wordIndex }] of ordered) {
         let slot = (Number.isFinite(wordIndex) ? wordIndex : hashAlgorithm(key)) % authorColors.length;

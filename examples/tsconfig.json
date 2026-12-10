@@ -3,5 +3,5 @@
     "compilerOptions": {
         "types": ["vite/client"]
     },
-    "include": ["src", "e2e", "tailwind*.config.ts", "vite.config.ts"]
+    "include": ["src", "tailwind*.config.ts", "vite.config.ts"]
 }

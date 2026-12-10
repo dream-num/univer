@@ -2879,9 +2879,10 @@ function _updateAndPositionTable(
     const documentStyle = ctx.dataModel?.documentStyle;
     const legacyWordLayout = isLegacyWordCompatibilityMode(Number(documentStyle?.compatibilitySettings?.compatibilityMode));
     const floating = tableSource.textWrap === TableTextWrapType.WRAP;
-    // A legacy page-anchored table can occupy either paper margin.
+    // Legacy Word can keep an intact table in the bottom margin. Oversized tables still paginate by body height.
     const usesPhysicalPageBounds = floating && verticalPosition?.relativeFrom === ObjectRelativeFromV.PAGE &&
-        (top < 0 || (legacyWordLayout && page.type === DocumentSkeletonPageType.BODY && localTop + height > section.height));
+        (top < 0 || (legacyWordLayout && page.type === DocumentSkeletonPageType.BODY &&
+            height <= page.pageHeight && localTop + height > section.height));
     const fitsPhysicalPage = usesPhysicalPageBounds &&
         top + height <= page.pageHeight - page.marginTop + LINE_LAYOUT_OVERFLOW_TOLERANCE;
     // Keep an already split Word table on its anchor page when there is room

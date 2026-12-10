@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DateSystem, ICellData, ICellInterceptor, INumfmtLocaleTag, Workbook, Worksheet } from '@univerjs/core';
+import type { DateSystem, ICellData, ICellDataForSheetInterceptor, INumfmtLocaleTag, Workbook, Worksheet } from '@univerjs/core';
 import type { INumfmtService } from '@univerjs/sheets';
 import {
     CellValueType,
@@ -29,7 +29,6 @@ import {
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MILLISECONDS_PER_SECOND = 1000;
-const EDIT_STYLE_INTERCEPTOR_KEY = 'sheets-find-replace.edit-style';
 // Match the spreadsheet editor's floating-point error margin without a formula-engine dependency.
 const EDIT_SIGNIFICANT_DIGITS = 12;
 const SPREADSHEET_SIGNIFICANT_DIGITS = 15;
@@ -56,8 +55,9 @@ export interface ICellReplacementOptions {
     locale: INumfmtLocaleTag;
     dateSystem: DateSystem;
     region: string;
+    decimal?: string;
     sections: Map<string, IFormatSection[]>;
-    lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean };
+    lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean; hasFractionalSeconds: boolean };
 }
 
 interface IReplaceableCellEdit {
@@ -66,6 +66,7 @@ interface IReplaceableCellEdit {
     serial?: number;
     kind?: TemporalKind | 'duration' | 'percent';
     editPattern?: string;
+    fractionalSeconds?: boolean;
 }
 
 export function getEffectiveNumberFormat(
@@ -73,30 +74,24 @@ export function getEffectiveNumberFormat(
     worksheet: Worksheet,
     numfmtService: INumfmtService,
     row: number,
-    column: number
+    column: number,
+    cell: ICellDataForSheetInterceptor
 ): string | undefined {
-    const cell = worksheet.getCellWithFilteredInterceptors(
-        row,
-        column,
-        EDIT_STYLE_INTERCEPTOR_KEY,
-        (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
-    );
-    if (!cell) {
-        return undefined;
+    const styles = workbook.getStyles();
+    const tableFormat = cell.themeStyle?.n;
+    if (tableFormat === undefined) {
+        const directFormat = styles.get(cell.s)?.n;
+        if (directFormat) {
+            return directFormat.pattern;
+        }
+        return numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column)?.pattern;
     }
 
-    const interceptedFormat = cell.interceptorStyle?.n;
-    if (interceptedFormat !== undefined) {
-        return interceptedFormat?.pattern;
-    }
-
-    const directFormat = workbook.getStyles().get(cell.s)?.n;
+    const directFormat = styles.getStyleByCell(cell)?.n;
     if (directFormat !== undefined) {
         return directFormat?.pattern;
     }
-
-    const legacy = numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column);
-    return legacy?.pattern ?? worksheet.getComposedCellStyleByCellData(row, column, cell).n?.pattern;
+    return (numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column) ?? tableFormat)?.pattern;
 }
 
 function conditionMatches(operator: string, operand: number): (value: number) => boolean {
@@ -197,8 +192,16 @@ function stripFloatError(value: number): number {
     return digits < SPREADSHEET_SIGNIFICANT_DIGITS ? Number(value.toPrecision(SPREADSHEET_SIGNIFICANT_DIGITS)) : value;
 }
 
-function decimalForLocale(locale: INumfmtLocaleTag): string {
-    return numfmt.getLocale(locale)?.decimal ?? '.';
+function formatFloatForEdit(value: number): string {
+    const raw = String(value);
+    return raw.length <= EDIT_SIGNIFICANT_DIGITS ? raw : String(stripFloatError(value));
+}
+
+function decimalForLocale(options: ICellReplacementOptions): string {
+    if (options.decimal === undefined) {
+        options.decimal = numfmt.getLocale(options.locale)?.decimal ?? '.';
+    }
+    return options.decimal;
 }
 
 function serializeDuration(serial: number, decimal: string): string {
@@ -243,13 +246,67 @@ function serializeTemporal(
     }
 
     const text = numfmt.format(`${temporal.pattern}.000`, serial, options);
-    const decimal = decimalForLocale(options.locale);
+    const decimal = decimalForLocale(options);
     const decimalIndex = text.lastIndexOf(decimal);
     if (decimalIndex < 0) {
         return text;
     }
     const fraction = text.slice(decimalIndex + decimal.length).replace(/0+$/, '');
     return fraction ? text.slice(0, decimalIndex + decimal.length) + fraction : text.slice(0, decimalIndex);
+}
+
+function selectNumericSection(
+    pattern: string,
+    serial: number,
+    cache: ICellReplacementOptions['sections']
+): IFormatSection | undefined {
+    const sections = getNumericSections(pattern, cache);
+    if (sections.length === 1 && !sections[0].condition) {
+        return sections[0];
+    }
+    for (let index = 0; index < sections.length; index++) {
+        const section = sections[index];
+        if (!section.condition || section.condition(serial)) {
+            return section;
+        }
+    }
+    return undefined;
+}
+
+export function getEditableNumericText(
+    cell: ICellData,
+    serial: number,
+    pattern: string | undefined,
+    options: ICellReplacementOptions
+): string | null {
+    if (isTextFormat(pattern)) {
+        return extractPureValue(cell);
+    }
+    if (isDefaultFormat(pattern)) {
+        return formatFloatForEdit(serial);
+    }
+
+    const section = pattern ? selectNumericSection(pattern, serial, options.sections) : undefined;
+    if (section?.kind === 'temporal' && pattern && serial >= 0) {
+        if (section.temporalFormat === undefined) {
+            section.temporalFormat = getTemporalFormat(pattern, serial);
+        }
+        const temporal = section.temporalFormat;
+        if (temporal) {
+            return serializeTemporal(serial, temporal, section.fractionalSeconds, options);
+        }
+    }
+
+    const decimal = decimalForLocale(options);
+    if (section?.kind === 'duration') {
+        return serializeDuration(serial, decimal);
+    }
+    if (section?.kind === 'percent') {
+        const text = `${formatFloatForEdit(serial * 100)}%`;
+        return decimal === '.' ? text : text.replace('.', decimal);
+    }
+    const text = formatFloatForEdit(serial);
+    return decimal === '.' ? text : text.replace('.', decimal);
 }
 
 export function serializeCellForReplace(
@@ -264,10 +321,10 @@ export function serializeCellForReplace(
     }
 
     if (isDefaultFormat(pattern)) {
-        return { text: String(stripFloatError(serial)), generalNumber: true };
+        return { text: formatFloatForEdit(serial), generalNumber: true };
     }
 
-    const section = pattern ? getNumericSections(pattern, options.sections).find(({ condition }) => !condition || condition(serial)) : undefined;
+    const section = pattern ? selectNumericSection(pattern, serial, options.sections) : undefined;
     if (section?.kind === 'temporal' && pattern && serial >= 0) {
         if (section.temporalFormat === undefined) {
             section.temporalFormat = getTemporalFormat(pattern, serial);
@@ -279,18 +336,21 @@ export function serializeCellForReplace(
                 kind: temporal.kind,
                 serial,
                 editPattern: temporal.pattern,
+                fractionalSeconds: section.fractionalSeconds,
             };
         }
     }
 
-    const decimal = decimalForLocale(options.locale);
+    const decimal = decimalForLocale(options);
     if (section?.kind === 'duration') {
         return { text: serializeDuration(serial, decimal), kind: 'duration', serial };
     }
     if (section?.kind === 'percent') {
-        return { text: `${stripFloatError(serial * 100)}%`.replace('.', decimal), kind: 'percent' };
+        const text = `${formatFloatForEdit(serial * 100)}%`;
+        return { text: decimal === '.' ? text : text.replace('.', decimal), kind: 'percent' };
     }
-    return { text: String(stripFloatError(serial)).replace('.', decimal) };
+    const text = formatFloatForEdit(serial);
+    return { text: decimal === '.' ? text : text.replace('.', decimal) };
 }
 
 function parseDuration(text: string): number | undefined {
@@ -338,11 +398,28 @@ function parseTemporalValue(text: string, edit: IReplaceableCellEdit, options: I
     if (options.lastParsedDate?.text !== text) {
         const parsed = numfmt.parseDate(text, options);
         const includesTime = !!parsed?.z && numfmt.getFormatInfo(parsed.z).type === 'datetime';
-        options.lastParsedDate = { text, serial: parsed?.v, includesTime };
+        options.lastParsedDate = {
+            text,
+            serial: parsed?.v,
+            includesTime,
+            hasFractionalSeconds: /\.\d/.test(text),
+        };
     }
-    const { serial: date, includesTime } = options.lastParsedDate;
+    const { serial: date, includesTime, hasFractionalSeconds } = options.lastParsedDate;
     if (date !== undefined) {
-        return kind === 'date' && !includesTime ? date + (serial - originalDay) : date;
+        const originalTime = serial - originalDay;
+        if (kind === 'date' && !includesTime) {
+            return date + originalTime;
+        }
+        if (kind === 'datetime' && !edit.fractionalSeconds && includesTime && !hasFractionalSeconds) {
+            const originalDisplayedSeconds = Math.round(originalTime * SECONDS_PER_DAY) % SECONDS_PER_DAY;
+            const parsedDay = Math.floor(date);
+            const parsedSeconds = Math.round((date - parsedDay) * SECONDS_PER_DAY) % SECONDS_PER_DAY;
+            if (parsedSeconds === originalDisplayedSeconds) {
+                return parsedDay + originalTime;
+            }
+        }
+        return date;
     }
 }
 
@@ -380,7 +457,7 @@ export function buildReplacedCellData(
         return { f: text, v: null, t: null };
     }
 
-    const decimal = decimalForLocale(options.locale);
+    const decimal = decimalForLocale(options);
     const input = normalizeInput(text, edit, decimal);
     const temporalValue = parseTemporalValue(input, edit, options);
     if (temporalValue !== undefined) {

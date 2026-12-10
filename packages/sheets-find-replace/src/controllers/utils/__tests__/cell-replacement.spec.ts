@@ -106,4 +106,23 @@ describe('cell replacement', () => {
         const replacement = buildReplacedCellData('14:24:30', cell, pattern, edit, context);
         expect(replacement.v).toBeCloseTo(45482 + 51870 / 86400, 9);
     });
+
+    it('preserves hidden milliseconds when only the date changes in a datetime format', () => {
+        const pattern = 'yyyy-mm-dd hh:mm:ss';
+        const context = options();
+        for (const [seconds, expectedDisplay] of [[48270.125, '2024-07-09 13:24:30'], [48270.625, '2024-07-09 13:24:31']] as const) {
+            const cell = { v: 45482 + seconds / 86400, t: CellValueType.NUMBER };
+            const edit = serializeCellForReplace(cell, pattern, context)!;
+            expect(edit.text).toBe(expectedDisplay);
+
+            const yearOnly = buildReplacedCellData(edit.text.replace('2024', '2025'), cell, pattern, edit, context);
+            expect(yearOnly.v).toBeCloseTo(45847 + seconds / 86400, 9);
+            expect(yearOnly.t).toBe(CellValueType.NUMBER);
+        }
+
+        const cell = { v: 45482 + 48270.125 / 86400, t: CellValueType.NUMBER };
+        const edit = serializeCellForReplace(cell, pattern, context)!;
+        expect(buildReplacedCellData('2024-07-09 13:24:35', cell, pattern, edit, context).v).toBeCloseTo(45482 + 48275 / 86400, 9);
+        expect(buildReplacedCellData('2025-07-09 13:24:30.000', cell, pattern, edit, context).v).toBeCloseTo(45847 + 48270 / 86400, 9);
+    });
 });

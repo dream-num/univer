@@ -705,6 +705,32 @@ describe('SheetFindModel workbook replacement', () => {
         process.stdout.write(`Replace All milliseconds (warmup, then three runs): ${measurements.join(', ')}\n`);
     });
 
+    it.runIf(process.env.FIND_REPLACE_BENCHMARK === '1')('benchmarks 50,000 formatted numbers scanned in value and formula modes', () => {
+        const rowCount = 50000;
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 12345.67, t: CellValueType.NUMBER, s: 'decimal' },
+        }, DateSystem.Date1900, rowCount);
+        const measure = (findBy: FindBy) => {
+            const query: IFindQuery = { ...baseQuery, findBy, findString: 'no-such-match' };
+            expect(model.findInActiveWorksheet(query)?.results).toHaveLength(0);
+            const runs: number[] = [];
+            for (let attempt = 0; attempt < 6; attempt++) {
+                const start = performance.now();
+                const complete = model.findInActiveWorksheet(query);
+                runs.push(Math.round(performance.now() - start));
+                expect(complete?.results).toHaveLength(0);
+            }
+            const sorted = [...runs].sort((a, b) => a - b);
+            return { runs, median: (sorted[2] + sorted[3]) / 2 };
+        };
+
+        const valueResult = measure(FindBy.VALUE);
+        const formulaResult = measure(FindBy.FORMULA);
+        expect(worksheet.getRowCount()).toBe(rowCount);
+        process.stdout.write(`Value Find 50k milliseconds (6 runs, median ${valueResult.median}ms): ${valueResult.runs.join(', ')}\n`);
+        process.stdout.write(`Formula Find 50k milliseconds (6 runs, median ${formulaResult.median}ms): ${formulaResult.runs.join(', ')}\n`);
+    });
+
     it.each([
         { dateSystem: DateSystem.Date1900, serial: 45351 },
         { dateSystem: DateSystem.Date1904, serial: 43889 },
@@ -723,6 +749,7 @@ describe('SheetFindModel workbook replacement', () => {
         { pattern: '[>10]0;yyyy', serial: 12345, find: '23', replacement: '67', expected: 16745 },
         { pattern: 'hh:mm:ss', serial: 60 + 48271 / 86400, find: '31', replacement: '35', expected: 60 + 48275 / 86400 },
         { pattern: 'mmmmm yyyy', serial: 45482 + 48270.125 / 86400, find: '2024', replacement: '2025', expected: 45847 + 48270.125 / 86400 },
+        { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '2024', replacement: '2025', expected: 45847 + 48270.125 / 86400 },
         { pattern: '[h]:mm', serial: 1.25, find: '30', replacement: '31', expected: 31 / 24 },
     ])('edits the serial using the active $pattern section', async ({ pattern, serial, find, replacement, expected }) => {
         const { model, worksheet } = createWorkbookModel({ 0: { v: serial, t: CellValueType.NUMBER, s: { n: { pattern } } } });
@@ -810,6 +837,20 @@ describe('SheetFindModel workbook replacement', () => {
         model.start({ ...baseQuery, findString: '9', matchesTheWholeCell: true });
         await expect(model.replaceAll('42')).resolves.toEqual({ success: 1, failure: 0 });
         expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 42, t: CellValueType.NUMBER });
+    });
+
+    it('matches the display formatter when an interceptor adds interceptorStyle.n alongside a direct number format', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({
+            0: { v: 12.5, t: CellValueType.NUMBER, s: { n: { pattern: '0.0' } } },
+        });
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            handler: (cell, _location, next) => next({ ...cell, interceptorStyle: { ...cell?.interceptorStyle, n: { pattern: 'yyyy' } } }),
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('12.5');
+        model.start({ ...baseQuery, findString: '12.5', matchesTheWholeCell: true });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
     });
 
     it('uses the standard input types and keeps literal replacement text through the write command', async () => {

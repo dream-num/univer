@@ -16,6 +16,7 @@
 
 import type {
     ICellData,
+    ICellDataForSheetInterceptor,
     IDisposable,
     IRange,
     Nullable,
@@ -98,10 +99,17 @@ import {
     isSamePosition,
     isSelectionSingleCell,
 } from './utils';
-import { buildReplacedCellData, extractPureValue, getEffectiveNumberFormat, getNumericCellValue, serializeCellForReplace } from './utils/cell-replacement';
+import {
+    buildReplacedCellData,
+    extractPureValue,
+    getEditableNumericText,
+    getEffectiveNumberFormat,
+    getNumericCellValue,
+    serializeCellForReplace,
+} from './utils/cell-replacement';
 
 interface IHitCellOptions extends ICellReplacementOptions {
-    getNumberFormat: (worksheet: Worksheet, row: number, column: number) => string | undefined;
+    getNumberFormat: (worksheet: Worksheet, row: number, column: number, cell: ICellDataForSheetInterceptor) => string | undefined;
 }
 
 interface ICellReplacement {
@@ -984,7 +992,7 @@ export class SheetFindModel extends FindModel {
             dateSystem: this._workbook.getDateSystem(),
             region: this._regionService.getCurrentRegion(),
             sections: new Map(),
-            getNumberFormat: (worksheet, row, column) => getEffectiveNumberFormat(this._workbook, worksheet, this._numfmtService, row, column),
+            getNumberFormat: (worksheet, row, column, cell) => getEffectiveNumberFormat(this._workbook, worksheet, this._numfmtService, row, column, cell),
         };
     }
 
@@ -1018,7 +1026,7 @@ export class SheetFindModel extends FindModel {
             if (isFormulaString(text)) {
                 return { f: text, v: null };
             }
-            const pattern = options.getNumberFormat(worksheet, startRow, startColumn);
+            const pattern = options.getNumberFormat(worksheet, startRow, startColumn, worksheet.getCell(startRow, startColumn) ?? currentContent);
             return { ...buildReplacedCellData(text, currentContent, pattern, { text: formula }, options), f: null, si: null };
         }
         if (currentContent.f || currentContent.si) {
@@ -1041,7 +1049,7 @@ export class SheetFindModel extends FindModel {
             return updated.body.dataStream === richText.body.dataStream ? null : { p: updated };
         }
 
-        const pattern = options.getNumberFormat(worksheet, startRow, startColumn);
+        const pattern = options.getNumberFormat(worksheet, startRow, startColumn, displayedContent);
         const edit = serializeCellForReplace(currentContent, pattern, options);
         if (!edit) {
             return null;
@@ -1145,7 +1153,7 @@ export function hitCell(
     row: number,
     col: number,
     query: IFindQuery,
-    cellData: ICellData,
+    cellData: ICellDataForSheetInterceptor,
     options?: IHitCellOptions
 ): IValuePassingObject {
     const findByFormula = query.findBy === FindBy.FORMULA;
@@ -1154,21 +1162,32 @@ export function hitCell(
     VALUE_PASSING_OBJECT.rawData = rawData;
     VALUE_PASSING_OBJECT.isFormula = isFormula;
 
-    if (isFormula && findByFormula) {
-        const hit = matchText(rawData?.f, query);
-        VALUE_PASSING_OBJECT.hit = hit;
-        VALUE_PASSING_OBJECT.replaceable = hit;
-        return VALUE_PASSING_OBJECT;
+    if (findByFormula) {
+        if (isFormula) {
+            const hit = matchText(rawData?.f, query);
+            VALUE_PASSING_OBJECT.hit = hit;
+            VALUE_PASSING_OBJECT.replaceable = hit;
+            return VALUE_PASSING_OBJECT;
+        }
+        if (options && rawData) {
+            const serial = getNumericCellValue(rawData);
+            if (serial !== undefined) {
+                const pattern = options.getNumberFormat(worksheet, row, col, cellData);
+                const hit = matchText(getEditableNumericText(rawData, serial, pattern, options), query);
+                VALUE_PASSING_OBJECT.hit = hit;
+                VALUE_PASSING_OBJECT.replaceable = hit;
+                return VALUE_PASSING_OBJECT;
+            }
+        }
     }
 
-    let hit = matchText(extractPureValue(cellData), query);
+    const hit = matchText(extractPureValue(cellData), query);
     let replaceable = hit && !!rawData && !isFormula && matchText(extractPureValue(rawData), query);
-    if (options && rawData && !isFormula && (hit || findByFormula) && getNumericCellValue(rawData) !== undefined) {
-        const pattern = options.getNumberFormat(worksheet, row, col);
-        const edit = serializeCellForReplace(rawData, pattern, options);
-        replaceable = matchText(edit?.text, query);
-        if (findByFormula) {
-            hit = replaceable;
+    if (hit && options && rawData && !isFormula) {
+        const serial = getNumericCellValue(rawData);
+        if (serial !== undefined) {
+            const pattern = options.getNumberFormat(worksheet, row, col, cellData);
+            replaceable = matchText(getEditableNumericText(rawData, serial, pattern, options), query);
         }
     }
 

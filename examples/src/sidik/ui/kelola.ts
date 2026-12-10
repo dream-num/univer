@@ -747,10 +747,14 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             // One refused row: the sentence of the server stays in the status line, next to the count.
             const ditolak = hasilBatch.filter((h) => h.status === 'ditolak' || h.status === 'galat');
             const tolakSel = hasilBatch.flatMap((h) => h.tolak ?? []);
+            const catatanOk = hasilBatch.flatMap((h) => (h.catatanOk === undefined ? [] : [h.catatanOk])).join('. ');
             hasilBatch = [];
             if (ringkas !== undefined) {
                 const kalimat = ditolak.length === 1 ? ditolak[0].pesan : ditolak.length === 0 && tolakSel.length > 0 ? tolakSel[0].pesan : '';
                 teksStatus = kalimat === '' ? ringkas : `${ringkas} ${kalimat}`;
+                if (catatanOk !== '') {
+                    teksStatus = `${teksStatus} ${catatanOk}.`;
+                }
             }
             gambar();
         }, 400);

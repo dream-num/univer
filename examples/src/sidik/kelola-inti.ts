@@ -67,6 +67,8 @@ export interface IBaris {
     sel: string[];
     /** The object of the server this row was made from (for the list of choices of the row, and for a rebuild). */
     ref?: unknown;
+    /** A short note to show once this row was saved (for example "3 alat ikut diganti"). */
+    catatanOk?: string;
 }
 
 /** What the API of an entity does. A tab without an operation cannot do it: a new row, a change or a delete is refused. */
@@ -87,6 +89,8 @@ export interface ISpekTab {
     rencanaKhusus?: (sel: readonly string[], baris: IBaris, berubah: readonly number[]) => Rencana;
     /** A question to answer before a change is sent (for example a capability that copies the accreditation attachment). */
     perluKonfirmasi?: (baris: IBaris, isi: Record<string, unknown>) => string | undefined;
+    /** A sentence for a 422 with a machine code, and the fields (cells) it may be about. The first edited cell of those fields gets it. */
+    galatKode?: Readonly<Record<string, { fields: readonly string[]; pesan: string }>>;
 }
 
 // ---------- text of a cell ----------
@@ -349,6 +353,8 @@ export interface IHasilBaris {
     pesanKolom: Map<number, string>;
     /** Cells of the same row that were not sent because their text is wrong (the valid cells were sent). */
     tolak?: ITolakSel[];
+    /** A short note to show after a save (from the row the server answered). */
+    catatanOk?: string;
     /** The row (or the tab) must be read again: someone else changed it, it is gone, or the answer never came. */
     muatUlang: boolean;
     /** The session is gone (401). */
@@ -392,6 +398,15 @@ export function hasilDariGalat(spek: ISpekTab, rencana: Extract<Rencana, { jenis
         hasil.sesiHabis = true;
     }
     if (error.status === 422) {
+        const kodeGalat = error.kode === null ? undefined : spek.galatKode?.[error.kode];
+        if (kodeGalat !== undefined) {
+            const dipilih = rencana.kolom.find((c) => kodeGalat.fields.includes(spek.kolom[c].field ?? ''))
+                ?? spek.kolom.findIndex((k) => kodeGalat.fields.includes(k.field ?? ''));
+            if (dipilih !== undefined && dipilih >= 0) {
+                hasil.pesanKolom.set(dipilih, kodeGalat.pesan);
+            }
+            hasil.pesan = kodeGalat.pesan;
+        }
         for (const [field, teks] of error.fieldMessages()) {
             const c = spek.kolom.findIndex((k) => k.field === field || (k.field !== undefined && field.startsWith(`${k.field}.`)));
             if (c >= 0 && !hasil.pesanKolom.has(c)) {
@@ -439,7 +454,7 @@ export async function jalankanRencana(
             return hasilKosong('dibatalkan', rencana.kolom, TEKS_DIBATALKAN);
         }
         const baru = await spek.ubah(client, baris, rencana.isi);
-        return { ...hasilKosong('ok', rencana.kolom, 'Tersimpan.'), baris: baru, ...(rencana.tolak !== undefined && rencana.tolak.length > 0 ? { tolak: rencana.tolak } : {}) };
+        return { ...hasilKosong('ok', rencana.kolom, 'Tersimpan.'), baris: baru, ...(baru.catatanOk !== undefined ? { catatanOk: baru.catatanOk } : {}), ...(rencana.tolak !== undefined && rencana.tolak.length > 0 ? { tolak: rencana.tolak } : {}) };
     } catch (error) {
         return hasilDariGalat(spek, rencana, error);
     }

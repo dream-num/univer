@@ -322,7 +322,18 @@ export const SPEK_PELANGGAN: ISpekTab = {
 
 // ---------- Kemampuan (CMC) ----------
 
-export const TEKS_IDENTITAS_CMC = 'Identitas CMC tetap. Baris baru: Tambah kemampuan.';
+/** The sentence of each 422 code of `PUT /studio/kemampuan/{id}` that is about the identity cells. */
+export const GALAT_KODE_KEMAMPUAN: NonNullable<ISpekTab['galatKode']> = {
+    kemampuan_nama_dipakai_baris_lain: { fields: ['nama_alat'], pesan: 'Nama lama masih dipakai baris lain dan alat.' },
+    kemampuan_nama_ganti_profil: { fields: ['nama_alat'], pesan: 'Nama ini sudah dipakai profil hitung lain.' },
+    kemampuan_kategori_dipakai_alat: { fields: ['kategori_kode'], pesan: 'Kategori tak bisa pindah: alat masih memakainya.' },
+    kemampuan_nama_kanonik: { fields: ['nama_alat', 'kategori_kode'], pesan: 'Dipakai rumus alat, tidak bisa diganti.' },
+    kategori_nonaktif: { fields: ['kategori_kode'], pesan: 'Kategori ini nonaktif.' },
+};
+
+export function teksAlatIkutDiganti(jumlah: number): string {
+    return `${jumlah} alat ikut diganti`;
+}
 
 export const ALASAN_LEMBAR = 'Sunting dari lembar Kelola Data Studio';
 
@@ -357,9 +368,9 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
     alasanTanpaBaris: 'Kemampuan baru dibuat lewat tombol Tambah kemampuan di atas lembar.',
     kolom: [
         { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
-        { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'server', catatanKunci: TEKS_IDENTITAS_CMC },
-        { kunci: 'namaAlat', judul: 'Nama alat', lebar: 240, peran: 'server', catatanKunci: TEKS_IDENTITAS_CMC },
-        { kunci: 'parameter', judul: 'Parameter', lebar: 190, peran: 'server', catatanKunci: TEKS_IDENTITAS_CMC },
+        { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'masukan', field: 'kategori_kode', tidakKosong: true },
+        { kunci: 'namaAlat', judul: 'Nama alat', lebar: 240, peran: 'masukan', field: 'nama_alat', tidakKosong: true },
+        { kunci: 'parameter', judul: 'Parameter', lebar: 190, peran: 'masukan', field: 'parameter' },
         { kunci: 'rangeMin', judul: 'Range min', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_min' },
         { kunci: 'rangeMax', judul: 'Range maks', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_max' },
         { kunci: 'rangeNote', judul: 'Catatan rentang', lebar: 170, peran: 'masukan', field: 'range_note' },
@@ -382,8 +393,12 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
             alasan: `${ALASAN_LEMBAR}: ${Object.keys(isi).join(', ')}`,
             ...(k.dari_akreditasi ? { konfirmasi_lampiran: true } : {}),
         };
-        return barisKemampuan((await c.ubahKemampuan(k.id, body)).kemampuan);
+        const hasil = await c.ubahKemampuan(k.id, body);
+        const baru = barisKemampuan(hasil.kemampuan);
+        const diganti = hasil.alat_ikut_diganti ?? 0;
+        return diganti > 0 ? { ...baru, catatanOk: teksAlatIkutDiganti(diganti) } : baru;
     },
+    galatKode: GALAT_KODE_KEMAMPUAN,
     hapus: (c, baris) => {
         const k = baris.ref as IKemampuan;
         return c.hapusKemampuan(k.id, `${ALASAN_LEMBAR}: hapus baris`, k.dari_akreditasi);

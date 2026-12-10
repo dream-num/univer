@@ -30,6 +30,7 @@ import {
     barisParameter,
     barisStandar,
     bolehUbahTab,
+    GALAT_KODE_KEMAMPUAN,
     rencanaParameter,
     SEMUA_TAB,
     SPEK_ALAT,
@@ -37,7 +38,6 @@ import {
     SPEK_PARAMETER,
     SPEK_STANDAR,
     tabUntukPeran,
-    TEKS_IDENTITAS_CMC,
     TEKS_ISI_BERLAKU_MULAI,
     TEKS_MENUNGGU_PERSETUJUAN,
     TEKS_UBAH_PILIHAN_DULU,
@@ -404,6 +404,65 @@ describe('kemampuan (CMC)', () => {
     });
 });
 
+describe('kemampuan (CMC): identitas', () => {
+    const k = kemampuan();
+    const dasar = barisKemampuan(k);
+    const kolomNama = SPEK_KEMAMPUAN.kolom.findIndex((x) => x.field === 'nama_alat');
+    const kolomKategori = SPEK_KEMAMPUAN.kolom.findIndex((x) => x.field === 'kategori_kode');
+
+    it('ganti nama alat lewat PUT yang sama dengan alasan otomatis, lalu catatan "N alat ikut diganti"', async () => {
+        const ubahKemampuan = vi.fn(async (_id: number, _isi: unknown) => ({ pesan: 'ok', kemampuan: kemampuan({ nama_alat: 'Nama Baru' }), dampak: null, alat_ikut_diganti: 3 }));
+        const client = { ubahKemampuan } as unknown as IStudioClient;
+        const rencana = rencanaBaris(SPEK_KEMAMPUAN, selUbah(dasar, { [kolomNama]: 'Nama Baru' }), dasar);
+        expect(rencana).toMatchObject({ jenis: 'ubah', isi: { nama_alat: 'Nama Baru' } });
+        const hasil = await jalankanRencana(SPEK_KEMAMPUAN, client, rencana, dasar);
+        expect(hasil.status).toBe('ok');
+        expect(ubahKemampuan).toHaveBeenCalledWith(k.id, expect.objectContaining({ nama_alat: 'Nama Baru', alasan: expect.stringContaining(ALASAN_LEMBAR) }));
+        expect(hasil.catatanOk).toBe('3 alat ikut diganti');
+    });
+
+    it('tanpa alat ikut diganti, tidak ada catatan', async () => {
+        const ubahKemampuan = vi.fn(async () => ({ pesan: 'ok', kemampuan: kemampuan({ parameter: 'P' }), dampak: null, alat_ikut_diganti: 0 }));
+        const client = { ubahKemampuan } as unknown as IStudioClient;
+        const rencana = rencanaBaris(SPEK_KEMAMPUAN, selUbah(dasar, { [SPEK_KEMAMPUAN.kolom.findIndex((x) => x.field === 'parameter')]: 'P' }), dasar);
+        const hasil = await jalankanRencana(SPEK_KEMAMPUAN, client, rencana, dasar);
+        expect(hasil.status).toBe('ok');
+        expect(hasil.catatanOk).toBeUndefined();
+    });
+
+    it('nama dan kategori tidak boleh dikosongkan', () => {
+        const rencana = rencanaBaris(SPEK_KEMAMPUAN, selUbah(dasar, { [kolomNama]: '' }), dasar);
+        expect(rencana.jenis).toBe('tolak');
+    });
+
+    const kasus: Array<[string, number, string]> = [
+        ['kemampuan_nama_dipakai_baris_lain', kolomNama, 'nama_alat'],
+        ['kemampuan_nama_ganti_profil', kolomNama, 'nama_alat'],
+        ['kemampuan_kategori_dipakai_alat', kolomKategori, 'kategori_kode'],
+        ['kemampuan_nama_kanonik', kolomNama, 'nama_alat'],
+        ['kategori_nonaktif', kolomKategori, 'kategori_kode'],
+    ];
+    it.each(kasus)('422 %s jadi kalimat pendek di sel yang diubah', async (kode, kolom, field) => {
+        const galat = apiErrorFromResponse(422, { message: 'x', kode, errors: {} });
+        const client = { ubahKemampuan: vi.fn(async () => Promise.reject(galat)) } as unknown as IStudioClient;
+        const isi = field === 'nama_alat' ? 'Baru' : 'suhu';
+        const rencana = rencanaBaris(SPEK_KEMAMPUAN, selUbah(dasar, { [kolom]: isi }), dasar);
+        const hasil = await jalankanRencana(SPEK_KEMAMPUAN, client, rencana, dasar);
+        expect(hasil.status).toBe('ditolak');
+        expect(hasil.pesanKolom.get(kolom)).toBe(GALAT_KODE_KEMAMPUAN[kode].pesan);
+        expect(GALAT_KODE_KEMAMPUAN[kode].pesan.length).toBeLessThan(60);
+        expect(tandaDariHasil(hasil)).toEqual([{ kolom, gaya: 'galat', catatan: GALAT_KODE_KEMAMPUAN[kode].pesan }]);
+    });
+
+    it('nama kanonik ditandai di sel kategori bila kategori yang diubah', async () => {
+        const galat = apiErrorFromResponse(422, { message: 'x', kode: 'kemampuan_nama_kanonik' });
+        const client = { ubahKemampuan: vi.fn(async () => Promise.reject(galat)) } as unknown as IStudioClient;
+        const rencana = rencanaBaris(SPEK_KEMAMPUAN, selUbah(dasar, { [kolomKategori]: 'suhu' }), dasar);
+        const hasil = await jalankanRencana(SPEK_KEMAMPUAN, client, rencana, dasar);
+        expect([...hasil.pesanKolom.keys()]).toEqual([kolomKategori]);
+    });
+});
+
 describe('ringkasan hasil', () => {
     it('menghitung tersimpan, ditolak, konflik, menunggu', () => {
         const dasar = barisStandar(standar());
@@ -743,10 +802,10 @@ describe('lembar Excel-like: kolom wajib yang dikosongkan (Delete, Ctrl+Z)', () 
 });
 
 describe('lembar Excel-like: kolom terkunci', () => {
-    it('identitas CMC punya catatan sendiri, bukan sekadar abu-abu', () => {
-        const dikunci = SPEK_KEMAMPUAN.kolom.filter((k) => k.peran === 'server' && k.catatanKunci !== undefined).map((k) => k.kunci);
-        expect(dikunci).toEqual(['kategori', 'namaAlat', 'parameter']);
-        expect(TEKS_IDENTITAS_CMC.length).toBeLessThan(80);
+    it('identitas CMC (kategori, nama alat, parameter) kini sel isian, bukan kolom server', () => {
+        const identitas = SPEK_KEMAMPUAN.kolom.filter((k) => ['kategori', 'namaAlat', 'parameter'].includes(k.kunci));
+        expect(identitas.map((k) => [k.peran, k.field])).toEqual([['masukan', 'kategori_kode'], ['masukan', 'nama_alat'], ['masukan', 'parameter']]);
+        expect(SPEK_KEMAMPUAN.kolom.filter((k) => k.peran === 'server' && k.catatanKunci !== undefined)).toEqual([]);
     });
 
     it('catatan hanya untuk kolom server: kolom isian tidak membawa catatan kunci', () => {

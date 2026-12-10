@@ -532,6 +532,10 @@ export interface IQueryKemampuan {
 export interface IIsiKemampuan {
     alasan: string;
     konfirmasi_lampiran?: boolean;
+    /** Identity of the row. A new `nama_alat` renames the equipment of the lab that used the old name, in one transaction. */
+    kategori_kode?: string;
+    nama_alat?: string;
+    parameter?: string | null;
     ketidakpastian_terbaik?: number;
     faktor_cakupan?: number;
     satuan_ketidakpastian?: string;
@@ -570,6 +574,8 @@ export interface IHasilUbahKemampuan {
     pesan: string;
     kemampuan: IKemampuan;
     dampak: IDampakKemampuan | null;
+    /** How many equipment of the lab were renamed with a new `nama_alat` (0 when the name did not change). */
+    alat_ikut_diganti: number;
 }
 
 /** One reference standard of the lab as `StandardResource` answers it. Numbers stay TEXT: no rounding on the way. */

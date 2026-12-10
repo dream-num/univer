@@ -927,6 +927,15 @@ export function parseStandar(raw: unknown, ctx: string): IStandar {
     };
 }
 
+/** `alat_ikut_diganti` sits at the top of the answer, or next to the row in `data`; a missing count is 0. */
+function jumlahAlatIkutDiganti(body: unknown): number {
+    if (!isRec(body)) {
+        return 0;
+    }
+    const dalamData = isRec(body.data) ? optNum(body.data, 'alat_ikut_diganti', 'data') : null;
+    return optNum(body, 'alat_ikut_diganti', 'respons') ?? dalamData ?? 0;
+}
+
 function parseDampakKemampuan(raw: unknown): IDampakKemampuan | null {
     if (!isRec(raw)) {
         return null;
@@ -1718,6 +1727,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
                 pesan: pesanJawaban(body),
                 kemampuan: parseKemampuan(unwrapData(body), 'data'),
                 dampak: isRec(body) ? parseDampakKemampuan(body.dampak) : null,
+                alat_ikut_diganti: jumlahAlatIkutDiganti(body),
             };
         },
 

@@ -210,6 +210,57 @@ describe('SheetsNumfmtCellContentController', () => {
         expect(getInterceptedCell(worksheet, workbook, 1, 0, get)?.v).toBe('123');
     });
 
+    it('reuses location.rawData without rereading the worksheet for general and table-inherited cells', () => {
+        get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const interceptorService = get(SheetInterceptorService);
+        const readCell = interceptorService.fetchThroughInterceptors(
+            INTERCEPTOR_POINT.CELL_CONTENT,
+            InterceptorEffectEnum.Value | InterceptorEffectEnum.Style
+        );
+
+        const generalRaw = worksheet.getCellRaw(1, 0);
+        const tableRaw = worksheet.getCellRaw(1, 1);
+        const getCellRawSpy = vi.spyOn(worksheet, 'getCellRaw');
+
+        const generalResult = readCell(generalRaw, {
+            rawData: generalRaw,
+            workbook,
+            worksheet,
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            row: 1,
+            col: 0,
+        });
+        expect(generalResult?.v).toBe('123');
+        expect(getCellRawSpy).not.toHaveBeenCalled();
+
+        const tableIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({ ...cell, themeStyle: { n: { pattern: '0.000' } } }),
+        });
+        try {
+            const readTableCell = interceptorService.fetchThroughInterceptors(
+                INTERCEPTOR_POINT.CELL_CONTENT,
+                InterceptorEffectEnum.Value | InterceptorEffectEnum.Style
+            );
+            const tableResult = readTableCell(tableRaw, {
+                rawData: tableRaw,
+                workbook,
+                worksheet,
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                row: 1,
+                col: 1,
+            });
+            expect(tableResult?.v).toBe('1234.500');
+            expect(getCellRawSpy).not.toHaveBeenCalled();
+        } finally {
+            tableIntercept.dispose();
+        }
+    });
+
     it('formats repeated reads without rewriting a numeric cell supplied by another interceptor', () => {
         get(SheetsNumfmtCellContentController);
         const worksheet = workbook.getSheetBySheetId('sheet1')!;

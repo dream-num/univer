@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-import type { IRange, Workbook } from '@univerjs/core';
-import type { INumfmtService } from './type';
-
+import type { ICellDataForSheetInterceptor, IRange, Nullable, Workbook } from '@univerjs/core';
 import {
     Disposable,
     ILogService,
@@ -25,6 +23,7 @@ import {
     Range,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { ICellNumfmtLocation, INumfmtItemWithCache, INumfmtService } from './type';
 
 export class NumfmtService extends Disposable implements INumfmtService {
     constructor(
@@ -53,6 +52,43 @@ export class NumfmtService extends Disposable implements INumfmtService {
             }
         }
         return null;
+    }
+
+    getNumfmtValue(
+        cell: Nullable<ICellDataForSheetInterceptor>,
+        location: ICellNumfmtLocation
+    ): Nullable<INumfmtItemWithCache> {
+        if (!cell) {
+            return null;
+        }
+
+        const workbook = location.workbook
+            ?? this._univerInstanceService.getUnit<Workbook>(location.unitId, UniverInstanceType.UNIVER_SHEET);
+        const styles = workbook?.getStyles();
+        if (!styles) {
+            return null;
+        }
+
+        const getStoredNumfmt = (): Nullable<INumfmtItemWithCache> => {
+            if (location.rawData !== undefined && this.getValue === NumfmtService.prototype.getValue) {
+                const rawCell = location.rawData;
+                if (!rawCell || rawCell === cell || rawCell.s === cell.s || !rawCell.s) {
+                    return null;
+                }
+                return styles.get(rawCell.s)?.n ?? null;
+            }
+            return this.getValue(location.unitId, location.subUnitId, location.row, location.col);
+        };
+
+        const tableDxfNumfmt = cell.themeStyle?.n;
+        if (tableDxfNumfmt === undefined) {
+            return styles.get(cell.s)?.n ?? getStoredNumfmt();
+        }
+
+        const directNumfmt = styles.getStyleByCell(cell)?.n;
+        return directNumfmt !== undefined
+            ? directNumfmt
+            : getStoredNumfmt() ?? tableDxfNumfmt;
     }
 
     deleteValues(unitId: string, subUnitId: string, values: IRange[]) {

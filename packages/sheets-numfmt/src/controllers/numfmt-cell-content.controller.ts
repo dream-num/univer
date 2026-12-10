@@ -130,7 +130,10 @@ export class SheetsNumfmtCellContentController extends Disposable {
         );
     }
 
-    private _getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
+    private _getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation & { rawData?: Nullable<ICellData> }) {
+        if (this._numfmtService.getNumfmtValue) {
+            return this._numfmtService.getNumfmtValue(cell, location);
+        }
         const { unitId, subUnitId: sheetId, row, col, workbook } = location;
         const tableDxfNumfmt = cell.themeStyle?.n;
         if (tableDxfNumfmt === undefined) {
@@ -144,7 +147,7 @@ export class SheetsNumfmtCellContentController extends Disposable {
 
     private _formatCell(
         cell: Nullable<ICellDataForSheetInterceptor>,
-        location: ISheetLocation
+        location: ISheetLocation & { rawData?: Nullable<ICellData> }
     ): Nullable<ICellDataForSheetInterceptor> {
         if (!cell || cell.v == null || cell.t === CellValueType.BOOLEAN || cell.t === CellValueType.FORCE_STRING) {
             return cell;

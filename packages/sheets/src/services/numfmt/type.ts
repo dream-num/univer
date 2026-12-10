@@ -14,8 +14,17 @@
  * limitations under the License.
  */
 
-import type { ICellData, IRange, Nullable, ObjectMatrix } from '@univerjs/core';
+import type { ICellData, ICellDataForSheetInterceptor, IRange, Nullable, ObjectMatrix, Workbook } from '@univerjs/core';
 import { createIdentifier } from '@univerjs/core';
+
+export interface ICellNumfmtLocation {
+    unitId: string;
+    subUnitId: string;
+    row: number;
+    col: number;
+    workbook?: Workbook;
+    rawData?: Nullable<ICellData>;
+}
 
 // eslint-disable-next-line ts/consistent-type-definitions
 export type INumfmtItem = {
@@ -54,6 +63,10 @@ export interface INumfmtService {
         row: number,
         col: number,
         model?: ObjectMatrix<INumfmtItem>
+    ): Nullable<INumfmtItemWithCache>;
+    getNumfmtValue?(
+        cell: Nullable<ICellDataForSheetInterceptor>,
+        location: ICellNumfmtLocation
     ): Nullable<INumfmtItemWithCache>;
     setValues(
         unitId: string,

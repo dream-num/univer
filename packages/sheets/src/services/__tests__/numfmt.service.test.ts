@@ -15,9 +15,9 @@
  */
 
 import type { Injector, Styles, Univer, Workbook, Worksheet } from '@univerjs/core';
-import type { IRemoveNumfmtMutationParams, ISetNumfmtMutationParams } from '@univerjs/sheets';
 import { cellToRange, CellValueType, DEFAULT_TEXT_FORMAT_EXCEL, ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IRemoveNumfmtMutationParams, ISetNumfmtMutationParams } from '../../commands/mutations/numfmt.mutation';
 import { RemoveNumfmtMutation, SetNumfmtMutation } from '../../commands/mutations/numfmt.mutation';
 import { NumfmtService } from '../numfmt/numfmt.service';
 import { INumfmtService } from '../numfmt/type';
@@ -181,5 +181,61 @@ describe('test numfmt service', () => {
         const numfmtId = cell?.s;
         expect(styles.get(numfmtId)?.n).toEqual({ pattern: '0%' });
         expect(cell).toStrictEqual({ v: '001', t: CellValueType.FORCE_STRING, s: numfmtId });
+    });
+
+    it('resolves runtime cell numfmt precedence and reuses location.rawData without rereading the sheet', () => {
+        numfmtService.setValues(unitId, subUnitId, [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+        const rawFormatted = sheet.getCellRaw(1, 1)!;
+        const rawGeneral = sheet.getCellRaw(0, 0)!;
+        const getCellRawSpy = vi.spyOn(sheet, 'getCellRaw');
+
+        // Without table theme, direct format wins over interceptorStyle.n and does not reread the sheet.
+        expect(numfmtService.getNumfmtValue?.(
+            { ...rawFormatted, interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } } },
+            { unitId, subUnitId, row: 1, col: 1, workbook, rawData: rawFormatted }
+        )).toEqual({ pattern: '0.00' });
+
+        // General cell without format returns null without rereading the sheet.
+        expect(numfmtService.getNumfmtValue?.(
+            rawGeneral,
+            { unitId, subUnitId, row: 0, col: 0, workbook, rawData: rawGeneral }
+        )).toBeNull();
+
+        // When an interceptor drops cell.s, rawData.s is reused instead of rereading the sheet.
+        expect(numfmtService.getNumfmtValue?.(
+            { v: rawFormatted.v, t: rawFormatted.t },
+            { unitId, subUnitId, row: 1, col: 1, workbook, rawData: rawFormatted }
+        )).toEqual({ pattern: '0.00' });
+
+        // With table theme, cells without direct format inherit themeStyle.n without rereading.
+        expect(numfmtService.getNumfmtValue?.(
+            { v: 20, t: CellValueType.NUMBER, themeStyle: { n: { pattern: '0.000' } } },
+            { unitId, subUnitId, row: 0, col: 0, workbook, rawData: rawGeneral }
+        )).toEqual({ pattern: '0.000' });
+
+        // With table theme, interceptorStyle.n overrides themeStyle.n and explicit null resets it.
+        expect(numfmtService.getNumfmtValue?.(
+            {
+                v: 20,
+                t: CellValueType.NUMBER,
+                themeStyle: { n: { pattern: '0.000' } },
+                interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } },
+            },
+            { unitId, subUnitId, row: 0, col: 0, workbook, rawData: rawGeneral }
+        )).toEqual({ pattern: 'yyyy-mm-dd' });
+
+        expect(numfmtService.getNumfmtValue?.(
+            { v: 20, t: CellValueType.NUMBER, s: { n: null }, themeStyle: { n: { pattern: '0.000' } } },
+            { unitId, subUnitId, row: 0, col: 0, workbook, rawData: { v: 20, t: CellValueType.NUMBER, s: { n: null } } }
+        )).toBeNull();
+
+        expect(getCellRawSpy).not.toHaveBeenCalled();
+
+        // Omitting rawData falls back to getValue() to read the stored cell format.
+        expect(numfmtService.getNumfmtValue?.(
+            { v: rawFormatted.v, t: rawFormatted.t },
+            { unitId, subUnitId, row: 1, col: 1, workbook }
+        )).toEqual({ pattern: '0.00' });
+        expect(getCellRawSpy).toHaveBeenCalledTimes(1);
     });
 });

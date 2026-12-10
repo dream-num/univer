@@ -537,9 +537,8 @@ export type { IBorderInfo } from './services/border-style-manager.service';
 export { ExclusiveRangeService, IExclusiveRangeService } from './services/exclusive-range/exclusive-range.service';
 export { SheetLazyExecuteScheduleService } from './services/lazy-execute-schedule.service';
 export { NumfmtService } from './services/numfmt/numfmt.service';
-export type { INumfmtItem, INumfmtItemWithCache } from './services/numfmt/type';
+export type { FormatType, ICellNumfmtLocation, INumfmtItem, INumfmtItemWithCache } from './services/numfmt/type';
 export { INumfmtService } from './services/numfmt/type';
-export type { FormatType } from './services/numfmt/type';
 export {
     defaultWorksheetPermissionPoint,
     getAllWorksheetPermissionPoint,

@@ -18,7 +18,8 @@ import type { IUnitRange, Nullable, Workbook, Worksheet } from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import { createIdentifier, Disposable, IUniverInstanceService } from '@univerjs/core';
 import { Subject } from 'rxjs';
-import { handleRefStringInfo, serializeRange } from '../engine/utils/reference';
+import { operatorToken } from '../basics/token';
+import { getReferenceAreas, serializeRange } from '../engine/utils/reference';
 
 export interface IDefinedNamesServiceParam {
     id: string;
@@ -130,8 +131,15 @@ export class DefinedNamesService extends Disposable implements IDefinedNamesServ
     }
 
     getWorksheetByRef(unitId: string, ref: string) {
-        const { sheetName } = handleRefStringInfo(ref);
-        return this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetName(sheetName);
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+        if (!workbook) {
+            return;
+        }
+        const [first] = getReferenceAreas(ref.startsWith(operatorToken.EQUALS) ? ref.slice(1) : ref);
+        if (!first) {
+            return;
+        }
+        return first.sheetName ? workbook.getSheetBySheetName(first.sheetName) : workbook.getActiveSheet(true);
     }
 
     focusRange(unitId: string, id: string) {

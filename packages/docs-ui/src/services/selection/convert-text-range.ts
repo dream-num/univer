@@ -30,7 +30,7 @@ import type {
     INodePosition,
     IPoint,
 } from '@univerjs/engine-render';
-import { DataStreamTreeTokenType, PositionedObjectLayoutType } from '@univerjs/core';
+import { DataStreamTreeTokenType, mergeIntervals, PositionedObjectLayoutType } from '@univerjs/core';
 import { shouldUseInlineTextSelectionForDocsCustomBlockDrawing } from '@univerjs/docs';
 import {
     compareDocumentSkeletonNestedPagePathOrder,
@@ -52,6 +52,32 @@ export function getDocRangeBorderBoxBottom(line: IDocumentSkeletonLine, top: num
     return contentHeight == null ? top + lineHeight - marginTop - marginBottom : top + paddingTop + contentHeight + paddingBottom;
 }
 
+function getMaterializedBodyIntervals(pages: IDocumentSkeletonPage[], start: number, end: number): [number, number][] {
+    const intervals: [number, number][] = [];
+    const include = (first: number, last: number) => {
+        const from = Math.max(first, start);
+        const to = Math.min(last, end);
+        if (from <= to) intervals.push([from, to]);
+    };
+    for (const page of pages) {
+        if (page.isMaterializationPlaceholder) continue;
+        // A projected glyph can share the trailing source boundary. A split cell
+        // or column can also own offsets outside the enclosing page's body lines.
+        include(page.st, page.ed + 1);
+        for (const table of page.skeTables?.values() ?? []) {
+            for (const row of table.rows) {
+                for (const cell of row.cells) {
+                    if (!cell.isMergedCellCovered) include(cell.st, cell.ed);
+                }
+            }
+        }
+        for (const group of page.skeColumnGroups?.values() ?? []) {
+            for (const column of group.columns) include(column.st, column.ed);
+        }
+    }
+    return mergeIntervals(intervals);
+}
+
 export function findDocRangeNodePositions(
     skeleton: DocumentSkeleton,
     startIndex: number,
@@ -60,18 +86,33 @@ export function findDocRangeNodePositions(
     pageIndex = -1
 ): { startPosition: INodePosition; endPosition: INodePosition } | undefined {
     const dataStream = skeleton.getViewModel?.().getDataModel?.().getSelfOrHeaderFooterModel?.(segmentId)?.getBody?.()?.dataStream as string | undefined;
-    let startPosition: Nullable<INodePosition>;
-    for (let index = startIndex; index <= endIndex && !startPosition; index++) {
-        if (dataStream && isStructuralControl(dataStream.charCodeAt(index))) continue;
-        startPosition = skeleton.findNodePositionByCharIndex(index, true, segmentId, pageIndex);
-    }
+    if (startIndex > endIndex) return;
+    const at = (index: number, isBack: boolean) => dataStream && isStructuralControl(dataStream.charCodeAt(index))
+        ? undefined
+        : skeleton.findNodePositionByCharIndex(index, isBack, segmentId, pageIndex);
+    let intervals: [number, number][] | undefined;
+    const findBoundary = (isBack: boolean) => {
+        const endpoint = isBack ? startIndex : endIndex;
+        const exact = at(endpoint, isBack);
+        if (exact || startIndex === endIndex) return exact;
 
-    let endPosition: Nullable<INodePosition>;
-    for (let index = endIndex; index >= startIndex && !endPosition; index--) {
-        if (dataStream && isStructuralControl(dataStream.charCodeAt(index))) continue;
-        endPosition = skeleton.findNodePositionByCharIndex(index, false, segmentId, pageIndex);
-    }
-
+        if (!intervals) {
+            const pages = segmentId ? undefined : skeleton.getSkeletonData?.()?.pages;
+            intervals = pages?.some((page) => page.isMaterializationPlaceholder)
+                ? getMaterializedBodyIntervals(pages, startIndex, endIndex)
+                : [[startIndex, endIndex]];
+        }
+        const step = isBack ? 1 : -1;
+        for (const [from, to] of isBack ? intervals : [...intervals].reverse()) {
+            const first = isBack ? Math.max(from, endpoint + 1) : Math.min(to, endpoint - 1);
+            for (let index = first; index >= from && index <= to; index += step) {
+                const position = at(index, isBack);
+                if (position) return position;
+            }
+        }
+    };
+    const startPosition = findBoundary(true);
+    const endPosition = findBoundary(false);
     if (!startPosition || !endPosition) return;
 
     // NodePositionConvertToCursor traverses a cell selection through one nested
@@ -692,6 +733,7 @@ export class NodePositionConvertToCursor {
             if (page == null) {
                 continue;
             }
+            this._liquid.alignPage(page, this._documentOffsetConfig.pageAlignmentWidth);
             const { headerId, footerId, pageWidth } = page;
             let segmentPage: Nullable<IDocumentSkeletonPage> = page;
 

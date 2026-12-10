@@ -25,7 +25,6 @@ import { copyReferenceContext } from '../../../engine/utils/three-dimensional-re
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-import { FUNCTION_NAMES_LOOKUP } from '../function-names';
 
 const DENSE_TRIM_LIMIT = 4096;
 
@@ -74,16 +73,6 @@ export class Trimrange extends BaseFunction {
         return bounds
             ? array.slice([bounds.startRow, bounds.endRow + 1], [bounds.startColumn, bounds.endColumn + 1]) ?? ErrorValueObject.create(ErrorType.REF)
             : ErrorValueObject.create(ErrorType.REF);
-    }
-}
-
-export class TrimReferenceOperator extends Trimrange {
-    override maxParams = 1;
-
-    override calculate(value: FunctionVariantType) {
-        const mode = this.name === FUNCTION_NAMES_LOOKUP._TRO_LEADING ? 1 : this.name === FUNCTION_NAMES_LOOKUP._TRO_TRAILING ? 2 : 3;
-        const argument = NumberValueObject.create(mode);
-        return super.calculate(value, argument, argument);
     }
 }
 

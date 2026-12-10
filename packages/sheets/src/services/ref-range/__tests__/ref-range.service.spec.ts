@@ -41,6 +41,7 @@ import type { IInsertColMutationParams } from '../../../basics';
 import type { IMoveRangeCommandParams } from '../../../commands/commands/move-range.command';
 import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../__tests__/util';
 import { MoveRangeCommand } from '../../../commands/commands/move-range.command';
+import { ReorderRangeCommand } from '../../../commands/commands/reorder-range.command';
 import { InsertColMutation } from '../../../commands/mutations/insert-row-col.mutation';
 import { MoveRangeMutation } from '../../../commands/mutations/move-range.mutation';
 import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
@@ -123,6 +124,42 @@ export function createRefRangeTestBed() {
 }
 
 describe('test "RefRangeService"', () => {
+    it('dispatches a background sort to ranges on the worksheet in the command', () => {
+        const bed = createRefRangeTestBed();
+        try {
+            const service = bed.get(RefRangeService);
+            const range = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 };
+            for (const subUnitId of ['sheet1', 'sheet2']) {
+                service.registerRefRange(range, () => ({ redos: [{ id: subUnitId, params: {} }], undos: [] }), 'test', subUnitId);
+            }
+            const result = bed.get(SheetInterceptorService).onCommandExecute({
+                id: ReorderRangeCommand.id,
+                params: { unitId: 'test', subUnitId: 'sheet2', range, order: { 0: 1, 1: 0 } },
+            });
+            expect(result.redos).toEqual([{ id: 'sheet2', params: {} }]);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('emits one business mutation when one registration observes both sheets of a cut', () => {
+        const bed = createRefRangeTestBed();
+        try {
+            const ref = bed.get(RefRangeService);
+            const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            const update = () => ({ redos: [{ id: 'update-rule', params: {} }], undos: [{ id: 'restore-rule', params: {} }] });
+            ref.registerRefRange(range, update, 'test', 'sheet1');
+            ref.registerRefRange(range, update, 'test', 'sheet2');
+            const result = bed.get(SheetInterceptorService).onCommandExecute({
+                id: MoveRangeCommand.id,
+                params: { fromUnitId: 'test', fromSubUnitId: 'sheet1', fromRange: range, toSubUnitId: 'sheet2', toRange: range },
+            });
+            expect(result.redos).toEqual([{ id: 'update-rule', params: {} }]);
+            expect(result.undos).toEqual([{ id: 'restore-rule', params: {} }]);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
     let univer: Univer;
     let refRangeService: RefRangeService;
     let commandService: ICommandService;

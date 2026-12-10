@@ -162,6 +162,10 @@ export interface ICommentUpdate {
     /** Set true when Create or Edit comment. Otherwise, it will be null */
     createTimestamp?: string | undefined;
     user?: IUser | undefined;
+    eventVersion?: number;
+    threadVersion?: number;
+    targetId?: string;
+    bindingGeneration?: number;
 }
 
 export enum CommentSolvedStatus {

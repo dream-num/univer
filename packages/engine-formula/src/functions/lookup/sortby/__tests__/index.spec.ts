@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Sortby } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
@@ -24,20 +25,13 @@ import { getObjectValue } from '../../../util';
 import { Columns } from '../../columns';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 import { Index } from '../../index';
-import { Sortby } from '../index';
 
 describe('Test sortby function', () => {
-    let injector: Injector;
     let testFunction: Sortby;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Sortby, { useFactory: () => injector.createInstance(Sortby, FUNCTION_NAMES_LOOKUP.SORTBY) }],
-        ]);
-        testFunction = injector.get(Sortby);
+        testFunction = getRegisteredFunction<Sortby>(FUNCTION_NAMES_LOOKUP.SORTBY);
     });
-
-    afterEach(() => injector.dispose());
 
     it.each([
         { keys: [true, false, true, false], order: 1, expected: [2, 4, 1, 3] },
@@ -504,9 +498,13 @@ function array(values: (number | string | boolean | null)[][]): ArrayValueObject
 }
 
 describe('SORTBY result dimensions', () => {
-    const sortby = new Sortby(FUNCTION_NAMES_LOOKUP.SORTBY);
+    let sortby: Sortby;
     const columns = new Columns(FUNCTION_NAMES_LOOKUP.COLUMNS);
     const index = new Index(FUNCTION_NAMES_LOOKUP.INDEX);
+
+    beforeEach(() => {
+        sortby = getRegisteredFunction<Sortby>(FUNCTION_NAMES_LOOKUP.SORTBY);
+    });
 
     it.each([1, -1])('keeps the input width when a shorter row sorts first with order %s', (order) => {
         const source = array([[2, 20], [1]]);
@@ -530,7 +528,10 @@ describe('SORTBY result dimensions', () => {
 });
 
 describe.each([false, true])('SORTBY column orientation: %s', (byColumns) => {
-    const func = new Sortby(FUNCTION_NAMES_LOOKUP.SORTBY);
+    let func: Sortby;
+    beforeEach(() => {
+        func = getRegisteredFunction<Sortby>(FUNCTION_NAMES_LOOKUP.SORTBY);
+    });
     const orient = (values: number[][]) => byColumns ? values[0].map((_, col) => values.map((row) => row[col])) : values;
     const keys = (values: (number | string | boolean | null)[]) => array(byColumns ? [values] : values.map((value) => [value]));
 
@@ -590,7 +591,7 @@ describe.each([false, true])('SORTBY column orientation: %s', (byColumns) => {
 });
 
 it('retains lifted sort-order validation after the first valid result', () => {
-    const func = new Sortby(FUNCTION_NAMES_LOOKUP.SORTBY);
+    const func = getRegisteredFunction<Sortby>(FUNCTION_NAMES_LOOKUP.SORTBY);
     const source = array([[20], [10], [30]]);
     const result = func.calculate(source, array([[2], [1], [3]]), array([[1, -1, 0, ErrorType.NA]])) as ArrayValueObject;
 

@@ -30,6 +30,7 @@ import {
     DataStreamTreeTokenType,
     Disposable,
     DocumentFlavor,
+    getParagraphContentStartOffset,
     IConfigService,
     Inject,
     isInternalEditorID,
@@ -195,10 +196,14 @@ export function getParagraphPlaceholderLayouts(
     activeOffset: number,
     options?: IParagraphPlaceholderLayoutOptions
 ): IParagraphPlaceholderLayout[] {
-    const paragraphs = new Map((body.paragraphs ?? []).map((paragraph) => [paragraph.startIndex, {
-        ...paragraph,
-        bullet: options?.document ? resolveDocumentParagraphBullet(options.document, paragraph) : paragraph.bullet,
-    }]));
+    const end = body.dataStream.indexOf(DataStreamTreeTokenType.PARAGRAPH, activeOffset);
+    const active = body.paragraphs?.find((paragraph) => paragraph.startIndex === end);
+    if (!active || !isEmptyParagraph(body.dataStream, getParagraphContentStartOffset(body, active), end)) {
+        return [];
+    }
+    const paragraph = options?.document
+        ? { ...active, bullet: resolveDocumentParagraphBullet(options.document, active) }
+        : active;
     const layouts: IParagraphPlaceholderLayout[] = [];
 
     const visitSection = (
@@ -210,8 +215,7 @@ export function getParagraphPlaceholderLayouts(
         for (const column of section.columns) {
             visitColumn(
                 column,
-                body,
-                paragraphs,
+                paragraph,
                 locale,
                 layouts,
                 originLeft + column.left,
@@ -273,8 +277,7 @@ export function getParagraphPlaceholderLayouts(
 
 function visitColumn(
     column: IDocumentSkeletonColumn,
-    body: IDocumentBody,
-    paragraphs: Map<number, IParagraph>,
+    paragraph: IParagraph,
     locale: IParagraphPlaceholderLocale,
     layouts: IParagraphPlaceholderLayout[],
     originLeft: number,
@@ -283,18 +286,13 @@ function visitColumn(
     clip?: IParagraphPlaceholderClip
 ): void {
     for (const line of column.lines) {
-        if (!line.paragraphStart) {
+        if (!line.paragraphStart || line.paragraphIndex !== paragraph.startIndex) {
             continue;
         }
 
         const paragraphStart = line.st;
         const paragraphEnd = line.paragraphIndex;
         if (!isOffsetInParagraph(activeOffset, paragraphStart, paragraphEnd)) {
-            continue;
-        }
-
-        const paragraph = paragraphs.get(paragraphEnd);
-        if (!paragraph || !isEmptyParagraph(body.dataStream, line.st, line.paragraphIndex)) {
             continue;
         }
 

@@ -22,6 +22,7 @@ import {
     IConfigService,
     IUniverInstanceService,
     LocaleType,
+    Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -40,11 +41,15 @@ import {
     SetFormulaCalculationStopMutation,
     SetFormulaStringBatchCalculationMutation,
     SetTriggerFormulaCalculationStartMutation,
+    UniverFormulaEnginePlugin,
 } from '@univerjs/engine-formula';
-import { SetRangeValuesMutation, SetStyleCommand } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SetRangeValuesMutation, SetStyleCommand, UniverSheetsPlugin } from '@univerjs/sheets';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { ICalculationProgress } from '../trigger-calculation.controller';
 import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
+import enUS from '../../locale/en-US';
+import { UniverSheetsFormulaPlugin } from '../../plugin';
 import { SheetFormulaCalculationResultApplyController } from '../sheet-formula-calculation-result-apply.controller';
 import { TriggerCalculationController } from '../trigger-calculation.controller';
 
@@ -312,13 +317,25 @@ describe('TriggerCalculationController', () => {
         testBed.testBed.univer.dispose();
     });
 
-    it('should publish progress updates through real notification commands', async () => {
-        const testBed = createControllerTestBed();
-        await settleInitialCalculation(testBed);
-        const progressValues: Array<{ done: number; count: number; label?: string }> = [];
-        const subscription = testBed.controller.progress$.subscribe((value) => progressValues.push(value));
+    it.each([false, true])('publishes calculation progress with a locale pack loaded: %s', async (withLocalePack) => {
+        const univer = new Univer({
+            locale: LocaleType.EN_US,
+            locales: withLocalePack ? { [LocaleType.EN_US]: enUS } : undefined,
+            direction: 'ltr',
+        });
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverFormulaEnginePlugin, { notExecuteFormula: true });
+        univer.registerPlugin(UniverSheetsPlugin);
+        univer.registerPlugin(UniverSheetsFormulaPlugin, { initialFormulaComputing: CalculationMode.NO_CALCULATION });
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
 
-        await testBed.commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
+        const injector = univer.__getInjector();
+        const commandService = injector.get(ICommandService);
+        const controller = injector.get(TriggerCalculationController);
+        const progressValues: ICalculationProgress[] = [];
+        controller.progress$.subscribe((value) => progressValues.push(value));
+
+        await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.START,
                 totalFormulasToCalculate: 0,
@@ -326,11 +343,11 @@ describe('TriggerCalculationController', () => {
                 totalArrayFormulasToCalculate: 0,
                 completedArrayFormulasCount: 0,
                 formulaCycleIndex: 0,
-            } as IExecutionInProgressParams,
+            } satisfies IExecutionInProgressParams,
         });
         vi.advanceTimersByTime(1000);
 
-        await testBed.commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
+        await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.CURRENTLY_CALCULATING,
                 totalFormulasToCalculate: 5,
@@ -338,9 +355,9 @@ describe('TriggerCalculationController', () => {
                 totalArrayFormulasToCalculate: 3,
                 completedArrayFormulasCount: 1,
                 formulaCycleIndex: 0,
-            } as IExecutionInProgressParams,
+            } satisfies IExecutionInProgressParams,
         });
-        await testBed.commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
+        await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.START_DEPENDENCY_ARRAY_FORMULA,
                 totalFormulasToCalculate: 5,
@@ -348,9 +365,9 @@ describe('TriggerCalculationController', () => {
                 totalArrayFormulasToCalculate: 3,
                 completedArrayFormulasCount: 1,
                 formulaCycleIndex: 0,
-            } as IExecutionInProgressParams,
+            } satisfies IExecutionInProgressParams,
         });
-        await testBed.commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
+        await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.CURRENTLY_CALCULATING_ARRAY_FORMULA,
                 totalFormulasToCalculate: 5,
@@ -358,21 +375,21 @@ describe('TriggerCalculationController', () => {
                 totalArrayFormulasToCalculate: 3,
                 completedArrayFormulasCount: 2,
                 formulaCycleIndex: 0,
-            } as IExecutionInProgressParams,
+            } satisfies IExecutionInProgressParams,
         });
-        await testBed.commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
+        await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             functionsExecutedState: FormulaExecutedStateType.SUCCESS,
         });
 
-        expect(progressValues).toContainEqual({ done: 0, count: 1, label: 'sheets-formula.progress.analyzing' });
-        expect(progressValues).toContainEqual({ done: 3, count: 8, label: 'sheets-formula.progress.calculating' });
-        expect(progressValues).toContainEqual({ done: 3, count: 8, label: 'sheets-formula.progress.array-analysis' });
-        expect(progressValues).toContainEqual({ done: 6, count: 8, label: 'sheets-formula.progress.array-calculation' });
-        expect(progressValues).toContainEqual({ done: 1, count: 1, label: 'sheets-formula.progress.done' });
-
-        subscription.unsubscribe();
-        testBed.executedDisposable.dispose();
-        testBed.testBed.univer.dispose();
+        const labels = withLocalePack ? enUS['sheets-formula'].progress : undefined;
+        expect(progressValues).toEqual([
+            { done: 0, count: 0 },
+            { done: 0, count: 1, label: labels?.analyzing },
+            { done: 3, count: 8, label: labels?.calculating },
+            { done: 3, count: 8, label: labels?.['array-analysis'] },
+            { done: 6, count: 8, label: labels?.['array-calculation'] },
+            { done: 1, count: 1, label: labels?.done },
+        ]);
     });
 
     it.each([0, 250, 999, 1000])('should cancel delayed progress when Univer is disposed after %d ms', async (delay) => {

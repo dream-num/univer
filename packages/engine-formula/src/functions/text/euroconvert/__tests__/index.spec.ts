@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
 import { getObjectValue } from '../../../util';
 import { functionText } from '../../function-map';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
@@ -45,10 +45,7 @@ describe('Test euroconvert function', () => {
     let testFunction: Euroconvert;
 
     beforeEach(() => {
-        const { univer } = createFunctionTestBed();
-        testFunction = univer.__getInjector().createInstance(Euroconvert, FUNCTION_NAMES_TEXT.EUROCONVERT);
-
-        return () => univer.dispose();
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.EUROCONVERT);
     });
 
     const euroconvert = (...args: Argument[]) => {

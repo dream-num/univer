@@ -16,10 +16,11 @@
 
 import type { Injector, IWorkbookData } from '@univerjs/core';
 import { CellValueType, LocaleType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
+import type { Index } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
@@ -28,13 +29,11 @@ import { MultiAreaArrayMode, MultiAreaReferenceObject } from '../../../../engine
 import { RangeReferenceObject } from '../../../../engine/reference-object/range-reference-object';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
-import { Cube } from '../../../meta/cube';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Index } from '../index';
 
 const getTestWorkbookData = (): IWorkbookData => {
     return {
@@ -159,7 +158,7 @@ describe('Test index', () => {
             different === 'another-workbook' ? 'other' : 'book'
         );
         const reference = new MultiAreaReferenceObject('(A1:A2,A1:A2)', [[first, second]], MultiAreaArrayMode.STACK_AREAS);
-        const result = new Index(FUNCTION_NAMES_LOOKUP.INDEX).calculate(
+        const result = getRegisteredFunction<Index>(FUNCTION_NAMES_LOOKUP.INDEX).calculate(
             reference,
             NumberValueObject.create(1),
             NumberValueObject.create(1),
@@ -174,15 +173,14 @@ describe('Test index', () => {
     let calculate: (formula: string) => (string | number | boolean | null)[][] | string | number | boolean;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed(getTestWorkbookData());
+        const testBed = createIndexedFormulaTestBed(getTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
 
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
 
@@ -213,11 +211,6 @@ describe('Test index', () => {
             sheetItem.columnCount,
             testBed.sheetId,
             testBed.unitId
-        );
-
-        functionService.registerExecutors(
-            new Index(FUNCTION_NAMES_LOOKUP.INDEX),
-            new Cube('CUBE')
         );
 
         calculate = (formula: string) => {

@@ -37,6 +37,7 @@ import type { IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-
 import {
     BlockType,
     BuildTextUtils,
+    checkParagraphHasIndentByStyle,
     CommandType,
     DataStreamTreeTokenType,
     DeleteDirection,
@@ -66,7 +67,7 @@ import {
     SetHeadingCollapsedCommand,
     UpdateTextCommand,
 } from '@univerjs/docs';
-import { getParagraphByGlyph, hasListGlyph, isFirstGlyph, isIndentByGlyph } from '@univerjs/engine-render';
+import { isFirstGlyph } from '@univerjs/engine-render';
 import { DocAutoFormatService } from '../../services/doc-auto-format.service';
 import { DocMenuStyleService } from '../../services/doc-menu-style.service';
 import { IEditorService } from '../../services/editor/editor-manager.service';
@@ -545,34 +546,28 @@ export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
 
         const curGlyph = skeleton.findNodeByCharIndex(startOffset, segmentId, segmentPage);
 
-        // is in bullet list?
-        const isBullet = hasListGlyph(curGlyph);
-        // is in indented paragraph?
-        const isIndent = isIndentByGlyph(curGlyph, body);
-
+        const preGlyph = skeleton.findNodeByCharIndex(startOffset - 1, segmentId, segmentPage);
+        const afterParagraphBreak = body.dataStream[startOffset - 1] === DataStreamTreeTokenType.PARAGRAPH;
+        // A Worker publication can still describe the paragraph before Enter split it.
+        // Resolve the editing target and its list style against the current story.
+        const candidate = collapsed && (afterParagraphBreak || startOffset === 0 || isFirstGlyph(curGlyph))
+            ? body.paragraphs?.find((item) => item.startIndex >= startOffset)
+            : undefined;
+        const paragraph = candidate && getParagraphContentStartOffset(body, candidate) === startOffset &&
+            !isDeleteOffsetInsideBlockRange(body, startOffset)
+            ? candidate
+            : undefined;
+        const isBullet = paragraph && resolveDocumentParagraphBullet(docDataModel.getSnapshot(), paragraph);
         let cursor = startOffset;
 
-        // Get the deleted glyph. It maybe null or undefined when the curGlyph is first glyph in skeleton.
-        const preGlyph = skeleton.findNodeByCharIndex(startOffset - 1, segmentId, segmentPage);
-        const isInBlockRange = isDeleteOffsetInsideBlockRange(body, startOffset);
-
-        const isUpdateParagraph =
-            !isInBlockRange && isFirstGlyph(curGlyph) && preGlyph !== curGlyph && (isBullet === true || isIndent === true);
-
-        if (isUpdateParagraph && collapsed) {
-            const paragraph = getParagraphByGlyph(curGlyph, body);
-
-            if (paragraph == null) {
-                return false;
-            }
-
-            const paragraphIndex = paragraph?.startIndex;
+        if (paragraph && (isBullet || checkParagraphHasIndentByStyle(paragraph.paragraphStyle))) {
+            const paragraphIndex = paragraph.startIndex;
 
             const updateParagraph: IParagraph = { ...paragraph, startIndex: 0 };
 
             const paragraphStyle = paragraph.paragraphStyle;
 
-            if (isBullet === true) {
+            if (isBullet) {
                 if (resolveDocumentParagraphBullet(docDataModel.getSnapshot(), { styleId: paragraph.styleId })) {
                     updateParagraph.bullet = null;
                 } else {
@@ -587,7 +582,7 @@ export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
                         updateParagraph.paragraphStyle.hanging = undefined;
                     }
                 }
-            } else if (isIndent === true) {
+            } else {
                 const bullet = paragraph.bullet;
 
                 if (bullet) {
@@ -627,11 +622,7 @@ export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
             });
         } else {
             if (collapsed === true) {
-                // No need to delete when the cursor is at the first position of the first paragraph.
-                if (preGlyph == null) {
-                    return true;
-                }
-                if (preGlyph.content === DataStreamTreeTokenType.PARAGRAPH) {
+                if (afterParagraphBreak) {
                     const paragraph = body.paragraphs?.find((p) => p.startIndex === startOffset - 1);
                     const paragraphStart = paragraph == null ? 0 : getParagraphContentStartOffset(body, paragraph);
                     const paragraphDataStream = paragraph == null
@@ -646,6 +637,8 @@ export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
                             range: actualRange,
                         });
                     }
+                } else if (preGlyph == null) {
+                    return true;
                 } else if (preGlyph.streamType === '\b') {
                     const drawing = docDataModel.getSnapshot().drawings?.[preGlyph.drawingId ?? ''];
 

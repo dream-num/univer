@@ -756,9 +756,10 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         const original = unit.getSnapshot();
         const source = collectDocDrawings(original).drawings;
         const projected = snapshot && collectDocDrawings(snapshot).drawings;
-        const changes = new Map(Object.entries(projected ?? {}).filter(([id, drawing]) =>
-            drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE && !Tools.diffValue(source[id], drawing)));
-        if (!changes.size && !this._referenceDrawings?.size && (!snapshot || snapshot === original)) {
+        const changes = new Map(Object.entries(projected === source ? {} : projected ?? {}).filter(([id, drawing]) =>
+            drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE && drawing !== source[id] && !Tools.diffValue(source[id], drawing)));
+        if (!changes.size && !this._referenceDrawings?.size && (!snapshot || snapshot === original ||
+            !Object.keys(current.data).some((id) => current.data[id] === source[id]))) {
             return changed;
         }
 
@@ -840,6 +841,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
          */
         for (let i = 0, len = pages.length; i < len; i++) {
             const page = pages[i];
+            this._liquid.alignPage(page, documentComponent.pageAlignmentWidth);
             this._collectPublishedPageDrawingPositions(
                 unitId,
                 page,
@@ -864,7 +866,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             }
         }
 
-        const staleNonMultiDrawings = this._getStaleNonMultiDrawings(unitId, updateDrawingMap, affectedDrawingIds);
+        const staleNonMultiDrawings = this._getStaleNonMultiDrawings(skeleton, unitId, updateDrawingMap, affectedDrawingIds);
         const nonMultiDrawings = updateDrawings
             .filter((drawing) => !drawing.isMultiTransform)
             .concat(staleNonMultiDrawings)
@@ -1065,16 +1067,23 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
     }
 
     private _getStaleNonMultiDrawings(
+        skeleton: DocumentSkeleton,
         unitId: string,
         updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
         drawingIds?: ReadonlySet<string>
     ): IDrawingParamsWithBehindText[] {
         const drawingData = this._drawingManagerService.getDrawingData(unitId, unitId) ?? {};
+        const progress = skeleton.getLayoutProgress();
+        // A partial continuous edit only supplies authoritative geometry through its stable prefix.
+        const pendingBlocks = drawingIds == null && progress?.mode === 'continuous' && progress.reason === 'edit' && !progress.complete
+            ? skeleton.getLayoutSnapshot().body?.customBlocks?.filter((block) => block.startIndex > progress.stableLaidOutThrough)
+            : undefined;
+        const pendingBodyDrawings = pendingBlocks && new Set(pendingBlocks.map((block) => block.blockId));
 
         return Object.values(drawingData)
             .filter((drawing) => drawing.isMultiTransform !== BooleanNumber.TRUE)
             .filter((drawing) => drawingIds == null || drawingIds.has(drawing.drawingId))
-            .filter((drawing) => updateDrawingMap[drawing.drawingId] == null)
+            .filter((drawing) => updateDrawingMap[drawing.drawingId] == null && !pendingBodyDrawings?.has(drawing.drawingId))
             .map((drawing) => ({
                 unitId,
                 subUnitId: unitId,

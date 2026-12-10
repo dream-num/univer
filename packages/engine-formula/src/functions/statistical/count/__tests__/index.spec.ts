@@ -14,27 +14,21 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Count } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Count } from '../index';
 
 describe('Test count function', () => {
-    let injector: Injector;
     let testFunction: Count;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Count, { useFactory: () => injector.createInstance(Count, FUNCTION_NAMES_STATISTICAL.COUNT) }],
-        ]);
-        testFunction = injector.get(Count);
+        testFunction = getRegisteredFunction<Count>(FUNCTION_NAMES_STATISTICAL.COUNT);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Count', () => {
         it('Var1 is error', () => {

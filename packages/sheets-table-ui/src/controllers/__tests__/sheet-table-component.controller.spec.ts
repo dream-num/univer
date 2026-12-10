@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-import { ContextService, IContextService, Injector } from '@univerjs/core';
+import type { ICommandInfo } from '@univerjs/core';
+import { ContextService, ICommandService, IContextService, Injector } from '@univerjs/core';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import { SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { IDialogService } from '@univerjs/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +29,19 @@ afterEach(() => {
     injector.dispose();
     vi.restoreAllMocks();
 });
+
+class TestCommandService {
+    readonly listeners: Array<(commandInfo: ICommandInfo) => void> = [];
+
+    onCommandExecuted(listener: (commandInfo: ICommandInfo) => void) {
+        this.listeners.push(listener);
+        return { dispose: () => {} };
+    }
+
+    emit(commandInfo: ICommandInfo) {
+        this.listeners.forEach((listener) => listener(commandInfo));
+    }
+}
 
 function createController() {
     injector = new Injector();
@@ -44,8 +59,15 @@ function createController() {
     const dialogService = { close: vi.fn() };
     injector.add([SheetCanvasPopManagerService, { useValue: popupService as never }]);
     injector.add([IDialogService, { useValue: dialogService as never }]);
+    injector.add([ICommandService, { useClass: TestCommandService as never }]);
     injector.add([SheetsTableComponentController]);
-    return { contextService, popupService, dialogService, popupDisposables };
+    return {
+        contextService,
+        popupService,
+        dialogService,
+        popupDisposables,
+        commandService: injector.get(ICommandService) as unknown as TestCommandService,
+    };
 }
 
 describe('SheetsTableComponentController', () => {
@@ -137,5 +159,38 @@ describe('SheetsTableComponentController', () => {
             undefined,
             'right-pane'
         );
+    });
+
+    it('closes the filter popup when the active sheet changes', () => {
+        const { popupService, popupDisposables, contextService, commandService, dialogService } = createController();
+        const controller = injector.get(SheetsTableComponentController);
+
+        controller.openOrToggleFilterPanel({ unitId: 'unit-1', subUnitId: 'sheet-1', tableId: 'table-1', row: 2, column: 3 });
+        expect(popupService.attachPopupToCell).toHaveBeenCalledTimes(1);
+        expect(popupDisposables[0].dispose).not.toHaveBeenCalled();
+
+        commandService.emit({ id: SetWorksheetActiveOperation.id } as ICommandInfo);
+
+        expect(dialogService.close).toHaveBeenCalledWith(UNIVER_SHEET_TABLE_FILTER_PANEL_ID);
+        expect(contextService.setContextValue).toHaveBeenLastCalledWith(SHEETS_TABLE_FILTER_PANEL_OPENED_KEY, false);
+        expect(popupDisposables[0].dispose).toHaveBeenCalled();
+        expect(controller.getCurrentTableFilterInfo()).toBeNull();
+    });
+
+    it('keeps the filter popup when the active sheet does not change', () => {
+        const { contextService, commandService } = createController();
+        const controller = injector.get(SheetsTableComponentController);
+
+        controller.openOrToggleFilterPanel({ unitId: 'unit-1', subUnitId: 'sheet-1', tableId: 'table-1', row: 2, column: 3 });
+        const setContextValue = vi.mocked(contextService.setContextValue);
+        setContextValue.mockClear();
+
+        commandService.emit({
+            id: SetWorksheetActiveOperation.id,
+            params: { unitId: 'unit-1', subUnitId: 'sheet-1' },
+        } as ICommandInfo);
+
+        expect(setContextValue).not.toHaveBeenCalledWith(SHEETS_TABLE_FILTER_PANEL_OPENED_KEY, false);
+        expect(controller.getCurrentTableFilterInfo()).not.toBeNull();
     });
 });

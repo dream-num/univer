@@ -14,35 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { binaryArithmetic } from '../excel-integer-arithmetic';
 
-export class Mod extends BaseFunction {
-    override minParams = 2;
-
-    override maxParams = 2;
-
-    override calculate(number: BaseValueObject, divisor: BaseValueObject) {
-        let _number = number;
-
-        if (_number.isString()) {
-            _number = _number.convertToNumberObjectValue();
-        }
-
-        if (_number.isError()) {
-            return _number;
-        }
-
-        let _divisor = divisor;
-
-        if (_divisor.isString()) {
-            _divisor = _divisor.convertToNumberObjectValue();
-        }
-
-        if (_divisor.isError()) {
-            return _divisor;
-        }
-
-        return _number.mod(_divisor);
-    }
-}
+export const Mod: Ctor<BaseFunction> = binaryArithmetic('mod');

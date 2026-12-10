@@ -164,7 +164,7 @@ function MobileFindReplaceBarContent() {
             data-u-comp="mobile-find-replace-bar"
             className="
               univer-fixed univer-inset-x-0 univer-z-40 univer-grid univer-gap-2 univer-bg-gray-0 univer-px-2
-              univer-pt-1.5 univer-shadow-[0_-4px_16px_rgba(0,0,0,0.08)]
+              univer-pt-1.5 univer-shadow-md
               dark:!univer-bg-gray-800
             "
             style={{

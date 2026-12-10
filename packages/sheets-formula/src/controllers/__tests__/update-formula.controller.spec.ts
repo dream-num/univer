@@ -14,9 +14,23 @@
  * limitations under the License.
  */
 
-import type { Dependency, ICellData, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
+import type { Dependency, ICellData, IObjectMatrixPrimitiveType, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { BooleanNumber, CellValueType, FormulaType, ICommandService, IConfigService, IUniverInstanceService, LocaleType, LogLevel, RedoCommand, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CellValueType,
+    Direction,
+    FormulaType,
+    ICommandService,
+    IConfigService,
+    IUniverInstanceService,
+    LocaleType,
+    LogLevel,
+    RedoCommand,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import {
     FormulaDataModel,
@@ -30,6 +44,10 @@ import {
     UniverFormulaEnginePlugin,
 } from '@univerjs/engine-formula';
 import {
+    InsertColCommand,
+    InsertRangeMoveDownCommand,
+    InsertRangeMoveRightCommand,
+    InsertRowCommand,
     InsertRowMutation,
     InsertSheetMutation,
     MoveRangeCommand,
@@ -49,7 +67,7 @@ import {
     SheetInterceptorService,
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import { UniverSheetsFormulaPlugin } from '../../plugin';
@@ -210,6 +228,44 @@ describe('UpdateFormulaController', () => {
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B2');
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B1');
+    });
+
+    it('rewrites references in another open workbook with different sheet ids on delete and undo', async () => {
+        commandService.registerCommand(SetTriggerFormulaCalculationStartMutation);
+        for (const command of [RemoveRowCommand, RemoveRowByRangeCommand, RemoveRowMutation, InsertRowMutation]) {
+            commandService.registerCommand(command);
+        }
+        const units = testBed.injector.get(IUniverInstanceService);
+        const original = "='[test]Sheet1'!C3";
+        const host = units.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...createWorkbookData(),
+            id: 'host',
+            sheetOrder: ['observer'],
+            sheets: { observer: { id: 'observer', name: 'Observer', rowCount: 20, columnCount: 20, cellData: { 0: { 0: { f: original }, 1: { f: '=C3' } } } } },
+        });
+        const observer = host.getSheetBySheetId('observer')!;
+        units.focusUnit('test');
+        expect(await commandService.executeCommand(RemoveRowCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 19 },
+        })).toBe(true);
+        expect(observer.getCellRaw(0, 0)?.f).toBe('=[test]Sheet1!C2');
+        expect(observer.getCellRaw(0, 1)?.f).toBe('=C3');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(observer.getCellRaw(0, 0)?.f).toBe(original);
+    });
+
+    it('keeps untouched formula text out of worksheet mutation payloads', () => {
+        const result = testBed.injector.get(SheetInterceptorService).onCommandExecute({
+            id: RemoveRowCommand.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 19, endRow: 19, startColumn: 0, endColumn: 19 } },
+        });
+        const cellWrites = result.redos.filter((mutation) => mutation.id === SetRangeValuesMutation.id);
+        for (const mutation of cellWrites) {
+            const { cellValue } = mutation.params as ISetRangeValuesMutationParams;
+            expect(Object.values(cellValue ?? {}).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
+        }
     });
 
     it('does not schedule workbook-added calculation in no-calculation mode', () => {
@@ -1194,6 +1250,62 @@ describe('UpdateFormulaController', () => {
                 onlyLocal: true,
             }
         );
+    });
+});
+
+describe('formula cells in structural inserts', () => {
+    it.each([
+        { command: InsertRowCommand, vertical: true, direction: Direction.UP },
+        { command: InsertColCommand, vertical: false, direction: Direction.LEFT },
+        { command: InsertRangeMoveDownCommand, vertical: true },
+        { command: InsertRangeMoveRightCommand, vertical: false },
+    ])('moves adjacent formulas on $command.id and restores them on undo', async ({ command, vertical, direction }) => {
+        const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverSheetsFormulaPlugin);
+        const api = FUniver.newAPI(univer);
+        const unitId = 'formula-insert';
+        const subUnitId = 'sheet';
+        const originalRef = vertical ? 'A3' : 'C1';
+        const movedRef = vertical ? 'A4' : 'D1';
+        const cellData: IObjectMatrixPrimitiveType<ICellData> = vertical
+            ? {
+                0: { 0: { f: '=A3' } },
+                1: { 0: { f: '=A3*2' } },
+                2: { 0: { v: 5 } },
+                4: { 4: { v: 1 } },
+            }
+            : {
+                0: { 0: { f: '=C1' }, 1: { f: '=C1*2' }, 2: { v: 5 } },
+                4: { 4: { v: 1 } },
+            };
+        const workbook = api.createWorkbook({
+            id: unitId,
+            sheetOrder: [subUnitId],
+            sheets: { [subUnitId]: { id: subUnitId, name: 'Sheet1', rowCount: 6, columnCount: 6, cellData } },
+        });
+        const sheet = workbook.getActiveSheet();
+        const injector = univer.__getInjector();
+        const commands = injector.get(ICommandService);
+        injector.get(IUniverInstanceService).focusUnit(unitId);
+        await api.getFormula().onCalculationResultApplied();
+
+        const range = {
+            startRow: 0,
+            endRow: direction === Direction.LEFT ? sheet.getMaxRows() - 1 : 0,
+            startColumn: 0,
+            endColumn: direction === Direction.UP ? sheet.getMaxColumns() - 1 : 0,
+        };
+        const readFormulas = () => (vertical ? sheet.getRange('A1:A3').getFormulas().flat() : sheet.getRange('A1:C1').getFormulas().flat());
+
+        expect(await commands.executeCommand(command.id, { unitId, subUnitId, direction, range })).toBe(true);
+        expect(readFormulas()).toEqual(['', `=${movedRef}`, `=${movedRef}*2`]);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(readFormulas()).toEqual([`=${originalRef}`, `=${originalRef}*2`, '']);
+
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(readFormulas()).toEqual(['', `=${movedRef}`, `=${movedRef}*2`]);
     });
 });
 

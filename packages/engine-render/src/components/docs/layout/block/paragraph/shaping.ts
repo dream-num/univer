@@ -194,7 +194,7 @@ function createMeasuredWholeEntityGlyph(
         return undefined;
     }
 
-    return createSkeletonWholeEntityGlyph(raw, config, metrics);
+    return createSkeletonWholeEntityGlyph(raw, config, metrics, range.rangeId);
 }
 
 function getShapedGlyphText(glyph: IDocumentSkeletonGlyph): string {
@@ -317,6 +317,7 @@ function createWhitespaceGlyph(
         viewModel.getCustomRange(paragraphNode.contentStartIndex + i)?.properties?.breakType !== DocxBreakType.COLUMN) {
         // DOCX soft breaks are widthless, but an authored blank line still has font height.
         newGlyph.bBox = { ...createSkeletonLetterGlyph(' ', config, 0).bBox, width: 0 };
+        newGlyph.suppressLineExpansion = viewModel.getSnapshot().documentStyle.compatibilityFlags?.doNotExpandShiftReturn === BooleanNumber.TRUE;
     }
 
     if (char === DataStreamTreeTokenType.PARAGRAPH &&
@@ -711,11 +712,7 @@ export function shaping(
                 measuredWholeEntityRangeIndex++;
             }
 
-            let char = src.match(/^[\s\S]/gu)?.[0];
-
-            if (char == null) {
-                break;
-            }
+            let char = String.fromCodePoint(src.codePointAt(0)!);
 
             const measuredRange = measuredWholeEntityRangeByStart.get(i);
             if (measuredRange) {

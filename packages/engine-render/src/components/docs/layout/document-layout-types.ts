@@ -28,6 +28,8 @@ export interface IDocumentLayoutInvalidation {
 
 export interface IDocumentLayoutProtectedPageRange {
     mode: 'paginated';
+    /** An unchanged page can display projected Worker geometry as soon as it arrives. */
+    releaseOnReferenceProjection?: boolean;
     startPageIndex: number;
     endPageIndex: number;
 }
@@ -48,6 +50,7 @@ export type IDocumentLayoutProtectedRange =
     | IDocumentLayoutProtectedContinuousRange;
 
 export interface IDocumentLayoutApplyResult {
+    requiresPageMaterialization?: boolean;
     didReplaceProtectedPages: boolean;
     requiresFullPublication?: true;
 }

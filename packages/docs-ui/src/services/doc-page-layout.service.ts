@@ -16,7 +16,8 @@
 
 import type { DocumentDataModel } from '@univerjs/core';
 import type { IRenderContext, IRenderModule } from '@univerjs/engine-render';
-import { Disposable, Inject } from '@univerjs/core';
+import { Disposable, DocumentFlavor, Inject } from '@univerjs/core';
+import { PageLayoutType } from '@univerjs/engine-render';
 import { neoGetDocObject } from '../basics/component-tools';
 import { VIEWPORT_KEY } from '../basics/docs-view-key';
 import { DocViewScaleService, resolveDocFitPaddingX } from './doc-view-scale';
@@ -67,6 +68,13 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
             return;
         }
         const { width: engineWidth, height: engineHeight } = parent;
+        const centerPages = docsComponent.pageLayoutType === PageLayoutType.VERTICAL && !isStartAlignedFit &&
+            this._context.unit.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL;
+        const alignmentWidth = centerPages
+            ? Math.min(docsWidth, Math.max(0, engineWidth / viewScale - horizontalMargin * 2))
+            : undefined;
+        docsComponent.pageAlignmentWidth = alignmentWidth;
+        docBackground.pageAlignmentWidth = alignmentWidth;
         let docsLeft = 0;
         let docsTop = pageMarginTop;
 
@@ -95,7 +103,9 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
         }
         sceneHeight = this.resolveSceneHeight(sceneHeight);
 
-        scene.transformByState({ width: sceneWidth, height: sceneHeight });
+        if (scene.width !== sceneWidth || scene.height !== sceneHeight) {
+            scene.transformByState({ width: sceneWidth, height: sceneHeight });
+        }
 
         // the engine width is 1, when engine has no container.
         // Use to fix flickering issues into the page.
@@ -108,7 +118,7 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
         docBackground.translate(docsLeft, docsTop);
 
         const viewport = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
-        if (scrollToX !== Number.POSITIVE_INFINITY && viewport != null) {
+        if (scrollToX !== Number.POSITIVE_INFINITY && viewport != null && viewport.viewportScrollX !== scrollToX) {
             viewport.scrollToViewportPos({
                 viewportScrollX: scrollToX,
             });

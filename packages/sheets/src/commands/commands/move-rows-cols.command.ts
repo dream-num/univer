@@ -127,6 +127,7 @@ export const MoveRowsCommand: ICommand<IMoveRowsCommandParams> = {
             sourceRange: rangeToMove,
             targetRange: destinationRange,
         };
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: Math.min(rangeToMove.startRow, toRow), endRow: Math.max(rangeToMove.endRow, toRow - 1), startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER })) return false;
         const undoMoveRowsParams = MoveRowsMutationUndoFactory(accessor, moveRowsParams);
 
         const commandService = accessor.get(ICommandService);
@@ -282,6 +283,7 @@ export const MoveColsCommand: ICommand<IMoveColsCommandParams> = {
             sourceRange: rangeToMove,
             targetRange: destinationRange,
         };
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn: Math.min(rangeToMove.startColumn, toCol), endColumn: Math.max(rangeToMove.endColumn, toCol - 1) })) return false;
         const undoMoveColsParams = MoveColsMutationUndoFactory(accessor, moveColsParams);
 
         const commandService = accessor.get(ICommandService);

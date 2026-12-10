@@ -64,7 +64,7 @@ export class Marker extends SheetExtension {
 
         const mergeCellRendered = new Set<string>();
         const renderRanges = diffRanges?.length ? diffRanges : [rowColumnSegment];
-        const hasMerge = worksheet.getMergeData().length > 0;
+        const hasMerge = worksheet.hasMergedCells();
 
         renderRanges.forEach((range) => {
             const { startRow, endRow, startColumn, endColumn } = range;

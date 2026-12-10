@@ -247,7 +247,7 @@ export class SheetsScrollRenderController extends Disposable implements IRenderM
             spreadsheet != null &&
             !spreadsheet.isDirty() &&
             !spreadsheet.isForceDirty() &&
-            spreadsheet.getSkeleton()?.worksheet.getMergeData().length === 0 &&
+            !spreadsheet.getSkeleton()?.worksheet.hasMergedCells() &&
             scene.getViewports().every((viewport) =>
                 !viewport.shouldIntoRender() || (!viewport.isDirty && !viewport.isForceDirty)
             ) &&

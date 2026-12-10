@@ -381,6 +381,11 @@ export class SpreadsheetSkeleton extends SheetSkeleton {
     ) {
         super(worksheet, _styles, _localeService, _contextService, _configService, _injector);
         this.textLineGap = _configService.getConfig<number>(SHEET_TEXT_LINE_GAP) ?? 0;
+        this.disposeWithMe(worksheet.getSpanModel().runtimeSpansChanged$.subscribe(() => {
+            this.resetCache();
+            this._scene?.getViewports().forEach((viewport) => viewport.markDirty(true));
+            this._scene?.makeDirty(true);
+        }));
         const themeService = _injector.get(ThemeService);
         this.disposeWithMe(themeService.currentTheme$.subscribe(() => {
             this._preparedMergeStyleRanges.reset();
@@ -626,7 +631,7 @@ export class SpreadsheetSkeleton extends SheetSkeleton {
             && Rectangle.contains(prepared.range, this.getRangeByViewport(vpInfo))) {
             return this;
         }
-        const hasMergeData = this.worksheet.getMergeData().length > 0;
+        const hasMergeData = this.worksheet.hasMergedCells();
         const styleRanges = shouldUseIncrementalStyleRange
             ? Rectangle.subtract(rowColumnSegment, prepared.range)
             : [rowColumnSegment];

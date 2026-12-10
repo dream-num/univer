@@ -738,7 +738,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         for (let c = startColumn; c <= endColumn; c++) {
             discreteRange.cols.push(c);
         }
-        if (copyType === COPY_TYPE.CUT && worksheet.getMergeData().some((merge) =>
+        if (copyType === COPY_TYPE.CUT && worksheet.getEffectiveMergeData().some((merge) =>
             rangeIntersectWithDiscreteRange(merge, discreteRange) && !discreteRangeContainsRange(discreteRange, merge))) {
             return null;
         }
@@ -1162,7 +1162,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
-        const mergeData = worksheet?.getMergeData();
+        const mergeData = worksheet?.getEffectiveMergeData();
 
         if (mergeData.length) {
             const pastedRangeLapWithMergedCell = mergeData.some((m) => {
@@ -1265,7 +1265,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
-        const mergeData = pasteToWorksheet?.getMergeData();
+        const mergeData = pasteToWorksheet?.getEffectiveMergeData();
 
         if (mergeData) {
             const pastedRangeLapWithMergedCell = mergeData.some((m) => {
@@ -1801,7 +1801,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return null;
         }
 
-        const mergeData = worksheet.getMergeData();
+        const mergeData = worksheet.getEffectiveMergeData();
         // get all merged cells
         const mergedCellsInRange = mergeData.filter((rect) =>
             discreteRange.rows.includes(rect.startRow) && discreteRange.cols.includes(rect.startColumn)
@@ -1926,7 +1926,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const pasteSelectionRangeRowLen = discreteRange.rows.length;
         const pasteSelectionRangeColLen = discreteRange.cols.length;
 
-        const mergeData = worksheet.getMergeData();
+        const mergeData = worksheet.getEffectiveMergeData();
 
         if (pasteSelectionRangeRowLen % rowCount === 0 && pasteSelectionRangeColLen % colCount === 0) {
             const hasLapWithMerge = mergeData?.some((merge) => rangeIntersectWithDiscreteRange(merge, discreteRange));
@@ -2117,7 +2117,7 @@ function defaultHookMovesCells(
 
 function rowAcrossMergedCell(row: number, startColumn: number, endColumn: number, worksheet: Worksheet): boolean {
     return worksheet
-        .getMergeData()
+        .getEffectiveMergeData()
         .some(
             (mergedCell) =>
                 mergedCell.startRow <= row &&
@@ -2129,7 +2129,7 @@ function rowAcrossMergedCell(row: number, startColumn: number, endColumn: number
 
 function columnAcrossMergedCell(col: number, startRow: number, endRow: number, worksheet: Worksheet): boolean {
     return worksheet
-        .getMergeData()
+        .getEffectiveMergeData()
         .some(
             (mergedCell) =>
                 mergedCell.startColumn <= col &&

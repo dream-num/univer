@@ -24,7 +24,6 @@ import type {
     Univer,
     Workbook,
 } from '@univerjs/core';
-import type { ISetRangeValuesCommandParams } from '../set-range-values.command';
 import {
     BooleanNumber,
     CellValueType,
@@ -41,6 +40,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ISetRangeValuesCommandParams } from '../set-range-values.command';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../../mutations/set-range-values.mutation';
 import { SetSelectionsOperation } from '../../operations/selection.operation';
@@ -146,6 +146,20 @@ describe('Test set range values commands', () => {
     let injector: Injector;
     let get: Injector['get'];
     let commandService: ICommandService;
+
+    it('rejects the whole local write into derived merges but permits sparse writes around them and persisted replay', () => {
+        const worksheet = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()!;
+        const spans = worksheet.getSpanModel();
+        const merge = { startRow: 2, endRow: 4, startColumn: 1, endColumn: 1 };
+        spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['derived', [merge]]])));
+        const target = { unitId: 'test', subUnitId: worksheet.getSheetId(), range: merge };
+        expect(commandService.syncExecuteCommand(SetRangeValuesCommand.id, { ...target, value: { 1: { 1: { v: 'before' } }, 3: { 1: { v: 'blocked' } } } })).toBe(false);
+        expect(worksheet.getCellRaw(1, 1)?.v).not.toBe('before');
+        expect(commandService.syncExecuteCommand(SetRangeValuesCommand.id, { ...target, value: { 1: { 1: { v: 'before' } }, 5: { 1: { v: 'after' } } } })).toBe(true);
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe('after');
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, { ...target, cellValue: { 3: { 1: { v: 'committed' } } } })).toBe(true);
+        expect(worksheet.getCellRaw(3, 1)?.v).toBe('committed');
+    });
     let selectionManager: SheetsSelectionsService;
     let getValue: (sheetId?: string) => Nullable<ICellData>;
     let getValues: (

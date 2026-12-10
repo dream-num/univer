@@ -1168,7 +1168,7 @@ describe('spreadsheet integration', () => {
         const { spreadsheet, skeleton, scene, cacheCanvas, mainCanvas } = fixture;
         const context = mainCanvas.getContext() as any;
         const extensionDraw = vi.fn();
-        vi.spyOn(skeleton.worksheet, 'getMergeData').mockReturnValue([]);
+        skeleton.worksheet.setMergeData([]);
         const getMergeRangesSpy = vi.spyOn(skeleton, 'getCurrentRowColumnSegmentMergeData');
         vi.spyOn(spreadsheet as any, 'getExtensionsByOrder').mockReturnValue([{
             uKey: 'MockSheetExtension',
@@ -1181,13 +1181,18 @@ describe('spreadsheet integration', () => {
         expect(extensionDraw.mock.calls.at(-1)?.[4].hasMergeData).toBe(false);
     });
 
-    it('repaints background extensions after clearing merged cell gridlines', () => {
+    it.each(['native', 'runtime'])('repaints background extensions after clearing %s merged cell gridlines', (source) => {
         const { spreadsheet, skeleton, scene, cacheCanvas, mainCanvas } = fixture;
         const context = mainCanvas.getContext();
         const backgroundDraw = vi.fn();
         const gridDraw = vi.fn();
         const clearRectSpy = vi.spyOn(context, 'clearRect');
         const mergedRange = { startRow: 2, endRow: 3, startColumn: 2, endColumn: 3, rangeType: RANGE_TYPE.NORMAL };
+        if (source === 'runtime') {
+            skeleton.worksheet.setMergeData([]);
+            const spans = skeleton.worksheet.getSpanModel();
+            spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['report', [mergedRange]]])));
+        }
         vi.spyOn(skeleton, 'getCurrentRowColumnSegmentMergeData').mockReturnValue([mergedRange]);
         vi.spyOn(skeleton.overflowCache, 'toNativeArray').mockReturnValue([]);
         vi.spyOn(spreadsheet as unknown as { getExtensionsByOrder: () => unknown[] }, 'getExtensionsByOrder').mockReturnValue([

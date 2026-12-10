@@ -19,6 +19,7 @@ import {
     CellValueType,
     DateSystem,
     ICommandService,
+    IPermissionService,
     IUndoRedoService,
     IUniverInstanceService,
     LocaleType,
@@ -27,6 +28,7 @@ import {
 } from '@univerjs/core';
 import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
 import { describe, expect, it } from 'vitest';
+import { SplitDelimiterEnum } from '../../../basics/split-range-text';
 import { IAutoFillService } from '../../../services/auto-fill/auto-fill.service';
 import { AUTO_FILL_APPLY_TYPE } from '../../../services/auto-fill/type';
 import { INumfmtService } from '../../../services/numfmt/type';
@@ -38,7 +40,6 @@ import { RemoveNumfmtMutation, SetNumfmtMutation } from '../../mutations/numfmt.
 import { RemoveColMutation, RemoveRowMutation } from '../../mutations/remove-row-col.mutation';
 import { ReorderRangeMutation } from '../../mutations/reorder-range.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
-import { SetSelectionsOperation } from '../../operations/selection.operation';
 import { AppendRowCommand } from '../append-row.command';
 import {
     AutoFillCommand,
@@ -48,7 +49,7 @@ import {
 import { InsertDefinedNameCommand } from '../insert-defined-name.command';
 import { RefillCommand } from '../refill.command';
 import { ReorderRangeCommand } from '../reorder-range.command';
-import { SetRangeValuesCommand } from '../set-range-values.command';
+import { SplitTextToColumnsCommand } from '../split-text-to-columns.command';
 import { TextToNumberCommand } from '../text-to-number.command';
 import { ToggleCellCheckboxCommand } from '../toggle-checkbox.command';
 
@@ -192,81 +193,6 @@ describe('AppendRowCommand', () => {
             subUnitId: 'sheet-1',
             cellValue: { 0: { 0: { v: 'new' } } },
         })).toBe(false);
-    });
-});
-
-describe('SetRangeValuesCommand', () => {
-    it('sets a two-dimensional value array over the current selection and follows the target range', () => {
-        const executed: Array<{ id: string; params: unknown }> = [];
-        const undoRecords: unknown[] = [];
-        const cellMatrix = new ObjectMatrix({
-            1: { 1: { v: 'old-1' }, 2: { v: 'old-2' } },
-            2: { 1: { v: 'old-3' }, 2: { v: 'old-4' } },
-        });
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getCellMatrix: () => cellMatrix,
-            getCellHeight: () => 24,
-            getMergedCell: () => null,
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: (id: string, params: unknown) => {
-                executed.push({ id, params });
-                return true;
-            } }],
-            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range: { startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 } }] }],
-            [SheetInterceptorService, {
-                onCommandExecute: () => ({ redos: [{ id: 'interceptor-redo', params: {} }], undos: [{ id: 'interceptor-undo', params: {} }] }),
-                generateMutationsOfAutoHeight: () => ({ redos: [{ id: 'auto-height-redo', params: {} }], undos: [{ id: 'auto-height-undo', params: {} }] }),
-            }],
-        ]));
-
-        expect(SetRangeValuesCommand.handler(accessor, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            value: [[{ v: 'A' }, { v: 'B' }], [{ v: 'C' }, { v: 'D' }]],
-            redoUndoId: 'set-range-values-test',
-        })).toBe(true);
-        expect(executed.map((call) => call.id)).toEqual([SetRangeValuesMutation.id, 'interceptor-redo', 'auto-height-redo']);
-        expect(executed[0].params).toMatchObject({
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            cellValue: { 1: { 1: { v: 'A' }, 2: { v: 'B' } }, 2: { 1: { v: 'C' }, 2: { v: 'D' } } },
-        });
-        expect(undoRecords[0]).toMatchObject({
-            unitID: 'unit-1',
-            id: 'set-range-values-test',
-            undoMutations: [{ id: SetRangeValuesMutation.id }, { id: 'interceptor-undo' }, { id: 'auto-height-undo' }, { id: SetSelectionsOperation.id }],
-            redoMutations: [{ id: SetRangeValuesMutation.id }, { id: 'interceptor-redo' }, { id: 'auto-height-redo' }, { id: SetSelectionsOperation.id }],
-        });
-    });
-
-    it('returns false when no range can be resolved or post mutations fail', () => {
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getCellMatrix: () => new ObjectMatrix(),
-            getCellHeight: () => undefined,
-            getMergedCell: () => null,
-        };
-        const noRangeAccessor = createAccessor(new Map<unknown, unknown>([
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-            [SheetsSelectionsService, { getCurrentSelections: () => [] }],
-        ]));
-        expect(SetRangeValuesCommand.handler(noRangeAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', value: { v: 'A' } })).toBe(false);
-
-        const failedAccessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: (id: string) => id !== 'interceptor-redo' }],
-            [IUndoRedoService, { pushUndoRedo: () => undefined }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } }] }],
-            [SheetInterceptorService, {
-                onCommandExecute: () => ({ redos: [{ id: 'interceptor-redo', params: {} }], undos: [] }),
-                generateMutationsOfAutoHeight: () => ({ redos: [], undos: [] }),
-            }],
-        ]));
-        expect(SetRangeValuesCommand.handler(failedAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', value: { v: 'A' } })).toBe(false);
     });
 });
 
@@ -700,5 +626,91 @@ describe('ReorderRangeCommand', () => {
             order: { 0: 1, 1: 0 },
         })).toBe(false);
         expect(undoRecords).toEqual([]);
+    });
+});
+
+describe('SplitTextToColumnsCommand', () => {
+    it('splits single-column text into adjacent columns and inserts columns when output exceeds sheet width', () => {
+        const executed: Array<{ id: string; params: unknown }> = [];
+        const undoRecords: unknown[] = [];
+        const cellMatrix = new ObjectMatrix({
+            0: { 1: { v: 'North,West,East', t: CellValueType.STRING } },
+            1: { 1: { v: '1,2,3', t: CellValueType.STRING } },
+        });
+        const worksheet = {
+            getSheetId: () => 'sheet-1',
+            getColumnCount: () => 3,
+            getRowCount: () => 10,
+            getMaxColumns: () => 3,
+            getMaxRows: () => 10,
+            getCell: (row: number, col: number) => cellMatrix.getValue(row, col),
+            getCellMatrix: () => cellMatrix,
+        };
+        const accessor = createAccessor(new Map<unknown, unknown>([
+            [ICommandService, { syncExecuteCommand: (id: string, params: unknown) => {
+                executed.push({ id, params });
+                return true;
+            } }],
+            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
+            [IPermissionService, { getPermissionPoint: () => ({ value: true }) }],
+            [IUniverInstanceService, createUniverInstanceService(worksheet)],
+        ]));
+
+        expect(SplitTextToColumnsCommand.handler(accessor, {
+            unitId: 'unit-1',
+            subUnitId: 'sheet-1',
+            range: { startRow: 0, endRow: 1, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).toBe(true);
+
+        expect(executed.map((call) => call.id)).toEqual(['sheet.mutation.insert-col', SetRangeValuesMutation.id]);
+        expect(executed[1].params).toMatchObject({
+            unitId: 'unit-1',
+            subUnitId: 'sheet-1',
+            cellValue: {
+                0: {
+                    1: { v: 'North' },
+                    2: { v: 'West' },
+                    3: { v: 'East' },
+                },
+                1: {
+                    1: { v: '1' },
+                    2: { v: '2' },
+                    3: { v: '3' },
+                },
+            },
+        });
+        expect(undoRecords[0]).toMatchObject({
+            unitID: 'unit-1',
+            undoMutations: [{ id: SetRangeValuesMutation.id }, { id: 'sheet.mutation.remove-col' }],
+        });
+    });
+
+    it('returns false for multi-column source ranges, missing targets, or failed mutation sequence', () => {
+        const worksheet = {
+            getSheetId: () => 'sheet-1',
+            getColumnCount: () => 5,
+            getRowCount: () => 10,
+            getMaxColumns: () => 5,
+            getMaxRows: () => 10,
+            getCell: () => ({ v: 'A,B', t: CellValueType.STRING }),
+            getCellMatrix: () => new ObjectMatrix(),
+        };
+        const accessor = createAccessor(new Map<unknown, unknown>([
+            [ICommandService, { syncExecuteCommand: () => true }],
+            [IUndoRedoService, { pushUndoRedo: () => undefined }],
+            [IUniverInstanceService, createUniverInstanceService(worksheet)],
+        ]));
+        expect(() => SplitTextToColumnsCommand.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 } })).toThrowError('The range must be in the same column.');
+
+        const noTargetAccessor = createAccessor(new Map<unknown, unknown>([[IUniverInstanceService, { getUnit: () => null }]]));
+        expect(SplitTextToColumnsCommand.handler(noTargetAccessor, { unitId: 'missing', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
+
+        const failedAccessor = createAccessor(new Map<unknown, unknown>([
+            [ICommandService, { syncExecuteCommand: () => false }],
+            [IUndoRedoService, { pushUndoRedo: () => undefined }],
+            [IUniverInstanceService, createUniverInstanceService(worksheet)],
+        ]));
+        expect(SplitTextToColumnsCommand.handler(failedAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
     });
 });

@@ -14,12 +14,22 @@
  * limitations under the License.
  */
 
+import { Subject } from 'rxjs';
+import type { IBoundingBox } from '../shared/rbush';
+import type { IRuntimeSpanSource } from './runtime-span-source';
 import type { IRange } from './typedef';
 import { LRUMap, Rectangle, Tools } from '../shared';
 import { Disposable } from '../shared/lifecycle';
+import { RBush } from '../shared/rbush';
+import { createRuntimeSpanSource } from './runtime-span-source';
 import { RANGE_TYPE } from './typedef';
 
 export class SpanModel extends Disposable {
+    private readonly _runtimeSpansChanged$ = new Subject<void>();
+    readonly runtimeSpansChanged$ = this._runtimeSpansChanged$.asObservable();
+    private _runtimeSource: IRuntimeSpanSource | undefined;
+    private _onRuntimeInvalidated: ((sourceIds: string[], previous: readonly IRange[]) => void) | undefined;
+    private _nativeIndex: RBush<IBoundingBox & { range: IRange }> | undefined;
     /**
      * @property Cache for RANGE_TYPE.NORMAL
      */
@@ -101,6 +111,8 @@ export class SpanModel extends Disposable {
     rebuild(mergeData: IRange[]) {
         this._clearCache();
         this._init(mergeData.concat());
+        this._nativeIndex = undefined;
+        this._invalidateConflictingRuntimeSpans();
     }
 
     private _createRowCache(range: IRange, index: number) {
@@ -141,6 +153,8 @@ export class SpanModel extends Disposable {
         this._mergeData.push(range);
         this._clearCache();
         this._createCache(this._mergeData);
+        this._nativeIndex = undefined;
+        this._invalidateConflictingRuntimeSpans();
     }
 
     public remove(row: number, column: number) {
@@ -149,15 +163,19 @@ export class SpanModel extends Disposable {
             this._mergeData.splice(index, 1);
             this._clearCache();
             this._createCache(this._mergeData);
+            this._nativeIndex = undefined;
         }
     }
 
     public getMergedCell(row: number, column: number) {
+        if (!this._mergeData.length && !this._runtimeSource?.hasRanges) {
+            return null;
+        }
         const index = this._getMergeDataIndex(row, column);
         if (index !== -1) {
             return this._mergeData[index];
         }
-        return null;
+        return this._runtimeSource?.find(row, column)?.range ?? null;
     }
 
     /**
@@ -177,7 +195,8 @@ export class SpanModel extends Disposable {
         if (!Tools.isEmptyObject(this._columnCache)) {
             return true;
         }
-        return this._mergeData.some((mergedCell) => mergedCell.startRow <= row && row <= mergedCell.endRow);
+        return this._mergeData.some((mergedCell) => mergedCell.startRow <= row && row <= mergedCell.endRow)
+            || !!this._runtimeSource?.intersect(row, 0, row, Number.MAX_SAFE_INTEGER).length;
     }
 
     public isColumnContainsMergedCell(column: number) {
@@ -187,10 +206,19 @@ export class SpanModel extends Disposable {
         if (!Tools.isEmptyObject(this._rowCache)) {
             return true;
         }
-        return this._mergeData.some((mergedCell) => mergedCell.startColumn <= column && column <= mergedCell.endColumn);
+        return this._mergeData.some((mergedCell) => mergedCell.startColumn <= column && column <= mergedCell.endColumn)
+            || !!this._runtimeSource?.intersect(0, column, Number.MAX_SAFE_INTEGER, column).length;
     }
 
     public getMergedCellRange(startRow: number, startColumn: number, endRow: number, endColumn: number) {
+        const native = this._getOrdinaryMergedCellRange(startRow, startColumn, endRow, endColumn);
+        if (!this._runtimeSource?.hasRanges) {
+            return native;
+        }
+        return native.concat(this._runtimeSource.intersect(startRow, startColumn, endRow, endColumn).map((item) => ({ ...item.range })));
+    }
+
+    private _getOrdinaryMergedCellRange(startRow: number, startColumn: number, endRow: number, endColumn: number) {
         const ranges: IRange[] = [];
 
         const key = `${startRow}-${startColumn}-${endRow}-${endColumn}`;
@@ -258,8 +286,112 @@ export class SpanModel extends Disposable {
         return this._mergeData;
     }
 
+    hasMergedCells(): boolean {
+        return this._mergeData.length > 0 || !!this._runtimeSource?.hasRanges;
+    }
+
+    getEffectiveMergeData(): IRange[] {
+        return [...this._mergeData, ...this._runtimeSource?.getRanges() ?? []].map((range) => ({ ...range }));
+    }
+
+    getMergeIdentity(row: number, column: number): string | number | undefined {
+        const index = this._getMergeDataIndex(row, column);
+        return index === -1 ? this._runtimeSource?.find(row, column)?.identity : index;
+    }
+
+    getRuntimeSpanSources(): ReadonlyMap<string, readonly IRange[]> {
+        return this._runtimeSource?.getSources() ?? new Map();
+    }
+
+    getRuntimeSpanSource(): IRuntimeSpanSource | undefined {
+        return this._runtimeSource;
+    }
+
+    /** Called by the owner after all geometry and companion projections have been published. */
+    notifyRuntimeSpansChanged(): void {
+        this._runtimeSpansChanged$.next();
+    }
+
+    prepareRuntimeSpans(sources: ReadonlyMap<string, readonly IRange[]>): IRuntimeSpanSource {
+        const prepared = createRuntimeSpanSource(sources);
+        for (const range of prepared.getRanges()) {
+            if (this.getNativeMergedCellRange(range.startRow, range.startColumn, range.endRow, range.endColumn).length) {
+                throw new RangeError('Runtime span overlaps a native merge');
+            }
+        }
+        return prepared;
+    }
+
+    setRuntimeSpanSource(source: IRuntimeSpanSource | undefined, onInvalidated?: (sourceIds: string[], previous: readonly IRange[]) => void): void {
+        this._runtimeSource = source;
+        this._onRuntimeInvalidated = onInvalidated;
+        if (!source?.hasRanges) {
+            this._nativeIndex = undefined;
+        }
+    }
+
+    getNativeMergedCellRange(startRow: number, startColumn: number, endRow: number, endColumn: number): IRange[] {
+        if (!this._mergeData.length) {
+            return [];
+        }
+        if (!this._nativeIndex) {
+            this._nativeIndex = new RBush();
+            this._nativeIndex.load(this._mergeData.map((range) => {
+                const allRows = range.rangeType === RANGE_TYPE.COLUMN || range.rangeType === RANGE_TYPE.ALL;
+                const allColumns = range.rangeType === RANGE_TYPE.ROW || range.rangeType === RANGE_TYPE.ALL;
+                return { range, minX: allColumns ? 0 : range.startColumn, minY: allRows ? 0 : range.startRow, maxX: allColumns ? Number.MAX_SAFE_INTEGER : range.endColumn, maxY: allRows ? Number.MAX_SAFE_INTEGER : range.endRow };
+            }));
+        }
+        return this._nativeIndex.search({ minX: startColumn, minY: startRow, maxX: endColumn, maxY: endRow }).map((entry) => entry.range);
+    }
+
+    private _invalidateConflictingRuntimeSpans(): void {
+        if (!this._runtimeSource?.hasRanges) {
+            return;
+        }
+        const owners = new Set<string>();
+        for (const [sourceId, ranges] of this._runtimeSource.getSources()) {
+            if (ranges.some((range) => this.getNativeMergedCellRange(range.startRow, range.startColumn, range.endRow, range.endColumn).length)) {
+                owners.add(sourceId);
+            }
+        }
+        this._withdrawRuntimeSources(owners);
+    }
+
+    /** Withdraw complete derived owners affected by a committed coordinate change. */
+    invalidateRuntimeSpans(range: IRange): void {
+        if (!this._runtimeSource?.hasRanges) {
+            return;
+        }
+        const matches = this._runtimeSource.intersect(range.startRow, range.startColumn, range.endRow, range.endColumn);
+        this._withdrawRuntimeSources(new Set(matches.map((match) => match.sourceId)));
+    }
+
+    hasRuntimeSpansInRange(range: IRange): boolean {
+        const allRows = range.rangeType === RANGE_TYPE.COLUMN || range.rangeType === RANGE_TYPE.ALL;
+        const allColumns = range.rangeType === RANGE_TYPE.ROW || range.rangeType === RANGE_TYPE.ALL;
+        return !!this._runtimeSource?.intersect(allRows ? 0 : range.startRow, allColumns ? 0 : range.startColumn, allRows ? Number.MAX_SAFE_INTEGER : range.endRow, allColumns ? Number.MAX_SAFE_INTEGER : range.endColumn).length;
+    }
+
+    private _withdrawRuntimeSources(owners: ReadonlySet<string>): void {
+        if (!owners.size || !this._runtimeSource) {
+            return;
+        }
+        const previous = this._runtimeSource;
+        this._runtimeSource = previous.withoutSources(owners);
+        if (!this._runtimeSource.hasRanges) {
+            this._nativeIndex = undefined;
+        }
+        this._onRuntimeInvalidated?.([...owners], previous.getRanges());
+    }
+
     override dispose() {
         this._clearCache();
         this._mergeData = [];
+        this._runtimeSource = undefined;
+        this._onRuntimeInvalidated = undefined;
+        this._nativeIndex = undefined;
+        this._runtimeSpansChanged$.complete();
+        super.dispose();
     }
 }

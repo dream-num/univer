@@ -64,6 +64,11 @@ export interface INumfmtService {
         col: number,
         model?: ObjectMatrix<INumfmtItem>
     ): Nullable<INumfmtItemWithCache>;
+    /**
+     * Resolve the effective runtime number format for an intercepted cell.
+     * Reuses `location.rawData` when provided to avoid rereading the worksheet,
+     * and applies direct style, stored format, table `themeStyle`, and `interceptorStyle` precedence.
+     */
     getNumfmtValue(
         cell: Nullable<ICellDataForSheetInterceptor>,
         location: ICellNumfmtLocation

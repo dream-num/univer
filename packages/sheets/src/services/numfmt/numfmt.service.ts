@@ -54,6 +54,11 @@ export class NumfmtService extends Disposable implements INumfmtService {
         return null;
     }
 
+    /**
+     * Resolve the effective runtime number format for an intercepted cell.
+     * When `location.rawData` is supplied and `getValue` is not overridden, stored formats are read
+     * from `location.rawData` instead of calling `worksheet.getCellRaw()` a second time.
+     */
     getNumfmtValue(
         cell: Nullable<ICellDataForSheetInterceptor>,
         location: ICellNumfmtLocation

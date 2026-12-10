@@ -27,6 +27,7 @@ import type { Border } from './extensions/border';
 import type { Font } from './extensions/font';
 import type { IPaintForRefresh, IPaintForScrolling } from './interfaces';
 import type { SpreadsheetSkeleton } from './sheet.render-skeleton';
+import { setSheetCacheTransform } from '../../basics/canvas-transform';
 import { BORDER_TYPE, FIX_ONE_PIXEL_BLUR_OFFSET, RENDER_CLASS_TYPE } from '../../basics/const';
 import { getColor } from '../../basics/tools';
 import { Canvas } from '../../canvas';
@@ -1178,7 +1179,7 @@ export class Spreadsheet extends SheetComponent {
         // leftOrigin is the offset of viewport relative to sheetcorner (without considering zoom)
         // - (leftOrigin - bufferEdgeX)  ----> simplified to - leftOrigin + bufferEdgeX
         if (cacheState.axisAligned) {
-            renderCacheCtx.setTransform(m.a, 0, 0, m.d, cacheState.left, cacheState.top);
+            setSheetCacheTransform(renderCacheCtx, m.a, m.d, cacheState.left, cacheState.top);
         } else {
             renderCacheCtx.setTransform(m.a, m.b, m.c, m.d, 0, 0);
             renderCacheCtx.translateWithPrecision(m.e / m.a - leftOrigin + bufferEdgeX, m.f / m.d - topOrigin + bufferEdgeY);
@@ -1210,7 +1211,7 @@ export class Spreadsheet extends SheetComponent {
                     renderCacheCtx.beginPath();
                     renderCacheCtx.rect(left, top, width, height);
                     renderCacheCtx.clip();
-                    renderCacheCtx.setTransform(m.a, 0, 0, m.d, cacheState.left, cacheState.top);
+                    setSheetCacheTransform(renderCacheCtx, m.a, m.d, cacheState.left, cacheState.top);
                     // Adjacent three-pixel borders can cross the clip even when their cell does not.
                     renderBound = {
                         left: (left - cacheState.left - SCROLL_REPAIR_INK_HALO) / m.a + rowHeaderWidthAndMarginLeft,
@@ -1283,7 +1284,7 @@ export class Spreadsheet extends SheetComponent {
         // - (leftOrigin - bufferEdgeX)  ----> - leftOrigin + bufferEdgeX
         const cacheState = this._getScrollCacheState(mainCtx, viewportInfo);
         if (cacheState.axisAligned) {
-            cacheCtx.setTransform(m.a, 0, 0, m.d, cacheState.left, cacheState.top);
+            setSheetCacheTransform(cacheCtx, m.a, m.d, cacheState.left, cacheState.top);
         } else {
             cacheCtx.setTransform(m.a, m.b, m.c, m.d, 0, 0);
             cacheCtx.translateWithPrecision(m.e / m.a - leftOrigin + bufferEdgeX, m.f / m.d - topOrigin + bufferEdgeY);

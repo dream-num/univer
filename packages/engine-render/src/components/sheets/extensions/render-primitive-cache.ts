@@ -17,6 +17,7 @@
 import { Disposable } from '@univerjs/core';
 import type { IBoundRectNoAngle } from '../../../basics/vector2';
 import type { UniverRenderingContext } from '../../../context';
+import { hasLargeCanvasTranslation } from '../../../basics/canvas-transform';
 import { createCanvasElement } from '../../../basics/tools';
 import { FontCache } from '../../docs/layout/shaping-engine/font-cache';
 
@@ -321,13 +322,22 @@ export class RenderPrimitiveCache extends Disposable {
             this._canvasCount++;
         }
         const smoothing = native.imageSmoothingEnabled;
+        const preserveOrigin = hasLargeCanvasTranslation(m.e, m.f);
+        if (preserveOrigin) {
+            native.save();
+        }
         native.setTransform(1, 0, 0, 1, 0, 0);
         native.imageSmoothingEnabled = false;
         try {
             native.drawImage(bitmap.canvas, left, top);
         } finally {
-            native.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
-            native.imageSmoothingEnabled = smoothing;
+            if (preserveOrigin) {
+                // Round-tripping the matrix through setTransform would quantize the scroll again.
+                native.restore();
+            } else {
+                native.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+                native.imageSmoothingEnabled = smoothing;
+            }
         }
     }
 

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const server = await createServer({
+    root: fileURLToPath(new URL('../e2e', import.meta.url)),
+    configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+});
+try {
+    await server.listen();
+    const browser = await chromium.launch({ channel: 'chrome' });
+    try {
+        for (const runs of [1, 6]) {
+            const page = await browser.newPage({ viewport: { width: 1370, height: 840 }, deviceScaleFactor: 1.6 });
+            const errors: string[] = [];
+            page.on('pageerror', (error) => errors.push(error.message));
+            await page.goto(`${server.resolvedUrls!.local[0]}?runs=${runs}`);
+            await page.waitForFunction(() => window.scrollTest, undefined, { timeout: 60_000 });
+            assert.equal(await page.evaluate(() => window.scrollTest.runCount()), runs);
+            const boundary = await page.evaluate(() => window.scrollTest.findBoundary());
+            assert.equal(boundary.scale, 1, JSON.stringify(boundary));
+            await page.mouse.move(boundary.x, boundary.y);
+            await page.mouse.down();
+            await page.mouse.move(boundary.x - 12, boundary.y, { steps: 3 });
+            await page.mouse.move(boundary.x - 1, boundary.y, { steps: 2 });
+            await page.mouse.up();
+            await page.waitForFunction((width) => window.scrollTest.width() < width && window.scrollTest.scale() < 1, boundary.width);
+            const checkPixels = async () => {
+                const { count, maxDelta } = await page.evaluate(() => window.scrollTest.pixels());
+                assert.ok(count <= 1 && maxDelta <= 5, `${count} different pixels, maximum channel delta ${maxDelta}`);
+            };
+            await checkPixels();
+            assert.equal(await page.evaluate(() => window.scrollTest.edit()), 'Edited rich text sample\r\n');
+            await checkPixels();
+            const paint = await page.evaluate(() => window.scrollTest.fullPaint());
+            assert.ok(paint.native > 0);
+            assert.equal(paint.wrapped, 0, 'Unit-zoom full paints must bypass the glyph cache');
+            for (const zoom of [1, 0.75, 0.8, 1.25]) {
+                assert.equal(await page.evaluate((z) => window.scrollTest.zoom(z), zoom), zoom);
+                for (const [x, y] of [[0, 97], [87, 153], [0, 0]]) {
+                    const actual = await page.evaluate(([x, y]) => window.scrollTest.scroll(x, y), [x, y]);
+                    assert.deepEqual(actual, [x, y]);
+                    await checkPixels();
+                }
+            }
+            assert.deepEqual(errors, []);
+            await page.close();
+        }
+    } finally {
+        await browser.close();
+    }
+} finally {
+    await server.close();
+}

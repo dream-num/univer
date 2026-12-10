@@ -122,6 +122,8 @@ interface IRenderFontContext {
     /** Sheet content bounds, retaining a two-physical-pixel antialiasing halo. */
     viewBound?: IBoundRectNoAngle;
     glyphClipBound?: IBoundRectNoAngle;
+    scaledText: boolean;
+    clipTransform?: DOMMatrix;
     /** Physical damage clip used to match incremental text with full redraws. */
     textClipBound?: IBoundRectNoAngle;
 }
@@ -265,12 +267,16 @@ export class Font extends SheetExtension {
             checkOutOfViewBound: checkOutOfViewBound || true,
             diffRanges: verticalOverflow ? plainTextRanges : diffRanges,
             spreadsheetSkeleton,
+            scaledText: parentScale.scaleX !== 1 || parentScale.scaleY !== 1,
             textClipBound: moreBoundsInfo.textClipBound,
         } as IRenderFontContext;
         ctx.save();
         const deviceClip = ctx.__mode === 'printing' ? undefined : moreBoundsInfo.textClipBound;
         const viewportBound = ctx.__mode !== 'printing' && this.constructor === Font ? moreBoundsInfo.viewBound : undefined;
-        const transform = deviceClip || viewportBound ? ctx.getTransform() : undefined;
+        const transform = ctx._context && (deviceClip || viewportBound || renderFontContext.scaledText) ? ctx.getTransform() : undefined;
+        if (ctx.__mode !== 'printing' && transform && transform.a > 0 && transform.d > 0 && !transform.b && !transform.c) {
+            renderFontContext.clipTransform = transform;
+        }
         if (viewportBound && transform && transform.a > 0 && transform.d > 0 && !transform.b && !transform.c
             && [viewportBound.left, viewportBound.right, viewportBound.top, viewportBound.bottom, transform.a, transform.d].every(Number.isFinite)) {
             renderFontContext.viewBound = {
@@ -525,7 +531,13 @@ export class Font extends SheetExtension {
             if (this.constructor !== Font || !textClipBound) {
                 this._renderDocuments(ctx, row, col, renderFontCtx, spreadsheetSkeleton.overflowCache);
             } else {
-                this._primitiveCache.draw(ctx, () => this._renderDocuments(ctx, row, col, renderFontCtx, spreadsheetSkeleton.overflowCache), fontCache.shrinkScale ? undefined : textClipBound, renderFontCtx.textClipBound, true);
+                this._primitiveCache.draw(
+                    ctx,
+                    () => this._renderDocuments(ctx, row, col, renderFontCtx, spreadsheetSkeleton.overflowCache),
+                    renderFontCtx.scaledText && fontCache.shrinkScale ? undefined : textClipBound,
+                    renderFontCtx.textClipBound,
+                    renderFontCtx.scaledText
+                );
             }
         } else {
             this._renderText(ctx, renderFontCtx);
@@ -672,7 +684,7 @@ export class Font extends SheetExtension {
      * @param padding
      */
     private _clipByRenderBounds(renderFontContext: IRenderFontContext, row: number, col: number, padding = 0): IBoundRectNoAngle | undefined {
-        const { ctx, scale, overflowRectangle, fontCache } = renderFontContext;
+        const { scale, overflowRectangle, fontCache } = renderFontContext;
         let { startX, endX, startY, endY } = renderFontContext;
 
         // https://github.com/dream-num/univer-pro/issues/334
@@ -711,11 +723,11 @@ export class Font extends SheetExtension {
             const { spreadsheetSkeleton } = renderFontContext;
             const { rowHeightAccumulation, columnWidthAccumulation } = spreadsheetSkeleton;
             if (startColumn === endColumn && startColumn === col) {
-                textClipBound = this._clipRectangle(ctx, startX + 1 / scale, startY + 1 / scale, cellWidth - 2 / scale, cellHeight - 2 / scale);
+                textClipBound = this._clipRectangle(renderFontContext, startX + 1 / scale, startY + 1 / scale, cellWidth - 2 / scale, cellHeight - 2 / scale);
             } else {
                 if (horizontalAlignOverFlow === HorizontalAlign.CENTER) {
                     textClipBound = this._clipRectangleForOverflow(
-                        ctx,
+                        renderFontContext,
                         startRow,
                         endRow,
                         startColumn,
@@ -727,7 +739,7 @@ export class Font extends SheetExtension {
                     );
                 } else if (horizontalAlignOverFlow === HorizontalAlign.RIGHT) {
                     textClipBound = this._clipRectangleForOverflow(
-                        ctx,
+                        renderFontContext,
                         startRow,
                         row,
                         startColumn,
@@ -739,7 +751,7 @@ export class Font extends SheetExtension {
                     );
                 } else {
                     textClipBound = this._clipRectangleForOverflow(
-                        ctx,
+                        renderFontContext,
                         row,
                         endRow,
                         col,
@@ -753,7 +765,7 @@ export class Font extends SheetExtension {
             }
         } else {
             // for normal cell, forbid text overflow cell area
-            textClipBound = this._clipRectangle(ctx, startX + 1 / scale, startY + 1 / scale, cellWidth - 2 / scale, cellHeight - 2 / scale);
+            textClipBound = this._clipRectangle(renderFontContext, startX + 1 / scale, startY + 1 / scale, cellWidth - 2 / scale, cellHeight - 2 / scale);
         }
         renderFontContext.startX = startX;
         renderFontContext.startY = startY;
@@ -761,6 +773,11 @@ export class Font extends SheetExtension {
         renderFontContext.endY = endY;
         const damage = renderFontContext.textClipBound;
         if (textClipBound && damage) {
+            // At unit zoom a cell inside the repair strip paints exactly as in a full redraw.
+            if (!renderFontContext.scaledText && damage.left <= textClipBound.left && damage.top <= textClipBound.top
+                && damage.right >= textClipBound.right && damage.bottom >= textClipBound.bottom) {
+                return undefined;
+            }
             return {
                 left: Math.max(textClipBound.left, damage.left),
                 top: Math.max(textClipBound.top, damage.top),
@@ -771,11 +788,11 @@ export class Font extends SheetExtension {
         return textClipBound;
     }
 
-    private _clipRectangle(ctx: UniverRenderingContext, x: number, y: number, width: number, height: number): IBoundRectNoAngle | undefined {
+    private _clipRectangle(renderFontContext: IRenderFontContext, x: number, y: number, width: number, height: number): IBoundRectNoAngle | undefined {
+        const { ctx, clipTransform: matrix } = renderFontContext;
         ctx.rectByPrecision(x, y, width, height);
         ctx.clip();
-        const matrix = ctx.__mode !== 'printing' && ctx._context ? ctx.getTransform() : undefined;
-        if (!matrix || matrix.a <= 0 || matrix.d <= 0 || matrix.b || matrix.c) {
+        if (!matrix || !renderFontContext.fontCache?.documentSkeleton || (!renderFontContext.scaledText && !renderFontContext.textClipBound)) {
             return undefined;
         }
         const left = Math.round(x * matrix.a) + matrix.e;
@@ -941,7 +958,7 @@ export class Font extends SheetExtension {
     }
 
     private _clipRectangleForOverflow(
-        ctx: UniverRenderingContext,
+        renderFontContext: IRenderFontContext,
         startRow: number,
         endRow: number,
         startColumn: number,
@@ -957,7 +974,7 @@ export class Font extends SheetExtension {
         const startX = columnWidthAccumulation[startColumn - 1] || 0;
         const endX = columnWidthAccumulation[endColumn] || columnWidthAccumulation[columnWidthAccumulation.length - 1];
 
-        return this._clipRectangle(ctx, startX + padding, startY + padding, endX - startX - 2 * padding, endY - startY - 2 * padding);
+        return this._clipRectangle(renderFontContext, startX + padding, startY + padding, endX - startX - 2 * padding, endY - startY - 2 * padding);
         // ctx.clearRectForTexture(startX, startY, endX - startX, endY - startY);
     }
 }

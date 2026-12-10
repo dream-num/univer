@@ -38,6 +38,7 @@ import { SHEET_VIEWPORT_KEY } from '../../interfaces';
 import { SpreadsheetSkeleton } from '../../sheet.render-skeleton';
 import { Spreadsheet } from '../../spreadsheet';
 import { Font } from '../font';
+import { RenderPrimitiveCache } from '../render-primitive-cache';
 
 let injector: Injector;
 
@@ -318,7 +319,7 @@ describe('font extension', () => {
         });
         font._clipByRenderBounds(renderFontContext, 0, 1);
         expect(clipOverflowSpy).toHaveBeenCalledWith(
-            ctx,
+            renderFontContext,
             0,
             1,
             0,
@@ -337,7 +338,7 @@ describe('font extension', () => {
         });
         font._clipByRenderBounds(renderFontContext, 1, 1);
         expect(clipOverflowSpy).toHaveBeenCalledWith(
-            ctx,
+            renderFontContext,
             0,
             1,
             0,
@@ -1325,6 +1326,7 @@ describe('rich text outside a frozen viewport', () => {
                 if (native && 'fillText' in native) paints.push(vi.spyOn(native, 'fillText'));
                 return native;
             });
+            const cacheDraw = vi.spyOn(RenderPrimitiveCache.prototype, 'draw');
             const documentPaint = vi.spyOn(font.getDocuments()! as Documents, 'render');
             const viewColumn = test.merged ? 3 : 0;
             const viewportKey = test.frozenRows ? SHEET_VIEWPORT_KEY.VIEW_MAIN_TOP : SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT;
@@ -1347,6 +1349,7 @@ describe('rich text outside a frozen viewport', () => {
             if (test.nativeText !== undefined) {
                 expect(paints[0].mock.calls.some(([text]) => text === 'V')).toBe(test.nativeText);
                 expect(clips.length).toBeGreaterThan(0);
+                if (zoom === 1) expect(cacheDraw).not.toHaveBeenCalled();
             }
             for (const clip of clips) {
                 expect(clip.top).toBeGreaterThanOrEqual(0);

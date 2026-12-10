@@ -79,6 +79,7 @@ export const InsertRangeMoveDownCommand: ICommand = {
             range = selectionManagerService.getCurrentLastSelection()?.range;
         }
         if (!range) return false;
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ ...range, endRow: Number.MAX_SAFE_INTEGER })) return false;
 
         const redoMutations: IMutationInfo[] = [];
         const undoMutations: IMutationInfo[] = [];

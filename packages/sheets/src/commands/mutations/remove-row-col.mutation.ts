@@ -15,13 +15,13 @@
  */
 
 import type { IAccessor, IColumnData, IMutation, IObjectArrayPrimitiveType, IRowData, Workbook, Worksheet } from '@univerjs/core';
+import { CommandType, concatMatrixArray, IUniverInstanceService, sliceMatrixArray, spliceArray, UniverInstanceType } from '@univerjs/core';
 import type {
     IInsertColMutationParams,
     IInsertRowMutationParams,
     IRemoveColMutationParams,
     IRemoveRowsMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { CommandType, concatMatrixArray, IUniverInstanceService, sliceMatrixArray, spliceArray, UniverInstanceType } from '@univerjs/core';
 
 export const RemoveRowsUndoMutationFactory = (
     params: IRemoveRowsMutationParams,
@@ -78,6 +78,7 @@ export const RemoveRowMutation: IMutation<IRemoveRowsMutationParams> = {
         cellMatrix.removeRows(range.startRow, rowCount);
 
         worksheet.setRowCount(worksheet.getRowCount() - rowCount);
+        worksheet.getSpanModel().invalidateRuntimeSpans({ startRow: range.startRow, endRow: Number.MAX_SAFE_INTEGER, startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER });
 
         return true;
     },
@@ -143,6 +144,7 @@ export const RemoveColMutation: IMutation<IRemoveColMutationParams> = {
         // remove cells contents by directly mutating worksheetCellMatrix
         const cellMatrix = worksheet.getCellMatrix();
         cellMatrix.removeColumns(range.startColumn, colCount);
+        worksheet.getSpanModel().invalidateRuntimeSpans({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn: range.startColumn, endColumn: Number.MAX_SAFE_INTEGER });
 
         return true;
     },

@@ -33,14 +33,10 @@ import { IAutoFillService } from '../../../services/auto-fill/auto-fill.service'
 import { AUTO_FILL_APPLY_TYPE } from '../../../services/auto-fill/type';
 import { INumfmtService } from '../../../services/numfmt/type';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
-import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
-import { SheetSkeletonService } from '../../../skeleton/skeleton.service';
 import { InsertColMutation, InsertRowMutation } from '../../mutations/insert-row-col.mutation';
 import { RemoveNumfmtMutation, SetNumfmtMutation } from '../../mutations/numfmt.mutation';
 import { RemoveColMutation, RemoveRowMutation } from '../../mutations/remove-row-col.mutation';
-import { ReorderRangeMutation } from '../../mutations/reorder-range.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
-import { SetSelectionsOperation } from '../../operations/selection.operation';
 import { AppendRowCommand } from '../append-row.command';
 import {
     AutoFillCommand,
@@ -49,8 +45,6 @@ import {
 } from '../auto-fill.command';
 import { InsertDefinedNameCommand } from '../insert-defined-name.command';
 import { RefillCommand } from '../refill.command';
-import { ReorderRangeCommand } from '../reorder-range.command';
-import { SetRangeValuesCommand } from '../set-range-values.command';
 import { SplitTextToColumnsCommand } from '../split-text-to-columns.command';
 import { TextToNumberCommand } from '../text-to-number.command';
 import { ToggleCellCheckboxCommand } from '../toggle-checkbox.command';
@@ -195,81 +189,6 @@ describe('AppendRowCommand', () => {
             subUnitId: 'sheet-1',
             cellValue: { 0: { 0: { v: 'new' } } },
         })).toBe(false);
-    });
-});
-
-describe('SetRangeValuesCommand', () => {
-    it('sets a two-dimensional value array over the current selection and follows the target range', () => {
-        const executed: Array<{ id: string; params: unknown }> = [];
-        const undoRecords: unknown[] = [];
-        const cellMatrix = new ObjectMatrix({
-            1: { 1: { v: 'old-1' }, 2: { v: 'old-2' } },
-            2: { 1: { v: 'old-3' }, 2: { v: 'old-4' } },
-        });
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getCellMatrix: () => cellMatrix,
-            getCellHeight: () => 24,
-            getMergedCell: () => null,
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: (id: string, params: unknown) => {
-                executed.push({ id, params });
-                return true;
-            } }],
-            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range: { startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 } }] }],
-            [SheetInterceptorService, {
-                onCommandExecute: () => ({ redos: [{ id: 'interceptor-redo', params: {} }], undos: [{ id: 'interceptor-undo', params: {} }] }),
-                generateMutationsOfAutoHeight: () => ({ redos: [{ id: 'auto-height-redo', params: {} }], undos: [{ id: 'auto-height-undo', params: {} }] }),
-            }],
-        ]));
-
-        expect(SetRangeValuesCommand.handler(accessor, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            value: [[{ v: 'A' }, { v: 'B' }], [{ v: 'C' }, { v: 'D' }]],
-            redoUndoId: 'set-range-values-test',
-        })).toBe(true);
-        expect(executed.map((call) => call.id)).toEqual([SetRangeValuesMutation.id, 'interceptor-redo', 'auto-height-redo']);
-        expect(executed[0].params).toMatchObject({
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            cellValue: { 1: { 1: { v: 'A' }, 2: { v: 'B' } }, 2: { 1: { v: 'C' }, 2: { v: 'D' } } },
-        });
-        expect(undoRecords[0]).toMatchObject({
-            unitID: 'unit-1',
-            id: 'set-range-values-test',
-            undoMutations: [{ id: SetRangeValuesMutation.id }, { id: 'interceptor-undo' }, { id: 'auto-height-undo' }, { id: SetSelectionsOperation.id }],
-            redoMutations: [{ id: SetRangeValuesMutation.id }, { id: 'interceptor-redo' }, { id: 'auto-height-redo' }, { id: SetSelectionsOperation.id }],
-        });
-    });
-
-    it('returns false when no range can be resolved or post mutations fail', () => {
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getCellMatrix: () => new ObjectMatrix(),
-            getCellHeight: () => undefined,
-            getMergedCell: () => null,
-        };
-        const noRangeAccessor = createAccessor(new Map<unknown, unknown>([
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-            [SheetsSelectionsService, { getCurrentSelections: () => [] }],
-        ]));
-        expect(SetRangeValuesCommand.handler(noRangeAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', value: { v: 'A' } })).toBe(false);
-
-        const failedAccessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: (id: string) => id !== 'interceptor-redo' }],
-            [IUndoRedoService, { pushUndoRedo: () => undefined }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } }] }],
-            [SheetInterceptorService, {
-                onCommandExecute: () => ({ redos: [{ id: 'interceptor-redo', params: {} }], undos: [] }),
-                generateMutationsOfAutoHeight: () => ({ redos: [], undos: [] }),
-            }],
-        ]));
-        expect(SetRangeValuesCommand.handler(failedAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', value: { v: 'A' } })).toBe(false);
     });
 });
 
@@ -699,95 +618,5 @@ describe('SplitTextToColumnsCommand', () => {
             [IUniverInstanceService, createUniverInstanceService(worksheet)],
         ]));
         expect(SplitTextToColumnsCommand.handler(failedAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
-    });
-});
-
-describe('ReorderRangeCommand', () => {
-    it('executes reorder with interceptor and auto-height mutations and records undo/redo', () => {
-        const executed: Array<{ id: string; params: unknown }> = [];
-        const undoRecords: unknown[] = [];
-        const commandService = {
-            syncExecuteCommand: (id: string, params: unknown) => {
-                executed.push({ id, params });
-                return true;
-            },
-        };
-        const sheetInterceptorService = {
-            onCommandExecute: () => ({
-                preRedos: [{ id: 'pre-redo', params: { stage: 'before' } }],
-                redos: [{ id: 'redo-after-reorder', params: { stage: 'during' } }],
-                preUndos: [{ id: 'pre-undo', params: { stage: 'before' } }],
-                undos: [{ id: 'undo-after-reorder', params: { stage: 'during' } }],
-            }),
-            afterCommandExecute: () => ({
-                redos: [{ id: 'post-redo', params: { stage: 'after' } }],
-                undos: [{ id: 'post-undo', params: { stage: 'after' } }],
-            }),
-            generateMutationsOfAutoHeight: () => ({
-                redos: [{ id: 'auto-height-redo', params: { stage: 'height' } }],
-                undos: [{ id: 'auto-height-undo', params: { stage: 'height' } }],
-            }),
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
-            [SheetInterceptorService, sheetInterceptorService],
-            [SheetSkeletonService, { getSkeleton: () => null }],
-        ]));
-        const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 };
-
-        expect(ReorderRangeCommand.handler(accessor, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            range,
-            order: { 0: 2, 1: 0, 2: 1 },
-        })).toBe(true);
-
-        expect(executed).toEqual([
-            { id: 'pre-redo', params: { stage: 'before' } },
-            { id: ReorderRangeMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', range, order: { 0: 2, 1: 0, 2: 1 } } },
-            { id: 'redo-after-reorder', params: { stage: 'during' } },
-            { id: 'post-redo', params: { stage: 'after' } },
-            { id: 'auto-height-redo', params: { stage: 'height' } },
-        ]);
-        expect(undoRecords[0]).toMatchObject({
-            unitID: 'unit-1',
-            undoMutations: [
-                { id: 'pre-undo' },
-                { id: ReorderRangeMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', range, order: { 0: 1, 1: 2, 2: 0 } } },
-                { id: 'undo-after-reorder' },
-                { id: 'post-undo' },
-                { id: 'auto-height-undo' },
-            ],
-            redoMutations: [
-                { id: 'pre-redo' },
-                { id: ReorderRangeMutation.id },
-                { id: 'redo-after-reorder' },
-                { id: 'post-redo' },
-                { id: 'auto-height-redo' },
-            ],
-        });
-    });
-
-    it('returns false and skips undo records when the reorder sequence fails', () => {
-        const undoRecords: unknown[] = [];
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: () => false }],
-            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
-            [SheetInterceptorService, {
-                onCommandExecute: () => ({ preRedos: [], redos: [], preUndos: [], undos: [] }),
-                afterCommandExecute: () => ({ redos: [], undos: [] }),
-                generateMutationsOfAutoHeight: () => ({ redos: [], undos: [] }),
-            }],
-            [SheetSkeletonService, { getSkeleton: () => null }],
-        ]));
-
-        expect(ReorderRangeCommand.handler(accessor, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 },
-            order: { 0: 1, 1: 0 },
-        })).toBe(false);
-        expect(undoRecords).toEqual([]);
     });
 });

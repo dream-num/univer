@@ -27,7 +27,7 @@ import {
     VerticalAlign,
     WrapStrategy,
 } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Documents } from '../../../docs/document';
 import { setupRenderTestEnv } from '../../../../__tests__/render-test-utils';
 import { VERTICAL_ROTATE_ANGLE } from '../../../../basics/text-rotation';
@@ -105,23 +105,21 @@ function createFontCache(overrides?: Partial<any>) {
 
 function createSpreadsheetSkeleton() {
     const overflowCache = new ObjectMatrix<any>();
-    const worksheet = {
-        getRowVisible: vi.fn(() => true),
-        getColVisible: vi.fn(() => true),
-        getRowManager: () => ({ getRowHeight: () => 20 }),
-        getColumnWidth: vi.fn(() => 40),
-        getCell: vi.fn(() => ({ v: 'A', t: CellValueType.STRING })),
-        getMergeData: vi.fn(() => []),
-        getSpanModel: vi.fn(() => ({
-            getMergeDataIndex: vi.fn(() => -1),
-        })),
-        getMergedCellRange: vi.fn(() => []),
-    } as any;
+    const univer = new Univer();
+    onTestFinished(() => univer.dispose());
+    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+        id: 'font-test',
+        sheetOrder: ['sheet'],
+        sheets: {
+            sheet: { id: 'sheet', name: 'Sheet', rowCount: 3, columnCount: 3, defaultRowHeight: 20, defaultColumnWidth: 40, cellData: { 0: { 0: { v: 'A', t: CellValueType.STRING } } } },
+        },
+    });
+    const worksheet = workbook.getActiveSheet()!;
 
     return {
         worksheet,
-        getRowVisible: worksheet.getRowVisible,
-        getCell: worksheet.getCell,
+        getRowVisible: worksheet.getRowVisible.bind(worksheet),
+        getCell: worksheet.getCell.bind(worksheet),
         overflowCache,
         rowHeightAccumulation: [20, 40, 60],
         columnWidthAccumulation: [40, 80, 120],
@@ -828,15 +826,12 @@ describe('font extension', () => {
             }
             return { v: 'ok' };
         });
-        spreadsheetSkeleton.worksheet.getMergedCellRange = vi.fn(() => [{
+        spreadsheetSkeleton.worksheet.setMergeData([{
             startRow: 1,
             endRow: 1,
             startColumn: 1,
             endColumn: 1,
         }]);
-        spreadsheetSkeleton.worksheet.getSpanModel = vi.fn(() => ({
-            getMergeDataIndex: vi.fn((_row: number, _col: number) => 100),
-        }));
 
         const renderTextSpy = vi.spyOn(font, '_renderText').mockImplementation(() => undefined);
         const renderDocSpy = vi.spyOn(font, '_renderDocuments').mockImplementation(() => undefined);

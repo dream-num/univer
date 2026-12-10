@@ -30,6 +30,17 @@ describe('insert dimensions validation', () => {
 
     afterEach(() => testBed.univer.dispose());
 
+    it.each([InsertRowMutation, InsertColMutation])('withdraws shifted runtime owners without altering persisted insertion: $id', (mutation) => {
+        const worksheet = testBed.sheet.getActiveSheet()!;
+        const spans = worksheet.getSpanModel();
+        const merge = { startRow: 2, endRow: 4, startColumn: 2, endColumn: 3 };
+        spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['derived', [merge]]])));
+        const params = { unitId: testBed.sheet.getUnitId(), subUnitId: worksheet.getSheetId(), range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } };
+        expect(testBed.get(ICommandService).syncExecuteCommand(mutation.id, params)).toBe(true);
+        expect(worksheet.getMergedCell(3, 2)).toBeNull();
+        expect(worksheet.getSnapshot().mergeData).toEqual([]);
+    });
+
     it('rejects invalid insertion metadata before moving cells or changing counts', () => {
         const worksheet = testBed.sheet.getActiveSheet()!;
         const params = {

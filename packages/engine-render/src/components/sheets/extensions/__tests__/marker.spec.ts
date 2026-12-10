@@ -14,248 +14,114 @@
  * limitations under the License.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import type { ICellDataForSheetInterceptor, IObjectMatrixPrimitiveType, IWorkbookData, Workbook, Worksheet } from '@univerjs/core';
+import { BooleanNumber, ObjectMatrix, Univer, UniverInstanceType } from '@univerjs/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Marker } from '../marker';
 
 function createCtx() {
+    return { __mode: 'normal', save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), closePath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), fill: vi.fn(), fillStyle: '' } as any;
+}
+
+function createSkeleton(worksheet: Worksheet, cachedCell?: ICellDataForSheetInterceptor) {
+    const fontMatrix = new ObjectMatrix();
+    if (cachedCell) fontMatrix.setValue(0, 0, { cellData: cachedCell });
     return {
-        __mode: 'normal',
-        save: vi.fn(),
-        restore: vi.fn(),
-        beginPath: vi.fn(),
-        closePath: vi.fn(),
-        moveTo: vi.fn(),
-        lineTo: vi.fn(),
-        fill: vi.fn(),
-        fillStyle: '',
+        worksheet,
+        getRowVisible: worksheet.getRowVisible.bind(worksheet),
+        getCell: worksheet.getCell.bind(worksheet),
+        stylesCache: { fontMatrix },
+        rowColumnSegment: { startRow: 0, endRow: 9, startColumn: 0, endColumn: 9 },
+        getCellWithCoordByIndex: vi.fn((row: number, column: number) => {
+            const merge = worksheet.getMergedCell(row, column);
+            const bounds = merge ?? { startRow: row, endRow: row, startColumn: column, endColumn: column };
+            return { startX: column * 10, endX: column * 10 + 10, startY: row * 20, endY: row * 20 + 20, isMerged: !!merge, isMergedMainCell: !!merge && row === merge.startRow && column === merge.startColumn, mergeInfo: { ...bounds, startX: bounds.startColumn * 10, endX: (bounds.endColumn + 1) * 10, startY: bounds.startRow * 20, endY: (bounds.endRow + 1) * 20 } };
+        }),
     } as any;
 }
 
-function createCellInfo(overrides?: Partial<any>) {
-    return {
-        startX: 0,
-        startY: 0,
-        endX: 10,
-        endY: 20,
-        isMerged: false,
-        isMergedMainCell: false,
-        mergeInfo: {
-            startRow: 0,
-            endRow: 0,
-            startColumn: 0,
-            endColumn: 0,
-            startX: 0,
-            startY: 0,
-            endX: 10,
-            endY: 20,
-        },
-        ...overrides,
-    };
-}
-
-function createStylesCache(cellData?: unknown) {
-    return {
-        fontMatrix: {
-            getValue: vi.fn(() => cellData === undefined ? undefined : { cellData }),
-        },
-    };
-}
-
 describe('marker extension', () => {
+    let univer: Univer;
+    beforeEach(() => {
+        univer = new Univer();
+        univer.__getInjector().add([Marker]);
+    });
+    afterEach(() => univer.dispose());
+
+    function createWorksheet(cells: IObjectMatrixPrimitiveType<ICellDataForSheetInterceptor> = {}) {
+        return univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'markers',
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', name: 'Sheet', rowCount: 10, columnCount: 10, defaultRowHeight: 20, defaultColumnWidth: 10, cellData: cells } },
+        }).getActiveSheet()!;
+    }
+
     it('returns early in printing mode or missing worksheet', () => {
-        const marker = new Marker();
+        const marker = univer.__getInjector().get(Marker);
         const ctx = createCtx();
         ctx.__mode = 'printing';
-
         marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, {} as any, []);
         expect(ctx.fill).not.toHaveBeenCalled();
-
         ctx.__mode = 'normal';
         marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, { rowColumnSegment: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } } as any, []);
         expect(ctx.fill).not.toHaveBeenCalled();
     });
 
-    it('renders all four corner markers and skips hidden rows/cols', () => {
-        const marker = new Marker();
+    it('renders all four corners and leaves hidden rows undrawn', () => {
+        const marker = univer.__getInjector().get(Marker);
         const ctx = createCtx();
-
-        const worksheet = {
-            getMergeData: vi.fn(() => []),
-            getRowVisible: vi.fn(() => true),
-            getColVisible: vi.fn(() => true),
-            getCell: vi.fn(() => ({
-                markers: {
-                    tr: { size: 2, color: '#f00' },
-                    tl: { size: 2, color: '#0f0' },
-                    br: { size: 2, color: '#00f' },
-                    bl: { size: 2, color: '#333' },
-                },
-            })),
-        };
-        const skeleton = {
-            worksheet,
-            getRowVisible: worksheet.getRowVisible,
-            getCell: worksheet.getCell,
-            stylesCache: createStylesCache(),
-            rowColumnSegment: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
-            getCellWithCoordByIndex: vi.fn(() => createCellInfo()),
-        } as any;
-
-        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]);
+        const cell: ICellDataForSheetInterceptor = { markers: { tr: { size: 2, color: '#f00' }, tl: { size: 2, color: '#0f0' }, br: { size: 2, color: '#00f' }, bl: { size: 2, color: '#333' } } };
+        const worksheet = createWorksheet({ 0: { 0: cell } });
+        const skeleton = createSkeleton(worksheet);
+        const range = [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }];
+        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, range);
         expect(ctx.fill).toHaveBeenCalledTimes(4);
-        expect(ctx.save).not.toHaveBeenCalled();
-        expect(ctx.restore).not.toHaveBeenCalled();
-        expect(ctx.beginPath).toHaveBeenCalledTimes(4);
-        expect(ctx.moveTo).toHaveBeenCalledWith(10, 0);
-        expect(ctx.moveTo).toHaveBeenCalledWith(0, 0);
-        expect(ctx.moveTo).toHaveBeenCalledWith(10, 20);
-        expect(ctx.moveTo).toHaveBeenCalledWith(0, 20);
-
-        worksheet.getRowVisible.mockReturnValue(false);
-        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]);
+        expect(ctx.moveTo.mock.calls).toEqual([[10, 0], [0, 0], [10, 20], [0, 20]]);
+        worksheet.getRowManager().getRowOrCreate(0).hd = BooleanNumber.TRUE;
+        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, range);
         expect(ctx.fill).toHaveBeenCalledTimes(4);
     });
 
-    it('deduplicates merged cell marker drawing and respects diff ranges', () => {
-        const marker = new Marker();
+    it.each(['native', 'runtime'])('draws one marker at the outer corner of a %s merge and respects diff ranges', (kind) => {
+        const marker = univer.__getInjector().get(Marker);
         const ctx = createCtx();
-
-        const mergeInfo = {
-            startRow: 0,
-            endRow: 0,
-            startColumn: 0,
-            endColumn: 1,
-            startX: 0,
-            startY: 0,
-            endX: 20,
-            endY: 20,
-        };
-
-        const worksheet = {
-            getMergeData: vi.fn(() => [{
-                startRow: 0,
-                endRow: 0,
-                startColumn: 0,
-                endColumn: 1,
-            }]),
-            getRowVisible: vi.fn(() => true),
-            getColVisible: vi.fn(() => true),
-            getCell: vi.fn(() => ({
-                markers: {
-                    tr: { size: 3, color: '#f00' },
-                },
-            })),
-        };
-        const skeleton = {
-            worksheet,
-            getRowVisible: worksheet.getRowVisible,
-            getCell: worksheet.getCell,
-            stylesCache: createStylesCache(),
-            rowColumnSegment: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 },
-            getCellWithCoordByIndex: vi.fn((row: number, col: number) => {
-                if (col === 0) {
-                    return createCellInfo({ isMergedMainCell: true, mergeInfo });
-                }
-                return createCellInfo({ isMerged: true, mergeInfo });
-            }),
-        } as any;
-
-        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 }]);
-        expect(ctx.fill).toHaveBeenCalledTimes(1);
-
+        const cell: ICellDataForSheetInterceptor = { markers: { tr: { size: 3, color: '#f00' } } };
+        const worksheet = createWorksheet({ 0: { 0: cell, 1: cell } });
+        const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 };
+        if (kind === 'native') {
+            worksheet.setMergeData([range]);
+        } else {
+            const spans = worksheet.getSpanModel();
+            spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['source', [range]]])));
+        }
+        const skeleton = createSkeleton(worksheet);
+        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [range]);
+        expect(ctx.fill).toHaveBeenCalledOnce();
+        expect(ctx.moveTo).toHaveBeenCalledWith(20, 0);
         marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }]);
-        expect(ctx.fill).toHaveBeenCalledTimes(1);
+        expect(ctx.fill).toHaveBeenCalledOnce();
     });
 
-    it('only visits diff range cells while drawing incremental scroll markers', () => {
-        const marker = new Marker();
+    it('draws markers only in the incremental scroll diff', () => {
+        const marker = univer.__getInjector().get(Marker);
         const ctx = createCtx();
-
-        const worksheet = {
-            getMergeData: vi.fn(() => []),
-            getRowVisible: vi.fn(() => true),
-            getColVisible: vi.fn(() => true),
-            getCell: vi.fn((row: number) => row === 5
-                ? {
-                    markers: {
-                        tr: { size: 2, color: '#f00' },
-                    },
-                }
-                : undefined),
-        };
-        const skeleton = {
-            worksheet,
-            getRowVisible: worksheet.getRowVisible,
-            getCell: worksheet.getCell,
-            stylesCache: createStylesCache(),
-            rowColumnSegment: { startRow: 0, endRow: 9, startColumn: 0, endColumn: 0 },
-            getCellWithCoordByIndex: vi.fn((row: number) => createCellInfo({
-                mergeInfo: {
-                    startRow: row,
-                    endRow: row,
-                    startColumn: 0,
-                    endColumn: 0,
-                    startX: 0,
-                    startY: row * 20,
-                    endX: 10,
-                    endY: row * 20 + 20,
-                },
-            })),
-        } as any;
-
-        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 5, endRow: 5, startColumn: 0, endColumn: 0 }]);
-
-        expect(worksheet.getCell).toHaveBeenCalledTimes(1);
-        expect(worksheet.getCell).toHaveBeenCalledWith(5, 0);
-        expect(ctx.fill).toHaveBeenCalledTimes(1);
+        const worksheet = createWorksheet({ 0: { 0: { markers: { tr: { size: 2, color: '#f00' } } } }, 5: { 0: { markers: { tr: { size: 2, color: '#f00' } } } } });
+        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, createSkeleton(worksheet), [{ startRow: 5, endRow: 5, startColumn: 0, endColumn: 0 }]);
+        expect(ctx.fill).toHaveBeenCalledOnce();
+        expect(ctx.moveTo).toHaveBeenCalledWith(10, 100);
     });
 
-    it('skips coordinate calculation for no-merge cells without markers', () => {
-        const marker = new Marker();
+    it('skips coordinates for cells without markers and uses intercepted style-cache markers', () => {
+        const marker = univer.__getInjector().get(Marker);
         const ctx = createCtx();
-        const worksheet = {
-            getMergeData: vi.fn(() => []),
-            getRowVisible: vi.fn(() => true),
-            getColVisible: vi.fn(() => true),
-            getCell: vi.fn(() => ({ v: 'plain' })),
-        };
-        const skeleton = {
-            worksheet,
-            getRowVisible: worksheet.getRowVisible,
-            getCell: worksheet.getCell,
-            stylesCache: createStylesCache(),
-            rowColumnSegment: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
-            getCellWithCoordByIndex: vi.fn(() => createCellInfo()),
-        } as any;
-
-        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]);
-
+        const worksheet = createWorksheet({ 0: { 0: { v: 'plain' } } });
+        const range = [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }];
+        const skeleton = createSkeleton(worksheet);
+        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, range);
         expect(skeleton.getCellWithCoordByIndex).not.toHaveBeenCalled();
         expect(ctx.fill).not.toHaveBeenCalled();
-    });
-
-    it('reuses intercepted marker data from the style cache', () => {
-        const marker = new Marker();
-        const ctx = createCtx();
-        const cachedCell = { markers: { tr: { size: 2, color: '#f00' } } };
-        const worksheet = {
-            getMergeData: vi.fn(() => []),
-            getRowVisible: vi.fn(() => true),
-            getColVisible: vi.fn(() => true),
-            getCell: vi.fn(() => ({ v: 'raw' })),
-        };
-        const skeleton = {
-            worksheet,
-            getRowVisible: worksheet.getRowVisible,
-            getCell: worksheet.getCell,
-            stylesCache: createStylesCache(cachedCell),
-            rowColumnSegment: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
-            getCellWithCoordByIndex: vi.fn(() => createCellInfo()),
-        } as any;
-
-        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, skeleton, [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]);
-
-        expect(worksheet.getCell).not.toHaveBeenCalled();
+        marker.draw(ctx, { scaleX: 1, scaleY: 1 } as any, createSkeleton(worksheet, { markers: { tr: { size: 2, color: '#f00' } } }), range);
         expect(ctx.fill).toHaveBeenCalledOnce();
+        expect(ctx.moveTo).toHaveBeenCalledWith(10, 0);
     });
 });

@@ -189,6 +189,7 @@ export const AddWorksheetMergeCommand: ICommand = {
         const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);
         const ranges = getAddMergeMutationRangeByType(selections, params.value);
+        if (ranges.some((range) => worksheet.getSpanModel().hasRuntimeSpansInRange(range))) return false;
 
         // First we should check if there are values in the going-to-be-merged cells.
         const willClearSomeCell = checkCellContentInRanges(worksheet, ranges);

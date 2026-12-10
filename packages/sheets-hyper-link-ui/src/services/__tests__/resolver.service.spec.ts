@@ -26,6 +26,7 @@ import {
     RANGE_TYPE,
     Univer,
     UniverInstanceType,
+    WorksheetHiddenState,
 } from '@univerjs/core';
 import { DefinedNamesService, IDefinedNamesService } from '@univerjs/engine-formula';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
@@ -105,16 +106,14 @@ class TestUniverInstanceService {
 }
 
 function createWorksheet(sheetId: string, options?: { hidden?: boolean }) {
-    return {
-        getSheetId: () => sheetId,
-        getMergeData: () => [{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 2 }],
-        getMergedCell: (row: number, col: number) => row === 1 && col >= 1 && col <= 2
-            ? { startRow: 1, endRow: 1, startColumn: 1, endColumn: 2 }
-            : null,
-        getMaxColumns: () => 10,
-        getMaxRows: () => 10,
-        isSheetHidden: () => !!options?.hidden,
-    };
+    const univer = new Univer({ locale: LocaleType.EN_US });
+    onTestFinished(() => univer.dispose());
+    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+        id: 'unit-1',
+        sheetOrder: [sheetId],
+        sheets: { [sheetId]: { id: sheetId, rowCount: 10, columnCount: 10, hidden: options?.hidden ? WorksheetHiddenState.HIDDEN : WorksheetHiddenState.VISIBLE, mergeData: [{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 2 }] } },
+    });
+    return workbook.getActiveSheet()!;
 }
 
 function createWorkbook(options?: {
@@ -154,7 +153,7 @@ function createResolver() {
 const originalOpen = window.open;
 const waitForNavigationJobs = () => new Promise((resolve) => setTimeout(resolve));
 
-function createSelectionResolverTestBed() {
+function createSelectionResolverTestBed(runtime = false) {
     const univer = new Univer({ locale: LocaleType.EN_US });
     onTestFinished(() => univer.dispose());
     const injector = univer.__getInjector();
@@ -171,6 +170,12 @@ function createSelectionResolverTestBed() {
         sheets: { sheet1: { id: 'sheet1', rowCount: 20, columnCount: 20, mergeData: [merge] } },
     });
     const commands = injector.get(ICommandService);
+    if (runtime) {
+        const worksheet = workbook.getActiveSheet()!;
+        worksheet.setMergeData([]);
+        const spans = worksheet.getSpanModel();
+        spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['derived-report', [merge]]])));
+    }
     commands.registerCommand(SetSelectionsOperation);
     commands.registerCommand(ScrollToRangeOperation);
     commands.syncExecuteCommand(SetSelectionsOperation.id, {
@@ -186,10 +191,10 @@ describe('SheetsHyperLinkResolverService', () => {
         window.open = originalOpen;
     });
 
-    it.each([undefined, RANGE_TYPE.NORMAL])(
-        'restores the merged selection when cancel navigates to its top-left cell with range type %s',
-        async (rangeType) => {
-            const { injector, workbook, merge } = createSelectionResolverTestBed();
+    it.each([undefined, RANGE_TYPE.NORMAL].flatMap((rangeType) => [false, true].map((runtime) => ({ rangeType, runtime }))))(
+        'restores the merged selection on cancel (range type: $rangeType; runtime: $runtime)',
+        async ({ rangeType, runtime }) => {
+            const { injector, workbook, merge } = createSelectionResolverTestBed(runtime);
             const resolver = injector.get(SheetsHyperLinkResolverService);
             const range: IRange = { startRow: 2, endRow: 2, startColumn: 3, endColumn: 3 };
             if (rangeType !== undefined) {
@@ -202,7 +207,7 @@ describe('SheetsHyperLinkResolverService', () => {
                 ...merge,
                 rangeType: RANGE_TYPE.NORMAL,
             });
-            expect(workbook.getActiveSheet().getMergeData()).toEqual([merge]);
+            expect(workbook.getActiveSheet().getMergeData()).toEqual(runtime ? [] : [merge]);
             expect(injector.get(SheetsSelectionsService).getCurrentLastSelection()?.primary).toEqual(
                 expect.objectContaining({ ...merge, actualRow: 2, actualColumn: 3, isMerged: true, isMergedMainCell: true })
             );

@@ -104,6 +104,19 @@ describe('Test FWorksheet', () => {
     let commandService: ICommandService;
     let univerAPI: FUniver;
 
+    it('exposes derived merges consistently without changing the raw sheet snapshot', () => {
+        const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+        const worksheet = workbook.getActiveSheet()!;
+        const range = { startRow: 4, endRow: 6, startColumn: 2, endColumn: 2 };
+        const spans = worksheet.getSpanModel();
+        spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['derived-report', [range]]])));
+        const facade = univerAPI.getActiveWorkbook()!.getActiveSheet()!;
+        expect(facade.getMergeData().map((item) => item.getA1Notation())).toContain('C5:C7');
+        expect(facade.getMergedRanges().map((item) => item.getA1Notation())).toContain('C5:C7');
+        expect(facade.getCellMergeData(5, 2)?.getA1Notation()).toBe('C5:C7');
+        expect(worksheet.getSnapshot().mergeData).not.toContainEqual(range);
+    });
+
     let setSelection: (startRow: number, endRow: number, startColumn: number, endColumn: number) => void;
 
     beforeEach(() => {

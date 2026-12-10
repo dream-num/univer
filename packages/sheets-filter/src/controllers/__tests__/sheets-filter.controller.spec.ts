@@ -20,7 +20,7 @@ import type { IWorkbookData, Workbook } from '@univerjs/core';
 import { ICommandService, Inject, Injector, IUniverInstanceService, LocaleService, LocaleType, Plugin, RANGE_TYPE, RedoCommandId, sequenceExecute, UndoCommand, UndoCommandId, Univer, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { CopySheetCommand, InsertColByRangeCommand, InsertColMutation, InsertRowByRangeCommand, InsertSheetMutation, MoveColsCommand, MoveColsMutation, MoveRangeCommand, MoveRangeMutation, MoveRowsCommand, MoveRowsMutation, RangeThemeStyle, RefRangeService, RemoveColByRangeCommand, RemoveColCommand, RemoveColMutation, RemoveRowByRangeCommand, RemoveRowCommand, RemoveRowMutation, SetRangeValuesMutation, SetSelectionsOperation, SheetInterceptorService, SheetLazyExecuteScheduleService, SheetRangeThemeModel, SheetsSelectionsService, UniverSheetsPlugin, ZebraCrossingCacheController } from '@univerjs/sheets';
+import { CopySheetCommand, InsertColByRangeCommand, InsertColMutation, InsertRowByRangeCommand, InsertSheetMutation, MoveColsCommand, MoveColsMutation, MoveRangeCommand, MoveRangeMutation, MoveRowsCommand, MoveRowsMutation, RangeThemeStyle, RefRangeService, RemoveColByRangeCommand, RemoveColCommand, RemoveColMutation, RemoveRowByRangeCommand, RemoveRowCommand, RemoveRowMutation, SetRangeValuesMutation, SetRowHiddenMutation, SetSelectionsOperation, SheetInterceptorService, SheetLazyExecuteScheduleService, SheetRangeThemeModel, SheetsSelectionsService, UniverSheetsPlugin, ZebraCrossingCacheController } from '@univerjs/sheets';
 import { SHEET_FILTER_SNAPSHOT_ID, SheetsFilterService } from '../../services/sheet-filter.service';
 import { SheetsFilterController } from '../sheets-filter.controller';
 import { UniverSheetsFilterPlugin } from '../../plugin';
@@ -378,6 +378,106 @@ describe('test controller of sheets filter', () => {
             expect(themes.getCellStyle(firstTarget.unitId, firstTarget.subUnitId, 4, 0)?.bd?.b).toBeUndefined();
         } finally {
             headless.dispose();
+        }
+    });
+
+    it('invalidates last-row theme border after MoveRowsCommand moves a row past a hidden row without sheet switching', async () => {
+        const headless = new Univer();
+        try {
+            const locale = headless.__getInjector().get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            headless.registerPlugin(UniverSheetsPlugin);
+            headless.registerPlugin(UniverSheetsFilterPlugin);
+            const base = testWorkbookDataWithFilterFactory();
+            base.sheetOrder = ['sheet1', 'sheet2'];
+            base.sheets.sheet1.rowCount = 12;
+            base.sheets.sheet2 = { id: 'sheet2', name: 'Sheet2', rowCount: 10, columnCount: 4, cellData: {} };
+            const book = headless.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, base);
+            const injector = headless.__getInjector();
+            injector.get(IUniverInstanceService).focusUnit(base.id);
+            const commands = injector.get(ICommandService);
+            const themes = injector.get(SheetRangeThemeModel);
+            const target = { unitId: base.id, subUnitId: 'sheet1' };
+
+            expect(commands.syncExecuteCommand(SetSheetsFilterRangeMutation.id, {
+                ...target,
+                range: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 },
+            })).toBe(true);
+
+            const theme = new RangeThemeStyle('move-rows-last-border', {
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            });
+            themes.registerRangeThemeStyle(target.unitId, theme);
+            themes.registerRangeThemeRule(theme.getName(), {
+                ...target,
+                range: { startRow: 3, endRow: 6, startColumn: 0, endColumn: 2 },
+            });
+
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                ...target,
+                ranges: [{ startRow: 7, endRow: 7, startColumn: 0, endColumn: 2 }],
+            })).toBe(true);
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 6, 0)?.bd?.b).toBeDefined();
+
+            const sheet1 = book.getSheetBySheetId('sheet1')!;
+            expect(await commands.executeCommand(MoveRowsCommand.id, {
+                ...target,
+                range: { startRow: 6, endRow: 6, startColumn: 0, endColumn: 2, rangeType: RANGE_TYPE.ROW },
+                fromRange: { startRow: 6, endRow: 6, startColumn: 0, endColumn: 2 },
+                toRange: { startRow: 8, endRow: 8, startColumn: 0, endColumn: 2 },
+            })).toBe(true);
+            expect(sheet1.getRowRawVisible(6)).toBe(false);
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 5, 0)?.bd?.b).toBeDefined();
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 6, 0)?.bd?.b).toBeUndefined();
+
+            // Switching sheets away and back must keep zero visibility invalidations.
+            const getRowVisible = vi.spyOn(sheet1, 'getRowVisible');
+            book.setActiveSheet(book.getSheetBySheetId('sheet2')!);
+            book.setActiveSheet(sheet1);
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 5, 0)?.bd?.b).toBeDefined();
+            expect(getRowVisible).not.toHaveBeenCalled();
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 6, 0)?.bd?.b).toBeDefined();
+            expect(themes.getCellStyle(target.unitId, target.subUnitId, 5, 0)?.bd?.b).toBeUndefined();
+        } finally {
+            headless.dispose();
+        }
+    });
+
+    it('disposes replaced filter models and emits invalidation after removing a filter model', () => {
+        const filterService = get(SheetsFilterService);
+        const target = { unitId: 'test', subUnitId: 'sheet1' };
+        const initialModel = filterService.ensureFilterModel(target.unitId, target.subUnitId);
+        const events: Array<{ unitId: string; subUnitId: string; hasModel: boolean }> = [];
+        const sub = filterService.filterRowsChanged$.subscribe((event) => {
+            events.push({
+                ...event,
+                hasModel: filterService.getFilterModel(event.unitId, event.subUnitId) !== null,
+            });
+        });
+
+        try {
+            events.length = 0;
+            expect(filterService.removeFilterModel(target.unitId, target.subUnitId)).toBe(true);
+            expect(events).toEqual([{ unitId: target.unitId, subUnitId: target.subUnitId, hasModel: false }]);
+
+            // Mutating the disposed model must never emit again.
+            events.length = 0;
+            initialModel.filteredOutRows = new Set([2]);
+            expect(events).toEqual([]);
+
+            // Re-creating a filter model emits once and tracks subsequent updates cleanly.
+            const nextModel = filterService.ensureFilterModel(target.unitId, target.subUnitId);
+            expect(events).toEqual([{ unitId: target.unitId, subUnitId: target.subUnitId, hasModel: true }]);
+
+            events.length = 0;
+            nextModel.filteredOutRows = new Set([3]);
+            expect(events).toEqual([{ unitId: target.unitId, subUnitId: target.subUnitId, hasModel: true }]);
+        } finally {
+            sub.unsubscribe();
         }
     });
 

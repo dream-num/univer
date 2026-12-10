@@ -22,10 +22,12 @@ import {
     RangeThemeInterceptorId,
     RangeThemeStyle,
     RemoveRowByRangeCommand,
+    SetRowHiddenMutation,
     SheetInterceptorService,
     SheetRangeThemeModel,
     SheetRangeThemeService,
     UniverSheetsPlugin,
+    ZebraCrossingCacheController,
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
@@ -90,6 +92,75 @@ describe('SheetsTableThemeController', () => {
         const range = { startRow: 5, endRow: 8, startColumn: 2, endColumn: 3 };
         manager.moveTable('book', id, 'sheet', range);
         expect(service.getAppliedRangeThemeStyle({ unitId: 'book', subUnitId: 'sheet', range })).toBe('table-default-1');
+    });
+
+    it('reuses sheet row visibility across repeated table theme switches while still invalidating on hidden rows and deleting on table removal', () => {
+        const injector = univer.__getInjector();
+        const commands = injector.get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        injector.add([ZebraCrossingCacheController]);
+        injector.get(ZebraCrossingCacheController);
+
+        const sheet = workbook.getActiveSheet();
+        const rowCount = 200_000;
+        sheet.setRowCount(rowCount);
+
+        const model = injector.get(SheetRangeThemeModel);
+        const themes = [
+            { name: 'perf-theme-0', bg: '#111111' },
+            { name: 'perf-theme-1', bg: '#222222' },
+            { name: 'perf-theme-2', bg: '#333333' },
+            { name: 'perf-theme-3', bg: '#444444' },
+            { name: 'perf-theme-4', bg: '#555555' },
+        ];
+        for (const item of themes) {
+            model.registerDefaultRangeTheme(new RangeThemeStyle(item.name, {
+                firstRowStyle: { bg: { rgb: item.bg } },
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            }));
+        }
+
+        const range = { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 };
+        const id = manager.addTable('book', 'sheet', 'Orders', range, ['Name', 'Amount'], undefined, { tableStyleId: 'perf-theme-0' });
+        expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe('#111111');
+        expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeDefined();
+
+        const getRowVisible = vi.spyOn(sheet, 'getRowVisible');
+        const scanVisibility = vi.spyOn(model, 'refreshSheetRowVisibleFuncSet');
+
+        // Switching the sole table's theme 3 times on a 200k-row sheet must not rescan row visibility.
+        for (let index = 1; index <= 3; index++) {
+            manager.setTableByConfig('book', id, { theme: themes[index].name });
+            expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe(themes[index].bg);
+            expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeDefined();
+        }
+        expect(getRowVisible).not.toHaveBeenCalled();
+        expect(scanVisibility).not.toHaveBeenCalled();
+
+        // Hiding a row before switching theme must still invalidate visibility and update the last-row border.
+        expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+            unitId: 'book',
+            subUnitId: 'sheet',
+            ranges: [{ startRow: 3, endRow: 3, startColumn: 0, endColumn: 1 }],
+        })).toBe(true);
+        manager.setTableByConfig('book', id, { theme: 'perf-theme-4' });
+        expect(getRowVisible).not.toHaveBeenCalled();
+
+        expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe('#555555');
+        expect(model.getCellStyle('book', 'sheet', 2, 0)?.bd?.b).toBeDefined();
+        expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeUndefined();
+        expect(scanVisibility).toHaveBeenCalledTimes(1);
+        expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+
+        // Truly deleting the sole table cleans up cached visibility, so a later table re-scans current state.
+        getRowVisible.mockClear();
+        scanVisibility.mockClear();
+        manager.deleteTable('book', id);
+        sheet.getRowManager().getRowOrCreate(2).hd = BooleanNumber.TRUE;
+        manager.addTable('book', 'sheet', 'Orders2', range, ['Name', 'Amount'], undefined, { tableStyleId: 'perf-theme-0' });
+        expect(model.getCellStyle('book', 'sheet', 1, 0)?.bd?.b).toBeDefined();
+        expect(model.getCellStyle('book', 'sheet', 2, 0)?.bd?.b).toBeUndefined();
+        expect(scanVisibility).toHaveBeenCalledTimes(1);
     });
 
     it('keeps unformatted tables and nonmatching regions on the ordinary theme path', () => {

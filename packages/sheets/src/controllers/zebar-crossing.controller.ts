@@ -15,13 +15,17 @@
  */
 
 import { Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
-import type { IInsertRowMutationParams, IRemoveRowsMutationParams } from '../basics';
-import type { ISetRowHiddenMutationParams, ISetRowVisibleMutationParams } from '../commands/mutations/set-row-visible.mutation';
-import type { ISetWorksheetRowHeightMutationParams } from '../commands/mutations/set-worksheet-row-height.mutation';
+import type { ISetRowDataMutationParams } from '../commands/mutations/set-row-data.mutation';
 import { InsertRowMutation } from '../commands/mutations/insert-row-col.mutation';
+import { MoveRowsMutation } from '../commands/mutations/move-rows-cols.mutation';
 import { RemoveRowMutation } from '../commands/mutations/remove-row-col.mutation';
+import { SetRowDataMutation } from '../commands/mutations/set-row-data.mutation';
 import { SetRowHiddenMutation, SetRowVisibleMutation } from '../commands/mutations/set-row-visible.mutation';
-import { SetWorksheetRowHeightMutation } from '../commands/mutations/set-worksheet-row-height.mutation';
+import { SetWorksheetRowCountMutation } from '../commands/mutations/set-worksheet-row-count.mutation';
+import {
+    SetWorksheetRowHeightMutation,
+    SetWorksheetRowIsAutoHeightMutation,
+} from '../commands/mutations/set-worksheet-row-height.mutation';
 import { SheetRangeThemeModel } from '../models/range-theme-model';
 
 export class ZebraCrossingCacheController extends Disposable {
@@ -43,6 +47,19 @@ export class ZebraCrossingCacheController extends Disposable {
         this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId);
     }
 
+    private _hasRowVisibilityChange(rowData: ISetRowDataMutationParams['rowData']): boolean {
+        for (const key in rowData) {
+            if (!Object.prototype.hasOwnProperty.call(rowData, key)) {
+                continue;
+            }
+            const row = rowData[key];
+            if (row == null || 'hd' in row || 'h' in row || 'ia' in row) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private _initializeCommandListener() {
         this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
             const { id } = commandInfo;
@@ -50,39 +67,26 @@ export class ZebraCrossingCacheController extends Disposable {
             let subUnitId: string | undefined;
             switch (id) {
                 case InsertRowMutation.id:
-                    {
-                        const params = commandInfo.params as IInsertRowMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
-                    break;
+                case MoveRowsMutation.id:
                 case SetRowVisibleMutation.id:
-                    {
-                        const params = commandInfo.params as ISetRowVisibleMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
-                    break;
                 case SetRowHiddenMutation.id:
-                    {
-                        const params = commandInfo.params as ISetRowHiddenMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
-                    break;
                 case RemoveRowMutation.id:
+                case SetWorksheetRowHeightMutation.id:
+                case SetWorksheetRowIsAutoHeightMutation.id:
+                case SetWorksheetRowCountMutation.id:
                     {
-                        const params = commandInfo.params as IRemoveRowsMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
+                        const params = commandInfo.params as { unitId?: string; subUnitId?: string } | undefined;
+                        unitId = params?.unitId;
+                        subUnitId = params?.subUnitId;
                     }
                     break;
-                case SetWorksheetRowHeightMutation.id:
+                case SetRowDataMutation.id:
                     {
-                        // only row height change 0 from non-zero or vice versa will trigger the cache update， we can perform in the future
-                        const params = commandInfo.params as ISetWorksheetRowHeightMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
+                        const params = commandInfo.params as ISetRowDataMutationParams | undefined;
+                        if (params?.rowData && this._hasRowVisibilityChange(params.rowData)) {
+                            unitId = params.unitId;
+                            subUnitId = params.subUnitId;
+                        }
                     }
                     break;
                 default:

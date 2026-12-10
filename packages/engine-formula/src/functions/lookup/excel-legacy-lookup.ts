@@ -18,11 +18,14 @@ import type { ArrayValueObject } from '../../engine/value-object/array-value-obj
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { createNewArray, expandArrayValueObject } from '../../engine/utils/array-object';
+import { isWildcard } from '../../engine/utils/compare';
 import { createSortCompare } from '../../engine/utils/sort-compare';
 import { isSingleValueObject } from '../../engine/utils/value-object';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
+import { findIndexedTextPosition } from './exact-lookup-index';
+import { findEscapedTextPosition } from './excel-match';
 
 function firstValue(value: BaseValueObject): BaseValueObject {
     return value.isArray() ? (value as ArrayValueObject).getFirstCell() : value;
@@ -88,7 +91,26 @@ function approximatePosition(
     return found;
 }
 
-function exactPosition(length: number, at: (index: number) => BaseValueObject, query: BaseValueObject): number | undefined {
+function exactPosition(
+    length: number,
+    at: (index: number) => BaseValueObject,
+    query: BaseValueObject,
+    table: ArrayValueObject,
+    horizontal: boolean
+): number | undefined {
+    if (query.isString()) {
+        const text = String(query.getValue());
+        if (text.includes('~')) {
+            return findEscapedTextPosition(length, at, text, false);
+        }
+        if (!isWildcard(text)) {
+            const position = findIndexedTextPosition(table, text, horizontal);
+            if (position !== null) {
+                return position;
+            }
+        }
+    }
+
     const queryRank = rank(query);
     for (let position = 0; position < length; position++) {
         const item = at(position);
@@ -168,7 +190,9 @@ export abstract class ExcelLegacyLookup extends BaseFunction {
         const searchAxis = this._horizontal ? table.getColumnCount() : table.getRowCount();
         const at = (position: number) => (this._horizontal ? table.get(0, position) : table.get(position, 0)) ?? NullValueObject.create();
         const value = key.isNull() ? NumberValueObject.create(0) : key;
-        const position = approximate ? approximatePosition(searchAxis, at, value, compare) : exactPosition(searchAxis, at, value);
+        const position = approximate
+            ? approximatePosition(searchAxis, at, value, compare)
+            : exactPosition(searchAxis, at, value, table, this._horizontal);
         if (position === undefined) return ErrorValueObject.create(ErrorType.NA);
         if (index < 1) return ErrorValueObject.create(ErrorType.VALUE);
         if (index > (this._horizontal ? table.getRowCount() : table.getColumnCount())) {

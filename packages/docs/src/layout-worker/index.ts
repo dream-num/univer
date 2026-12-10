@@ -34,6 +34,7 @@ import type {
     IDocLayoutStepResult,
 } from '../services/doc-layout-executor.service';
 import type { IDocsLayoutFontFace, IUniverDocsLayoutWorkerConfig } from './config/config';
+import type { IDocumentFontContext } from './document-font-metrics';
 import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
 import pkg from '../../package.json';
 import { UniverDocsPlugin } from '../plugin';
@@ -104,14 +105,16 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     private _workerFailure: Promise<never> | null = null;
     private _initialization: Promise<void>;
     private _initialized = false;
+    referenceLayoutId: string | null | undefined = null;
     private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    private readonly _fontFamilies = new Map<string, Set<string>>();
+    private readonly _fontFamilies = new Map<string, { families: Set<string>; context: IDocumentFontContext }>();
     private readonly _fontLoader = new DocsLayoutFontLoader();
 
     constructor(
         private readonly _workerFactory: () => Worker,
         private readonly _requestTimeoutMs = DEFAULT_DOCS_LAYOUT_WORKER_REQUEST_TIMEOUT_MS,
-        private readonly _fontFaces: IDocsLayoutFontFace[] = []
+        private readonly _fontFaces: IDocsLayoutFontFace[] = [],
+        private readonly _expectedReferenceLayoutId?: string
     ) {
         super();
         this.disposeWithMe(this._fontLoader);
@@ -138,8 +141,9 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
 
     createSession(request: IDocLayoutCreateSessionRequest): Promise<void> {
         const families = new Set<string>();
-        collectDocumentFontFamilies(request.snapshot, families);
-        this._fontFamilies.set(request.unitId, families);
+        const context = { documentStyle: request.snapshot.documentStyle, locale: request.locale, seen: new Set<string>() };
+        collectDocumentFontFamilies(request.snapshot, families, context);
+        this._fontFamilies.set(request.unitId, { families, context });
         const measuredRequest = { ...request, normalFontLineHeights: measureDocumentFontFamilies(families) };
         if (this._initialized) {
             return this._withTimeout(this._getRuntime().createSession(measuredRequest), 'create session');
@@ -152,13 +156,13 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
 
     async startLayout(request: IDocLayoutStartRequest): Promise<IDocLayoutStartResult> {
         await this._initialization;
-        const families = this._fontFamilies.get(request.unitId);
-        if (families != null) {
-            collectDocumentFontFamilies(request.mutations, families);
+        const fonts = this._fontFamilies.get(request.unitId);
+        if (fonts != null) {
+            collectDocumentFontFamilies(request.mutations, fonts.families, fonts.context);
         }
-        const measuredRequest = families == null
+        const measuredRequest = fonts == null
             ? request
-            : { ...request, normalFontLineHeights: measureDocumentFontFamilies(families) };
+            : { ...request, normalFontLineHeights: measureDocumentFontFamilies(fonts.families) };
         return this._withTimeout(this._getRuntime().startLayout(measuredRequest), 'start layout');
     }
 
@@ -243,8 +247,10 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         );
         try {
             await this._withTimeout(this._runtime.initialize(this._fontFaces), 'load Worker fonts');
-            await this._withTimeout(this._verifyCapabilities(), 'verify capabilities');
+            const referenceLayoutId = await this._withTimeout(this._verifyCapabilities(), 'verify capabilities');
             this.ensureNotDisposed();
+            if (this._worker !== worker) throw new Error('Document layout Worker was replaced during initialization.');
+            this.referenceLayoutId = referenceLayoutId;
             this._initialized = true;
         } catch (error) {
             if (this._worker === worker) {
@@ -275,6 +281,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     }
 
     private _disposeRuntime(): void {
+        this.referenceLayoutId = null;
         this._fontFamilies.clear();
         this._initialized = false;
         this._workerFailure = null;
@@ -308,10 +315,13 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         });
     }
 
-    private async _verifyCapabilities(): Promise<void> {
+    private async _verifyCapabilities(): Promise<string | undefined> {
         const capabilities = await this._getRuntime().getCapabilities();
         if (capabilities.protocolVersion !== DOCS_LAYOUT_WORKER_PROTOCOL_VERSION) {
             throw new DocsLayoutWorkerCapabilityError('Document layout Worker protocol version mismatch.');
+        }
+        if (this._expectedReferenceLayoutId && capabilities.referenceLayoutId !== this._expectedReferenceLayoutId) {
+            throw new Error('Document layout Worker reference provider does not match the configured provider.');
         }
         if (!capabilities.offscreenCanvas || !capabilities.structuredClone) {
             throw new DocsLayoutWorkerCapabilityError(
@@ -337,6 +347,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
                 'Document layout Worker font metrics differ from the main rendering context.'
             );
         }
+        return capabilities.referenceLayoutId;
     }
 }
 
@@ -371,7 +382,7 @@ export class UniverDocsLayoutWorkerPlugin extends Plugin {
             throw new RangeError('[UniverDocsLayoutWorkerPlugin]: requestTimeoutMs must be a positive finite number.');
         }
 
-        const client = new DocsLayoutWorkerClientService(this._config.workerFactory, requestTimeoutMs, this._config.fontFaces);
+        const client = new DocsLayoutWorkerClientService(this._config.workerFactory, requestTimeoutMs, this._config.fontFaces, this._config.referenceLayoutId);
         this._injector.add([DocsLayoutWorkerClientService, { useValue: client }]);
         this.disposeWithMe(client);
         this.disposeWithMe(this._layoutExecutorService.register(client));

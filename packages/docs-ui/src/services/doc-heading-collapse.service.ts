@@ -148,7 +148,7 @@ export class DocHeadingCollapseService extends Disposable implements IRenderModu
                 if (heading.startOffset >= heading.endOffset || viewModel.getCollapsedHeadingAtOffset(heading.paragraphIndex)) {
                     continue;
                 }
-                const bound = this._eventManager.findParagraphBoundByIndex(heading.paragraphIndex);
+                const bound = this._eventManager.findHeadingBoundByIndex(heading.paragraphIndex);
                 if (!bound || bound.segmentId) {
                     continue;
                 }

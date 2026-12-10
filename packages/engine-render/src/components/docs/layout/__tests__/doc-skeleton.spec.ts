@@ -16,6 +16,7 @@
 
 import type { IDocumentData, IParagraph } from '@univerjs/core';
 import {
+    AlignTypeV,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -32,6 +33,7 @@ import {
     LocaleService,
     LocaleType,
     NamedStyleType,
+    NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PageOrientType,
@@ -62,8 +64,13 @@ import { registerDocumentLayoutPresentation } from '../../document-layout-presen
 import { registerDocumentReferenceLayoutResolver } from '../../document-reference-layout';
 import { setDocsTableRenderViewportProvider } from '../../table-render-viewport';
 import { DocumentViewModel } from '../../view-model/document-view-model';
+import {
+    createDocumentLayoutTestBed,
+    createParagraphLayoutTestBed,
+    createUnequalColumnTableTestBed,
+} from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
-import { serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
+import { hydrateDocumentSkeletonPageMaterializationPlaceholder, serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
 import { Hyphen } from '../hyphenation/hyphen';
 import { Lang } from '../hyphenation/lang';
 import { PATTERN_LOADERS } from '../hyphenation/pattern-loaders.gen';
@@ -1406,6 +1413,165 @@ describe('doc skeleton', () => {
         FontCache.invalidateMetrics(() => true);
     });
 
+    it.each([GridType.LINES, GridType.LINES_AND_CHARS])('keeps Word header and footer outside the body grid (%s)', (gridType) => {
+        mockCanvasTextMetrics();
+        const story = (text: string) => ({
+            dataStream: `${text}\n`,
+            paragraphs: [...text.matchAll(/\r/g)].map((match) => ({
+                startIndex: match.index!,
+                paragraphId: `p-${match.index}`,
+                paragraphStyle: {
+                    lineSpacing: 1,
+                    spacingRule: SpacingRule.AUTO,
+                    snapToGrid: BooleanNumber.TRUE,
+                },
+            })),
+            sectionBreaks: [{ startIndex: text.length, sectionId: 'section' }],
+        });
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'word-story-grid',
+            body: {
+                ...story('Body\rGrid\r'),
+                sectionBreaks: [{
+                    startIndex: 'Body\rGrid\r'.length,
+                    sectionId: 'body',
+                    gridType,
+                    linePitch: 40,
+                    charSpace: 20,
+                    defaultHeaderId: 'header',
+                    defaultFooterId: 'footer',
+                }],
+            },
+            headers: { header: { headerId: 'header', body: story('Header\rText\r') } },
+            footers: { footer: { footerId: 'footer', body: story('Footer\rText\r') } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginTop: 50,
+                marginBottom: 50,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+                textStyle: { ff: 'Arial', fs: 7.5 },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkStoryLayout = () => {
+            const data = skeleton.getSkeletonData()!;
+            const [page] = data.pages;
+            expect(page.marginTop).toBe(50);
+            expect(page.marginBottom).toBe(50);
+            expect(page.sections[0].columns[0].lines[1].top).toBe(40);
+            for (const story of [data.skeHeaders.get('header'), data.skeFooters.get('footer')]) {
+                const [area] = story!.values();
+                expect(area.sections[0].columns[0].lines).toHaveLength(2);
+                expect(area.height).toBeLessThan(30);
+            }
+        };
+        checkStoryLayout();
+        completeIncrementalLayout(skeleton);
+        checkStoryLayout();
+    });
+
+    it.each([TabStopAlignment.CENTER, TabStopAlignment.END])('fits text after an overrun Word tab stop (%s)', (alignment) => {
+        mockCanvasTextMetrics();
+        const text = 'XXXX\tRating';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'overrun-tab-stop',
+            body: {
+                dataStream: `${text}\r\n`,
+                paragraphs: [{
+                    startIndex: text.length,
+                    paragraphId: 'tab',
+                    paragraphStyle: { tabStops: [{ offset: 45, alignment }] },
+                }],
+                sectionBreaks: [{ startIndex: text.length + 1, sectionId: 'section' }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                defaultTabStop: 28,
+                pageSize: { width: 126, height: 300 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkTabLayout = () => {
+            const lines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            expect(lines).toHaveLength(1);
+            const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+            expect(glyphs.filter((glyph) => glyph.glyphType === GlyphType.TAB).map((glyph) => glyph.width)).toEqual([0]);
+            expect(glyphs.map((glyph) => glyph.content).join('')).toBe(`${text}\r`);
+        };
+        checkTabLayout();
+        completeIncrementalLayout(skeleton);
+        checkTabLayout();
+    });
+
+    it.each([
+        { spacingRule: SpacingRule.AUTO, lineSpacing: 3, bodyHeight: 85, expectedPage: 0 },
+        { spacingRule: SpacingRule.AUTO, lineSpacing: 3, bodyHeight: 62, expectedPage: 1 },
+        { spacingRule: SpacingRule.EXACT, lineSpacing: 80, bodyHeight: 85, expectedPage: 1 },
+    ])('fits the visible bottom of a Word grid line ($spacingRule/$bodyHeight)', ({ spacingRule, lineSpacing, bodyHeight, expectedPage }) => {
+        mockCanvasTextMetrics();
+        const first = 'First\r';
+        const second = 'Date\r';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'grid-trailing-leading',
+            body: {
+                dataStream: `${first}${second}\n`,
+                paragraphs: [{
+                    startIndex: first.length - 1,
+                    paragraphId: 'first',
+                    paragraphStyle: { spacingRule: SpacingRule.AUTO, lineSpacing: 1 },
+                }, {
+                    startIndex: first.length + second.length - 1,
+                    paragraphId: 'date',
+                    paragraphStyle: { spacingRule, lineSpacing },
+                }],
+                sectionBreaks: [{
+                    startIndex: first.length + second.length,
+                    sectionId: 'section',
+                    gridType: GridType.LINES,
+                    linePitch: 24,
+                }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: bodyHeight + 40 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkPagination = () => {
+            const pages = skeleton.getSkeletonData()!.pages;
+            const line = pages[expectedPage]?.sections[0].columns[0].lines.find((item) =>
+                item.paragraphIndex === first.length + second.length - 1);
+            expect(line).toBeDefined();
+            expect(pages).toHaveLength(expectedPage + 1);
+            if (spacingRule === SpacingRule.AUTO) {
+                expect(line!.lineHeight).toBeCloseTo(72);
+                expect(line!.paddingTop).toBeCloseTo(line!.paddingBottom);
+            }
+        };
+        checkPagination();
+        completeIncrementalLayout(skeleton);
+        checkPagination();
+    });
+
     it.each([0, 12])('reserves Word header and footer text flow including trailing spacing (%s px)', (spaceAfter) => {
         const univer = new Univer();
         const story = (lines: string[]) => {
@@ -2232,6 +2398,18 @@ describe('doc skeleton', () => {
                 expect(caret.page).toBe(1);
                 expect(skeleton.findBodyPageIndexByCharIndex(continuationIndex)).toBe(1);
                 expect(skeleton.findCharIndexByPosition(caret)).toBe(continuationIndex);
+
+                const pages = skeleton.getSkeletonData()!.pages;
+                const originals = pages.slice();
+                const expected = Array.from(dataStream, (_, index) => skeleton.findBodyPageIndexByCharIndex(index));
+                try {
+                    for (const [i, page] of originals.entries()) {
+                        pages[i] = hydrateDocumentSkeletonPageMaterializationPlaceholder(serializeDocumentSkeletonPage(page));
+                    }
+                    expect(Array.from(dataStream, (_, index) => skeleton.findBodyPageIndexByCharIndex(index))).toEqual(expected);
+                } finally {
+                    pages.splice(0, pages.length, ...originals);
+                }
             }
             expect(normalizeSkeleton(incremental.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(synchronous.getSkeletonData()!.pages));
         } finally {
@@ -2645,6 +2823,39 @@ describe('doc skeleton', () => {
 
         skeleton.dispose();
         expect(docViewModel.dispose).toHaveBeenCalled();
+    });
+
+    it.each([true, false])('retains the current page until its authoritative Worker update (projected: %s)', (hasProjection) => {
+        const { injector } = createParagraphLayoutTestBed('30', {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+
+        const skeleton = injector.get(DocumentSkeleton);
+        const progress = completeIncrementalLayout(skeleton);
+        const data = skeleton.getSkeletonData()!;
+        const original = data.pages[0];
+        const publication: IDocumentLayoutPageGeometryPublication = {
+            kind: 'page',
+            left: data.left,
+            top: data.top,
+            st: data.st,
+            resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+            pages: [{ pageIndex: 0, page: { ...serializeDocumentSkeletonPage(original), pageWidth: 329 } }],
+        };
+        skeleton.beginExternalLayout({
+            reason: 'edit',
+            protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0, releaseOnReferenceProjection: true },
+        });
+        const partial = { ...progress, complete: false, paginationRevision: 0 };
+        skeleton.applyLayoutPublication(publication, partial);
+        expect(data.pages[0]).toBe(original);
+        if (hasProjection) {
+            const projected = { pageIndex: 0, page: { ...publication.pages[0].page, pageWidth: 331 } };
+            skeleton.applyLayoutPublication({ ...publication, pages: [projected] }, { ...partial, paginationRevision: 1 });
+            expect(data.pages[0].pageWidth).toBe(331);
+        }
+        skeleton.applyLayoutPublication({ ...publication, pages: [] }, progress);
+        expect(data.pages[0].pageWidth).toBe(hasProjection ? 331 : 329);
     });
 
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('does not count retained geometry as published Worker progress (flavor: %s)', (documentFlavor) => {
@@ -4877,6 +5088,106 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
+    it('keeps successive foreground edits on the displayed page while pagination is pending', () => {
+        const metrics = mockCanvasTextMetrics();
+        const nextPages = Array.from({ length: 8 }, (_, i) => `Following page ${i}`);
+        const createBed = (text: string) => {
+            const content = ['Heading', text, ...nextPages].join('\r');
+            return createParagraphLayoutTestBed(content, {
+                body: {
+                    paragraphs: Array.from(content.matchAll(/\r|$/g), ({ index }, i) => ({
+                        startIndex: index,
+                        paragraphStyle: { pageBreakBefore: i >= 2 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 260, height: 260 } },
+            });
+        };
+        let text = 'Edit here';
+        const bed = createBed(text);
+
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const oldPageEnd = skeleton.getSkeletonData()!.pages[0].ed;
+            let caret = 'Heading\r'.length + text.length;
+            for (const phrase of ['第一段输入的文字', '继续输入并换行']) {
+                const start = caret;
+                text += phrase;
+                caret += phrase.length;
+                bed.viewModel.reset(createBed(text).dataModel);
+                const generation = skeleton.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: start,
+                    priorityAnchor: caret,
+                    invalidation: { oldStart: start, oldEnd: start, newEnd: caret },
+                    reuseUnaffectedTail: false,
+                });
+                const progress = skeleton.stepIncrementalLayout(generation, 0);
+                expect(progress).toMatchObject({ anchorReady: true, complete: false });
+                expect(caret).toBeGreaterThan(oldPageEnd);
+                expect(skeleton.findNodePositionByCharIndex(caret, true)?.page).toBe(0);
+            }
+        } finally {
+            metrics.mockRestore();
+        }
+    });
+
+    it.each(['x', '你'])('rebuilds a continued paragraph from its first page for an inline edit (%s)', (replacement) => {
+        const metrics = mockCanvasTextMetrics();
+        const paragraph = 'alpha beta '.repeat(10);
+        const count = 12;
+        const createBed = (text: string) => createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: Array.from(text.matchAll(/\r|$/g), ({ index }) => ({ startIndex: index })),
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 240 },
+            },
+        });
+        const content = Array.from({ length: count }, () => paragraph).join('\r');
+        const before = createBed(content);
+        const skeleton = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const pages = skeleton.getSkeletonData()!.pages;
+            const pageIndex = pages.findIndex((page, index) => index > 0 &&
+                page.sections[0].columns[0].lines[0].paragraphIndex === pages[index - 1].sections[0].columns[0].lines.at(-1)?.paragraphIndex &&
+                page.sections[0].columns[0].lines[0].paragraphIndex < page.ed);
+            expect(pageIndex).toBeGreaterThan(0);
+            const offset = pages[pageIndex].sections[0].columns[0].lines[0].st + 1;
+            const removed = replacement === '你' ? 2 : 0;
+            const after = createBed(content.slice(0, offset) + replacement + content.slice(offset + removed));
+            before.viewModel.reset(after.dataModel);
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: offset,
+                priorityAnchor: offset + 1,
+                reuseUnaffectedTail: false,
+                invalidation: { oldStart: offset, oldEnd: offset + removed, newEnd: offset + 1 },
+            });
+            let progress = skeleton.stepIncrementalLayout(generation, 0);
+            for (let i = 0; i < count && !progress.anchorReady; i++) {
+                progress = skeleton.stepIncrementalLayout(generation, 0);
+            }
+            expect(progress.anchorReady).toBe(true);
+            const canonical = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+            try {
+                canonical.calculate();
+                for (const index of [pageIndex - 1, pageIndex]) {
+                    expect(normalizeSkeleton(skeleton.getSkeletonData()!.pages[index]))
+                        .toEqual(normalizeSkeleton(canonical.getSkeletonData()!.pages[index]));
+                }
+            } finally {
+                canonical.dispose();
+            }
+        } finally {
+            skeleton.dispose();
+            metrics.mockRestore();
+        }
+    });
+
     it.each([
         { paragraphCount: 20, anchorPageIndex: 0, firstParagraph: true, horizontalAlign: HorizontalAlign.LEFT },
         { paragraphCount: 300, anchorPageIndex: 0, firstParagraph: true, horizontalAlign: HorizontalAlign.LEFT },
@@ -5298,7 +5609,7 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
-    it('DOCX golden e2e keeps a nested table in the outer cell skeleton', () => {
+    it.each([false, true])('lays out a nested table in its containing cell (percentage: %s)', (percentage) => {
         const measureSpy = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string) => ({
             width: text.length * 8,
             fontBoundingBoxAscent: 8,
@@ -5326,7 +5637,7 @@ describe('doc skeleton', () => {
             }],
             tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }],
         });
-        const documentModel = new DocumentDataModel({
+        const { injector } = createParagraphLayoutTestBed('', {
             id: 'nested-table-skeleton',
             body: {
                 dataStream,
@@ -5337,11 +5648,18 @@ describe('doc skeleton', () => {
                 sectionBreaks: [{ sectionId: 'body', startIndex: dataStream.length - 1 }],
             },
             tableSource: {
-                outer: table('outer', 280),
-                inner: table('inner', 240),
+                outer: { ...table('outer', 280), cellMargin: { start: { v: 8 }, end: { v: 16 } } },
+                inner: {
+                    ...table('inner', 240),
+                    ...(percentage && {
+                        size: { type: TableSizeType.SPECIFIED, width: { u: NumberUnitType.PERCENT, v: 50 } },
+                        cellMargin: { start: { v: 5 }, end: { v: 10 } },
+                    }),
+                },
             },
             documentStyle: {
                 documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '14' },
                 pageSize: { width: 320, height: 400 },
                 marginTop: 20,
                 marginBottom: 20,
@@ -5349,9 +5667,7 @@ describe('doc skeleton', () => {
                 marginRight: 20,
             },
         });
-        const univer = new Univer();
-        const localeService = univer.__getInjector().get(LocaleService);
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(documentModel), localeService);
+        const skeleton = injector.get(DocumentSkeleton);
 
         skeleton.calculate();
 
@@ -5362,12 +5678,10 @@ describe('doc skeleton', () => {
         const outerCellLines = outerCell!.sections[0].columns[0].lines;
         const innerAnchorLine = outerCellLines.find((line) => line.paragraphIndex === innerStart + inner.length);
         const innerSkeleton = outerCell!.skeTables.get('inner')!;
+        expect(innerSkeleton.width).toBeCloseTo(percentage ? 128 : 240);
         expect(innerAnchorLine?.lineHeight).toBe(0);
         expect(innerAnchorLine?.top).toBeCloseTo(innerSkeleton.top + innerSkeleton.height);
         expect(outerCellLines.filter((line) => line !== innerAnchorLine).every((line) => line.lineHeight > 0)).toBe(true);
-
-        skeleton.dispose();
-        univer.dispose();
         measureSpy.mockRestore();
     });
 
@@ -5653,6 +5967,139 @@ describe('doc skeleton', () => {
         skeleton.dispose();
         univer.dispose();
         measureSpy.mockRestore();
+    });
+
+    it.each([false, true].flatMap((incremental) => [false, true].map((movesColumn) => ({ incremental, movesColumn }))))(
+        'centers a percentage table in its destination column using the narrowest column for width (incremental: $incremental, moves: $movesColumn)',
+        ({ incremental, movesColumn }) => {
+            mockCanvasTextMetrics();
+            const T = DataStreamTreeTokenType;
+            const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+            const table = `${T.TABLE_START}${row}${T.TABLE_END}`;
+            const beforeTable = movesColumn ? 'First column\rSecond line\rThird line\r' : '';
+            const tableEnd = beforeTable.length + table.length;
+            const dataStream = movesColumn
+                ? `${beforeTable}${table}\r\n`
+                : `${table}\r${T.COLUMN_BREAK}Right column\r\n`;
+            const { injector } = createParagraphLayoutTestBed('', {
+                id: 'column-percentage-table',
+                body: {
+                    dataStream,
+                    customRanges: movesColumn
+                        ? undefined
+                        : [{
+                            startIndex: table.length + 1,
+                            endIndex: table.length + 1,
+                            rangeId: 'column-break',
+                            rangeType: CustomRangeType.CUSTOM,
+                            wholeEntity: true,
+                            properties: { breakType: 'column' },
+                        }],
+                    paragraphs: [...dataStream.matchAll(/\r/g)].filter((match) => match.index !== tableEnd).map((match) => ({
+                        startIndex: match.index!,
+                        paragraphId: `p-${match.index}`,
+                    })),
+                    sectionBreaks: [
+                        { startIndex: dataStream.indexOf('\n'), sectionId: 'cell' },
+                        {
+                            startIndex: dataStream.length - 1,
+                            sectionId: 'columns',
+                            columnProperties: [{ width: 100, paddingEnd: 20 }, { width: 160, paddingEnd: 0 }],
+                        },
+                    ],
+                    tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+                },
+                tableSource: {
+                    table: {
+                        tableId: 'table',
+                        align: TableAlignmentType.CENTER,
+                        indent: { v: 0 },
+                        textWrap: TableTextWrapType.NONE,
+                        position: {
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                        },
+                        dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                        size: { type: TableSizeType.SPECIFIED, width: { v: 103.88, u: NumberUnitType.PERCENT } },
+                        tableRows: [{
+                            tableCells: [{}],
+                            cantSplit: BooleanNumber.TRUE,
+                            trHeight: { val: { v: 80 }, hRule: TableRowHeightRule.EXACT },
+                        }],
+                        tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 103.88 } } }],
+                    },
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 320, height: movesColumn ? 125 : 240 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+            });
+            const skeleton = injector.get(DocumentSkeleton);
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const [page] = skeleton.getSkeletonData()!.pages;
+            const layout = page.skeTables.get('table')!;
+            const [, rightColumn] = page.sections[0].columns;
+            expect(layout.width).toBeCloseTo(103.88);
+            if (movesColumn) {
+                expect(layout.top).toBe(0);
+                expect(layout.left).toBeCloseTo(rightColumn.left + (rightColumn.width - layout.width) / 2);
+                return;
+            }
+            expect(layout.left).toBeCloseTo(-1.94);
+            expect(page.marginLeft + layout.left).toBeGreaterThan(0);
+            expect(layout.left + layout.width).toBeLessThan(rightColumn.left);
+            const firstLine = rightColumn.lines[0];
+            expect(firstLine.top).toBe(0);
+            expect(firstLine.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toContain('Right column');
+        }
+    );
+
+    it.each([
+        { columnWidths: [100, 160] },
+        { columnWidths: [100, 120, 160] },
+    ])('completes incremental layout for a multi-row percentage table across unequal columns ($columnWidths)', ({ columnWidths }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const { injector } = createUnequalColumnTableTestBed({
+            columnWidths,
+            heights: [80, 80, 80],
+            beforeTable: 'First column\rSecond line\rThird line\r',
+            pageHeight: 125,
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const snapshotSlices = () => skeleton.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map((item) => ({
+                tableId: item.tableId,
+                width: Math.round(item.width * 100) / 100,
+                left: Math.round(item.left * 100) / 100,
+                rowCount: item.rows.length,
+            })));
+            skeleton.calculate();
+            const syncSlices = snapshotSlices();
+            expect(syncSlices.flat().reduce((sum, slice) => sum + slice.rowCount, 0)).toBe(3);
+
+            skeleton.makeDirty(true);
+            const generation = skeleton.startIncrementalLayout({ reason: 'initial', anchor: 0 });
+            let complete = false;
+            for (let step = 0; step < 200; step++) {
+                const progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+                if (progress.complete) {
+                    complete = true;
+                    break;
+                }
+            }
+            expect(complete).toBe(true);
+            expect(snapshotSlices()).toEqual(syncSlices);
+        } finally {
+            measureSpy.mockRestore();
+        }
     });
 
     it.each([false, true].flatMap((incremental) => [1, 2].map((columnCount) => ({ incremental, columnCount }))))('continues after the current inline table slice ($incremental/$columnCount columns)', ({ incremental, columnCount }) => {
@@ -5997,6 +6444,63 @@ describe('doc skeleton', () => {
                 }
             }
         }
+    });
+
+    it('resolves a blank continuation to the editable paragraph in its own cell', () => {
+        const T = DataStreamTreeTokenType;
+        const cells = ['', `${'Text\r'.repeat(15)}End`].map((text) => `${T.TABLE_CELL_START + text}\r\n${T.TABLE_CELL_END}`);
+        const table = T.TABLE_START + T.TABLE_ROW_START + cells.join('') + T.TABLE_ROW_END + T.TABLE_END;
+        const stream = `Lead\r${table}\rAfter\r\n`;
+        const { injector } = createParagraphLayoutTestBed('Lead', {
+            body: {
+                dataStream: stream,
+                paragraphs: Array.from(stream).flatMap((v, i) => v === '\r' ? [{ startIndex: i, paragraphId: String(i), paragraphStyle: { lineSpacing: 20, spacingRule: SpacingRule.EXACT, widowControl: BooleanNumber.FALSE } }] : []),
+                sectionBreaks: Array.from(stream).flatMap((v, i) => v === '\n' ? [{ startIndex: i, sectionId: String(i) }] : []),
+                tables: [{ tableId: 'split', startIndex: 5, endIndex: 5 + table.length }],
+            },
+            tableSource: { split: {
+                tableId: 'split',
+                align: TableAlignmentType.START,
+                indent: { v: 0 },
+                textWrap: TableTextWrapType.NONE,
+                size: { type: TableSizeType.SPECIFIED, width: { v: 160 } },
+                tableColumns: [80, 80].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
+                tableRows: [{ cantSplit: BooleanNumber.FALSE, trHeight: { hRule: TableRowHeightRule.AUTO, val: { v: 0 } }, tableCells: [{}, {}] }],
+            } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 220, height: 120 } },
+        });
+
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const pages = skeleton.getSkeletonData()!.pages;
+        const owner = [...pages[0].skeTables.values()][0].rows[0].cells[0];
+        const index = pages.findIndex((p, i) => i > 0 && p.skeTables.size > 0);
+        expect(index).toBeGreaterThan(0);
+        const page = pages[index];
+        const fragment = [...page.skeTables.values()][0];
+        const cell = fragment.rows[0].cells[0];
+        expect(cell.sections.flatMap((section) => section.columns.flatMap((column) => column.lines))).toHaveLength(0);
+        const x = page.marginLeft + fragment.left + cell.left + cell.pageWidth / 2;
+        const y = pages.slice(0, index).reduce((height, p) => height + p.pageHeight, 0) +
+            page.marginTop + fragment.top + fragment.rows[0].top + cell.pageHeight / 2;
+        const point = Vector2.FromArray([x, y]);
+        const hit = skeleton.findNodeByCoord(point, PageLayoutType.VERTICAL, 0, 0);
+        expect(hit?.node).toBe(owner.sections[0].columns[0].lines[0].divides[0].glyphGroup[0]);
+        expect(hit?.node.parent?.st).toBe(stream.indexOf(T.TABLE_CELL_START) + 1);
+        const firstTable = [...pages[0].skeTables.values()][0];
+        const firstPoint = Vector2.FromArray([
+            pages[0].marginLeft + firstTable.left + owner.left + owner.pageWidth / 2,
+            pages[0].marginTop + firstTable.top + firstTable.rows[0].top + owner.pageHeight / 2,
+        ]);
+        pages[0].isLayoutPlaceholder = true;
+        const pointer = { strict: false, segmentId: '', segmentPage: -1, resolveRetainedCaret: true };
+        expect(skeleton.findNodeByCoord(firstPoint, PageLayoutType.VERTICAL, 0, 0, pointer)?.caretOffset).toBe(stream.indexOf(T.TABLE_CELL_START) + 1);
+        owner.emptyCellParagraphId = 'replaced-paragraph';
+        expect(skeleton.findNodeByCoord(firstPoint, PageLayoutType.VERTICAL, 0, 0, pointer)).toBeNull();
+        pages[0].isLayoutPlaceholder = false;
+        // With no materialized owner the surrounding paragraph must not receive the click.
+        owner.sections = [];
+        expect(skeleton.findNodeByCoord(point, PageLayoutType.VERTICAL, 0, 0)).toBeNull();
     });
 
     it.each([0, 30])('places the caret in the topmost overlapping table, including its blank padding (%i)', (frontPadding) => {
@@ -8160,6 +8664,220 @@ describe('doc skeleton', () => {
     });
 
     it.each([
+        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.CENTER, vAlign: VerticalAlignmentType.CENTER },
+        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM },
+        { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM },
+    ])('aligns floating drawings once an automatic row has a final height ($relativeFrom/$align)', ({ relativeFrom, align, vAlign }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const firstCell = `${T.TABLE_CELL_START}${T.CUSTOM_BLOCK}Anchor\r\n${T.TABLE_CELL_END}`;
+        const secondCell = `${T.TABLE_CELL_START}One\rTwo\rThree\rFour\r\n${T.TABLE_CELL_END}`;
+        const table = `${T.TABLE_START}${T.TABLE_ROW_START}${firstCell}${secondCell}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${table}\r\n`;
+        const bed = createParagraphLayoutTestBed('', {
+            drawings: {
+                cell: {
+                    ...createSkeletonDrawing('cell', 'test-doc').drawingOrigin,
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        size: { width: 24, height: 12 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom, align },
+                        angle: 0,
+                    },
+                },
+            },
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)]
+                    .filter(({ index }) => index !== table.length)
+                    .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map(({ index }) => ({ startIndex: index, sectionId: `s-${index}` })),
+                tables: [{ tableId: 'table', startIndex: 0, endIndex: table.length }],
+                customBlocks: [{ startIndex: dataStream.indexOf(T.CUSTOM_BLOCK), blockId: 'cell' }],
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.COLUMN }, positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 320 } },
+                    tableColumns: [0, 1].map(() => ({ size: { type: TableSizeType.SPECIFIED, width: { v: 160 } } })),
+                    tableRows: [{
+                        tableCells: [{ vAlign, margin: { top: { v: 4 }, bottom: { v: 6 }, start: { v: 0 }, end: { v: 0 } } }, {}],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 600, height: 800 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const verify = () => {
+            const [page] = skeleton.getSkeletonData()!.pages;
+            const cell = page.skeTables.get('table')!.rows[0].cells[0];
+            const cellDrawing = cell.skeDrawings.get('cell')!;
+            expect(cell.marginTop).toBeGreaterThan(cell.originMarginTop);
+            const bottom = cell.pageHeight - 12;
+            let expectedTop = bottom;
+            if (relativeFrom === ObjectRelativeFromV.MARGIN) {
+                expectedTop = align === AlignTypeV.BOTTOM
+                    ? bottom - cell.originMarginBottom
+                    : (bottom + cell.originMarginTop - cell.originMarginBottom) / 2;
+            }
+            expect(cell.marginTop + cellDrawing.aTop).toBeCloseTo(expectedTop);
+        };
+        skeleton.calculate();
+        verify();
+        skeleton.makeDirty(true);
+        completeIncrementalLayout(skeleton);
+        verify();
+    });
+
+    it.each([
+        { align: AlignTypeV.TOP, physicalTop: 112 },
+        { align: AlignTypeV.CENTER, physicalTop: 522 },
+        { align: AlignTypeV.BOTTOM, physicalTop: 932 },
+    ])('places header and footer drawings at the physical page margins ($align)', ({ align, physicalTop }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const story = (drawingId: string) => ({
+            dataStream: '\bAnchor\r\n',
+            paragraphs: [{ startIndex: 7, paragraphId: 'anchor' }],
+            customBlocks: [{ startIndex: 0, blockId: drawingId }],
+        });
+        const drawing = (drawingId: string) => ({
+            unitId: 'story-margin-anchor',
+            subUnitId: drawingId,
+            drawingId,
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            layoutType: PositionedObjectLayoutType.WRAP_NONE,
+            docTransform: {
+                size: { width: 24, height: 12 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, align },
+                angle: 0,
+            },
+        });
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'story-margin-anchor',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 816, height: 1056 },
+                marginLeft: 96,
+                marginRight: 96,
+                marginTop: 112,
+                marginBottom: 112,
+                marginHeader: 40,
+                marginFooter: 48,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+            headers: { header: { headerId: 'header', body: story('header') } },
+            footers: { footer: { footerId: 'footer', body: story('footer') } },
+            drawings: { header: drawing('header'), footer: drawing('footer') },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const header = data.skeHeaders.get('header')!.get(page.headerLayoutKey ?? page.pageWidth)!;
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(header.marginTop + header.skeDrawings.get('header')!.aTop).toBeCloseTo(physicalTop);
+            expect(footerOrigin + footer.skeDrawings.get('footer')!.aTop).toBeCloseTo(physicalTop);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it('re-flows multi-line footer text around a bottom-margin wrapped drawing', () => {
+        const measureSpy = mockCanvasTextMetrics();
+        const footerStream = '\bLine1\rLine2\rLine3\rLine4\r\n';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'footer-wrap-margin-bottom',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginLeft: 40,
+                marginRight: 40,
+                marginTop: 50,
+                marginBottom: 50,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultFooterId: 'footer',
+            },
+            footers: {
+                footer: {
+                    footerId: 'footer',
+                    body: {
+                        dataStream: footerStream,
+                        paragraphs: [...footerStream.matchAll(/\r/g)].map((match) => ({
+                            startIndex: match.index!,
+                            paragraphId: `fp-${match.index}`,
+                            paragraphStyle: {
+                                spacingRule: SpacingRule.EXACT,
+                                lineSpacing: 16,
+                                spaceAbove: { v: 0 },
+                                spaceBelow: { v: 0 },
+                            },
+                        })),
+                        customBlocks: [{ startIndex: 0, blockId: 'footer-box' }],
+                    },
+                },
+            },
+            drawings: {
+                'footer-box': {
+                    unitId: 'footer-wrap-margin-bottom',
+                    subUnitId: 'footer-box',
+                    drawingId: 'footer-box',
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 100, height: 40 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const drawing = footer.skeDrawings.get('footer-box')!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(footerOrigin + drawing.aTop + drawing.height).toBeCloseTo(page.pageHeight - page.originMarginBottom);
+
+            const firstLine = footer.sections[0].columns[0].lines[0];
+            const textDivide = firstLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'L'))!;
+            expect(textDivide).toBeDefined();
+            expect(textDivide.left).toBeGreaterThanOrEqual(100);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it.each([
         { story: 'header', height: 0 },
         { story: 'footer', height: 0 },
         { story: 'header', height: 12 },
@@ -9834,6 +10552,376 @@ describe('doc skeleton', () => {
 
         skeleton.dispose();
         univer.dispose();
+    });
+
+    it.each([false, true])('breaks the 8-paragraph SimSun grid repro at exact font-size boundaries (incremental: %s)', (incremental) => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        const buildRepro = (usableHeightPt: number, lastFontSize: number) => {
+            const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const paragraphs: IParagraph[] = [];
+            const textRuns = [];
+            let offset = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const end = offset + lines[i].length;
+                paragraphs.push({
+                    startIndex: end,
+                    paragraphId: `p-${i + 1}`,
+                    paragraphStyle: {
+                        lineSpacing: 1,
+                        spacingRule: SpacingRule.AUTO,
+                        snapToGrid: BooleanNumber.TRUE,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                        tabStops: [{ offset: 240 / 0.75, alignment: TabStopAlignment.END }],
+                    },
+                });
+                textRuns.push({
+                    st: offset,
+                    ed: end + 1,
+                    ts: { ff: 'SimSun', fs: i === lines.length - 1 ? lastFontSize : (i % 3 === 0 ? 12 : 9) },
+                });
+                offset = end + 1;
+            }
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs,
+                    textRuns,
+                    sectionBreaks: [{
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'grid-section',
+                        gridType: GridType.LINES,
+                        linePitch: 16.3 / 0.75,
+                    }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300 / 0.75, height: 240 / 0.75 },
+                    marginTop: 30 / 0.75,
+                    marginBottom: (210 - usableHeightPt) / 0.75,
+                    marginLeft: 25 / 0.75,
+                    marginRight: 25 / 0.75,
+                    textStyle: { ff: 'SimSun', fs: 9 },
+                },
+            });
+        };
+
+        try {
+            const cases: ReadonlyArray<readonly [number, number, readonly number[]]> = [
+                [9, 128.05, [7, 1]],
+                [9, 128.1, [8]],
+                [11, 129.35, [7, 1]],
+                [11, 129.4, [8]],
+            ];
+            for (const [lastFontSize, usableHeightPt, expectedPageLines] of cases) {
+                const bed = buildRepro(usableHeightPt, lastFontSize);
+                const skeleton = bed.injector.get(DocumentSkeleton);
+                if (incremental) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
+                }
+                const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                    page.sections.reduce((sum, section) =>
+                        sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                );
+                expect(pageLineCounts).toEqual(expectedPageLines);
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it.each([false, true])('matches Word 1-twip page-fit thresholds for AT_LEAST spacing on a document grid (incremental: %s)', (incremental) => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        interface IAtLeastGridCase {
+            minPt: number;
+            snapToGrid: BooleanNumber;
+            mixedRuns?: boolean;
+            failPt: number;
+            fitPt: number;
+        }
+
+        const buildAtLeastRepro = (usableHeightPt: number, item: IAtLeastGridCase) => {
+            const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const paragraphs: IParagraph[] = [];
+            const textRuns = [];
+            let offset = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const end = offset + lines[i].length;
+                const isLast = i === lines.length - 1;
+                paragraphs.push({
+                    startIndex: end,
+                    paragraphId: `p-${i + 1}`,
+                    paragraphStyle: {
+                        lineSpacing: isLast ? item.minPt / 0.75 : 1,
+                        spacingRule: isLast ? SpacingRule.AT_LEAST : SpacingRule.AUTO,
+                        snapToGrid: isLast ? item.snapToGrid : BooleanNumber.TRUE,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                        tabStops: [{ offset: 240 / 0.75, alignment: TabStopAlignment.END }],
+                    },
+                });
+                if (isLast && item.mixedRuns) {
+                    const splitAt = offset + 3;
+                    textRuns.push(
+                        { st: offset, ed: splitAt, ts: { ff: 'SimSun', fs: 9 } },
+                        { st: splitAt, ed: end + 1, ts: { ff: 'SimSun', fs: 12 } }
+                    );
+                } else {
+                    textRuns.push({
+                        st: offset,
+                        ed: end + 1,
+                        ts: { ff: 'SimSun', fs: isLast ? 9 : (i % 3 === 0 ? 12 : 9) },
+                    });
+                }
+                offset = end + 1;
+            }
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs,
+                    textRuns,
+                    sectionBreaks: [{
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'grid-section',
+                        gridType: GridType.LINES,
+                        linePitch: 16.3 / 0.75,
+                    }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300 / 0.75, height: 240 / 0.75 },
+                    marginTop: 30 / 0.75,
+                    marginBottom: (210 - usableHeightPt) / 0.75,
+                    marginLeft: 25 / 0.75,
+                    marginRight: 25 / 0.75,
+                    textStyle: { ff: 'SimSun', fs: 9 },
+                },
+            });
+        };
+
+        try {
+            const cases: ReadonlyArray<IAtLeastGridCase> = [
+                { minPt: 10, snapToGrid: BooleanNumber.TRUE, failPt: 128.05, fitPt: 128.1 },
+                { minPt: 16, snapToGrid: BooleanNumber.TRUE, failPt: 128.05, fitPt: 128.1 },
+                { minPt: 20, snapToGrid: BooleanNumber.TRUE, failPt: 131.75, fitPt: 131.8 },
+                { minPt: 30, snapToGrid: BooleanNumber.TRUE, failPt: 141.75, fitPt: 141.8 },
+                { minPt: 35, snapToGrid: BooleanNumber.TRUE, failPt: 146.75, fitPt: 146.8 },
+                { minPt: 16, snapToGrid: BooleanNumber.FALSE, failPt: 130.05, fitPt: 130.1 },
+                { minPt: 20, snapToGrid: BooleanNumber.TRUE, mixedRuns: true, failPt: 133.7, fitPt: 133.75 },
+            ];
+            for (const item of cases) {
+                for (const [usableHeightPt, expectedPageLines] of [[item.failPt, [7, 1]], [item.fitPt, [8]]] as const) {
+                    const bed = buildAtLeastRepro(usableHeightPt, item);
+                    const skeleton = bed.injector.get(DocumentSkeleton);
+                    if (incremental) {
+                        completeIncrementalLayout(skeleton);
+                    } else {
+                        skeleton.calculate();
+                    }
+                    const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                        page.sections.reduce((sum, section) =>
+                            sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                    );
+                    expect(pageLineCounts).toEqual(expectedPageLines);
+                }
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it('keeps natural top leading inside the body margin for non-grid multiple auto line spacing', () => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        const buildDoc = (usableHeightPx: number) => {
+            const dataStream = 'First\rSecond\r\n';
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs: [
+                        {
+                            startIndex: 5,
+                            paragraphId: 'p1',
+                            paragraphStyle: { lineSpacing: 1, spacingRule: SpacingRule.AUTO, snapToGrid: BooleanNumber.FALSE },
+                        },
+                        {
+                            startIndex: 12,
+                            paragraphId: 'p2',
+                            paragraphStyle: { lineSpacing: 2, spacingRule: SpacingRule.AUTO, snapToGrid: BooleanNumber.FALSE },
+                        },
+                    ],
+                    textRuns: [{ st: 0, ed: dataStream.length, ts: { ff: 'SimSun', fs: 12 } }],
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 's1' }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300, height: usableHeightPx + 40 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                    textStyle: { ff: 'SimSun', fs: 12 },
+                },
+            });
+        };
+
+        try {
+            // 12pt SimSun: contentHeight = 16px, normalLineHeight = 20.8px (fontLeading = 4.8px).
+            // Line 1 takes 20.8px; line 2 needs 20.8px (including natural top & bottom leading),
+            // NOT just contentHeight (16px). Threshold is 41.6px.
+            for (const [usableHeightPx, expectedPages] of [[40, 2], [42, 1]] as const) {
+                const bed = buildDoc(usableHeightPx);
+                const skeleton = bed.injector.get(DocumentSkeleton);
+                skeleton.calculate();
+                expect(skeleton.getSkeletonData()!.pages).toHaveLength(expectedPages);
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it('moves a short paragraph-anchored wrapped table whole to column 2 after existing column 1 text', () => {
+        mockCanvasTextMetrics();
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable: 'First\rSecond\rThird\rFourth\r',
+            pageHeight: 150,
+            heights: [40, 40],
+            textWrap: TableTextWrapType.WRAP,
+            align: TableAlignmentType.START,
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const [page] = skeleton.getSkeletonData()!.pages;
+        const tables = [...page.skeTables.values()];
+        expect(tables).toHaveLength(1);
+        expect(tables[0].height).toBe(80);
+        expect(tables[0].left).toBeGreaterThanOrEqual(120);
+    });
+
+    it.each([
+        { relativeFromH: ObjectRelativeFromH.PAGE, mode: '15', expectedWidth: 60 },
+        { relativeFromH: ObjectRelativeFromH.MARGIN, mode: '15', expectedWidth: 60 },
+        { relativeFromH: ObjectRelativeFromH.PAGE, mode: '14', expectedWidth: 69 },
+        { relativeFromH: ObjectRelativeFromH.MARGIN, mode: '14', expectedWidth: 69 },
+    ])('uses the section percentage basis for a wrapped table ($relativeFromH, Word mode $mode)', ({ relativeFromH, mode, expectedWidth }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${tableStream}\r\n`;
+        const bed = createParagraphLayoutTestBed('', {
+            body: {
+                dataStream,
+                paragraphs: [{ startIndex: tableStream.indexOf('\r'), paragraphId: 'cell-p' }],
+                sectionBreaks: [
+                    { startIndex: tableStream.indexOf('\n'), sectionId: 'cell-s' },
+                    {
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'body-s',
+                        columnProperties: [
+                            { width: 160, paddingEnd: 20 },
+                            { width: 100, paddingEnd: 0 },
+                        ],
+                    },
+                ],
+                tables: [{ tableId: 'wide-float', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                'wide-float': {
+                    tableId: 'wide-float',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.WRAP,
+                    position: {
+                        positionH: { relativeFrom: relativeFromH, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    cellMargin: { start: { v: 5 }, end: { v: 10 } },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 60, u: NumberUnitType.PERCENT } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
+                    tableRows: [{
+                        tableCells: [{}],
+                        trHeight: { val: { v: 40 }, hRule: TableRowHeightRule.EXACT },
+                    }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: mode },
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const table = skeleton.getSkeletonData()!.pages[0].skeTables.get('wide-float')!;
+        expect(table.width).toBeCloseTo(expectedWidth);
     });
 });
 

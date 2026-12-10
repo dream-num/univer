@@ -17,7 +17,7 @@
 import type { ICellData, IMutationInfo, IObjectMatrixPrimitiveType, IRange, Nullable } from '@univerjs/core';
 import type { IFormulaData, IFormulaDataItem, IRangeChange, ISequenceNode } from '@univerjs/engine-formula';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { cellToRange, Direction, isFormulaId, isFormulaString, ObjectMatrix, Rectangle, Tools } from '@univerjs/core';
+import { cellToRange, Direction, isFormulaId, isFormulaString, ObjectMatrix, Rectangle } from '@univerjs/core';
 import { deserializeRangeWithSheetWithCache, sequenceNodeType, serializeRangeToRefString } from '@univerjs/engine-formula';
 import { EffectRefRangId, handleDeleteRangeMoveLeft, handleDeleteRangeMoveUp, handleInsertCol, handleInsertRangeMoveDown, handleInsertRangeMoveRight, handleInsertRow, handleIRemoveCol, handleIRemoveRow, handleMoveCols, handleMoveRange, handleMoveRows, runRefRangeMutations, SetRangeValuesMutation } from '@univerjs/sheets';
 
@@ -282,39 +282,49 @@ export function refRangeFormula(oldFormulaData: IFormulaData, newFormulaData: IF
     };
 }
 
-function processFormulaChanges(oldFormulaMatrix: ObjectMatrix<Nullable<IFormulaDataItem>>, newFormulaMatrix: ObjectMatrix<Nullable<IFormulaDataItem>>, formulaReferenceMoveParam: IFormulaReferenceMoveParam) {
-    // When undoing and redoing, the traversal order may be different. Record the range list of all single formula offsets, and then retrieve the traversal as needed.
-    const { type, from, to, range } = formulaReferenceMoveParam;
+function processFormulaChanges(
+    oldFormulaMatrix: ObjectMatrix<Nullable<IFormulaDataItem>>,
+    newFormulaMatrix: ObjectMatrix<Nullable<IFormulaDataItem>>,
+    formulaReferenceMoveParam: IFormulaReferenceMoveParam
+) {
+    const { type, from, to, range, rangeFilteredRows } = formulaReferenceMoveParam;
+    const isMove = type === FormulaReferenceMoveType.MoveRange ||
+        type === FormulaReferenceMoveType.MoveRows ||
+        type === FormulaReferenceMoveType.MoveCols;
+    const isReverseInsert = range != null && (
+        type === FormulaReferenceMoveType.InsertRow ||
+        type === FormulaReferenceMoveType.InsertColumn ||
+        type === FormulaReferenceMoveType.InsertMoveDown ||
+        type === FormulaReferenceMoveType.InsertMoveRight
+    );
     const rangeList: IRangeChange[] = [];
 
     oldFormulaMatrix.forValue((row, column, cell) => {
-        // Offset is only needed when there is a formula
-        if (cell == null || !isFormulaDataItem(cell)) return true;
-
-        const oldCell = cellToRange(row, column);
-        let newCell = null;
-        let isReverse = false;
-
-        // Handle moves
-        if ([FormulaReferenceMoveType.MoveRange, FormulaReferenceMoveType.MoveRows, FormulaReferenceMoveType.MoveCols].includes(type)) {
-            newCell = handleMove(type, from, to, oldCell);
-        } else if (range !== undefined && range !== null) { // Handle inserts and deletes
-            const result = handleInsertDelete(oldCell, formulaReferenceMoveParam);
-            // When removing a cell containing a formula, newCell is null, but the formula value of oldCell is required when undoing it, newCell can be null
-            newCell = result.newCell;
-            isReverse = result.isReverse;
-        }
-
-        // If oldCell and newCell are the same and this cell no formula updated, it means that the formula is not offset, skip it directly
-        if (Tools.diffValue(oldCell, newCell) && !newFormulaMatrix.getValue(row, column)) {
+        if (cell == null || !isFormulaDataItem(cell)) {
             return true;
         }
 
-        // Don't intercept newCell null here
+        const oldCell = cellToRange(row, column);
+        let newCell: IRange | null = null;
+        if (isMove) {
+            newCell = handleMove(type, from, to, oldCell);
+        } else if (range != null) {
+            newCell = handleInsertDelete(type, range, oldCell, rangeFilteredRows);
+        }
 
-        // Note: The formula may only update the reference and not offset the position. The situation where the position is not shifted cannot be intercepted here.
-        isReverse ? rangeList.unshift({ oldCell, newCell }) : rangeList.push({ oldCell, newCell });
+        // The position helpers produce plain single-cell ranges.
+        // Keep in-place formula rewrites and deleted positions for undo.
+        if (newCell !== null && Rectangle.equals(oldCell, newCell) && !newFormulaMatrix.getValue(row, column)) {
+            return true;
+        }
+
+        rangeList.push({ oldCell, newCell });
     });
+
+    // All changes for an insertion share the same traversal direction.
+    if (isReverseInsert) {
+        rangeList.reverse();
+    }
 
     return rangeList;
 }
@@ -353,48 +363,28 @@ function handleMove(type: FormulaReferenceMoveType, from: Nullable<IRange>, to: 
     }
 }
 
-function handleInsertDelete(oldCell: IRange, formulaReferenceMoveParam: IFormulaReferenceMoveParam) {
-    const { type, rangeFilteredRows } = formulaReferenceMoveParam;
-    const range = formulaReferenceMoveParam.range as IRange;
-
-    let newCell: IRange | null = null;
-    let isReverse = false;
-
+function handleInsertDelete(type: FormulaReferenceMoveType, range: IRange, oldCell: IRange, rangeFilteredRows?: number[]): IRange | null {
     switch (type) {
         case FormulaReferenceMoveType.InsertRow:
-            newCell = handleRefInsertRow(range, oldCell);
-            isReverse = true;
-            break;
+            return handleRefInsertRow(range, oldCell);
         case FormulaReferenceMoveType.InsertColumn:
-            newCell = handleRefInsertCol(range, oldCell);
-            isReverse = true;
-            break;
+            return handleRefInsertCol(range, oldCell);
         case FormulaReferenceMoveType.RemoveRow:
-            newCell = handleRefRemoveRow(range, oldCell, rangeFilteredRows);
-            break;
+            return handleRefRemoveRow(range, oldCell, rangeFilteredRows);
         case FormulaReferenceMoveType.RemoveColumn:
         case FormulaReferenceMoveType.RemoveSuperTableColumn:
-            newCell = handleRefRemoveCol(range, oldCell);
-            break;
+            return handleRefRemoveCol(range, oldCell);
         case FormulaReferenceMoveType.DeleteMoveLeft:
-            newCell = handleRefDeleteMoveLeft(range, oldCell);
-            break;
+            return handleRefDeleteMoveLeft(range, oldCell);
         case FormulaReferenceMoveType.DeleteMoveUp:
-            newCell = handleRefDeleteMoveUp(range, oldCell);
-            break;
+            return handleRefDeleteMoveUp(range, oldCell);
         case FormulaReferenceMoveType.InsertMoveDown:
-            newCell = handleRefInsertMoveDown(range, oldCell);
-            isReverse = true;
-            break;
+            return handleRefInsertMoveDown(range, oldCell);
         case FormulaReferenceMoveType.InsertMoveRight:
-            newCell = handleRefInsertMoveRight(range, oldCell);
-            isReverse = true;
-            break;
+            return handleRefInsertMoveRight(range, oldCell);
         default:
-            break;
+            return null;
     }
-
-    return { newCell, isReverse };
 }
 
 function handleRefMoveRange(from: IRange, to: IRange, oldCell: IRange) {

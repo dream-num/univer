@@ -18,13 +18,16 @@ import type { IDocumentData, INumberUnit, ITable, ITableCell, ITableCellBorder, 
 import {
     BooleanNumber,
     DataStreamTreeTokenType,
+    DocumentFlavor,
     NumberUnitType,
+    ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     SpacingRule,
     TableAlignmentType,
     TableRowHeightRule,
     TableSizeType,
+    TableTextWrapType,
     VerticalAlignmentType,
 } from '@univerjs/core';
 import type {
@@ -42,6 +45,7 @@ import type { ILayoutContext } from '../tools';
 import { DocumentSkeletonPageType } from '../../../../basics/i-document-skeleton-cached';
 import {
     getDocumentCompatibilityPolicy,
+    isLegacyWordCompatibilityMode,
     isTraditionalDocumentCompatibility,
     shouldAllowImportedTableMarginOverflow,
 } from '../../document-compatibility';
@@ -53,13 +57,26 @@ import {
     startSkeletonCellPagesBuild,
     stepSkeletonCellPagesBuild,
 } from '../model/page';
+import { fitColumnProperties } from '../model/section';
 import { resolveTableAutoFitColumns } from '../table-auto-fit';
 import { getCellBorderWidth, getTableCellSpacing, getTableOuterBorder, hasTableCellSpacing, resolveTableCellSpacing } from '../table-cell-spacing';
+import { getLastNotFullColumnInfo, getLastSection, getPositionVertical } from '../tools';
+
+const TABLE_LAYOUT_MEASUREMENT_TOLERANCE = 0.01;
+
+const tableLayoutWidths = new WeakMap<IDocumentSkeletonTable, number>();
 // Body, header and footer streams can share both table IDs and character offsets.
 const precomputedTableSkeletons = new WeakMap<ILayoutContext, WeakMap<DataStreamTreeNode, IDocumentSkeletonTable>>();
+interface IPrecomputedSlicedTableSkeleton {
+    availableWidth: number;
+    availableHeight: number;
+    result: ISlicedTableSkeletonParams;
+    initialPositions: Array<Pick<IDocumentSkeletonTable, 'top' | 'left'>>;
+}
+
 const precomputedSlicedTableSkeletons = new WeakMap<
     ILayoutContext,
-    WeakMap<DataStreamTreeNode, { availableHeight: number; result: ISlicedTableSkeletonParams }>
+    WeakMap<DataStreamTreeNode, IPrecomputedSlicedTableSkeleton[]>
 >();
 
 export interface ITableSkeletonBuildState {
@@ -70,6 +87,7 @@ export interface ITableSkeletonBuildState {
     sectionBreakConfig: ISectionBreakConfig;
     table: ITable;
     tableSkeleton: IDocumentSkeletonTable;
+    availableWidth: number;
     rowIndex: number;
     rowTop: number;
     tableWidth: number;
@@ -81,6 +99,7 @@ export interface ITableSkeletonBuildState {
     currentRowHeight: number;
     mergedCellContentHeights: Map<string, number>;
     currentCellBuild: Nullable<ICellSkeletonBuildState>;
+    reuseCell?: (row: number, column: number) => IDocumentSkeletonPage | undefined;
 }
 
 export function startTableSkeletonBuild(
@@ -95,7 +114,10 @@ export function startTableSkeletonBuild(
         console.warn(`Table not found when creating table skeleton at index ${tableNode.startIndex}`);
         return null;
     }
-    const table = resolveTableForLayout(ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource);
+    const availableWidth = getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource);
+    const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
+    const tableSkeleton = getNullTableSkeleton(tableNode.startIndex, tableNode.endIndex, table);
+    tableLayoutWidths.set(tableSkeleton, availableWidth);
 
     return {
         ctx,
@@ -104,7 +126,8 @@ export function startTableSkeletonBuild(
         tableNode,
         sectionBreakConfig,
         table,
-        tableSkeleton: getNullTableSkeleton(tableNode.startIndex, tableNode.endIndex, table),
+        tableSkeleton,
+        availableWidth,
         rowIndex: 0,
         rowTop: 0,
         tableWidth: 0,
@@ -124,6 +147,19 @@ export function stepTableSkeletonBuild(state: ITableSkeletonBuildState): boolean
         return true;
     }
 
+    // Replaying a measured cell only updates row geometry. Batch those cheap
+    // steps while retaining the normal yield points for text measurement.
+    for (let i = 0; i < (state.reuseCell ? 32 : 1); i++) {
+        const { rowIndex, currentColumnIndex } = state;
+        const retained = state.currentCellBuild ? undefined : state.reuseCell?.(rowIndex, currentColumnIndex);
+        const covered = isCoveredTableCell(state.table.tableRows[rowIndex]?.tableCells[currentColumnIndex]);
+        if (stepTableCell(state, retained)) return true;
+        if (!retained && !covered) break;
+    }
+    return false;
+}
+
+function stepTableCell(state: ITableSkeletonBuildState, retained?: IDocumentSkeletonPage): boolean {
     if (state.currentRowNode == null || state.currentRowSkeleton == null) {
         const rowNode = state.tableNode.children[state.rowIndex];
         if (rowNode != null) {
@@ -132,7 +168,7 @@ export function stepTableSkeletonBuild(state: ITableSkeletonBuildState): boolean
     }
 
     if (state.currentRowNode != null && state.currentRowSkeleton != null) {
-        if (!_stepUnslicedTableRow(state)) {
+        if (!_stepUnslicedTableRow(state, retained)) {
             return false;
         }
     }
@@ -142,6 +178,51 @@ export function stepTableSkeletonBuild(state: ITableSkeletonBuildState): boolean
     }
 
     return state.complete;
+}
+
+/** Measures a whole row with the same fixed grid and alignment used by full pagination. */
+export function measureInteractionTableRow(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    node: DataStreamTreeNode,
+    index: number,
+    config: ISectionBreakConfig
+): IDocumentSkeletonRow | undefined {
+    const state = startTableSkeletonBuild(ctx, page, ctx.viewModel, node, config);
+    if (!state) return;
+    state.rowIndex = index;
+    while (state.rowIndex === index) stepTableSkeletonBuild(state);
+    if (state.tableSkeleton.hasPageBreak) return;
+    return state.tableSkeleton.rows[0];
+}
+
+export function measureInteractionTableCell(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    node: DataStreamTreeNode,
+    row: number,
+    column: number,
+    original: IDocumentSkeletonPage,
+    config: ISectionBreakConfig
+): IDocumentSkeletonPage | undefined {
+    const source = ctx.viewModel.getTableByStartIndex(node.startIndex)?.tableSource;
+    if (!source) return;
+    const table = resolveTableForLayout(
+        ctx,
+        ctx.viewModel,
+        node,
+        config,
+        source,
+        getTableAvailableWidth(ctx, page, config, source)
+    );
+    const cells = createSkeletonCellPages(ctx, ctx.viewModel, node.children[row].children[column], config, table, row, column);
+    if (cells.length !== 1) return;
+    const rowHeight = table.tableRows[row].trHeight;
+    if (rowHeight.hRule === TableRowHeightRule.AT_LEAST && rowHeight.val.v > 0 &&
+        isStructurallyEmptyCellPage(original, ctx.viewModel) !== isStructurallyEmptyCellPage(cells[0], ctx.viewModel)) {
+        return;
+    }
+    return cells[0];
 }
 
 export function cachePrecomputedTableSkeleton(
@@ -164,7 +245,12 @@ export function createTableSkeleton(
     tableNode: DataStreamTreeNode,
     sectionBreakConfig: ISectionBreakConfig
 ): Nullable<IDocumentSkeletonTable> {
-    const cached = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    const tableSource = viewModel.getTableByStartIndex(tableNode.startIndex)?.tableSource;
+    const cached = getPrecomputedTableSkeleton(
+        ctx,
+        tableNode,
+        getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource)
+    );
     if (cached != null) {
         return cached;
     }
@@ -178,6 +264,25 @@ export function createTableSkeleton(
     }
 
     return state.tableSkeleton;
+}
+
+export function remeasureTableForColumn(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    tableNode: DataStreamTreeNode,
+    config: ISectionBreakConfig,
+    table: IDocumentSkeletonTable
+): IDocumentSkeletonTable {
+    const measuredWidth = tableLayoutWidths.get(table);
+    if (
+        measuredWidth == null ||
+        isSameTableLayoutWidth(measuredWidth, getTableAvailableWidth(ctx, page, config, table.tableSource))
+    ) {
+        return table;
+    }
+
+    const viewModel = ctx.viewModel.getSelfOrHeaderFooterViewModel(page.segmentId);
+    return createTableSkeleton(ctx, page, viewModel, tableNode, config) ?? table;
 }
 
 function getOmittedGridWidth(table: ITable, row: number, edge: 'before' | 'after'): number {
@@ -205,7 +310,7 @@ function _startUnslicedTableRow(state: ITableSkeletonBuildState, rowNode: DataSt
     state.currentRowHeight = 0;
 }
 
-function _stepUnslicedTableRow(state: ITableSkeletonBuildState): boolean {
+function _stepUnslicedTableRow(state: ITableSkeletonBuildState, retained?: IDocumentSkeletonPage): boolean {
     const { ctx, sectionBreakConfig, table, viewModel } = state;
     const rowNode = state.currentRowNode!;
     const rowSkeleton = state.currentRowSkeleton!;
@@ -215,7 +320,11 @@ function _stepUnslicedTableRow(state: ITableSkeletonBuildState): boolean {
     const cellConfig = table.tableRows[row].tableCells[col];
 
     if (cellNode != null) {
-        if (isCoveredTableCell(cellConfig)) {
+        if (retained) {
+            retained.marginTop = retained.originMarginTop;
+            retained.marginBottom = retained.originMarginBottom;
+            _appendUnslicedCell(state, [retained]);
+        } else if (isCoveredTableCell(cellConfig)) {
             const cellPageSkeleton = createMergedCoveredCellPage(
                 ctx,
                 sectionBreakConfig,
@@ -322,7 +431,7 @@ function _finishUnslicedTableRow(state: ITableSkeletonBuildState): void {
 }
 
 function _finishTableSkeletonBuild(state: ITableSkeletonBuildState): void {
-    const { curPage, table, tableSkeleton } = state;
+    const { availableWidth, table, tableSkeleton } = state;
     applyMergedCellContentHeights(tableSkeleton, state.mergedCellContentHeights);
     tableSkeleton.width = state.tableWidth;
     tableSkeleton.height = tableSkeleton.rows.reduce((height, row) => {
@@ -339,9 +448,8 @@ function _finishTableSkeletonBuild(state: ITableSkeletonBuildState): void {
         _verticalAlignInCell(rowSkeleton, table.tableRows[rowSkeleton.index]);
     }
 
-    const { pageWidth, marginLeft = 0, marginRight = 0 } = curPage;
     tableSkeleton.left = getTableLeft(
-        pageWidth - marginLeft - marginRight,
+        availableWidth,
         tableSkeleton.width,
         table.align,
         table.indent,
@@ -413,15 +521,23 @@ function getSeparatedRowHeightInset(table: ITable, row: number): number {
         + (getRowBorderInset(table.tableRows[row], 'borderTop') + getRowBorderInset(table.tableRows[row], 'borderBottom')) * 2;
 }
 
-function getRowMinimumHeight(table: ITable, index: number, traditional: boolean): number {
-    const row = table.tableRows[index];
-    const minimum = row.trHeight.val.v;
-    if (getTableCellSpacing(table, index) == null && (!traditional || minimum <= 0)) {
-        return minimum;
+function getRowMinimumHeightInset(table: ITable, index: number, traditional: boolean, hasMinimum: boolean): number {
+    if (getTableCellSpacing(table, index) == null && (!traditional || !hasMinimum)) {
+        return 0;
     }
-    // Word's authored minimum excludes cell padding, borders and cell spacing;
-    // content measurement already includes them, so apply them only here.
-    return minimum + getRowVerticalInset(table, index, 'top') + getRowVerticalInset(table, index, 'bottom');
+    // Word's authored minimum excludes the row's padding, borders and cell spacing.
+    return getRowVerticalInset(table, index, 'top') + getRowVerticalInset(table, index, 'bottom');
+}
+
+function getRowMinimumHeight(table: ITable, index: number, traditional: boolean): number {
+    const minimum = table.tableRows[index].trHeight.val.v;
+    return minimum + getRowMinimumHeightInset(table, index, traditional, minimum > 0);
+}
+
+/** Convert the visible height after a border drag to a positive AT_LEAST row minimum. */
+export function getTableRowMinimumHeightForResize(table: ITable, index: number, height: number, flavor?: DocumentFlavor): number {
+    const inset = getRowMinimumHeightInset(table, index, flavor === DocumentFlavor.TRADITIONAL, true);
+    return Math.max(1, height - inset);
 }
 
 function applyTableOuterBorderSpacing(table: IDocumentSkeletonTable, config: ISectionBreakConfig, continuation = false, continues = false): void {
@@ -525,7 +641,9 @@ export interface ISlicedTableSkeletonBuildState {
     tableNode: DataStreamTreeNode;
     sectionBreakConfig: ISectionBreakConfig;
     availableHeight: number;
+    availableWidth: number;
     table: ITable;
+    precomputedTable?: IDocumentSkeletonTable;
     skeTables: IDocumentSkeletonTable[];
     createCache: ICreateTableCache;
     rowIndex: number;
@@ -538,6 +656,7 @@ export interface ISlicedTableSkeletonBuildState {
 }
 
 interface ICreateTableCache {
+    firstSliceIndex?: number;
     rowTop: number;
     tableWidth: number;
     remainHeight: number;
@@ -560,8 +679,9 @@ export function startTableSkeletonsBuild(
     if (tableSource == null) {
         return null;
     }
-    const table = resolveTableForLayout(ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource);
-
+    const availableWidth = getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource);
+    const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
+    const precomputedTable = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     const skeTables = [getNullTableSkeleton(startIndex, endIndex, table)];
     return {
         ctx,
@@ -570,11 +690,13 @@ export function startTableSkeletonsBuild(
         tableNode,
         sectionBreakConfig,
         availableHeight,
+        availableWidth,
         table,
+        precomputedTable,
         skeTables,
         createCache: {
             rowTop: 0,
-            tableWidth: Math.max(0, (precomputedTableSkeletons.get(ctx)?.get(tableNode)?.width ?? 0) - getTableHorizontalBorderInset(table)),
+            tableWidth: Math.max(0, (precomputedTable?.width ?? 0) - getTableHorizontalBorderInset(table)),
             remainHeight: availableHeight,
             repeatRows: getLeadingRepeatHeaderRows(table, rowNodes),
             repeatRowsHeight: 0,
@@ -612,7 +734,8 @@ export function stepTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): 
         state.createCache,
         traditional
     );
-    const precomputedRow = precomputedTableSkeletons.get(state.ctx)?.get(state.tableNode)?.rows[state.rowIndex];
+    const precomputedTable = state.precomputedTable;
+    const precomputedRow = precomputedTable?.rows[state.rowIndex - (precomputedTable.rows[0]?.index ?? 0)];
     // Pagination uses the same current-generation measurements as the synchronous
     // path. Only cells in rows that actually need splitting must be laid out again.
     const reusePrecomputedRow = state.cellPageHeights == null && canReusePrecomputedTableRow(state.curPage, state.createCache, rowSource, precomputedRow, firstBorderHeight, minimumHeight);
@@ -688,9 +811,71 @@ export function stepTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): 
     return state.complete;
 }
 
+/** Recompute the first fragment. Null means the table starts on the next page. */
+export function measureFirstTableSlice(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    node: DataStreamTreeNode,
+    config: ISectionBreakConfig,
+    availableHeight: number,
+    previous: IDocumentSkeletonTable,
+    resumeFrom?: { row: number; slice: number }
+): IDocumentSkeletonTable | null | undefined {
+    const state = startTableSkeletonsBuild(ctx, page, ctx.viewModel, node, config, availableHeight);
+    if (!state) return;
+    if (resumeFrom) {
+        state.rowIndex = resumeFrom.row;
+        state.createCache.firstSliceIndex = resumeFrom.slice;
+    }
+    state.createCache.tableWidth = previous.width - getTableHorizontalBorderInset(state.table);
+    while (!state.complete && state.skeTables.length === 1) stepTableSkeletonsBuild(state);
+    if (!state.complete) _finishTableSkeletonsBuild(state);
+    if (state.result?.fromCurrentPage === false) return null;
+    return state.skeTables.length > 1 ? state.skeTables[0] : undefined;
+}
+
+/** Repaginate a growing fragment using the current measurements of its complete rows. */
+export function refitMergedTableSlice(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    node: DataStreamTreeNode,
+    config: ISectionBreakConfig,
+    table: IDocumentSkeletonTable
+): IDocumentSkeletonTable | undefined {
+    const rows = table.rows;
+    const first = rows[0]?.index;
+    const { sliceIndex } = getTableIdAndSliceIndex(table.tableId);
+    if (first == null || table.tableId !== getTableSliceId(table.tableSource.tableId, sliceIndex) || table.ed !== page.ed ||
+        table.tableSource.tableRows.some((row, index) => index < first && row.tableCells.some((cell) => index + (cell.rowSpan ?? 1) > first)) ||
+        table.hasPageBreak || hasTableCellSpacing(table.tableSource) ||
+        rows.some((row, index) => row.index !== first + index || row.isRepeatRow || row.cells.length !== node.children[row.index]?.children.length ||
+            row.cells.some((cell, column) => {
+                const cellNode = node.children[row.index].children[column];
+                return (!isCoveredTableCell(row.rowSource.tableCells[column]) && (cell.st !== cellNode.startIndex + 1 || cell.ed !== cellNode.endIndex - 1)) ||
+                    index + (row.rowSource.tableCells[column].rowSpan ?? 1) > rows.length ||
+                    cell.skeTables.size || cell.skeDrawings.size || cell.skeColumnGroups.size;
+            }))) {
+        return;
+    }
+    // A deficit in a vertical merge changes the final flexible row in the span.
+    // Resolve the same constraints as full layout before asking the splitter how much still fits.
+    if (!resolveMergedRowHeights(table)) return;
+    applyMergedCellSpanHeights(table);
+    for (const row of rows) _verticalAlignInCell(row, row.rowSource);
+    cachePrecomputedTableSkeleton(ctx, node, table);
+    const available = page.pageHeight - page.marginTop - page.marginBottom - table.top;
+    const fragment = measureFirstTableSlice(ctx, page, node, config, available, table, { row: first, slice: sliceIndex });
+    if (!fragment || fragment.ed > table.ed) return;
+    fragment.top = table.top;
+    fragment.left = table.left;
+    fragment.parent = page;
+    return fragment;
+}
+
 export function cachePrecomputedSlicedTableSkeletons(
     ctx: ILayoutContext,
     tableNode: DataStreamTreeNode,
+    availableWidth: number,
     availableHeight: number,
     result: ISlicedTableSkeletonParams
 ): void {
@@ -699,12 +884,44 @@ export function cachePrecomputedSlicedTableSkeletons(
         cache = new WeakMap();
         precomputedSlicedTableSkeletons.set(ctx, cache);
     }
-    cache.set(tableNode, { availableHeight, result });
+    const entries = cache.get(tableNode) ?? [];
+    const existingIndex = entries.findIndex((entry) =>
+        isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
+        Math.abs(entry.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
+    );
+    const nextEntry = {
+        availableWidth,
+        availableHeight,
+        result,
+        initialPositions: result.skeTables.map(({ top, left }) => ({ top, left })),
+    };
+    if (existingIndex >= 0) {
+        entries[existingIndex] = nextEntry;
+    } else {
+        entries.push(nextEntry);
+    }
+    cache.set(tableNode, entries);
+}
+
+export function clearPrecomputedSlicedTableSkeletons(
+    ctx: ILayoutContext,
+    tableNode: Nullable<DataStreamTreeNode>
+): void {
+    if (tableNode == null) {
+        return;
+    }
+    precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
+    precomputedTableSkeletons.get(ctx)?.delete(tableNode);
+}
+
+export function clearAllPrecomputedTableSkeletons(ctx: ILayoutContext): void {
+    precomputedSlicedTableSkeletons.delete(ctx);
+    precomputedTableSkeletons.delete(ctx);
 }
 
 function _finishTableSkeletonsBuild(state: ISlicedTableSkeletonBuildState): void {
-    updateTableSkeletonsPosition(state.createCache, state.curPage, state.skeTables, state.table, state.sectionBreakConfig);
-    state.skeTables.forEach((table, index) => applyTableOuterBorderSpacing(table, state.sectionBreakConfig, index > 0, index < state.skeTables.length - 1));
+    updateTableSkeletonsPosition(state.createCache, state.availableWidth, state.skeTables, state.table, state.sectionBreakConfig);
+    state.skeTables.forEach((table, index) => applyTableOuterBorderSpacing(table, state.sectionBreakConfig, (state.createCache.firstSliceIndex ?? 0) + index > 0, index < state.skeTables.length - 1));
     const policy =
         state.sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
     state.result = {
@@ -728,14 +945,28 @@ export function createTableSkeletons(
 ): ISlicedTableSkeletonParams {
     const skeTables: IDocumentSkeletonTable[] = [];
     const { startIndex, endIndex, children: rowNodes } = tableNode;
-    const precomputedSliced = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
-    if (
-        precomputedSliced != null &&
-        Math.abs(precomputedSliced.availableHeight - availableHeight) < 0.01
-    ) {
-        precomputedSlicedTableSkeletons.get(ctx)?.delete(tableNode);
-        precomputedTableSkeletons.get(ctx)?.delete(tableNode);
-        return precomputedSliced.result;
+    const tableSource = viewModel.getTableByStartIndex(startIndex)?.tableSource;
+    const availableWidth = getTableAvailableWidth(ctx, curPage, sectionBreakConfig, tableSource);
+    const precomputedEntries = precomputedSlicedTableSkeletons.get(ctx)?.get(tableNode);
+    const precomputedSliced = precomputedEntries?.find((entry) =>
+        isSameTableLayoutWidth(entry.availableWidth, availableWidth) &&
+        Math.abs(entry.availableHeight - availableHeight) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE
+    );
+    if (precomputedSliced != null) {
+        if (ctx.deferSlicedTableLayout == null) {
+            clearPrecomputedSlicedTableSkeletons(ctx, tableNode);
+        }
+        const { result, initialPositions } = precomputedSliced;
+        // Checkpoint replay discards the previous placement. Keep the measured row
+        // and cell graph, but give placement a fresh queue and restore each root.
+        const replayedTables = result.skeTables.map((table, index) => {
+            const { top, left } = initialPositions[index];
+            table.top = top;
+            table.left = left;
+            table.parent = undefined;
+            return table;
+        });
+        return { skeTables: replayedTables, fromCurrentPage: result.fromCurrentPage };
     }
 
     if (
@@ -754,7 +985,6 @@ export function createTableSkeletons(
         return { skeTables: [], fromCurrentPage: false };
     }
 
-    const tableSource = viewModel.getTableByStartIndex(startIndex)?.tableSource;
     if (tableSource == null) {
         console.warn(`Table not found when creating sliced table skeletons at index ${startIndex}`);
         return {
@@ -762,10 +992,10 @@ export function createTableSkeletons(
             fromCurrentPage: false,
         };
     }
-    const table = resolveTableForLayout(ctx, curPage, viewModel, tableNode, sectionBreakConfig, tableSource);
+    const table = resolveTableForLayout(ctx, viewModel, tableNode, sectionBreakConfig, tableSource, availableWidth);
 
     const repeatRows = getLeadingRepeatHeaderRows(table, rowNodes);
-    const precomputedTable = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    const precomputedTable = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     precomputedTableSkeletons.get(ctx)?.delete(tableNode);
     const curTableSkeleton = getNullTableSkeleton(startIndex, endIndex, table);
 
@@ -803,7 +1033,7 @@ export function createTableSkeletons(
         } while (cellPageHeights);
     }
 
-    updateTableSkeletonsPosition(createCache, curPage, skeTables, table, sectionBreakConfig);
+    updateTableSkeletonsPosition(createCache, availableWidth, skeTables, table, sectionBreakConfig);
     skeTables.forEach((table, index) => applyTableOuterBorderSpacing(table, sectionBreakConfig, index > 0, index < skeTables.length - 1));
 
     const documentCompatibilityPolicy = sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
@@ -819,15 +1049,14 @@ export function createTableSkeletons(
 
 function updateTableSkeletonsPosition(
     cache: ICreateTableCache,
-    curPage: IDocumentSkeletonPage,
+    availableWidth: number,
     skeTables: IDocumentSkeletonTable[],
     table: ITable,
     sectionBreakConfig: ISectionBreakConfig
 ) {
-    const { pageWidth, marginLeft = 0, marginRight = 0 } = curPage;
     const { tableWidth } = cache;
     const tableLeft = getTableLeft(
-        pageWidth - marginLeft - marginRight,
+        availableWidth,
         tableWidth + getTableHorizontalBorderInset(table),
         table.align,
         table.indent,
@@ -842,7 +1071,7 @@ function updateTableSkeletonsPosition(
         }
     }
 
-    let tableIndex = 0;
+    let tableIndex = cache.firstSliceIndex ?? 0;
     for (const tableSkeleton of skeTables) {
         applyMergedCellSpanHeights(tableSkeleton);
         // Pagination restores the visible merged height after aligning each row.
@@ -909,10 +1138,10 @@ function getTableRowPageHeights(
     const hasFollowingRows = row < table.tableRows.length - 1;
     // Trial split rows can use the bottom gap that disappears at a page break.
     // Whole final rows still reserve the complete frame when they are appended.
-    const firstBorderHeight = getTableBorderHeight(table, firstRowSource, rowSource, traditional, suppressContinuationTopSpacing && skeTables.length > 1, traditional && (canRowSplit || hasFollowingRows));
+    const firstBorderHeight = getTableBorderHeight(table, firstRowSource, rowSource, traditional, suppressContinuationTopSpacing && (skeTables.length > 1 || !!cache.firstSliceIndex), traditional && (canRowSplit || hasFollowingRows));
     const nextBorderHeight = getTableBorderHeight(table, rowSource, rowSource, traditional, suppressContinuationTopSpacing);
     const pageContentHeight = getAvailableHeight(curPage, cache, traditional && !isRepeatRow && row >= cache.repeatRows.length) - nextBorderHeight;
-    const newRowContinuesTable = skeTables.length > 1 || currentTable.rows.length > 0;
+    const newRowContinuesTable = !!cache.firstSliceIndex || skeTables.length > 1 || currentTable.rows.length > 0;
     const newRowBorderHeight = getTableBorderHeight(table, rowSource, rowSource, traditional, suppressContinuationTopSpacing && newRowContinuesTable, traditional && hasFollowingRows);
     const availableHeight = getAvailableHeight(curPage, cache, true) - newRowBorderHeight;
     const minimumHeight = traditional && rowSource.trHeight.hRule === TableRowHeightRule.AT_LEAST ? getRowMinimumHeight(table, row, true) : 0;
@@ -1198,14 +1427,15 @@ function dealWithTableRow(
         const rowSkeleton = rowSkeletons.shift()!;
         const lastRow = curTableSkeleton.rows[curTableSkeleton.rows.length - 1];
         const suppressBottomSpacing = traditional && (rowSkeletons.length > 0 || row < table.tableRows.length - 1);
-        const borderHeight = getTableBorderHeight(table, curTableSkeleton.rows[0]?.rowSource ?? rowSource, rowSource, traditional, suppressContinuationTopSpacing && skeTables.length > 1, suppressBottomSpacing);
-        const rowOverflowHeight = rowSkeleton.height + borderHeight - cache.remainHeight;
+        const borderHeight = getTableBorderHeight(table, curTableSkeleton.rows[0]?.rowSource ?? rowSource, rowSource, traditional, suppressContinuationTopSpacing && (skeTables.length > 1 || !!cache.firstSliceIndex), suppressBottomSpacing);
         const hasTrailingParagraphSpace = rowSkeleton.cells.some((cell) => getCellTrailingParagraphSpacing(cell) > 0);
-        const rowOverflowTolerance = traditional && hasTrailingParagraphSpace ? 1e-6 : documentCompatibilityPolicy.table.rowOverflowTolerance;
-        const geometryOverflow =
-            cache.remainHeight <= 0 ||
-            forcedPageBreakRows.has(rowSkeleton) ||
-            rowOverflowHeight > rowOverflowTolerance;
+        const geometryOverflow = forcedPageBreakRows.has(rowSkeleton) || !fitsTableRow(
+            rowSkeleton.height,
+            borderHeight,
+            cache.remainHeight,
+            hasTrailingParagraphSpace,
+            documentCompatibilityPolicy
+        );
         let remainingWithNotes = geometryOverflow ? undefined : cache.notes?.append(curTableSkeleton, rowSkeleton);
         const shouldOpenNewTable = geometryOverflow || (cache.notes != null && remainingWithNotes == null);
 
@@ -1260,6 +1490,53 @@ function dealWithTableRow(
     }
 }
 
+function fitsTableRow(
+    height: number,
+    border: number,
+    remaining: number,
+    hasTrailingParagraphSpace: boolean,
+    policy: ReturnType<typeof getDocumentCompatibilityPolicy>
+): boolean {
+    const tolerance = isTraditionalDocumentCompatibility(policy) && hasTrailingParagraphSpace ? 1e-6 : policy.table.rowOverflowTolerance;
+    return remaining > 0 && height + border - remaining <= tolerance;
+}
+
+// A growing paragraph can only remove rows from the first slice. Use the same
+// row boundary as canonical pagination, keeping published cell geometry intact.
+export function refitFirstTableSlice(
+    table: IDocumentSkeletonTable,
+    availableHeight: number,
+    config: ISectionBreakConfig,
+    dataStream: string
+): boolean {
+    const { rows, tableSource } = table;
+    if (!rows.length || table.tableId !== getTableSliceId(tableSource.tableId, 0) || table.hasPageBreak) return false;
+    const policy = config.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
+    const traditional = isTraditionalDocumentCompatibility(policy);
+    let height = 0;
+    let borderHeight = 0;
+    let count = 0;
+    for (const row of rows) {
+        if (row.index !== count || (row.rowSource.cantSplit !== BooleanNumber.TRUE && row.rowSource.trHeight.hRule !== TableRowHeightRule.EXACT) ||
+            row.rowSource.tableCells.some((cell) => (cell.rowSpan ?? 1) > 1) ||
+            row.cells.some((cell) => cell.skeTables.size > 0 || dataStream[cell.st - 1] !== DataStreamTreeTokenType.TABLE_CELL_START ||
+                dataStream[cell.ed + 1] !== DataStreamTreeTokenType.TABLE_CELL_END)) {
+            return false;
+        }
+        const border = getTableBorderHeight(tableSource, rows[0].rowSource, row.rowSource, traditional, false, traditional);
+        const hasTrailingSpace = row.cells.some((cell) => getCellTrailingParagraphSpacing(cell) > 0);
+        if (!fitsTableRow(row.height, border, availableHeight - height, hasTrailingSpace, policy)) break;
+        height += row.height;
+        borderHeight = border;
+        count++;
+    }
+    if (!count || height + borderHeight > availableHeight + policy.table.currentPageOverflowTolerance) return false;
+    table.rows = rows.slice(0, count);
+    table.height = height + borderHeight;
+    table.ed = table.rows[count - 1].ed + 1;
+    return true;
+}
+
 function getCellTrailingParagraphSpacing(cell: IDocumentSkeletonPage): number {
     const section = cell.sections[cell.sections.length - 1];
     const column = section?.columns[section.columns.length - 1];
@@ -1292,7 +1569,7 @@ function trimCompletedCellAfterSpacing(cell: IDocumentSkeletonPage): boolean {
     return true;
 }
 
-function getLeadingRepeatHeaderRows(table: ITable, rowNodes: DataStreamTreeNode[]): DataStreamTreeNode[] {
+export function getLeadingRepeatHeaderRows(table: ITable, rowNodes: DataStreamTreeNode[]): DataStreamTreeNode[] {
     const repeatRows: DataStreamTreeNode[] = [];
 
     for (let index = 0; index < rowNodes.length; index++) {
@@ -1355,17 +1632,27 @@ function _verticalAlignInCell(
 
         marginTop = Math.max(originMarginTop, marginTop);
 
-        // Cell margins also carry text alignment. Page/margin anchors must stay fixed when that offset changes.
+        // Cell margins include text alignment, but page/margin anchors use the original cell box.
         const alignmentDelta = marginTop - cellPageSkeleton.marginTop;
         cellPageSkeleton.skeDrawings?.forEach((drawing) => {
-            const { layoutType, docTransform } = drawing.drawingOrigin;
-            const relativeFrom = docTransform.positionV.relativeFrom;
-            if (
-                layoutType !== PositionedObjectLayoutType.INLINE &&
-                (relativeFrom === ObjectRelativeFromV.PAGE || relativeFrom === ObjectRelativeFromV.MARGIN)
-            ) {
-                drawing.aTop -= alignmentDelta;
+            const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
+            const { relativeFrom, align } = positionV;
+            if (layoutType === PositionedObjectLayoutType.INLINE ||
+                (relativeFrom !== ObjectRelativeFromV.PAGE && relativeFrom !== ObjectRelativeFromV.MARGIN)) {
+                return;
             }
+            if (align == null || !Number.isFinite(cellPageSkeleton.pageHeight)) {
+                drawing.aTop -= alignmentDelta;
+                return;
+            }
+            const alignedTop = getPositionVertical(positionV, {
+                pageHeight: cellPageSkeleton.pageHeight,
+                marginTop: originMarginTop,
+                marginBottom: originMarginBottom,
+            }, 0, 0, drawing.height) ?? 0;
+            // PAGE alignment is relative to the cell edge, MARGIN to its content edge.
+            const physicalTop = relativeFrom === ObjectRelativeFromV.PAGE ? alignedTop : originMarginTop + alignedTop;
+            drawing.aTop = physicalTop - marginTop;
         });
         cellPageSkeleton.marginTop = marginTop;
     }
@@ -1466,7 +1753,8 @@ function resolveMergedRowHeights(tableSkeleton: IDocumentSkeletonTable): boolean
             if ((source.rowSpan ?? 1) <= 1) {
                 return;
             }
-            const span = rows.slice(row.index, row.index + source.rowSpan!);
+            const start = row.index - rows[0].index;
+            const span = rows.slice(start, start + source.rowSpan!);
             const extraHeight = cellHeight(row.cells[column]) - span.reduce((height, item) => height + item.height, 0);
             const expandable = span.filter((item) => sources[item.index].trHeight.hRule !== TableRowHeightRule.EXACT);
             if (extraHeight > 0 && expandable.length > 0) {
@@ -1566,29 +1854,102 @@ function isCoveredTableCell(cellConfig: ITableCell | undefined): boolean {
     return cellConfig?.rowSpan === 0 || cellConfig?.columnSpan === 0;
 }
 
-function getTableAvailableWidth(page: IDocumentSkeletonPage): number {
-    return Math.max(0, page.pageWidth - (page.marginLeft ?? 0) - (page.marginRight ?? 0));
+export function isSameTableLayoutWidth(left: number, right: number): boolean {
+    return left === right || Math.abs(left - right) < TABLE_LAYOUT_MEASUREMENT_TOLERANCE;
+}
+
+function getTableAvailableWidth(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage,
+    config: ISectionBreakConfig,
+    tableSource?: ITable
+): number {
+    const bodyWidth = Math.max(0, page.pageWidth - (page.marginLeft ?? 0) - (page.marginRight ?? 0));
+    if (page.type !== DocumentSkeletonPageType.BODY) {
+        return bodyWidth;
+    }
+
+    const section = getLastSection(page);
+    const columns = section?.columns;
+    const sectionColumns = columns?.length ? columns : config.columnProperties;
+    if (tableSource?.size?.type === TableSizeType.SPECIFIED && tableSource.size.width.u === NumberUnitType.PERCENT &&
+        isTraditionalDocumentCompatibility(config.documentCompatibilityPolicy)) {
+        // Rollback can remove unvisited columns from the skeleton. Their fitted widths still
+        // participate in Word's narrowest-column basis for percentage tables.
+        const widthColumns = section && section.columns.length < section.colCount && config.columnProperties
+            ? fitColumnProperties(config.columnProperties, bodyWidth)
+            : sectionColumns;
+        const width = widthColumns && widthColumns.length > 1
+            ? widthColumns.reduce((min, column) => Math.min(min, column.width), Number.POSITIVE_INFINITY)
+            : bodyWidth;
+        if (tableSource.legacyIndentAdjustment == null &&
+            isLegacyWordCompatibilityMode(Number(ctx.dataModel?.documentStyle?.compatibilitySettings?.compatibilityMode))) {
+            // Before Word 2013 the outer cell margins are included in the percentage basis.
+            const cells = tableSource.tableRows[0]?.tableCells;
+            const start = cells?.[0]?.margin?.start?.v ?? tableSource.cellMargin?.start?.v ?? 0;
+            const end = cells?.[cells.length - 1]?.margin?.end?.v ?? tableSource.cellMargin?.end?.v ?? 0;
+            return width + start + end;
+        }
+        return width;
+    }
+
+    const relativeFromH = tableSource?.textWrap === TableTextWrapType.WRAP
+        ? tableSource.position?.positionH?.relativeFrom
+        : undefined;
+    if (relativeFromH !== ObjectRelativeFromH.PAGE && relativeFromH !== ObjectRelativeFromH.MARGIN &&
+        sectionColumns && sectionColumns.length > 1) {
+        // When all the columns are full, the table starts in the first column of the next page.
+        return (columns?.length ? getLastNotFullColumnInfo(page)?.column.width : undefined) ?? sectionColumns[0].width;
+    }
+    return bodyWidth;
+}
+
+function getPrecomputedTableSkeleton(
+    ctx: ILayoutContext,
+    tableNode: DataStreamTreeNode,
+    availableWidth: number
+): IDocumentSkeletonTable | undefined {
+    const measured = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    if (!measured) {
+        return undefined;
+    }
+
+    const measuredWidth = tableLayoutWidths.get(measured);
+    return measuredWidth == null || isSameTableLayoutWidth(measuredWidth, availableWidth) ? measured : undefined;
 }
 
 function resolveTableForLayout(
     ctx: ILayoutContext,
-    page: IDocumentSkeletonPage,
     viewModel: DocumentViewModel,
     tableNode: DataStreamTreeNode,
     config: ISectionBreakConfig,
-    source: ITable
+    source: ITable,
+    availableWidth: number
 ): ITable {
+    // Legacy Word anchors a wrapped table to its paragraph for a missing or zero vertical offset.
+    // A specified alignment or even a one-twip offset keeps the authored reference.
+    const vertical = source.position?.positionV;
+    if (source.textWrap === TableTextWrapType.WRAP && vertical &&
+        (vertical.relativeFrom === ObjectRelativeFromV.PAGE || vertical.relativeFrom === ObjectRelativeFromV.MARGIN) &&
+        (vertical.posOffset ?? 0) === 0 && vertical.align == null && vertical.percent == null &&
+        isTraditionalDocumentCompatibility(config.documentCompatibilityPolicy) &&
+        isLegacyWordCompatibilityMode(Number(ctx.dataModel?.documentStyle?.compatibilitySettings?.compatibilityMode))) {
+        source = {
+            ...source,
+            position: { ...source.position, positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 } },
+        };
+    }
     const table = resolveTableLayoutColumns(
         source,
-        getTableAvailableWidth(page),
+        availableWidth,
         isTraditionalDocumentCompatibility(config.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy()),
         viewModel.getSnapshot?.()
     );
-    const measured = precomputedTableSkeletons.get(ctx)?.get(tableNode);
+    const measured = getPrecomputedTableSkeleton(ctx, tableNode, availableWidth);
     if (measured) {
         return { ...table, tableColumns: measured.tableSource.tableColumns };
     }
-    return resolveTableAutoFitColumns(ctx, viewModel, tableNode, config, table, getTableAvailableWidth(page));
+    return resolveTableAutoFitColumns(ctx, viewModel, tableNode, config, table, availableWidth);
 }
 
 export function resolveTableLayoutColumns(

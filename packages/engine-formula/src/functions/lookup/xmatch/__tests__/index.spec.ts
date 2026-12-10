@@ -128,6 +128,7 @@ describe('Test xmatch', () => {
 
         it('reads a single wildcard character and a tilde literally, and keeps match mode 2 wildcards', async () => {
             const literalCases: [string, string, number][] = [
+                ['~~', '{"~";"~~"}', 2],
                 ['?', '{"a";"?"}', 2],
                 ['*', '{"a";"*"}', 2],
                 ['~*', '{"*";"~*"}', 2],
@@ -144,6 +145,8 @@ describe('Test xmatch', () => {
 
             // Match mode 2 still reads ? and * as wildcards, including the tilde escape.
             const wildcardCases: [string, string, number][] = [
+                ['~~', '{"~";"~~"}', 1],
+                ['a~~*b', '{"a~bc";"a~bb"}', 2],
                 ['~*', '{"*"}', 1],
                 ['a*', '{"ab";"zz"}', 1],
                 ['b?', '{"b0";"b1"}', 1],

@@ -18,11 +18,14 @@ import type { ArrayValueObject } from '../../engine/value-object/array-value-obj
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { isMatchWildcard, normalizeTextForComparison } from '../../engine/utils/compare';
+import { createEscapedWildcardMatcher } from '../../engine/utils/escaped-wildcard';
 import { createSortCompare } from '../../engine/utils/sort-compare';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
+import { findIndexedTextPosition } from './exact-lookup-index';
 
 export interface ILookupVector {
+    source?: ArrayValueObject;
     length: number;
     at: (index: number) => BaseValueObject;
 }
@@ -36,6 +39,7 @@ export function asVector(source: BaseValueObject, allowScalar: boolean): ILookup
     if (!horizontal && array.getColumnCount() !== 1) return;
     const empty = NullValueObject.create();
     return {
+        source: array,
         length: horizontal ? array.getColumnCount() : array.getRowCount(),
         at: (index) => (horizontal ? array.get(0, index) : array.get(index, 0)) ?? empty,
     };
@@ -81,7 +85,17 @@ export function probe(first: number, end: number, comparable: (index: number) =>
 
 export function exactPosition(vector: ILookupVector, key: BaseValueObject, reverse: boolean, wildcard: boolean): number | undefined {
     if (key.isString()) {
-        const text = normalizeTextForComparison(String(key.getValue()));
+        const raw = String(key.getValue());
+        if (!reverse && !wildcard && vector.source) {
+            const position = findIndexedTextPosition(vector.source, raw, vector.source.getRowCount() === 1);
+            if (position !== null) {
+                return position;
+            }
+        }
+        if (wildcard && raw.includes('~')) {
+            return findEscapedTextPosition(vector.length, vector.at, raw, reverse);
+        }
+        const text = normalizeTextForComparison(raw);
         return findPosition(vector.length, reverse, (index) => {
             const candidate = vector.at(index);
             if (!candidate.isString()) return false;
@@ -93,5 +107,18 @@ export function exactPosition(vector: ILookupVector, key: BaseValueObject, rever
     return findPosition(vector.length, reverse, (index) => {
         const candidate = vector.at(index);
         return valueRank(candidate) === rank && candidate.getValue() === key.getValue();
+    });
+}
+
+export function findEscapedTextPosition(
+    length: number,
+    at: (index: number) => BaseValueObject,
+    pattern: string,
+    reverse: boolean
+): number | undefined {
+    const matches = createEscapedWildcardMatcher(pattern);
+    return findPosition(length, reverse, (index) => {
+        const cell = at(index);
+        return cell.isString() && matches(String(cell.getValue()));
     });
 }

@@ -343,6 +343,24 @@ describe('engine scene viewport extra', () => {
         expect(doubleScaleDelta * 2).toBeCloseTo(normalScaleDelta, 3);
     });
 
+    it('returns to the same document position when pagination resizes the scrollbar between wheel events', () => {
+        const { scene, viewport, container } = createFixture();
+        scene.transformByState({ width: 700, height: 15180, scaleX: 1, scaleY: 1 });
+        viewport.resetCanvasSizeAndUpdateScroll();
+        viewport.scrollToViewportPos({ viewportScrollY: 40 });
+
+        const state = { stopPropagation: vi.fn() } as any;
+        viewport.onMouseWheel(createInputEvent('wheel', { deltaY: 200 }), state);
+        expect(viewport.viewportScrollY).toBe(240);
+        scene.transformByState({ height: 21660 });
+        viewport.resetCanvasSizeAndUpdateScroll();
+        viewport.onMouseWheel(createInputEvent('wheel', { deltaY: -200 }), state);
+        expect(viewport.viewportScrollY).toBe(40);
+
+        scene.dispose();
+        container.remove();
+    });
+
     it('keeps clamped scroll notifications without repainting an unchanged clean viewport', () => {
         const { engine, scene, viewport, container } = createFixture();
         viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: 0 });

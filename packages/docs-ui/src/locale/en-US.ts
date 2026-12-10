@@ -50,7 +50,11 @@ const locale = {
             collapse: 'Collapse tools',
         },
         layout: {
+            locating: 'Locating the target. You’ll jump to it when its layout is ready.',
+            targetMissing: 'The link target could not be found.',
             progress: 'Laying out document…',
+            updating: 'Updating layout…',
+            editedProgress: 'Laying out edited document…',
             recovering: 'Restoring document layout…',
         },
         toolbar: {
@@ -64,6 +68,17 @@ const locale = {
             subscript: 'Subscript',
             superscript: 'Superscript',
             underline: 'Underline',
+            underlineStyle: {
+                single: 'Single',
+                double: 'Double',
+                dotted: 'Dotted',
+                dashed: 'Dashed',
+                heavyDash: 'Heavy dashed',
+                heavyDashDot: 'Heavy dash-dot',
+                thick: 'Thick',
+                wave: 'Wavy',
+                doubleWave: 'Double wavy',
+            },
             textColor: {
                 main: 'Text color',
             },

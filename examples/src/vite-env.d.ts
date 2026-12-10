@@ -7,3 +7,6 @@ declare module 'virtual:univer-examples-document-locale' {
 declare module 'virtual:univer-examples-sheet-locale' {
     export const loadSheetLocale: typeof import('./sheets/locale-loader').loadSheetLocale;
 }
+
+/** Version of this build: set by `vite.config.ts`, `dev` outside a production build. Same value as `versi.json`. */
+declare const __SIDIK_VERSI__: string;

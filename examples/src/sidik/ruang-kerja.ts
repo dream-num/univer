@@ -51,6 +51,7 @@ import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterSunting } from './master-loader';
+import { daftarkanPenjagaPerubahan } from './pembaruan-versi';
 import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
 import { createAcuan } from './ui/acuan';
 import { createAkunMenunggu } from './ui/akun-menunggu';
@@ -534,6 +535,24 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         });
     }
 
+    /** True when a tab holds an edit that is not saved, so a page reload would lose it. Any doubt counts as an edit. */
+    function adaPerubahanBelumDisimpan(): boolean {
+        return entries.some((entri) => {
+            if (entri.result.status === 'galat') {
+                return false;
+            }
+            if (entri.sumber === 'lokal') {
+                return true;
+            }
+            if (entri.awal === undefined || !bolehSimpanVersi(entri)) {
+                return false;
+            }
+            const kini = entri.key === kunciAktifEntri ? univerAPI?.getActiveWorkbook()?.save() : entri.snapshot;
+            return kini !== undefined && hitungPerubahan(entri.awal, kini).total > 0;
+        });
+    }
+    const lepasPenjaga = daftarkanPenjagaPerubahan(adaPerubahanBelumDisimpan);
+
     function cariEntri(key: string | undefined): IEntriStudio | undefined {
         return key === undefined ? undefined : entries.find((entri) => entri.key === key);
     }
@@ -885,6 +904,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 return;
             }
             disposed = true;
+            lepasPenjaga();
             if (timerPesan !== undefined) {
                 clearTimeout(timerPesan);
             }

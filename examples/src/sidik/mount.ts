@@ -23,6 +23,7 @@ import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { createTokenStore } from './api/sesi';
 import { hostServer } from './bagian';
 import { el } from './dom';
+import { mulaiPantauVersi } from './pembaruan-versi';
 import { createRuangKerja } from './ruang-kerja';
 import { createServerController } from './server-controller';
 import { buatLayarKlienLama, buatLayarMemeriksa } from './ui/layar-polos';
@@ -127,6 +128,7 @@ export const mount: MountExample = async (host, options) => {
         }
     });
     void controller.start();
+    const pantau = mulaiPantauVersi({ terpasang: __SIDIK_VERSI__ });
 
     return {
         dispose() {
@@ -135,6 +137,7 @@ export const mount: MountExample = async (host, options) => {
             }
             disposed = true;
             berhenti();
+            pantau.dispose();
             lepasRuang();
             layarMasuk = undefined;
             host.replaceChildren();

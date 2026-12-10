@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -177,20 +177,51 @@ function ignoreWorkspaceGlobalCss(): Plugin {
     };
 }
 
-export default defineConfig(({ command, mode }) => ({
-    build: {
-        sourcemap: false,
-    },
-    experimental: {
-        bundledDev: command === 'serve' && mode !== 'test',
-    },
-    plugins: [workbenchLocaleLoader(command), ignoreWorkspaceGlobalCss()],
-    preview: {
-        port: 5173,
-        strictPort: true,
-    },
-    server: {
-        port: 5173,
-        strictPort: true,
-    },
-}));
+/** `<git short sha>-<timestamp>`. `SIDIK_VERSI` overrides it so a release script can state the value it checks. */
+function hitungVersiBuild(): string {
+    if (process.env.SIDIK_VERSI) {
+        return process.env.SIDIK_VERSI;
+    }
+    let sha = 'nogit';
+    try {
+        sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+        // Not a git checkout: the timestamp alone still tells builds apart.
+    }
+    return `${sha}-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`;
+}
+
+/** Writes `versi.json` into the build output with the value that is baked into the app. */
+function tulisVersi(versi: string): Plugin {
+    return {
+        name: 'sidik-tulis-versi',
+        apply: 'build',
+        generateBundle() {
+            this.emitFile({ type: 'asset', fileName: 'versi.json', source: `${JSON.stringify({ versi })}\n` });
+        },
+    };
+}
+
+export default defineConfig(({ command, mode }) => {
+    const versi = command === 'build' && mode !== 'test' ? hitungVersiBuild() : 'dev';
+    return {
+        define: {
+            __SIDIK_VERSI__: JSON.stringify(versi),
+        },
+        build: {
+            sourcemap: false,
+        },
+        experimental: {
+            bundledDev: command === 'serve' && mode !== 'test',
+        },
+        plugins: [workbenchLocaleLoader(command), ignoreWorkspaceGlobalCss(), tulisVersi(versi)],
+        preview: {
+            port: 5173,
+            strictPort: true,
+        },
+        server: {
+            port: 5173,
+            strictPort: true,
+        },
+    };
+});

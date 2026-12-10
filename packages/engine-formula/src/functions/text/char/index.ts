@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
+import { DataStreamTreeTokenType } from '@univerjs/core';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { DataStreamTreeTokenType } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
 import { isNonCharacterCodePoint, isSurrogateCodePoint } from '../../../engine/utils/char-kit';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
@@ -37,7 +37,7 @@ const filterCodeArray = Object.values(DataStreamTreeTokenType).filter((value) =>
     ].includes(value as DataStreamTreeTokenType);
 });
 
-export class Char extends BaseFunction {
+export class ExcelChar extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
@@ -57,7 +57,7 @@ export class Char extends BaseFunction {
     }
 
     protected _getMaximumCode(): number {
-        return 0x10FFFF;
+        return 255;
     }
 
     private _handleSingleObject(number: BaseValueObject): BaseValueObject {
@@ -90,11 +90,5 @@ export class Char extends BaseFunction {
         }
 
         return StringValueObject.create(result);
-    }
-}
-
-export class ExcelChar extends Char {
-    protected override _getMaximumCode(): number {
-        return 255;
     }
 }

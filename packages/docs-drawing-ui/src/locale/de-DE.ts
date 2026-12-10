@@ -60,7 +60,7 @@ const locale: typeof enUS = {
             title: 'Position',
             horizontal: 'Horizontal',
             vertical: 'Vertikal',
-            absolutePosition: 'Absolute Position(px)',
+            absolutePosition: 'Absolute Position (px)',
             toTheRightOf: 'rechts von',
             bellow: 'unterhalb',
             options: 'Optionen',

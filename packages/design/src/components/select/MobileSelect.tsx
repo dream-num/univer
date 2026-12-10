@@ -76,7 +76,6 @@ export function MobileSelect(props: IMobileSelectProps) {
         return [{
             type: 'radio',
             value,
-            hideIndicator: true,
             options: selectOptions,
             onSelect: onChange,
         }];

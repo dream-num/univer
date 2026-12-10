@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-data-validation': {
         operators: {
-            between: 'antara',
-            greaterThan: 'lebih besar dari',
-            greaterThanOrEqual: 'lebih besar dari atau sama dengan',
-            lessThan: 'kurang dari',
-            lessThanOrEqual: 'kurang dari atau sama dengan',
-            equal: 'sama dengan',
-            notEqual: 'tidak sama dengan',
-            notBetween: 'tidak antara',
+            between: 'Antara',
+            greaterThan: 'Lebih besar dari',
+            greaterThanOrEqual: 'Lebih besar dari atau sama dengan',
+            lessThan: 'Kurang dari',
+            lessThanOrEqual: 'Kurang dari atau sama dengan',
+            equal: 'Sama dengan',
+            notEqual: 'Tidak sama dengan',
+            notBetween: 'Tidak antara',
         },
         ruleName: {
             between: 'Di antara {FORMULA1} dan {FORMULA2}',
@@ -52,14 +52,14 @@ const locale: typeof enUS = {
         },
         date: {
             operators: {
-                between: 'antara',
-                greaterThan: 'setelah',
-                greaterThanOrEqual: 'pada atau setelah',
-                lessThan: 'sebelum',
-                lessThanOrEqual: 'pada atau sebelum',
-                equal: 'sama dengan',
-                notEqual: 'tidak sama dengan',
-                notBetween: 'tidak antara',
+                between: 'Antara',
+                greaterThan: 'Setelah',
+                greaterThanOrEqual: 'Pada atau setelah',
+                lessThan: 'Sebelum',
+                lessThanOrEqual: 'Pada atau sebelum',
+                equal: 'Sama dengan',
+                notEqual: 'Tidak sama dengan',
+                notBetween: 'Tidak antara',
             },
             ruleName: {
                 between: 'antara {FORMULA1} dan {FORMULA2}',

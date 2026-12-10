@@ -30,11 +30,12 @@ import {
     SearchIcon,
     SymbolsIcon,
 } from '@univerjs/icons';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
 import type { IPopup } from '../../services/popup/canvas-popup.service';
 import type { EmojiCategory, EmojiSkinTone, IEmojiItem, IEmojiVariant } from './emoji-picker-utils';
 import { useDependency, useObservable } from '../../utils/di';
+import { useDeferredValue } from '../hooks/use-deferred-value';
 import { useVirtualList } from '../hooks/virtual-list';
 import {
     applyEmojiSkinTone,
@@ -284,8 +285,8 @@ export function EmojiPicker(props: IEmojiPickerProps) {
                 props.embedded
                     ? 'univer-w-[min(420px,calc(100vw-2px))]'
                     : `
-                      univer-w-[min(420px,calc(100vw-16px))] univer-rounded-[10px] univer-border univer-border-solid
-                      univer-border-gray-200 univer-bg-gray-0 univer-shadow-lg
+                      univer-w-[min(420px,calc(100vw-16px))] univer-rounded-md univer-border univer-border-solid
+                      univer-border-gray-200 univer-bg-gray-0 univer-shadow-md
                       dark:!univer-border-gray-600 dark:!univer-bg-gray-900
                     `
             )}

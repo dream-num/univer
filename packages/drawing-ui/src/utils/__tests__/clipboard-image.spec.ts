@@ -143,6 +143,11 @@ describe('writeImageSourceToClipboard', () => {
         await expect(normalizeClipboardImageFile(image)).resolves.toMatchObject({ type: 'image/png' });
     });
 
+    it('keeps the original WebP file during normalization', async () => {
+        const file = new File(['image'], 'clipboard.webp', { type: 'image/webp' });
+        await expect(normalizeClipboardImageFile(file)).resolves.toBe(file);
+    });
+
     it('keeps sanitized SVG images as vectors during normalization', async () => {
         const image = new File([
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24z"/></svg>',

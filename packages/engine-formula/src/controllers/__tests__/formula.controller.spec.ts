@@ -29,9 +29,14 @@ import { DataSyncPrimaryController } from '@univerjs/rpc';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IUniverEngineFormulaConfig } from '../../config/config';
 import { OtherFormulaMarkDirty } from '../../commands/mutations/formula.mutation';
+import {
+    SetFormulaCalculationStartMutation,
+    SetQueryFormulaDependencyMutation,
+    SetTriggerFormulaCalculationStartMutation,
+} from '../../commands/mutations/set-formula-calculation.mutation';
+import { SetFormulaDataMutation } from '../../commands/mutations/set-formula-data.mutation';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { CustomFunction } from '../../functions/custom-function';
-import { SetFormulaCalculationStartMutation, SetTriggerFormulaCalculationStartMutation } from '../../commands/mutations/set-formula-calculation.mutation';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from '../../services/active-dirty-manager.service';
 import { FormulaCacheService } from '../../services/formula-cache.service';
 import { FunctionService, IFunctionService } from '../../services/function.service';
@@ -105,6 +110,7 @@ describe('FormulaController', () => {
         const dispose = vi.fn();
         const dataSyncPrimaryController = {
             registerSyncingMutations: vi.fn<DataSyncPrimaryController['registerSyncingMutations']>(),
+            registerNonSnapshotMutations: vi.fn<DataSyncPrimaryController['registerNonSnapshotMutations']>(),
             syncUnitMutations: vi.fn<DataSyncPrimaryController['syncUnitMutations']>(() => toDisposable(dispose)),
             waitForPendingMutations: vi.fn<DataSyncPrimaryController['waitForPendingMutations']>(() => Promise.resolve()),
         };
@@ -113,6 +119,10 @@ describe('FormulaController', () => {
         expect(commandService.hasCommand(SetTriggerFormulaCalculationStartMutation.id)).toBe(true);
         expect(dataSyncPrimaryController.registerSyncingMutations).not.toHaveBeenCalledWith(SetTriggerFormulaCalculationStartMutation);
         expect(dataSyncPrimaryController.registerSyncingMutations).toHaveBeenCalledWith(SetFormulaCalculationStartMutation);
+        expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetFormulaDataMutation);
+        expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetFormulaCalculationStartMutation);
+        expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetQueryFormulaDependencyMutation);
+        expect(dataSyncPrimaryController.registerNonSnapshotMutations).toHaveBeenCalledWith(SetTriggerFormulaCalculationStartMutation);
 
         registerOtherFormulaService.registerFormulaWithRange('doc-1', 'body-1', '=1');
         registerOtherFormulaService.registerFormulaWithRange('doc-1', 'body-1', '=2');

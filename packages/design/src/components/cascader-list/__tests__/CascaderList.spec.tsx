@@ -16,6 +16,7 @@
 
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConfigProvider } from '../../config-provider/ConfigProvider';
 import { CascaderList } from '../CascaderList';
 
 afterEach(cleanup);
@@ -98,5 +99,29 @@ describe('CascaderList', () => {
 
         rerender(<CascaderList value={['a']} options={updatedOptions} onChange={onChange} />);
         expect(getByText('A-Updated')).toBeTruthy();
+    });
+
+    it.each(['ltr', 'rtl'] as const)('moves focus into the selected branch with the %s arrow keys', (direction) => {
+        const onChange = vi.fn();
+        const options = [
+            { label: 'A', value: 'a', children: [{ label: 'A-1', value: 'a-1' }] },
+            { label: 'B', value: 'b', children: [{ label: 'B-1', value: 'b-1' }] },
+        ];
+        const list = (value: string[]) => (
+            <ConfigProvider direction={direction} mountContainer={document.body}>
+                <CascaderList value={value} options={options} onChange={onChange} />
+            </ConfigProvider>
+        );
+        const forward = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+        const { getByRole, rerender } = render(list([]));
+
+        for (const parent of ['A', 'B']) {
+            const option = getByRole('option', { name: parent });
+            option.focus();
+            fireEvent.keyDown(option, { key: forward });
+            expect(onChange).toHaveBeenLastCalledWith([parent.toLowerCase()]);
+            rerender(list([parent.toLowerCase()]));
+            expect(document.activeElement).toBe(getByRole('option', { name: `${parent}-1` }));
+        }
     });
 });

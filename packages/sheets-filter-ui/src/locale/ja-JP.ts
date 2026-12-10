@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'フィルタのみ表示',
             'search-placeholder': '検索語はスペースで区切る',
             'select-all': 'すべて選択',
+            'clear-selection': '選択を解除',
+            'selection-count': '{1} 件中 {0} 件を選択',
             'input-values-placeholder': '値を入力',
             and: 'AND',
             or: 'OR',

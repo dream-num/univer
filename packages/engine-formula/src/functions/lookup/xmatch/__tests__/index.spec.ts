@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Xmatch } from '..';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Xmatch } from '../index';
 
 const arrayValueObject1 = ArrayValueObject.create(/*ts*/ `{
     1, "First", 100, 89;
@@ -45,22 +46,12 @@ const arrayValueObject3 = ArrayValueObject.create(/*ts*/ `{
     1000, 3000
 }`);
 
-const arrayValueObject4 = ArrayValueObject.create(/*ts*/ `{
-    701, 3000;
-    101, 800;
-    401, 2000;
-    901, 5000;
-    501, 2300;
-    1000, 6000;
-    601, 2900;
-    0, 500;
-    201, 1200;
-    301, 1700;
-    801, 3500
-}`);
-
 describe('Test xmatch', () => {
-    const testFunction = new Xmatch(FUNCTION_NAMES_LOOKUP.XLOOKUP);
+    let testFunction: Xmatch;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.XMATCH);
+    });
 
     describe('The value of the lookup', () => {
         it('Search single string', async () => {
@@ -139,6 +130,7 @@ describe('Test xmatch', () => {
 
         it('reads a single wildcard character and a tilde literally, and keeps match mode 2 wildcards', async () => {
             const literalCases: [string, string, number][] = [
+                ['~~', '{"~";"~~"}', 2],
                 ['?', '{"a";"?"}', 2],
                 ['*', '{"a";"*"}', 2],
                 ['~*', '{"*";"~*"}', 2],
@@ -155,6 +147,8 @@ describe('Test xmatch', () => {
 
             // Match mode 2 still reads ? and * as wildcards, including the tilde escape.
             const wildcardCases: [string, string, number][] = [
+                ['~~', '{"~";"~~"}', 1],
+                ['a~~*b', '{"a~bc";"a~bb"}', 2],
                 ['~*', '{"*"}', 1],
                 ['a*', '{"ab";"zz"}', 1],
                 ['b?', '{"b0";"b1"}', 1],
@@ -275,32 +269,24 @@ describe('Test xmatch', () => {
             expect(resultObject.getValue()).toBe(3);
         });
 
-        it('match_mode binary asc', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(660),
-                arrayValueObject4.slice(undefined, [0, 1])!,
-                NumberValueObject.create(0),
-                NumberValueObject.create(2)
-            );
-            // FIXME: fix this test
-            // expect(resultObject.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('match_mode binary desc', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(660),
-                arrayValueObject4.slice(undefined, [0, 1])!,
-                NumberValueObject.create(0),
-                NumberValueObject.create(-2)
-            );
-            // FIXME: fix this test
-            // expect(resultObject.getValue()).toBe(ErrorType.NA);
+        it.each([
+            [2, [101, 401, 660, 901], 3],
+            [-2, [901, 660, 401, 101], 2],
+        ] as const)('uses binary search on a vector sorted for mode %s', (mode, values, expected) => {
+            const source = ArrayValueObject.createByArray(values.map((value) => [value]));
+            const exact = NumberValueObject.create(0);
+            const direction = NumberValueObject.create(mode);
+            expect(testFunction.calculate(NumberValueObject.create(660), source, exact, direction).getValue()).toBe(expected);
+            expect(testFunction.calculate(NumberValueObject.create(500), source, exact, direction).getValue()).toBe(ErrorType.NA);
         });
     });
 });
 
 describe('XMATCH descending binary search', () => {
-    const xmatch = new Xmatch(FUNCTION_NAMES_LOOKUP.XMATCH);
+    let xmatch: Xmatch;
+    beforeEach(() => {
+        xmatch = getRegisteredFunction<Xmatch>(FUNCTION_NAMES_LOOKUP.XMATCH);
+    });
     const descending = ArrayValueObject.createByArray([[9, 7, 5, 3, 1]]);
     const searchMode = NumberValueObject.create(-2);
 
@@ -345,10 +331,11 @@ describe('XMATCH descending binary search', () => {
         expect(getObjectValue(xmatch.calculate(lookups, descending, matchModes, searchMode))).toStrictEqual([[1, 2, 5]]);
     });
 
-    it('accepts a numeric string search mode and retains invalid-mode errors', () => {
+    it('coerces numeric search modes and retains invalid-mode errors', () => {
         const lookup = NumberValueObject.create(5);
         expect(getObjectValue(xmatch.calculate(lookup, descending, undefined, StringValueObject.create('-2')))).toBe(3);
-        const searchModes = ArrayValueObject.createByArray([[-2, 0, -3, 3, 2.5]]);
+        expect(getObjectValue(xmatch.calculate(lookup, descending, undefined, NumberValueObject.create(-1.5)))).toBe(3);
+        const searchModes = ArrayValueObject.createByArray([[-2, 0, -3, 3, 3.5]]);
         expect(getObjectValue(xmatch.calculate(lookup, descending, undefined, searchModes))).toStrictEqual([
             [3, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE],
         ]);
@@ -386,7 +373,10 @@ describe('XMATCH descending binary search', () => {
 });
 
 describe('XMATCH numeric-looking text in binary search', () => {
-    const xmatch = new Xmatch(FUNCTION_NAMES_LOOKUP.XMATCH);
+    let xmatch: Xmatch;
+    beforeEach(() => {
+        xmatch = getRegisteredFunction<Xmatch>(FUNCTION_NAMES_LOOKUP.XMATCH);
+    });
 
     it.each([2, -2])('finds exact text IDs in rows and columns with search mode %i', (searchMode) => {
         const keys = searchMode === -2 ? ['9', '2', '10'] : ['10', '2', '9'];
@@ -438,7 +428,10 @@ describe('XMATCH numeric-looking text in binary search', () => {
 });
 
 describe('XMATCH exact descending binary-search duplicates', () => {
-    const xmatch = new Xmatch(FUNCTION_NAMES_LOOKUP.XMATCH);
+    let xmatch: Xmatch;
+    beforeEach(() => {
+        xmatch = getRegisteredFunction<Xmatch>(FUNCTION_NAMES_LOOKUP.XMATCH);
+    });
     const exact = NumberValueObject.create(0);
     const descending = NumberValueObject.create(-2);
 
@@ -467,11 +460,11 @@ describe('XMATCH exact descending binary-search duplicates', () => {
         }
     });
 
-    it('returns original positions after numeric and text keys are separated', () => {
-        const row = ArrayValueObject.create('{9,"9",2,"2",2,"2",1,"10"}');
+    it('returns original positions in a descending mixed-type vector', () => {
+        const row = ArrayValueObject.create('{"9","2","2","10",9,2,2,1}');
         for (const lookupArray of [row, row.transpose()]) {
-            expect(getObjectValue(xmatch.calculate(NumberValueObject.create(2), lookupArray, exact, descending))).toBe(5);
-            expect(getObjectValue(xmatch.calculate(StringValueObject.create('2'), lookupArray, exact, descending))).toBe(6);
+            expect(getObjectValue(xmatch.calculate(NumberValueObject.create(2), lookupArray, exact, descending))).toBe(7);
+            expect(getObjectValue(xmatch.calculate(StringValueObject.create('2'), lookupArray, exact, descending))).toBe(3);
             expect(getObjectValue(xmatch.calculate(StringValueObject.create('02'), lookupArray, exact, descending))).toBe(ErrorType.NA);
         }
     });

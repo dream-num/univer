@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
-import { describe, expect, it } from 'vitest';
+import type { ExcelLookup } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Lookup } from '../index';
 
 const arrayValueObject1 = ArrayValueObject.create(/*ts*/ `{
     1, "First";
@@ -55,14 +56,12 @@ const arrayValueObject3 = ArrayValueObject.create(/*ts*/ `{
     88
 }`);
 
-const matchArrayValueObject = ArrayValueObject.create(/*ts*/ `{
-    1, 3;
-    4, 6;
-    8, 7
-}`);
-
 describe('Test lookup', () => {
-    const testFunction = new Lookup(FUNCTION_NAMES_LOOKUP.LOOKUP);
+    let testFunction: ExcelLookup;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.LOOKUP);
+    });
 
     describe('Vector', () => {
         it('Search eight', async () => {
@@ -112,7 +111,7 @@ describe('Test lookup', () => {
 
 describe('LOOKUP numeric-looking text in binary search', () => {
     it('uses the same text ordering for sorted keys and lookup values', () => {
-        const lookup = new Lookup(FUNCTION_NAMES_LOOKUP.LOOKUP);
+        const lookup = getRegisteredFunction<ExcelLookup>(FUNCTION_NAMES_LOOKUP.LOOKUP);
         const keys = ArrayValueObject.create('{"10","2","9"}');
         const values = ArrayValueObject.createByArray([[100, 200, 900]]);
         for (const [key, expected] of [['10', 100], ['11', 100], ['2', 200], ['02', ErrorType.NA], ['9', 900]] as const) {

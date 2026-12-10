@@ -33,7 +33,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { FDocument } from '../../facade/f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
 import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/update-document-section.command';
@@ -46,6 +46,7 @@ import {
     getDocumentEntityPermissionObjectId,
     getDocumentParagraphPermissionObjectId,
     getDocumentSectionPermissionObjectId,
+    hasDocumentObjectEditPoints,
 } from '../../services/permission/document-permission';
 
 function createTwoSectionDocument(): IDocumentData {
@@ -121,6 +122,27 @@ describe('DocPermissionController', () => {
                 createDocumentPermissionPoint(document.getId(), document.getId(), action).id
             )).not.toBeNull();
         });
+    });
+
+    it('tracks object edit permissions per document without enumerating unrelated permissions on input', () => {
+        const permissions = get(IPermissionService);
+        const scan = vi.spyOn(permissions, 'getAllPermissionPoint');
+        const id = document.getId();
+        const objects = ['one', 'two'].map((key) => getDocumentParagraphPermissionObjectId('', key));
+        const points = objects.map((key) => createDocumentPermissionPoint(id, key, UnitAction.Edit));
+        permissions.addPermissionPoint(createDocumentPermissionPoint('other', objects[0], UnitAction.Edit));
+        expect(hasDocumentObjectEditPoints(permissions, id)).toBe(false);
+        for (const point of points) permissions.addPermissionPoint(point);
+        permissions.deletePermissionPoint(points[0].id);
+        expect(hasDocumentObjectEditPoints(permissions, id)).toBe(true);
+        permissions.deletePermissionPoint(points[1].id);
+        expect(hasDocumentObjectEditPoints(permissions, id)).toBe(false);
+        expect(hasDocumentObjectEditPoints(permissions, 'other')).toBe(true);
+        permissions.addPermissionPoint({ ...points[0], id: 'legacy-point', unitId: undefined });
+        expect(hasDocumentObjectEditPoints(permissions, id)).toBe(true);
+        permissions.clearPermissionMap();
+        expect(hasDocumentObjectEditPoints(permissions, 'other')).toBe(false);
+        expect(scan).not.toHaveBeenCalled();
     });
 
     it('uses dedicated UnitObject values for stable Document scopes', () => {

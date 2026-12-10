@@ -14,21 +14,19 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
-import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
+import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { betaContinuedFraction, normalQuantileMagnitude } from '../../basics/statistical';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
 import { coerceExcelCumulative, coerceExcelDistributionNumber } from './excel-distribution-arguments';
 import { log1pMinusX, stirlingError } from './excel-incomplete-gamma';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
-const MIN_NORMAL = 2 ** -1022;
+export const MIN_NORMAL = 2 ** -1022;
+
 const LOG_SQRT_TWO_PI = 0.9189385332046727;
 
 const GAUSS_LEGENDRE_NODES = [
@@ -41,6 +39,7 @@ const GAUSS_LEGENDRE_NODES = [
     0.9445750230732326,
     0.9894009349916499,
 ];
+
 const GAUSS_LEGENDRE_WEIGHTS = [
     0.1894506104550685,
     0.1826034150449236,
@@ -124,7 +123,7 @@ function unequalBetaComplement(small: number, large: number, x: number, mode: nu
     });
 }
 
-function probability(value: number, a: number, b: number, rightTail: boolean): number {
+export function probability(value: number, a: number, b: number, rightTail: boolean): number {
     const product = a * value;
     const ratio = product / b;
     const inputReversed = product > b;
@@ -354,11 +353,11 @@ function density(value: number, first: number, second: number): number {
     return Math.exp(logDensity) / value;
 }
 
-function result(value: number): BaseValueObject {
+export function result(value: number): BaseValueObject {
     return Number.isFinite(value) ? NumberValueObject.create(value || 0) : ErrorValueObject.create(ErrorType.NUM);
 }
 
-function fDistributionFunction(rightTail: boolean, inverse = false) {
+export function fDistributionFunction(rightTail: boolean, inverse = false): Ctor<BaseFunction> {
     return class ExcelFDistribution extends BaseFunction {
         override minParams = rightTail || inverse ? 3 : 4;
 
@@ -387,76 +386,3 @@ function fDistributionFunction(rightTail: boolean, inverse = false) {
         }
     };
 }
-
-function sample(input: BaseValueObject): number[] | ErrorValueObject {
-    if (!input.isArray()) {
-        if (input.isError()) return input as ErrorValueObject;
-        return input.isNull() ? ErrorValueObject.create(ErrorType.VALUE) : [];
-    }
-    const array = input as ArrayValueObject;
-    const values: number[] = [];
-    let error: ErrorValueObject | undefined;
-    array.iterator((cell) => {
-        if (cell?.isError()) {
-            error = cell as ErrorValueObject;
-            return false;
-        }
-        if (cell?.isNumber()) values.push(Number(cell.getValue()));
-        return true;
-    });
-    if (array.getRowCount() === 1 && array.getColumnCount() === 1 && array.getFirstCell().isNull()) {
-        return ErrorValueObject.create(ErrorType.VALUE);
-    }
-    return error ?? values;
-}
-
-function sampleVariance(values: number[]): number {
-    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-    let squares = 0;
-    for (const value of values) {
-        const difference = value - mean;
-        const square = difference * difference;
-        if (square >= MIN_NORMAL) squares += square;
-    }
-    return squares / (values.length - 1);
-}
-
-class ExcelFTest extends BaseFunction {
-    override minParams = 2;
-
-    override maxParams = 2;
-
-    override calculate(first: BaseValueObject, second: BaseValueObject): BaseValueObject {
-        const left = sample(first);
-        if (left instanceof ErrorValueObject) return left;
-        const right = sample(second);
-        if (right instanceof ErrorValueObject) return right;
-        if (left.length < 2 || right.length < 2) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
-        const leftVariance = sampleVariance(left);
-        const rightVariance = sampleVariance(right);
-        if (!Number.isFinite(leftVariance) || !Number.isFinite(rightVariance)) return ErrorValueObject.create(ErrorType.NUM);
-        if (leftVariance < MIN_NORMAL || rightVariance < MIN_NORMAL) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
-
-        const larger = leftVariance >= rightVariance;
-        const ratio = larger ? leftVariance / rightVariance : rightVariance / leftVariance;
-        const a = ((larger ? left.length : right.length) - 1) / 2;
-        const b = ((larger ? right.length : left.length) - 1) / 2;
-        if (!Number.isFinite(ratio * (2 * a))) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
-        const tail = probability(ratio, a, b, true);
-        return result(2 * (tail <= 0.5 ? tail : probability(ratio, a, b, false)));
-    }
-}
-
-const ExcelFDistRt = fDistributionFunction(true);
-const ExcelFInvRt = fDistributionFunction(true, true);
-
-export const excelFDistributionFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [fDistributionFunction(false), FUNCTION_NAMES_STATISTICAL.F_DIST],
-    [ExcelFDistRt, FUNCTION_NAMES_STATISTICAL.F_DIST_RT],
-    [ExcelFDistRt, FUNCTION_NAMES_COMPATIBILITY.FDIST],
-    [fDistributionFunction(false, true), FUNCTION_NAMES_STATISTICAL.F_INV],
-    [ExcelFInvRt, FUNCTION_NAMES_STATISTICAL.F_INV_RT],
-    [ExcelFInvRt, FUNCTION_NAMES_COMPATIBILITY.FINV],
-    [ExcelFTest, FUNCTION_NAMES_STATISTICAL.F_TEST],
-    [ExcelFTest, FUNCTION_NAMES_COMPATIBILITY.FTEST],
-];

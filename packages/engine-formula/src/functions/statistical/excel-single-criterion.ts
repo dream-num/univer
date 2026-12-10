@@ -15,7 +15,6 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IUniverEngineFormulaConfig } from '../../config/config';
 import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
@@ -25,15 +24,15 @@ import { compareToken } from '../../basics/token';
 import { NodeType } from '../../engine/ast-node/node-type';
 import { MultiAreaReferenceObject } from '../../engine/reference-object/multi-area-reference-object';
 import { normalizeTextForComparison } from '../../engine/utils/compare';
+import { createEscapedWildcardMatcher } from '../../engine/utils/escaped-wildcard';
+import { compareFiniteNumbers } from '../../engine/utils/math-kit';
 import { findCompareToken } from '../../engine/utils/object-compare';
 import { deserializeRangeWithSheet } from '../../engine/utils/reference';
 import { createSortCompare } from '../../engine/utils/sort-compare';
-import { createEqualityCandidateReader, mapReferenceGridCriteria, singleCriterionNumberKey } from '../../engine/utils/value-object';
+import { createEqualityCandidateReader, mapReferenceGridCriteria } from '../../engine/utils/value-object';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_MATH } from '../math/function-names';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
 type CriterionMatch = (cell: BaseValueObject) => boolean;
 
@@ -42,14 +41,18 @@ interface ICriterion {
     indexedOperand?: BaseValueObject;
 }
 
-function wildcardExpression(pattern: string): RegExp {
+function createCriterionMatcher(pattern: string): (value: string) => boolean {
+    if (pattern.includes('~')) {
+        return createEscapedWildcardMatcher(pattern);
+    }
     const escape = (text: string) => text.replace(/[.+^${}()|[\]\\*?]/g, '\\$&');
-    const expression = pattern.replace(/~[~*?]|\*+|\?|[^]/g, (token) => {
+    const expression = pattern.replace(/\*+|\?|[^]/g, (token) => {
         if (token.startsWith('*')) return '.*';
         if (token === '?') return '.';
-        return escape(token.length > 1 && token.startsWith('~') ? token[1] : token);
+        return escape(token);
     });
-    return new RegExp(`^${expression}$`, 'is');
+    const regex = new RegExp(`^${expression}$`, 'is');
+    return (value) => regex.test(value);
 }
 
 function matchesOperator(operator: compareToken, order: number | undefined): boolean {
@@ -67,7 +70,7 @@ function matchesOperator(operator: compareToken, order: number | undefined): boo
 function parseCriterion(raw: BaseValueObject, compareText: ReturnType<typeof createSortCompare>): ICriterion | undefined {
     let operator = compareToken.EQUALS;
     let operand = raw;
-    let wildcard: RegExp | undefined;
+    let wildcard: ((text: string) => boolean) | undefined;
     if (raw.isString()) {
         const text = String(raw.getValue());
         if (text.length > 255) return;
@@ -96,7 +99,7 @@ function parseCriterion(raw: BaseValueObject, compareText: ReturnType<typeof cre
             }
         }
         if ((operator === compareToken.EQUALS || operator === compareToken.NOT_EQUAL) && operand.isString() && /[*?]/.test(body)) {
-            wildcard = wildcardExpression(body);
+            wildcard = createCriterionMatcher(body);
         }
     } else if (raw.isNull()) {
         operand = NumberValueObject.create(0);
@@ -104,20 +107,19 @@ function parseCriterion(raw: BaseValueObject, compareText: ReturnType<typeof cre
     const equality = operator === compareToken.EQUALS;
     const exact = equality || operator === compareToken.NOT_EQUAL;
     const key = operand.isString() && exact && !wildcard ? normalizeTextForComparison(String(operand.getValue())) : undefined;
-    const number = operand.isNumber() ? singleCriterionNumberKey(Number(operand.getValue())) : undefined;
+    const number = operand.isNumber() ? Number(operand.getValue()) : undefined;
 
     const order = (cell: BaseValueObject): number | undefined => {
         if (number !== undefined) {
             const value = equality && cell.isString() ? findCompareToken(`=${cell.getValue()}`, cell.getDateSystem())[1] : cell;
             if (!value.isNumber()) return;
-            const lhs = singleCriterionNumberKey(Number(value.getValue()));
-            return lhs === number ? 0 : lhs < number ? -1 : 1;
+            return compareFiniteNumbers(Number(value.getValue()), number);
         }
         if (operand.isBoolean() && cell.isBoolean()) return Number(cell.getValue()) - Number(operand.getValue());
         if (operand.isError() && cell.isError() && exact) return cell.getValue() === operand.getValue() ? 0 : undefined;
         if (operand.isString() && cell.isString()) {
             const text = String(cell.getValue());
-            if (wildcard) return wildcard.test(text) ? 0 : undefined;
+            if (wildcard) return wildcard(text) ? 0 : undefined;
             if (key !== undefined) return normalizeTextForComparison(text) === key ? 0 : undefined;
             return compareText(text, String(operand.getValue()));
         }
@@ -139,13 +141,19 @@ function calculateResult(
     source: ArrayValueObject,
     target: ArrayValueObject,
     criterion: ICriterion,
-    candidates: ReturnType<typeof createEqualityCandidateReader> | undefined
+    candidates: ReturnType<typeof createEqualityCandidateReader>
 ): BaseValueObject {
     let sum = 0;
     let count = 0;
     let error: BaseValueObject | undefined;
+    const candidatesOrRecorder = criterion.indexedOperand && candidates(source, criterion.indexedOperand);
+    const recordMatchCount = typeof candidatesOrRecorder === 'function' ? candidatesOrRecorder : undefined;
+    let matches = 0;
     const visit = (cell: Nullable<BaseValueObject>, row: number, column: number) => {
         if (!cell || !criterion.matches(cell)) return true;
+        if (recordMatchCount) {
+            matches++;
+        }
         if (operation === 'count') {
             count++;
         } else {
@@ -161,13 +169,13 @@ function calculateResult(
         }
         return true;
     };
-    const selected = criterion.indexedOperand && candidates?.(source, criterion.indexedOperand);
-    if (selected) {
-        for (const [row, column] of selected) {
+    if (Array.isArray(candidatesOrRecorder)) {
+        for (const [row, column] of candidatesOrRecorder) {
             if (!visit(source.get(row, column), row, column)) break;
         }
     } else {
         source.iterator(visit);
+        recordMatchCount?.(matches);
     }
     if (error) return error;
     if (!Number.isFinite(sum)) return ErrorValueObject.create(ErrorType.NUM);
@@ -175,7 +183,7 @@ function calculateResult(
     return NumberValueObject.create(operation === 'count' ? count : sum);
 }
 
-abstract class ExcelSingleCriterion extends BaseFunction {
+export abstract class ExcelSingleCriterion extends BaseFunction {
     override minParams = 2;
     override maxParams = 3;
     override needsReferenceObject = true;
@@ -233,7 +241,7 @@ abstract class ExcelSingleCriterion extends BaseFunction {
             : condition) as BaseValueObject;
         const compare = createSortCompare();
         const multipleCriteria = criteria.isArray() && (criteria as ArrayValueObject).getRowCount() * (criteria as ArrayValueObject).getColumnCount() > 1;
-        const candidates = multipleCriteria ? createEqualityCandidateReader() : undefined;
+        const candidates = createEqualityCandidateReader(multipleCriteria);
         const repeated = multipleCriteria && !source.isMultiArea() && !destination?.isMultiArea() ? new Map<string, BaseValueObject>() : undefined;
         return mapReferenceGridCriteria(source, criteria, destination, (area, raw, resultArea) => {
             const key = repeated ? JSON.stringify([raw.isError(), raw.isNull(), raw.getValue()]) : undefined;
@@ -271,22 +279,3 @@ abstract class ExcelSingleCriterion extends BaseFunction {
         return expanded;
     }
 }
-
-class ExcelCountif extends ExcelSingleCriterion {
-    override maxParams = 2;
-    protected readonly _operation = 'count';
-}
-
-class ExcelSumif extends ExcelSingleCriterion {
-    protected readonly _operation = 'sum';
-}
-
-class ExcelAverageif extends ExcelSingleCriterion {
-    protected readonly _operation = 'average';
-}
-
-export const excelSingleCriterionFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelCountif, FUNCTION_NAMES_STATISTICAL.COUNTIF],
-    [ExcelSumif, FUNCTION_NAMES_MATH.SUMIF],
-    [ExcelAverageif, FUNCTION_NAMES_STATISTICAL.AVERAGEIF],
-];

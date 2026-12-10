@@ -15,21 +15,20 @@
  */
 
 import type { Ctor, IWorkbookData } from '@univerjs/core';
+import { CellValueType, LocaleType, ObjectMatrix } from '@univerjs/core';
+import { describe, expect, it } from 'vitest';
 import type { IFormulaDatasetConfig } from '../../basics/common';
 import type { IFunctionNames } from '../../basics/function';
 import type { BaseFunction } from '../../functions/base-function';
+import type { ExcelRegexreplace } from '../../functions/text/regexreplace';
 import type { IAllRuntimeData } from '../runtime.service';
-import { CellValueType, LocaleType, ObjectMatrix } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
 import { ErrorType } from '../../basics/error-type';
 import { LexerNode } from '../../engine/analysis/lexer-node';
 import { LexerTreeBuilder } from '../../engine/analysis/lexer-tree-builder';
 import { StringValueObject } from '../../engine/value-object/primitive-object';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { ALL_IMPLEMENTED_FUNCTIONS } from '../../functions/index';
-import { ExcelRegexreplace } from '../../functions/text/excel-regex';
 import { FUNCTION_NAMES_TEXT } from '../../functions/text/function-names';
-
 import { ICalculateFormulaService } from '../calculate-formula.service';
 import { IDefinedNamesService } from '../defined-names.service';
 import { DependencyManagerService, IDependencyManagerService } from '../dependency-manager.service';
@@ -498,7 +497,7 @@ describe('Persisted calculation settings', () => {
     it('parses formulas and expands regex backreferences without newer browser built-ins', () => {
         const bed = createBed();
         const lexer = bed.get(LexerTreeBuilder);
-        const replace = bed.univer.__getInjector().createInstance(ExcelRegexreplace, FUNCTION_NAMES_TEXT.REGEXREPLACE);
+        const replace = bed.get(IFunctionService).getExecutor(FUNCTION_NAMES_TEXT.REGEXREPLACE)! as ExcelRegexreplace;
         const at = Object.getOwnPropertyDescriptor(Array.prototype, 'at')!;
         const hasOwn = Object.getOwnPropertyDescriptor(Object, 'hasOwn')!;
         let parsed: ReturnType<LexerTreeBuilder['treeBuilder']>[];

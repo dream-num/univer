@@ -30,8 +30,6 @@ export class BetaInv extends BaseFunction {
 
     override maxParams = 5;
 
-    protected readonly useExcelArguments: boolean = false;
-
     override calculate(
         probability: BaseValueObject,
         alpha: BaseValueObject,
@@ -39,8 +37,8 @@ export class BetaInv extends BaseFunction {
         A?: BaseValueObject,
         B?: BaseValueObject
     ): BaseValueObject {
-        const _A = resolveBetaBound(A, 0, this.useExcelArguments);
-        const _B = resolveBetaBound(B, 1, this.useExcelArguments);
+        const _A = resolveBetaBound(A, 0);
+        const _B = resolveBetaBound(B, 1);
 
         const maxRowLength = Math.max(
             probability.isArray() ? (probability as ArrayValueObject).getRowCount() : 1,
@@ -88,10 +86,6 @@ export class BetaInv extends BaseFunction {
         BObject: BaseValueObject
     ): BaseValueObject {
         const argumentsInOrder = [probabilityObject, alphaObject, betaObject, AObject, BObject];
-        if (!this.useExcelArguments) {
-            const error = argumentsInOrder.find((value) => value.isError());
-            if (error) return error;
-        }
 
         const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(...argumentsInOrder);
 

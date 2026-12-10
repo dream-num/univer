@@ -81,6 +81,7 @@ export class Ispmt extends BaseFunction {
     }
 
     protected _calculateValue(rate: number, period: number, periods: number, presentValue: number): BaseValueObject {
-        return NumberValueObject.create(presentValue * rate * (period / periods - 1));
+        const result = (period - periods) * presentValue * rate / periods;
+        return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }

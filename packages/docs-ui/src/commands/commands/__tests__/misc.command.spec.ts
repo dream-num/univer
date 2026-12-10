@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, ICommand, IDisposable, IDocumentData, Injector, Univer } from '@univerjs/core';
 import type { IConfirmPartMethodOptions, ISidebarMethodOptions } from '@univerjs/ui';
-import type { IAutoFormat } from '../../../services/doc-auto-format.service';
 import {
     awaitTime,
     BooleanNumber,
@@ -27,10 +26,12 @@ import {
     DeleteDirection,
     Direction,
     Disposable,
+    DocStyleType,
     DocumentFlavor,
     HorizontalAlign,
     ICommandService,
     IConfirmService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -60,6 +61,7 @@ import { DocumentEditArea, DocumentSkeleton, GlyphType, IRenderManagerService } 
 import { ISidebarService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IAutoFormat } from '../../../services/doc-auto-format.service';
 import { DocMoveCursorController } from '../../../controllers/doc-move-cursor.controller';
 import { DocParagraphSettingController } from '../../../controllers/doc-paragraph-setting.controller';
 import { DocBackScrollRenderController } from '../../../controllers/render-controllers/back-scroll.render-controller';
@@ -1354,6 +1356,30 @@ describe('misc document commands', () => {
         expect(getBody()?.paragraphs).toHaveLength(1);
     });
 
+    it('removes inherited numbering and joins the current paragraphs while their layout is unavailable', async () => {
+        const doc = createMultiParagraphDoc();
+        doc.styles = { numbered: { name: 'Numbered heading', type: DocStyleType.paragraph, bullet: { listId: 'heading-list' } } };
+        for (const paragraph of doc.body!.paragraphs!) {
+            paragraph.styleId = 'numbered';
+        }
+        ({ univer, get } = createCommandTestBed(doc));
+        commandService = get(ICommandService);
+        commandService.registerCommand(DeleteLeftCommand);
+        commandService.registerCommand(UpdateTextCommand);
+        commandService.registerCommand(MergeTwoParagraphCommand);
+        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
+        setCollapsedSelection(6);
+        const manager = get(DocSkeletonManagerService) as unknown as { getSkeleton: () => unknown };
+        manager.getSkeleton = () => ({ findNodeByCharIndex: () => null });
+
+        expect(await commandService.executeCommand(DeleteLeftCommand.id)).toBe(true);
+        expect(getBody()?.paragraphs?.[0].bullet).toBeUndefined();
+        expect(getBody()?.paragraphs?.[1].bullet).toBeNull();
+        expect(getBody()?.dataStream).toBe('Title\rBody\r\n');
+        expect(await commandService.executeCommand(DeleteLeftCommand.id)).toBe(true);
+        expect(getBody()?.dataStream).toBe('TitleBody\r\n');
+    });
+
     it('turns a list paragraph into an indented paragraph when Backspace is pressed at its first glyph', async () => {
         ({ univer, get } = createCommandTestBed(createListParagraphDoc()));
         commandService = get(ICommandService);
@@ -1649,6 +1675,9 @@ describe('misc document commands', () => {
         });
 
         expect(getDoc()?.getSnapshot().settings?.zoomRatio).toBe(1.5);
+        const undo = get(IUndoRedoService).pitchTopUndoElement()!.undoMutations[0];
+        await commandService.executeCommand(undo.id, undo.params);
+        expect(getDoc()?.zoomRatio).toBe(1);
         expect(await commandService.executeCommand(SetDocZoomRatioCommand.id, {
             documentId: 'missing-doc',
             zoomRatio: 0.8,

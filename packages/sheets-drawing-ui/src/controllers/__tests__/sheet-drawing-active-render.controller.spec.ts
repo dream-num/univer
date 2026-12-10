@@ -533,6 +533,88 @@ describe('SheetDrawingActiveRenderController', () => {
         }
     });
 
+    it.each([SheetDrawingAnchorType.Both, SheetDrawingAnchorType.Position, undefined])(
+        'preserves group-relative child transforms during activation (%s)',
+        async (anchorType) => {
+            const bed = createTestBed();
+            try {
+                const base = await insertDrawing(bed, SheetDrawingAnchorType.Both);
+                const sheetService = bed.get(ISheetDrawingService);
+                const manager = bed.get(IDrawingManagerService);
+                const parent: ISheetDrawing = {
+                    ...base,
+                    drawingId: 'group-parent',
+                    drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                    anchorType: SheetDrawingAnchorType.Both,
+                    transform: { left: 0, top: 0, width: 10, height: 10 },
+                    groupBaseBound: { left: 734, top: 86, width: 413.333, height: 470 },
+                };
+                const staleMarkers = {
+                    from: { row: 0, column: 0, rowOffset: 197.689, columnOffset: 562.737 },
+                    to: { row: 0, column: 0, rowOffset: 218.222, columnOffset: 946.07 },
+                };
+                const rotatedShapeChild: ISheetDrawing = {
+                    unitId: bed.unitId,
+                    subUnitId: bed.subUnitId,
+                    drawingId: 'group-child-shape',
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    groupId: parent.drawingId,
+                    anchorType,
+                    axisAlignSheetTransform: staleMarkers,
+                    transform: { left: 734, top: 200, width: 413.333, height: 44, angle: 90 },
+                };
+                const imageChild: ISheetDrawing = {
+                    unitId: bed.unitId,
+                    subUnitId: bed.subUnitId,
+                    drawingId: 'group-child-image',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    imageSourceType: ImageSourceType.URL,
+                    source: 'https://example.com/child.png',
+                    groupId: parent.drawingId,
+                    anchorType,
+                    axisAlignSheetTransform: staleMarkers,
+                    transform: { left: 734, top: 86, width: 413.333, height: 44, angle: 0 },
+                };
+                const drawings = [parent, rotatedShapeChild, imageChild];
+                const snapshot = {
+                    [bed.subUnitId]: {
+                        data: Object.fromEntries(drawings.map((drawing) => [drawing.drawingId, drawing])),
+                        order: drawings.map((drawing) => drawing.drawingId),
+                    },
+                };
+                sheetService.registerDrawingData(bed.unitId, Tools.deepClone(snapshot));
+                manager.registerDrawingData(bed.unitId, Tools.deepClone(snapshot));
+
+                const added = vi.fn();
+                const removed = vi.fn();
+                const addSubscription = sheetService.add$.subscribe(added);
+                onTestFinished(() => addSubscription.unsubscribe());
+                const removeSubscription = sheetService.remove$.subscribe(removed);
+                onTestFinished(() => removeSubscription.unsubscribe());
+
+                bed.getController();
+                bed.render.activate();
+                vi.runOnlyPendingTimers();
+
+                expect(removed).toHaveBeenLastCalledWith([]);
+                expect(added.mock.calls.at(-1)![0].map((drawing: ISheetDrawing) => drawing.drawingId))
+                    .toEqual(drawings.map((drawing) => drawing.drawingId));
+                expect(sheetService.getDrawingByParam(parent)?.transform).toMatchObject({
+                    left: base.transform!.left,
+                    top: base.transform!.top,
+                    width: base.transform!.width,
+                    height: base.transform!.height,
+                });
+                for (const child of [rotatedShapeChild, imageChild]) {
+                    expect(sheetService.getDrawingByParam(child)).toEqual(child);
+                    expect(manager.getDrawingByParam(child)).toEqual(child);
+                }
+            } finally {
+                bed.univer.dispose();
+            }
+        }
+    );
+
     it.each(['deactivated', 'disposed'] as const)('cancels pending activation when the render module is %s', async (state) => {
         const bed = createTestBed();
         try {

@@ -14,19 +14,58 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { DateSystem, Injector } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Unique } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
+import { compareToken } from '../../../../basics/token';
+import { ArrayValueObject, createOwnedArray, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { FormulaCacheService } from '../../../../services/formula-cache.service';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Unique } from '../index';
 
 describe('Test unique function', () => {
-    const testFunction = new Unique(FUNCTION_NAMES_LOOKUP.UNIQUE);
+    let testFunction: Unique;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.UNIQUE);
+    });
 
     describe('Unique', () => {
+        it.each([false, true])('isolates the reduced numeric result from the indexed input (byCol=%s)', (byCol) => {
+            const injector = new Injector([[FormulaCacheService]]);
+            try {
+                const rows = [1, 2, 1, 2].map((v) => NumberValueObject.create(v, 'yyyy-mm-dd').withDateSystem(DateSystem.Date1904));
+                const source = ArrayValueObject[createOwnedArray]({
+                    calculateValueList: byCol ? [rows] : rows.map((v) => [v]),
+                    rowCount: byCol ? 1 : rows.length,
+                    columnCount: byCol ? rows.length : 1,
+                    unitId: 'unit',
+                    sheetId: 'sheet',
+                    row: 0,
+                    column: 0,
+                    useInvertedIndexCache: true,
+                }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+                const one = NumberValueObject.create(1);
+                const matches = () => source.compare(one, compareToken.EQUALS).toValue();
+                const expected = byCol ? [[true, false, true, false]] : [[true], [false], [true], [false]];
+                expect(matches()).toEqual(expected);
+                const result = testFunction.calculate(source, BooleanValueObject.create(byCol)) as ArrayValueObject;
+                const matrix = result.getArrayValue();
+                expect(matrix[0][0]?.getDateSystem()).toBe(DateSystem.Date1904);
+                expect(matrix[0][0]?.getPattern()).toBe('yyyy-mm-dd');
+                matrix[0][0]!.setValue(99);
+                matrix[0][0] = NumberValueObject.create(100);
+                expect(source.get(0, 0)?.getValue()).toBe(1);
+                expect(matches()).toEqual(expected);
+            } finally {
+                injector.dispose();
+            }
+        });
+
         it('deduplicates text case-insensitively and preserves the first spelling and order', () => {
             const array = ArrayValueObject.createByArray([
                 ['Apfel'],

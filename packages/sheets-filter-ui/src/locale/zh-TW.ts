@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': '僅篩選',
             'search-placeholder': '使用空格分隔關鍵字',
             'select-all': '全選',
+            'clear-selection': '清除選取',
+            'selection-count': '已選取 {0}/{1}',
             'input-values-placeholder': '請輸入',
             or: '或',
             and: '和',

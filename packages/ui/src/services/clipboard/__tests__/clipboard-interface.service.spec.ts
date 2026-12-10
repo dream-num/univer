@@ -236,6 +236,23 @@ describe('BrowserClipboardService', () => {
         await expect(service.readText()).resolves.toBe('clipboard-text');
     });
 
+    it('should return an empty array and notify when clipboard read is rejected', async () => {
+        const { service, logService, notificationService } = createService();
+        const error = new DOMException('Permission denied', 'NotAllowedError');
+        vi.mocked(navigator.clipboard.read).mockRejectedValueOnce(error);
+
+        await expect(service.read()).resolves.toEqual([]);
+
+        expect(logService.error).toHaveBeenCalledTimes(1);
+        expect(logService.error).toHaveBeenCalledWith('[BrowserClipboardService]', error);
+        expect(notificationService.show).toHaveBeenCalledTimes(1);
+        expect(notificationService.show).toHaveBeenCalledWith({
+            type: 'warning',
+            title: enUS.ui.clipboard.authentication.title,
+            content: enUS.ui.clipboard.authentication.content,
+        });
+    });
+
     it('should return fallback values and notify when read/readText fails', async () => {
         const { service, logService, notificationService } = createService();
         vi.mocked(navigator.clipboard.read).mockImplementationOnce(() => {

@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Hex2binFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Hex2bin } from '../index';
 
 describe('Test hex2bin function', () => {
-    const testFunction = new Hex2bin(FUNCTION_NAMES_ENGINEERING.HEX2BIN);
+    let testFunction: InstanceType<typeof Hex2binFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.HEX2BIN);
+    });
 
     describe('Hex2bin', () => {
         it('Value is normal number', () => {
@@ -87,7 +93,7 @@ describe('Test hex2bin function', () => {
             const number = NullValueObject.create();
             const places = NumberValueObject.create(8);
             const result = testFunction.calculate(number, places);
-            expect(result.getValue()).toBe(ErrorType.NA);
+            expect(result.getValue()).toBe('00000000');
         });
 
         it('Value is blank cell', () => {
@@ -129,7 +135,10 @@ describe('Test hex2bin function', () => {
             });
             const places = NumberValueObject.create(8);
             const result = testFunction.calculate(number, places);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['00000001', ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.VALUE, '00000000'],
+                ['00000000', ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.NAME],
+            ]);
         });
     });
 });

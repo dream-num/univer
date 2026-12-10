@@ -17,6 +17,7 @@
 import type { IDocDrawingBase, IDocumentData, IReferenceSource, ITable, ITableRow } from '@univerjs/core';
 import { Tools } from '@univerjs/core';
 import type {
+    IDocumentPageCharacterIndex,
     IDocumentSkeletonCached,
     IDocumentSkeletonColumn,
     IDocumentSkeletonColumnGroup,
@@ -133,6 +134,7 @@ export interface IDocumentSkeletonContinuousSnapshot {
     height: number;
     lineCount: number;
     tables?: Map<string, IDocumentSkeletonTable>;
+    stableTables?: Map<string, Omit<IDocumentSkeletonTable, 'parent'>>;
     baselineSections?: IDocumentSkeletonSectionPatch[];
 }
 
@@ -144,6 +146,8 @@ export interface IDocumentSkeletonContinuousBaseline {
 }
 
 interface IContinuousBlockOptions {
+    /** Within one Worker generation, published rows before this boundary are reusable. */
+    stableThrough?: number;
     base?: IDocumentSkeletonContinuousBaseline;
     invalidatedOffset?: number;
     trackBaseline?: boolean;
@@ -289,6 +293,68 @@ export function serializeDocumentSkeletonPage(
             serializeColumnGroup(group, omitResourceSources),
         ]),
     };
+}
+
+export function shiftPageCharacterOffsets(page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch, delta: number, from = -Infinity): void {
+    const shifted = (value: number) => value >= from ? value + delta : value;
+    for (const note of page.notes ?? []) {
+        note.referenceIndex = shifted(note.referenceIndex);
+    }
+    if (delta === 0) {
+        return;
+    }
+    const shiftRange = (value: { st: number; ed: number }) => {
+        value.st = shifted(value.st);
+        value.ed = shifted(value.ed);
+    };
+    const shiftFlow = (flowPage: IDocumentSkeletonPage | IDocumentSkeletonPagePatch) => {
+        shiftRange(flowPage);
+        for (const section of flowPage.sections) {
+            shiftRange(section);
+            for (const column of section.columns) {
+                shiftRange(column);
+                for (const line of column.lines) {
+                    shiftRange(line);
+                    line.paragraphIndex = shifted(line.paragraphIndex);
+                    if (line.bullet != null) {
+                        line.bullet.startIndexItem = shifted(line.bullet.startIndexItem);
+                    }
+                    for (const divide of line.divides) {
+                        shiftRange(divide);
+                    }
+                }
+            }
+        }
+    };
+    const shiftEmbeddedStructures = (flowPage: IDocumentSkeletonPage | IDocumentSkeletonPagePatch) => {
+        for (const [, table] of flowPage.skeTables) {
+            shiftRange(table);
+            for (const row of table.rows) {
+                shiftRange(row);
+                for (const cell of row.cells) {
+                    // Empty cells use the zero range as a sentinel. Populated cells
+                    // retain body-absolute ranges and therefore follow the edit delta.
+                    if (cell.st !== 0 || cell.ed !== 0) {
+                        shiftFlow(cell);
+                        shiftEmbeddedStructures(cell);
+                    }
+                }
+            }
+        }
+        for (const [, group] of flowPage.skeColumnGroups) {
+            shiftRange(group);
+            for (const column of group.columns) {
+                shiftRange(column);
+                if (column.page.st !== 0 || column.page.ed !== 0) {
+                    shiftFlow(column.page);
+                    shiftEmbeddedStructures(column.page);
+                }
+            }
+        }
+    };
+
+    shiftFlow(page);
+    shiftEmbeddedStructures(page);
 }
 
 function hydrateDivide(source: IDocumentSkeletonDividePatch, parent: IDocumentSkeletonLine): IDocumentSkeletonDivide {
@@ -500,6 +566,56 @@ export function hydrateDocumentSkeletonPagePlaceholder(
     };
 }
 
+export function getPageCharacterIndex(
+    source: IDocumentSkeletonPage | IDocumentSkeletonPagePatch,
+    origin = source.st
+): IDocumentPageCharacterIndex {
+    if (source.characterIndex) return source.characterIndex;
+    const ranges: number[] = [];
+    for (const section of source.sections) {
+        for (const column of section.columns) {
+            for (const line of column.lines) {
+                for (const divide of line.divides) {
+                    const start = divide.st - origin;
+                    const end = divide.ed - origin;
+                    if (end < start) continue;
+                    const last = ranges.length - 1;
+                    if (last >= 1 && start >= ranges[last - 1] && start <= ranges[last] + 1) {
+                        ranges[last] = Math.max(ranges[last], end);
+                    } else {
+                        ranges.push(start, end);
+                    }
+                }
+            }
+        }
+    }
+    const index: IDocumentPageCharacterIndex = { ranges };
+    const addChild = (start: number, end: number, page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch) => {
+        (index.children ??= []).push({ start: start - origin, end: end - origin, index: getPageCharacterIndex(page, origin) });
+    };
+    for (const [, table] of source.skeTables ?? []) {
+        for (const row of table.rows) {
+            for (const cell of row.cells) {
+                if (!cell.isMergedCellCovered) addChild(cell.st, cell.ed, cell);
+            }
+        }
+    }
+    for (const [, group] of source.skeColumnGroups ?? []) {
+        for (const column of group.columns) addChild(column.st, column.ed, column.page);
+    }
+    return index;
+}
+
+export function hasIndexedPageCharacter(index: IDocumentPageCharacterIndex, offset: number): boolean {
+    for (const child of index.children ?? []) {
+        if (offset >= child.start && offset <= child.end) return hasIndexedPageCharacter(child.index, offset);
+    }
+    for (let i = 0; i < index.ranges.length; i += 2) {
+        if (offset >= index.ranges[i] && offset <= index.ranges[i + 1]) return true;
+    }
+    return false;
+}
+
 export function hydrateDocumentSkeletonPageMaterializationPlaceholder(
     source: IDocumentSkeletonPagePatch,
     parent?: IDocumentSkeletonCached
@@ -507,6 +623,7 @@ export function hydrateDocumentSkeletonPageMaterializationPlaceholder(
     const placeholder = hydrateDocumentSkeletonPagePlaceholder(source, parent);
     delete placeholder.isLayoutPlaceholder;
     placeholder.isMaterializationPlaceholder = true;
+    placeholder.characterIndex = getPageCharacterIndex(source);
     placeholder.st = source.st;
     placeholder.ed = source.ed;
     return placeholder;
@@ -767,17 +884,28 @@ function collectContinuousTables(
     page: IDocumentSkeletonPage,
     previous: Map<string, IDocumentSkeletonTable> | undefined,
     omitResourceSources: boolean,
-    usesTableDelta: boolean
+    usesTableDelta: boolean,
+    stableThrough: number | undefined,
+    previousStable: IDocumentSkeletonContinuousSnapshot['stableTables']
 ): {
     tables: Map<string, IDocumentSkeletonTable> | undefined;
+    stableTables: IDocumentSkeletonContinuousSnapshot['stableTables'];
     patches: IDocumentSkeletonContinuousBlockPatch['skeTables'];
 } {
     const tables = new Map<string, IDocumentSkeletonTable>();
+    const stableTables = stableThrough == null ? undefined : new Map<string, Omit<IDocumentSkeletonTable, 'parent'>>();
     const patches: IDocumentSkeletonContinuousBlockPatch['skeTables'] = [];
     let canTrackTables = true;
     for (const [key, table] of page.skeTables) {
         const prior = previous?.get(key);
-        const unchanged = prior != null && compareLayoutGeometry(prior, table, prior.parent, page);
+        const retained = previousStable?.get(key);
+        const geometry = stableThrough != null && table.st >= 0 && table.ed <= stableThrough ? withoutParent(table) : undefined;
+        if (geometry != null) {
+            stableTables?.set(key, geometry);
+        }
+        const reusedRows = retained != null && geometry != null && retained.rows === geometry.rows &&
+            compareLayoutGeometry(retained, geometry);
+        const unchanged = prior != null && (reusedRows || compareLayoutGeometry(prior, table, prior.parent, page));
         if (unchanged) {
             tables.set(key, prior);
         } else if (canTrackTables) {
@@ -793,7 +921,7 @@ function collectContinuousTables(
             patches.push([key, serializeTable(table, omitResourceSources)]);
         }
     }
-    return { tables: canTrackTables ? tables : undefined, patches };
+    return { tables: canTrackTables ? tables : undefined, stableTables, patches };
 }
 
 export function serializeContinuousFlow(
@@ -860,7 +988,14 @@ export function serializeDocumentSkeletonContinuousBlock(
     // start from an acknowledged layout. Later packets can use the same delta.
     const usesTableDelta = previousTables != null && (baseline != null || previousSnapshot?.tables != null);
     const tableHistory = wantsBaseline || usesTableDelta
-        ? collectContinuousTables(currentPage, previousTables, omitResourceSources, usesTableDelta)
+        ? collectContinuousTables(
+            currentPage,
+            previousTables,
+            omitResourceSources,
+            usesTableDelta,
+            options.stableThrough,
+            options.invalidatedOffset == null ? previousSnapshot?.stableTables : undefined
+        )
         : undefined;
     let baselineSections: IDocumentSkeletonSectionPatch[] | undefined;
     if (wantsBaseline && tableHistory?.tables != null) {
@@ -874,6 +1009,7 @@ export function serializeDocumentSkeletonContinuousBlock(
         height: currentPage.height,
         lineCount,
         tables: tableHistory?.tables,
+        stableTables: tableHistory?.stableTables,
         baselineSections,
     };
 

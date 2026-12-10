@@ -15,7 +15,7 @@
  */
 
 import { ColorWheelMultiIcon } from '@univerjs/icons';
-import { memo, useCallback, useContext, useEffect, useState } from 'react';
+import { memo, useContext, useRef, useState } from 'react';
 import type { IColorPickerProps } from './ColorPicker';
 import { borderClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
@@ -30,10 +30,8 @@ import {
     CHECKERBOARD_BACKGROUND_STYLE,
     hexToHsv,
     hsvToHex,
-    hsvToRgb,
     hsvToRgba,
     parseRgba,
-    rgbToHex,
     rgbToHsv,
 } from './color-conversion';
 import { ColorInput } from './ColorInput';
@@ -49,55 +47,56 @@ const MemoizedMobileColorPresets = memo(MobileColorPresets);
 
 export type IMobileColorPickerProps = IColorPickerProps;
 
+interface IPickerColor {
+    hsv: [number, number, number];
+    alpha: number;
+}
+
+const DEFAULT_COLOR: IPickerColor = { hsv: [0, 0, 0], alpha: 1 };
+
 export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileColorPickerProps) {
     const { direction, locale } = useContext(ConfigContext);
     const closeMobileDropdown = useContext(MobileDropdownCloseContext);
-    const [hsv, setHsv] = useState<[number, number, number]>([0, 100, 100]);
-    const [alpha, setAlpha] = useState(1);
-    const [hasSelectedColor, setHasSelectedColor] = useState(Boolean(value));
-    const [visible, setVisible] = useState(false);
-    const getRgb = useCallback((h: number, s: number, v: number) => hsvToRgb(h, s, v), []);
+    const [selection, setSelection] = useState<{ value?: string; format?: IColorPickerProps['format']; color?: IPickerColor }>({});
+    const [draft, setDraft] = useState<IPickerColor>();
+    const moreButtonRef = useRef<HTMLButtonElement>(null);
 
-    useEffect(() => {
-        setHasSelectedColor(Boolean(value));
+    if (selection.value !== value || selection.format !== format) {
+        let color: IPickerColor | undefined;
         try {
-            const actualValue = value || (format === 'hex' ? '#000000' : 'rgba(0, 0, 0, 1)');
-            if (format === 'hex') {
-                setHsv(hexToHsv(actualValue));
-                setAlpha(1);
-            } else {
-                const [r, g, b, a] = parseRgba(actualValue);
-                setHsv(rgbToHsv(r, g, b));
-                setAlpha(a);
+            if (value) {
+                if (format === 'hex') {
+                    color = { hsv: hexToHsv(value), alpha: 1 };
+                } else {
+                    const [r, g, b, alpha] = parseRgba(value);
+                    color = { hsv: rgbToHsv(r, g, b), alpha };
+                }
             }
         } catch (error) {
+            color = selection.color;
             console.error('Invalid value:', error);
         }
-    }, [format, value]);
+        setSelection({ value, format, color });
+        if (draft) {
+            setDraft(color ?? DEFAULT_COLOR);
+        }
+    }
 
     if (!isBrowser) {
         return null;
     }
 
-    function handleColorChange(h: number, s: number, v: number) {
-        setHsv([h, s, v]);
-    }
-
-    function handleColorChanged(h: number, s: number, v: number, a: number = alpha) {
-        setHasSelectedColor(true);
-        if (format === 'hex') {
-            onChange?.(rgbToHex(...getRgb(h, s, v)));
-        } else {
-            const [r, g, b] = getRgb(h, s, v);
-            onChange?.(`rgba(${r}, ${g}, ${b}, ${a})`);
-        }
+    const selected = selection.color;
+    function applyColor(color: IPickerColor) {
+        setSelection({ value, format, color });
+        setDraft(undefined);
+        onChange?.(format === 'hex' ? hsvToHex(...color.hsv) : hsvToRgba(...color.hsv, color.alpha));
         closeMobileDropdown?.();
     }
 
-    function handleConfirmCustomColor() {
-        const [h, s, v] = hsv;
-        setVisible(false);
-        handleColorChanged(h, s, v, alpha);
+    const { hsv, alpha } = draft ?? selected ?? DEFAULT_COLOR;
+    function handleColorChange(h: number, s: number, v: number, a = alpha) {
+        setDraft({ hsv: [h, s, v], alpha: a });
     }
 
     const previewColor = format === 'hex' ? hsvToHex(...hsv) : hsvToRgba(...hsv, alpha);
@@ -111,17 +110,13 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
             onClick={(event) => event.stopPropagation()}
         >
             <MemoizedMobileColorPresets
-                value={hasSelectedColor && alpha === 1 ? hsvToHex(...hsv) : undefined}
-                onSelect={(color) => {
-                    const [h, s, v] = hexToHsv(color);
-                    handleColorChange(h, s, v);
-                    setAlpha(1);
-                    handleColorChanged(h, s, v, 1);
-                }}
+                value={selected?.alpha === 1 ? hsvToHex(...selected.hsv) : undefined}
+                onSelect={(color) => applyColor({ hsv: hexToHsv(color), alpha: 1 })}
             />
 
             <div className="univer-flex univer-items-center">
                 <Button
+                    ref={moreButtonRef}
                     size="middle"
                     type="button"
                     className="
@@ -131,7 +126,7 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
                       dark:!univer-bg-gray-800 dark:!univer-text-gray-0
                       dark:active:!univer-bg-gray-700
                     "
-                    onClick={() => setVisible(true)}
+                    onClick={() => setDraft(selected ?? DEFAULT_COLOR)}
                 >
                     <ColorWheelMultiIcon aria-hidden="true" className="univer-size-4 univer-shrink-0" />
                     {locale?.ColorPicker.more}
@@ -143,8 +138,14 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
                 overlayClassName="!univer-z-[1410]"
                 closable={false}
                 maskClosable={false}
-                open={visible}
-                onOpenChange={setVisible}
+                open={!!draft}
+                onClose={() => setDraft(undefined)}
+                onCloseAutoFocus={(event) => {
+                    if (moreButtonRef.current?.isConnected) {
+                        event.preventDefault();
+                        moreButtonRef.current.focus();
+                    }
+                }}
             >
                 <div data-u-comp="mobile-color-picker-custom" className="univer-grid univer-w-full univer-gap-3">
                     <div className="univer-h-44 univer-w-full univer-rounded-md">
@@ -172,7 +173,7 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
                         <div className="univer-flex-1 univer-space-y-2.5">
                             <MemoizedHueSlider hsv={hsv} onChange={handleColorChange} />
                             {format === 'rgba' && (
-                                <MemoizedAlphaSlider hsv={hsv} alpha={alpha} onChange={setAlpha} />
+                                <MemoizedAlphaSlider hsv={hsv} alpha={alpha} onChange={(a) => setDraft({ hsv, alpha: a })} />
                             )}
                         </div>
                     </div>
@@ -182,17 +183,12 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
                         hsv={hsv}
                         alpha={alpha}
                         format={format}
-                        onChange={(h, s, v, a) => {
-                            handleColorChange(h, s, v);
-                            if (a !== undefined) {
-                                setAlpha(a);
-                            }
-                        }}
+                        onChange={handleColorChange}
                     />
 
                     <MobileActionRowGroup>
-                        <Button onClick={() => setVisible(false)} size="middle">{locale?.ColorPicker.cancel}</Button>
-                        <Button variant="primary" onClick={handleConfirmCustomColor} size="middle">{locale?.ColorPicker.confirm}</Button>
+                        <Button onClick={() => setDraft(undefined)} size="middle">{locale?.ColorPicker.cancel}</Button>
+                        <Button variant="primary" onClick={() => applyColor({ hsv, alpha })} size="middle">{locale?.ColorPicker.confirm}</Button>
                     </MobileActionRowGroup>
                 </div>
             </MobileDialog>

@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-import type { Ctor } from '@univerjs/core';
-import type { IFunctionNames } from '../basics/function';
-import type { BaseFunction } from './base-function';
+import type { FunctionDefinition } from './base-function';
 import { functionArray } from './array/function-map';
 import { functionCompatibility } from './compatibility/function-map';
 import { functionCube } from './cube/function-map';
@@ -34,7 +32,7 @@ import { functionText } from './text/function-map';
 import { functionUniver } from './univer/function-map';
 import { functionWeb } from './web/function-map';
 
-export const ALL_IMPLEMENTED_FUNCTIONS = [
+export const ALL_IMPLEMENTED_FUNCTIONS: FunctionDefinition[] = [
     ...functionArray,
     ...functionCompatibility,
     ...functionCube,
@@ -51,6 +49,6 @@ export const ALL_IMPLEMENTED_FUNCTIONS = [
     ...functionText,
     ...functionUniver,
     ...functionWeb,
-] as Array<[Ctor<BaseFunction>, IFunctionNames]>;
+];
 
 export const ALL_IMPLEMENTED_FUNCTIONS_SET = new Set(ALL_IMPLEMENTED_FUNCTIONS.map(([_, name]) => name));

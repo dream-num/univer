@@ -14,63 +14,29 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { handleRegExp } from '../../../engine/utils/regexp-check';
-import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
+import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateRegex, numericRegexOption, regexText } from '../excel-regex';
 
-export class Regextest extends BaseFunction {
+export class ExcelRegextest extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 3;
+    override needsReferenceObject = true;
 
-    override calculate(text: BaseValueObject, pattern: BaseValueObject, caseSensitivity: BaseValueObject = NumberValueObject.create(0)): BaseValueObject {
-        let lastPattern: string | undefined;
-        let lastIgnoreCase: boolean | undefined;
-        let regex: RegExp | null = null;
-        const test = (value: BaseValueObject, patternValue: BaseValueObject, sensitivity: BaseValueObject): BaseValueObject => {
-            for (const argument of [value, patternValue, sensitivity]) {
-                if (argument.isError()) {
-                    return argument;
-                }
-            }
-
-            const flag = sensitivity.isString() ? sensitivity.convertToNumberObjectValue() : sensitivity;
-            const mode = Math.floor(Number(flag.getValue()));
-            if (mode !== 0 && mode !== 1) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-            const patternText = patternValue.isNull() ? '' : formatValueForFormulaText(patternValue.getValue());
-            const inlineIgnoreCase = patternText.startsWith('(?i)');
-            const ignoreCase = mode === 1 || inlineIgnoreCase;
-            if (patternText !== lastPattern || ignoreCase !== lastIgnoreCase) {
-                regex = handleRegExp(inlineIgnoreCase ? patternText.slice(4) : patternText, false, ignoreCase).regExp;
-                lastPattern = patternText;
-                lastIgnoreCase = ignoreCase;
-            }
+    override calculate(
+        text: FunctionVariantType,
+        pattern: FunctionVariantType,
+        caseSensitivity: FunctionVariantType = NumberValueObject.create(0)
+    ): BaseValueObject {
+        return calculateRegex([text, pattern, caseSensitivity], ([value, expression, sensitivity], getRegex) => {
+            const regex = getRegex(regexText(expression), numericRegexOption(sensitivity), false);
             return regex
-                ? BooleanValueObject.create(regex.test(value.isNull() ? '' : formatValueForFormulaText(value.getValue())))
+                ? BooleanValueObject.create(regex.test(regexText(value)))
                 : ErrorValueObject.create(ErrorType.VALUE);
-        };
-
-        const inputs = [text, pattern, caseSensitivity];
-        const arrays = inputs.filter((input): input is ArrayValueObject => input.isArray());
-        if (arrays.length === 0) {
-            return test(text, pattern, caseSensitivity);
-        }
-
-        const rows = Math.max(...arrays.map((input) => input.getRowCount()));
-        const columns = Math.max(...arrays.map((input) => input.getColumnCount()));
-        const missing = ErrorValueObject.create(ErrorType.NA);
-        const [values, patterns, modes] = inputs.map((input) => expandArrayValueObject(rows, columns, input, missing));
-        return values.mapValue((value, row, column) => test(
-            value ?? missing,
-            patterns.getValueOrDefault(row, column) ?? missing,
-            modes.getValueOrDefault(row, column) ?? missing
-        ));
+        });
     }
 }

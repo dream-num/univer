@@ -14,22 +14,20 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
 import { mapFinancialScalars } from '../financial/scalar-arguments';
 import { gammaDensityTerm, gammaLogPrefix, gammaProbability, inverseGammaProbability } from './excel-incomplete-gamma';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
 const MAX_DEGREES = 1e10;
 
 type ChiSquareOperation = 'distribution' | 'right-tail' | 'inverse' | 'inverse-right-tail';
 
-function chiSquareFunction(operation: ChiSquareOperation) {
+export function chiSquareFunction(operation: ChiSquareOperation): Ctor<BaseFunction> {
     return class ExcelChiSquare extends BaseFunction {
         override minParams = operation === 'distribution' ? 3 : 2;
 
@@ -85,15 +83,3 @@ function chiSquareFunction(operation: ChiSquareOperation) {
         }
     };
 }
-
-const ExcelChiSquareRightTail = chiSquareFunction('right-tail');
-const ExcelChiSquareInverseRightTail = chiSquareFunction('inverse-right-tail');
-
-export const excelChiSquareFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [chiSquareFunction('distribution'), FUNCTION_NAMES_STATISTICAL.CHISQ_DIST],
-    [ExcelChiSquareRightTail, FUNCTION_NAMES_STATISTICAL.CHISQ_DIST_RT],
-    [ExcelChiSquareRightTail, FUNCTION_NAMES_COMPATIBILITY.CHIDIST],
-    [chiSquareFunction('inverse'), FUNCTION_NAMES_STATISTICAL.CHISQ_INV],
-    [ExcelChiSquareInverseRightTail, FUNCTION_NAMES_STATISTICAL.CHISQ_INV_RT],
-    [ExcelChiSquareInverseRightTail, FUNCTION_NAMES_COMPATIBILITY.CHIINV],
-];

@@ -20,12 +20,13 @@ import type { ArrayValueObject } from '../../../engine/value-object/array-value-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { compareToken } from '../../../basics/token';
-import { ArrayOrderSearchType, getMatchModeValue, getSearchModeValue, isLiteralTextMatch, isWildcard } from '../../../engine/utils/compare';
+import { ArrayOrderSearchType, getMatchModeValue, getSearchModeValue } from '../../../engine/utils/compare';
 import { handleRegExp } from '../../../engine/utils/regexp-check';
 import { baseValueObjectToArrayValueObject } from '../../../engine/utils/value-object';
 import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { asVector, exactPosition } from '../excel-match';
 
 export class Xlookup extends BaseFunction {
     override minParams = 3;
@@ -340,6 +341,9 @@ export class Xlookup extends BaseFunction {
         }
 
         if (matchModeValue === 2) {
+            if (value.isString() && String(value.getValue()).includes('~')) {
+                return this._findExactPosition(value, searchArray, searchModeValue !== -1, true);
+            }
             const matches = searchArray.compare(value, compareToken.EQUALS) as ArrayValueObject;
             return searchModeValue === -1 ? matches.getLastTruePosition() : matches.getFirstTruePosition();
         }
@@ -361,8 +365,18 @@ export class Xlookup extends BaseFunction {
     private _findExactPosition(
         value: BaseValueObject,
         searchArray: ArrayValueObject,
-        isFirst: boolean
+        isFirst: boolean,
+        wildcard = false
     ): Nullable<{ row: number; column: number }> {
+        if (value.isString()) {
+            // The lookup shape is validated before dispatch. Match mode 0 treats wildcards literally.
+            const index = exactPosition(asVector(searchArray, false)!, value, !isFirst, wildcard);
+            if (index === undefined) {
+                return null;
+            }
+            return searchArray.getRowCount() === 1 ? { row: 0, column: index } : { row: index, column: 0 };
+        }
+
         let position: Nullable<{ row: number; column: number }>;
         const find = (candidate: Nullable<BaseValueObject>, row: number, column: number) => {
             if (candidate != null && this._isExactMatch(candidate, value)) {
@@ -391,11 +405,6 @@ export class Xlookup extends BaseFunction {
             candidate.isBoolean() !== value.isBoolean()
         ) {
             return false;
-        }
-
-        // Match mode 0 is an exact match: ? and * are ordinary characters. Only match mode 2 reads them as wildcards.
-        if (value.isString() && isWildcard(String(value.getValue()))) {
-            return isLiteralTextMatch(String(candidate.getValue()), String(value.getValue()));
         }
 
         return candidate.isEqual(value).getValue() === true;

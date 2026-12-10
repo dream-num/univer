@@ -238,6 +238,17 @@ async function imageSourceToBlob(source: string, imageSourceType: ImageSourceTyp
     throw new Error('UUID image type requires additional handling');
 }
 
+async function resolveDownloadName(fileName: string, blob: Blob): Promise<string> {
+    let isWebP = blob.type === 'image/webp';
+    // Signed downloads may carry a generic content type and an opaque file ID.
+    if (!blob.type || blob.type === 'application/octet-stream') {
+        const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+        isWebP = String.fromCharCode(...header.subarray(0, 4)) === 'RIFF'
+            && String.fromCharCode(...header.subarray(8, 12)) === 'WEBP';
+    }
+    return isWebP ? fileName.replace(/\.\w+$/, '.webp') : fileName;
+}
+
 export class BatchSaveImagesService extends Disposable implements IBatchSaveImagesService {
     constructor(
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
@@ -566,41 +577,14 @@ export class BatchSaveImagesService extends Disposable implements IBatchSaveImag
     }
 
     async saveImages(images: ICellImageInfo[], config: IBatchSaveImagesConfig): Promise<void> {
-        // Request directory access using File System Access API
-        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-        // Track file names to handle duplicates
-        const fileNameCounts = new Map<string, number>();
-
-        for (const imageInfo of images) {
-            let fileName = this.generateFileName(imageInfo, config);
-
-            // Handle duplicate file names
-            const baseName = fileName.replace(/\.\w+$/, '');
-            const ext = fileName.match(/\.\w+$/)?.[0] || '.png';
-
-            const count = fileNameCounts.get(baseName) || 0;
-            if (count > 0) {
-                fileName = `${baseName}_${count}${ext}`;
-            }
-            fileNameCounts.set(baseName, count + 1);
-
-            try {
-                // Get image blob
-                const blob = await this._getImageBlob(imageInfo);
-
-                // Create file and write
-                const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
-                const writable = await fileHandle.createWritable();
-                await writable.write(blob);
-                await writable.close();
-            } catch (error) {
-                console.error(`Failed to save image ${fileName}:`, error);
-                throw error;
-            }
-        }
+        return this._saveImages(images, (image) => this.generateFileName(image, config));
     }
 
     async saveImagesWithContext(images: ICellImageInfo[], config: IBatchSaveImagesConfig, unitId: string, subUnitId: string): Promise<void> {
+        return this._saveImages(images, (image) => this.generateFileNameWithContext(image, config, unitId, subUnitId));
+    }
+
+    private async _saveImages(images: ICellImageInfo[], getName: (image: ICellImageInfo) => string): Promise<void> {
         // Request directory access using File System Access API
         const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
 
@@ -608,7 +592,8 @@ export class BatchSaveImagesService extends Disposable implements IBatchSaveImag
         const fileNameCounts = new Map<string, number>();
 
         for (const imageInfo of images) {
-            let fileName = this.generateFileNameWithContext(imageInfo, config, unitId, subUnitId);
+            const blob = await this._getImageBlob(imageInfo);
+            let fileName = await resolveDownloadName(getName(imageInfo), blob);
 
             // Handle duplicate file names
             const baseName = fileName.replace(/\.\w+$/, '');
@@ -621,9 +606,6 @@ export class BatchSaveImagesService extends Disposable implements IBatchSaveImag
             fileNameCounts.set(baseName, count + 1);
 
             try {
-                // Get image blob
-                const blob = await this._getImageBlob(imageInfo);
-
                 // Create file and write
                 const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
                 const writable = await fileHandle.createWritable();
@@ -643,11 +625,11 @@ export class BatchSaveImagesService extends Disposable implements IBatchSaveImag
         try {
             const blob = await this._getImageBlob(imageInfo);
 
-            // Create download link
+            const downloadName = await resolveDownloadName(fileName, blob);
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = fileName;
+            a.download = downloadName;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);

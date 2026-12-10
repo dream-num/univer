@@ -54,7 +54,11 @@ export interface IDocsTableRenderViewport {
     viewportWidth: number;
 }
 
-export type DocsTableRenderViewportProvider = (unitId: string, tableId: string) => IDocsTableRenderViewport | null | undefined;
+export interface DocsTableRenderViewportProvider {
+    (unitId: string, tableId: string): IDocsTableRenderViewport | null | undefined;
+    /** Stable while the unit's table viewport geometry is unchanged. */
+    getGeometryRevision?(unitId: string): object | undefined;
+}
 
 let docsTableRenderViewportProvider: DocsTableRenderViewportProvider | null = null;
 
@@ -64,6 +68,10 @@ export function setDocsTableRenderViewportProvider(provider: DocsTableRenderView
 
 export function getDocsTableRenderViewport(unitId: string, tableId: string): IDocsTableRenderViewport | null {
     return docsTableRenderViewportProvider?.(unitId, tableId) ?? null;
+}
+
+export function getDocsTableRenderViewportRevision(unitId: string): object | undefined {
+    return docsTableRenderViewportProvider?.getGeometryRevision?.(unitId);
 }
 
 export function getDocsTableVirtualContentWidth(viewport: IDocsTableRenderViewport): number {

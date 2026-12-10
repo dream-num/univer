@@ -17,7 +17,7 @@
 import type { ComponentPropsWithoutRef, ComponentRef, HTMLAttributes } from 'react';
 import { Close, Content, Description, Overlay, Portal, Root, Title, Trigger } from '@radix-ui/react-dialog';
 import { CloseIcon } from '@univerjs/icons';
-import { forwardRef, useContext } from 'react';
+import { forwardRef, useContext, useRef } from 'react';
 import { borderClassName, focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
 import { ConfigContext } from '../config-provider/ConfigProvider';
@@ -53,6 +53,7 @@ DialogOverlay.displayName = Overlay.displayName;
 
 export interface IDialogContentProps {
     closable?: boolean;
+    restoreOpenerFocus?: boolean;
     onClickClose?: () => void;
     mountContainer?: HTMLElement | null;
     overlayClassName?: string;
@@ -60,8 +61,9 @@ export interface IDialogContentProps {
 const DialogContent = forwardRef<
     ComponentRef<typeof Content>,
     ComponentPropsWithoutRef<typeof Content> & IDialogContentProps
->(({ className, children, closable = true, onClickClose, mountContainer, overlayClassName, ...props }, ref) => {
+>(({ className, children, closable = true, restoreOpenerFocus, onClickClose, mountContainer, overlayClassName, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
     const { locale } = useContext(ConfigContext);
+    const openerRef = useRef<HTMLElement | null>(null);
 
     return (
         <DialogPortal container={mountContainer ?? undefined}>
@@ -77,15 +79,34 @@ const DialogContent = forwardRef<
                       data-[state=closed]:univer-zoom-out-95 data-[state=closed]:univer-slide-out-to-left-1/2
                       data-[state=closed]:univer-slide-out-to-top-1/2
                       univer-fixed univer-left-1/2 univer-top-1/2 univer-z-[1080] univer-box-border univer-grid
-                      univer-w-full univer-max-w-lg -univer-translate-x-1/2 -univer-translate-y-1/2 univer-gap-4
-                      univer-rounded-lg univer-bg-gray-0 univer-p-3 univer-text-gray-900 univer-shadow-md
-                      univer-duration-200
+                      univer-max-h-full univer-w-full univer-max-w-lg -univer-translate-x-1/2 -univer-translate-y-1/2
+                      univer-grid-cols-1 univer-gap-4 univer-overflow-auto univer-rounded-lg univer-bg-gray-0 univer-p-3
+                      univer-text-gray-900 univer-shadow-md univer-duration-200
                       motion-reduce:univer-animate-none motion-reduce:univer-transition-none
                       dark:!univer-bg-gray-700 dark:!univer-text-gray-0
                     `,
                     borderClassName,
                     className
                 )}
+                onOpenAutoFocus={(event) => {
+                    if (restoreOpenerFocus && event.target instanceof HTMLElement) {
+                        const opener = event.target.ownerDocument.activeElement;
+                        openerRef.current = opener instanceof HTMLElement ? opener : null;
+                    }
+                    onOpenAutoFocus?.(event);
+                }}
+                onCloseAutoFocus={(event) => {
+                    onCloseAutoFocus?.(event);
+                    const opener = openerRef.current;
+                    openerRef.current = null;
+                    if (!event.defaultPrevented && opener?.isConnected && event.target instanceof HTMLElement) {
+                        const owner = opener.ownerDocument;
+                        if (opener !== owner.body && (owner.activeElement === owner.body || event.target.contains(owner.activeElement))) {
+                            event.preventDefault();
+                            opener.focus({ preventScroll: true });
+                        }
+                    }
+                }}
                 {...props}
             >
                 {children}

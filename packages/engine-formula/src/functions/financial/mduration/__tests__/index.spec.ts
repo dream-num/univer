@@ -15,192 +15,79 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Mduration } from '../index';
 
-describe('Test mduration function', () => {
-    const testFunction = new Mduration(FUNCTION_NAMES_FINANCIAL.MDURATION);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Basis value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, 5], expected: { error: ErrorType.NUM } },
+    { label: 'Basis value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, 0], expected: 10.448942853198018 },
+    { label: 'Basis value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, 2], expected: 10.448942853198018 },
+    { label: 'Basis value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, 3], expected: 10.448942853198018 },
+    { label: 'Basis value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, 4], expected: 10.448942853198018 },
+    { label: 'Basis value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, null], expected: 10.448942853198018 },
+    { label: 'Coupon < 0', args: ['2018-7-1', '2048-1-1', -0.1, 0.09, 2, 1], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Frequency value test',
+        args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 3, 1],
+        expected: { error: ErrorType.NUM },
+    },
+    { label: 'Frequency value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 1, 1], expected: 9.979704155912495 },
+    { label: 'Frequency value test', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 4, 1], expected: 10.473000850230266 },
+    {
+        label: 'Value is array',
+        args: [[[{ number: 40997, format: 'yyyy-m-d' }, 'test', true, false, { error: ErrorType.NAME }]], '2048-1-1', 0.08, 0.09, 2, 1],
+        expected: [[10.5371256693174, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }]],
+    },
+    {
+        label: 'Value is boolean',
+        args: ['2018-7-1', '2048-1-1', 0.08, 0.09, true, 1],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Value is error',
+        args: [{ error: ErrorType.NAME }, '2048-1-1', 0.08, 0.09, 2, 1],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'Value is normal', args: ['2018-7-1', '2048-1-1', 0.08, 0.09, 2, 1], expected: 10.448942853198018 },
+    {
+        label: 'Value is normal string',
+        args: ['test', '2048-1-1', 0.08, 0.09, 2, 1],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Value is normal string',
+        args: ['2018-7-1', 'test', 0.08, 0.09, 2, 1],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Value is normal string',
+        args: ['2018-7-1', '2048-1-1', 'test', 0.09, 2, 1],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Value is normal, settlement >= maturity',
+        args: ['2048-1-1', '2018-7-1', 0.08, 0.09, 2, 1],
+        expected: { error: ErrorType.NUM },
+    },
+    { label: 'Yld < 0', args: ['2018-7-1', '2048-1-1', 0.08, -0.09, 2, 1], expected: { error: ErrorType.NUM } },
+    {
+        label: 'checks the serial-zero boundary in both date systems',
+        args: [0, 366, 0.08, 0.09, 2, 1],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'checks the serial-zero boundary in both date systems',
+        args: [0, 366, 0.08, 0.09, 2, 1],
+        expected: 0.9384500933673366,
+        dateSystem: DateSystem.Date1904,
+    },
+];
 
-    describe('Mduration', () => {
-        it('Value is normal', () => {
-            const settlement = StringValueObject.create('2018-7-1');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result, true)).toBe(10.4489428532);
-        });
-
-        it('Value is normal, settlement >= maturity', () => {
-            const settlement = StringValueObject.create('2048-1-1');
-            const maturity = StringValueObject.create('2018-7-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Coupon < 0', () => {
-            const settlement = StringValueObject.create('2018-7-1');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(-0.1);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Yld < 0', () => {
-            const settlement = StringValueObject.create('2018-7-1');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(-0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Frequency value test', () => {
-            const settlement = StringValueObject.create('2018-7-1');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(3);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const frequency2 = NumberValueObject.create(1);
-            const result2 = testFunction.calculate(settlement, maturity, coupon, yld, frequency2, basis);
-            expect(getObjectValue(result2, true)).toBe(9.97970415591);
-
-            const frequency3 = NumberValueObject.create(4);
-            const result3 = testFunction.calculate(settlement, maturity, coupon, yld, frequency3, basis);
-            expect(getObjectValue(result3, true)).toBe(10.4730008502);
-        });
-
-        it('Basis value test', () => {
-            const settlement = StringValueObject.create('2018-7-1');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(5);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const basis2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis2);
-            expect(getObjectValue(result2, true)).toBe(10.4489428532);
-
-            const basis3 = NumberValueObject.create(2);
-            const result3 = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis3);
-            expect(getObjectValue(result3, true)).toBe(10.4489428532);
-
-            const basis4 = NumberValueObject.create(3);
-            const result4 = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis4);
-            expect(getObjectValue(result4, true)).toBe(10.4489428532);
-
-            const basis5 = NumberValueObject.create(4);
-            const result5 = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis5);
-            expect(getObjectValue(result5, true)).toBe(10.4489428532);
-
-            const basis6 = NullValueObject.create();
-            const result6 = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis6);
-            expect(getObjectValue(result6, true)).toBe(10.4489428532);
-        });
-
-        it('Value is error', () => {
-            const settlement = ErrorValueObject.create(ErrorType.NAME);
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is boolean', () => {
-            const settlement = StringValueObject.create('2018-7-1');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = BooleanValueObject.create(true);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is normal string', () => {
-            const settlement = StringValueObject.create('test');
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-
-            const settlement2 = StringValueObject.create('2018-7-1');
-            const maturity2 = StringValueObject.create('test');
-            const result2 = testFunction.calculate(settlement2, maturity2, coupon, yld, frequency, basis);
-            expect(getObjectValue(result2)).toBe(ErrorType.VALUE);
-
-            const coupon2 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(settlement2, maturity, coupon2, yld, frequency, basis);
-            expect(getObjectValue(result3)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const settlement = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['2012-3-29', 'test', true, false, ErrorType.NAME],
-                ]),
-                rowCount: 1,
-                columnCount: 5,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const maturity = StringValueObject.create('2048-1-1');
-            const coupon = NumberValueObject.create(0.08);
-            const yld = NumberValueObject.create(0.09);
-            const frequency = NumberValueObject.create(2);
-            const basis = NumberValueObject.create(1);
-            const result = testFunction.calculate(settlement, maturity, coupon, yld, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-        it('checks the serial-zero boundary in both date systems', () => {
-            const args = [
-                NumberValueObject.create(0),
-                NumberValueObject.create(366),
-                NumberValueObject.create(0.08),
-                NumberValueObject.create(0.09),
-                NumberValueObject.create(2),
-                NumberValueObject.create(1),
-            ] as const;
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(getObjectValue(testFunction.calculate(...args))).toBe(ErrorType.NUM);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(getObjectValue(testFunction.calculate(...args))).toBeCloseTo(0.9384500933673366, 12);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
+describe('MDURATION', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_FINANCIAL.MDURATION, testCase);
     });
 });

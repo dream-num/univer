@@ -126,6 +126,8 @@ export class ListValidator extends BaseSheetValidator {
     private _listCacheService = this.injector.get(DataValidationListCacheService);
 
     order = 50;
+    // Every cell covered by a dropdown rule reads the same source range. For example,
+    // =D10:D12 and =$D$10:$D$12 both supply D10:D12 to every cell in C10:C12.
     override readonly offsetFormulaByRange = false;
 
     id: string = DataValidationType.LIST;

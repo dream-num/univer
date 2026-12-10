@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
@@ -22,9 +21,8 @@ import type { NullValueObject } from '../../engine/value-object/primitive-object
 import { MultiAreaReferenceObject } from '../../engine/reference-object/multi-area-reference-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 
-abstract class ExcelExtrema extends BaseFunction {
+export abstract class ExcelExtrema extends BaseFunction {
     override minParams = 1;
     override maxParams = 255;
     override needsReferenceObject = true;
@@ -68,26 +66,3 @@ abstract class ExcelExtrema extends BaseFunction {
         return NumberValueObject.create(extreme ?? 0);
     }
 }
-
-class ExcelMax extends ExcelExtrema {
-    protected readonly _select = Math.max;
-}
-
-class ExcelMin extends ExcelExtrema {
-    protected readonly _select = Math.min;
-}
-
-class ExcelMaxa extends ExcelMax {
-    protected override readonly _includeReferenceValues = true;
-}
-
-class ExcelMina extends ExcelMin {
-    protected override readonly _includeReferenceValues = true;
-}
-
-export const excelExtremaFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelMax, FUNCTION_NAMES_STATISTICAL.MAX],
-    [ExcelMin, FUNCTION_NAMES_STATISTICAL.MIN],
-    [ExcelMaxa, FUNCTION_NAMES_STATISTICAL.MAXA],
-    [ExcelMina, FUNCTION_NAMES_STATISTICAL.MINA],
-];

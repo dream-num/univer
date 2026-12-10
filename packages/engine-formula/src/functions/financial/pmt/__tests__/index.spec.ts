@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Pmt } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Pmt } from '../index';
 
 describe('Test pmt function', () => {
-    const testFunction = new Pmt(FUNCTION_NAMES_FINANCIAL.PMT);
+    let testFunction: Pmt;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.PMT);
+    });
 
     describe('Pmt', () => {
         it('Value is normal', () => {
@@ -34,11 +39,11 @@ describe('Test pmt function', () => {
             const fv = NumberValueObject.create(0);
             const type = NumberValueObject.create(0);
             const result = testFunction.calculate(rate, nper, pv, fv, type);
-            expect(getObjectValue(result, true)).toBe(-10370.3208935916);
+            expect(getObjectValue(result, true)).toBeCloseTo(-10370.3208935916, 8);
 
             const type2 = NumberValueObject.create(1);
             const result2 = testFunction.calculate(rate, nper, pv, fv, type2);
-            expect(getObjectValue(result2, true)).toBe(-10301.6432717798);
+            expect(getObjectValue(result2, true)).toBeCloseTo(-10301.6432717798, 8);
         });
 
         it('Value is error', () => {

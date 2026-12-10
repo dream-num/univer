@@ -25,8 +25,6 @@ import { NumberValueObject } from '../../../engine/value-object/primitive-object
 import { BaseFunction } from '../../base-function';
 
 export class Makearray extends BaseFunction {
-    protected readonly excelCompatibility: boolean = false;
-
     override minParams = 3;
 
     override maxParams = 3;
@@ -49,7 +47,7 @@ export class Makearray extends BaseFunction {
         }
 
         const lambda = variants[2] as LambdaValueObjectObject;
-        if (this.excelCompatibility && !lambda.acceptsArity(2)) {
+        if (!lambda.acceptsArity(2)) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
@@ -64,7 +62,7 @@ export class Makearray extends BaseFunction {
 
                 if (value.isArray()) {
                     const output = value as ArrayValueObject;
-                    if (this.excelCompatibility && (output.getRowCount() > 1 || output.getColumnCount() > 1)) {
+                    if ((output.getRowCount() > 1 || output.getColumnCount() > 1)) {
                         return ErrorValueObject.create(ErrorType.CALC);
                     }
                     value = output.get(0, 0) as BaseValueObject;
@@ -90,7 +88,7 @@ export class Makearray extends BaseFunction {
         if (typeof dimension !== 'number' || !Number.isFinite(dimension) || dimension < 1) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
-        if (this.excelCompatibility && !Number.isInteger(dimension)) {
+        if (!Number.isInteger(dimension)) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
         return Math.floor(dimension);

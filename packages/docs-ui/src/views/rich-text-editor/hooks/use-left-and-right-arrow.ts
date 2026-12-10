@@ -14,18 +14,17 @@
  * limitations under the License.
  */
 
-import type { Editor } from '../../../services/editor/editor';
 import { CommandType, Direction, DisposableCollection, ICommandService } from '@univerjs/core';
 import { DeviceInputEventType } from '@univerjs/engine-render';
-import { IShortcutService, KeyCode, MetaKeys, useDependency } from '@univerjs/ui';
-import { useEffect, useId, useRef } from 'react';
+import { IShortcutService, KeyCode, MetaKeys, useDependency, useStableId } from '@univerjs/ui';
+import { useEffect, useRef } from 'react';
+import type { Editor } from '../../../services/editor/editor';
 import { MoveCursorOperation, MoveSelectionOperation } from '../../../commands/operations/doc-cursor.operation';
 
-// eslint-disable-next-line max-lines-per-function
 export const useLeftAndRightArrow = (isNeed: boolean, selectingMode: boolean, editor?: Editor, onMoveInEditor?: (keyCode: KeyCode, metaKey?: MetaKeys) => void) => {
     const commandService = useDependency(ICommandService);
     const shortcutService = useDependency(IShortcutService);
-    const operationId = `doc.rich-text-editor.arrow.${useId()}`;
+    const operationId = `doc.rich-text-editor.arrow.${useStableId()}`;
     const selectingModeRef = useRef(selectingMode);
     selectingModeRef.current = selectingMode;
     const onMoveInEditorRef = useRef(onMoveInEditor);

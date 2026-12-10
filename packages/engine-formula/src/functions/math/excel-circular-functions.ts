@@ -14,20 +14,23 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_MATH } from './function-names';
 
 const ANGLE_LIMIT = 2 ** 27;
+
 const HALF_PI = Math.PI / 2;
+
 // Split the extended-precision π/2 so each product with the quadrant is exact.
 const HALF_PI_HIGH = 1.5707963109016418;
+
 const HALF_PI_MIDDLE = 1.5893254712295857e-8;
+
 const HALF_PI_LOW = 6.1257422745431e-17;
 
 type Kernel = 'sin' | 'cos' | 'tan';
@@ -49,7 +52,7 @@ function circularValue(angle: number, kernel: Kernel): number {
     return secondHalf ? -cosine : cosine;
 }
 
-function circularFunction(kernel: Kernel, reciprocal = false) {
+export function circularFunction(kernel: Kernel, reciprocal = false): Ctor<BaseFunction> {
     return class ExcelCircularFunction extends BaseFunction {
         override minParams = 1;
         override maxParams = 1;
@@ -77,12 +80,3 @@ function circularFunction(kernel: Kernel, reciprocal = false) {
         }
     };
 }
-
-export const excelCircularFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [circularFunction('sin'), FUNCTION_NAMES_MATH.SIN],
-    [circularFunction('cos'), FUNCTION_NAMES_MATH.COS],
-    [circularFunction('tan'), FUNCTION_NAMES_MATH.TAN],
-    [circularFunction('cos', true), FUNCTION_NAMES_MATH.SEC],
-    [circularFunction('sin', true), FUNCTION_NAMES_MATH.CSC],
-    [circularFunction('tan', true), FUNCTION_NAMES_MATH.COT],
-];

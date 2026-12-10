@@ -10,7 +10,7 @@
 
 | Package | UMD global | CSS | Locales | Facade entry | Worker entry |
 | --- | --- | :---: | :---: | :---: | :---: |
-| `@univerjs/docs-toc` | `UniverDocsToc` | No | No | No | No |
+| `@univerjs/docs-toc` | `UniverDocsToc` | No | No | No | Yes |
 
 ## Installation
 

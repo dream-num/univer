@@ -14,72 +14,37 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getDateSerialNumberByObject } from '../../../basics/date';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
+import { calendarDay, calendarNumber } from '../date-time';
 
 export class Days extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 2;
 
-    override calculate(endDate: BaseValueObject, startDate: BaseValueObject) {
-        if (endDate.isError()) {
-            return endDate;
-        }
-
-        if (startDate.isError()) {
-            return startDate;
-        }
-
-        const maxRowLength = Math.max(
-            endDate.isArray() ? (endDate as ArrayValueObject).getRowCount() : 1,
-            startDate.isArray() ? (startDate as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            endDate.isArray() ? (endDate as ArrayValueObject).getColumnCount() : 1,
-            startDate.isArray() ? (startDate as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const endDateArray = expandArrayValueObject(maxRowLength, maxColumnLength, endDate);
-        const startDateArray = expandArrayValueObject(maxRowLength, maxColumnLength, startDate);
-
-        const resultArray = endDateArray.map((endDateObject, rowIndex, columnIndex) => {
-            const startDateObject = startDateArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            if (endDateObject.isError()) {
-                return endDateObject;
+    override calculate(end: BaseValueObject, start: BaseValueObject): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const options = { dateSystem, locale: this.getLocale() };
+        return calculateScalarArray([end, start], ([end, start]) => {
+            if (end.isError() || start.isError()) {
+                return end.isError() ? end : start;
             }
-
-            if (startDateObject.isError()) {
-                return startDateObject;
+            const endSerial = calendarNumber(end, options, true);
+            if (typeof endSerial !== 'number') {
+                return endSerial;
             }
-
-            const endDateSerialNumber = getDateSerialNumberByObject(endDateObject, this.getDateSystem());
-
-            if (typeof endDateSerialNumber !== 'number') {
-                return endDateSerialNumber;
+            const endDay = calendarDay(endSerial, dateSystem);
+            if (typeof endDay !== 'number') {
+                return endDay;
             }
-
-            const startDateSerialNumber = getDateSerialNumberByObject(startDateObject, this.getDateSystem());
-
-            if (typeof startDateSerialNumber !== 'number') {
-                return startDateSerialNumber;
+            const startSerial = calendarNumber(start, options, true);
+            if (typeof startSerial !== 'number') {
+                return startSerial;
             }
-
-            const result = Math.floor(endDateSerialNumber) - Math.floor(startDateSerialNumber);
-
-            return NumberValueObject.create(result);
+            const startDay = calendarDay(startSerial, dateSystem);
+            return typeof startDay === 'number' ? NumberValueObject.create(endDay - startDay) : startDay;
         });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as NumberValueObject;
-        }
-
-        return resultArray;
     }
 }

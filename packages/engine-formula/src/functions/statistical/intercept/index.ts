@@ -23,8 +23,6 @@ import { NumberValueObject } from '../../../engine/value-object/primitive-object
 import { BaseFunction } from '../../base-function';
 
 export class Intercept extends BaseFunction {
-    protected readonly numbersOnly: boolean = false;
-
     override minParams = 2;
 
     override maxParams = 2;
@@ -56,7 +54,7 @@ export class Intercept extends BaseFunction {
             return _knownXs;
         }
 
-        const singletonSize = this.numbersOnly ? Math.max : Math.min;
+        const singletonSize = Math.max;
         if (singletonSize(knownYsRowCount * knownYsColumnCount, knownXsRowCount * knownXsColumnCount) === 1) {
             if (_knownYs.isNull() || _knownXs.isNull()) {
                 return ErrorValueObject.create(ErrorType.VALUE);
@@ -81,7 +79,7 @@ export class Intercept extends BaseFunction {
             knownYsRowCount * knownYsColumnCount,
             knownYsColumnCount,
             knownXsColumnCount,
-            this.numbersOnly
+            true
         );
 
         if (isError) {

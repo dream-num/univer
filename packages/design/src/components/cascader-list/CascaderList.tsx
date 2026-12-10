@@ -16,7 +16,7 @@
 
 import type { KeyboardEvent } from 'react';
 import { CheckMarkIcon, MoreRightIcon } from '@univerjs/icons';
-import { useContext, useMemo, useRef } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { borderClassName, divideXClassName, focusClassName, scrollbarClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
 import { ConfigContext } from '../config-provider/ConfigProvider';
@@ -76,6 +76,15 @@ export function CascaderList(props: ICascaderListProps) {
 
     const { direction, locale } = useContext(ConfigContext);
     const columnOptionMapRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+    const pendingChildFocusRef = useRef<{ column: number; value: string; parent: HTMLButtonElement } | null>(null);
+
+    useLayoutEffect(() => {
+        const pending = pendingChildFocusRef.current;
+        if (pending && value[pending.column] === pending.value && document.activeElement === pending.parent) {
+            columnOptionMapRef.current.get(`${pending.column + 1}:0`)?.focus();
+        }
+        pendingChildFocusRef.current = null;
+    }, [value]);
 
     const activeOptions = useMemo(() => {
         const columns = [options];
@@ -135,8 +144,12 @@ export function CascaderList(props: ICascaderListProps) {
             const option = colOptions[rowIndex];
             if (option?.children?.length) {
                 event.preventDefault();
-                handleChange(colIndex, option.value);
-                columnOptionMapRef.current.get(`${colIndex + 1}:0`)?.focus();
+                if (option.value === value[colIndex]) {
+                    columnOptionMapRef.current.get(`${colIndex + 1}:0`)?.focus();
+                } else {
+                    pendingChildFocusRef.current = { column: colIndex, value: option.value, parent: event.currentTarget };
+                    handleChange(colIndex, option.value);
+                }
             }
         } else if (event.key === backwardKey && colIndex > 0) {
             event.preventDefault();

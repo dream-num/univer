@@ -14,15 +14,18 @@
  * limitations under the License.
  */
 
+import type { UnitAction, UnitObject } from '@univerjs/protocol';
 import type { Observable } from 'rxjs';
-import type { IPermissionPoint, IPermissionService } from './type';
 import { BehaviorSubject, combineLatest, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
+import type { IPermissionPoint, IPermissionService } from './type';
 import { Disposable } from '../../shared';
 import { PermissionStatus } from './type';
 
 export class PermissionService extends Disposable implements IPermissionService {
     private _permissionPointMap: Map<string, BehaviorSubject<IPermissionPoint<any>>> = new Map();
+
+    private readonly _countsByScope = new Map<string, number>();
 
     private _permissionPointUpdate$ = new Subject<IPermissionPoint<unknown>>();
     public permissionPointUpdate$ = this._permissionPointUpdate$.asObservable();
@@ -40,6 +43,7 @@ export class PermissionService extends Disposable implements IPermissionService 
     deletePermissionPoint(permissionId: string) {
         const permissionPoint = this._permissionPointMap.get(permissionId);
         if (permissionPoint) {
+            this._countScope(permissionPoint.getValue(), -1);
             permissionPoint.complete();
             this._permissionPointMap.delete(permissionId);
         }
@@ -57,6 +61,7 @@ export class PermissionService extends Disposable implements IPermissionService 
             console.warn(`${item.id} PermissionPoint already exists`);
             return false;
         }
+        this._countScope(item, 1);
         this._permissionPointMap.set(item.id, isSubject ? _item : new BehaviorSubject<IPermissionPoint<unknown>>(item));
         this._permissionPointUpdate$.next(item);
         return true;
@@ -76,6 +81,7 @@ export class PermissionService extends Disposable implements IPermissionService 
 
     clearPermissionMap() {
         this._permissionPointMap.clear();
+        this._countsByScope.clear();
     };
 
     getPermissionPoint<T = boolean>(permissionId: string) {
@@ -117,6 +123,19 @@ export class PermissionService extends Disposable implements IPermissionService 
         });
 
         return valueList;
+    }
+
+    hasPermissionPointForUnit(unitId: string, type: UnitObject, action: UnitAction): boolean {
+        // A legacy point without a unit must still take the full permission check.
+        const prefix = `${type}.${action}:`;
+        return this._countsByScope.has(prefix + unitId) || this._countsByScope.has(prefix);
+    }
+
+    private _countScope(point: IPermissionPoint<unknown>, delta: number): void {
+        const key = `${point.type}.${point.subType}:${point.unitId ?? ''}`;
+        const count = (this._countsByScope.get(key) ?? 0) + delta;
+        if (count > 0) this._countsByScope.set(key, count);
+        else this._countsByScope.delete(key);
     }
 
     getAllPermissionPoint() {

@@ -14,70 +14,41 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem, excelDateSerial, excelSerialToDate, excelSerialToDateTimeParts } from '@univerjs/core';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { getDateSerialNumberByObject, getDaysInMonth } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
 
 export class Datedif extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 3;
 
-    override calculate(startDate: BaseValueObject, endDate: BaseValueObject, unit: BaseValueObject) {
-        let _startDate = startDate;
-        let _endDate = endDate;
-        let _unit = unit;
-
-        if (_startDate.isArray()) {
-            _startDate = (_startDate as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        if (_endDate.isArray()) {
-            _endDate = (_endDate as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        if (_unit.isArray()) {
-            _unit = (_unit as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        if (_startDate.isError()) {
-            return _startDate;
-        }
-
-        if (_endDate.isError()) {
-            return _endDate;
-        }
-
-        if (_unit.isError()) {
-            return _unit;
-        }
-
-        const startDateSerialNumber = getDateSerialNumberByObject(_startDate, this.getDateSystem());
-
-        if (typeof startDateSerialNumber !== 'number') {
-            return startDateSerialNumber;
-        }
-
-        const endDateSerialNumber = getDateSerialNumberByObject(_endDate, this.getDateSystem());
-
-        if (typeof endDateSerialNumber !== 'number') {
-            return endDateSerialNumber;
-        }
-
-        if (endDateSerialNumber < startDateSerialNumber) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        if (!_unit.isString()) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        return this._getResultByUnit(startDateSerialNumber, endDateSerialNumber, _unit);
+    override calculate(start: BaseValueObject, end: BaseValueObject, unit: BaseValueObject): BaseValueObject {
+        return calculateScalarArray([start, end, unit], ([startValue, endValue, unitValue]) => {
+            const dateSystem = this.getDateSystem();
+            const startSerial = getDateSerialNumberByObject(startValue, dateSystem, true);
+            if (typeof startSerial !== 'number') {
+                return startSerial;
+            }
+            const endSerial = getDateSerialNumberByObject(endValue, dateSystem, true);
+            if (typeof endSerial !== 'number') {
+                return endSerial;
+            }
+            if (unitValue.isError()) {
+                return unitValue;
+            }
+            const startDay = Math.floor(startSerial);
+            const endDay = Math.floor(endSerial);
+            if (endDay < startDay || !unitValue.isString()) {
+                return ErrorValueObject.create(ErrorType.NUM);
+            }
+            return this._getResultByUnit(startDay, endDay, unitValue);
+        });
     }
 
     private _getResultByUnit(startDateSerialNumber: number, endDateSerialNumber: number, unit: BaseValueObject): BaseValueObject {

@@ -14,25 +14,116 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
-import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
-import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
-import { MAX_COLUMN_COUNT, MAX_ROW_COUNT } from '@univerjs/core';
 import { ErrorType } from '../../basics/error-type';
-import { deserializeRangeWithSheet } from '../../engine/utils/reference';
-import { NodeType } from '../../engine/ast-node/node-type';
 import { createNewArray, expandArrayValueObject } from '../../engine/utils/array-object';
+import { isWildcard } from '../../engine/utils/compare';
 import { createSortCompare } from '../../engine/utils/sort-compare';
 import { isSingleValueObject } from '../../engine/utils/value-object';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_LOOKUP } from './function-names';
-import { Lookup } from './lookup';
+import { findIndexedTextPosition } from './exact-lookup-index';
+import { findEscapedTextPosition } from './excel-match';
 
-abstract class ExcelLegacyLookup extends BaseFunction {
+function firstValue(value: BaseValueObject): BaseValueObject {
+    return value.isArray() ? (value as ArrayValueObject).getFirstCell() : value;
+}
+
+function parseIndex(value: BaseValueObject): number | ErrorValueObject {
+    if (value.isError()) {
+        return value.getValue() === ErrorType.NA ? Infinity : value as ErrorValueObject;
+    }
+    const number = value.convertToNumberObjectValue();
+    if (number.isError()) return number as ErrorValueObject;
+    return Math.floor(Number(number.getValue()));
+}
+
+function parseMatchMode(value: BaseValueObject | undefined): boolean | ErrorValueObject {
+    if (!value) return true;
+    if (value.isError()) return value as ErrorValueObject;
+    if (value.isString()) {
+        const text = String(value.getValue()).toUpperCase();
+        if (text === 'FALSE' || text === 'TRUE') return text === 'TRUE';
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+    return !value.isNull() && Boolean(value.getValue());
+}
+
+function rank(value: BaseValueObject): number {
+    if (value.isNumber()) return 0;
+    if (value.isString()) return 1;
+    return value.isBoolean() ? 2 : 3;
+}
+
+function approximatePosition(
+    length: number,
+    at: (index: number) => BaseValueObject,
+    query: BaseValueObject,
+    compare: (left: string, right: string) => number
+): number | undefined {
+    const queryRank = rank(query);
+    let left = 0;
+    let right = length;
+    let found: number | undefined;
+    const order = (item: BaseValueObject): number => {
+        const itemRank = rank(item);
+        if (itemRank !== queryRank) return itemRank - queryRank;
+        return queryRank === 1 ? compare(String(item.getValue()), String(query.getValue())) : Number(item.getValue()) - Number(query.getValue());
+    };
+    while (left < right) {
+        const middle = left + Math.floor((right - left - 1) / 2);
+        const item = at(middle);
+        const comparison = order(item);
+        if (comparison === 0) {
+            let last = middle;
+            while (last + 1 < length && order(at(last + 1)) === 0) last++;
+            return last;
+        }
+        if (comparison > 0) {
+            right = middle;
+        } else {
+            if (rank(item) === queryRank) found = middle;
+            left = middle + 1;
+        }
+    }
+    return found;
+}
+
+function exactPosition(
+    length: number,
+    at: (index: number) => BaseValueObject,
+    query: BaseValueObject,
+    table: ArrayValueObject,
+    horizontal: boolean
+): number | undefined {
+    if (query.isString()) {
+        const text = String(query.getValue());
+        if (text.includes('~')) {
+            return findEscapedTextPosition(length, at, text, false);
+        }
+        if (!isWildcard(text)) {
+            const position = findIndexedTextPosition(table, text, horizontal);
+            if (position !== null) {
+                return position;
+            }
+        }
+    }
+
+    const queryRank = rank(query);
+    for (let position = 0; position < length; position++) {
+        const item = at(position);
+        if (rank(item) !== queryRank) continue;
+        if (query.isNumber()) {
+            if (item.getValue() === query.getValue()) return position;
+        } else if (item.isEqual(query).getValue() === true) {
+            return position;
+        }
+    }
+}
+
+export abstract class ExcelLegacyLookup extends BaseFunction {
     override minParams = 3;
 
     override maxParams = 4;
@@ -99,7 +190,9 @@ abstract class ExcelLegacyLookup extends BaseFunction {
         const searchAxis = this._horizontal ? table.getColumnCount() : table.getRowCount();
         const at = (position: number) => (this._horizontal ? table.get(0, position) : table.get(position, 0)) ?? NullValueObject.create();
         const value = key.isNull() ? NumberValueObject.create(0) : key;
-        const position = approximate ? approximatePosition(searchAxis, at, value, compare) : exactPosition(searchAxis, at, value);
+        const position = approximate
+            ? approximatePosition(searchAxis, at, value, compare)
+            : exactPosition(searchAxis, at, value, table, this._horizontal);
         if (position === undefined) return ErrorValueObject.create(ErrorType.NA);
         if (index < 1) return ErrorValueObject.create(ErrorType.VALUE);
         if (index > (this._horizontal ? table.getRowCount() : table.getColumnCount())) {
@@ -109,193 +202,3 @@ abstract class ExcelLegacyLookup extends BaseFunction {
         return !result || result.isNull() ? NumberValueObject.create(0) : result;
     }
 }
-
-function firstValue(value: BaseValueObject): BaseValueObject {
-    return value.isArray() ? (value as ArrayValueObject).getFirstCell() : value;
-}
-
-function parseIndex(value: BaseValueObject): number | ErrorValueObject {
-    if (value.isError()) {
-        return value.getValue() === ErrorType.NA ? Infinity : value as ErrorValueObject;
-    }
-    const number = value.convertToNumberObjectValue();
-    if (number.isError()) return number as ErrorValueObject;
-    return Math.floor(Number(number.getValue()));
-}
-
-function parseMatchMode(value: BaseValueObject | undefined): boolean | ErrorValueObject {
-    if (!value) return true;
-    if (value.isError()) return value as ErrorValueObject;
-    if (value.isString()) {
-        const text = String(value.getValue()).toUpperCase();
-        if (text === 'FALSE' || text === 'TRUE') return text === 'TRUE';
-        return ErrorValueObject.create(ErrorType.VALUE);
-    }
-    return !value.isNull() && Boolean(value.getValue());
-}
-
-function rank(value: BaseValueObject): number {
-    if (value.isNumber()) return 0;
-    if (value.isString()) return 1;
-    return value.isBoolean() ? 2 : 3;
-}
-
-function approximatePosition(
-    length: number,
-    at: (index: number) => BaseValueObject,
-    query: BaseValueObject,
-    compare: (left: string, right: string) => number
-): number | undefined {
-    const queryRank = rank(query);
-    let left = 0;
-    let right = length;
-    let found: number | undefined;
-    const order = (item: BaseValueObject): number => {
-        const itemRank = rank(item);
-        if (itemRank !== queryRank) return itemRank - queryRank;
-        return queryRank === 1 ? compare(String(item.getValue()), String(query.getValue())) : Number(item.getValue()) - Number(query.getValue());
-    };
-    while (left < right) {
-        const middle = left + Math.floor((right - left - 1) / 2);
-        const item = at(middle);
-        const comparison = order(item);
-        if (comparison === 0) {
-            let last = middle;
-            while (last + 1 < length && order(at(last + 1)) === 0) last++;
-            return last;
-        }
-        if (comparison > 0) {
-            right = middle;
-        } else {
-            if (rank(item) === queryRank) found = middle;
-            left = middle + 1;
-        }
-    }
-    return found;
-}
-
-function exactPosition(length: number, at: (index: number) => BaseValueObject, query: BaseValueObject): number | undefined {
-    const queryRank = rank(query);
-    for (let position = 0; position < length; position++) {
-        const item = at(position);
-        if (rank(item) !== queryRank) continue;
-        if (query.isNumber()) {
-            if (item.getValue() === query.getValue()) return position;
-        } else if (item.isEqual(query).getValue() === true) {
-            return position;
-        }
-    }
-}
-
-class ExcelVlookup extends ExcelLegacyLookup {
-    protected readonly _horizontal = false;
-}
-
-class ExcelHlookup extends ExcelLegacyLookup {
-    protected readonly _horizontal = true;
-}
-
-function fixedReferenceShape(node: BaseAstNode): [number, number] | undefined {
-    const token = node.nodeType === NodeType.UNION && node.getToken() === ':'
-        ? node.getChildren().filter((child) => child.nodeType === NodeType.REFERENCE).map((child) => child.getToken()).join(':')
-        : node.nodeType === NodeType.REFERENCE ? node.getToken() : '';
-    if (!/^\$?[A-Z]+\$?\d+(?::\$?[A-Z]+\$?\d+)?$/i.test(token)) return;
-    const { range } = deserializeRangeWithSheet(token);
-    if (range.startAbsoluteRefType !== range.endAbsoluteRefType) return;
-    return [range.endRow - range.startRow + 1, range.endColumn - range.startColumn + 1];
-}
-
-function lookupArgumentValue(argument: FunctionVariantType): BaseValueObject {
-    return argument.isReferenceObject() ? (argument as BaseReferenceObject).toArrayValueObject() : argument as BaseValueObject;
-}
-
-class ExcelLookup extends Lookup {
-    override needsExpandParams = false;
-    override needsReferenceObject = true;
-    private _projectedResult: BaseReferenceObject | undefined;
-
-    override needsAddressDependencies = (args: readonly BaseAstNode[]): boolean => {
-        if (args.length !== 3 || args[2].nodeType === NodeType.VALUE) return false;
-        const search = fixedReferenceShape(args[1]);
-        const result = fixedReferenceShape(args[2]);
-        if (!search || !result) return true;
-        if (Math.min(...search) > 1 || Math.min(...result) > 1) return false;
-        return Math.max(...search) > Math.max(...result);
-    };
-
-    override takeAddressDependencyReferences(): readonly BaseReferenceObject[] | undefined {
-        const projected = this._projectedResult;
-        this._projectedResult = undefined;
-        return projected ? [projected] : undefined;
-    }
-
-    override calculate(key: FunctionVariantType, source: FunctionVariantType, target?: FunctionVariantType): BaseValueObject {
-        this._projectedResult = undefined;
-        const value = lookupArgumentValue(key);
-        const search = lookupArgumentValue(source) as ArrayValueObject;
-        const result = target?.isReferenceObject() && search.isArray()
-            ? this._projectResult(search, target as BaseReferenceObject)
-            : target && lookupArgumentValue(target);
-        if (value.isError()) return value;
-        if (!result || !search.isArray() || (search.getRowCount() > 1 && search.getColumnCount() > 1)) {
-            return super.calculate(value, search, result);
-        }
-        if (result.isError()) return result;
-
-        const output = result.isArray() ? result as ArrayValueObject : undefined;
-        const resultRows = output?.getRowCount() ?? 1;
-        const resultColumns = output?.getColumnCount() ?? 1;
-        const na = ErrorValueObject.create(ErrorType.NA);
-        if (resultRows > 1 && resultColumns > 1) return na;
-
-        const searchOne = (key: BaseValueObject) => output ? this.binarySearch(key, search, output) : this._scalarResult(key, search, result);
-        return value.isArray() ? (value as ArrayValueObject).mapValue(searchOne) : searchOne(value);
-    }
-
-    private _projectResult(search: ArrayValueObject, target: BaseReferenceObject): BaseValueObject {
-        const rows = target.getRowCount();
-        const columns = target.getColumnCount();
-        const searchRows = search.getRowCount();
-        const searchColumns = search.getColumnCount();
-        const length = Math.max(searchRows, searchColumns);
-        if (target.isMultiArea() || (rows > 1 && columns > 1) || (searchRows > 1 && searchColumns > 1) || length <= Math.max(rows, columns)) {
-            return lookupArgumentValue(target);
-        }
-
-        // A single cell extends across its row, independently of the search vector.
-        const range = target.getRangePosition();
-        const expanded = this.createReferenceObject(target, {
-            ...range,
-            endRow: rows === 1 ? range.endRow : Math.min(MAX_ROW_COUNT - 1, range.startRow + length - 1),
-            endColumn: rows === 1 ? Math.min(MAX_COLUMN_COUNT - 1, range.startColumn + length - 1) : range.endColumn,
-        });
-        if (expanded instanceof ErrorValueObject) return expanded;
-        this._projectedResult = expanded.withDateSystem(target.getDateSystem());
-        return lookupArgumentValue(expanded);
-    }
-
-    override binarySearch(key: BaseValueObject, search: ArrayValueObject, result: ArrayValueObject): BaseValueObject {
-        if (key.isError()) return key;
-        const position = this._position(key, search);
-        const rows = result.getRowCount();
-        const columns = result.getColumnCount();
-        if (position == null || position >= Math.max(rows, columns)) return ErrorValueObject.create(ErrorType.NA);
-        const found = rows === 1 ? result.get(0, position) : result.get(position, 0);
-        return found == null || found.isNull() ? NumberValueObject.create(0) : found;
-    }
-
-    private _position(key: BaseValueObject, search: ArrayValueObject): number | undefined {
-        return search.binarySearch(key.isNull() ? NumberValueObject.create(0) : key, undefined, undefined, true);
-    }
-
-    private _scalarResult(key: BaseValueObject, search: ArrayValueObject, result: BaseValueObject): BaseValueObject {
-        if (key.isError()) return key;
-        return this._position(key, search) === 0 ? result : ErrorValueObject.create(ErrorType.NA);
-    }
-}
-
-export const excelLegacyLookupFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelLookup, FUNCTION_NAMES_LOOKUP.LOOKUP],
-    [ExcelVlookup, FUNCTION_NAMES_LOOKUP.VLOOKUP],
-    [ExcelHlookup, FUNCTION_NAMES_LOOKUP.HLOOKUP],
-];

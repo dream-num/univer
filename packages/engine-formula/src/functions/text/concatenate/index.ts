@@ -21,6 +21,8 @@ import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { MAX_CELL_TEXT_LENGTH } from '../excel-text-serialization';
+import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Concatenate extends BaseFunction {
     override minParams = 1;
@@ -106,5 +108,21 @@ export class Concatenate extends BaseFunction {
 
     protected _formatText(value: string | number | boolean | null): string {
         return formatValueForFormulaText(value);
+    }
+}
+
+export class ExcelConcatenate extends Concatenate {
+    protected override _formatText(value: string | number | boolean | null): string {
+        return typeof value === 'number' ? formatExcelTextNumber(value) : super._formatText(value);
+    }
+
+    override calculate(...textValues: BaseValueObject[]): BaseValueObject {
+        const result = super.calculate(...textValues);
+        const trim = (value: BaseValueObject): BaseValueObject => {
+            if (!value.isString()) return value;
+            const text = String(value.getValue());
+            return text.length <= MAX_CELL_TEXT_LENGTH ? value : StringValueObject.create(text.slice(0, MAX_CELL_TEXT_LENGTH));
+        };
+        return result.isArray() ? result.mapValue(trim) : trim(result);
     }
 }

@@ -14,27 +14,22 @@
  * limitations under the License.
  */
 
-import { DateSystem, Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Yearfrac } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Yearfrac } from '../index';
 
 describe('Test yearfrac function', () => {
-    let injector: Injector;
     let testFunction: Yearfrac;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Yearfrac, { useFactory: () => injector.createInstance(Yearfrac, FUNCTION_NAMES_DATE.YEARFRAC) }],
-        ]);
-        testFunction = injector.get(Yearfrac);
+        testFunction = getRegisteredFunction<Yearfrac>(FUNCTION_NAMES_DATE.YEARFRAC);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Yearfrac', () => {
         it.each([

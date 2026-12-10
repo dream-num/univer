@@ -14,77 +14,29 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Cos } from '../index';
 
-describe('Test cos function', () => {
-    const testFunction = new Cos(FUNCTION_NAMES_MATH.COS);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
+        expected: [[0.5403023058681398, { error: ErrorType.VALUE }, 0.3342377271245026, 0.5403023058681398, 1, 1], [1, 0.8623188722876839, -0.695563326462902, { error: ErrorType.VALUE }, -0.9899924966004454, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is blank cell', args: [null], expected: 1 },
+    { label: 'Value is boolean', args: [false], expected: 1 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [1], expected: 0.5403023058681398 },
+    { label: 'Value is normal string', args: ['test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number negative', args: [-2], expected: -0.4161468365471424 },
+    { label: 'Value is number string', args: ['0.5'], expected: 0.8775825618903728 },
+];
 
-    describe('Cos', () => {
-        it('Value is normal number', () => {
-            const value = NumberValueObject.create(1);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(0.540302305868);
-        });
-
-        it('Value is number negative', () => {
-            const value = NumberValueObject.create(-2);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(-0.416146836547);
-        });
-
-        it('Value is number string', () => {
-            const value = StringValueObject.create('0.5');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(0.87758256189);
-        });
-
-        it('Value is normal string', () => {
-            const value = StringValueObject.create('test');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const value = BooleanValueObject.create(false);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(1);
-        });
-        it('Value is blank cell', () => {
-            const value = NullValueObject.create();
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(1);
-        });
-        it('Value is error', () => {
-            const value = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const valueArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(valueArray);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0.540302305868, ErrorType.VALUE, 0.334237727125, 0.540302305868, 1, 1],
-                [1, 0.862318872288, -0.695563326463, ErrorType.VALUE, -0.9899924966, ErrorType.NAME],
-            ]);
-        });
+describe('COS', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.COS, testCase);
     });
 });

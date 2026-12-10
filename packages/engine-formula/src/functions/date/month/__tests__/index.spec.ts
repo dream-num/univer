@@ -15,52 +15,31 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
+import { ErrorType } from '../../../../basics/error-type';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Month } from '../index';
 
-describe('Test month function', () => {
-    const testFunction = new Month(FUNCTION_NAMES_DATE.MONTH);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Serial number is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, 1900]]],
+        expected: [[1, { error: ErrorType.VALUE }, 1, 1, 1, 1], [1, 4, 1, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, 3]],
+    },
+    { label: 'Serial number is date string', args: ['2020-01-02'], expected: 1 },
+    { label: 'Serial number is normal', args: [43831], expected: 1 },
+    { label: 'uses the configured date system for serials around 1904', args: [31], expected: 1 },
+    {
+        label: 'uses the configured date system for serials around 1904',
+        args: [31],
+        expected: 2,
+        dateSystem: DateSystem.Date1904,
+    },
+];
 
-    describe('Month', () => {
-        it('Serial number is normal', () => {
-            const serialNumber = NumberValueObject.create(43831);
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(1);
-        });
-
-        it('uses the configured date system for serials around 1904', () => {
-            const serialNumber = NumberValueObject.create(31);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(testFunction.calculate(serialNumber).getValue()).toBe(1);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(testFunction.calculate(serialNumber).getValue()).toBe(2);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
-
-        it('Serial number is date string', () => {
-            const serialNumber = StringValueObject.create('2020-01-02');
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(1);
-        });
-
-        it('Serial number is array', () => {
-            const serialNumber = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([[1, ' ', 1.23, true, false, null], [0, '100', '2.34', 'test', -3, 1900]]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(serialNumber);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([[1, '#VALUE!', 1, 1, 1, 1], [1, 4, 1, '#VALUE!', '#NUM!', 3]]);
-        });
+describe('MONTH', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.MONTH, testCase);
     });
 });

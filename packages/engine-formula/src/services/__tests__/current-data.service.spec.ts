@@ -53,7 +53,7 @@ function createService(withCurrentWorkbook = true) {
         ),
     };
     const localeService = {
-        getCurrentLocale: vi.fn(() => 'zhCN'),
+        getCurrentLocale: vi.fn(() => 'zh-CN'),
     };
     const formulaDataModel = {
         getCalculateData: vi.fn(() => ({
@@ -258,8 +258,9 @@ describe('FormulaCurrentConfigService', () => {
         try {
             const service = testBed.get(IFormulaCurrentConfigService);
             const localFilter = testBed.get(ISheetRowFilteredService).register((_unitId, _sheetId, row) => row === 3);
-            service.loadDataLite({ test: { sheet1: { 1: { hd: 1, filtered: true }, 2: { hd: 1 } } } });
+            service.loadDataLite({ test: { sheet1: { 1: { hd: 1, filtered: true }, 2: { hd: 1 }, 4: { hd: 1, subtotalFiltered: true } } } });
             expect(service.getFilteredOutRows('test', 'sheet1', 0, 4)).toEqual([1, 3]);
+            expect(service.getFilteredOutRows('test', 'sheet1', 0, 4, true)).toEqual([1, 3, 4]);
             expect(service.getUnitData().test.sheet1.rowData[2]).toEqual({ hd: 1 });
             localFilter.dispose();
             service.loadDataLite({ test: { sheet1: {} } });
@@ -378,7 +379,7 @@ describe('FormulaCurrentConfigService', () => {
         workbookById.set('unit-current', {
             getSnapshot: () => ({ locale: LocaleType.FR_FR }),
         });
-        expect(service.getLocale()).toBe('zhCN');
+        expect(service.getLocale()).toBe('zh-CN');
         expect(localeService.getCurrentLocale).toHaveBeenCalled();
         workbookById.set('date-1904', { getDateSystem: () => DateSystem.Date1904 });
         expect(service.getDateSystem('date-1904')).toBe(DateSystem.Date1904);

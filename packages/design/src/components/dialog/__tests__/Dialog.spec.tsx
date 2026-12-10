@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import zhCN from '../../../locale/zh-CN';
@@ -181,5 +181,17 @@ describe('Dialog', () => {
         expect(dialog.dir).toBe('rtl');
         unmount();
         mountContainer.remove();
+    });
+
+    it('returns focus to the opener when a modal closes', async () => {
+        const { getByRole: getPageControl } = render(<button type="button">Open settings</button>);
+        const opener = getPageControl('button');
+        opener.focus();
+        const { getByRole, rerender } = render(<Dialog open title="Settings"><input aria-label="Name" /></Dialog>);
+        const input = getByRole('textbox');
+        await waitFor(() => expect(document.activeElement).toBe(input));
+
+        rerender(<Dialog open={false} title="Settings"><input aria-label="Name" /></Dialog>);
+        await waitFor(() => expect(document.activeElement).toBe(opener));
     });
 });

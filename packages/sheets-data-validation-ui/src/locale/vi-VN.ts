@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'là kiểu hợp lệ',
+            legal: 'Là kiểu hợp lệ',
         },
         validFail: {
             formulaError: 'Phạm vi tham chiếu chứa dữ liệu không hiển thị, vui lòng điều chỉnh lại phạm vi',
@@ -96,11 +96,6 @@ const locale: typeof enUS = {
         },
         showTime: {
             label: 'Hiển thị lựa chọn thởi gian',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Phạm vi này đã được bảo vệ, hiện không có quyền thiết lập kiểu. Nếu cần thiết lập kiểu, vui lòng liên hệ với người tạo.',
-            },
         },
     },
 };

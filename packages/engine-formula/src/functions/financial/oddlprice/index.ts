@@ -14,17 +14,20 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem, excelDateSerial, excelSerialToDate } from '@univerjs/core';
-import { getDateSerialNumberByObject, getTwoDateDaysByBasis } from '../../../basics/date';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { getTwoDateDaysByBasis } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
 import { calculateCoupdays, validCouppcdIsGte0ByTwoDate } from '../../../basics/financial';
+import { getExcelOddLastCouponPeriods, getExcelOddLastDateSerial } from '../../../basics/financial-odd-last';
 import { checkVariantsErrorIsNullorArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_FINANCIAL } from '../function-names';
 
-export class Oddlprice extends BaseFunction {
+class OddlpriceScalar extends BaseFunction {
     override minParams = 7;
 
     override maxParams = 8;
@@ -53,19 +56,19 @@ export class Oddlprice extends BaseFunction {
 
         const [settlementObject, maturityObject, lastInterestObject, rateObject, yldObject, redemptionObject, frequencyObject, basisObject] = variants as BaseValueObject[];
 
-        const settlementSerialNumber = getDateSerialNumberByObject(settlementObject, this.getDateSystem());
+        const settlementSerialNumber = this._getDateSerial(settlementObject);
 
         if (typeof settlementSerialNumber !== 'number') {
             return settlementSerialNumber;
         }
 
-        const maturitySerialNumber = getDateSerialNumberByObject(maturityObject, this.getDateSystem());
+        const maturitySerialNumber = this._getDateSerial(maturityObject);
 
         if (typeof maturitySerialNumber !== 'number') {
             return maturitySerialNumber;
         }
 
-        const lastInterestSerialNumber = getDateSerialNumberByObject(lastInterestObject, this.getDateSystem());
+        const lastInterestSerialNumber = this._getDateSerial(lastInterestObject);
 
         if (typeof lastInterestSerialNumber !== 'number') {
             return lastInterestSerialNumber;
@@ -87,16 +90,16 @@ export class Oddlprice extends BaseFunction {
             redemptionValue <= 0 ||
             ![1, 2, 4].includes(frequencyValue) ||
             basisValue < 0 ||
-            basisValue > 4 ||
-            !this._validDate(maturitySerialNumber, settlementSerialNumber, lastInterestSerialNumber, frequencyValue)
+            basisValue > 4
         ) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
-        // TODO: now result is same as ptc, but some results is different from excel
-        const result = this._getResult(settlementSerialNumber, maturitySerialNumber, lastInterestSerialNumber, rateValue, yldValue, redemptionValue, frequencyValue, basisValue);
+        return this._getResult(settlementSerialNumber, maturitySerialNumber, lastInterestSerialNumber, rateValue, yldValue, redemptionValue, frequencyValue, basisValue);
+    }
 
-        return NumberValueObject.create(result);
+    protected _getDateSerial(value: BaseValueObject): number | ErrorValueObject {
+        return getExcelOddLastDateSerial(value, this.getDateSystem());
     }
 
     private _validDate(maturitySerialNumber: number, settlementSerialNumber: number, lastInterestSerialNumber: number, frequencyValue: number): boolean {
@@ -109,25 +112,24 @@ export class Oddlprice extends BaseFunction {
             && validCouppcdIsGte0ByTwoDate(lastInterestSerialNumber, maturitySerialNumber, frequencyValue, this.getDateSystem());
     }
 
-    private _getResult(
-        settlementSerialNumber: number,
-        maturitySerialNumber: number,
-        lastInterestSerialNumber: number,
+    protected _getResult(
+        settlement: number,
+        maturity: number,
+        lastInterest: number,
         rate: number,
         yld: number,
         redemption: number,
         frequency: number,
         basis: number
-    ): number {
-        const coupDateSerialNumber = this._getCoupDate(maturitySerialNumber, lastInterestSerialNumber, frequency);
-
-        const fAi = this._getFrac(lastInterestSerialNumber, settlementSerialNumber, coupDateSerialNumber, frequency, basis);
-        const fDCi = this._getFrac(lastInterestSerialNumber, maturitySerialNumber, coupDateSerialNumber, frequency, basis);
-        const fDSCi = this._getFrac(settlementSerialNumber, maturitySerialNumber, coupDateSerialNumber, frequency, basis);
-
-        const result = (redemption * frequency + 100 * rate * (fDCi - fAi * (1 + yld * fDSCi / frequency))) / (yld * fDSCi + frequency);
-
-        return result;
+    ): BaseValueObject {
+        const periods = getExcelOddLastCouponPeriods(settlement, maturity, lastInterest, frequency, basis, this.getDateSystem());
+        if (periods === null) {
+            return ErrorValueObject.create(ErrorType.NUM);
+        }
+        const coupon = 100 * rate / frequency;
+        const discount = 1 + yld / frequency * periods.remaining;
+        const price = (redemption + coupon * periods.total) / discount - coupon * periods.accrued;
+        return Number.isFinite(price) ? NumberValueObject.create(price) : ErrorValueObject.create(ErrorType.NUM);
     }
 
     private _getCoupDate(maturitySerialNumber: number, lastInterestSerialNumber: number, frequency: number): number {
@@ -203,3 +205,5 @@ export class Oddlprice extends BaseFunction {
         return result;
     }
 }
+
+export class ExcelOddlprice extends numericArrayFunction(OddlpriceScalar, FUNCTION_NAMES_FINANCIAL.ODDLPRICE) {}

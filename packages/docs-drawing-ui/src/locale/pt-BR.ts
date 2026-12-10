@@ -24,9 +24,9 @@ const locale: typeof enUS = {
         },
         shape: {
             insert: {
-                title: 'Inserir Forma',
-                rectangle: 'Inserir Retângulo',
-                ellipse: 'Inserir Elipse',
+                title: 'Inserir forma',
+                rectangle: 'Inserir retângulo',
+                ellipse: 'Inserir elipse',
             },
         },
         panel: {

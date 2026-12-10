@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
+import { BehaviorSubject } from 'rxjs';
 import type { Nullable } from '../../shared';
 import type { ITextRangeParam } from '../../sheets/typedef';
-import type { LocaleType } from '../../types/enum';
 import type {
     IDocumentBody,
     IDocumentData,
@@ -27,7 +27,6 @@ import type {
 } from '../../types/interfaces/i-document-data';
 import type { IPaddingData } from '../../types/interfaces/i-style-data';
 import type { JSONXActions } from './json-x/json-x';
-import { BehaviorSubject } from 'rxjs';
 import { isInternalEditorID } from '../../common/const';
 import { mergeWith } from '../../common/lodash';
 import { UnitModel, UniverInstanceType } from '../../common/unit';
@@ -56,7 +55,7 @@ export interface IDocumentStatistics {
 }
 
 export interface IDocumentStatisticsOptions {
-    locale?: LocaleType;
+    locale?: string;
     ranges?: Readonly<ITextRangeParam[]>;
     signal?: AbortSignal;
 }
@@ -135,6 +134,7 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
 
     protected snapshot: IDocumentData;
     private _mutationRevision = 0;
+    private _layoutMutationRevision = 0;
 
     constructor(snapshot: Partial<IDocumentData>) {
         super();
@@ -269,6 +269,10 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
             return;
         }
 
+        if ((width === undefined || width === documentStyle.pageSize.width) &&
+            (height === undefined || height === documentStyle.pageSize.height)) {
+            return;
+        }
         if (width !== undefined) {
             documentStyle.pageSize.width = width;
         }
@@ -306,7 +310,8 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
         } else {
             this.snapshot.settings.zoomRatio = zoomRatio;
         }
-        this._markMutation();
+        // Zoom is saved with the document, but does not change its layout inputs.
+        this._mutationRevision++;
     }
 
     setDisabled(disabled: boolean) {
@@ -326,8 +331,13 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
         return this._mutationRevision;
     }
 
+    getLayoutMutationRevision(): number {
+        return this._layoutMutationRevision;
+    }
+
     protected _markMutation(): void {
         this._mutationRevision++;
+        this._layoutMutationRevision++;
     }
 }
 
@@ -440,7 +450,8 @@ export class DocumentDataModel extends DocumentDataModelSimple {
                 changedInheritedNoteStyles = true;
             }
         });
-        this.snapshot = JSONX.apply(this.snapshot, actions) as unknown as IDocumentData;
+        // Inserted bodies must not alias pending collaboration or history payloads.
+        this.snapshot = JSONX.apply(this.snapshot, Tools.deepClone(actions)) as unknown as IDocumentData;
         this._markMutation();
         if (changedInheritedNoteStyles || previousNotes !== this.snapshot.notes || changedNotes.size > 0) {
             this._initializeNoteModels(changedInheritedNoteStyles ? undefined : previousNotes, changedNotes);
@@ -474,7 +485,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         if (headers) {
             for (const headerId in headers) {
                 const header = headers[headerId];
-                this.headerModelMap.set(headerId, new DocumentDataModel(header));
+                this.headerModelMap.set(headerId, new DocumentDataModel({ ...header, documentStyle: this.snapshot.documentStyle, styles: this.snapshot.styles }));
                 this.headerModelMap.get(headerId)!.updateDocumentId(this.getUnitId());
             }
         }
@@ -482,7 +493,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         if (footers) {
             for (const footerId in footers) {
                 const footer = footers[footerId];
-                this.footerModelMap.set(footerId, new DocumentDataModel(footer));
+                this.footerModelMap.set(footerId, new DocumentDataModel({ ...footer, documentStyle: this.snapshot.documentStyle, styles: this.snapshot.styles }));
                 this.footerModelMap.get(footerId)!.updateDocumentId(this.getUnitId());
             }
         }

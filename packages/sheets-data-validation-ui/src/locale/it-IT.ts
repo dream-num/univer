@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'è un tipo valido',
+            legal: 'È un tipo valido',
         },
         validFail: {
             formulaError: 'L\'intervallo di riferimento contiene dati invisibili, riadatta l\'intervallo',
@@ -46,7 +46,7 @@ const locale: typeof enUS = {
             title: 'Gestione convalida dati',
             addTitle: 'Crea nuova convalida dati',
             removeAll: 'Rimuovi Tutto',
-            add: 'Aggiungi Regola',
+            add: 'Aggiungi regola',
             range: 'Intervalli',
             type: 'Tipo',
             options: 'Opzioni avanzate',
@@ -96,11 +96,6 @@ const locale: typeof enUS = {
         },
         showTime: {
             label: 'Mostra TimePicker',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'L\'intervallo è protetto e non hai l\'autorizzazione per impostare gli stili. Per impostare gli stili, contatta il creatore.',
-            },
         },
     },
 };

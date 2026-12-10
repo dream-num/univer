@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'data-validation': {
         operators: {
-            between: 'antara',
-            greaterThan: 'lebih besar dari',
-            greaterThanOrEqual: 'lebih besar dari atau sama dengan',
-            lessThan: 'lebih kecil dari',
-            lessThanOrEqual: 'lebih kecil dari atau sama dengan',
-            equal: 'sama dengan',
-            notEqual: 'tidak sama dengan',
-            notBetween: 'tidak antara',
+            between: 'Antara',
+            greaterThan: 'Lebih besar dari',
+            greaterThanOrEqual: 'Lebih besar dari atau sama dengan',
+            lessThan: 'Lebih kecil dari',
+            lessThanOrEqual: 'Lebih kecil dari atau sama dengan',
+            equal: 'Sama dengan',
+            notEqual: 'Tidak sama dengan',
+            notBetween: 'Tidak antara',
         },
         ruleName: {
             between: 'Di antara {FORMULA1} dan {FORMULA2}',

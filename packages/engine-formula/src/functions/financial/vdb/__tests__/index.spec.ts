@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Vdb } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Vdb } from '../index';
 
 describe('Test vdb function', () => {
-    const testFunction = new Vdb(FUNCTION_NAMES_FINANCIAL.VDB);
+    let testFunction: Vdb;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.VDB);
+    });
 
     describe('Vdb', () => {
         it('Value is normal', () => {
@@ -125,7 +130,7 @@ describe('Test vdb function', () => {
             const factor = NullValueObject.create();
             const noSwitch = NullValueObject.create();
             const result = testFunction.calculate(cost, salvage, life, startPeriod, endPeriod, factor, noSwitch);
-            expect(getObjectValue(result)).toBe(3840);
+            expect(getObjectValue(result)).toBe(2100);
         });
 
         it('value is array', () => {

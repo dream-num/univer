@@ -20,26 +20,26 @@ const locale: typeof enUS = {
     'sheets-drawing-ui': {
         title: 'Gambar',
         backgroundImage: {
-            title: 'Gambar Latar Belakang',
-            add: 'Tambahkan Gambar Latar Belakang',
-            delete: 'Hapus Gambar Latar Belakang',
+            title: 'Gambar latar belakang',
+            add: 'Tambahkan gambar latar belakang',
+            delete: 'Hapus gambar latar belakang',
         },
         uploadLoading: {
             loading: 'Memuat..., tersisa',
         },
 
         upload: {
-            float: 'Gambar Mengambang',
-            cell: 'Gambar Sel',
+            float: 'Gambar mengambang',
+            cell: 'Gambar sel',
         },
 
         panel: {
-            title: 'Edit Gambar',
+            title: 'Edit gambar',
         },
 
         save: {
             title: 'Simpan Gambar Sel',
-            menuLabel: 'Simpan Gambar Sel',
+            menuLabel: 'Simpan gambar sel',
             imageCount: 'Jumlah Gambar',
             fileNameConfig: 'Nama File',
             useRowCol: 'Gunakan Alamat Sel (A1, B2...)',
@@ -54,9 +54,9 @@ const locale: typeof enUS = {
             delete: 'Hapus',
             edit: 'Edit',
             crop: 'Pangkas',
-            reset: 'Atur Ulang Ukuran',
-            flipH: 'Balik Horizontal',
-            flipV: 'Balik Vertikal',
+            reset: 'Atur ulang ukuran',
+            flipH: 'Balik horizontal',
+            flipV: 'Balik vertikal',
         },
         'update-status': {
             exceedMaxSize: 'Ukuran gambar melebihi batas, batasnya adalah {0}M',
@@ -83,12 +83,12 @@ const locale: typeof enUS = {
             },
         },
         shortcut: {
-            'drawing-view': 'Tampilan Gambar',
-            'drawing-move-down': 'Pindahkan Gambar ke Bawah',
-            'drawing-move-up': 'Pindahkan Gambar ke Atas',
-            'drawing-move-left': 'Pindahkan Gambar ke Kiri',
-            'drawing-move-right': 'Pindahkan Gambar ke Kanan',
-            'drawing-delete': 'Hapus Gambar',
+            'drawing-view': 'Tampilan gambar',
+            'drawing-move-down': 'Pindahkan gambar ke bawah',
+            'drawing-move-up': 'Pindahkan gambar ke atas',
+            'drawing-move-left': 'Pindahkan gambar ke kiri',
+            'drawing-move-right': 'Pindahkan gambar ke kanan',
+            'drawing-delete': 'Hapus gambar',
         },
     },
 };

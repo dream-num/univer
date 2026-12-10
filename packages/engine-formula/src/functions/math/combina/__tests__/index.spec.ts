@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Combina } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Combina } from '../index';
 
 function exactCombination(n: number, k: number): bigint {
     let result = 1n;
@@ -39,7 +40,11 @@ function expectRelative(actual: unknown, expected: number) {
 }
 
 describe('Test combina function', () => {
-    const testFunction = new Combina(FUNCTION_NAMES_MATH.COMBINA);
+    let testFunction: Combina;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.COMBINA);
+    });
 
     describe('Combina', () => {
         it('Value is normal number', () => {

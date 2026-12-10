@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Drop } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Drop } from '../index';
 
 describe('Test drop function', () => {
-    const testFunction = new Drop(FUNCTION_NAMES_LOOKUP.DROP);
+    let testFunction: Drop;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.DROP);
+    });
 
     describe('Drop', () => {
         it('Value is normal', async () => {
@@ -43,7 +48,7 @@ describe('Test drop function', () => {
             const rows = NumberValueObject.create(1);
             const columns = NumberValueObject.create(1);
             const result = testFunction.calculate(array, rows, columns);
-            expect(getObjectValue(result)).toStrictEqual(2);
+            expect(getObjectValue(result)).toStrictEqual([[2]]);
 
             const rows2 = NumberValueObject.create(0);
             const columns2 = NumberValueObject.create(0);
@@ -130,7 +135,7 @@ describe('Test drop function', () => {
             const rows = BooleanValueObject.create(true);
             const columns = NumberValueObject.create(1);
             const result = testFunction.calculate(array, rows, columns);
-            expect(getObjectValue(result)).toStrictEqual(2);
+            expect(getObjectValue(result)).toStrictEqual([[2]]);
         });
 
         it('Rows value test3', async () => {
@@ -249,7 +254,7 @@ describe('Test drop function', () => {
             const rows = NumberValueObject.create(1);
             const columns = BooleanValueObject.create(true);
             const result = testFunction.calculate(array, rows, columns);
-            expect(getObjectValue(result)).toStrictEqual(2);
+            expect(getObjectValue(result)).toStrictEqual([[2]]);
         });
 
         it('Columns value test3', async () => {

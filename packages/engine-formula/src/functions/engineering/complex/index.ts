@@ -15,47 +15,45 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex as COMPLEX } from '../../../basics/complex';
+import { Complex } from '../../../basics/complex';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
+import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
+import { numericArgument } from '../complex-arithmetic';
 
-export class Complex extends BaseFunction {
+export class ComplexFunction extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 3;
 
-    override calculate(realNum: BaseValueObject, iNum: BaseValueObject, suffix?: BaseValueObject): BaseValueObject {
-        const _suffix = suffix ?? StringValueObject.create('i');
+    override rejectsMultiCellReference = true;
 
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(realNum, iNum, _suffix);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [realNumObject, iNumObject, suffixObject] = variants as BaseValueObject[];
-
-        const realNumValue = +realNumObject.getValue();
-        const iNumValue = +iNumObject.getValue();
-        const suffixValue = `${suffixObject.getValue()}`;
-
-        if (
-            Number.isNaN(realNumValue) ||
-            Number.isNaN(iNumValue) ||
-            (suffixValue !== 'i' && suffixValue !== 'j')
-        ) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        const result = COMPLEX.getComplex(realNumValue, iNumValue, suffixValue);
-
-        if (typeof result === 'number') {
-            return NumberValueObject.create(result);
-        }
-
-        return StringValueObject.create(result);
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        return calculateScalarArray(args, ([realPart, imaginaryPart, suffix]) => {
+            const real = numericArgument(realPart);
+            if (real.isError()) {
+                return real;
+            }
+            if (suffix?.isError()) {
+                return suffix;
+            }
+            if (suffix != null && !suffix.isNull() &&
+                (!suffix.isString() || !['', 'i', 'j'].includes(String(suffix.getValue())))) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
+            const imaginary = numericArgument(imaginaryPart);
+            if (imaginary.isError()) {
+                return imaginary;
+            }
+            const realValue = Number(real.getValue());
+            const imaginaryValue = Number(imaginary.getValue());
+            if (Number.isNaN(realValue) || Number.isNaN(imaginaryValue)) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
+            const unit = suffix == null || suffix.isNull() ? 'i' : String(suffix.getValue()) || 'i';
+            return StringValueObject.create(Complex.getComplex(realValue, imaginaryValue, unit));
+        });
     }
 }

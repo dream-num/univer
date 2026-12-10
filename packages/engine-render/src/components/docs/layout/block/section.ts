@@ -21,7 +21,7 @@ import type { ISectionBreakConfig } from '../../../../basics/interfaces';
 import type { DataStreamTreeNode } from '../../view-model/data-stream-tree-node';
 import type { DocumentViewModel } from '../../view-model/document-view-model';
 import type { ILayoutContext } from '../tools';
-import { createSkeletonPage } from '../model/page';
+import { createSkeletonPage, getNextSkeletonPageNumber } from '../model/page';
 import { dealWithBlockError } from './block-error';
 import { appendColumnGroupBlockLine, createColumnGroupSkeleton } from './column';
 import { dealWidthParagraph } from './paragraph/paragraph-layout';
@@ -29,6 +29,7 @@ import { dealWidthParagraph } from './paragraph/paragraph-layout';
 export interface IDealWithSectionOptions {
     startParagraphIndex?: number;
     maxParagraphs?: number;
+    reuseParagraph?: (paragraph: DataStreamTreeNode, page: IDocumentSkeletonPage) => boolean;
 }
 
 export function dealWithSection(
@@ -86,21 +87,23 @@ export function dealWithSection(
                     ctx,
                     sectionBreakConfig,
                     ctx.skeletonResourceReference,
-                    currentPageCache.pageNumber + 1,
+                    getNextSkeletonPageNumber(currentPageCache, sectionBreakConfig),
                     undefined,
                     currentPageCache
                 );
             }
-            skeletonPages = dealWidthParagraph(
-                ctx,
-                viewModel,
-                paragraphNode,
-                currentPageCache,
-                sectionBreakConfig,
-                sectionNode.children[i + 1]?.nodeType === DataStreamTreeNodeType.PARAGRAPH
-                    ? sectionNode.children[i + 1]
-                    : undefined
-            );
+            skeletonPages = options?.reuseParagraph?.(paragraphNode, currentPageCache)
+                ? [currentPageCache]
+                : dealWidthParagraph(
+                    ctx,
+                    viewModel,
+                    paragraphNode,
+                    currentPageCache,
+                    sectionBreakConfig,
+                    sectionNode.children[i + 1]?.nodeType === DataStreamTreeNodeType.PARAGRAPH
+                        ? sectionNode.children[i + 1]
+                        : undefined
+                );
         }
 
         if (paragraphNode.nodeType === DataStreamTreeNodeType.COLUMN_GROUP) {

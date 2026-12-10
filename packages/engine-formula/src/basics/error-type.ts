@@ -24,7 +24,10 @@ export enum ErrorType {
     NUM = '#NUM!',
     NA = '#N/A',
 
-    /** Cyclic dependency. */
+    /**
+     * Circular-reference error token. With iteration disabled, circular formulas keep their cached value
+     * or use zero when no value is cached. Use `FWorkbook.getCircularReferences()` to locate cycles.
+     */
     CYCLE = '#CYCLE!',
 
     /** Wrong reference. */
@@ -36,10 +39,10 @@ export enum ErrorType {
     /** Calculation error. */
     CALC = '#CALC!',
 
-    /** Generic error */
+    /** Generic formula error, for example when a LET expression omits its final calculation. */
     ERROR = '#ERROR!',
 
-    /** connected to remote */
+    /** Excel's #GETTING_DATA error (ERROR.TYPE code 8). An explicit `=#GETTING_DATA` remains an error after calculation. */
     CONNECT = '#GETTING_DATA',
 
     /** In the case of SUM(B1 C1), */
@@ -59,6 +62,7 @@ export const ERROR_TYPE_NUMBER = new Map<ErrorType, number>([
     [ErrorType.CALC, 14],
 ]);
 
+/** Recognized error tokens. A formula can also return any of these strings as literal text. */
 export const ERROR_TYPE_SET = new Set(Object.values(ErrorType));
 
 export const ERROR_TYPE_COUNT_ARRAY = [...new Set(Object.values(ErrorType).map((error) => error.length))];

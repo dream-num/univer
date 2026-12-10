@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
@@ -24,16 +24,6 @@ import { MultiAreaReferenceObject } from '../../engine/reference-object/multi-ar
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
-import { Avedev } from './avedev';
-import { Countblank } from './countblank';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
-import { Maxifs } from './maxifs';
-import { Minifs } from './minifs';
-import { ModeMult } from './mode-mult';
-import { ModeSngl } from './mode-sngl';
-import { RankAvg } from './rank-avg';
-import { RankEq } from './rank-eq';
 
 const MIN_NORMAL = 2.2250738585072014e-308;
 
@@ -87,12 +77,12 @@ function sampleMoment(observations: number[], sum: number, sample: boolean, kurt
     return Number.isFinite(result) ? NumberValueObject.create(result === 0 ? 0 : result) : ErrorValueObject.create(ErrorType.NUM);
 }
 
-function observationStatistic(
+export function observationStatistic(
     statistic: 'average' | 'variance' | 'deviation' | 'skewness' | 'kurtosis',
     sample = false,
     standardDeviation = false,
     includeReferenceValues = true
-) {
+): Ctor<BaseFunction> {
     return class ExcelObservationStatistic extends BaseFunction {
         override minParams = 1;
 
@@ -177,93 +167,7 @@ function observationStatistic(
     };
 }
 
-const ExcelSampleVariance = observationStatistic('variance', true, false, false);
-const ExcelPopulationVariance = observationStatistic('variance', false, false, false);
-const ExcelSampleDeviation = observationStatistic('variance', true, true, false);
-const ExcelPopulationDeviation = observationStatistic('variance', false, true, false);
-
-class ExcelAvedev extends Avedev {
-    override needsReferenceObject = true;
-
-    override calculate(...args: FunctionVariantType[]): BaseValueObject {
-        return super.calculate(...args.map((argument) => {
-            if (argument.isReferenceObject()) return (argument as BaseReferenceObject).toArrayValueObject();
-            const value = argument as BaseValueObject;
-            return value.isNull() && (value as NullValueObject).isOmitted() ? NumberValueObject.create(0) : value;
-        }));
-    }
-}
-
-function zeroIfNoNumericExtremum(result: BaseValueObject): BaseValueObject {
+export function zeroIfNoNumericExtremum(result: BaseValueObject): BaseValueObject {
     if (result.isArray()) return (result as ArrayValueObject).mapValue(zeroIfNoNumericExtremum);
     return result.isNumber() && !Number.isFinite(Number(result.getValue())) ? NumberValueObject.create(0) : result;
 }
-
-class ExcelMaxifs extends Maxifs {
-    override calculate(range: FunctionVariantType, ...criteria: FunctionVariantType[]): BaseValueObject {
-        return zeroIfNoNumericExtremum(super.calculate(range, ...criteria));
-    }
-}
-
-class ExcelMinifs extends Minifs {
-    override calculate(range: FunctionVariantType, ...criteria: FunctionVariantType[]): BaseValueObject {
-        return zeroIfNoNumericExtremum(super.calculate(range, ...criteria));
-    }
-}
-
-class ExcelModeSngl extends ModeSngl {
-    protected override readonly validateStringArguments = false;
-}
-
-class ExcelModeMult extends ModeMult {
-    protected override readonly validateStringArguments = false;
-}
-
-class ExcelRankAvg extends RankAvg {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelRankEq extends RankEq {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelCountblank extends Countblank {
-    override needsReferenceObject = true;
-
-    override calculate(value: FunctionVariantType): BaseValueObject {
-        if (value instanceof MultiAreaReferenceObject && value.isSheetSpan) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-        return super.calculate(value.isReferenceObject() ? (value as BaseReferenceObject).toArrayValueObject() : value as BaseValueObject);
-    }
-}
-
-export const excelObservationStatisticsFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelCountblank, FUNCTION_NAMES_STATISTICAL.COUNTBLANK],
-    [ExcelMaxifs, FUNCTION_NAMES_STATISTICAL.MAXIFS],
-    [ExcelMinifs, FUNCTION_NAMES_STATISTICAL.MINIFS],
-    [ExcelModeSngl, FUNCTION_NAMES_STATISTICAL.MODE_SNGL],
-    [ExcelModeSngl, FUNCTION_NAMES_COMPATIBILITY.MODE],
-    [ExcelModeMult, FUNCTION_NAMES_STATISTICAL.MODE_MULT],
-    [ExcelRankAvg, FUNCTION_NAMES_STATISTICAL.RANK_AVG],
-    [ExcelRankEq, FUNCTION_NAMES_STATISTICAL.RANK_EQ],
-    [ExcelRankEq, FUNCTION_NAMES_COMPATIBILITY.RANK],
-    [observationStatistic('average'), FUNCTION_NAMES_STATISTICAL.AVERAGEA],
-    [ExcelAvedev, FUNCTION_NAMES_STATISTICAL.AVEDEV],
-    [observationStatistic('deviation'), FUNCTION_NAMES_STATISTICAL.DEVSQ],
-    [observationStatistic('variance', true), FUNCTION_NAMES_STATISTICAL.VARA],
-    [observationStatistic('variance'), FUNCTION_NAMES_STATISTICAL.VARPA],
-    [observationStatistic('variance', true, true), FUNCTION_NAMES_STATISTICAL.STDEVA],
-    [observationStatistic('variance', false, true), FUNCTION_NAMES_STATISTICAL.STDEVPA],
-    [ExcelSampleVariance, FUNCTION_NAMES_STATISTICAL.VAR_S],
-    [ExcelSampleVariance, FUNCTION_NAMES_COMPATIBILITY.VAR],
-    [ExcelPopulationVariance, FUNCTION_NAMES_STATISTICAL.VAR_P],
-    [ExcelPopulationVariance, FUNCTION_NAMES_COMPATIBILITY.VARP],
-    [ExcelSampleDeviation, FUNCTION_NAMES_STATISTICAL.STDEV_S],
-    [ExcelSampleDeviation, FUNCTION_NAMES_COMPATIBILITY.STDEV],
-    [ExcelPopulationDeviation, FUNCTION_NAMES_STATISTICAL.STDEV_P],
-    [ExcelPopulationDeviation, FUNCTION_NAMES_COMPATIBILITY.STDEVP],
-    [observationStatistic('skewness', true), FUNCTION_NAMES_STATISTICAL.SKEW],
-    [observationStatistic('skewness'), FUNCTION_NAMES_STATISTICAL.SKEW_P],
-    [observationStatistic('kurtosis', true), FUNCTION_NAMES_STATISTICAL.KURT],
-];

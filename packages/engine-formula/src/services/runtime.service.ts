@@ -15,6 +15,19 @@
  */
 
 import type { ICellData, IRange, Nullable, Workbook } from '@univerjs/core';
+import {
+    CellValueType,
+    createIdentifier,
+    Disposable,
+    Inject,
+    isFormulaId,
+    isFormulaString,
+    isNullCell,
+    isRealNum,
+    IUniverInstanceService,
+    ObjectMatrix,
+    UniverInstanceType,
+} from '@univerjs/core';
 import type {
     IArrayFormulaEmbeddedMap,
     IArrayFormulaRangeType,
@@ -32,19 +45,6 @@ import type { ArrayValueObject } from '../engine/value-object/array-value-object
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { StringValueObject } from '../engine/value-object/primitive-object';
 import type { FormulaCalculationCache } from './formula-cache.service';
-import {
-    CellValueType,
-    createIdentifier,
-    Disposable,
-    Inject,
-    isFormulaId,
-    isFormulaString,
-    isNullCell,
-    isRealNum,
-    IUniverInstanceService,
-    ObjectMatrix,
-    UniverInstanceType,
-} from '@univerjs/core';
 import { CLEAR_IMPORTED_SPILL_CELL } from '../basics/common';
 import { isInDirtyRange } from '../basics/dirty';
 import { ErrorType } from '../basics/error-type';
@@ -563,12 +563,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
             v: cell?.v ?? 0,
             t: cell?.v == null ? CellValueType.NUMBER : cell.t,
         });
-        if (this._currentSourceFormula) {
-            const formulas = this._sourceFormulaData[unitId] ??= {};
-            const sheet = formulas[sheetId] ??= {};
-            const row = sheet[this.currentRow] ??= {};
-            row[this.currentColumn] = { ...this._currentSourceFormula };
-        }
+        this._recordCurrentSourceFormula(unitId, sheetId, this.currentRow, this.currentColumn);
     }
 
     setCurrent(
@@ -738,6 +733,9 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
         const sheetId = this._currentSubUnitId;
         const unitId = this._currentUnitId;
 
+        // Every result shape writes the anchor cell, so record the evaluated formula once here.
+        this._recordCurrentSourceFormula(unitId, sheetId, row, column);
+
         const gridResult = formulaResult instanceof MultiAreaReferenceObject && formulaResult.isArrayOfReferences()
             ? formulaResult.toReferenceErrorGrid()
             : formulaResult;
@@ -823,7 +821,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                     unitId,
                     sheetId,
                     column,
-                    firstCell.getValue(),
+                    firstCell,
                     row,
                     true
                 );
@@ -841,7 +839,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                     unitId,
                     sheetId,
                     column,
-                    ErrorType.VALUE,
+                    ErrorValueObject.create(ErrorType.VALUE),
                     row,
                     true
                 );
@@ -863,6 +861,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
             const isArrayFormulaExceeded = this._checkIfArrayFormulaExceeded(rowCount, columnCount, arrayRange);
 
             if (hasDataInArrayFormulaRange || isArrayFormulaExceeded) {
+                this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData);
                 const errorObject = this._getValueObjectOfRuntimeData(ErrorValueObject.create(ErrorType.SPILL));
                 sheetData.setValue(row, column, errorObject);
                 clearArrayUnitData.setValue(row, column, errorObject);
@@ -872,7 +871,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                     unitId,
                     sheetId,
                     column,
-                    ErrorType.SPILL,
+                    ErrorValueObject.create(ErrorType.SPILL),
                     row,
                     true
                 );
@@ -910,7 +909,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
             } else {
                 // Imported spill followers can have a cached value in the worksheet matrix.
                 // Clear that copy when the spill takes ownership so it cannot block a later update.
-                this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData);
+                this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData, arrayRange);
                 const spillError = ErrorValueObject.create(ErrorType.SPILL);
                 objectValueRefOrArray.iterator((valueObject, rowIndex, columnIndex) => {
                     // Formula calculation results are saved to cache
@@ -918,7 +917,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                         unitId,
                         sheetId,
                         column - startColumn + columnIndex,
-                        valueObject == null || valueObject.isNull() ? 0 : valueObject.getValue(),
+                        valueObject == null || valueObject.isNull() ? 0 : valueObject,
                         row - startRow + rowIndex,
                         true
                     );
@@ -930,6 +929,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                          * then the current array formula should report an error together.
                          */
                         if (valueObject != null && valueObject.isError() && valueObject.isEqualType(spillError)) {
+                            this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData);
                             clearArrayUnitData.setValue(row, column, {});
                             sheetData.setValue(row, column, { ...this._getValueObjectOfRuntimeData(spillError) });
                             return false;
@@ -947,12 +947,6 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
             this._clearImportedSpillFollowers(unitId, sheetId, row, column, sheetData);
             const valueObject = this._getValueObjectOfRuntimeData(functionVariant as BaseValueObject);
             sheetData.setValue(row, column, valueObject);
-            if (this._currentSourceFormula != null) {
-                const unitFormulas = this._sourceFormulaData[unitId] ??= {};
-                const sheetFormulas = unitFormulas[sheetId] ??= {};
-                const rowFormulas = sheetFormulas[row] ??= {};
-                rowFormulas[column] = { ...this._currentSourceFormula };
-            }
 
             // If it is the result of the IMAGE formula, the image info needs to be saved to runtimeImageFormulaData
             if ((functionVariant as BaseValueObject).isString() && (functionVariant as StringValueObject).isImage()) {
@@ -973,7 +967,7 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                 unitId,
                 sheetId,
                 column,
-                (functionVariant as BaseValueObject).isNull() ? 0 : (functionVariant as BaseValueObject).getValue(),
+                (functionVariant as BaseValueObject).isNull() ? 0 : functionVariant as BaseValueObject,
                 row,
                 true
             );
@@ -992,6 +986,17 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
 
         const value = result.isReferenceObject() ? (result as BaseReferenceObject).toArrayValueObject() : result as BaseValueObject;
         return expandArrayValueObject(declared.endRow - row + 1, declared.endColumn - column + 1, value, ErrorValueObject.create(ErrorType.NA));
+    }
+
+    private _recordCurrentSourceFormula(unitId: string, sheetId: string, row: number, column: number): void {
+        if (this._currentSourceFormula == null) {
+            return;
+        }
+
+        const unitFormulas = this._sourceFormulaData[unitId] ??= {};
+        const sheetFormulas = unitFormulas[sheetId] ??= {};
+        const rowFormulas = sheetFormulas[row] ??= {};
+        rowFormulas[column] = { ...this._currentSourceFormula };
     }
 
     private _getValueObjectOfRuntimeData(variant: Nullable<BaseValueObject>): Nullable<ICellData> {
@@ -1138,7 +1143,8 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
         sheetId: string,
         row: number,
         column: number,
-        runtimeCells: ObjectMatrix<Nullable<ICellData>>
+        runtimeCells: ObjectMatrix<Nullable<ICellData>>,
+        replacement?: IRange
     ): void {
         const range = this._currentConfigService.getArrayFormulaRange()[unitId]?.[sheetId]?.[row]?.[column];
         if (range == null) return;
@@ -1151,6 +1157,9 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
                 if (r === row && c === column) continue;
                 const raw = rawCells.getValue(r, c);
                 const cached = spillCells.getValue(r, c);
+                if (cached && (!replacement || r > replacement.endRow || c > replacement.endColumn)) {
+                    this.getCalculationCache()?.invertedIndex.recheckCell(unitId, sheetId, c, r);
+                }
                 if (raw != null && !isNullCell(raw) && !isFormulaString(raw.f) && !isFormulaId(raw.si) &&
                     this._isSameCellValue(raw, cached) && runtimeCells.getValue(r, c) == null) {
                     runtimeCells.setValue(r, c, CLEAR_IMPORTED_SPILL_CELL);

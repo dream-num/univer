@@ -50,6 +50,7 @@ import {
     RefRangeService,
     RemoveWorksheetMergeMutation,
     SetRangeValuesMutation,
+    SetRowHiddenMutation,
     SetSelectionsOperation,
     SetWorksheetActiveOperation,
     SetWorksheetColWidthMutation,
@@ -1162,6 +1163,14 @@ describe('Test clipboard', () => {
             { name: 'copies across sheets', copyType: COPY_TYPE.COPY, targetSubUnitId: 'sheet2' },
             { name: 'cuts across sheets', copyType: COPY_TYPE.CUT, targetSubUnitId: 'sheet2' },
         ])('$name', async ({ copyType, targetSubUnitId }) => {
+            let movesCells: boolean | undefined;
+            sheetClipboardService.addClipboardHook({
+                id: 'rule-owner',
+                onPasteCells(_source, _target, _data, payload) {
+                    movesCells = Boolean(payload.movesCells);
+                    return { redos: [], undos: [] };
+                },
+            });
             const sourceRange = {
                 startRow: 21,
                 startColumn: 10,
@@ -1175,7 +1184,7 @@ describe('Test clipboard', () => {
                 endColumn: 6,
             };
             const selectionManager = get(SheetsSelectionsService);
-            selectionManager.addSelections([{
+            selectionManager.setSelections([{
                 range: { ...sourceRange, rangeType: RANGE_TYPE.NORMAL },
                 primary: null,
                 style: null,
@@ -1191,13 +1200,14 @@ describe('Test clipboard', () => {
                     subUnitId: targetSubUnitId,
                 })).toBe(true);
             }
-            selectionManager.addSelections([{
+            selectionManager.setSelections([{
                 range: { ...targetRange, rangeType: RANGE_TYPE.NORMAL },
                 primary: null,
                 style: null,
             }]);
 
             expect(await sheetClipboardService.pasteByCopyId(copyId!)).toBe(true);
+            expect(movesCells).toBe(copyType === COPY_TYPE.CUT && targetSubUnitId !== 'sheet1');
             expect(getValues(targetRange.startRow, targetRange.startColumn, targetRange.endRow, targetRange.endColumn, targetSubUnitId)?.[0][0]?.v).toBe(
                 copyType === COPY_TYPE.COPY ? 456 : '456'
             );
@@ -1358,14 +1368,67 @@ describe('Test clipboard', () => {
         expect(getValues(37, 0, 37, 0, 'sheet2')?.[0][0]?.v).toBe('Next');
     });
 
-    it('shares projected source rows with metadata copy hooks', () => {
+    it.each(['multiple selections', 'partial source merge'] as const)('rejects a cut with %s before copying rule metadata', async (scenario) => {
+        const area = { startRow: 30, endRow: 32, startColumn: 0, endColumn: 0 };
+        const selections = get(SheetsSelectionsService);
+        const selection = (range: IRange) => ({ range, primary: null, style: null });
+        selections.setSelections([selection(area)]);
+        if (scenario === 'multiple selections') {
+            selections.setSelections([selection(area), selection({ ...area, startRow: 34, endRow: 35 })]);
+        } else {
+            commandService.syncExecuteCommand(AddWorksheetMergeMutation.id, { unitId: 'test', subUnitId: 'sheet1', ranges: [{ ...area, endRow: 30, endColumn: 1 }] });
+        }
+        const cacheId = sheetClipboardService.copyContentCache().getLastCopyId();
+        expect(await sheetClipboardService.cut()).toBe(false);
+        expect(sheetClipboardService.copyContentCache().getLastCopyId()).toBe(cacheId);
+    });
+
+    it('keeps a cut available after a disjoint or partially merged destination is rejected', async () => {
+        const selections = get(SheetsSelectionsService);
+        const select = (row: number, col: number) => ({
+            range: { startRow: row, endRow: row, startColumn: col, endColumn: col },
+            primary: null,
+            style: null,
+        });
+        const origin = select(24, 0);
+        const first = select(30, 2);
+        const second = select(32, 2);
+        selections.setSelections([origin]);
+        expect(await sheetClipboardService.cut()).toBe(true);
+        const copyId = sheetClipboardService.copyContentCache().getLastCopyId()!;
+        selections.setSelections([first, second]);
+        expect(await sheetClipboardService.pasteByCopyId(copyId)).toBe(false);
+        expect(getValues(24, 0, 24, 0)?.[0][0]?.v).toBe('A25');
+        // Pasting to the right half of B31:C31 would overwrite a non-selected cell.
+        commandService.syncExecuteCommand(AddWorksheetMergeMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            ranges: [{ ...first.range, startColumn: 1 }],
+        });
+        selections.setSelections([first]);
+        expect(await sheetClipboardService.pasteByCopyId(copyId)).toBe(false);
+        expect(getValues(24, 0, 24, 0)?.[0][0]?.v).toBe('A25');
+        selections.setSelections([second]);
+        expect(await sheetClipboardService.pasteByCopyId(copyId)).toBe(true);
+        expect(getValues(32, 2, 32, 2)?.[0][0]?.v).toBe('A25');
+    });
+
+    it.each([true, false])('shares source rows with rule hooks when the middle row is filtered = %s', (filtered) => {
         const rows: number[][] = [];
         sheetClipboardService.addClipboardHook({
             id: 'metadata-source-rows',
             onBeforeCopy: (...args) => rows.push(args[4]?.rows ?? []),
         });
+        if (!filtered) {
+            commandService.registerCommand(SetRowHiddenMutation);
+            commandService.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                ranges: [{ startRow: 31, endRow: 31, startColumn: 0, endColumn: 0 }],
+            });
+        }
         get(SheetSkeletonManagerService).setProjection('sheet1', {
-            isRowFiltered: (row) => row === 31,
+            isRowFiltered: (row) => filtered && row === 31,
             getCell: () => undefined,
         });
         const content = sheetClipboardService.generateCopyContent('test', 'sheet1', {
@@ -1375,7 +1438,7 @@ describe('Test clipboard', () => {
             endColumn: 0,
         })!;
         expect(rows).toEqual([content.discreteRange.rows]);
-        expect(rows[0]).toEqual([30, 32]);
+        expect(rows[0]).toEqual(filtered ? [30, 32] : [30, 31, 32]);
     });
 
     it('copies a publicly filtered row with its visible projected height', () => {

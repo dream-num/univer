@@ -20,6 +20,7 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { convertDirectArgument } from '../excel-logical';
 
 export class And extends BaseFunction {
     override minParams = 1;
@@ -58,5 +59,11 @@ export class And extends BaseFunction {
         }
 
         return noBoolean ? ErrorValueObject.create(ErrorType.VALUE) : BooleanValueObject.create(result);
+    }
+}
+
+export class ExcelAnd extends And {
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        return super.calculate(...args.map(convertDirectArgument));
     }
 }

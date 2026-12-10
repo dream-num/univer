@@ -15,21 +15,21 @@
  */
 
 import type { IDisposable, IMutationInfo, IRange } from '@univerjs/core';
-import type { IColorScale, IConditionFormattingRule, IDataBar, IFormulaHighlightCell, IIconSet } from '@univerjs/sheets-conditional-formatting';
-import { Disposable, Inject, Injector, toDisposable, Tools } from '@univerjs/core';
+import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
+import { Disposable, Inject, Injector, Rectangle, toDisposable } from '@univerjs/core';
 import {
     AddConditionalRuleMutation,
     AddConditionalRuleMutationUndoFactory,
-    CFRuleType,
-    CFSubRuleType,
-    CFValueType,
     ConditionalFormattingRuleModel,
     createCfId,
     DeleteConditionalRuleMutation,
+    DeleteConditionalRuleMutationUndoFactory,
+    MoveConditionalRuleMutation,
     SetConditionalRuleMutation,
     setConditionalRuleMutationUndoFactory,
 } from '@univerjs/sheets-conditional-formatting';
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
+import { getRuleFormulas, updateRuleFormulas } from '../utils/rule-formulas';
 
 export class ConditionalFormattingFormulaRefRangeController extends Disposable {
     private _disposableMap: Map<string, IDisposable> = new Map();
@@ -47,104 +47,15 @@ export class ConditionalFormattingFormulaRefRangeController extends Disposable {
         return `${unitID}_${subUnitId}_${cfId}`;
     }
 
-    private _getRuleFormulas(rule: IConditionFormattingRule): string[] {
-        const formulas: string[] = [];
-        const ruleConfig = rule.rule;
-        switch (ruleConfig.type) {
-            case CFRuleType.highlightCell:
-                if (ruleConfig.subType === CFSubRuleType.formula) {
-                    formulas.push((ruleConfig as IFormulaHighlightCell).value);
-                }
-                break;
-            case CFRuleType.dataBar: {
-                const dataBar = ruleConfig as IDataBar;
-                if (dataBar.config.min.type === CFValueType.formula) {
-                    formulas.push(dataBar.config.min.value as string);
-                }
-                if (dataBar.config.max.type === CFValueType.formula) {
-                    formulas.push(dataBar.config.max.value as string);
-                }
-                break;
-            }
-            case CFRuleType.colorScale: {
-                const colorScale = ruleConfig as IColorScale;
-                colorScale.config.forEach((item) => {
-                    if (item.value.type === CFValueType.formula) {
-                        formulas.push(item.value.value as string);
-                    }
-                });
-                break;
-            }
-            case CFRuleType.iconSet: {
-                const iconSet = ruleConfig as IIconSet;
-                iconSet.config.forEach((item) => {
-                    if (item.value.type === CFValueType.formula) {
-                        formulas.push(item.value.value as string);
-                    }
-                });
-                break;
-            }
-        }
-        return formulas;
-    }
-
-    private _updateRuleFormulas(rule: IConditionFormattingRule, formulas: string[]): IConditionFormattingRule {
-        const newRule = Tools.deepClone(rule);
-        const ruleConfig = newRule.rule;
-        let formulaIndex = 0;
-        switch (ruleConfig.type) {
-            case CFRuleType.highlightCell:
-                if (ruleConfig.subType === CFSubRuleType.formula) {
-                    (ruleConfig as IFormulaHighlightCell).value = formulas[formulaIndex++];
-                }
-                break;
-            case CFRuleType.dataBar: {
-                const dataBar = ruleConfig as IDataBar;
-                if (dataBar.config.min.type === CFValueType.formula) {
-                    dataBar.config.min.value = formulas[formulaIndex++];
-                }
-                if (dataBar.config.max.type === CFValueType.formula) {
-                    dataBar.config.max.value = formulas[formulaIndex++];
-                }
-                break;
-            }
-            case CFRuleType.colorScale: {
-                const colorScale = ruleConfig as IColorScale;
-                colorScale.config.forEach((item) => {
-                    if (item.value.type === CFValueType.formula) {
-                        item.value.value = formulas[formulaIndex++];
-                    }
-                });
-                break;
-            }
-            case CFRuleType.iconSet: {
-                const iconSet = ruleConfig as IIconSet;
-                iconSet.config.forEach((item) => {
-                    if (item.value.type === CFValueType.formula) {
-                        item.value.value = formulas[formulaIndex++];
-                    }
-                });
-                break;
-            }
-        }
-        return newRule;
-    }
-
     register(unitId: string, subUnitId: string, rule: IConditionFormattingRule) {
-        const oldRanges = rule.ranges;
-        const oldFormulas = this._getRuleFormulas(rule);
+        // The CF evaluator anchors the formula at the top-left area, even for unsorted imports.
+        const oldRanges = Rectangle.sort([...rule.ranges]);
+        const oldFormulas = getRuleFormulas(rule);
 
         const disposable = this._formulaRefRangeService.registerRangeFormula(unitId, subUnitId, oldRanges, oldFormulas, (res: { formulas: string[]; ranges: IRange[] }[]) => {
             if (res.length === 0) {
                 return {
-                    undos: [{
-                        id: AddConditionalRuleMutation.id,
-                        params: {
-                            unitId,
-                            subUnitId,
-                            rule,
-                        },
-                    }],
+                    undos: DeleteConditionalRuleMutationUndoFactory(this._injector, { unitId, subUnitId, cfId: rule.cfId }),
                     redos: [{
                         id: DeleteConditionalRuleMutation.id,
                         params: {
@@ -160,45 +71,35 @@ export class ConditionalFormattingFormulaRefRangeController extends Disposable {
             const undos: IMutationInfo[] = [];
 
             const first = res[0];
-            const firstRule = this._updateRuleFormulas(rule, first.formulas);
+            const firstRule = updateRuleFormulas(rule, first.formulas);
             firstRule.ranges = first.ranges;
 
-            redos.push({
-                id: SetConditionalRuleMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    cfId: rule.cfId,
-                    rule: firstRule,
-                },
-            });
-            undos.push(...setConditionalRuleMutationUndoFactory(this._injector, {
-                unitId,
-                subUnitId,
-                cfId: rule.cfId,
-                rule: firstRule,
-            }));
+            const setParams = { unitId, subUnitId, cfId: rule.cfId, rule: firstRule };
+            redos.push({ id: SetConditionalRuleMutation.id, params: setParams });
+            undos.push(...setConditionalRuleMutationUndoFactory(this._injector, setParams));
 
             for (let i = 1; i < res.length; i++) {
                 const item = res[i];
                 const newCfId = createCfId();
-                const newRule = this._updateRuleFormulas(rule, item.formulas);
+                const newRule = updateRuleFormulas(rule, item.formulas);
                 newRule.cfId = newCfId;
                 newRule.ranges = item.ranges;
 
-                redos.push({
-                    id: AddConditionalRuleMutation.id,
-                    params: {
-                        unitId,
-                        subUnitId,
-                        rule: newRule,
-                    },
-                });
-                undos.push(AddConditionalRuleMutationUndoFactory(this._injector, {
-                    unitId,
-                    subUnitId,
-                    rule: newRule,
-                }));
+                const addParams = { unitId, subUnitId, rule: newRule };
+                redos.push({ id: AddConditionalRuleMutation.id, params: addParams });
+                undos.push(AddConditionalRuleMutationUndoFactory(this._injector, addParams));
+                // A sibling inherits this priority. Undo deletes the sibling and therefore its position as well.
+                if (this._conditionalFormattingRuleModel.getSubunitRules(unitId, subUnitId)?.[0]?.cfId !== rule.cfId) {
+                    redos.push({
+                        id: MoveConditionalRuleMutation.id,
+                        params: {
+                            unitId,
+                            subUnitId,
+                            start: { id: newCfId, type: 'self' },
+                            end: { id: rule.cfId, type: 'self' },
+                        },
+                    });
+                }
             }
 
             return {

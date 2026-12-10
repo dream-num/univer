@@ -14,13 +14,7 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../engine/value-object/base-value-object';
-import { getCurrencySymbolByLocale, getNumfmtNumberGrouping, groupNumfmtIntegerDigits } from '@univerjs/core';
-import { ErrorType } from '../../basics/error-type';
-import { ErrorValueObject } from '../../engine/value-object/base-value-object';
-import { NullValueObject, StringValueObject } from '../../engine/value-object/primitive-object';
-import { mapFinancialScalars } from '../financial/scalar-arguments';
-import { RegionalNumberFormatFunction } from './regional-number-format.function';
+import { getNumfmtNumberGrouping, groupNumfmtIntegerDigits } from '@univerjs/core';
 
 export function groupExcelInteger(whole: string, region?: string): string {
     return groupNumfmtIntegerDigits(whole, ',', getNumfmtNumberGrouping(region));
@@ -39,53 +33,4 @@ export function formatExcelFixedDecimal(value: number, decimals: number, groupTh
     const whole = padded.slice(0, point);
     const integer = groupThousands ? groupExcelInteger(whole, region) : whole;
     return `${sign}${integer}${decimalPlaces ? `.${padded.slice(point)}` : ''}`;
-}
-
-export class ExcelFixed extends RegionalNumberFormatFunction {
-    override minParams = 1;
-    override maxParams = 3;
-    protected readonly _currency: boolean = false;
-
-    override calculate(...args: BaseValueObject[]): BaseValueObject {
-        return mapFinancialScalars(args, (cells) => this._format(cells));
-    }
-
-    private _format(cells: BaseValueObject[]): BaseValueObject {
-        const error = cells.find((cell) => cell.isError());
-        if (error) return error;
-        const [value, decimals, noCommas] = cells;
-        const numberValue = value.convertToNumberObjectValue();
-        if (numberValue.isError()) return numberValue;
-        const number = Number(numberValue.getValue());
-        const omittedDecimals = decimals === undefined || (!this._currency && decimals instanceof NullValueObject && decimals.isOmitted());
-        const digitsValue = omittedDecimals ? undefined : decimals.convertToNumberObjectValue();
-        if (digitsValue?.isError()) return digitsValue;
-        const digits = digitsValue === undefined ? 2 : Math.trunc(Number(digitsValue.getValue()));
-        if (!Number.isFinite(number) || !Number.isFinite(digits) || digits > 127) return ErrorValueObject.create(ErrorType.VALUE);
-
-        let skipGrouping = Boolean(noCommas?.getValue());
-        if (noCommas?.isString()) {
-            const logical = String(noCommas.getValue()).toUpperCase();
-            if (logical !== 'TRUE' && logical !== 'FALSE') return ErrorValueObject.create(ErrorType.VALUE);
-            skipGrouping = logical === 'TRUE';
-        }
-
-        const region = this.getNumberFormatRegion();
-        if (!this._currency) {
-            const formatted = formatExcelFixedDecimal(number, digits, !skipGrouping, region);
-            return formatted.length > 255 ? ErrorValueObject.create(ErrorType.VALUE) : StringValueObject.create(formatted);
-        }
-
-        const decimal = formatExcelFixedDecimal(Math.abs(number), digits, true, region);
-        const amount = `${getCurrencySymbolByLocale(region ?? this.getLocale())}${decimal}`;
-        const negative = number < 0 && (digits >= 0 || decimal !== '0');
-        if (amount.length + (negative ? 2 : 1) > 255) return ErrorValueObject.create(ErrorType.VALUE);
-        return StringValueObject.create(negative ? `(${amount})` : amount);
-    }
-}
-
-export class ExcelDollar extends ExcelFixed {
-    override maxParams = 2;
-    override needsLocale = true;
-    protected override readonly _currency: boolean = true;
 }

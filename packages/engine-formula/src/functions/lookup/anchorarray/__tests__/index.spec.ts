@@ -15,15 +15,16 @@
  */
 
 import type { ICellData } from '@univerjs/core';
-import type { BaseReferenceObject } from '../../../../engine/reference-object/base-reference-object';
 import { ObjectMatrix } from '@univerjs/core';
 import { expect, it } from 'vitest';
+import type { BaseReferenceObject } from '../../../../engine/reference-object/base-reference-object';
+import type { Anchorarray } from '../index';
 import { CellReferenceObject } from '../../../../engine/reference-object/cell-reference-object';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { Anchorarray } from '../index';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
+import { IFunctionService } from '../../../../services/function.service';
 
 it('keeps spill runtime values without applying a shared-reference offset twice', () => {
-    const bed = createFunctionTestBed();
+    const bed = createIndexedFormulaTestBed();
     const injector = bed.univer.__getInjector();
     try {
         const reference = injector.createInstance(CellReferenceObject, 'A1');
@@ -35,7 +36,7 @@ it('keeps spill runtime values without applying a shared-reference offset twice'
         reference.setRuntimeData({ [bed.unitId]: { [bed.sheetId]: injector.createInstance(ObjectMatrix<ICellData>, { 4: { 0: { v: 30 } } }) } });
         reference.setRuntimeArrayFormulaCellData({ [bed.unitId]: { [bed.sheetId]: values } });
         reference.setRuntimeArrayFormulaRange({ [bed.unitId]: { [bed.sheetId]: { 4: { 0: { startRow: 4, endRow: 6, startColumn: 0, endColumn: 0 } } } } });
-        const executor = injector.createInstance(Anchorarray, 'ANCHORARRAY');
+        const executor = bed.get(IFunctionService).getExecutor('ANCHORARRAY') as Anchorarray;
         executor.setRefInfo(bed.unitId, bed.sheetId, 0, 2);
         const result = executor.calculate(reference);
         expect(result.isReferenceObject()).toBe(true);

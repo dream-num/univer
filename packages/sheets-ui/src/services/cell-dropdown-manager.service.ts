@@ -16,15 +16,18 @@
 
 import type { IDisposable } from '@univerjs/core';
 import type { ISheetLocation } from '@univerjs/sheets';
-import type { ICellDropdown } from '../views/dropdown';
 import {
     createIdentifier,
     Disposable,
     DisposableCollection,
     DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+    ICommandService,
     Inject,
+    toDisposable,
 } from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
+import type { ICellDropdown } from '../views/dropdown';
 import { dropdownMap } from '../views/dropdown';
 import { SheetCanvasPopManagerService } from './canvas-pop-manager.service';
 
@@ -46,11 +49,27 @@ export interface ISheetCellDropdownManagerService {
 export const ISheetCellDropdownManagerService = createIdentifier<ISheetCellDropdownManagerService>('ICellDropdownManagerService');
 
 export class SheetCellDropdownManagerService extends Disposable implements ISheetCellDropdownManagerService {
+    private readonly _openDropdowns = new Set<IDisposable>();
+
     constructor(
         @Inject(SheetCanvasPopManagerService) private readonly _canvasPopupManagerService: SheetCanvasPopManagerService,
-        @IRenderManagerService private readonly _renderManagerService: IRenderManagerService
+        @IRenderManagerService private readonly _renderManagerService: IRenderManagerService,
+        @ICommandService private readonly _commandService: ICommandService
     ) {
         super();
+
+        // A dropdown belongs to the cell of one worksheet; a sheet switch would leave it hovering over
+        // another worksheet, and it is not closed by pointer events when the switch is programmatic.
+        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id === SetWorksheetActiveOperation.id) {
+                this._disposeOpenDropdowns();
+            }
+        }));
+        this.disposeWithMe(toDisposable(() => this._disposeOpenDropdowns()));
+    }
+
+    private _disposeOpenDropdowns(): void {
+        Array.from(this._openDropdowns).forEach((dropdown) => dropdown.dispose());
     }
 
     showDropdown(param: IDropdownParam): IDisposable {
@@ -60,6 +79,15 @@ export class SheetCellDropdownManagerService extends Disposable implements IShee
         const component = dropdownMap[param.type];
         const currentRender = this._renderManagerService.getRenderUnitById(DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY);
         const disposable = new DisposableCollection();
+        const tracked: IDisposable = {
+            dispose: () => {
+                if (this._openDropdowns.delete(tracked)) {
+                    disposable.dispose();
+                }
+            },
+        };
+        this._openDropdowns.add(tracked);
+
         const popupDisposable = this._canvasPopupManagerService.attachPopupToCell(
             row,
             col,
@@ -67,7 +95,7 @@ export class SheetCellDropdownManagerService extends Disposable implements IShee
                 componentKey: component.componentKey,
                 onClickOutside: () => {
                     if (closeOnOutSide) {
-                        disposable.dispose();
+                        tracked.dispose();
                     }
                 },
                 offset: [0, 3],
@@ -76,7 +104,7 @@ export class SheetCellDropdownManagerService extends Disposable implements IShee
                     ...param,
                     ...param.props,
                     hideFn: () => {
-                        disposable.dispose();
+                        tracked.dispose();
                     },
                 },
             },
@@ -85,6 +113,7 @@ export class SheetCellDropdownManagerService extends Disposable implements IShee
         );
 
         if (!popupDisposable) {
+            tracked.dispose();
             throw new Error('[SheetCellDropdownManagerService]: cannot show dropdown');
         }
 
@@ -95,6 +124,6 @@ export class SheetCellDropdownManagerService extends Disposable implements IShee
             },
         });
 
-        return disposable;
+        return tracked;
     }
 }

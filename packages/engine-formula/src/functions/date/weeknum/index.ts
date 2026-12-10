@@ -15,17 +15,15 @@
  */
 
 import { DateSystem, excelDateSerial, excelSerialToDate } from '@univerjs/core';
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import type { BaseReferenceObject } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import {
-    getDateSerialNumberByObject,
-    getIsoWeekNumber,
-    getWeekDayByDateSerialNumber,
-} from '../../../basics/date';
+import { getIsoWeekNumber, getWeekDayByDateSerialNumber } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
+import { NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
+import { calendarDay, calendarNumber, scalarDateArgument } from '../date-time';
 
 interface IReturnTypeMap {
     [index: number]: number;
@@ -35,63 +33,6 @@ export class Weeknum extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 2;
-
-    override calculate(serialNumber: BaseValueObject, returnType?: BaseValueObject) {
-        let _serialNumber = serialNumber;
-        let _returnType = returnType ?? NumberValueObject.create(1);
-
-        if (_serialNumber.isArray()) {
-            const rowCount = (_serialNumber as ArrayValueObject).getRowCount();
-            const columnCount = (_serialNumber as ArrayValueObject).getColumnCount();
-
-            if (rowCount > 1 || columnCount > 1) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            _serialNumber = (_serialNumber as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        if (_serialNumber.isError()) {
-            return _serialNumber;
-        }
-
-        if (_returnType.isArray()) {
-            const rowCount = (_returnType as ArrayValueObject).getRowCount();
-            const columnCount = (_returnType as ArrayValueObject).getColumnCount();
-
-            if (rowCount > 1 || columnCount > 1) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            _returnType = (_returnType as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        if (_returnType.isError()) {
-            return _returnType;
-        }
-
-        if (_serialNumber.isBoolean()) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        const dateSerialNumber = getDateSerialNumberByObject(_serialNumber, this.getDateSystem());
-
-        if (typeof dateSerialNumber !== 'number') {
-            return dateSerialNumber;
-        }
-
-        if (_returnType.isBoolean()) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        const returnTypeValue = Math.floor(+_returnType.getValue());
-
-        if (Number.isNaN(returnTypeValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        return this._getResult(dateSerialNumber, returnTypeValue);
-    }
 
     protected _getResult(dateSerialNumber: number, returnTypeValue: number, dateSystem = this.getDateSystem()): BaseValueObject {
         if (!(returnTypeValue in this._returnTypeMap)) {
@@ -134,4 +75,46 @@ export class Weeknum extends BaseFunction {
         17: 0,
         21: 4,
     };
+
+    override rejectsMultiCellReference = true;
+    override needsReferenceObject = true;
+
+    override calculate(
+        date: BaseValueObject | BaseReferenceObject,
+        returnType: BaseValueObject | BaseReferenceObject = NumberValueObject.create(1)
+    ): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const options = { dateSystem, locale: this.getLocale() };
+        const inputDate = scalarDateArgument(date);
+        const inputMode = scalarDateArgument(returnType);
+        const reference = date.isReferenceObject();
+        return calculateScalarArray([inputDate, inputMode], ([input, mode]) => {
+            if (input instanceof NullValueObject && input.isOmitted()) {
+                return ErrorValueObject.create(ErrorType.NA);
+            }
+            if (input.isBoolean()) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
+            const serial = calendarNumber(input, options);
+            if (typeof serial !== 'number') {
+                return serial;
+            }
+            const day = calendarDay(serial, dateSystem);
+            if (typeof day !== 'number') {
+                return day;
+            }
+            if (mode.isBoolean()) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
+            const type = mode instanceof NullValueObject && mode.isOmitted()
+                ? NumberValueObject.create(1)
+                : mode.isString() ? mode.convertToNumberObjectValue() : mode;
+            if (type.isError()) {
+                return type;
+            }
+            // Excel parses text against the workbook epoch, then numbers the week in its 1900 calendar.
+            const weekSystem = !reference && input.isString() ? DateSystem.Date1900 : dateSystem;
+            return this._getResult(day, Math.trunc(Number(type.getValue())), weekSystem);
+        });
+    }
 }

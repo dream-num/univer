@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Numbervalue } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Numbervalue } from '../index';
 
 describe('Test numbervalue function', () => {
-    const testFunction = new Numbervalue(FUNCTION_NAMES_TEXT.NUMBERVALUE);
+    let testFunction: Numbervalue;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.NUMBERVALUE);
+    });
 
     describe('Numbervalue', () => {
         it('Value is normal', () => {
@@ -58,7 +63,7 @@ describe('Test numbervalue function', () => {
 
             const decimalSeparator4 = BooleanValueObject.create(true);
             const result4 = testFunction.calculate(text, decimalSeparator4, groupSeparator);
-            expect(getObjectValue(result4)).toStrictEqual(250027);
+            expect(getObjectValue(result4)).toStrictEqual(ErrorType.VALUE);
         });
 
         it('GroupSeparator value test', () => {
@@ -127,7 +132,7 @@ describe('Test numbervalue function', () => {
             const text2 = StringValueObject.create('2.50,027%');
             const decimalSeparator2 = StringValueObject.create('a');
             const result2 = testFunction.calculate(text2, decimalSeparator2, groupSeparator);
-            expect(getObjectValue(result2)).toStrictEqual(2500.27);
+            expect(getObjectValue(result2)).toStrictEqual(ErrorType.VALUE);
 
             const text3 = StringValueObject.create('2a.50027%');
             const result3 = testFunction.calculate(text3, decimalSeparator, groupSeparator);

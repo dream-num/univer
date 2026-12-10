@@ -249,7 +249,8 @@ function horizontalAlignHandler(
             continue;
         }
 
-        removeGlyphAutoSpacing(divide.glyphGroup[divide.glyphGroup.length - 1], 1);
+        const lastDivideGlyph = divide.glyphGroup[divide.glyphGroup.length - 1];
+        removeGlyphAutoSpacing(lastDivideGlyph, 1);
         const justifiedWords = preserveWordSpacing
             && (horizontalAlign === HorizontalAlign.JUSTIFIED || horizontalAlign === HorizontalAlign.BOTH);
         const alignmentDivide = isDrawingML || preserveWordSpacing ? getAlignmentDivide(divide, justifiedWords) : divide;
@@ -310,6 +311,7 @@ function horizontalAlignHandler(
                 remaining = Math.min(remaining + shrink, 0);
             } else if (
                 (horizontalAlign === HorizontalAlign.JUSTIFIED || horizontalAlign === HorizontalAlign.BOTH) &&
+                !lastDivideGlyph.suppressLineExpansion &&
                 (!terminalDivide || hangsJustifiedPunctuation)
             ) {
                 // Attempt to increase the length of the line, using stretchability.

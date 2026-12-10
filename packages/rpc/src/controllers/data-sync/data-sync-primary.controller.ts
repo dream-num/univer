@@ -15,7 +15,6 @@
  */
 
 import type { BaseDataModel, IDisposable, IMutation, IMutationInfo, Workbook } from '@univerjs/core';
-import type { IRemoteSyncMutationOptions } from '../../services/remote-instance/remote-instance.service';
 import {
     CommandType,
     ICommandService,
@@ -28,12 +27,15 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { takeUntil } from 'rxjs/operators';
+import type { IRemoteSyncMutationOptions } from '../../services/remote-instance/remote-instance.service';
+import type { ICreateInstanceParams } from '../../services/remote-instance/snapshot-chunk-coordinator';
 import {
     IRemoteInstanceService,
     IRemoteSyncService,
     RemoteInstanceServiceName,
     RemoteSyncServiceName,
 } from '../../services/remote-instance/remote-instance.service';
+import { SnapshotChunkSender } from '../../services/remote-instance/snapshot-chunk-coordinator';
 import { IRPCChannelService } from '../../services/rpc/channel.service';
 import { ChannelClientDisposedError, fromModule, toModule } from '../../services/rpc/rpc.service';
 
@@ -46,9 +48,19 @@ import { ChannelClientDisposedError, fromModule, toModule } from '../../services
 export class DataSyncPrimaryController extends RxDisposable {
     private _remoteInstanceService!: IRemoteInstanceService;
 
+    private _snapshotSender: SnapshotChunkSender | null = null;
+
     private readonly _syncingUnits = new Set<string>();
 
+    private readonly _unitGenerations = new Map<string, number>();
+
+    private _unitGenerationSeq = 0;
+
+    private _isDisposed = false;
+
     private readonly _syncingMutations = new Set<string>();
+
+    private readonly _nonSnapshotMutations = new Set<string>();
 
     private _syncMutationQueue: Promise<unknown> = Promise.resolve();
 
@@ -65,11 +77,29 @@ export class DataSyncPrimaryController extends RxDisposable {
         super();
 
         this._initRPCChannels();
+        this._snapshotSender = new SnapshotChunkSender(this._remoteInstanceService);
         this._init();
+    }
+
+    override dispose(): void {
+        this._isDisposed = true;
+        this._snapshotSender?.dispose();
+        this._snapshotSender = null;
+        this._syncingUnits.clear();
+        this._unitGenerations.clear();
+        super.dispose();
     }
 
     registerSyncingMutations(mutation: IMutation<object>): void {
         this._syncingMutations.add(mutation.id);
+    }
+
+    /**
+     * Register a mutation that does not mutate source document snapshots (e.g. calculation
+     * lifecycle signals) so it will not prematurely abort an in-flight chunked snapshot sync.
+     */
+    registerNonSnapshotMutations(mutation: IMutation<object>): void {
+        this._nonSnapshotMutations.add(mutation.id);
     }
 
     /**
@@ -78,11 +108,13 @@ export class DataSyncPrimaryController extends RxDisposable {
      */
     syncUnit(unitId: string): IDisposable {
         const alreadySyncing = this._syncingUnits.has(unitId);
-        this._syncingUnits.add(unitId);
+        if (!alreadySyncing) {
+            this._activateUnitSync(unitId);
+        }
         const unit = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
             ?? this._univerInstanceService.getUnit<BaseDataModel>(unitId, UniverInstanceType.UNIVER_BASE);
         if (!alreadySyncing && unit) {
-            this._handleRemoteRequest(this._remoteInstanceService.createInstance({
+            this._handleRemoteRequest(this._createRemoteInstance({
                 unitID: unit.getUnitId(),
                 type: unit.type,
                 snapshot: unit.getSnapshot(),
@@ -91,9 +123,10 @@ export class DataSyncPrimaryController extends RxDisposable {
 
         return toDisposable(() => {
             if (!alreadySyncing) {
-                this._syncingUnits.delete(unitId);
+                this._deactivateUnitSync(unitId);
             }
             if (!alreadySyncing && unit) {
+                this._snapshotSender?.cancel(unit.getUnitId());
                 this._handleRemoteRequest(this._remoteInstanceService.disposeInstance({
                     unitID: unit.getUnitId(),
                 }), 'dispose the remote unit');
@@ -104,18 +137,40 @@ export class DataSyncPrimaryController extends RxDisposable {
     /** Sync registered mutations for a unit without creating a replica unit. */
     syncUnitMutations(unitId: string): IDisposable {
         const alreadySyncing = this._syncingUnits.has(unitId);
-        this._syncingUnits.add(unitId);
+        if (!alreadySyncing) {
+            this._activateUnitSync(unitId);
+        }
         return toDisposable(() => {
             if (!alreadySyncing) {
-                this._syncingUnits.delete(unitId);
+                this._deactivateUnitSync(unitId);
             }
         });
     }
 
     async syncMutation(commandInfo: IMutationInfo, options?: IRemoteSyncMutationOptions): Promise<boolean> {
-        const sync = () => this._remoteReady.then(() =>
-            this._remoteInstanceService.syncMutation({ mutationInfo: commandInfo }, options)
-        );
+        const params = commandInfo.params as { unitId?: string; unitID?: string } | undefined;
+        const unitId = params?.unitId || params?.unitID || undefined;
+        const expectedGeneration = unitId ? this._unitGenerations.get(unitId) : undefined;
+        const isStale = (): boolean =>
+            this._isDisposed ||
+            (expectedGeneration !== undefined && this._unitGenerations.get(unitId!) !== expectedGeneration);
+
+        const sync = async (): Promise<boolean> => {
+            if (isStale()) {
+                return false;
+            }
+            await this._remoteReady;
+            if (isStale()) {
+                return false;
+            }
+            if (this._snapshotSender) {
+                const ready = await this._snapshotSender.waitForUnit(unitId);
+                if (!ready || isStale()) {
+                    return false;
+                }
+            }
+            return this._remoteInstanceService.syncMutation({ mutationInfo: commandInfo }, options);
+        };
         const result = this._syncMutationQueue.then(sync, sync);
         this._syncMutationQueue = result.catch(() => false);
         return result;
@@ -123,6 +178,16 @@ export class DataSyncPrimaryController extends RxDisposable {
 
     async waitForPendingMutations(): Promise<void> {
         await this._syncMutationQueue.catch(() => false);
+    }
+
+    private _activateUnitSync(unitId: string): void {
+        this._syncingUnits.add(unitId);
+        this._unitGenerations.set(unitId, ++this._unitGenerationSeq);
+    }
+
+    private _deactivateUnitSync(unitId: string): void {
+        this._syncingUnits.delete(unitId);
+        this._unitGenerations.delete(unitId);
     }
 
     private _initRPCChannels(): void {
@@ -140,26 +205,41 @@ export class DataSyncPrimaryController extends RxDisposable {
         this._handleRemoteRequest(this._remoteReady, 'initialize the remote instance service');
     }
 
+    private _createRemoteInstance(params: ICreateInstanceParams): Promise<boolean> {
+        if (this._snapshotSender) {
+            return this._snapshotSender.createInstance(params);
+        }
+        return this._remoteInstanceService.createInstance(params);
+    }
+
     private _init(): void {
         this._univerInstanceService.getTypeOfUnitAdded$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(takeUntil(this.dispose$)).subscribe((event) => {
-            const { unit: sheet } = event;
-            this._syncingUnits.add(sheet.getUnitId());
+            const { unit: sheet, options } = event;
+            this._activateUnitSync(sheet.getUnitId());
 
-            // If a sheet is created, it should sync the data to the worker thread.
-            this._handleRemoteRequest(this._remoteInstanceService.createInstance({
+            const params: ICreateInstanceParams = {
                 unitID: sheet.getUnitId(),
                 type: UniverInstanceType.UNIVER_SHEET,
                 snapshot: sheet.getSnapshot(),
-            }), 'create the remote workbook');
+            };
+            if (options?.makeCurrent === false) {
+                params.makeCurrent = false;
+            }
+
+            // If a sheet is created, it should sync the data to the worker thread.
+            this._handleRemoteRequest(this._createRemoteInstance(params), 'create the remote workbook');
         });
 
         this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(takeUntil(this.dispose$)).subscribe((workbook) => {
-            this._syncingUnits.delete(workbook.getUnitId());
+            this._deactivateUnitSync(workbook.getUnitId());
+            this._snapshotSender?.cancel(workbook.getUnitId());
             // If a sheet is disposed, it should sync the data to the worker thread.
             this._handleRemoteRequest(this._remoteInstanceService.disposeInstance({
                 unitID: workbook.getUnitId(),
             }), 'dispose the remote workbook');
         });
+
+        this._registerBeforeMutationGuard();
 
         // Mutations executed on the main thread should be synced to the worker thread.
         this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo, options) => {
@@ -177,6 +257,25 @@ export class DataSyncPrimaryController extends RxDisposable {
                     this.syncMutation(commandInfo as IMutationInfo, options),
                     `sync mutation ${id}`
                 );
+            }
+        }));
+    }
+
+    private _registerBeforeMutationGuard(): void {
+        if (typeof this._commandService.beforeCommandExecuted !== 'function') {
+            return;
+        }
+        this.disposeWithMe(this._commandService.beforeCommandExecuted((commandInfo, options) => {
+            if (!this._snapshotSender?.hasPendingSessions()) {
+                return;
+            }
+            if (
+                commandInfo.type === CommandType.MUTATION &&
+                !(options as IRemoteSyncMutationOptions)?.fromSync &&
+                !this._nonSnapshotMutations.has(commandInfo.id)
+            ) {
+                const params = commandInfo.params as { unitId?: string; unitID?: string } | undefined;
+                this._snapshotSender.beforeMutation(params?.unitId ?? params?.unitID);
             }
         }));
     }

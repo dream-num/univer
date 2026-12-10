@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelTbillyield } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Tbillyield } from '../index';
 
 describe('Test tbillyield function', () => {
-    const testFunction = new Tbillyield(FUNCTION_NAMES_FINANCIAL.TBILLYIELD);
+    let testFunction: ExcelTbillyield;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.TBILLYIELD);
+    });
 
     describe('Tbillyield', () => {
         it('Value is normal', () => {
@@ -124,7 +129,9 @@ describe('Test tbillyield function', () => {
             const maturity = StringValueObject.create('2008-6-1');
             const pr = NumberValueObject.create(98.45);
             const result = testFunction.calculate(settlement, maturity, pr);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [ErrorType.NUM, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
+            ]);
         });
     });
 });

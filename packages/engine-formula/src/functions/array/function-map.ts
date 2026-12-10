@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
+import type { FunctionDefinition } from '../base-function';
 import { ArrayConstrain } from './array-constrain';
 import { Flatten } from './flatten';
 import { FUNCTION_NAMES_ARRAY } from './function-names';
 
-export const functionArray = [
+export const functionArray: FunctionDefinition[] = [
     [ArrayConstrain, FUNCTION_NAMES_ARRAY.ARRAY_CONSTRAIN],
     [Flatten, FUNCTION_NAMES_ARRAY.FLATTEN],
 ];

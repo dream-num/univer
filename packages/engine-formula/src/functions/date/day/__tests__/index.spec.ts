@@ -15,59 +15,32 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Day } from '../index';
 
-describe('Test day function', () => {
-    const testFunction = new Day(FUNCTION_NAMES_DATE.DAY);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Serial number is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, 1900]]],
+        expected: [[1, { error: ErrorType.VALUE }, 1, 1, 0, 0], [0, 9, 2, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, 14]],
+    },
+    { label: 'Serial number is date string', args: ['2020-01-02'], expected: 2 },
+    { label: 'Serial number is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Serial number is normal', args: [43832], expected: 2 },
+    { label: 'uses the configured date system at the epoch boundary', args: [0], expected: 0 },
+    {
+        label: 'uses the configured date system at the epoch boundary',
+        args: [0],
+        expected: 1,
+        dateSystem: DateSystem.Date1904,
+    },
+];
 
-    describe('Day', () => {
-        it('Serial number is normal', () => {
-            const serialNumber = NumberValueObject.create(43832);
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(2);
-        });
-
-        it('uses the configured date system at the epoch boundary', () => {
-            const serialNumber = NumberValueObject.create(0);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(testFunction.calculate(serialNumber).getValue()).toBe(0);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(testFunction.calculate(serialNumber).getValue()).toBe(1);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
-        it('Serial number is error', () => {
-            const serialNumber = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('Serial number is date string', () => {
-            const serialNumber = StringValueObject.create('2020-01-02');
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(2);
-        });
-
-        it('Serial number is array', () => {
-            const serialNumber = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([[1, ' ', 1.23, true, false, null], [0, '100', '2.34', 'test', -3, 1900]]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(serialNumber);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([[1, '#VALUE!', 1, 1, 0, 0], [0, 9, 2, '#VALUE!', '#NUM!', 14]]);
-        });
+describe('DAY', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.DAY, testCase);
     });
 });

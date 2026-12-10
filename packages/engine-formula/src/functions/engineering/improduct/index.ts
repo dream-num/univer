@@ -22,15 +22,12 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { parseComplex } from '../complex-arithmetic';
 
 export class Improduct extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 255;
-
-    protected parseComplex(value: BaseValueObject): Complex {
-        return new Complex(`${value.getValue()}`, this.getDateSystem());
-    }
 
     override calculate(...variants: BaseValueObject[]): BaseValueObject {
         let result: string | ErrorValueObject = '';
@@ -82,7 +79,7 @@ export class Improduct extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        const complex = this.parseComplex(variant);
+        const complex = parseComplex(variant, this.getDateSystem());
 
         if (complex.isError()) {
             return ErrorValueObject.create(ErrorType.NUM);

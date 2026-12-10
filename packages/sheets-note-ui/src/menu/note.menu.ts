@@ -38,24 +38,25 @@ import { AddNotePopupOperation } from '../commands/operations/add-note-popup.ope
 
 export const SHEET_NOTE_CONTEXT_MENU_ID = 'sheet.menu.note';
 
+function getSelectedNoteLocation(selections: SheetsSelectionsService) {
+    const sheet = selections.currentSelectionParam;
+    const primary = selections.getCurrentLastSelection()?.primary;
+    if (!sheet || !primary) return;
+
+    return { unitId: sheet.unitId, sheetId: sheet.sheetId, row: primary.startRow, col: primary.startColumn };
+}
+
 function getSelectedNote$(accessor: IAccessor): Observable<Nullable<ISheetNote>> {
     const sheetsSelectionsService = accessor.get(SheetsSelectionsService);
     const univerInstanceService = accessor.get(IUniverInstanceService);
     const noteModel = accessor.get(SheetsNoteModel);
 
-    return deriveStateFromActiveSheet$<Nullable<ISheetNote>>(univerInstanceService, null, ({ workbook, worksheet }) =>
+    return deriveStateFromActiveSheet$<Nullable<ISheetNote>>(univerInstanceService, null, () =>
         merge(sheetsSelectionsService.selectionChanged$, noteModel.change$).pipe(
             startWith(null),
             map(() => {
-                const selection = sheetsSelectionsService.getCurrentLastSelection();
-                if (!selection?.primary) {
-                    return null;
-                }
-                const { actualColumn, actualRow } = selection.primary;
-                return noteModel.getNote(workbook.getUnitId(), worksheet.getSheetId(), {
-                    row: actualRow,
-                    col: actualColumn,
-                });
+                const location = getSelectedNoteLocation(sheetsSelectionsService);
+                return location && noteModel.getNote(location.unitId, location.sheetId, location);
             })
         ));
 }
@@ -76,8 +77,10 @@ export function sheetNoteContextMenuFactory(accessor: IAccessor): IMenuButtonIte
 }
 
 export function sheetDeleteNoteMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
+    const selections = accessor.get(SheetsSelectionsService);
     return {
         id: SheetDeleteNoteCommand.id,
+        params: () => getSelectedNoteLocation(selections),
         type: MenuItemType.BUTTON,
         title: 'sheets-note-ui.rightClick.deleteNote',
         icon: 'DeleteNoteIcon',

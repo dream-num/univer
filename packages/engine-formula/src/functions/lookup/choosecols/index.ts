@@ -54,26 +54,10 @@ export class Choosecols extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
-            let searchColArray = array;
-
-            if (arrayColumnCount > 1) {
-                if (variantValue < 0) {
-                    searchColArray = (array as ArrayValueObject).slice(undefined, [variantValue + arrayColumnCount, variantValue + 1 + arrayColumnCount]) as BaseValueObject;
-                } else {
-                    searchColArray = (array as ArrayValueObject).slice(undefined, [variantValue - 1, variantValue]) as BaseValueObject;
-                }
-            }
-
+            const sourceColumn = variantValue < 0 ? arrayColumnCount + variantValue : variantValue - 1;
             for (let r = 0; r < arrayRowCount; r++) {
-                if (!result[r]) {
-                    result[r] = [];
-                }
-
-                if (array.isArray()) {
-                    result[r].push((searchColArray as ArrayValueObject).get(r, 0) as BaseValueObject);
-                } else {
-                    result[r].push(array);
-                }
+                const selected = result[r] ??= [];
+                selected.push(array.isArray() ? (array as ArrayValueObject).get(r, sourceColumn) ?? NullValueObject.create() : array);
             }
         }
 

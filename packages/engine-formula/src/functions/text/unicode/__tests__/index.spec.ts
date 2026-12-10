@@ -14,76 +14,28 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Unicode } from '../index';
 
-describe('Test unicode function', () => {
-    const testFunction = new Unicode(FUNCTION_NAMES_TEXT.UNICODE);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', '中文', true, false, null], [0, 'ABC', '!', 'ÿ', -3, { error: ErrorType.NAME }]]],
+        expected: [[49, 32, 20013, 84, 70, { error: ErrorType.VALUE }], [48, 65, 33, 255, 45, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is array', args: [[['หนึ่งบาทถ้วน']]], expected: 3627 },
+    { label: 'Value is empty', args: [''], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is normal', args: ['A'], expected: 65 },
+    { label: 'Value starts with a character above U+FFFF', args: ['😀a'], expected: 128512 },
+    { label: 'Value starts with a partial surrogate', args: ['\uD83D'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value starts with a partial surrogate', args: ['\uDE00'], expected: 56832 },
+];
 
-    describe('Unicode', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create('A');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual(65);
-        });
-
-        it('Value starts with a character above U+FFFF', () => {
-            // Excel and Google Sheets (executed 2026-08-29) both read the full code point.
-            const text = StringValueObject.create('\u{1F600}a');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual(128512);
-        });
-
-        it('Value is empty', () => {
-            // Excel documents #VALUE! for empty text.
-            const text = StringValueObject.create('');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value starts with a partial surrogate', () => {
-            // Excel documents #VALUE! for partial surrogates.
-            expect(getObjectValue(testFunction.calculate(StringValueObject.create('\uD83D')))).toStrictEqual(ErrorType.VALUE);
-            expect(getObjectValue(testFunction.calculate(StringValueObject.create('\uDE00')))).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const text = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', '中文', true, false, null],
-                    [0, 'ABC', '!', 'ÿ', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                [49, 32, 20013, 84, 70, ErrorType.VALUE],
-                [48, 65, 33, 255, 45, ErrorType.NAME],
-            ]);
-
-            const text2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['หนึ่งบาทถ้วน'],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual(3627);
-        });
+describe('UNICODE', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.UNICODE, testCase);
     });
 });

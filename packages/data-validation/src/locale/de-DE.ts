@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'data-validation': {
         operators: {
-            between: 'zwischen',
-            greaterThan: 'größer als',
-            greaterThanOrEqual: 'größer als oder gleich',
-            lessThan: 'kleiner als',
-            lessThanOrEqual: 'kleiner als oder gleich',
-            equal: 'gleich',
-            notEqual: 'ungleich',
-            notBetween: 'nicht zwischen',
+            between: 'Zwischen',
+            greaterThan: 'Größer als',
+            greaterThanOrEqual: 'Größer als oder gleich',
+            lessThan: 'Kleiner als',
+            lessThanOrEqual: 'Kleiner als oder gleich',
+            equal: 'Gleich',
+            notEqual: 'Ungleich',
+            notBetween: 'Nicht zwischen',
         },
         ruleName: {
             between: 'Ist zwischen {FORMULA1} und {FORMULA2}',

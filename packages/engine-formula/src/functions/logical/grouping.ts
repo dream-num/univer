@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
+import { MAX_COLUMN_COUNT, MAX_ROW_COUNT } from '@univerjs/core';
 import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import type { LambdaValueObjectObject } from '../../engine/value-object/lambda-value-object';
-import { MAX_COLUMN_COUNT, MAX_ROW_COUNT } from '@univerjs/core';
 import { ErrorType } from '../../basics/error-type';
 import { normalizeFunctionToken } from '../../basics/function';
 import { createNewArray } from '../../engine/utils/array-object';
@@ -72,7 +72,7 @@ function readArray(argument: FunctionVariantType): IArrayInput | ErrorValueObjec
         return {
             rowCount: array.getRowCount(),
             columnCount: array.getColumnCount(),
-            at: (row, column) => array.getRealValue(row, column) ?? blank,
+            at: (row, column) => array.get(row, column) ?? blank,
         };
     }
     return { rowCount: 1, columnCount: 1, at: () => value };

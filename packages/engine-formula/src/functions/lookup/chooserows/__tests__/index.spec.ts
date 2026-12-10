@@ -14,28 +14,22 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Chooserows } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Chooserows } from '../index';
 
 describe('Test chooserows function', () => {
-    let injector: Injector;
     let testFunction: Chooserows;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Chooserows, { useFactory: () => injector.createInstance(Chooserows, FUNCTION_NAMES_LOOKUP.CHOOSEROWS) }],
-        ]);
-        testFunction = injector.get(Chooserows);
+        testFunction = getRegisteredFunction<Chooserows>(FUNCTION_NAMES_LOOKUP.CHOOSEROWS);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Chooserows', () => {
         it('Value is normal', async () => {

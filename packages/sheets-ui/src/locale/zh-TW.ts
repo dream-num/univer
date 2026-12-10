@@ -62,6 +62,8 @@ const locale: typeof enUS = {
             left: '靠左對齊',
             center: '置中',
             right: '靠右對齊',
+            justified: '兩端對齊',
+            distributed: '分散對齊',
             top: '靠上對齊',
             middle: '垂直置中',
             bottom: '靠下對齊',

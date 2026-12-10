@@ -81,7 +81,18 @@ describe('FormatPainterRenderController header targets', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
-            return { canvas: this, setTransform: vi.fn(), clearRect: vi.fn() } as unknown as CanvasRenderingContext2D;
+            return {
+                canvas: this,
+                setTransform: vi.fn(),
+                clearRect: vi.fn(),
+                measureText: (text: string) => ({
+                    width: text.length * 8,
+                    fontBoundingBoxAscent: 12,
+                    fontBoundingBoxDescent: 3,
+                    actualBoundingBoxAscent: 12,
+                    actualBoundingBoxDescent: 3,
+                }),
+            } as unknown as CanvasRenderingContext2D;
         });
         univer = new Univer();
     });

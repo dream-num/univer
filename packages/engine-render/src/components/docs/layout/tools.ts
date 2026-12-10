@@ -65,6 +65,7 @@ import type {
     IDocumentSkeletonDivide,
     IDocumentSkeletonFontStyle,
     IDocumentSkeletonGlyph,
+    IDocumentSkeletonHeaderFooter,
     IDocumentSkeletonLine,
     IDocumentSkeletonPage,
     IDocumentSkeletonParagraphBorders,
@@ -96,6 +97,7 @@ import { GlyphType, LineType } from '../../../basics/i-document-skeleton-cached'
 import { isFunction, ptToPixel, resolveDocumentDefaultFont, resolveTextStyleEastAsiaFont } from '../../../basics/tools';
 import { getDocumentCompatibilityPolicy, getDocumentFontStyle, isTraditionalDocumentCompatibility } from '../document-compatibility';
 import { getDocumentLayoutPresentation } from '../document-layout-presentation';
+import { getDocPageCenterOffset } from '../liquid';
 import {
     getDocsTableRenderViewport,
     getDocsTableViewportLeft,
@@ -991,7 +993,9 @@ export function lineIterator(
 export type DocumentSkeletonLineSource = 'page' | 'table-cell' | 'column';
 
 export interface IDocumentSkeletonLineIteratorOptions {
+    pageAlignmentWidth?: number;
     docsLeft?: number;
+    includeTableCells?: boolean;
     /** Visit all nested lines in layout coordinates, including horizontally clipped cells. */
     includeUnclippedDescendants?: boolean;
     pageMarginTop?: number;
@@ -1048,6 +1052,7 @@ export interface IDocumentSkeletonTableContext {
 }
 
 export interface IDocumentSkeletonTableIteratorOptions {
+    pageAlignmentWidth?: number;
     includeCells?: boolean;
     docsLeft?: number;
     docsTop?: number;
@@ -1080,7 +1085,7 @@ export function documentSkeletonTableIterator(
     pages.forEach((rootPage, pageIndex) => {
         const rootPageHeight = rootPage.pageHeight === Infinity ? 0 : rootPage.pageHeight;
         const rootPageTop = rootPageDocumentTop + rootPage.marginTop;
-        const rootPageLeft = rootPage.marginLeft + docsLeft;
+        const rootPageLeft = rootPage.marginLeft + docsLeft + getDocPageCenterOffset(rootPage, options.pageAlignmentWidth);
 
         collectPageTables({
             contexts,
@@ -1097,7 +1102,6 @@ export function documentSkeletonTableIterator(
             unitId,
         });
 
-        const rootPageDocumentLeft = docsLeft + rootPage.marginLeft;
         const headerPage = rootPage.headerId == null ? undefined : skeHeaders?.get(rootPage.headerId)?.get(rootPage.headerLayoutKey ?? rootPage.pageWidth);
         if (headerPage != null) {
             collectPageTables({
@@ -1106,7 +1110,7 @@ export function documentSkeletonTableIterator(
                 includeCells,
                 page: headerPage,
                 pageIndex,
-                pageLeft: rootPageDocumentLeft,
+                pageLeft: rootPageLeft,
                 pageTop: rootPageDocumentTop + headerPage.marginTop,
                 rootPage,
                 source: 'header',
@@ -1124,7 +1128,7 @@ export function documentSkeletonTableIterator(
                 includeCells,
                 page: footerPage,
                 pageIndex,
-                pageLeft: rootPageDocumentLeft,
+                pageLeft: rootPageLeft,
                 pageTop: rootPageDocumentTop + rootPage.pageHeight - footerPage.height - footerPage.marginBottom,
                 rootPage,
                 source: 'footer',
@@ -1184,7 +1188,8 @@ export function documentSkeletonLineIterator(
         const { pageIndex, pageLeft, pageTop } = placement;
         const hasAncestorTransform = placement.hasAncestorTransform || page.cellTextDirection === 'tbRlV';
 
-        page.skeTables?.forEach((table) => {
+        const tables = options.includeTableCells === false ? undefined : page.skeTables;
+        tables?.forEach((table) => {
             const viewport = includeUnclippedDescendants ? null : getDocsTableRenderViewport(unitId, getSourceTableId(table.tableId));
             const hasHorizontalViewport = hasDocsTableHorizontalViewport(viewport);
             const tableLeft = pageLeft + table.left;
@@ -1250,13 +1255,16 @@ export function documentSkeletonLineIterator(
         });
     };
 
+    let pageDocumentTop = 0;
     pages.forEach((page, pageIndex) => {
         const pageHeight = page.pageHeight === Infinity ? 0 : page.pageHeight;
-        const pageLeft = page.marginLeft;
+        const pageTop = pageDocumentTop + page.marginTop;
+        pageDocumentTop += pageHeight + pageMarginTop;
+        const pageLeft = page.marginLeft + getDocPageCenterOffset(page, options.pageAlignmentWidth);
         visit(page, {
             pageIndex,
             pageLeft,
-            pageTop: (pageHeight + pageMarginTop) * pageIndex + page.marginTop,
+            pageTop,
             source: 'page',
             getBounds: (linePage, column, section) => getPageLineBounds(linePage, column, section.columns.length, pageLeft),
         });
@@ -1450,7 +1458,8 @@ function collectPageTables(options: ICollectPageTablesOptions): void {
 
         table.rows.forEach((row, rowIndex) => {
             row.cells.forEach((cell, columnIndex) => {
-                if ((cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
+                if ((!includeCells && !cell.skeTables?.size) ||
+                    (cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
                     return;
                 }
 
@@ -1865,10 +1874,6 @@ export function getFontCreateConfig(
         renderConfig = {},
     } = sectionBreakConfig;
     const snapshot = viewModel.getSnapshot?.();
-    const bullet = resolveDocumentParagraphBullet(snapshot ?? {}, paragraph);
-    const paragraphStyle = snapshot
-        ? resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, { styles: snapshot.styles, paragraphStyleId: paragraph.styleId })
-        : paragraph.paragraphStyle ?? {};
     const { isRenderStyle } = renderConfig;
     const startIndex = paragraphNode.contentStartIndex;
     const originTextRun = viewModel.getTextRun(index + startIndex);
@@ -1886,7 +1891,7 @@ export function getFontCreateConfig(
     const isNoteReference = customRange?.rangeType === CustomRangeType.FOOTNOTE || customRange?.rangeType === CustomRangeType.ENDNOTE;
     const characterStyle = characterStyleId == null ? undefined : snapshot?.styles?.[characterStyleId];
     const ignoreCharacterStyle = isTocHyperlinkCharacterStyle(index + startIndex, viewModel, characterStyle);
-    const canCache = originTextRun != null && !showCustomRange && !showCustomDecoration &&
+    const canCache = !showCustomRange && !showCustomDecoration &&
         !ignoreCharacterStyle && index + startIndex !== paragraph.startIndex;
     const { st, ed } = textRun;
     let textStyle: IDocumentLayoutTextStyle = textRun.ts ?? {};
@@ -1902,6 +1907,10 @@ export function getFontCreateConfig(
         return cache;
     }
 
+    const bullet = resolveDocumentParagraphBullet(snapshot ?? {}, paragraph);
+    const paragraphStyle = snapshot
+        ? resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, { styles: snapshot.styles, paragraphStyleId: paragraph.styleId })
+        : paragraph.paragraphStyle ?? {};
     const { snapToGrid = BooleanNumber.TRUE, namedStyleType, textStyle: paragraphTextStyle } = paragraphStyle;
     const bulletTextStyle = bullet ? getBulletParagraphTextStyle(bullet, viewModel) : null;
     // Apply named style if it exists
@@ -2111,6 +2120,7 @@ export interface ILayoutContext {
     fieldCountCandidates?: Set<number>;
     fieldCountCycle?: boolean;
     headerFooterMinimumMargins?: Map<string, number>;
+    pageFieldConfigs?: WeakMap<IDocumentSkeletonHeaderFooter, ISectionBreakConfig>;
     noteReferences?: ReadonlyMap<number, INoteReferenceLayout>;
     footnoteLayout?: DocumentFootnoteLayout;
     endnoteLayout?: DocumentEndnoteLayout;

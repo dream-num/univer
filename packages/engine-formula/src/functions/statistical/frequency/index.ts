@@ -72,18 +72,20 @@ export class Frequency extends BaseFunction {
     }
 
     private _numbers(input: BaseValueObject, ignoreErrors: boolean): number[] | ErrorValueObject {
-        const rows = input.isArray() ? (input as ArrayValueObject).getArrayValue() : [[input]];
-        const values: number[] = [];
-        for (const row of rows) {
-            for (const cell of row) {
-                if (!ignoreErrors && cell?.isError()) {
-                    return cell as ErrorValueObject;
-                }
-                if (cell?.isNumber()) {
-                    values.push(Number(cell.getValue()));
-                }
-            }
+        if (!input.isArray()) {
+            if (!ignoreErrors && input.isError()) return input as ErrorValueObject;
+            return input.isNumber() ? [Number(input.getValue())] : [];
         }
-        return values;
+
+        const values: number[] = [];
+        let error: ErrorValueObject | undefined;
+        (input as ArrayValueObject).iterator((cell) => {
+            if (!ignoreErrors && cell?.isError()) {
+                error = cell as ErrorValueObject;
+                return false;
+            }
+            if (cell?.isNumber()) values.push(Number(cell.getValue()));
+        });
+        return error ?? values;
     }
 }

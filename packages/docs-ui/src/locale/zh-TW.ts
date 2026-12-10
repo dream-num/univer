@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: '收合工具',
         },
         layout: {
+            locating: '正在尋找內文位置，排版完成後會自動跳轉。',
+            targetMissing: '找不到此連結指向的內文。',
             progress: '正在排版文件…',
+            updating: '正在更新排版…',
+            editedProgress: '正在排版修改後的文件…',
             recovering: '正在復原文件排版…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '下標',
             superscript: '上標',
             underline: '底線',
+            underlineStyle: {
+                single: '單線',
+                double: '雙線',
+                dotted: '點線',
+                dashed: '虛線',
+                heavyDash: '粗虛線',
+                heavyDashDot: '粗點畫線',
+                thick: '粗實線',
+                wave: '波浪線',
+                doubleWave: '雙波浪線',
+            },
             textColor: {
                 main: '文字顏色',
             },

@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-data-validation': {
         operators: {
-            between: 'entre',
-            greaterThan: 'maior que',
-            greaterThanOrEqual: 'maior ou igual',
-            lessThan: 'menor que',
-            lessThanOrEqual: 'menor ou igual',
-            equal: 'igual',
-            notEqual: 'diferente',
-            notBetween: 'não está entre',
+            between: 'Entre',
+            greaterThan: 'Maior que',
+            greaterThanOrEqual: 'Maior ou igual',
+            lessThan: 'Menor que',
+            lessThanOrEqual: 'Menor ou igual',
+            equal: 'Igual',
+            notEqual: 'Diferente',
+            notBetween: 'Não está entre',
         },
         ruleName: {
             between: 'Está entre {FORMULA1} e {FORMULA2}',
@@ -52,14 +52,14 @@ const locale: typeof enUS = {
         },
         date: {
             operators: {
-                between: 'entre',
-                greaterThan: 'depois de',
-                greaterThanOrEqual: 'em ou depois de',
-                lessThan: 'antes de',
-                lessThanOrEqual: 'em ou antes de',
-                equal: 'igual',
-                notEqual: 'diferente',
-                notBetween: 'não está entre',
+                between: 'Entre',
+                greaterThan: 'Depois de',
+                greaterThanOrEqual: 'Em ou depois de',
+                lessThan: 'Antes de',
+                lessThanOrEqual: 'Em ou antes de',
+                equal: 'Igual',
+                notEqual: 'Diferente',
+                notBetween: 'Não está entre',
             },
             ruleName: {
                 between: 'está entre {FORMULA1} e {FORMULA2}',

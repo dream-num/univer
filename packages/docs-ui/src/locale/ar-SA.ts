@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         review: {
+            codeLanguage: 'لغة كتلة التعليمات البرمجية',
+            calloutBackground: 'خلفية مربع الشرح',
             fieldCode: 'رمز الحقل',
             tabMark: 'علامة جدولة',
             lineBreak: 'فاصل أسطر',

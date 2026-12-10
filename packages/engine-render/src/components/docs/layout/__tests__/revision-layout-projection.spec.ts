@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, IDocumentBody } from '@univerjs/core';
-import { ColorKit, CustomRangeType, DocumentFlavor, SpacingRule, ThemeService } from '@univerjs/core';
+import { ColorKit, CustomRangeType, DocumentBlockRangeType, DocumentFlavor, SpacingRule, ThemeService } from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
 import { Vector2 } from '../../../../basics/vector2';
@@ -23,6 +23,18 @@ import { CanvasColorService, ICanvasColorService } from '../../../../services/ca
 import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
 import { getDocumentReviewView, getDocumentRevisionLayout, getReviewMarkerInset, getRevisionThemeColors, projectDocumentRevisionBody, projectDocumentRevisionSnapshot, setDocumentReviewFilter, setDocumentReviewView, setDocumentRevisionAppearance } from '../revision-layout-projection';
+
+it('projects a pending callout background to its base in Original and keeps the live setting intact', () => {
+    const body: IDocumentBody = {
+        dataStream: '\x10A\r\x11\r\n',
+        blockRanges: [{ startIndex: 0, endIndex: 3, blockId: 'note', blockType: DocumentBlockRangeType.CALLOUT }],
+        blockSettings: [{ startIndex: 0, key: 'backgroundColor', value: '#ffeedd' }],
+        revisions: { shade: { kind: 'format', author: { name: 'Ada' }, target: 'blockSetting', properties: [{ key: 'backgroundColor', after: '#ffeedd' }], spans: [{ start: 0, end: 1 }] } },
+    };
+    expect(projectDocumentRevisionBody(body, 'original')?.body.blockSettings).toBeUndefined();
+    expect(projectDocumentRevisionBody(body, 'allMarkup')?.body.blockSettings).toEqual(body.blockSettings);
+    expect(body.blockSettings?.[0].value).toBe('#ffeedd');
+});
 
 it('hits the change bar beside a footnote and leaves the surrounding margin available to the body', () => {
     const paragraphStyle = { spacingRule: SpacingRule.EXACT, lineSpacing: 18 };

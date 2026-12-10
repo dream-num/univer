@@ -158,6 +158,7 @@ export {
     getDocumentRevisionTargetObjectIds,
 } from './services/permission/document-permission-resolver';
 export { DocumentPermissionRuleModel } from './services/permission/document-permission-rule.model';
+export { updateDocumentBlockConfig } from './services/review-block-settings';
 export { formatShortDateField } from './services/review-date-field';
 export {
     addCustomRangeBySelectionFactory,

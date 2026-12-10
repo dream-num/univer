@@ -366,6 +366,11 @@ export function getBodySlice(
         (docBody as IDocumentBody & Record<string, unknown>)[PRESERVE_INSERTED_PARAGRAPH_IDS] = true;
     }
 
+    if (body.blockSettings?.length) {
+        const settings = body.blockSettings.filter(({ startIndex }) => startOffset <= startIndex && startIndex < endOffset);
+        if (settings.length) docBody.blockSettings = settings.map((setting) => ({ ...setting, startIndex: setting.startIndex - startOffset }));
+    }
+
     docBody.textRuns = getTextRunSlice(body, startOffset, endOffset, returnEmptyArray);
 
     const newTables = getTableSlice(body, startOffset, endOffset, structuralRangeMode);
@@ -734,6 +739,15 @@ export function composeBody(
         retBody.paragraphs = paragraphs;
     }
 
+    if (thisBody.blockSettings?.length || otherBody.blockSettings?.length) {
+        const byAnchor = new Map(thisBody.blockSettings?.map((setting) => [setting.startIndex, setting]));
+        for (const setting of otherBody.blockSettings ?? []) {
+            if (thisBody.dataStream && setting.value === null) byAnchor.delete(setting.startIndex);
+            else byAnchor.set(setting.startIndex, setting);
+        }
+        if (byAnchor.size) retBody.blockSettings = [...byAnchor.values()].sort((left, right) => left.startIndex - right.startIndex);
+    }
+
     const blockRanges = composeDocumentBlockRanges(thisBlockRanges, otherBlockRanges);
     if (blockRanges.length) {
         retBody.blockRanges = blockRanges;
@@ -789,6 +803,7 @@ export function isUselessRetainAction(action: IRetainAction): boolean {
     }
     const { body } = action;
 
+    if (body?.blockSettings?.length) return false;
     if (body == null) {
         return true;
     }

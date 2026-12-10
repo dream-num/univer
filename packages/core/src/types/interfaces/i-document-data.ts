@@ -256,7 +256,7 @@ export interface IDocumentDeleteRevision extends IDocumentRevisionBase {
 
 export interface IDocumentFormatRevision extends IDocumentRevisionBase {
     kind: 'format';
-    target: 'fieldCode' | 'textRun' | 'paragraph' | 'section' | 'table' | 'tableGrid' | 'tableRow' | 'tableCell';
+    target: 'blockSetting' | 'fieldCode' | 'textRun' | 'paragraph' | 'section' | 'table' | 'tableGrid' | 'tableRow' | 'tableCell';
     /** Native grid and preferred-width revisions from one resize share a review card. */
     tableSizeRevisionId?: string;
     /** Table-format spans point to the table, row or cell's opening sentinel. */
@@ -333,6 +333,8 @@ export interface IDocumentReview {
  */
 export interface IDocumentBody {
     dataStream: string;
+    /** Plugin settings on block opening tokens. A null in a retain restores the plugin's base value. */
+    blockSettings?: Array<{ startIndex: number; key: 'language' | 'backgroundColor'; value: string | null }>;
     /** Pending tracked changes keyed by stable document-wide identity. */
     revisions?: Record<string, IDocumentRevision>;
 

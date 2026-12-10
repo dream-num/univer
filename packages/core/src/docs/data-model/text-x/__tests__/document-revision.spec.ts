@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces';
 import type { TextXAction } from '../action-types';
-import { CustomRangeType } from '../../../../types/interfaces';
+import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces';
 import { JSONX } from '../../json-x/json-x';
 import { getDocumentReviewedText, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById, hasDocumentReviewData } from '../../revision-text';
 import { TextXActionType } from '../action-types';
@@ -54,6 +54,78 @@ function converge(body: IDocumentBody, alice: TextXAction[], bob: TextXAction[],
 }
 
 describe('tracked document text', () => {
+    it.each([
+        [DocumentBlockRangeType.CODE, 'language', 'python'],
+        [DocumentBlockRangeType.CALLOUT, 'backgroundColor', '#ffeeaa'],
+    ] as const)('reviews %s settings independently of peer text and restores inherited settings', (blockType, key, value) => {
+        const body: IDocumentBody = {
+            dataStream: '\x10abc\x11',
+            blockRanges: [{ blockType, blockId: 'block', startIndex: 0, endIndex: 4 }],
+        };
+        const edit = [{ t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', blockSettings: [{ startIndex: 0, key, value }] } }] satisfies TextXAction[];
+        const setting = track(body, edit, 'alice');
+        const text = track(body, insert(2, '中'), 'bob');
+        const pending = converge(body, setting, text, 'left');
+        expect(pending.blockSettings).toEqual([{ startIndex: 0, key, value }]);
+        expect(pending.revisions?.alice1).toMatchObject({ target: 'blockSetting', properties: [{ key, after: value }] });
+        for (const decision of ['accept', 'reject'] as const) {
+            const reviewed = TextX.apply(structuredClone(pending), buildDocumentRevisionDecision(pending, 'alice1', decision));
+            expect(reviewed.blockSettings).toEqual(decision === 'accept' ? pending.blockSettings : undefined);
+            expect(reviewed.dataStream).toBe('\x10a中bc\x11');
+            expect(Object.keys(reviewed.revisions ?? {})).toEqual(['bob1']);
+        }
+        const amber = TextX.apply(structuredClone(body), setting);
+        const blue = track(amber, [{ ...edit[0], body: { dataStream: '', blockSettings: [{ startIndex: 0, key, value: 'new' }] } }], 'charlie');
+        const combined = TextX.apply(amber, blue);
+        const first = TextX.apply(structuredClone(combined), buildDocumentRevisionDecision(combined, 'alice1', 'reject'));
+        expect(first.blockSettings?.[0].value).toBe('new');
+        const last = TextX.apply(structuredClone(first), buildDocumentRevisionDecision(first, 'charlie1', 'reject'));
+        expect(last.blockSettings).toBeUndefined();
+    });
+
+    it('restores a pending setting in a deleted block without changing the adjacent block', () => {
+        const body: IDocumentBody = {
+            dataStream: '\x10a\x11\x10b\x11\r\n',
+            blockRanges: [
+                { blockId: 'first', blockType: DocumentBlockRangeType.CODE, startIndex: 0, endIndex: 2 },
+                { blockId: 'second', blockType: DocumentBlockRangeType.CODE, startIndex: 3, endIndex: 5 },
+            ],
+            blockSettings: [{ startIndex: 3, key: 'language', value: 'typescript' }],
+        };
+        const formatted = TextX.apply(structuredClone(body), track(body, [{
+            t: TextXActionType.RETAIN,
+            len: 1,
+            body: { dataStream: '', blockSettings: [{ startIndex: 0, key: 'language', value: 'json' }] },
+        }], 'alice'));
+        const deleted = TextX.apply(structuredClone(formatted), track(formatted, remove(0, 3), 'bob'));
+        expect(deleted.blockSettings).toEqual([{ startIndex: 0, key: 'language', value: 'typescript' }]);
+        const rejectedSetting = TextX.apply(structuredClone(deleted), buildDocumentRevisionDecision(deleted, 'alice1', 'reject'));
+        const restored = TextX.apply(structuredClone(rejectedSetting), buildDocumentRevisionDecision(rejectedSetting, 'bob1', 'reject'));
+        expect(restored.blockSettings).toEqual(body.blockSettings);
+        expect(restored.dataStream).toBe(body.dataStream);
+    });
+    it.each(['left', 'right'] as const)('preserves the other language proposal for either concurrent write order (%s)', (priority) => {
+        const body: IDocumentBody = {
+            dataStream: '\x10abc\x11',
+            blockRanges: [{ blockType: DocumentBlockRangeType.CODE, blockId: 'block', startIndex: 0, endIndex: 4 }],
+        };
+        const change = (author: string, value: string) => track(body, [{
+            t: TextXActionType.RETAIN,
+            len: 1,
+            body: { dataStream: '', blockSettings: [{ startIndex: 0, key: 'language', value }] },
+        }], author);
+        const pending = converge(body, change('alice', 'json'), change('bob', 'python'), priority);
+        for (const [id, mine, otherId, theirs] of [['alice1', 'json', 'bob1', 'python'], ['bob1', 'python', 'alice1', 'json']]) {
+            for (const first of ['accept', 'reject'] as const) {
+                const next = TextX.apply(structuredClone(pending), buildDocumentRevisionDecision(pending, id, first));
+                expect(next.blockSettings?.[0].value).toBe(theirs);
+                for (const last of ['accept', 'reject'] as const) {
+                    const decided = TextX.apply(structuredClone(next), buildDocumentRevisionDecision(next, otherId, last));
+                    expect(decided.blockSettings?.[0].value).toBe(last === 'accept' ? theirs : first === 'accept' ? mine : undefined);
+                }
+            }
+        }
+    });
     it('restores the same paragraph identities on independent replays of a rejected paragraph deletion', () => {
         const pending: IDocumentBody = {
             dataStream: 'AB\rC\r\n',

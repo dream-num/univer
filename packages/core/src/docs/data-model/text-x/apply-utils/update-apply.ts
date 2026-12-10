@@ -58,6 +58,16 @@ export function updateAttribute(
     currentIndex: number,
     coverType: UpdateDocsAttributeType
 ): IDocumentBody {
+    if (updateBody.blockSettings?.length) {
+        const byAnchor = new Map(body.blockSettings?.map((setting) => [setting.startIndex, setting]));
+        for (const entry of updateBody.blockSettings) {
+            const at = currentIndex + entry.startIndex;
+            if (entry.value === null) byAnchor.delete(at);
+            else byAnchor.set(at, { ...entry, startIndex: at });
+        }
+        if (byAnchor.size) body.blockSettings = [...byAnchor.values()].sort((left, right) => left.startIndex - right.startIndex);
+        else delete body.blockSettings;
+    }
     const removeTextRuns = updateTextRuns(body, updateBody, textLength, currentIndex, coverType);
     const removeParagraphs = updateParagraphs(body, updateBody, textLength, currentIndex, coverType);
     const removeSectionBreaks = updateSectionBreaks(body, updateBody, textLength, currentIndex, coverType);

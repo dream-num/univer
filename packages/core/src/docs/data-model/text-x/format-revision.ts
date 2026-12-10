@@ -21,6 +21,7 @@ import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
 import { updateAttribute } from './apply-utils/update-apply';
+import { captureBlockSettings } from './block-setting-revision';
 import { getFieldCodeEdit, isListNumberRevision, rejectFieldCodeEdit } from './field-code-revision';
 import { isTableFormatRevision, validTableFormatProperties } from './table-format-revision';
 import { getTextRunSlice } from './utils';
@@ -47,6 +48,14 @@ function validKey(target: FormatTarget, { key, parent }: Property): boolean {
 
 export function validFormatProperties(revision: IDocumentFormatRevision): boolean {
     if (!Array.isArray(revision.properties) || !revision.properties.length) return false;
+    if (revision.target === 'blockSetting') {
+        const [property] = revision.properties;
+        return revision.properties.length === 1 && !!property && !property.parent &&
+            (property.key === 'language' || property.key === 'backgroundColor') &&
+            (typeof property.before === 'string' || property.before === undefined) &&
+            (typeof property.after === 'string' || property.after === undefined) &&
+            property.before !== property.after && (property.previousRevisionId === undefined || typeof property.previousRevisionId === 'string');
+    }
     if (revision.target === 'fieldCode') return isListNumberRevision(revision) || !!getFieldCodeEdit(revision);
     if (isTableFormatRevision(revision)) return validTableFormatProperties(revision);
     return ['textRun', 'paragraph', 'section'].includes(revision.target) && Array.isArray(revision.properties) &&
@@ -98,6 +107,7 @@ function segmentItems<T extends IParagraph | ISectionBreak>(items: T[] | undefin
 export function captureFormatChanges(body: IDocumentBody, action: IRetainAction, source: number, result: number): FormatChange[] {
     const edit = action.body!;
     const { len } = action;
+    if (edit.blockSettings) return captureBlockSettings(body, edit, len, source, result);
     // TextX may include an empty inline-object slice alongside a run or section change.
     const emptyBlocks = !edit.customBlocks?.length && !body.customBlocks?.some((block) =>
         source <= block.startIndex && block.startIndex < source + len);
@@ -241,7 +251,13 @@ export function restoreFormatActions(body: IDocumentBody, revision: IDocumentFor
     for (const { start, end } of revision.spans) {
         if (offset < start) actions.push({ t: TextXActionType.RETAIN, len: start - offset });
         const update: IDocumentBody = { dataStream: '' };
-        if (revision.target === 'textRun') {
+        if (revision.target === 'blockSetting') {
+            const { key, before, after } = revision.properties[0];
+            if ((key === 'language' || key === 'backgroundColor') &&
+                (body.blockSettings?.find((entry) => entry.startIndex === start && entry.key === key)?.value ?? undefined) === after) {
+                update.blockSettings = [{ startIndex: 0, key, value: typeof before === 'string' ? before : null }];
+            }
+        } else if (revision.target === 'textRun') {
             const runs: ITextRun[] = [];
             visitRuns(getTextRunSlice(body, start, end, false) ?? [], [], end - start, (st, ed, run) => {
                 const style = restoreProperties(runStyle(run), revision.properties);

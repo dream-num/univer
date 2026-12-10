@@ -245,6 +245,14 @@ describe('master workbooks', () => {
         expect(detail.boleh_edit_sel_terkunci).toBe(false);
     });
 
+    it('reads a picture anchor whose column is a letter, as the server sends it', async () => {
+        const body = JSON.parse(JSON.stringify(fixture.detail));
+        body.data.lembar[0].tata_letak.gambar = [{ id: 'g1', dari: { kolom: 'C', baris: 11, dx: 12, dy: 5 }, lebar: 224, tinggi: 56, jenis: 'png' }];
+        const { client } = setup(() => json(body), 'tok');
+        const detail = await client.detailWorkbook(9001);
+        expect(detail.lembar[0].tata_letak.gambar[0].dari).toEqual({ kolom: 2, baris: 11, dx: 12, dy: 5 });
+    });
+
     it('accepts an empty layout map sent as a PHP empty array', async () => {
         const body = JSON.parse(JSON.stringify(fixture.detail));
         body.data.lembar[0].tata_letak.lebar_kolom = [];

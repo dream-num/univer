@@ -425,6 +425,15 @@ function parsePeta(raw: unknown, ctx: string): Record<string, number> {
     return out;
 }
 
+/** The server sends the anchor column as a letter ("C"); a plain number is also accepted. Result is a 0-based index. */
+function kolomGambar(o: Rec, ctx: string): number {
+    const v = o.kolom;
+    if (typeof v === 'string' && /^[A-Za-z]{1,3}$/.test(v)) {
+        return [...v.toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+    }
+    return reqNum(o, 'kolom', ctx);
+}
+
 function parseGambar(raw: unknown, ctx: string): IGambarLembar {
     if (!isRec(raw) || !isRec(raw.dari)) {
         throw kontrakGalat(`${ctx} bukan objek gambar`);
@@ -433,7 +442,7 @@ function parseGambar(raw: unknown, ctx: string): IGambarLembar {
     return {
         id: reqStr(raw, 'id', ctx),
         dari: {
-            kolom: reqNum(dari, 'kolom', `${ctx}.dari`),
+            kolom: kolomGambar(dari, `${ctx}.dari`),
             baris: reqNum(dari, 'baris', `${ctx}.dari`),
             dx: optNum(dari, 'dx', `${ctx}.dari`) ?? 0,
             dy: optNum(dari, 'dy', `${ctx}.dari`) ?? 0,

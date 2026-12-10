@@ -79,6 +79,19 @@ describe('render primitive raster cache', () => {
         });
     }
 
+    it.each([false, true])('stabilizes clipped document decorations only at scaled zoom (%s)', (scaled) => {
+        const nativeStroke = vi.spyOn(native, 'stroke');
+        const image = vi.spyOn(native, 'drawImage');
+        cache.draw(ctx, () => {
+            ctx.beginPath();
+            ctx.moveTo(12, 20);
+            ctx.lineTo(38, 20);
+            ctx.stroke();
+        }, { left: 3, right: 48, top: 2, bottom: 26 }, undefined, scaled);
+        expect(nativeStroke).toHaveBeenCalledTimes(scaled ? 0 : 1);
+        expect(image).toHaveBeenCalledTimes(scaled ? 1 : 0);
+    });
+
     it('reuses identical physical strokes after integral translations and restores the native context', () => {
         const stroke = vi.spyOn(native, 'stroke');
         const image = vi.spyOn(native, 'drawImage');
@@ -464,10 +477,12 @@ describe('render primitive raster cache', () => {
     }
 
     it.each([
+        { name: 'horizontal subpixel midpoint', scale: 1.5, x: 64.12499999, y: 1006, left: 0, cached: true },
+        { name: 'interior quarter-pixel position', scale: 1.5, x: 64.24999999, y: 1006, left: 0, cached: false },
         { name: 'Float32 baseline', scale: 1.7999999523162842, y: 1006.8999742269516, left: 0, cached: true },
         { name: 'quarter-pixel merged baseline', scale: 1.100000023841858, y: 259.05000323057175, textY: 427, left: 0, cached: true },
         { name: 'interior text', scale: 1.7999999523162842, y: 1006, left: 0, cached: false },
-    ])('stabilizes $name without rasterizing safe interior glyphs', ({ scale, y, textY = 22, left, cached }) => {
+    ])('stabilizes $name without rasterizing safe interior glyphs', ({ scale, x = 0, y, textY = 22, left, cached }) => {
         native.canvas.width = 3000;
         native.canvas.height = 3000;
         vi.spyOn(native, 'measureText').mockReturnValue({
@@ -478,7 +493,7 @@ describe('render primitive raster cache', () => {
         } as TextMetrics);
         const fill = vi.spyOn(native, 'fillText');
         const image = vi.spyOn(native, 'drawImage');
-        ctx.setTransform(scale, 0, 0, scale, 0, y);
+        ctx.setTransform(scale, 0, 0, scale, x, y);
         const paint = () => cache.draw(ctx, () => ctx.fillText('stable', 20, textY), {
             left,
             top: 0,
@@ -493,7 +508,7 @@ describe('render primitive raster cache', () => {
         }
         expect(fill).not.toHaveBeenCalled();
         const bitmap = image.mock.calls[0][0] as HTMLCanvasElement;
-        ctx.setTransform(scale, 0, 0, scale, 0, y + 174);
+        ctx.setTransform(scale, 0, 0, scale, x + 174, y + 174);
         paint();
         expect(image).toHaveBeenCalledTimes(2);
         expect(bitmap.getContext('2d')!.fillText).toHaveBeenCalledOnce();

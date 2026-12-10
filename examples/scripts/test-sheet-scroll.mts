@@ -37,15 +37,35 @@ try {
             const paint = await page.evaluate(() => window.scrollTest.fullPaint());
             assert.ok(paint.native > 0);
             assert.equal(paint.wrapped, 0, 'Unit-zoom full paints must bypass the glyph cache');
-            for (const zoom of [1, 0.75, 0.8, 1.25]) {
+            for (const zoom of [1, 0.75, 0.8, 0.9, 1.1, 1.25]) {
                 assert.equal(await page.evaluate((z) => window.scrollTest.zoom(z), zoom), zoom);
-                for (const [x, y] of [[0, 97], [87, 153], [0, 0]]) {
+                const full = await page.evaluate(() => window.scrollTest.fullPaint());
+                assert.ok(full.nativeShrinkGlyphs > 0, `Shrink-to-fit text bypassed native glyph painting at zoom ${zoom}`);
+                for (const [x, y] of [[0, 97], [43, 0], [87, 153], [0, 0]]) {
                     const actual = await page.evaluate(([x, y]) => window.scrollTest.scroll(x, y), [x, y]);
                     assert.deepEqual(actual, [x, y]);
                     await checkPixels();
                 }
             }
             assert.deepEqual(errors, []);
+            await page.close();
+        }
+        for (const dpr of [1.6, 2]) {
+            const page = await browser.newPage({ viewport: { width: 1370, height: 840 }, deviceScaleFactor: dpr });
+            await page.goto(`${server.resolvedUrls!.local[0]}?dense-shrink&runs=2`);
+            await page.waitForFunction(() => window.scrollTest, undefined, { timeout: 60_000 });
+            assert.equal(await page.evaluate(() => window.scrollTest.zoom(0.9)), 0.9);
+            const { redraws, shrunk } = await page.evaluate(() => window.scrollTest.scrollShrunkCells());
+            assert.ok(shrunk > 100, `Only ${shrunk} cells actually shrank`);
+            assert.equal(redraws, 0, 'Scrolled ordinary shrink-to-fit cells should repair the exposed strip');
+            for (const zoom of [0.75, 1]) {
+                assert.equal(await page.evaluate((z) => window.scrollTest.zoom(z), zoom), zoom);
+                for (const x of [43, 87, 0]) {
+                    assert.deepEqual(await page.evaluate((x) => window.scrollTest.scroll(x, 0), x), [x, 0]);
+                    const pixels = await page.evaluate(() => window.scrollTest.pixels());
+                    assert.ok(pixels.count <= 1 && pixels.maxDelta <= 5, JSON.stringify(pixels));
+                }
+            }
             await page.close();
         }
     } finally {

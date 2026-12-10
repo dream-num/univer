@@ -888,7 +888,9 @@ export class Spreadsheet extends SheetComponent {
             return repaintBounds;
         }
         const current = this._getScrollCacheState(mainCtx, viewportInfo);
-        const nativeClipRanges = this._fontExtension.getNativeTextClipRepairRanges(skeleton);
+        const zoom = this.getScene().getAncestorScale();
+        const canRepairGlyphs = current.scaleX === current.scaleY && (zoom.scaleX !== 1 || zoom.scaleY !== 1);
+        const nativeClipRanges = this._fontExtension.getNativeTextClipRepairRanges(skeleton, canRepairGlyphs);
         const columns = skeleton.columnWidthAccumulation;
         const rows = skeleton.rowHeightAccumulation;
         const headerX = skeleton.rowHeaderWidthAndMarginLeft;

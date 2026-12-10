@@ -160,9 +160,20 @@ export class Font extends SheetExtension {
         return parent?.getDocuments();
     }
 
-    getNativeTextClipRepairRanges(skeleton: SpreadsheetSkeleton): IRange[] {
+    getNativeTextClipRepairRanges(skeleton: SpreadsheetSkeleton, canRepairGlyphs = false): IRange[] {
         const ranges: IRange[] = [];
+        const repairGlyphs = canRepairGlyphs && this.constructor === Font;
         skeleton.nativeTextClipCache.forValue((row, column) => {
+            if (repairGlyphs) {
+                const font = skeleton.stylesCache.fontMatrix.getValue(row, column);
+                // A clipped, unrotated document repairs its glyphs at the damage edge.
+                // Expanding to every adjoining shrink-to-fit cell can invalidate the viewport.
+                if (font?.documentSkeleton && font.shrinkScale && font.wrapStrategy === WrapStrategy.CLIP
+                    && !font.vertexAngle && !font.centerAngle && !font.cellData?.fontRenderExtension
+                    && !font.documentSkeleton.getViewModel().getDataModel().getDrawingsOrder()?.length) {
+                    return;
+                }
+            }
             const cell = skeleton.getCellWithCoordByIndex(row, column, false);
             const range = skeleton.overflowCache.getValue(row, column)
                 ?? (cell.isMerged || cell.isMergedMainCell
@@ -534,7 +545,7 @@ export class Font extends SheetExtension {
                 this._primitiveCache.draw(
                     ctx,
                     () => this._renderDocuments(ctx, row, col, renderFontCtx, spreadsheetSkeleton.overflowCache),
-                    renderFontCtx.scaledText && fontCache.shrinkScale ? undefined : textClipBound,
+                    textClipBound,
                     renderFontCtx.textClipBound,
                     renderFontCtx.scaledText
                 );

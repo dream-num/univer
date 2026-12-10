@@ -25,16 +25,54 @@ const { univer, univerAPI } = createUniver({
     presets: [UniverSheetsCorePreset({ container: 'app' })],
 });
 const text = 'Rich text scroll sample';
-const runs = Number(new URLSearchParams(location.search).get('runs') ?? 1);
-const cells = Array.from({ length: 48 }, () => Array.from({ length: 20 }, (_, col) => richCell(text, runs, col === 0)));
+const params = new URLSearchParams(location.search);
+const denseShrink = params.has('dense-shrink');
+const runs = Number(params.get('runs') ?? 1);
+const cells = Array.from({ length: denseShrink ? 100 : 48 }, (_, row) => Array.from({ length: 20 }, (_, col) => {
+    const cell = richCell(denseShrink ? `R${row + 1} C${col + 1} · Sample text` : text, runs, denseShrink || col === 0);
+    if (denseShrink && row % 4 === 0 && col % 2 === 0) {
+        const styles = cell.p!.body!.textRuns!;
+        styles[0].ts!.ul = { s: BooleanNumber.TRUE };
+        styles[styles.length - 1].ts!.st = { s: BooleanNumber.TRUE };
+    }
+    return cell;
+}));
 const book = univerAPI.createWorkbook({
     id: 'scroll-test',
     sheetOrder: ['sheet'],
-    sheets: { sheet: { id: 'sheet', name: 'Rich text', rowCount: cells.length, columnCount: 20, defaultRowHeight: 27, defaultColumnWidth: 112, cellData: cells } },
+    sheets: { sheet: {
+        id: 'sheet',
+        name: 'Rich text',
+        rowCount: cells.length,
+        columnCount: 20,
+        defaultRowHeight: 27,
+        defaultColumnWidth: 112,
+        cellData: cells,
+        ...(denseShrink ? {
+            // Isolate text repairs from platform-specific gridline repainting.
+            showGridlines: BooleanNumber.FALSE,
+            mergeData: [{ startRow: 5, endRow: 20, startColumn: 0, endColumn: 8 }],
+        } : {}),
+    } },
 });
 const sheet = book.getActiveSheet();
 const renders = univer.__getInjector().get(IRenderManagerService);
 const settle = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+async function countFullRedraws(spreadsheet: Spreadsheet, draw: () => Promise<void>): Promise<number> {
+    const original = spreadsheet.refreshCacheCanvas;
+    let count = 0;
+    spreadsheet.refreshCacheCanvas = function (...args) {
+        count++;
+        return original.apply(this, args);
+    };
+    try {
+        await draw();
+        return count;
+    } finally {
+        spreadsheet.refreshCacheCanvas = original;
+    }
+}
 
 async function testSheet() {
     await document.fonts.ready;
@@ -50,19 +88,11 @@ async function testSheet() {
         return font.shrinkScale ?? 1;
     };
     const force = async () => {
-        const original = spreadsheet.refreshCacheCanvas;
-        let redraws = 0;
-        spreadsheet.refreshCacheCanvas = function (...args) {
-            redraws++;
-            return original.apply(this, args);
-        };
-        try {
+        const redraws = await countFullRedraws(spreadsheet, async () => {
             spreadsheet.makeForceDirty(true);
             await settle();
-            if (!redraws) throw new Error('Missing full redraw for the reference frame');
-        } finally {
-            spreadsheet.refreshCacheCanvas = original;
-        }
+        });
+        if (!redraws) throw new Error('Missing full redraw for the reference frame');
     };
     // Use the same glyphs and column on both sides of the actual font-dependent width threshold.
     async function findBoundary() {
@@ -88,14 +118,30 @@ async function testSheet() {
         const original = docs.render;
         let native = 0;
         let wrapped = 0;
+        let nativeShrinkGlyphs = 0;
         docs.render = function (ctx, ...args) {
-            if (ctx._context === ctx.canvas.getContext('2d')) native++;
+            const target = ctx.canvas.getContext('2d')!;
+            if (ctx._context === target) native++;
             else wrapped++;
-            return original.call(this, ctx, ...args);
+            const cell = spreadsheet.getSkeleton()!.stylesCache.fontMatrix.getValue(0, 0);
+            if (!cell?.shrinkScale || cell.documentSkeleton !== this.getSkeleton()) {
+                return original.call(this, ctx, ...args);
+            }
+            // Count glyphs painted on the sheet canvas, excluding offscreen bitmap generation.
+            const fillText = target.fillText;
+            target.fillText = function (...textArgs) {
+                nativeShrinkGlyphs++;
+                return fillText.apply(this, textArgs);
+            };
+            try {
+                return original.call(this, ctx, ...args);
+            } finally {
+                target.fillText = fillText;
+            }
         };
         try {
             await force();
-            return { native, wrapped };
+            return { native, wrapped, nativeShrinkGlyphs };
         } finally {
             docs.render = original;
         }
@@ -134,6 +180,20 @@ async function testSheet() {
     return {
         findBoundary,
         fullPaint,
+        scrollShrunkCells: async () => {
+            await force();
+            const redraws = await countFullRedraws(spreadsheet, async () => {
+                for (let i = 1; i <= 24; i++) {
+                    viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: Math.min(i, 24 - i) * 60 });
+                    await settle();
+                }
+            });
+            let shrunk = 0;
+            spreadsheet.getSkeleton()!.stylesCache.fontMatrix.forValue((_row, _col, font) => {
+                if (font.shrinkScale) shrunk++;
+            });
+            return { redraws, shrunk };
+        },
         pixels,
         width: () => sheet.getColumnWidth(0),
         scale: getShrink,

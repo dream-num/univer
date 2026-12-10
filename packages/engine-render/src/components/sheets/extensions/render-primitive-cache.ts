@@ -77,6 +77,13 @@ const TEXT_PROPERTIES = [
     'textRendering',
 ] as const;
 
+function canCrossTextRasterBoundary(position: number, boundary: number, coordinate: number, scale: number, translation: number): boolean {
+    const distance = Math.abs(position - boundary);
+    const product = coordinate * scale;
+    const precision = (Math.abs(product) + Math.abs(translation)) * 2 ** -23;
+    return distance <= precision && (distance !== 0 || Math.fround(Math.fround(product) + Math.fround(translation)) !== position);
+}
+
 /** Rasterize at a stable local origin, retaining the native physical resolution and antialiasing. */
 export class RenderPrimitiveCache extends Disposable {
     private readonly _bitmaps = new Map<string, IStrokeBitmap>();
@@ -228,7 +235,8 @@ export class RenderPrimitiveCache extends Disposable {
 
     private _stroke(native: CanvasRenderingContext2D, path: IStrokePath, args: unknown[]): void {
         const m = native.getTransform();
-        if (this._disposed || this._textClipBound || args.length || path.unsupported || path.points.length !== 2 || m.a !== m.d || m.a <= 0 || m.b || m.c
+        // At scaled zoom a document's decoration strokes also need translation-stable antialiasing.
+        if (this._disposed || (this._textClipBound && !this._stabilizeText) || args.length || path.unsupported || path.points.length !== 2 || m.a !== m.d || m.a <= 0 || m.b || m.c
             || native.shadowBlur || native.shadowOffsetX || native.shadowOffsetY
             || !['rgba(0, 0, 0, 0)', 'transparent', '#00000000'].includes(native.shadowColor)
             || (native.filter && native.filter !== 'none') || typeof native.strokeStyle !== 'string'
@@ -378,21 +386,20 @@ export class RenderPrimitiveCache extends Disposable {
             || py - metrics.actualBoundingBoxAscent * m.d > (clip?.bottom ?? native.canvas.height) + 2) {
             return;
         }
-        let unstableBaseline = false;
+        let unstablePosition = false;
         if (this._textClipBound) {
             if (this._stabilizeText) {
-                // Float32 multiply/add can cross a native quarter-pixel baseline after an integer scroll.
-                const phaseDistance = Math.abs(py - Math.round(py * 4) / 4);
-                const precision = (Math.abs((args[2] as number) * m.d) + Math.abs(m.f)) * 2 ** -23;
-                const roundedBaseline = Math.fround(Math.fround((args[2] as number) * m.d) + Math.fround(m.f));
-                unstableBaseline = phaseDistance <= precision && (phaseDistance !== 0 || roundedBaseline !== py);
+                // A Float32 transform can cross a glyph raster boundary after an integer scroll.
+                // Horizontal quarter-pixel positions switch at their midpoints (odd eighths).
+                unstablePosition = canCrossTextRasterBoundary(px, (Math.floor(px * 4) + 0.5) / 4, args[1] as number, m.a, m.e)
+                    || canCrossTextRasterBoundary(py, Math.round(py * 4) / 4, args[2] as number, m.d, m.f);
             }
             const left = px - metrics.actualBoundingBoxLeft * m.a;
             const right = px + metrics.actualBoundingBoxRight * m.a;
             const top = py - metrics.actualBoundingBoxAscent * m.d;
             const bottom = py + metrics.actualBoundingBoxDescent * m.d;
             const clip = this._textClipBound;
-            const nativeCoverage = !unstableBaseline && right > clip.left && left < clip.right && bottom > clip.top && top < clip.bottom;
+            const nativeCoverage = !unstablePosition && right > clip.left && left < clip.right && bottom > clip.top && top < clip.bottom;
             if (nativeCoverage
                 || right < clip.left - 2 || left > clip.right + 2 || bottom < clip.top - 2 || top > clip.bottom + 2) {
                 fallback();
@@ -406,7 +413,7 @@ export class RenderPrimitiveCache extends Disposable {
             return;
         }
         const direction = native.direction === 'inherit' ? (native.canvas.dir as 'ltr' | 'rtl') : native.direction;
-        if (this._textClipBound && !unstableBaseline) {
+        if (this._textClipBound && !unstablePosition) {
             const left = Math.max(0, Math.floor(px - metrics.actualBoundingBoxLeft * m.a) - 2);
             const top = Math.max(0, Math.floor(py - metrics.actualBoundingBoxAscent * m.d) - 2);
             const width = Math.min(native.canvas.width, Math.ceil(px + metrics.actualBoundingBoxRight * m.a) + 2) - left;

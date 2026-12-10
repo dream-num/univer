@@ -30,7 +30,7 @@ import type {
     INodePosition,
     IPoint,
 } from '@univerjs/engine-render';
-import { DataStreamTreeTokenType, PositionedObjectLayoutType } from '@univerjs/core';
+import { DataStreamTreeTokenType, mergeIntervals, PositionedObjectLayoutType } from '@univerjs/core';
 import { shouldUseInlineTextSelectionForDocsCustomBlockDrawing } from '@univerjs/docs';
 import {
     compareDocumentSkeletonNestedPagePathOrder,
@@ -43,6 +43,41 @@ import {
     Liquid,
 } from '@univerjs/engine-render';
 
+export function isDocVerticalTableCell(page: IDocumentSkeletonPage): boolean {
+    return page.cellTextDirection === 'tbRlV';
+}
+
+export function getDocRangeBorderBoxBottom(line: IDocumentSkeletonLine, top: number): number {
+    const { contentHeight, lineHeight, marginBottom, marginTop, paddingBottom, paddingTop } = line;
+    return contentHeight == null ? top + lineHeight - marginTop - marginBottom : top + paddingTop + contentHeight + paddingBottom;
+}
+
+function getMaterializedBodyIntervals(pages: IDocumentSkeletonPage[], start: number, end: number): [number, number][] {
+    const intervals: [number, number][] = [];
+    const include = (first: number, last: number) => {
+        const from = Math.max(first, start);
+        const to = Math.min(last, end);
+        if (from <= to) intervals.push([from, to]);
+    };
+    for (const page of pages) {
+        if (page.isMaterializationPlaceholder) continue;
+        // A projected glyph can share the trailing source boundary. A split cell
+        // or column can also own offsets outside the enclosing page's body lines.
+        include(page.st, page.ed + 1);
+        for (const table of page.skeTables?.values() ?? []) {
+            for (const row of table.rows) {
+                for (const cell of row.cells) {
+                    if (!cell.isMergedCellCovered) include(cell.st, cell.ed);
+                }
+            }
+        }
+        for (const group of page.skeColumnGroups?.values() ?? []) {
+            for (const column of group.columns) include(column.st, column.ed);
+        }
+    }
+    return mergeIntervals(intervals);
+}
+
 export function findDocRangeNodePositions(
     skeleton: DocumentSkeleton,
     startIndex: number,
@@ -51,18 +86,33 @@ export function findDocRangeNodePositions(
     pageIndex = -1
 ): { startPosition: INodePosition; endPosition: INodePosition } | undefined {
     const dataStream = skeleton.getViewModel?.().getDataModel?.().getSelfOrHeaderFooterModel?.(segmentId)?.getBody?.()?.dataStream as string | undefined;
-    let startPosition: Nullable<INodePosition>;
-    for (let index = startIndex; index <= endIndex && !startPosition; index++) {
-        if (dataStream && isStructuralControl(dataStream.charCodeAt(index))) continue;
-        startPosition = skeleton.findNodePositionByCharIndex(index, true, segmentId, pageIndex);
-    }
+    if (startIndex > endIndex) return;
+    const at = (index: number, isBack: boolean) => dataStream && isStructuralControl(dataStream.charCodeAt(index))
+        ? undefined
+        : skeleton.findNodePositionByCharIndex(index, isBack, segmentId, pageIndex);
+    let intervals: [number, number][] | undefined;
+    const findBoundary = (isBack: boolean) => {
+        const endpoint = isBack ? startIndex : endIndex;
+        const exact = at(endpoint, isBack);
+        if (exact || startIndex === endIndex) return exact;
 
-    let endPosition: Nullable<INodePosition>;
-    for (let index = endIndex; index >= startIndex && !endPosition; index--) {
-        if (dataStream && isStructuralControl(dataStream.charCodeAt(index))) continue;
-        endPosition = skeleton.findNodePositionByCharIndex(index, false, segmentId, pageIndex);
-    }
-
+        if (!intervals) {
+            const pages = segmentId ? undefined : skeleton.getSkeletonData?.()?.pages;
+            intervals = pages?.some((page) => page.isMaterializationPlaceholder)
+                ? getMaterializedBodyIntervals(pages, startIndex, endIndex)
+                : [[startIndex, endIndex]];
+        }
+        const step = isBack ? 1 : -1;
+        for (const [from, to] of isBack ? intervals : [...intervals].reverse()) {
+            const first = isBack ? Math.max(from, endpoint + 1) : Math.min(to, endpoint - 1);
+            for (let index = first; index >= from && index <= to; index += step) {
+                const position = at(index, isBack);
+                if (position) return position;
+            }
+        }
+    };
+    const startPosition = findBoundary(true);
+    const endPosition = findBoundary(false);
     if (!startPosition || !endPosition) return;
 
     // NodePositionConvertToCursor traverses a cell selection through one nested
@@ -300,7 +350,8 @@ export class NodePositionConvertToCursor {
 
     constructor(
         private _documentOffsetConfig: IDocumentOffsetConfig,
-        private _docSkeleton: DocumentSkeleton
+        private _docSkeleton: DocumentSkeleton,
+        private _renderMode: 'editor' | 'printing' = 'editor'
     ) {
         // super
     }
@@ -332,7 +383,7 @@ export class NodePositionConvertToCursor {
 
         // eslint-disable-next-line complexity
         this._selectionIterator(start, end, (start_sp, end_sp, isFirst, isLast, divide, line) => {
-            const { lineHeight, asc, paddingTop, paddingBottom, contentHeight, marginTop, marginBottom } = line;
+            const { asc, paddingTop } = line;
             const { glyphGroup, st } = divide;
             if (glyphGroup.length === 0) {
                 // The divide is empty, and no need to set selection.
@@ -364,7 +415,7 @@ export class NodePositionConvertToCursor {
 
             const collapsed = start === end;
             const rawAnchorGlyph = isStartBack ? (preGlyph ?? firstGlyph) : firstGlyph;
-            const anchorGlyph = this._getCaretGlyph(rawAnchorGlyph, glyphGroup, start_sp);
+            const anchorGlyph = this._getCaretGlyph(rawAnchorGlyph, glyphGroup);
             const caretAscent = anchorGlyph.bBox.fontAscent ?? anchorGlyph.bBox.ba;
             const caretDescent = anchorGlyph.bBox.fontDescent ?? anchorGlyph.bBox.bd;
             const selectedGlyphs = glyphGroup.slice(start_sp, end_sp + 1);
@@ -372,9 +423,7 @@ export class NodePositionConvertToCursor {
                 selectedGlyphs.length > 0 &&
                 selectedGlyphs.every((glyph) => this._isNonInlineDrawingGlyph(glyph));
             const borderBoxStartY = startY;
-            const borderBoxEndY = contentHeight == null
-                ? startY + lineHeight - marginTop - marginBottom
-                : startY + paddingTop + contentHeight + paddingBottom;
+            const borderBoxEndY = getDocRangeBorderBoxBottom(line, startY);
 
             if (start_sp === 0 && end_sp === glyphGroup.length - 1) {
                 borderBoxPosition = {
@@ -447,15 +496,18 @@ export class NodePositionConvertToCursor {
 
     private _getCaretGlyph(
         glyph: IDocumentSkeletonGlyph | undefined,
-        glyphGroup: IDocumentSkeletonGlyph[],
-        glyphIndex: number
+        glyphGroup: IDocumentSkeletonGlyph[]
     ): IDocumentSkeletonGlyph {
-        if (!glyph || !this._isNonInlineDrawingGlyph(glyph)) {
+        if (!glyph || (!this._isNonInlineDrawingGlyph(glyph) && !this._isCaretMarkerGlyph(glyph))) {
             return glyph!;
         }
 
-        const neighbor = this._findTextLikeGlyph(glyphGroup, glyphIndex - 1, -1) ??
-            this._findTextLikeGlyph(glyphGroup, glyphIndex + 1, 1);
+        const glyphIndex = glyphGroup.indexOf(glyph);
+        const previous = this._findTextLikeGlyph(glyphGroup, glyphIndex - 1, -1);
+        const next = this._findTextLikeGlyph(glyphGroup, glyphIndex + 1, 1);
+        const neighbor = glyph.raw === DataStreamTreeTokenType.CUSTOM_RANGE_START || glyph.raw === DataStreamTreeTokenType.PAGE_BREAK
+            ? next ?? previous
+            : previous ?? next;
 
         return neighbor ?? {
             ...glyph,
@@ -466,12 +518,18 @@ export class NodePositionConvertToCursor {
     private _findTextLikeGlyph(glyphGroup: IDocumentSkeletonGlyph[], startIndex: number, step: 1 | -1): IDocumentSkeletonGlyph | undefined {
         for (let index = startIndex; index >= 0 && index < glyphGroup.length; index += step) {
             const glyph = glyphGroup[index];
-            if (!this._isNonInlineDrawingGlyph(glyph)) {
+            if (!this._isNonInlineDrawingGlyph(glyph) && !this._isCaretMarkerGlyph(glyph)) {
                 return glyph;
             }
         }
 
         return undefined;
+    }
+
+    private _isCaretMarkerGlyph(glyph: IDocumentSkeletonGlyph): boolean {
+        return glyph.raw === DataStreamTreeTokenType.CUSTOM_RANGE_START ||
+            glyph.raw === DataStreamTreeTokenType.CUSTOM_RANGE_END ||
+            glyph.raw === DataStreamTreeTokenType.PAGE_BREAK;
     }
 
     private _isNonInlineDrawingGlyph(glyph: IDocumentSkeletonGlyph | undefined): boolean {
@@ -490,6 +548,10 @@ export class NodePositionConvertToCursor {
         const { segmentPage: endPage, pageType: endPageType } = endOrigin;
 
         if (startPageType !== endPageType) {
+            return false;
+        }
+
+        if (startOrigin.segmentId != null && endOrigin.segmentId != null && startOrigin.segmentId !== endOrigin.segmentId) {
             return false;
         }
 
@@ -671,6 +733,7 @@ export class NodePositionConvertToCursor {
             if (page == null) {
                 continue;
             }
+            this._liquid.alignPage(page, this._documentOffsetConfig.pageAlignmentWidth);
             const { headerId, footerId, pageWidth } = page;
             let segmentPage: Nullable<IDocumentSkeletonPage> = page;
 
@@ -684,7 +747,7 @@ export class NodePositionConvertToCursor {
             } else if (pageType === DocumentSkeletonPageType.CELL) {
                 segmentPage = path[0] === 'pages'
                     ? getPageFromPath(skeletonData, path)
-                    : getCellPageFromSegmentPath(skeletonData, page, path);
+                    : getCellPageFromSegmentPath(skeletonData, page, path, startPosition.segmentId);
             }
 
             if (segmentPage == null) {
@@ -733,7 +796,7 @@ export class NodePositionConvertToCursor {
                     break;
             }
 
-            if (segmentPage.cellTextDirection === 'tbRlV') {
+            if (isDocVerticalTableCell(segmentPage)) {
                 this._verticalCellOrigin = {
                     x: this._liquid.x - segmentPage.marginLeft,
                     y: this._liquid.y - segmentPage.marginTop,
@@ -876,7 +939,10 @@ export class NodePositionConvertToCursor {
 
         for (const { cell, row, table } of ancestors) {
             const sourceTableId = getTableIdAndSliceIndex(table.tableId).tableId;
-            const viewport = getDocsTableRenderViewport(getDocumentUnitId(skeleton), sourceTableId);
+            // Match Documents._drawTable: paper geometry excludes editor clipping and scrolling.
+            const viewport = this._renderMode === 'printing'
+                ? null
+                : getDocsTableRenderViewport(getDocumentUnitId(skeleton), sourceTableId);
             const hasHorizontalViewport = hasHorizontalTableViewport(viewport);
             const scrollLeft = hasHorizontalViewport ? viewport.scrollLeft : 0;
 
@@ -929,7 +995,8 @@ function clipPositionToHorizontalRange(position: IPosition, clip: Nullable<{ lef
 function getCellPageFromSegmentPath(
     skeletonData: Parameters<typeof getPageFromPath>[0],
     rootPage: IDocumentSkeletonPage,
-    path: (string | number)[]
+    path: (string | number)[],
+    segmentId?: string
 ): Nullable<IDocumentSkeletonPage> {
     if (path[0] === 'pages') {
         return null;
@@ -940,11 +1007,11 @@ function getCellPageFromSegmentPath(
     const headerPage = headerId == null ? null : skeletonData.skeHeaders.get(headerId)?.get(rootPage.headerLayoutKey ?? pageWidth);
     const footerPage = footerId == null ? null : skeletonData.skeFooters.get(footerId)?.get(rootPage.footerLayoutKey ?? pageWidth);
 
-    if (headerPage != null) {
+    if (headerPage != null && (segmentId == null || segmentId === headerId)) {
         segmentPages.push(headerPage);
     }
 
-    if (footerPage != null) {
+    if (footerPage != null && (segmentId == null || segmentId === footerId)) {
         segmentPages.push(footerPage);
     }
 

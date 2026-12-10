@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Islogical } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Islogical } from '../index';
 
 describe('Test islogical function', () => {
-    const testFunction = new Islogical(FUNCTION_NAMES_INFORMATION.ISLOGICAL);
+    let testFunction: Islogical;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISLOGICAL);
+    });
 
     describe('Islogical', () => {
         it('value logical', () => {

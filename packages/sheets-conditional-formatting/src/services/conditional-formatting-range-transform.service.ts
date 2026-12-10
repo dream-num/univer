@@ -49,7 +49,7 @@ export class ConditionalFormattingRangeTransformService {
         // the delta is applied to the original ranges: when the net coverage is unchanged (auto fill
         // or paste back into the same cells) the whole column/row type has to survive, even though
         // the intermediate subtract/add results are plain coordinates
-        return this._keepCoveredRangeType(merged, sourceRanges);
+        return this._keepCoveredRangeType(merged, [...sourceRanges, ...rangesToAdd]);
     }
 
     copyIntersectingRanges(sourceRanges: IRange[], sourceRange: IRange, targetAnchor: IRangeAnchor) {

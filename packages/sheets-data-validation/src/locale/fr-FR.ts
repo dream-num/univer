@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-data-validation': {
         operators: {
-            between: 'entre',
-            greaterThan: 'supérieur à',
-            greaterThanOrEqual: 'supérieur ou égal à',
-            lessThan: 'inférieur à',
-            lessThanOrEqual: 'inférieur ou égal à',
-            equal: 'égal à',
-            notEqual: 'différent de',
-            notBetween: 'pas entre',
+            between: 'Entre',
+            greaterThan: 'Supérieur à',
+            greaterThanOrEqual: 'Supérieur ou égal à',
+            lessThan: 'Inférieur à',
+            lessThanOrEqual: 'Inférieur ou égal à',
+            equal: 'Égal à',
+            notEqual: 'Différent de',
+            notBetween: 'Pas entre',
         },
         ruleName: {
             between: 'est entre {FORMULA1} et {FORMULA2}',
@@ -52,14 +52,14 @@ const locale: typeof enUS = {
         },
         date: {
             operators: {
-                between: 'entre',
-                greaterThan: 'après',
-                greaterThanOrEqual: 'le ou après',
-                lessThan: 'avant',
-                lessThanOrEqual: 'le ou avant',
-                equal: 'égal à',
-                notEqual: 'différent de',
-                notBetween: 'pas entre',
+                between: 'Entre',
+                greaterThan: 'Après',
+                greaterThanOrEqual: 'Le ou après',
+                lessThan: 'Avant',
+                lessThanOrEqual: 'Le ou avant',
+                equal: 'Égal à',
+                notEqual: 'Différent de',
+                notBetween: 'Pas entre',
             },
             ruleName: {
                 between: 'est entre {FORMULA1} et {FORMULA2}',
@@ -135,6 +135,11 @@ const locale: typeof enUS = {
         checkbox: {
             title: 'Case à cocher',
             error: 'Le contenu de cette cellule viole sa règle de validation',
+        },
+        permission: {
+            dialog: {
+                setStyleErr: 'La plage est protégée, et vous n\'avez pas la permission de définir les styles. Pour définir les styles, veuillez contacter le créateur.',
+            },
         },
     },
 };

@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'Przełącz filtr',
         },
         permission: {
-            filterErr: 'Nie masz uprawnień do używania filtra.',
+            filterErr: 'Zakres jest chroniony i nie masz uprawnień do filtrowania. Aby filtrować, skontaktuj się z twórcą.',
         },
         panel: {
             'clear-filter': 'Wyczyść filtr',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Tylko filtr',
             'search-placeholder': 'Użyj spacji do oddzielenia słów kluczowych',
             'select-all': 'Zaznacz wszystko',
+            'clear-selection': 'Wyczyść zaznaczenie',
+            'selection-count': 'Zaznaczono {0} z {1}',
             'input-values-placeholder': 'Wprowadź wartości',
             and: 'ORAZ',
             or: 'LUB',

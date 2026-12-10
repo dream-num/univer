@@ -19,15 +19,16 @@ import { Disposable, Inject, IUniverInstanceService, UniverInstanceType } from '
 import { ISheetRowFilteredService } from '@univerjs/engine-formula';
 import {
     getSheetCommandTarget,
-    INTERCEPTOR_POINT,
     SheetInterceptorService,
     ZebraCrossingCacheController,
 } from '@univerjs/sheets';
 import { filter, switchMap } from 'rxjs';
 import { TableManager } from '../models/table-manager';
 
+const EMPTY_ROW_SET: ReadonlySet<number> = new Set();
+
 export class TableFilterController extends Disposable {
-    private readonly _tableFilteredOutRows = new Map<string, Set<number>>();
+    private readonly _tableFilteredOutRows = new Map<string, Map<string, Set<number>>>();
 
     constructor(
         @Inject(TableManager) private _tableManager: TableManager,
@@ -50,9 +51,10 @@ export class TableFilterController extends Disposable {
     }
 
     initTableHiddenRowIntercept() {
-        this.disposeWithMe(this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+        this.disposeWithMe(this._sheetInterceptorService.interceptRowFiltered({
             // Priority must be higher than sheet filtering, because filtering has no next, and those below filtering will not trigger interceptor
             priority: 100,
+            mayFilterRows: (unitId, subUnitId) => this._getTableFilteredOutRows(unitId, subUnitId).size > 0,
             handler: (filtered, rowLocation, next) => {
                 if (filtered) {
                     return true;
@@ -124,19 +126,21 @@ export class TableFilterController extends Disposable {
             }
         });
 
-        this._tableFilteredOutRows.set(this._getSheetKey(unitId, subUnitId), filteredOutRows);
-    }
-
-    private _getTableFilteredOutRows(unitId: string, subUnitId: string): Set<number> {
-        const key = this._getSheetKey(unitId, subUnitId);
-        if (!this._tableFilteredOutRows.has(key)) {
-            this._refreshTableFilteredOutRows(unitId, subUnitId);
+        let rowsBySubUnit = this._tableFilteredOutRows.get(unitId);
+        if (!rowsBySubUnit) {
+            rowsBySubUnit = new Map();
+            this._tableFilteredOutRows.set(unitId, rowsBySubUnit);
         }
-        return this._tableFilteredOutRows.get(key) ?? new Set();
+        rowsBySubUnit.set(subUnitId, filteredOutRows);
     }
 
-    private _getSheetKey(unitId: string, subUnitId: string): string {
-        return `${unitId}|${subUnitId}`;
+    private _getTableFilteredOutRows(unitId: string, subUnitId: string): ReadonlySet<number> {
+        const rows = this._tableFilteredOutRows.get(unitId)?.get(subUnitId);
+        if (rows) {
+            return rows;
+        }
+        this._refreshTableFilteredOutRows(unitId, subUnitId);
+        return this._tableFilteredOutRows.get(unitId)?.get(subUnitId) ?? EMPTY_ROW_SET;
     }
 
     override dispose(): void {

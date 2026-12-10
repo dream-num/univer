@@ -16,11 +16,12 @@
 
 import type { ICellData, Injector, IWorkbookData } from '@univerjs/core';
 import { BooleanNumber, CellValueType, LocaleType, ObjectMatrix } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
 import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
+import type { Aggregate } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
@@ -28,12 +29,11 @@ import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { RangeReferenceObject } from '../../../../engine/reference-object/range-reference-object';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Aggregate } from '../index';
 
 const getTestWorkbookData = (): IWorkbookData => {
     return {
@@ -140,15 +140,14 @@ describe('Test aggregate', () => {
     let calculate: (formula: string) => (string | number | boolean | null)[][] | string | number | boolean;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed(getTestWorkbookData());
+        const testBed = createIndexedFormulaTestBed(getTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
 
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
 
@@ -179,10 +178,6 @@ describe('Test aggregate', () => {
             sheetItem.columnCount,
             testBed.sheetId,
             testBed.unitId
-        );
-
-        functionService.registerExecutors(
-            new Aggregate(FUNCTION_NAMES_MATH.AGGREGATE)
         );
 
         calculate = (formula: string) => {
@@ -430,9 +425,8 @@ describe('Test aggregate', () => {
 });
 
 describe('Finite median midpoints', () => {
-    const aggregate = new Aggregate(FUNCTION_NAMES_MATH.AGGREGATE);
-
     it('computes AGGREGATE median from real cell references', () => {
+        const aggregate = getRegisteredFunction<Aggregate>(FUNCTION_NAMES_MATH.AGGREGATE);
         for (const sign of [1, -1]) {
             const cellData = new ObjectMatrix<ICellData>();
             for (let row = 0; row < 2; row++) cellData.setValue(row, 0, { v: sign * Number.MAX_VALUE, t: CellValueType.NUMBER });

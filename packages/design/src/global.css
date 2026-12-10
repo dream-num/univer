@@ -1,3 +1,120 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+[data-u-comp='toaster'] {
+    --toast-default-offset: theme('spacing.6');
+    --toast-top: var(--toast-default-offset);
+    --toast-right: var(--toast-default-offset);
+    --toast-bottom: var(--toast-default-offset);
+    --toast-left: var(--toast-default-offset);
+    position: fixed;
+    z-index: 2147483647;
+    display: flex;
+    flex-direction: column;
+    gap: var(--toast-gap, theme('spacing[3.5]'));
+    width: min(theme('maxWidth.sm'), calc(100% - var(--toast-left) - var(--toast-right)));
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    pointer-events: none;
+}
+
+[data-u-comp='toaster'][data-y-position='top'] {
+    top: var(--toast-top);
+}
+[data-u-comp='toaster'][data-y-position='bottom'] {
+    bottom: var(--toast-bottom);
+    flex-direction: column-reverse;
+}
+[data-u-comp='toaster'][data-x-position='left'] {
+    left: var(--toast-left);
+}
+[data-u-comp='toaster'][data-x-position='right'] {
+    right: var(--toast-right);
+}
+[data-u-comp='toaster'][data-x-position='center'] {
+    left: 50%;
+    transform: translateX(-50%);
+}
+[data-u-comp='toaster'] > li {
+    box-sizing: border-box;
+    width: 100%;
+    pointer-events: auto;
+}
+[data-u-comp='toaster'][data-expanded='false'] > li:not(:first-child) {
+    position: absolute;
+    transform: translateY(calc(var(--toast-index) * theme('spacing[1.5]'))) scale(calc(1 - var(--toast-index) * 0.035));
+    transform-origin: center top;
+}
+[data-u-comp='toaster'][data-expanded='false'][data-y-position='bottom'] > li:not(:first-child) {
+    bottom: 0;
+    transform: translateY(calc(var(--toast-index) * -1 * theme('spacing[1.5]')))
+        scale(calc(1 - var(--toast-index) * 0.035));
+    transform-origin: center bottom;
+}
+@media (prefers-reduced-motion: no-preference) {
+    [data-u-comp='toaster'] > li {
+        transition: transform 160ms ease-out;
+    }
+}
+[data-u-comp='toaster'] > [data-visible='false'] {
+    display: none;
+}
+[data-u-comp='toaster'][data-theme] > li[data-styled='true'] {
+    @apply univer-flex univer-items-center univer-gap-2 univer-p-4;
+    background-color: var(--univer-gray-0, Canvas) !important;
+    color: var(--univer-gray-900, CanvasText);
+    border: 1px solid var(--univer-gray-200, ButtonFace);
+}
+[data-u-comp='toaster'][data-expanded='false'] > li:not(:first-child) > * {
+    visibility: hidden;
+}
+
+[data-u-comp='toaster'][data-theme] > li[data-visible='false'][data-styled] {
+    display: none;
+}
+[data-u-comp='toaster'] [data-content] {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+[data-u-comp='toaster'] [data-icon] > svg {
+    @apply univer-size-4;
+}
+[data-u-comp='toaster'] [data-rich-colors='true'][data-type='success'] {
+    border-inline-start: 3px solid var(--univer-green-600) !important;
+}
+[data-u-comp='toaster'] [data-rich-colors='true'][data-type='error'] {
+    border-inline-start: 3px solid var(--univer-red-600) !important;
+}
+[data-u-comp='toaster'] [data-rich-colors='true'][data-type='warning'] {
+    border-inline-start: 3px solid var(--univer-yellow-600) !important;
+}
+[data-u-comp='toaster'] [data-rich-colors='true'][data-type='info'] {
+    border-inline-start: 3px solid var(--univer-primary-600) !important;
+}
+[data-u-comp='toaster'][data-theme='dark'] > li:not([data-invert='true']),
+[data-u-comp='toaster'][data-theme='light'] > li[data-invert='true'] {
+    color-scheme: dark;
+    background: var(--univer-gray-700, Canvas) !important;
+    border-color: var(--univer-gray-600, ButtonFace) !important;
+    color: var(--univer-gray-0, CanvasText);
+}
+[data-u-comp='toaster'][data-theme='dark'] > li:not([data-invert='true']) [data-title],
+[data-u-comp='toaster'][data-theme='light'] [data-invert='true'] [data-title] {
+    color: var(--univer-gray-0, CanvasText) !important;
+}
+[data-u-comp='toaster'][data-theme='dark'] > li:not([data-invert='true']) [data-description],
+[data-u-comp='toaster'][data-theme='light'] [data-invert='true'] [data-description] {
+    color: var(--univer-gray-200, CanvasText) !important;
+}
+@media (max-width: 600px) {
+    [data-u-comp='toaster'] {
+        --toast-default-offset: theme('spacing.4');
+        --toast-top: var(--toast-mobile-top, var(--toast-default-offset)) !important;
+        --toast-right: var(--toast-mobile-right, var(--toast-default-offset)) !important;
+        --toast-bottom: var(--toast-mobile-bottom, var(--toast-default-offset)) !important;
+        --toast-left: var(--toast-mobile-left, var(--toast-default-offset)) !important;
+    }
+}

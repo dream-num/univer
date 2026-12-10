@@ -23,7 +23,9 @@ import { FRange } from '@univerjs/sheets/facade';
  */
 export interface IFRangeEngineFormulaMixin {
     /**
-     * Get formula errors in the current range
+     * Read stored formula errors in this range without recalculating.
+     * Includes cells with a formula, a shared-formula ID, or a recorded array-formula result.
+     * Skips standalone cached error values and formulas that return literal text such as `="#DIV/0!"`.
      * @returns {ISheetFormulaError[]} Array of formula errors in the range
      * @example
      * ```typescript

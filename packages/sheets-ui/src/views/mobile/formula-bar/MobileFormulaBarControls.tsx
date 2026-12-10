@@ -63,7 +63,7 @@ export function MobileFormulaBarOverlays(props: IMobileFormulaBarOverlayProps) {
                     className="
                       univer-absolute univer-inset-x-0 univer-bottom-full univer-z-20 univer-box-border univer-flex
                       univer-items-center univer-gap-0 univer-overflow-x-auto univer-bg-gray-0 univer-px-0
-                      univer-shadow-[0_-4px_12px_rgba(0,0,0,0.08)]
+                      univer-shadow-sm
                       dark:!univer-bg-gray-800
                     "
                     style={{ height: MOBILE_FORMULA_OPERATOR_BAR_HEIGHT, scrollbarWidth: 'none', touchAction: 'pan-x' }}

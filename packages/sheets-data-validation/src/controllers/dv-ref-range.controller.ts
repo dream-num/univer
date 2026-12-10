@@ -17,9 +17,13 @@
 import type { ISheetDataValidationRule } from '@univerjs/core';
 import type { IRemoveDataValidationMutationParams, IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
-import { Disposable, Inject, Injector, isRangesEqual, toDisposable } from '@univerjs/core';
+import { Disposable, Inject, Injector, isRangesEqual, Rectangle, toDisposable } from '@univerjs/core';
 import { DataValidatorRegistryService, RemoveDataValidationMutation, UpdateDataValidationMutation, UpdateRuleType } from '@univerjs/data-validation';
-import { handleCommonDefaultRangeChangeWithEffectRefCommands, RefRangeService } from '@univerjs/sheets';
+import {
+    EffectRefRangId,
+    handleCommonDefaultRangeChangeWithEffectRefCommands,
+    RefRangeService,
+} from '@univerjs/sheets';
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { removeDataValidationUndoFactory } from '../commands/commands/data-validation.command';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
@@ -119,7 +123,8 @@ export class DataValidationRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     formula1.text,
-                    (newFormulaString) => handleFormulaChange('formula1', newFormulaString)
+                    (newFormulaString) => handleFormulaChange('formula1', newFormulaString),
+                    rule.ranges
                 );
                 disposeSet.add(() => disposable.dispose());
             }
@@ -129,7 +134,8 @@ export class DataValidationRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     formula2.text,
-                    (newFormulaString) => handleFormulaChange('formula2', newFormulaString)
+                    (newFormulaString) => handleFormulaChange('formula2', newFormulaString),
+                    rule.ranges
                 );
                 disposeSet.add(() => disposable.dispose());
             }
@@ -138,8 +144,17 @@ export class DataValidationRefRangeController extends Disposable {
 
     register(unitId: string, subUnitId: string, rule: ISheetDataValidationRule) {
         const handleRangeChange = (commandInfo: EffectRefRangeParams) => {
+            if (commandInfo.id === EffectRefRangId.ReorderRangeCommandId) {
+                return { redos: [], undos: [] };
+            }
             const oldRanges = [...rule.ranges];
             const resultRangesOrigin = oldRanges.map((range) => {
+                if (commandInfo.id === EffectRefRangId.MoveRangeCommandId && commandInfo.params) {
+                    const { fromSubUnitId, toSubUnitId, fromRange, toRange } = commandInfo.params;
+                    if (fromSubUnitId && toSubUnitId && fromSubUnitId !== toSubUnitId) {
+                        return Rectangle.subtract(range, subUnitId === fromSubUnitId ? fromRange : toRange);
+                    }
+                }
                 return handleCommonDefaultRangeChangeWithEffectRefCommands(range, commandInfo);
             }).filter((range) => !!range);
             const resultRanges = resultRangesOrigin.flat();

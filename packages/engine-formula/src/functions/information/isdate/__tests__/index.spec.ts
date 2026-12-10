@@ -15,17 +15,22 @@
  */
 
 import { DateSystem, LocaleType } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Isdate } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Isdate } from '../index';
 
 describe('Test isdate function', () => {
-    const testFunction = new Isdate(FUNCTION_NAMES_INFORMATION.ISDATE);
+    let testFunction: Isdate;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISDATE);
+    });
 
     describe('Isdate', () => {
         it('value is normal', () => {
@@ -55,7 +60,7 @@ describe('Test isdate function', () => {
         });
 
         it('uses the date system without using the formula locale for parsing', () => {
-            const localizedFunction = new Isdate(FUNCTION_NAMES_INFORMATION.ISDATE);
+            const localizedFunction = getRegisteredFunction<Isdate>(FUNCTION_NAMES_INFORMATION.ISDATE);
             localizedFunction.setLocale(LocaleType.FR_FR);
 
             expect(getObjectValue(localizedFunction.calculate(StringValueObject.create('31/01/2024')))).toBe(false);

@@ -18,6 +18,7 @@ import type {
     DocumentDataModel,
     ICustomBlock,
     ICustomDecorationForInterceptor,
+    ICustomRange,
     ICustomRangeForInterceptor,
     ICustomTable,
     IDisposable,
@@ -565,6 +566,14 @@ export class DocumentViewModel implements IDisposable {
 
     private _lastTextRun: Nullable<IDocumentLayoutTextRun> = null;
 
+    private _customRangeLookup?: {
+        ranges: ICustomRange[];
+        revision: number;
+        lowerBound: number;
+        upperBound: number;
+        range?: ICustomRange;
+    };
+
     private _editArea: DocumentEditArea = DocumentEditArea.BODY;
 
     private readonly _editAreaChange$ = new BehaviorSubject<Nullable<DocumentEditArea>>(null);
@@ -593,6 +602,10 @@ export class DocumentViewModel implements IDisposable {
         this._buildHeaderFooterViewModel();
     }
 
+    hasCustomRangeInterceptor(): boolean {
+        return this._interceptor != null;
+    }
+
     registerCustomRangeInterceptor(interceptor: ICustomRangeInterceptor): IDisposable {
         this._interceptor = interceptor;
 
@@ -617,6 +630,7 @@ export class DocumentViewModel implements IDisposable {
         this._headingSections = null;
         this._collapsedHeadingSections = null;
         this._lastTextRun = null;
+        this._customRangeLookup = undefined;
         // this._headerTreeMap.clear();
         this._noteTreeMap.forEach((viewModel) => viewModel.dispose());
         this._noteTreeMap.clear();
@@ -655,28 +669,46 @@ export class DocumentViewModel implements IDisposable {
         if (snapshot.documentStyle.documentFlavor !== DocumentFlavor.MODERN) {
             return [];
         }
-        this._headingSections ??= getHeadingSections(this._children, (index) => {
-            const paragraph = this.getParagraph(index);
+        if (this._headingSections) {
+            return this._headingSections;
+        }
+        const namedStyles = new Map<string, IParagraphStyle['namedStyleType']>();
+        const paragraphs = this.getBody()?.paragraphs ?? [];
+        this._headingSections = getHeadingSections(this._children, (index) => {
+            const paragraph = this._metadataCachesDirty
+                ? findByStartIndex(paragraphs, index, this._paragraphsOrdered)
+                : this._paragraphCache.get(index);
             if (!paragraph?.styleId || paragraph.paragraphStyle?.namedStyleType != null) {
                 return paragraph;
             }
-            return {
-                ...paragraph,
-                paragraphStyle: resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, {
+            // Heading hierarchy only requires the inherited role. Thousands of body
+            // paragraphs may share one style, including a style with no heading role.
+            if (!namedStyles.has(paragraph.styleId)) {
+                namedStyles.set(paragraph.styleId, resolveDocumentParagraphStyle(snapshot.documentStyle, undefined, {
                     styles: snapshot.styles,
                     paragraphStyleId: paragraph.styleId,
-                }),
-            };
+                }).namedStyleType);
+            }
+            const namedStyleType = namedStyles.get(paragraph.styleId);
+            return namedStyleType == null ? paragraph : { ...paragraph, paragraphStyle: { namedStyleType } };
         });
         return this._headingSections;
+    }
+
+    getCollapsedHeadingSections(): readonly IHeadingSection[] {
+        if (this.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.MODERN ||
+            !this.getBody()?.paragraphs?.some((paragraph) => paragraph.headingCollapsed)) {
+            return [];
+        }
+        return this.getHeadingSections().filter((heading) => heading.collapsed);
     }
 
     getCollapsedHeadingAtOffset(offset: number): IHeadingSection | undefined {
         if (!this._collapsedHeadingSections) {
             this._collapsedHeadingSections = [];
-            for (const section of this.getHeadingSections()) {
+            for (const section of this.getCollapsedHeadingSections()) {
                 const previous = this._collapsedHeadingSections[this._collapsedHeadingSections.length - 1];
-                if (section.collapsed && section.endOffset > section.startOffset &&
+                if (section.endOffset > section.startOffset &&
                     (!previous || section.startOffset >= previous.endOffset)) {
                     this._collapsedHeadingSections.push(section);
                 }
@@ -964,12 +996,33 @@ export class DocumentViewModel implements IDisposable {
             return;
         }
 
+        const revision = this._documentDataModel.getMutationRevision();
+        const cached = this._customRangeLookup;
+        if (cached?.ranges === customRanges && cached.revision === revision &&
+            index > cached.lowerBound && index < cached.upperBound &&
+            (!cached.range || (index >= cached.range.startIndex && index <= cached.range.endIndex))) {
+            return cached.range;
+        }
+
+        let lowerBound = -Infinity;
+        let upperBound = Infinity;
+        let range: ICustomRange | undefined;
         for (let i = 0, customRangesLen = customRanges.length; i < customRangesLen; i++) {
             const customRange = customRanges[i];
             if (index >= customRange.startIndex && index <= customRange.endIndex) {
-                return customRange;
+                range = customRange;
+                break;
+            }
+            // Earlier overlapping ranges keep their original array priority.
+            if (customRange.endIndex < index) {
+                lowerBound = Math.max(lowerBound, customRange.endIndex);
+            }
+            if (customRange.startIndex > index) {
+                upperBound = Math.min(upperBound, customRange.startIndex);
             }
         }
+        this._customRangeLookup = { ranges: customRanges, revision, lowerBound, upperBound, range };
+        return range;
     }
 
     getCustomRange(index: number): Nullable<ICustomRangeForInterceptor> {
@@ -1004,6 +1057,7 @@ export class DocumentViewModel implements IDisposable {
 
     private _buildAllCache() {
         this._metadataCachesDirty = false;
+        this._customRangeLookup = undefined;
         this._lastTextRun = null;
         this._buildTextRunsCache();
         this._buildParagraphCache();

@@ -1,0 +1,271 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { IWorkbookData, Workbook } from '@univerjs/core';
+import type { ReactNode } from 'react';
+import { ICommandService, IUniverInstanceService, LocaleType, SheetTypes, Univer, UniverInstanceType } from '@univerjs/core';
+import { IDefinedNamesService, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import { SheetPermissionCheckController, SheetsSelectionsService } from '@univerjs/sheets';
+import { ILayoutService, RediContext } from '@univerjs/ui';
+import { act, useLayoutEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DefinedName } from '../DefinedName';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const UNIT_ID = 'name-box-unit';
+const SHEET_ID = 'sheet1';
+const disposals: Array<() => void> = [];
+
+function createTestBed(withWorkbook = true) {
+    const univer = new Univer();
+    const injector = univer.__getInjector();
+    univer.registerPlugin(UniverFormulaEnginePlugin, { notExecuteFormula: true });
+    injector.add([SheetsSelectionsService]);
+    injector.add([ILayoutService, { useValue: { focus: vi.fn() } as never }]);
+    injector.add([SheetPermissionCheckController, { useValue: { permissionCheckWithoutRange: vi.fn(() => false) } as never }]);
+
+    const instanceService = injector.get(IUniverInstanceService);
+    const definedNames = injector.get(IDefinedNamesService);
+    const selections = injector.get(SheetsSelectionsService);
+    const commandService = injector.get(ICommandService);
+    const executeCommand = vi.spyOn(commandService, 'executeCommand');
+    const syncExecuteCommand = vi.spyOn(commandService, 'syncExecuteCommand');
+
+    function createWorkbook(id = UNIT_ID) {
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id,
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: id,
+            sheetOrder: [SHEET_ID, 'sheet2', 'chart'],
+            styles: {},
+            sheets: {
+                [SHEET_ID]: { id: SHEET_ID, name: 'Sheet1', cellData: {} },
+                sheet2: { id: 'sheet2', name: 'Sheet2', cellData: {} },
+                chart: { id: 'chart', name: 'Chart', type: SheetTypes.CHART, cellData: {} },
+            },
+        });
+        instanceService.focusUnit(id);
+        return workbook;
+    }
+
+    const workbook = withWorkbook ? createWorkbook() : undefined;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let mounted = true;
+
+    function render(children: ReactNode = <DefinedName disable={false} />) {
+        act(() => root.render(<RediContext.Provider value={{ injector }}>{children}</RediContext.Provider>));
+    }
+
+    function setRange(row = 11, column = 2, unitId = UNIT_ID, sheetId = SHEET_ID) {
+        const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+        selections.setSelections(unitId, sheetId, [{ range, primary: null, style: null }]);
+        definedNames.setCurrentRange({ unitId, sheetId, range });
+    }
+
+    function input() {
+        return container.querySelector<HTMLInputElement>('[data-u-comp="defined-name"] input')!;
+    }
+
+    function unmount() {
+        if (mounted) {
+            act(() => root.unmount());
+            mounted = false;
+        }
+    }
+
+    disposals.push(() => {
+        unmount();
+        container.remove();
+        univer.dispose();
+    });
+
+    return { univer, injector, workbook, createWorkbook, instanceService, definedNames, setRange, render, input, unmount, executeCommand, syncExecuteCommand };
+}
+
+function MountBoundary({ onMounted, children }: { onMounted: () => void; children: ReactNode }) {
+    useLayoutEffect(onMounted, [onMounted]);
+    return children;
+}
+
+function typeValue(input: HTMLInputElement, value: string) {
+    act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+}
+
+afterEach(() => {
+    disposals.splice(0).reverse().forEach((dispose) => dispose());
+    vi.restoreAllMocks();
+});
+
+describe('DefinedName initial UI state', () => {
+    it('shows a pre-mount range in the first committed UI without issuing commands', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        let initialValue: string | undefined;
+        bed.render(
+            <MountBoundary onMounted={() => { initialValue = bed.input().value; }}>
+                <DefinedName disable={false} />
+            </MountBoundary>
+        );
+
+        expect(initialValue).toBe('C12');
+        expect(bed.input().value).toBe('C12');
+        expect(bed.executeCommand).not.toHaveBeenCalled();
+        expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+
+    it('resolves a pre-mount named range using the current selections', () => {
+        const bed = createTestBed();
+        bed.definedNames.registerDefinedName(UNIT_ID, { id: 'sales', name: 'Sales', formulaOrRefString: 'Sheet1!$C$12' });
+        bed.setRange();
+        bed.render();
+        expect(bed.input().value).toBe('Sales');
+    });
+
+    it('initializes a disabled name box without enabling editing', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render(<DefinedName disable />);
+        expect(bed.input().value).toBe('C12');
+        expect(bed.input().disabled).toBe(true);
+        expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('does not invent a range before a valid snapshot exists (workbook: %s)', (withWorkbook) => {
+        const bed = createTestBed(withWorkbook);
+        bed.render();
+        expect(bed.input().value).toBe('');
+    });
+
+    it.each([
+        ['another-unit', SHEET_ID],
+        [UNIT_ID, 'sheet2'],
+    ])('ignores a snapshot from another context %s/%s', (unitId, sheetId) => {
+        const bed = createTestBed();
+        bed.definedNames.setCurrentRange({ unitId, sheetId, range: { startRow: 11, endRow: 11, startColumn: 2, endColumn: 2 } });
+        bed.render();
+        expect(bed.input().value).toBe('');
+        act(() => bed.setRange());
+        expect(bed.input().value).toBe('C12');
+        act(() => bed.definedNames.setCurrentRange({ unitId, sheetId, range: { startRow: 19, endRow: 19, startColumn: 4, endColumn: 4 } }));
+        expect(bed.input().value).toBe('C12');
+    });
+
+    it('reconciles a range changed after rendering but before the passive subscription', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render(
+            <MountBoundary onMounted={() => bed.setRange(12, 3)}>
+                <DefinedName disable={false} />
+            </MountBoundary>
+        );
+        expect(bed.input().value).toBe('D13');
+    });
+
+    it('continues receiving ranges and releases its subscription on unmount', () => {
+        const bed = createTestBed();
+        const subscribe = vi.spyOn(bed.definedNames.currentRange$, 'subscribe');
+        bed.setRange();
+        bed.render();
+        act(() => bed.setRange(13, 4));
+        expect(bed.input().value).toBe('E14');
+        const subscription = subscribe.mock.results[0].value;
+        expect(subscription.closed).toBe(false);
+        bed.unmount();
+        expect(subscription.closed).toBe(true);
+    });
+
+    it('reads the latest snapshot after the name box is removed and mounted again', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render();
+        bed.render(null);
+        bed.setRange(14, 5);
+        bed.render();
+        expect(bed.input().value).toBe('F15');
+    });
+
+    it('reads the live workbook when it changes without a parent rerender', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render();
+        act(() => {
+            bed.createWorkbook('second-unit');
+            bed.definedNames.registerDefinedName('second-unit', { id: 'costs', name: 'Costs', formulaOrRefString: 'Sheet1!$D$13' });
+            bed.setRange(12, 3, 'second-unit');
+        });
+        expect(bed.input().value).toBe('Costs');
+    });
+
+    it('clears the prior worksheet value when its new context has no valid snapshot', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render();
+        act(() => bed.setRange());
+        act(() => bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId('sheet2')!));
+        expect(bed.input().value).toBe('');
+        act(() => bed.setRange(12, 3, UNIT_ID, 'sheet2'));
+        expect(bed.input().value).toBe('D13');
+    });
+
+    it('keeps non-grid worksheets blank and disabled when a current range exists', () => {
+        const bed = createTestBed();
+        bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId('chart')!);
+        bed.setRange(11, 2, UNIT_ID, 'chart');
+        bed.render();
+        expect(bed.input().value).toBe('');
+        expect(bed.input().disabled).toBe(true);
+        expect(bed.executeCommand).not.toHaveBeenCalled();
+        expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+
+    it('restores the current grid range after switching through a non-grid worksheet', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render();
+        act(() => bed.setRange());
+        expect(bed.input().value).toBe('C12');
+        act(() => bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId('chart')!));
+        expect(bed.input().value).toBe('');
+        expect(bed.input().disabled).toBe(true);
+        act(() => bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId(SHEET_ID)!));
+        expect(bed.input().value).toBe('C12');
+        expect(bed.input().disabled).toBe(false);
+        expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+
+    it('preserves an editing draft across unrelated renders and restores the current range on Escape', () => {
+        const bed = createTestBed();
+        bed.setRange();
+        bed.render();
+        // Keep this test independent of initial reconciliation.
+        act(() => bed.setRange());
+        typeValue(bed.input(), 'Draft');
+        expect(bed.input().value).toBe('Draft');
+        bed.render();
+        expect(bed.input().value).toBe('Draft');
+        act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+        expect(bed.input().value).toBe('C12');
+        expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+});

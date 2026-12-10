@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelOddlyield } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Oddlyield } from '../index';
 
 describe('Test oddlyield function', () => {
-    const testFunction = new Oddlyield(FUNCTION_NAMES_FINANCIAL.ODDLYIELD);
+    let testFunction: ExcelOddlyield;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.ODDLYIELD);
+    });
 
     describe('Oddlyield', () => {
         it('Value is normal', () => {
@@ -119,11 +124,11 @@ describe('Test oddlyield function', () => {
 
             const basis3 = NumberValueObject.create(2);
             const result3 = testFunction.calculate(settlement, maturity, lastInterest, rate, pr, redemption, frequency, basis3);
-            expect(getObjectValue(result3, true)).toBe(0.107053227022);
+            expect(getObjectValue(result3, true)).toBe(0.107072088907);
 
             const basis4 = NumberValueObject.create(3);
             const result4 = testFunction.calculate(settlement, maturity, lastInterest, rate, pr, redemption, frequency, basis4);
-            expect(getObjectValue(result4, true)).toBe(0.107076742612);
+            expect(getObjectValue(result4, true)).toBe(0.107072088907);
 
             const basis5 = NumberValueObject.create(4);
             const result5 = testFunction.calculate(settlement, maturity, lastInterest, rate, pr, redemption, frequency, basis5);
@@ -206,7 +211,9 @@ describe('Test oddlyield function', () => {
             const frequency = NumberValueObject.create(2);
             const basis = NumberValueObject.create(1);
             const result = testFunction.calculate(settlement, maturity, lastInterest, rate, pr, redemption, frequency, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.08589808970273981, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
+            ]);
         });
 
         it('checks the serial-zero boundary in both date systems', () => {

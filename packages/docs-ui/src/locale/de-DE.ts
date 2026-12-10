@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Werkzeuge einklappen',
         },
         layout: {
+            locating: 'Die Zielstelle wird gesucht. Sobald sie gesetzt ist, springen Sie automatisch dorthin.',
+            targetMissing: 'Das Linkziel wurde nicht gefunden.',
             progress: 'Dokument wird formatiert…',
+            updating: 'Layout wird aktualisiert…',
+            editedProgress: 'Geändertes Dokument wird formatiert…',
             recovering: 'Dokumentlayout wird wiederhergestellt…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Tiefgestellt',
             superscript: 'Hochgestellt',
             underline: 'Unterstrichen',
+            underlineStyle: {
+                single: 'Einfach',
+                double: 'Doppelt',
+                dotted: 'Gepunktet',
+                dashed: 'Gestrichelt',
+                heavyDash: 'Dick gestrichelt',
+                heavyDashDot: 'Dick strichpunktiert',
+                thick: 'Dick',
+                wave: 'Gewellt',
+                doubleWave: 'Doppelt gewellt',
+            },
             textColor: {
                 main: 'Textfarbe',
             },

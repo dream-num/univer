@@ -14,49 +14,48 @@
  * limitations under the License.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { act } from '@testing-library/react';
+import { useEffect, useState } from 'react';
+import { describe, expect, it } from 'vitest';
 import { render, unmount } from '../react-dom';
 
-const { mockRender, mockUnmount, mockCreateRoot } = vi.hoisted(() => {
-    const hoistedRender = vi.fn();
-    const hoistedUnmount = vi.fn();
-    const hoistedCreateRoot = vi.fn(() => ({
-        render: hoistedRender,
-        unmount: hoistedUnmount,
-    }));
+describe('render and unmount', () => {
+    it('preserves state on update and releases only the requested root', () => {
+        const first = document.createElement('div');
+        const second = document.createElement('div');
+        const mounted = new Set<string>();
 
-    return {
-        mockRender: hoistedRender,
-        mockUnmount: hoistedUnmount,
-        mockCreateRoot: hoistedCreateRoot,
-    };
-});
+        function Counter({ name, initial }: { name: string; initial: number }) {
+            const [count] = useState(initial);
+            useEffect(() => {
+                mounted.add(name);
+                return () => {
+                    mounted.delete(name);
+                };
+            }, [name]);
+            return <span>{count}</span>;
+        }
 
-vi.mock('react-dom/client', () => ({
-    createRoot: mockCreateRoot,
-}));
+        act(() => {
+            render(<Counter name="first" initial={1} />, first);
+            render(<Counter name="second" initial={2} />, second);
+        });
+        act(() => render(<Counter name="first" initial={3} />, first));
+        expect(first.textContent).toBe('1');
 
-describe('helper/react-dom', () => {
-    it('should reuse root per container and unmount correctly', () => {
-        const containerA = document.createElement('div');
-        const containerB = document.createElement('div');
+        act(() => {
+            unmount(first);
+            unmount(first);
+        });
+        expect(first.textContent).toBe('');
+        expect(mounted).toEqual(new Set(['second']));
+        expect(second.textContent).toBe('2');
 
-        render(<div>A1</div>, containerA);
-        render(<div>A2</div>, containerA);
-        render(<div>B1</div>, containerB);
-
-        expect(mockCreateRoot).toHaveBeenCalledTimes(2);
-        expect(mockCreateRoot).toHaveBeenNthCalledWith(1, containerA);
-        expect(mockCreateRoot).toHaveBeenNthCalledWith(2, containerB);
-        expect(mockRender).toHaveBeenCalledTimes(3);
-
-        unmount(containerA);
-        expect(mockUnmount).toHaveBeenCalledTimes(1);
-
-        unmount(containerA);
-        expect(mockUnmount).toHaveBeenCalledTimes(1);
-
-        unmount(containerB);
-        expect(mockUnmount).toHaveBeenCalledTimes(2);
+        act(() => render(<Counter name="first" initial={3} />, first));
+        expect(first.textContent).toBe('3');
+        act(() => {
+            unmount(first);
+            unmount(second);
+        });
     });
 });

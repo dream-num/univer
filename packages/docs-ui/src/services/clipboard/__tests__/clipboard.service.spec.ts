@@ -37,12 +37,14 @@ import {
     IPermissionService,
     IUndoRedoService,
     IUniverInstanceService,
+    JSONX,
     LocaleService,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     RedoCommand,
     SliceBodyType,
+    TextXActionType,
     ThemeColorType,
     Tools,
     UndoCommand,
@@ -234,6 +236,25 @@ describe('DocClipboardService revision views', () => {
             expect(await service.copy(undefined, range)).toBe(true);
             expect(clipboard.writes.at(-1)?.text).toBe(expected);
         }
+    });
+
+    it('keeps a peer replacement in a tracked header while a cut writes the original text', async () => {
+        const { doc, clipboard, service } = setup();
+        const snapshot = doc.getSnapshot();
+        const header = snapshot.body!;
+        doc.reset({ ...snapshot, body: { ...header, revisions: undefined }, headers: { h: { headerId: 'h', body: header } } });
+        const write = clipboard.write.bind(clipboard);
+        vi.spyOn(clipboard, 'write').mockImplementationOnce(async (...args) => {
+            await write(...args);
+            doc.apply(JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 4 },
+                { t: TextXActionType.DELETE, len: 1 },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: 'Y' } },
+            ], ['headers', 'h', 'body']));
+        });
+        expect(await service.cut([{ startOffset: 4, endOffset: 5, collapsed: false, segmentId: 'h' }])).toBe(false);
+        expect(clipboard.writes[0].text).toBe('Z');
+        expect(doc.getSnapshot().headers!.h.body.dataStream).toBe('AnewY\r\n');
     });
 
     it('copies the visible text in all four views and preserves the source formatting and drawing', async () => {

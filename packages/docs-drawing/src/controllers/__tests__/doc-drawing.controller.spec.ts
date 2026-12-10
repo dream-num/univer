@@ -15,7 +15,7 @@
  */
 
 import type { IDocDrawing } from '../../services/doc-drawing.service';
-import { BooleanNumber, DrawingTypeEnum, IResourceManagerService, PositionedObjectLayoutType, UniverInstanceType } from '@univerjs/core';
+import { BooleanNumber, DocumentDataModel, DrawingTypeEnum, IResourceManagerService, JSONX, PositionedObjectLayoutType, UniverInstanceType } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { describe, expect, it } from 'vitest';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
@@ -70,6 +70,40 @@ describe('DocDrawingController', () => {
             expect(docDrawings.getDrawingData('test-doc', 'test-doc')).toEqual({});
         } finally {
             bed.univer.dispose();
+        }
+    });
+
+    it('reopens a document edited without the drawing plugin and retains the other picture', () => {
+        const removed = drawing('removed');
+        const retained = drawing('retained');
+        const source = createFacadeTestBed();
+        try {
+            const model = source.injector.createInstance(DocumentDataModel, {
+                id: 'test-doc',
+                drawings: { removed, retained },
+                drawingsOrder: ['removed', 'retained'],
+                resources: [{ name: DOCS_DRAWING_PLUGIN, data: JSON.stringify({
+                    data: { removed, retained },
+                    order: ['removed', 'retained'],
+                }) }],
+            });
+            try {
+                const json = JSONX.getInstance();
+                model.apply(JSONX.compose(json.removeOp(['drawings', 'removed'], removed), json.removeOp(['drawingsOrder', 0], 'removed')));
+                const reopened = createFacadeTestBed(model.getSnapshot());
+                try {
+                    const service = reopened.injector.get(IDocDrawingService);
+                    expect(reopened.documentDataModel.getDrawingsOrder()).toEqual(['retained']);
+                    expect(service.getDrawingData('test-doc', 'test-doc')).not.toHaveProperty('removed');
+                    expect(service.getDrawingData('test-doc', 'test-doc').retained).toMatchObject({ docTransform: retained.docTransform });
+                } finally {
+                    reopened.univer.dispose();
+                }
+            } finally {
+                model.dispose();
+            }
+        } finally {
+            source.univer.dispose();
         }
     });
 

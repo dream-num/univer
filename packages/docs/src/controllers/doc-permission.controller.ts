@@ -166,26 +166,25 @@ export class DocPermissionController extends Disposable {
         if (!documentDataModel) {
             return;
         }
-        if (commandInfo.id !== ReviewDocumentRevisionCommand.id && commandInfo.id !== RichTextEditingMutation.id &&
-            (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode !== 'suggest' &&
-            this._injector.get(DocReviewService).getWriteMode(documentDataModel) !== 'suggest' &&
-            getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
-            !hasDocumentObjectEditPoints(this._permissionService, unitId)) {
-            return;
-        }
-        const targetObjectIds = this._resolveTargetObjectIds(documentDataModel, commandInfo);
-        if (targetObjectIds === null) {
-            return;
-        }
-        let required = UnitAction.Edit;
+        const service = this._injector.get(DocReviewService);
         const reviewCommand = commandInfo.id === ReviewDocumentRevisionCommand.id
             ? commandInfo.params as IDocumentReviewCommandParams
             : undefined;
         const mutation = commandInfo.id === RichTextEditingMutation.id ? commandInfo.params as IRichTextEditingMutationParams : undefined;
         const review = reviewCommand ?? mutation?.reviewSubmission;
-        if (mutation && !review && this._injector.get(DocReviewService).getView(documentDataModel) === 'original') {
+        if (mutation && !review && service.getView(documentDataModel) === 'original') {
             throw new CustomCommandExecutionError('Switch from Original to an editable review view.');
         }
+        const mode = (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode ?? service.getWriteMode(documentDataModel);
+        if (!review && !mutation?.reviewReplay && mode !== 'suggest' &&
+            getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
+            !hasDocumentObjectEditPoints(this._permissionService, unitId) &&
+            !(mutation?.writeMode === 'direct' && isDocumentCommentAnchorAddition(documentDataModel, mutation.segmentId ?? '', mutation.actions))) {
+            return;
+        }
+        const targetObjectIds = this._resolveTargetObjectIds(documentDataModel, commandInfo);
+        if (targetObjectIds === null) return;
+        let required = UnitAction.Edit;
         const kind = review?.kind ?? mutation?.reviewReplay?.originalKind;
         if (mutation?.writeMode === 'direct' && !kind && isDocumentCommentAnchorAddition(documentDataModel, mutation.segmentId ?? '', mutation.actions)) {
             required = UnitAction.Comment;
@@ -197,8 +196,7 @@ export class DocPermissionController extends Disposable {
                     targetObjectIds.push(...getDocumentRevisionTargetObjectIds(documentDataModel, segment, id));
                 }
             }
-        } else if (kind === 'suggest' || (mutation?.writeMode ?? (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode ??
-            this._injector.get(DocReviewService).getWriteMode(documentDataModel)) === 'suggest') {
+        } else if (kind === 'suggest' || mode === 'suggest') {
             if (isDocumentDataMutation(commandInfo) && !mutation) {
                 throw new CustomCommandExecutionError('This operation cannot be tracked.');
             }

@@ -35,9 +35,10 @@ import {
     ToolbarDocCommentMenuItemFactory,
 } from './menu';
 
-export const menuSchema: MenuSchemaType = {
+export const menuSchema = {
     [MenuManagerPosition.RIBBON]: {
         [DOC_REVIEW_RIBBON_TAB]: {
+            title: 'docs-ui.review.panel',
             'doc.review.comments': {
                 order: 0,
                 title: 'docs-thread-comment-ui.panel.title',
@@ -83,4 +84,4 @@ export const menuSchema: MenuSchemaType = {
             },
         },
     },
-};
+} satisfies MenuSchemaType;

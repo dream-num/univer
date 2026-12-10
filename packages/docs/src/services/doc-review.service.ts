@@ -216,9 +216,9 @@ export class DocReviewService extends RxDisposable {
     }
 
     setView(document: DocumentDataModel, view: DocumentReviewView): void {
-        if (this.getView(document) === view) return;
+        const previous = this.getView(document);
         setDocumentReviewView(document, view);
-        this._refreshLayout(document);
+        if (previous !== view) this._refreshLayout(document);
     }
 
     getFilter(document: DocumentDataModel): Readonly<IDocumentReviewFilter> {
@@ -303,7 +303,7 @@ function releaseResolvedResources(
     resources: {
         removedBlocks?: Iterable<string>;
         removedNotes?: Iterable<string>;
-        onReleaseNote?: (noteId: string, body: IDocumentBody) => void;
+        onReleaseStory?: (id: string, body: IDocumentBody) => void;
     } = {}
 ): JSONXActions {
     const snapshot = document.getSnapshot();
@@ -312,7 +312,12 @@ function releaseResolvedResources(
     const notes = new Set(resources.removedNotes);
     function visitParts(part: IDocumentBody, visit: (ids: Set<string>, id: string) => void, start = 0, end = part.dataStream.length): void {
         for (const block of part.customBlocks ?? []) {
-            if (block.startIndex >= start && block.startIndex < end) visit(drawings, block.blockId);
+            if (block.startIndex < start || block.startIndex >= end) continue;
+            if (block.noteType && block.noteId) {
+                visit(notes, snapshot.notes?.[block.noteId] ? block.noteId : `${block.noteType}-${block.noteId}`);
+            } else {
+                visit(drawings, block.blockId);
+            }
         }
         for (const range of part.customRanges ?? []) {
             if (range.endIndex < start || range.startIndex >= end) continue;
@@ -353,11 +358,14 @@ function releaseResolvedResources(
         }
     }
     let cleanup: JSONXActions = null;
-    for (const action of BuildTextUtils.drawing.removeById(snapshot, drawings, segmentId, retainedDrawings)) cleanup = JSONX.compose(cleanup, action);
+    const removed = BuildTextUtils.drawing.removeById(snapshot, drawings, segmentId, retainedDrawings, (id, drawing) => {
+        if (drawing.textBox?.body) resources.onReleaseStory?.(getDrawingTextSegmentId(id), drawing.textBox.body);
+    });
+    for (const action of removed) cleanup = JSONX.compose(cleanup, action);
     for (const id of notes) {
         const note = snapshot.notes?.[id];
         if (note) {
-            resources.onReleaseNote?.(id, note.body);
+            resources.onReleaseStory?.(id, note.body);
             cleanup = JSONX.compose(cleanup, JSONX.getInstance().removeOp(['notes', id], note));
         }
     }
@@ -705,8 +713,9 @@ export function buildDocumentReviewActions(
         ? review.decisions[revisionId]
         : undefined;
     const decided = archived && (archived.segmentId ?? '') === segmentId;
-    if (!body || (!pending && !decided)) throw new Error('Unknown document revision.');
+    if (!pending && !decided) throw new Error('Unknown document revision.');
     if (submission.kind === 'reply') return buildReviewReply(snapshot, submission);
+    if (!body) throw new Error('Unknown document revision.');
 
     const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
     if (!pending && archived) {
@@ -770,8 +779,8 @@ export function buildDocumentReviewActions(
         }
     }
     const cleanup = releaseResolvedResources(document, segmentId, body, actions, {
-        onReleaseNote(id, noteBody) {
-            for (const child of Object.keys(noteBody.revisions ?? {})) {
+        onReleaseStory(id, story) {
+            for (const child of Object.keys(story.revisions ?? {})) {
                 decisions[child] = { author, date, result: 'invalidated', segmentId: id };
             }
         },

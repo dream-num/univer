@@ -39,6 +39,7 @@ import {
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { DocPermissionController } from '../doc-permission.controller';
 import type { FDocument } from '../../facade/f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
 import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/update-document-section.command';
@@ -119,6 +120,16 @@ describe('DocPermissionController', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it('types directly without scanning paragraph targets when only unit permissions exist', async () => {
+        const model = document.getDocumentDataModel();
+        await document.getPermission().setPoint(UnitAction.Edit, true);
+        const controller = get(DocPermissionController);
+        const resolve = vi.spyOn(controller as unknown as { _resolveTargetObjectIds: (...args: unknown[]) => unknown }, '_resolveTargetObjectIds');
+        for (let i = 0; i < 6; i++) expect(document.insertText(i, 'x', '', 'direct')).toBe(true);
+        expect(resolve).not.toHaveBeenCalled();
+        expect(model.getBody()?.dataStream.startsWith('xxxxxx')).toBe(true);
     });
 
     it('registers every whole-Document permission point when the unit is created', () => {

@@ -732,7 +732,9 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         }
 
         const wholeBodySelected = this._docSelectionManagerService.getSelectionInfo()?.options?.wholeDocument === true;
-        const reviewed = !!document.getBody()?.revisions;
+        const selectedStories = new Set([...textRanges, ...rectRanges].map((range) => range.segmentId ?? ''));
+        const hasSelectedRevisions = () => Array.from(selectedStories).some((id) => document.getSelfOrHeaderFooterModel(id)?.getBody()?.revisions);
+        const reviewed = hasSelectedRevisions();
         const version = document.getMutationRevision();
         const view = getDocumentReviewView(document);
         const filter = getDocumentReviewFilter(document);
@@ -740,7 +742,7 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         if (!await this.copy(SliceBodyType.cut, ranges)) {
             return false;
         }
-        if (reviewed || document.getBody()?.revisions) {
+        if (reviewed || hasSelectedRevisions()) {
             const currentFilter = getDocumentReviewFilter(document);
             if (version !== document.getMutationRevision() || view !== getDocumentReviewView(document) ||
                 filter.author !== currentFilter.author || filter.kind !== currentFilter.kind) {

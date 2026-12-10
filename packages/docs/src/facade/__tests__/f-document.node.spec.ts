@@ -17,7 +17,7 @@
 // @vitest-environment node
 
 import type { IDocumentBody, IDocumentInsertRevision, Univer } from '@univerjs/core';
-import { BlockType, ColumnSeparatorType, CustomRangeType, DataStreamTreeTokenType, DocumentFlavor, IResourceManagerService, PageOrientType, SectionType, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import { BlockType, ColumnSeparatorType, CustomRangeType, DataStreamTreeTokenType, DocumentFlavor, DrawingTypeEnum, IResourceManagerService, ObjectRelativeFromH, ObjectRelativeFromV, PageOrientType, PositionedObjectLayoutType, SectionType, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { UnitAction } from '@univerjs/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DocReviewService, getDocumentRevisionContent } from '../../services/doc-review.service';
@@ -178,6 +178,90 @@ describe('FDocument in Node', () => {
         expect(doc.getTrackedChanges().map((change) => change.revisionId)).toEqual(['added']);
         report[0].offset = 1;
         expect(doc.getReviewCompatibilityReport()[0].offset).toBe(62475);
+    });
+
+    it.each([false, true])('retains a note referenced by a custom block, including inside a pending deletion (%s)', async (pending) => {
+        const block = { startIndex: 0, blockId: 'marker', noteType: 'footnote' as const, noteId: '1' };
+        const author = { name: 'A' };
+        const data = createDocumentData('note-references', {
+            dataStream: pending ? 'X\r\n' : '\bX\r\n',
+            ...(pending ? {} : { customBlocks: [block] }),
+            revisions: {
+                removedRange: { kind: 'delete', author, at: { offset: 0, bias: 'left' }, fragment: {
+                    dataStream: 'N',
+                    customRanges: [{ rangeId: 'ref', startIndex: 0, endIndex: 0, rangeType: CustomRangeType.FOOTNOTE, properties: { noteId: 'footnote-1' } }],
+                } },
+                ...(pending && { removedBlock: { kind: 'delete', author, at: { offset: 0, bias: 'left' }, fragment: { dataStream: '\b', customBlocks: [block] } } }),
+            },
+        });
+        data.notes = { 'footnote-1': { type: 'footnote', noteId: 'footnote-1', body: { dataStream: 'Still here\r\n' } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const document = bed.univerAPI.getActiveDocument()!;
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(document.getTrackedChangeById('removedRange')!.accept()).toBe(true);
+        expect(document.save().notes?.['footnote-1'].body.dataStream).toBe('Still here\r\n');
+    });
+
+    it('saves rejected drawing geometry and archives the released text box discussion', async () => {
+        const author = { name: 'A' };
+        const data = createDocumentData('reviewed-shape', {
+            dataStream: '\b\r\n',
+            customBlocks: [{ startIndex: 0, blockId: 'box' }],
+            revisions: { picture: { kind: 'insert', author, spans: [{ start: 0, end: 1 }] } },
+        });
+        const drawing: NonNullable<typeof data.drawings>[string] = {
+            drawingId: 'box',
+            unitId: data.id,
+            subUnitId: data.id,
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: { size: { width: 20, height: 10 }, angle: 0, positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 } },
+            textBox: { body: { dataStream: 'X\r\n', revisions: { child: { kind: 'insert', author, spans: [{ start: 0, end: 1 }] } } } },
+        };
+        data.drawings = { box: drawing };
+        data.drawingsOrder = ['box'];
+        data.resources = [{ name: 'DOC_DRAWING_PLUGIN', data: JSON.stringify({ data: { box: drawing }, order: ['box'] }) }];
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const document = bed.univerAPI.getActiveDocument()!;
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const message = document.replyToRevision('child', 'Question', { segmentId: 'textBox/box' });
+        expect(document.getTrackedChangeById('picture')!.reject()).toBe(true);
+        const saved = document.save();
+        expect(saved.drawings?.box).toBeUndefined();
+        expect(JSON.parse(saved.resources!.find((entry) => entry.name === 'DOC_DRAWING_PLUGIN')!.data)).toEqual({ data: {}, order: [] });
+        expect(saved.review?.decisions?.child).toMatchObject({ segmentId: 'textBox/box', result: 'invalidated' });
+        const reopened = createTestBed(saved);
+        try {
+            const next = reopened.univerAPI.getActiveDocument()!;
+            expect(next.replyToRevision('child', 'Resolved', { parentId: message })).toBeTruthy();
+            expect(next.save().drawingsOrder).toEqual([]);
+        } finally {
+            reopened.univer.dispose();
+        }
+    });
+
+    it('keeps an explicit Current view after the first suggestion', async () => {
+        const bed = createTestBed(createDocumentData('explicit-view', { dataStream: 'A\r\n' }));
+        univer = bed.univer;
+        const document = bed.univerAPI.getActiveDocument()!;
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        document.setReviewView('current');
+        bed.get(DocReviewService).setWriteMode(bed.doc, 'suggest');
+        expect(document.insertText(0, 'X')).toBe(true);
+        expect(document.getTrackedChanges()).toHaveLength(1);
+        expect(document.getReviewView()).toBe('current');
+    });
+
+    it('replies to an archived decision after its note story has been removed', () => {
+        const data = createDocumentData('removed-note', { dataStream: 'A\r\n' });
+        data.review = { decisions: { r: { segmentId: 'gone', result: 'accepted', date: '2026-01-01', author: { name: 'A' } } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const document = bed.univerAPI.getActiveDocument()!;
+        const id = document.replyToRevision('r', 'Follow-up');
+        expect(document.save().review?.replies?.[id]).toMatchObject({ revisionId: 'r' });
     });
 
     it('reviews header changes in their own story and keeps replies attached to the archived decision', async () => {

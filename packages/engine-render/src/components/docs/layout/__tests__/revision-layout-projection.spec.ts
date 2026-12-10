@@ -22,7 +22,7 @@ import { Vector2 } from '../../../../basics/vector2';
 import { CanvasColorService, ICanvasColorService } from '../../../../services/canvas-color.service';
 import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
-import { getDocumentReviewView, getDocumentRevisionLayout, getReviewMarkerInset, getRevisionThemeColors, projectDocumentRevisionBody, projectDocumentRevisionSnapshot, setDocumentReviewFilter, setDocumentReviewView } from '../revision-layout-projection';
+import { getDocumentReviewView, getDocumentRevisionLayout, getReviewMarkerInset, getRevisionThemeColors, projectDocumentRevisionBody, projectDocumentRevisionSnapshot, setDocumentReviewFilter, setDocumentReviewView, setDocumentRevisionAppearance } from '../revision-layout-projection';
 
 it('hits the change bar beside a footnote and leaves the surrounding margin available to the body', () => {
     const paragraphStyle = { spacingRule: SpacingRule.EXACT, lineSpacing: 18 };
@@ -272,6 +272,17 @@ it('keeps all twenty authors legible and distinct when a custom theme repeats a 
         expect(new Set(colors).size).toBe(20);
         for (const color of colors) expect(ColorKit.getContrastRatio(color, canvas.getRenderColor('gray.0'))).toBeGreaterThanOrEqual(4.5);
     }
+});
+
+it('shows text-box-only changes on opening and falls back to the default colors for an empty palette', () => {
+    const { dataModel } = createParagraphLayoutTestBed('A');
+    const body: IDocumentBody = { dataStream: 'Z\r\n', revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 0, end: 1 }] } } };
+    const snapshot = dataModel.getSnapshot();
+    dataModel.reset({ ...snapshot, drawings: { box: { drawingId: 'box', textBox: { body } } as NonNullable<typeof snapshot.drawings>[string] } });
+    expect(getDocumentReviewView(dataModel)).toBe('allMarkup');
+    const color = getDocumentRevisionLayout(dataModel, true, body)!.body.textRuns![0].ts!.cl!.rgb;
+    setDocumentRevisionAppearance(dataModel, { authorColors: [] });
+    expect(getDocumentRevisionLayout(dataModel, true, body)!.body.textRuns![0].ts!.cl!.rgb).toBe(color);
 });
 
 it('preserves the document palette when projecting a supplied body with an additional reviewer', () => {

@@ -27,12 +27,16 @@ const { univer, univerAPI } = createUniver({
 const text = 'Rich text scroll sample';
 const params = new URLSearchParams(location.search);
 const denseShrink = params.has('dense-shrink');
+const allDecorated = params.has('all-decorated');
+const decorationColor = '#7246ab';
 const runs = Number(params.get('runs') ?? 1);
 const cells = Array.from({ length: denseShrink ? 100 : 48 }, (_, row) => Array.from({ length: 20 }, (_, col) => {
     const cell = richCell(denseShrink ? `R${row + 1} C${col + 1} · Sample text` : text, runs, denseShrink || col === 0);
-    if (denseShrink && row % 4 === 0 && col % 2 === 0) {
+    if (denseShrink && (allDecorated || (row % 4 === 0 && col % 2 === 0))) {
         const styles = cell.p!.body!.textRuns!;
-        styles[0].ts!.ul = { s: BooleanNumber.TRUE };
+        styles[0].ts!.ul = allDecorated
+            ? { s: BooleanNumber.TRUE, c: BooleanNumber.FALSE, cl: { rgb: decorationColor } }
+            : { s: BooleanNumber.TRUE };
         styles[styles.length - 1].ts!.st = { s: BooleanNumber.TRUE };
     }
     return cell;
@@ -113,7 +117,7 @@ async function testSheet() {
         return { x: origin.left + rect.right, y: origin.top + rect.top / 2, width: hi, scale: getShrink() };
     }
 
-    async function fullPaint() {
+    async function documentPaint(scrollOffsets?: number[]) {
         const docs = spreadsheet.fontExtension.getDocuments() as Documents;
         const original = docs.render;
         let native = 0;
@@ -140,7 +144,14 @@ async function testSheet() {
             }
         };
         try {
-            await force();
+            if (!scrollOffsets) {
+                await force();
+            } else {
+                for (const y of scrollOffsets) {
+                    viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: y });
+                    await settle();
+                }
+            }
             return { native, wrapped, nativeShrinkGlyphs };
         } finally {
             docs.render = original;
@@ -179,7 +190,36 @@ async function testSheet() {
 
     return {
         findBoundary,
-        fullPaint,
+        documentPaint,
+        async reusedDecorations(zoom: number) {
+            const proto = CanvasRenderingContext2D.prototype;
+            const clear = proto.clearRect;
+            const blit = proto.drawImage;
+            const copied = new WeakSet<HTMLCanvasElement>();
+            let reused = 0;
+            proto.clearRect = function (...rect) {
+                copied.delete(this.canvas);
+                return clear.apply(this, rect);
+            };
+            proto.drawImage = function (source: CanvasImageSource, ...coords: number[]) {
+                // Observe consecutive copies of one underline bitmap without an intervening repaint.
+                if (source instanceof HTMLCanvasElement && source.width <= 128 && source.height <= 16
+                    && source.getContext('2d')?.strokeStyle === decorationColor) {
+                    if (copied.has(source)) reused++;
+                    copied.add(source);
+                }
+                return Reflect.apply(blit, this, [source, ...coords]);
+            };
+            try {
+                sheet.zoom(zoom);
+                await settle();
+                await force();
+                return reused;
+            } finally {
+                proto.clearRect = clear;
+                proto.drawImage = blit;
+            }
+        },
         scrollShrunkCells: async () => {
             await force();
             const redraws = await countFullRedraws(spreadsheet, async () => {

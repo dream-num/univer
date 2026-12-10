@@ -39,6 +39,7 @@ import { clampRange, inViewRanges } from '../../../basics/tools';
 import { Text } from '../../../shape/text';
 import { SpreadsheetExtensionRegistry } from '../../extension';
 import { EXPAND_SIZE_FOR_RENDER_OVERFLOW, FONT_EXTENSION_Z_INDEX, shouldRenderRowText } from '../constants';
+import { SHEET_VIEWPORT_KEY } from '../interfaces';
 import {
     DEFAULT_PADDING_DATA,
     FULL_WIDTH_HORIZONTAL_ALIGNMENTS,
@@ -285,7 +286,10 @@ export class Font extends SheetExtension {
         const deviceClip = ctx.__mode === 'printing' ? undefined : moreBoundsInfo.textClipBound;
         const viewportBound = ctx.__mode !== 'printing' && this.constructor === Font ? moreBoundsInfo.viewBound : undefined;
         const transform = ctx._context && (deviceClip || viewportBound || renderFontContext.scaledText) ? ctx.getTransform() : undefined;
-        if (ctx.__mode !== 'printing' && transform && transform.a > 0 && transform.d > 0 && !transform.b && !transform.c) {
+        // At unit zoom the main viewport already repairs complete native text clips.
+        // Use the same native document paint for the exposed strip and the reference canvas.
+        if ((renderFontContext.scaledText || moreBoundsInfo.viewportKey !== SHEET_VIEWPORT_KEY.VIEW_MAIN)
+            && ctx.__mode !== 'printing' && transform && transform.a > 0 && transform.d > 0 && !transform.b && !transform.c) {
             renderFontContext.clipTransform = transform;
         }
         if (viewportBound && transform && transform.a > 0 && transform.d > 0 && !transform.b && !transform.c

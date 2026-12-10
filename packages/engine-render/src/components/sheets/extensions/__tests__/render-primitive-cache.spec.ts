@@ -92,26 +92,38 @@ describe('render primitive raster cache', () => {
         expect(image).toHaveBeenCalledTimes(scaled ? 1 : 0);
     });
 
-    it('reuses one surface for different scaled decoration strokes and copies only their painted bounds', () => {
+    it('rotates transient decoration surfaces and caches repeated physical strokes', () => {
+        const smallCache = injector.createInstance(RenderPrimitiveCache, 2);
         const image = vi.spyOn(native, 'drawImage');
-        const draw = (end: number) => cache.draw(ctx, () => {
+        const draw = (end: number) => smallCache.draw(ctx, () => {
             ctx.beginPath();
             ctx.moveTo(2, 5);
             ctx.lineTo(end, 5);
             ctx.stroke();
         }, { left: 0, top: 0, right: 100, bottom: 20 }, undefined, true);
-        draw(31);
-        draw(17);
-        const [first, second] = image.mock.calls;
-        const surface = first[0] as HTMLCanvasElement;
-        expect(second[0]).toBe(surface);
-        expect(second.slice(1, 3)).toEqual([0, 0]);
-        expect(second[3]).toBeLessThan(first[3]);
-        expect(second.slice(7)).toEqual(second.slice(3, 5));
-        expect(surface.getContext('2d')!.clearRect).toHaveBeenCalledTimes(2);
-        cache.clear();
-        expect(surface.width).toBe(0);
-        expect(surface.height).toBe(0);
+        try {
+            draw(31);
+            draw(31);
+            draw(31);
+            draw(21);
+            draw(17);
+            const [first, promoted, hit, second, recycled] = image.mock.calls;
+            expect(hit[0]).toBe(promoted[0]);
+            expect(hit[0]).not.toBe(first[0]);
+            expect(second[0]).not.toBe(first[0]);
+            expect(recycled[0]).toBe(first[0]);
+            expect(recycled.slice(1, 3)).toEqual([0, 0]);
+            expect(recycled[3]).toBeLessThan(first[3]);
+            expect(recycled.slice(7)).toEqual(recycled.slice(3, 5));
+            expect((hit[0] as HTMLCanvasElement).getContext('2d')!.stroke).toHaveBeenCalledTimes(1);
+            smallCache.clear();
+            for (const [source] of image.mock.calls) {
+                expect((source as HTMLCanvasElement).width).toBe(0);
+                expect((source as HTMLCanvasElement).height).toBe(0);
+            }
+        } finally {
+            smallCache.dispose();
+        }
     });
 
     it('reuses identical physical strokes after integral translations and restores the native context', () => {

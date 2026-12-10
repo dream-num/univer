@@ -66,6 +66,7 @@ export const ClearSelectionContentCommand: ICommand<IClearSelectionContentComman
         // clear content
         const isRowFiltered = displaySkeleton ? (row: number) => displaySkeleton.getRowFiltered(row) : undefined;
         const visibleRanges = getVisibleRanges(ranges, accessor, unitId, subUnitId, isRowFiltered);
+        if (visibleRanges.some((range) => target.worksheet.getSpanModel().hasRuntimeSpansInRange(range))) return false;
         const clearMutationParams: ISetRangeValuesMutationParams = {
             subUnitId,
             unitId,

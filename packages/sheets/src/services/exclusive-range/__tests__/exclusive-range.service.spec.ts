@@ -28,6 +28,25 @@ describe('ExclusiveRangeService', () => {
 
     afterEach(() => injector.dispose());
 
+    it('publishes a complete replacement with deferred notifications and can roll it back', () => {
+        const service = injector.get(IExclusiveRangeService);
+        const original = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 };
+        const next = { startRow: 4, endRow: 5, startColumn: 4, endColumn: 5 };
+        service.addExclusiveRange('book', 'sheet', 'feature', [{ groupId: 'a', range: original, readOnly: true }]);
+        const observed: unknown[] = [];
+        service.exclusiveRangesChange$.subscribe(() => observed.push(service.getExclusiveRanges('book', 'sheet', 'feature')));
+        const prepared = service.prepareExclusiveRanges('book', 'sheet', 'feature', [{ groupId: 'b', range: next, readOnly: true }]);
+        expect(service.getExclusiveRanges('book', 'sheet', 'feature')?.[0].range).toEqual(original);
+        prepared.publish();
+        expect(service.getExclusiveRanges('book', 'sheet', 'feature')?.[0].range).toEqual(next);
+        expect(observed).toEqual([]);
+        prepared.rollback();
+        expect(service.getExclusiveRanges('book', 'sheet', 'feature')?.[0].range).toEqual(original);
+        prepared.publish();
+        prepared.notify();
+        expect(observed).toEqual([[{ groupId: 'b', range: next, readOnly: true }]]);
+    });
+
     it('tracks ranges reserved by sheet features and reports intersecting groups', () => {
         const service = injector.get(IExclusiveRangeService);
         const changes: Array<{ unitId: string; subUnitId: string; ranges: unknown[] }> = [];

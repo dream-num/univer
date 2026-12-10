@@ -27,8 +27,6 @@ import type {
     VerticalAlign,
     Worksheet,
 } from '@univerjs/core';
-import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
-import type { ISheetCommandSharedParams } from '../utils/interface';
 import {
     BooleanNumber,
     CommandType,
@@ -42,7 +40,8 @@ import {
     Tools,
     WrapStrategy,
 } from '@univerjs/core';
-
+import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
+import type { ISheetCommandSharedParams } from '../utils/interface';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
@@ -129,6 +128,16 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
             unitId,
             cellValue: createStyleCellValue(worksheet, ranges, style).getMatrix(),
         };
+        if (worksheet.getSpanModel().getRuntimeSpanSource()?.hasRanges) {
+            let blocked = false;
+            new ObjectMatrix(setRangeValuesMutationParams.cellValue).forValue((row, column) => {
+                if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: row, endRow: row, startColumn: column, endColumn: column })) {
+                    blocked = true;
+                    return false;
+                }
+            });
+            if (blocked) return false;
+        }
 
         const skeleton = accessor.get(SheetSkeletonService).getSkeleton(unitId, subUnitId);
 

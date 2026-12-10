@@ -15,13 +15,6 @@
  */
 
 import type { IAccessor, ICellData, ICommand, IMutationInfo, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import type {
-    IInsertColMutationParams,
-    IInsertRowMutationParams,
-    IRemoveColMutationParams,
-    IRemoveRowsMutationParams,
-} from '../../basics/interfaces/mutation-interface';
-
 import {
     BooleanNumber,
     CommandType,
@@ -32,6 +25,12 @@ import {
     RANGE_TYPE,
     sequenceExecute,
 } from '@univerjs/core';
+import type {
+    IInsertColMutationParams,
+    IInsertRowMutationParams,
+    IRemoveColMutationParams,
+    IRemoveRowsMutationParams,
+} from '../../basics/interfaces/mutation-interface';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import {
@@ -108,6 +107,7 @@ export const InsertRowByRangeCommand: ICommand = {
         const { workbook, worksheet, unitId, subUnitId } = target;
         const { range, direction, cellValue } = params;
         const { startRow, endRow } = range;
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow, endRow: Number.MAX_SAFE_INTEGER, startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER })) return false;
         range.rangeType = RANGE_TYPE.ROW;
 
         const anchorRow = direction === Direction.UP ? startRow : startRow - 1;
@@ -428,6 +428,7 @@ export const InsertColByRangeCommand: ICommand<IInsertColCommandParams> = {
         const { workbook, worksheet, unitId, subUnitId } = target;
         const { range, direction, cellValue } = params;
         const { startColumn, endColumn } = range;
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn, endColumn: Number.MAX_SAFE_INTEGER })) return false;
         range.rangeType = RANGE_TYPE.COLUMN;
 
         const anchorCol = direction === Direction.LEFT ? startColumn : startColumn - 1;

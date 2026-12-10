@@ -1287,14 +1287,20 @@ describe('Test clipboard', () => {
         expect(Array.from(document.querySelectorAll('td'), (cell) => cell.textContent)).toEqual(['', '151']);
     });
 
-    it('keeps covered merged values out of projected clipboard content', () => {
+    it.each(['native', 'runtime'])('keeps covered %s merged values out of clipboard content and materializes the target merge', async (source) => {
         const target = { unitId: 'test', subUnitId: 'sheet1' };
         const range = { startRow: 30, endRow: 30, startColumn: 0, endColumn: 1 };
         expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
             ...target,
             cellValue: { 30: { 0: { v: 'Anchor' }, 1: { v: 'Covered' } } },
         })).toBe(true);
-        expect(commandService.syncExecuteCommand(AddWorksheetMergeMutation.id, { ...target, ranges: [range] })).toBe(true);
+        const worksheet = get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        if (source === 'runtime') {
+            const spans = worksheet.getSpanModel();
+            spans.setRuntimeSpanSource(spans.prepareRuntimeSpans(new Map([['derived-report', [range]]])));
+        } else {
+            expect(commandService.syncExecuteCommand(AddWorksheetMergeMutation.id, { ...target, ranges: [range] })).toBe(true);
+        }
         get(SheetSkeletonManagerService).setProjection('sheet1', {
             isRowFiltered: () => false,
             getCell: () => undefined,
@@ -1303,6 +1309,16 @@ describe('Test clipboard', () => {
         expect(content.plain).toBe('Anchor\t');
         expect(content.matrixFragment.getValue(0, 1)?.v).toBeFalsy();
         expect(content.matrixFragment.getValue(0, 0)).toMatchObject({ v: 'Anchor', colSpan: 2 });
+        get(SheetsSelectionsService).addSelections([{ range, primary: null, style: null }]);
+        expect(await sheetClipboardService.copy()).toBe(true);
+        const copyId = sheetClipboardService.copyContentCache().getLastCopyId()!;
+        expect(await sheetClipboardService.pasteByCopyId(copyId, PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, { ...target, subUnitId: 'sheet2', range })).toBe(true);
+        expect(getMergedCells(30, 0, 30, 1, 'sheet2')).toContainEqual(range);
+        if (source === 'runtime') {
+            expect(worksheet.getSnapshot().mergeData).not.toContainEqual(range);
+            expect(await sheetClipboardService.pasteByCopyId(copyId, PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, { ...target, range })).toBe(false);
+            expect(worksheet.getCellRaw(30, 1)?.v).toBe('Covered');
+        }
     });
 
     it.each(['outside selection', 'filtered'] as const)('omits covered HTML values when the merge anchor is %s', (anchor) => {

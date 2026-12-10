@@ -24,9 +24,6 @@ import type {
     Workbook,
     Worksheet,
 } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
-import type { IMoveRangeMutationParams } from '../mutations/move-range.mutation';
-import type { ISetSelectionsOperationParams } from '../operations/selection.operation';
 import {
     cellToRange,
     CommandType,
@@ -42,6 +39,9 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { LocaleKey } from '../../locale/types';
+import type { IMoveRangeMutationParams } from '../mutations/move-range.mutation';
+import type { ISetSelectionsOperationParams } from '../operations/selection.operation';
 import { SelectionMoveType } from '../../services/selections/type';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { MoveRangeMutation } from '../mutations/move-range.mutation';
@@ -160,6 +160,8 @@ export function getMoveRangeCommandMutations(
 
     const sheetInterceptorService = accessor.get(SheetInterceptorService);
     const { unitId, fromSubUnitId, toSubUnitId, fromWorksheet, toWorksheet } = context;
+    const writtenRange = { ...params.toRange, endRow: Math.max(params.toRange.endRow, params.toRange.startRow + params.fromRange.endRow - params.fromRange.startRow), endColumn: Math.max(params.toRange.endColumn, params.toRange.startColumn + params.fromRange.endColumn - params.fromRange.startColumn) };
+    if (fromWorksheet.getSpanModel().hasRuntimeSpansInRange(params.fromRange) || toWorksheet.getSpanModel().hasRuntimeSpansInRange(writtenRange)) return null;
 
     const moveRangeMutations = getMoveRangeUndoRedoMutations(
         accessor,

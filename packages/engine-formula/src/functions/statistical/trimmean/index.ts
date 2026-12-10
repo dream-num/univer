@@ -16,95 +16,47 @@
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
-import { floor } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numberResult, scalarNumber, visitNumbers } from '../excel-center-statistics';
 
 export class Trimmean extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 2;
 
-    override calculate(array: BaseValueObject, percent: BaseValueObject): BaseValueObject {
-        const arrayValues = this._getValues(array);
-
-        if (percent.isArray()) {
-            const resultArray = (percent as ArrayValueObject).mapValue((percentObject) => this._handleSingleObject(arrayValues, percentObject));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
-        }
-
-        return this._handleSingleObject(arrayValues, percent);
-    }
-
-    private _handleSingleObject(array: number[] | ErrorValueObject, percent: BaseValueObject): BaseValueObject {
-        if (array instanceof ErrorValueObject) {
-            return array;
-        }
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(percent);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [percentObject] = variants as BaseValueObject[];
-
-        const percentValue = +percentObject.getValue();
-
-        if (percentValue < 0 || percentValue >= 1) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const count = floor(array.length * percentValue / 2, 0) * 2;
-
-        const newArray = array.slice(count / 2, array.length - count / 2);
-
-        const result = newArray.reduce((acc, cur) => acc + cur, 0) / newArray.length;
-
-        return NumberValueObject.create(result);
-    }
-
-    private _getValues(array: BaseValueObject): number[] | ErrorValueObject {
-        const rowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
-        const columnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
-
+    override calculate(data: BaseValueObject, percent: BaseValueObject): BaseValueObject {
         const values: number[] = [];
+        const dataError = visitNumbers([data], (number) => values.push(number));
+        let sorted: number[] | undefined;
+        const calculate = (value: BaseValueObject) => {
+            if (!data.isArray() && dataError) return dataError;
+            const number = scalarNumber(value);
+            if (number.isError()) return number;
+            if (dataError) return dataError;
+            const fraction = Number(number.getValue());
+            if (values.length === 0 || fraction < 0 || fraction >= 1) return ErrorValueObject.create(ErrorType.NUM);
 
-        for (let r = 0; r < rowCount; r++) {
-            for (let c = 0; c < columnCount; c++) {
-                const valueObject = array.isArray() ? (array as ArrayValueObject).get(r, c) as BaseValueObject : array;
-
-                if (valueObject.isError()) {
-                    return valueObject as ErrorValueObject;
-                }
-
-                if (valueObject.isNull() || valueObject.isBoolean()) {
-                    continue;
-                }
-
-                const value = valueObject.getValue();
-
-                if (!isRealNum(value)) {
-                    continue;
-                }
-
-                values.push(+value);
+            const trim = Math.floor(values.length * fraction / 2);
+            if (trim === 0) return numberResult(values.reduce((sum, value) => sum + value, 0) / values.length);
+            sorted ??= values.slice().sort((left, right) => left - right);
+            const low = sorted[trim];
+            const high = sorted[values.length - trim - 1];
+            let lowTies = trim;
+            let highTies = trim;
+            let sum = 0;
+            // Excel sums the inclusive range in input order before removing boundary ties.
+            for (const value of values) {
+                if (value < low) lowTies--;
+                else if (value > high) highTies--;
+                else sum += value;
             }
-        }
-
-        if (values.length === 0) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        return values.sort((a, b) => a - b);
+            for (let index = 0; index < lowTies; index++) sum -= low;
+            for (let index = 0; index < highTies; index++) sum -= high;
+            return numberResult(sum / (values.length - 2 * trim));
+        };
+        if (!percent.isArray()) return calculate(percent);
+        const result = (percent as ArrayValueObject).mapValue(calculate);
+        return result.getRowCount() === 1 && result.getColumnCount() === 1 ? result.getFirstCell() : result;
     }
 }

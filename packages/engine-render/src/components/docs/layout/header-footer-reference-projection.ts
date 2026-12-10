@@ -83,28 +83,65 @@ export function getHeaderFooterReferenceOffsetMap(original: IDocumentBody, proje
     return mapFields(fields, 0, original.dataStream.length, 0, projected.dataStream.length, 0) ? offsets : undefined;
 }
 
-export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, original: IDocumentBody, projected: IDocumentBody, offsets: readonly number[]): void {
+/** Worker keeps native field coordinates until its next edit consumes the checkpoint. */
+export function setReferenceCoordinate<T, K extends keyof T>(target: T, key: K, value: T[K], undo?: Array<() => void>): void {
+    if (target[key] === value) {
+        return;
+    }
+    if (undo) {
+        const previous = target[key];
+        const owned = Object.prototype.hasOwnProperty.call(target, key);
+        undo.push(() => {
+            if (owned) {
+                target[key] = previous;
+            } else {
+                delete target[key];
+            }
+        });
+    }
+    target[key] = value;
+}
+
+export function createReferenceParagraphMapper(original: IDocumentBody, projected: IDocumentBody, offsets: readonly number[]): (index: number) => number {
+    const byId = new Map<string | undefined, number>();
+    for (const paragraph of original.paragraphs ?? []) {
+        if (!byId.has(paragraph.paragraphId)) byId.set(paragraph.paragraphId, paragraph.startIndex);
+    }
+    const byIndex = new Map<number, number>();
+    for (const paragraph of projected.paragraphs ?? []) {
+        const start = byId.get(paragraph.paragraphId);
+        if (start != null && !byIndex.has(paragraph.startIndex)) byIndex.set(paragraph.startIndex, start);
+    }
+    return (index) => byIndex.get(index) ?? original.paragraphs?.find((paragraph) => paragraph.startIndex >= offsets[index])?.startIndex ?? offsets[index];
+}
+
+export function remapHeaderFooterReferenceSkeleton(
+    page: IDocumentSkeletonPage,
+    original: IDocumentBody,
+    projected: IDocumentBody,
+    offsets: readonly number[],
+    paragraphIndex = createReferenceParagraphMapper(original, projected, offsets),
+    undo?: Array<() => void>
+): void {
     const mapRange = (range: { st: number; ed: number }): void => {
         const start = range.st;
         const end = range.ed;
-        range.st = offsets[start];
-        range.ed = Math.max(range.st - 1, offsets[end + 1] - 1);
+        setReferenceCoordinate(range, 'st', offsets[start], undo);
+        setReferenceCoordinate(range, 'ed', Math.max(range.st - 1, offsets[end + 1] - 1), undo);
     };
     for (const section of page.sections) {
         for (const column of section.columns) {
             for (const line of column.lines) {
-                const paragraph = projected.paragraphs?.find((paragraph) => paragraph.startIndex === line.paragraphIndex);
-                const previous = paragraph && original.paragraphs?.find((candidate) => candidate.paragraphId === paragraph.paragraphId);
-                line.paragraphIndex = previous?.startIndex ?? original.paragraphs?.find((paragraph) => paragraph.startIndex >= offsets[line.paragraphIndex])?.startIndex ?? offsets[line.paragraphIndex];
+                setReferenceCoordinate(line, 'paragraphIndex', paragraphIndex(line.paragraphIndex), undo);
                 for (const divide of line.divides) {
                     let index = divide.st;
                     for (const glyph of divide.glyphGroup) {
                         if (glyph.glyphType !== GlyphType.LIST) {
                             const end = index + glyph.count;
                             const count = glyph.count;
-                            glyph.count = offsets[end] - offsets[index];
+                            setReferenceCoordinate(glyph, 'count', offsets[end] - offsets[index], undo);
                             if (count > 0 && glyph.count === 0) {
-                                glyph.referenceSourceBoundary = true;
+                                setReferenceCoordinate(glyph, 'referenceSourceBoundary', true, undo);
                             }
                             index = end;
                         }
@@ -120,7 +157,7 @@ export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, 
     for (const table of page.skeTables.values()) {
         for (const row of table.rows) {
             for (const cell of row.cells) {
-                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets);
+                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets, paragraphIndex, undo);
             }
             mapRange(row);
         }
@@ -128,7 +165,7 @@ export function remapHeaderFooterReferenceSkeleton(page: IDocumentSkeletonPage, 
     }
     for (const group of page.skeColumnGroups?.values() ?? []) {
         for (const column of group.columns) {
-            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets);
+            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets, paragraphIndex, undo);
             mapRange(column);
         }
         mapRange(group);

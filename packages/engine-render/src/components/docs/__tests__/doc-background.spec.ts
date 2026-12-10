@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 
-import type { IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
-import { createDocumentModelWithStyle, DocumentFlavor, LocaleService, Univer } from '@univerjs/core';
+import { DocumentFlavor } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type { IViewportInfo } from '../../../basics/vector2';
 import { PageLayoutType } from '../../../basics/i-document-skeleton-cached';
 import { Path, Rect } from '../../../shape';
 import { DocBackground } from '../doc-background';
+import { createSectionLayoutTestBed } from '../layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../layout/doc-skeleton';
-import { DocumentViewModel } from '../view-model/document-view-model';
 
 function createCtx() {
     return {
@@ -65,12 +66,15 @@ function createSkeleton(pages: IDocumentSkeletonPage[], documentFlavor = Documen
 }
 
 function createModernLayout() {
-    const univer = new Univer();
-    const model = createDocumentModelWithStyle('First paragraph\r\rLast paragraph\r', {});
-    model.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN, pageSize: { width: 400, height: 600 } });
-    const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
+    const bed = createSectionLayoutTestBed(['First paragraph', '', 'Last paragraph'], {
+        documentStyle: { documentFlavor: DocumentFlavor.MODERN, pageSize: { width: 400, height: 600 }, marginTop: 50 },
+    });
+    bed.injector.add([DocumentSkeleton, {
+        useFactory: () => DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService),
+    }]);
+    const skeleton = bed.injector.get(DocumentSkeleton);
     skeleton.calculate();
-    const background = DocBackground.create('modern-delayed-skeleton', skeleton);
+    const background = bed.injector.createInstance(DocBackground, 'modern-delayed-skeleton', skeleton);
     background.resize(400, 600);
     const ctx = Object.assign(createCtx(), {
         beginPath: vi.fn(),
@@ -83,7 +87,6 @@ function createModernLayout() {
     return { skeleton, background, ctx, dispose: () => {
         background.dispose();
         skeleton.dispose();
-        univer.dispose();
     } };
 }
 
@@ -107,6 +110,30 @@ describe('DocBackground', () => {
             vi.advanceTimersByTime(1);
             background.draw(ctx);
             expect(ctx.roundRect).toHaveBeenCalled();
+        } finally {
+            fixture.dispose();
+        }
+    });
+
+    it('starts modern placeholders below the last published line and keeps them in the pending viewport', () => {
+        vi.useFakeTimers();
+        const fixture = createModernLayout();
+        const { skeleton, background, ctx } = fixture;
+        try {
+            skeleton.beginExternalLayout({ reason: 'initial' });
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const section = page.sections[0];
+            section.top = 36;
+            const line = section.columns[0].lines.at(-1)!;
+            const bodyBottom = page.marginTop + section.top + line.top + line.lineHeight;
+
+            background.draw(ctx);
+            vi.advanceTimersByTime(2_000);
+            background.draw(ctx, { viewBound: { left: 0, right: 400, top: 0, bottom: bodyBottom } } as IViewportInfo);
+            expect(ctx.roundRect).not.toHaveBeenCalled();
+
+            background.draw(ctx, { viewBound: { left: 0, right: 400, top: bodyBottom, bottom: bodyBottom + 200 } } as IViewportInfo);
+            expect(ctx.roundRect.mock.calls[0][1]).toBe(bodyBottom + 20);
         } finally {
             fixture.dispose();
         }
@@ -233,6 +260,21 @@ describe('DocBackground', () => {
         expect(firstMarginPath).toMatchObject({ stroke: '#3366ff', strokeWidth: 1.5 });
         expect(firstMarginPath.dataArray[0].points).toEqual([5, 16]);
 
+        background.dispose();
+    });
+
+    it('centers portrait and landscape paper on the same vertical axis', () => {
+        const background = DocBackground.create('mixed-pages', createSkeleton([
+            createPage({ pageWidth: 200, pageHeight: 320 }),
+            createPage({ pageWidth: 320, pageHeight: 200 }),
+            createPage({ pageWidth: 200, pageHeight: 320 }),
+        ], DocumentFlavor.TRADITIONAL));
+        background.pageAlignmentWidth = 320;
+        const ctx = createCtx();
+        vi.spyOn(Rect, 'drawWith').mockImplementation(() => {});
+        vi.spyOn(Path, 'drawWith').mockImplementation(() => {});
+        background.draw(ctx);
+        expect(ctx.translate.mock.calls.slice(-3).map((call: number[]) => call[0])).toEqual([59.5, -0.5, 59.5]);
         background.dispose();
     });
 

@@ -173,6 +173,8 @@ function _mergeAdjacentCustomBlockShapedTexts(
                 lastShapedText &&
                 _hasOnlyCustomBlockGlyphs(lastShapedText.glyphs) &&
                 _hasOnlyCustomBlockGlyphs(shapedText.glyphs) &&
+                // Keep adjacent anchors with the picture, while leaving a break between inline pictures.
+                (lastShapedText.glyphs.every((glyph) => glyph.width === 0) || shapedText.glyphs.every((glyph) => glyph.width === 0)) &&
                 !_hasTopBottomCustomBlockGlyph(lastShapedText.glyphs, customBlockDrawings) &&
                 !_hasTopBottomCustomBlockGlyph(shapedText.glyphs, customBlockDrawings)
             ) {
@@ -335,6 +337,22 @@ function _getListLevelAncestors(
     return listLevelAncestors;
 }
 
+export function getListLevelsBefore(levels: IParagraphList[][], offset: number): IParagraphList[][] {
+    const retained: IParagraphList[][] = [];
+    let remaining = levels;
+    for (let level = 0; level < remaining.length; level++) {
+        const entries = remaining[level] ?? [];
+        const firstChanged = entries.findIndex(({ paragraph }) => paragraph.startIndex >= offset);
+        if (firstChanged < 0) {
+            retained.push(entries.slice());
+            continue;
+        }
+        retained.push(entries.slice(0, firstChanged));
+        remaining = [...remaining.slice(0, level + 1), ...(entries[firstChanged].closedLevels ?? [])];
+    }
+    return retained;
+}
+
 function _updateListLevelAncestors(
     paragraph: IParagraph,
     bullet?: IBullet,
@@ -372,12 +390,11 @@ function _updateListLevelAncestors(
     while (cacheItem.length <= nestingLevel) {
         cacheItem.push([]);
     }
-    cacheItem[nestingLevel].push({
-        bullet: bulletSkeleton,
-        paragraph,
-    });
-
-    cacheItem.splice(nestingLevel + 1); // Document renders from top to bottom, if a level is updated, the startIndex of data below it needs to be reset
+    const entry: IParagraphList = { bullet: bulletSkeleton, paragraph };
+    cacheItem[nestingLevel].push(entry);
+    if (cacheItem.length > nestingLevel + 1) {
+        entry.closedLevels = cacheItem.splice(nestingLevel + 1);
+    }
 
     listLevel?.set(listId, cacheItem);
 }
@@ -612,18 +629,6 @@ function _getFollowingIndentedParagraphAnchorLeft(
     return (paragraphs[0]?.paragraphStyle?.indentStart?.v ?? 0) > 0
         ? paragraphs[0].paragraphStyle?.indentStart
         : undefined;
-}
-
-function _changeDrawingToSkeletonFormat(
-    drawingIds: string[],
-    drawings: IDrawings
-): Map<string, IDocumentSkeletonDrawing> {
-    const skeDrawings: Map<string, IDocumentSkeletonDrawing> = new Map();
-    drawingIds.forEach((drawingId) => {
-        const drawingOrigin = drawings[drawingId];
-        drawingOrigin && skeDrawings.set(drawingId, _getDrawingSkeletonFormat(drawingOrigin));
-    });
-    return skeDrawings;
 }
 
 function _getDrawingSkeletonFormat(drawingOrigin: IDocDrawingBase): IDocumentSkeletonDrawing {
@@ -1148,7 +1153,7 @@ function _getParagraphBorderSpacing(
     };
 }
 
-function _prepareLineBreaking(
+export function prepareParagraphLineBreaking(
     ctx: ILayoutContext,
     viewModel: DocumentViewModel,
     curPage: IDocumentSkeletonPage,
@@ -1697,7 +1702,7 @@ export function lineBreaking(
         paragraphInlineSkeDrawingsByBlockId,
         resolvedParagraphStyle,
         segmentParagraphCache,
-    } = _prepareLineBreaking(
+    } = prepareParagraphLineBreaking(
         ctx,
         viewModel,
         curPage,

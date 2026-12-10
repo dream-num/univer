@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Selecciona un rango de datos',
+            removeRange: 'Quitar el intervalo {0}',
             addAnotherRange: 'Agregar rango',
             buttonTooltip: 'Seleccionar rango de datos',
             placeHolder: 'Selecciona un rango o escribe.',

@@ -378,6 +378,16 @@ describe('focused table menus with real render services', () => {
         }
     });
 
+    it('dismisses the hover trigger when native composition starts without a keydown', () => {
+        const { injector, service, render } = createFocusedMenuTestBed();
+        const popups = injector.get(ICanvasPopupService);
+        service.showParagraphMenu(createParagraphBound({ paragraphStart: 3, paragraphEnd: 7, startIndex: 7 }));
+        expect(popups.popups).toHaveLength(1);
+        const input = Reflect.get(render.with(DocSelectionRenderService), '_input') as HTMLElement;
+        input.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+        expect(popups.popups).toHaveLength(0);
+    });
+
     it('reuses the hover popup and publishes target changes when switching between tables and paragraphs', () => {
         const { injector, service, bound, model } = createFocusedMenuTestBed();
         const popups = injector.get(ICanvasPopupService);
@@ -1775,6 +1785,7 @@ function createService(options: {
             floatMenu: null,
         } as never,
         {
+            onCompositionstart$: new Subject(),
             onInputBefore$: options.inputBefore$ ?? new Subject(),
             onKeydown$: options.keydown$ ?? new Subject(),
             onSelectionStart$: new Subject(),

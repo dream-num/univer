@@ -44,8 +44,6 @@ import {
     shiftInclusiveRangeOnDelete,
     shiftInclusiveRangeOnInsert,
 } from '../build-utils/range-interval';
-import { getBodySlice } from '../utils';
-
 // Internal TextX undo marker: restored delete bodies keep their captured paragraph ids.
 export const RESTORE_INSERTED_PARAGRAPH_IDS = '__textXRestoreParagraphIds';
 
@@ -73,18 +71,14 @@ export function normalizeTextRuns(textRuns: ITextRun[], reserveEmptyTextRun = fa
             continue;
         }
 
-        const peak = results.pop()!;
+        const peak = results[results.length - 1];
         if (
-            isSameStyleTextRun(textRun, peak) &&
-            Tools.hasIntersectionBetweenTwoRanges(peak.st, peak.ed, textRun.st, textRun.ed)
+            Tools.hasIntersectionBetweenTwoRanges(peak.st, peak.ed, textRun.st, textRun.ed) &&
+            isSameStyleTextRun(textRun, peak)
         ) {
-            results.push({
-                ...textRun,
-                st: peak.st,
-                ed,
-            });
+            results[results.length - 1] = { ...textRun, st: peak.st, ed };
         } else {
-            results.push(peak, textRun);
+            results.push(textRun);
         }
     }
 
@@ -662,38 +656,6 @@ export function insertBlockRanges(body: IDocumentBody, insertBody: IDocumentBody
     }
 }
 
-export function sliceByParagraph(body: IDocumentBody) {
-    const { dataStream, paragraphs = [] } = body;
-    const ranges = [];
-
-    let cursor = 0;
-    for (let i = 0, len = paragraphs.length; i < len; i++) {
-        const paragraph = paragraphs[i];
-        const { startIndex } = paragraph;
-        if (cursor < startIndex) {
-            ranges.push({
-                startOffset: cursor,
-                endOffset: startIndex,
-            });
-            cursor = startIndex;
-        }
-        ranges.push({
-            startOffset: startIndex,
-            endOffset: startIndex + 1,
-        });
-        cursor = startIndex + 1;
-    }
-
-    if (cursor < dataStream.length) {
-        ranges.push({
-            startOffset: cursor,
-            endOffset: dataStream.length,
-        });
-    }
-
-    return ranges.map((range) => getBodySlice(body, range.startOffset, range.endOffset));
-}
-
 const ID_SPLIT_SYMBOL = '$';
 const getRootId = (id: string) => id.split(ID_SPLIT_SYMBOL)[0];
 
@@ -895,48 +857,6 @@ export function insertCustomRanges(
     // Plain text edits move offsets without changing the bookmark slots used by range history.
     const preserveOrder = !insertBody.customRanges?.length && customRanges.some((range) => range.rangeType === CustomRangeType.BOOKMARK);
     body.customRanges = mergeContinuousRanges(customRanges, preserveOrder);
-}
-
-interface IIndexRange {
-    startIndex: number;
-    endIndex: number;
-}
-
-function mergeRanges<T extends IIndexRange>(lineSegments: T[]): T[] {
-    lineSegments.sort((a, b) => a.startIndex - b.startIndex); // Sort by start value
-
-    const mergedSegments: T[] = [];
-    let currentSegment = lineSegments[0];
-
-    for (let i = 1; i < lineSegments.length; i++) {
-        if (currentSegment.endIndex + 1 >= lineSegments[i].startIndex) { // Check if continuous
-            currentSegment.endIndex = Math.max(currentSegment.endIndex, lineSegments[i].endIndex);
-        } else {
-            mergedSegments.push(currentSegment);
-            currentSegment = lineSegments[i];
-        }
-    }
-
-    mergedSegments.push(currentSegment);
-
-    return mergedSegments;
-}
-
-export function mergeDecorations(customDecorations: ICustomDecoration[]) {
-    const customDecorationMap: Record<string, ICustomDecoration[]> = {};
-    for (let i = 0, len = customDecorations.length; i < len; i++) {
-        const customDecoration = customDecorations[i];
-        const currentDecorations = customDecorationMap[customDecoration.id];
-        customDecorationMap[customDecoration.id] = [...currentDecorations ?? [], customDecoration];
-    }
-
-    Object.keys(customDecorationMap).forEach((id) => {
-        const decorations = customDecorationMap[id];
-        const newRanges = mergeRanges(decorations);
-        customDecorationMap[id] = newRanges;
-    });
-
-    return Object.values(customDecorationMap).flat();
 }
 
 export function insertCustomDecorations(

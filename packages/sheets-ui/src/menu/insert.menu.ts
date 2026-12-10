@@ -16,10 +16,8 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import { ICommandService, IUniverInstanceService } from '@univerjs/core';
 import {
-    InsertColAfterCommand,
     InsertColBeforeCommand,
     InsertMultiColsLeftCommand,
     InsertMultiColsRightCommand,
@@ -39,6 +37,7 @@ import {
 } from '@univerjs/sheets';
 import { MenuItemType } from '@univerjs/ui';
 import { Observable } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { InsertRangeMoveDownConfirmCommand } from '../commands/commands/insert-range-move-down-confirm.command';
 import { InsertRangeMoveRightConfirmCommand } from '../commands/commands/insert-range-move-right-confirm.command';
 import { MENU_ITEM_INPUT_COMPONENT } from '../views/menu-item-input/index';
@@ -53,36 +52,7 @@ import {
 } from './menu-util';
 
 export const COL_INSERT_MENU_ID = 'sheet.menu.col-insert';
-export function ColInsertMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey> {
-    return {
-        id: COL_INSERT_MENU_ID,
-        type: MenuItemType.SUBITEMS,
-        title: 'sheets-ui.rightClick.insert',
-        icon: 'InsertDoubleIcon',
-        hidden$: getBaseRangeMenuHidden$(accessor),
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission, WorkbookInsertColumnPermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetInsertColumnPermission],
-        }),
-    };
-}
-
 export const ROW_INSERT_MENU_ID = 'sheet.menu.row-insert';
-export function RowInsertMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey> {
-    return {
-        id: ROW_INSERT_MENU_ID,
-        type: MenuItemType.SUBITEMS,
-        title: 'sheets-ui.rightClick.insert',
-        icon: 'InsertDoubleIcon',
-        hidden$: getBaseRangeMenuHidden$(accessor),
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission, WorkbookInsertRowPermission],
-            worksheetTypes: [WorksheetInsertRowPermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
-    };
-}
-
 export const CELL_INSERT_MENU_ID = 'sheet.menu.cell-insert';
 export function CellInsertMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey> {
     return {
@@ -244,36 +214,6 @@ export function InsertColLeftCellMenuItemFactory(accessor: IAccessor): IMenuButt
         })),
         disabled$,
         hidden$: getInsertBeforeMenuHidden$(accessor, 'col'),
-    };
-}
-
-export function InsertColBeforeMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return {
-        id: InsertColBeforeCommand.id,
-        type: MenuItemType.BUTTON,
-        title: 'sheets-ui.rightClick.insertColumnBefore',
-        icon: 'LeftInsertColumnDoubleIcon',
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission, WorkbookInsertColumnPermission],
-            worksheetTypes: [WorksheetInsertColumnPermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
-        hidden$: getInsertBeforeMenuHidden$(accessor, 'col'),
-    };
-}
-
-export function InsertColAfterMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return {
-        id: InsertColAfterCommand.id,
-        type: MenuItemType.BUTTON,
-        title: 'sheets-ui.rightClick.insertColumn',
-        icon: 'RightInsertColumnDoubleIcon',
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission, WorkbookInsertColumnPermission],
-            worksheetTypes: [WorksheetInsertColumnPermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
-        }),
-        hidden$: getInsertAfterMenuHidden$(accessor, 'col'),
     };
 }
 

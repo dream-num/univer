@@ -14,15 +14,17 @@
  * limitations under the License.
  */
 
-import { cellToRange, CellValueType, DateSystem } from '@univerjs/core';
+import { cellToRange, CellValueType, DateSystem, Injector } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorType } from '../../../basics/error-type';
 import { compareToken } from '../../../basics/token';
+import { FUNCTION_NAMES_STATISTICAL } from '../../../functions/statistical/function-names';
+import { FormulaCacheService } from '../../../services/formula-cache.service';
 import { CellReferenceObject } from '../../reference-object/cell-reference-object';
 import { ColumnReferenceObject } from '../../reference-object/column-reference-object';
 import { RangeReferenceObject } from '../../reference-object/range-reference-object';
 import { RowReferenceObject } from '../../reference-object/row-reference-object';
-import { ArrayValueObject } from '../../value-object/array-value-object';
+import { ArrayValueObject, createOwnedArray, transformToValueObject } from '../../value-object/array-value-object';
 import { ErrorValueObject } from '../../value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../value-object/primitive-object';
 import { valueObjectCompare } from '../object-compare';
@@ -179,6 +181,128 @@ describe('COUNTIFS array criteria', () => {
 });
 
 describe('Conditional aggregate indexed equality semantics', () => {
+    it('scans dense text without building coordinates and still indexes rare values on the same sheet', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const rows = Array.from({ length: 200 }, (_, i) => [i < 198 ? 'Active' : 'Rare']);
+            const range = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject(rows),
+                rowCount: rows.length,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            const count = (key: string) => getPairedRangeAndCriteriaResult([range, StringValueObject.create(key)], {
+                formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS,
+                maxRowLength: 1,
+                maxColumnLength: 1,
+                isNumberSensitive: true,
+            })[0][0].getValue();
+
+            expect(count('Active')).toBe(198);
+            const scans = vi.spyOn(range, 'iterator');
+            const reads = vi.spyOn(range, 'get');
+            try {
+                expect(count('ACTIVE')).toBe(198);
+                expect(scans).not.toHaveBeenCalled();
+                expect(count('rare')).toBe(2);
+                expect(count('Active')).toBe(198);
+                reads.mockClear();
+                expect(count('Rare')).toBe(2);
+                expect(count('missing')).toBe(0);
+                expect(reads.mock.calls.length).toBeLessThan(rows.length);
+            } finally {
+                reads.mockRestore();
+                scans.mockRestore();
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('reuses scalar text matches across criteria and stops reusing them after a worksheet edit', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const rows = Array.from({ length: 100 }, (_, i) => [`id-${i % 50}`]);
+            const keys = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject(rows),
+                rowCount: rows.length,
+                columnCount: 1,
+                unitId: 'unit',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            const groups = ArrayValueObject.createByArray(rows.map((_, i) => [i < 50 ? 1 : 0]));
+            const count = (key: string) => getPairedRangeAndCriteriaResult(
+                [keys, StringValueObject.create(key), groups, NumberValueObject.create(1)],
+                { formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS, maxRowLength: 1, maxColumnLength: 1, isNumberSensitive: true }
+            )[0][0].getValue();
+            expect(count('id-0')).toBe(1);
+            expect(count('ID-1')).toBe(1);
+            const reads = vi.spyOn(keys, 'get');
+            try {
+                expect(count('id-2')).toBe(1);
+                expect(count('absent')).toBe(0);
+                expect(reads.mock.calls.length).toBeLessThan(rows.length);
+            } finally {
+                reads.mockRestore();
+            }
+            keys.set(2, 0, StringValueObject.create('absent'));
+            expect(count('id-2')).toBe(0);
+            expect(count('absent')).toBe(1);
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('refreshes cached array criteria after a setter or a writable matrix edit', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const cache = injector.get(FormulaCacheService).createCalculation();
+            const keys = ArrayValueObject.create('{1;2;3;4;5}').withCalculationCache(cache);
+            const groups = ArrayValueObject.create('{0;0;0;0;0}').withCalculationCache(cache);
+            const readCount = (range = keys) => getPairedRangeAndCriteriaResult([range, ArrayValueObject.create('{4;4}'), groups, NumberValueObject.create(0)], {
+                formulaName: FUNCTION_NAMES_STATISTICAL.COUNTIFS,
+                maxRowLength: 2,
+                maxColumnLength: 1,
+                isNumberSensitive: true,
+            })[0][0].getValue();
+            expect(readCount()).toBe(1);
+            const projection = keys.slice([0, 5], undefined)!;
+            expect(readCount(projection)).toBe(1);
+            const shared = keys.slice([0, 2], undefined)!.get(1, 0)!;
+            shared.setValue(4);
+            expect(readCount()).toBe(2);
+            expect(readCount(projection)).toBe(2);
+            shared.setValue(2);
+            expect(readCount()).toBe(1);
+            const replacement = NumberValueObject.create(1);
+            replacement.setValue(2);
+            expect(readCount()).toBe(1);
+            keys.set(0, 0, replacement);
+            expect(readCount()).toBe(1);
+            replacement.setValue(4);
+            expect(readCount()).toBe(2);
+            const matrix = keys.getArrayValue();
+            matrix[1][0] = NumberValueObject.create(4);
+            expect(readCount()).toBe(3);
+
+            const fallback = NumberValueObject.create(4);
+            projection.set(0, 0, null);
+            projection.setDefaultValue(fallback);
+            expect(readCount(projection)).toBe(2);
+            fallback.setValue(7);
+            expect(readCount(projection)).toBe(1);
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it.each(['COUNTIFS', 'SUMIFS', 'AVERAGEIFS', 'MINIFS', 'MAXIFS'])(
         '%s preserves broadcast row and column criteria when reusing tuples',
         (formulaName) => {
@@ -488,9 +612,7 @@ describe('Conditional aggregate indexed equality semantics', () => {
         expect(result.map((row) => row[0].getValue())).toEqual([31, 37]);
     });
 
-    it('keeps date-formatted serials distinct from plain numbers in cached criteria', () => {
-        // Date comparisons round the serial, so `1` formatted as a date matches a
-        // date-formatted 1.000000001 while a plain `1` does not.
+    it('compares cached criteria independently of the serial display format', () => {
         const range = ArrayValueObject.create({
             calculateValueList: [[NumberValueObject.create(1.000000001, 'yyyy-mm-dd')]],
             rowCount: 1,
@@ -527,12 +649,10 @@ describe('Conditional aggregate indexed equality semantics', () => {
             targetRange: amounts,
         });
 
-        expect(result.map((row) => row[0].getValue())).toEqual([7, 0]);
+        expect(result.map((row) => row[0].getValue())).toEqual([0, 0]);
     });
 
-    it('keeps date-formatted serials that round to different dates distinct', () => {
-        // Date comparison rounds the serial at 1e-8, so these two values land on
-        // different dates even though they scale to the same 12-digit number.
+    it('matches cached date criteria in the same Excel comparison interval', () => {
         const lower = 45000.00000000499;
         const upper = 45000.000000005006;
         const range = ArrayValueObject.create({
@@ -574,7 +694,7 @@ describe('Conditional aggregate indexed equality semantics', () => {
             targetRange: amounts,
         });
 
-        expect(result.map((row) => row[0].getValue())).toEqual([7, 0]);
+        expect(result.map((row) => row[0].getValue())).toEqual([7, 7]);
     });
 
     it('evaluates the repeated blank cells of a whole-column criteria range once', () => {

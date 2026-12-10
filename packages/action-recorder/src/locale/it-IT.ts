@@ -28,11 +28,11 @@ const locale: typeof enUS = {
             startWithId: 'Avvia (N)',
         },
         menu: {
-            title: 'Registra Azioni',
-            record: 'Registra Azioni...',
-            'replay-local': 'Riproduci Registrazione Locale...',
-            'replay-local-name': 'Riproduci Registrazione Locale per Sottoelemento...',
-            'replay-local-active': 'Riproduci Registrazione Locale per Sottoelemento Corrente...',
+            title: 'Registra azioni',
+            record: 'Registra azioni...',
+            'replay-local': 'Riproduci registrazione locale...',
+            'replay-local-name': 'Riproduci registrazione locale per sottoelemento...',
+            'replay-local-active': 'Riproduci registrazione locale per sottoelemento corrente...',
         },
     },
 };

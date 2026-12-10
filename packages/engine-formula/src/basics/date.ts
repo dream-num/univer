@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../engine/value-object/base-value-object';
-import type { NullValueObject } from '../engine/value-object/primitive-object';
 import {
     DateSystem,
     excelDateSerial,
@@ -25,6 +23,8 @@ import {
     isRealNum,
     numfmt,
 } from '@univerjs/core';
+import type { BaseValueObject } from '../engine/value-object/base-value-object';
+import type { NullValueObject } from '../engine/value-object/primitive-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { ErrorType } from './error-type';
 

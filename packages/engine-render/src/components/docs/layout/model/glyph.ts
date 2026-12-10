@@ -29,13 +29,13 @@ import type { IDocumentCompatibilityPolicy } from '../../document-compatibility'
 import { cjk } from '../../../../basics/cjk-regexp';
 import { GlyphType } from '../../../../basics/i-document-skeleton-cached';
 import {
+    getEastAsianGlyphFontFamily,
     getFirstGrapheme,
     getTextWithCaps,
     hasArabic,
     isCjkCenterAlignedPunctuation,
     isCjkLeftAlignedPunctuation,
     isCjkRightAlignedPunctuation,
-    resolveTextStyleEastAsiaFont,
 } from '../../../../basics/tools';
 import { getCheckboxShapeSize, isCheckboxGlyph } from '../../../../shape/checkbox';
 import {
@@ -255,7 +255,8 @@ const WHOLE_ENTITY_RENDER_MARKER = '\u200B';
 export function createSkeletonWholeEntityGlyph(
     raw: string,
     config: IFontCreateConfig,
-    glyphMetrics: { ascent?: number; descent?: number; width?: number }
+    glyphMetrics: { ascent?: number; descent?: number; width?: number },
+    rangeId: string
 ): IDocumentSkeletonGlyph {
     const glyph = createSkeletonLetterGlyph(raw, config, glyphMetrics);
 
@@ -267,6 +268,7 @@ export function createSkeletonWholeEntityGlyph(
     glyph.bBox.width = glyph.width;
     glyph.content = WHOLE_ENTITY_RENDER_MARKER;
     glyph.count = raw.length;
+    glyph.glyphId = rangeId;
     glyph.glyphType = GlyphType.PLACEHOLDER;
     glyph.isJustifiable = false;
     glyph.raw = raw;
@@ -324,10 +326,7 @@ export function getPairKerningAdjustment(left: string, right: string, font: IDoc
     if (font.fontKerning !== 'normal' || !left || !right || /[\u0000-\u001F\u2028\u2029]/u.test(left + right)) {
         return 0;
     }
-    // Subtract unkerned shaping to isolate kerning from ligatures and script shaping.
-    const adjustment = (text: string) => FontCache.getMeasureText(text, font.fontString, 'normal').width -
-        FontCache.getMeasureText(text, font.fontString, 'none').width;
-    return adjustment(left + right) - adjustment(left) - adjustment(right);
+    return FontCache.getPairKerningAdjustment(left, right, font.fontString);
 }
 
 export function applyGlyphKerning(glyphs: IDocumentSkeletonGlyph[]): void {
@@ -413,6 +412,28 @@ export function isEastAsianFontCharacter(content: string, fontHint?: ITextStyle[
         && /^[\u00A1\u00A4\u00A7\u00A8\u00AA\u00AD\u00AF-\u00B4\u00B6-\u00BA\u00BC-\u00BF\u00D7\u00F7\u02B0-\u03CF\u0400-\u04FF\u2000-\u27BF\u2E80-\u2EFF\uE000-\uF8FF\uFB00-\uFB1C]+$/.test(content));
 }
 
+const ZERO_WIDTH_TOKENS = new Set<string>([
+    DataStreamTreeTokenType.SECTION_BREAK,
+    DataStreamTreeTokenType.TABLE_START,
+    DataStreamTreeTokenType.TABLE_END,
+    DataStreamTreeTokenType.TABLE_ROW_START,
+    DataStreamTreeTokenType.TABLE_ROW_END,
+    DataStreamTreeTokenType.TABLE_CELL_START,
+    DataStreamTreeTokenType.TABLE_CELL_END,
+    DataStreamTreeTokenType.COLUMN_GROUP_START,
+    DataStreamTreeTokenType.COLUMN_START,
+    DataStreamTreeTokenType.COLUMN_END,
+    DataStreamTreeTokenType.COLUMN_GROUP_END,
+    DataStreamTreeTokenType.BLOCK_START,
+    DataStreamTreeTokenType.BLOCK_END,
+    DataStreamTreeTokenType.CUSTOM_RANGE_START,
+    DataStreamTreeTokenType.CUSTOM_RANGE_END,
+    DataStreamTreeTokenType.COLUMN_BREAK,
+    DataStreamTreeTokenType.PAGE_BREAK,
+    DataStreamTreeTokenType.DOCS_END,
+    DataStreamTreeTokenType.CUSTOM_BLOCK,
+]);
+
 export function _createSkeletonWordOrLetter(
     glyphType: GlyphType,
     raw: string,
@@ -423,48 +444,20 @@ export function _createSkeletonWordOrLetter(
     const documentCompatibilityPolicy = config.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
     const content = getTextWithCaps(raw, textStyle.caps || textStyle.smallCaps);
     const eastAsian = isEastAsianFontCharacter(content, textStyle.fontHint);
-    const fallback = eastAsian && config.eastAsiaFontScheme
-        ? resolveTextStyleEastAsiaFont({
-            ...textStyle,
-            eastAsiaFontTheme: textStyle.eastAsiaFontTheme ?? 'minor',
-        }, config.eastAsiaFontScheme, content).eastAsiaFontFamily
-        : undefined;
-    const eastAsiaFontFamily = [textStyle.eastAsiaFontFamily?.trim(), fallback !== textStyle.eastAsiaFontFamily ? fallback : undefined]
-        .filter(Boolean)
-        .join(', ');
+    const glyphFamily = eastAsian && getEastAsianGlyphFontFamily(textStyle, config.fontStyle.fontFamily, config.eastAsiaFontScheme, content);
     // A fallback font can paint CJK glyphs while Canvas still reports the Latin font's line metrics.
     // Word uses the East Asian font for ambiguous punctuation/symbols only when the run requests it.
     // Language/charset-dependent Latin extensions are not covered by the font-type hint alone.
-    const baseFontStyle = eastAsiaFontFamily && eastAsian
-        ? getDocumentFontStyle({ ...textStyle, ff: `${eastAsiaFontFamily}, ${config.fontStyle.fontFamily}` }, undefined, undefined, documentCompatibilityPolicy)
+    const baseFontStyle = glyphFamily
+        ? getDocumentFontStyle({ ...textStyle, ff: glyphFamily }, undefined, undefined, documentCompatibilityPolicy)
         : config.fontStyle;
 
     const fontStyle = getSmallCapsFontStyle(raw, textStyle, baseFontStyle, documentCompatibilityPolicy);
-    const skipWidthList: string[] = [
-        DataStreamTreeTokenType.SECTION_BREAK,
-        DataStreamTreeTokenType.TABLE_START,
-        DataStreamTreeTokenType.TABLE_END,
-        DataStreamTreeTokenType.TABLE_ROW_START,
-        DataStreamTreeTokenType.TABLE_ROW_END,
-        DataStreamTreeTokenType.TABLE_CELL_START,
-        DataStreamTreeTokenType.TABLE_CELL_END,
-        DataStreamTreeTokenType.COLUMN_GROUP_START,
-        DataStreamTreeTokenType.COLUMN_START,
-        DataStreamTreeTokenType.COLUMN_END,
-        DataStreamTreeTokenType.COLUMN_GROUP_END,
-        DataStreamTreeTokenType.BLOCK_START,
-        DataStreamTreeTokenType.BLOCK_END,
-        DataStreamTreeTokenType.CUSTOM_RANGE_START,
-        DataStreamTreeTokenType.CUSTOM_RANGE_END,
-        DataStreamTreeTokenType.COLUMN_BREAK,
-        DataStreamTreeTokenType.PAGE_BREAK,
-        DataStreamTreeTokenType.DOCS_END,
-        DataStreamTreeTokenType.CUSTOM_BLOCK,
-    ];
     let streamType = DataStreamTreeTokenType.LETTER;
 
-    if (skipWidthList.indexOf(content) > -1 || textStyle.hidden === true) {
-        const zeroWidthStreamType = skipWidthList.includes(content) || content === DataStreamTreeTokenType.PARAGRAPH
+    const zeroWidthToken = ZERO_WIDTH_TOKENS.has(content);
+    if (zeroWidthToken || textStyle.hidden === true) {
+        const zeroWidthStreamType = zeroWidthToken || content === DataStreamTreeTokenType.PARAGRAPH
             ? content as DataStreamTreeTokenType
             : DataStreamTreeTokenType.LETTER;
         return {
@@ -741,10 +734,6 @@ export function setGlyphGroupLeft(glyphGroup: IDocumentSkeletonGlyph[], left: nu
 
         preGlyph = glyph;
     }
-}
-
-export function setGlyphLeft(glyph: IDocumentSkeletonGlyph, left: number = 0) {
-    glyph.left = left;
 }
 
 export function addGlyphToDivide(

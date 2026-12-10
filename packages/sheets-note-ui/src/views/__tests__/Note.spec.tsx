@@ -32,7 +32,6 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { IRenderManagerService } from '@univerjs/engine-render';
 import { SheetPermissionCheckController } from '@univerjs/sheets';
 import {
     RemoveNoteMutation,
@@ -59,18 +58,6 @@ const FailingUpdateNoteMutation = {
     type: CommandType.MUTATION,
     handler: () => false,
 };
-
-class TestRenderManagerService {
-    getRenderUnitById() {
-        return {
-            engine: {
-                getCanvasElement() {
-                    return document.createElement('canvas');
-                },
-            },
-        };
-    }
-}
 
 class TestCellPopupManagerService {
     showPopup(): IDisposable {
@@ -133,7 +120,6 @@ function createNoteViewTestBed(options: { canEdit?: boolean } = {}) {
     const injector = univer.__getInjector();
 
     injector.add([SheetsNoteModel]);
-    injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     injector.add([CellPopupManagerService, { useClass: TestCellPopupManagerService as never }]);
     injector.add([SheetPermissionCheckController, {
         useValue: {

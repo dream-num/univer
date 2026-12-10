@@ -87,7 +87,14 @@ export const SheetPermissionUserDialog = ({ unitId, objectId, ActionRowComponent
                                 >
                                     <UserInfo part="avatar" user={user} context={context} />
                                     <div className="univer-mx-1.5 univer-flex-1"><UserInfo part="name" user={user} context={context} /></div>
-                                    <div className="univer-text-xs univer-text-rose-600">{localeService.t<LocaleKey>('sheets-ui.permission.dialog.ownerInherit')}</div>
+                                    <div
+                                        className="
+                                          univer-text-xs univer-text-red-600
+                                          dark:!univer-text-red-400
+                                        "
+                                    >
+                                        {localeService.t<LocaleKey>('sheets-ui.permission.dialog.ownerInherit')}
+                                    </div>
                                 </div>
                             );
                         }
@@ -104,7 +111,14 @@ export const SheetPermissionUserDialog = ({ unitId, objectId, ActionRowComponent
                                 <UserInfo part="avatar" user={user} context={context} />
                                 <div className="univer-mx-1.5 univer-flex-1"><UserInfo part="name" user={user} context={context} /></div>
                                 {item.role === UnitRole.Owner && (
-                                    <div className="univer-text-xs univer-text-rose-600">{localeService.t<LocaleKey>('sheets-ui.permission.dialog.ownerWithoutInherit')}</div>
+                                    <div
+                                        className="
+                                          univer-text-xs univer-text-red-600
+                                          dark:!univer-text-red-400
+                                        "
+                                    >
+                                        {localeService.t<LocaleKey>('sheets-ui.permission.dialog.ownerWithoutInherit')}
+                                    </div>
                                 )}
                                 {selectUserInfo?.findIndex((v) => v.subject?.userID === item.subject?.userID) !== -1 && (
                                     <div>

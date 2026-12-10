@@ -14,28 +14,23 @@
  * limitations under the License.
  */
 
-import { DateSystem, Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Pricedisc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Pricedisc } from '../index';
 
 describe('Test pricedisc function', () => {
-    let injector: Injector;
     let testFunction: Pricedisc;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Pricedisc, { useFactory: () => injector.createInstance(Pricedisc, FUNCTION_NAMES_FINANCIAL.PRICEDISC) }],
-        ]);
-        testFunction = injector.get(Pricedisc);
+        testFunction = getRegisteredFunction<Pricedisc>(FUNCTION_NAMES_FINANCIAL.PRICEDISC);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Pricedisc', () => {
         it('Value is normal', () => {

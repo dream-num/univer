@@ -16,152 +16,66 @@
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
-import { centralFCDF } from '../../../basics/statistical';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { MIN_NORMAL, probability, result } from '../excel-f-distribution';
+
+function sample(input: BaseValueObject): number[] | ErrorValueObject {
+    if (!input.isArray()) {
+        if (input.isError()) return input as ErrorValueObject;
+        return input.isNull() ? ErrorValueObject.create(ErrorType.VALUE) : [];
+    }
+    const array = input as ArrayValueObject;
+    const values: number[] = [];
+    let error: ErrorValueObject | undefined;
+    array.iterator((cell) => {
+        if (cell?.isError()) {
+            error = cell as ErrorValueObject;
+            return false;
+        }
+        if (cell?.isNumber()) values.push(Number(cell.getValue()));
+        return true;
+    });
+    if (array.getRowCount() === 1 && array.getColumnCount() === 1 && array.getFirstCell().isNull()) {
+        return ErrorValueObject.create(ErrorType.VALUE);
+    }
+    return error ?? values;
+}
+
+function sampleVariance(values: number[]): number {
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    let squares = 0;
+    for (const value of values) {
+        const difference = value - mean;
+        const square = difference * difference;
+        if (square >= MIN_NORMAL) squares += square;
+    }
+    return squares / (values.length - 1);
+}
 
 export class FTest extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
 
-    override calculate(array1: BaseValueObject, array2: BaseValueObject): BaseValueObject {
-        const {
-            isError: isError_array1,
-            errorObject: errorObject_array1,
-            variance: variance_array1,
-            ns1: ns1_array1,
-        } = this._getValues(array1);
+    override calculate(first: BaseValueObject, second: BaseValueObject): BaseValueObject {
+        const left = sample(first);
+        if (left instanceof ErrorValueObject) return left;
+        const right = sample(second);
+        if (right instanceof ErrorValueObject) return right;
+        if (left.length < 2 || right.length < 2) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+        const leftVariance = sampleVariance(left);
+        const rightVariance = sampleVariance(right);
+        if (!Number.isFinite(leftVariance) || !Number.isFinite(rightVariance)) return ErrorValueObject.create(ErrorType.NUM);
+        if (leftVariance < MIN_NORMAL || rightVariance < MIN_NORMAL) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
 
-        if (isError_array1) {
-            return errorObject_array1 as ErrorValueObject;
-        }
-
-        const {
-            isError: isError_array2,
-            errorObject: errorObject_array2,
-            variance: variance_array2,
-            ns1: ns1_array2,
-        } = this._getValues(array2);
-
-        if (isError_array2) {
-            return errorObject_array2 as ErrorValueObject;
-        }
-
-        let result = 2 * (1 - centralFCDF(variance_array1 / variance_array2, ns1_array1, ns1_array2));
-
-        if (result > 1) {
-            result = 2 - result;
-        }
-
-        return NumberValueObject.create(result);
-    }
-
-    // eslint-disable-next-line
-    private _getValues(array: BaseValueObject) {
-        let variance = 0;
-        let ns1 = 0;
-
-        const arrayRowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
-        const arrayColumnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
-
-        if (arrayRowCount === 1 && arrayColumnCount === 1) {
-            const _array = array.isArray() ? (array as ArrayValueObject).get(0, 0) as BaseValueObject : array;
-
-            if (_array.isError()) {
-                return {
-                    isError: true,
-                    errorObject: _array,
-                    variance,
-                    ns1,
-                };
-            }
-
-            if (_array.isNull()) {
-                return {
-                    isError: true,
-                    errorObject: ErrorValueObject.create(ErrorType.VALUE),
-                    variance,
-                    ns1,
-                };
-            }
-
-            return {
-                isError: true,
-                errorObject: ErrorValueObject.create(ErrorType.DIV_BY_ZERO),
-                variance,
-                ns1,
-            };
-        }
-
-        const values = [];
-        let sum = 0;
-
-        for (let r = 0; r < arrayRowCount; r++) {
-            for (let c = 0; c < arrayColumnCount; c++) {
-                const valueObject = array.isArray() ? (array as ArrayValueObject).get(r, c) as BaseValueObject : array;
-
-                if (valueObject.isError()) {
-                    return {
-                        isError: true,
-                        errorObject: valueObject,
-                        variance,
-                        ns1,
-                    };
-                }
-
-                if (valueObject.isNull() || valueObject.isBoolean()) {
-                    continue;
-                }
-
-                const value = valueObject.getValue();
-
-                if (!isRealNum(value)) {
-                    continue;
-                }
-
-                values.push(+value);
-                sum += +value;
-            }
-        }
-
-        if (values.length <= 1) {
-            return {
-                isError: true,
-                errorObject: ErrorValueObject.create(ErrorType.DIV_BY_ZERO),
-                variance,
-                ns1,
-            };
-        }
-
-        const mean = sum / values.length;
-
-        let sumSquares = 0;
-
-        for (let i = 0; i < values.length; i++) {
-            sumSquares += (values[i] - mean) ** 2;
-        }
-
-        ns1 = values.length - 1;
-        variance = sumSquares / ns1;
-
-        if (variance === 0) {
-            return {
-                isError: true,
-                errorObject: ErrorValueObject.create(ErrorType.DIV_BY_ZERO),
-                variance,
-                ns1,
-            };
-        }
-
-        return {
-            isError: false,
-            errorObject: null,
-            variance,
-            ns1,
-        };
+        const larger = leftVariance >= rightVariance;
+        const ratio = larger ? leftVariance / rightVariance : rightVariance / leftVariance;
+        const a = ((larger ? left.length : right.length) - 1) / 2;
+        const b = ((larger ? right.length : left.length) - 1) / 2;
+        if (!Number.isFinite(ratio * (2 * a))) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+        const tail = probability(ratio, a, b, true);
+        return result(2 * (tail <= 0.5 ? tail : probability(ratio, a, b, false)));
     }
 }

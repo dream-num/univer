@@ -14,9 +14,23 @@
  * limitations under the License.
  */
 
-import type { Dependency, ICellData, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
+import type { Dependency, ICellData, IObjectMatrixPrimitiveType, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { BooleanNumber, CellValueType, FormulaType, ICommandService, IConfigService, IUniverInstanceService, LocaleType, LogLevel, RedoCommand, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CellValueType,
+    Direction,
+    FormulaType,
+    ICommandService,
+    IConfigService,
+    IUniverInstanceService,
+    LocaleType,
+    LogLevel,
+    RedoCommand,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import {
     FormulaDataModel,
@@ -30,6 +44,10 @@ import {
     UniverFormulaEnginePlugin,
 } from '@univerjs/engine-formula';
 import {
+    InsertColCommand,
+    InsertRangeMoveDownCommand,
+    InsertRangeMoveRightCommand,
+    InsertRowCommand,
     InsertRowMutation,
     InsertSheetMutation,
     MoveRangeCommand,
@@ -49,7 +67,7 @@ import {
     SheetInterceptorService,
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import { UniverSheetsFormulaPlugin } from '../../plugin';
@@ -210,6 +228,44 @@ describe('UpdateFormulaController', () => {
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B2');
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         expect(second.getCellRaw(0, 0)?.f).toBe('=Sheet1!A1:B1');
+    });
+
+    it('rewrites references in another open workbook with different sheet ids on delete and undo', async () => {
+        commandService.registerCommand(SetTriggerFormulaCalculationStartMutation);
+        for (const command of [RemoveRowCommand, RemoveRowByRangeCommand, RemoveRowMutation, InsertRowMutation]) {
+            commandService.registerCommand(command);
+        }
+        const units = testBed.injector.get(IUniverInstanceService);
+        const original = "='[test]Sheet1'!C3";
+        const host = units.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...createWorkbookData(),
+            id: 'host',
+            sheetOrder: ['observer'],
+            sheets: { observer: { id: 'observer', name: 'Observer', rowCount: 20, columnCount: 20, cellData: { 0: { 0: { f: original }, 1: { f: '=C3' } } } } },
+        });
+        const observer = host.getSheetBySheetId('observer')!;
+        units.focusUnit('test');
+        expect(await commandService.executeCommand(RemoveRowCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 19 },
+        })).toBe(true);
+        expect(observer.getCellRaw(0, 0)?.f).toBe('=[test]Sheet1!C2');
+        expect(observer.getCellRaw(0, 1)?.f).toBe('=C3');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(observer.getCellRaw(0, 0)?.f).toBe(original);
+    });
+
+    it('keeps untouched formula text out of worksheet mutation payloads', () => {
+        const result = testBed.injector.get(SheetInterceptorService).onCommandExecute({
+            id: RemoveRowCommand.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 19, endRow: 19, startColumn: 0, endColumn: 19 } },
+        });
+        const cellWrites = result.redos.filter((mutation) => mutation.id === SetRangeValuesMutation.id);
+        for (const mutation of cellWrites) {
+            const { cellValue } = mutation.params as ISetRangeValuesMutationParams;
+            expect(Object.values(cellValue ?? {}).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
+        }
     });
 
     it('does not schedule workbook-added calculation in no-calculation mode', () => {
@@ -1197,6 +1253,62 @@ describe('UpdateFormulaController', () => {
     });
 });
 
+describe('formula cells in structural inserts', () => {
+    it.each([
+        { command: InsertRowCommand, vertical: true, direction: Direction.UP },
+        { command: InsertColCommand, vertical: false, direction: Direction.LEFT },
+        { command: InsertRangeMoveDownCommand, vertical: true },
+        { command: InsertRangeMoveRightCommand, vertical: false },
+    ])('moves adjacent formulas on $command.id and restores them on undo', async ({ command, vertical, direction }) => {
+        const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverSheetsFormulaPlugin);
+        const api = FUniver.newAPI(univer);
+        const unitId = 'formula-insert';
+        const subUnitId = 'sheet';
+        const originalRef = vertical ? 'A3' : 'C1';
+        const movedRef = vertical ? 'A4' : 'D1';
+        const cellData: IObjectMatrixPrimitiveType<ICellData> = vertical
+            ? {
+                0: { 0: { f: '=A3' } },
+                1: { 0: { f: '=A3*2' } },
+                2: { 0: { v: 5 } },
+                4: { 4: { v: 1 } },
+            }
+            : {
+                0: { 0: { f: '=C1' }, 1: { f: '=C1*2' }, 2: { v: 5 } },
+                4: { 4: { v: 1 } },
+            };
+        const workbook = api.createWorkbook({
+            id: unitId,
+            sheetOrder: [subUnitId],
+            sheets: { [subUnitId]: { id: subUnitId, name: 'Sheet1', rowCount: 6, columnCount: 6, cellData } },
+        });
+        const sheet = workbook.getActiveSheet();
+        const injector = univer.__getInjector();
+        const commands = injector.get(ICommandService);
+        injector.get(IUniverInstanceService).focusUnit(unitId);
+        await api.getFormula().onCalculationResultApplied();
+
+        const range = {
+            startRow: 0,
+            endRow: direction === Direction.LEFT ? sheet.getMaxRows() - 1 : 0,
+            startColumn: 0,
+            endColumn: direction === Direction.UP ? sheet.getMaxColumns() - 1 : 0,
+        };
+        const readFormulas = () => (vertical ? sheet.getRange('A1:A3').getFormulas().flat() : sheet.getRange('A1:C1').getFormulas().flat());
+
+        expect(await commands.executeCommand(command.id, { unitId, subUnitId, direction, range })).toBe(true);
+        expect(readFormulas()).toEqual(['', `=${movedRef}`, `=${movedRef}*2`]);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(readFormulas()).toEqual([`=${originalRef}`, `=${originalRef}*2`, '']);
+
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(readFormulas()).toEqual(['', `=${movedRef}`, `=${movedRef}*2`]);
+    });
+});
+
 describe('UpdateFormulaController spill cache integration', () => {
     it('recalculates imported spill references and fixed arrays without cached values', async () => {
         const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
@@ -1320,9 +1432,9 @@ describe('UpdateFormulaController spill cache integration', () => {
             expect(sheet.getRange('F9:G9').getValues()).toEqual([[2 * input, 0]]);
             expect(sheet.getRange('K9:L9').getValues()).toEqual([[2 * input, null]]);
             expect(sheet.getRange('D13').getValue()).toBe(input + 7);
-            expect(sheet.getRange('E13').getValue()).toBe(0);
+            expect(sheet.getRange('E13').getValue()).toBe(false);
             expect(sheet.getRange('G13:I15').getValues()).toEqual([[5, input, 0], [0, 0, 0], [0, 0, 2]]);
-            expect(sheet.getRange('K13:R13').getValues()).toEqual([[1, '#VALUE!', '#REF!', 4, Math.ceil((-input - 0.3) / 2) * 2 + 0, input + 1, 0, 5]]);
+            expect(sheet.getRange('K13:R13').getValues()).toEqual([[true, '#VALUE!', '#REF!', 4, Math.ceil((-input - 0.3) / 2) * 2 + 0, input + 1, 0, 5]]);
             expect(sheet.getRange('T13').getValue()).toBe(1);
             expect(sheet.getRange('U13:Y13').getValues()).toEqual([[input, '#REF!', '#VALUE!', 57, 3]]);
             expect(sheet.getRange('C20:E20').getValues()).toEqual([['#NAME?', null, null]]);
@@ -1772,8 +1884,8 @@ describe('Grouped dynamic array formulas', () => {
                 '{"West",10;,2;"Total",#VALUE!}',
                 64,
                 64,
-                1,
-                0,
+                true,
+                false,
                 64,
                 '{9.64572444143}',
                 '{"West",#VALUE!;,#VALUE!;"Total",#VALUE!}',
@@ -1793,38 +1905,38 @@ describe('Grouped dynamic array formulas', () => {
             await calculate(() => expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true));
             check(9);
             expect(sheet.getRange('L1:L4').getValues()).toEqual([[null], [null], [null], [null]]);
-            expect(sheet.getRange('R11:V11').getValues()).toEqual([[1, 0, 1, 64, -3.59]]);
-            expect(sheet.getRange('F15:G15').getValues()).toEqual([[2, 1]]);
+            expect(sheet.getRange('R11:V11').getValues()).toEqual([[true, false, true, 64, -3.59]]);
+            expect(sheet.getRange('F15:G15').getValues()).toEqual([[2, true]]);
             expect(sheet.getRange('H15').getValue()).toBe('#VALUE!');
-            expect(sheet.getRange('F17:M17').getValues()).toEqual([[1, 1, 64, 1, 0, 2, 19, 0]]);
+            expect(sheet.getRange('F17:M17').getValues()).toEqual([[1, 1, 64, true, false, 2, 19, false]]);
             await calculate(() => sheet.getRange('F9').setValue(7));
-            expect(sheet.getRange('F17:M17').getValues()).toEqual([[1, 1, 64, 1, 0, 7, 19, 0]]);
-            expect(sheet.getRange('F15:G15').getValues()).toEqual([[7, 1]]);
+            expect(sheet.getRange('F17:M17').getValues()).toEqual([[1, 1, 64, true, false, 7, 19, false]]);
+            expect(sheet.getRange('F15:G15').getValues()).toEqual([[7, true]]);
             await calculate(() => expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true));
-            expect(sheet.getRange('F17:M17').getValues()).toEqual([[1, 1, 64, 1, 0, 2, 19, 0]]);
+            expect(sheet.getRange('F17:M17').getValues()).toEqual([[1, 1, 64, true, false, 2, 19, false]]);
             await calculate(() => sheet.getRange('H8').setValue('invalid'));
-            expect(sheet.getRange('F15:G15').getValues()).toEqual([[2, 0]]);
+            expect(sheet.getRange('F15:G15').getValues()).toEqual([[2, false]]);
             await calculate(() => expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true));
-            expect(sheet.getRange('F15:G15').getValues()).toEqual([[2, 1]]);
+            expect(sheet.getRange('F15:G15').getValues()).toEqual([[2, true]]);
             expect(sheet.getRange('A18:B19').getValues()).toEqual([[45173, 45173], [45174, 45174]]);
-            expect(sheet.getRange('D18:G18').getValues()).toEqual([[61, 2, 1, 23]]);
+            expect(sheet.getRange('D18:G18').getValues()).toEqual([[61, 2, true, 23]]);
             expect(sheet.getRange('H18:J18').getValues()).toEqual([[46, '#NULL!', '#REF!']]);
             expect(sheet.getRange('A20:B20').getValues()).toEqual([['#NAME?', '#NAME?']]);
-            expect(sheet.getRange('P20:Q20').getValues()).toEqual([['#NAME?', 0]]);
+            expect(sheet.getRange('P20:Q20').getValues()).toEqual([['#NAME?', false]]);
             const savedCells = workbook.save().sheets[sheet.getSheetId()]?.cellData;
             expect(savedCells?.[19]?.[0]?.f).toBe('=CUBEVALUE("NoSuchConnection")');
             expect(Number(sheet.getRange('C20').getValue())).toBeCloseTo(122.5804, 10);
             expect(sheet.getRange('D20:F20').getValues()).toEqual([['#DIV/0!', '#DIV/0!', '#CALC!']]);
             expect(sheet.getRange('G20:J20').getValues()).toEqual([[4200, '#VALUE!', 45364, 45365]]);
             expect(sheet.getRange('K20').getValue()).toBe('100|39.3700787401575|3.28083989501312');
-            expect(sheet.getRange('L20:N20').getValues()).toEqual([['{19;31}', 0, 4]]);
+            expect(sheet.getRange('L20:N20').getValues()).toEqual([['{19;31}', false, 4]]);
             expect(sheet.getRange('O20').getValue()).toBeCloseTo(0.04519223562916916, 12);
 
             const source = workbook.getSheetByName('Source')!;
             expect(source.getRange('C2:C3').getValues()).toEqual([[19], [23]]);
             await calculate(() => source.getRange('A1:B1').setValues([[45173, 29]]));
             expect(sheet.getRange('A18:B19').getValues()).toEqual([[45170, 45170], [45174, 45174]]);
-            expect(sheet.getRange('D18:G18').getValues()).toEqual([[81, 2, 1, 23]]);
+            expect(sheet.getRange('D18:G18').getValues()).toEqual([[81, 2, true, 23]]);
             expect(Number(sheet.getRange('C20').getValue())).toBeCloseTo(187.0964, 10);
             expect(sheet.getRange('D20:F20').getValues()).toEqual([[29, 29, '#CALC!']]);
             expect(sheet.getRange('G20:J20').getValues()).toEqual([[5200, '#VALUE!', 45364, 45365]]);
@@ -1833,12 +1945,12 @@ describe('Grouped dynamic array formulas', () => {
             expect(source.getRange('C2:C3').getValues()).toEqual([[29], [23]]);
             await calculate(() => expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true));
             expect(sheet.getRange('A18:B19').getValues()).toEqual([[45173, 45173], [45174, 45174]]);
-            expect(sheet.getRange('D18:G18').getValues()).toEqual([[61, 2, 1, 23]]);
+            expect(sheet.getRange('D18:G18').getValues()).toEqual([[61, 2, true, 23]]);
             expect(Number(sheet.getRange('C20').getValue())).toBeCloseTo(122.5804, 10);
             expect(sheet.getRange('D20:F20').getValues()).toEqual([['#DIV/0!', '#DIV/0!', '#CALC!']]);
             expect(sheet.getRange('G20:J20').getValues()).toEqual([[4200, '#VALUE!', 45364, 45365]]);
             expect(sheet.getRange('K20').getValue()).toBe('100|39.3700787401575|3.28083989501312');
-            expect(sheet.getRange('L20:N20').getValues()).toEqual([['{19;31}', 0, 4]]);
+            expect(sheet.getRange('L20:N20').getValues()).toEqual([['{19;31}', false, 4]]);
             expect(sheet.getRange('O20').getValue()).toBeCloseTo(0.04519223562916916, 12);
             expect(source.getRange('C2:C3').getValues()).toEqual([[19], [23]]);
         } finally {

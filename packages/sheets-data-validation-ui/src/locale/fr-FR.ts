@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'est de type légal',
+            legal: 'Est de type légal',
         },
         validFail: {
             formulaError: 'La plage de référence contient des données invisibles, veuillez réajuster la plage',

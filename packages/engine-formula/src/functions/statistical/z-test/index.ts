@@ -14,157 +14,80 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
-import { normalCDF } from '../../../basics/statistical';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { coerceExcelDistributionNumber } from '../excel-distribution-arguments';
+import { normalResult } from '../excel-normal-distribution';
 
 export class ZTest extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 3;
 
-    override calculate(array: BaseValueObject, x: BaseValueObject, sigma?: BaseValueObject): BaseValueObject {
-        const arrayValues = this._getArrayValues(array);
+    override needsReferenceObject = true;
 
-        const maxRowLength = Math.max(
-            x.isArray() ? (x as ArrayValueObject).getRowCount() : 1,
-            sigma?.isArray() ? (sigma as ArrayValueObject).getRowCount() : 1
-        );
+    override calculate(sample: FunctionVariantType, x: FunctionVariantType, sigma?: FunctionVariantType): BaseValueObject {
+        const container = sample.isReferenceObject() || sample.isArray();
+        const observations = this._sampleNumbers(sample);
+        const values = Array.isArray(observations) ? observations : [];
+        const count = values.length;
+        const mean = values.reduce((sum, value) => sum + value, 0) / count;
+        const estimatedDeviation = sigma === undefined && count > 1
+            ? Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (count - 1))
+            : 0;
+        const args = (sigma === undefined ? [x] : [x, sigma]).map((value) => value.isReferenceObject()
+            ? (value as BaseReferenceObject).toArrayValueObject()
+            : value as BaseValueObject);
 
-        const maxColumnLength = Math.max(
-            x.isArray() ? (x as ArrayValueObject).getColumnCount() : 1,
-            sigma?.isArray() ? (sigma as ArrayValueObject).getColumnCount() : 1
-        );
+        return mapFinancialScalars(args, ([hypothesis, specifiedSigma]) => {
+            if (!container && observations instanceof ErrorValueObject) return observations;
+            const hypothesisNumber = coerceExcelDistributionNumber(hypothesis);
+            if (hypothesisNumber.isError()) return hypothesisNumber;
+            const sigmaNumber = specifiedSigma === undefined ? undefined : coerceExcelDistributionNumber(specifiedSigma);
+            if (sigmaNumber?.isError()) return sigmaNumber;
+            if (observations instanceof ErrorValueObject) return observations;
+            if (count === 0) return ErrorValueObject.create(ErrorType.NA);
+            if (count === 1) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
 
-        const xArray = expandArrayValueObject(maxRowLength, maxColumnLength, x, ErrorValueObject.create(ErrorType.NA));
-        const sigmaArray = sigma ? expandArrayValueObject(maxRowLength, maxColumnLength, sigma, ErrorValueObject.create(ErrorType.NA)) : undefined;
-
-        const resultArray = xArray.mapValue((xObject, rowIndex, columnIndex) => {
-            if (arrayValues instanceof ErrorValueObject) {
-                return arrayValues;
+            if (!Number.isFinite(mean)) return ErrorValueObject.create(ErrorType.NUM);
+            let standardDeviation: number;
+            if (sigmaNumber === undefined) {
+                standardDeviation = estimatedDeviation;
+                if (standardDeviation === 0) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+            } else {
+                standardDeviation = Number(sigmaNumber.getValue());
+                if (standardDeviation <= 0) return ErrorValueObject.create(ErrorType.NUM);
             }
-
-            if (xObject.isError()) {
-                return xObject;
-            }
-
-            const sigmaObject = sigma ? (sigmaArray as ArrayValueObject).get(rowIndex, columnIndex) as BaseValueObject : undefined;
-
-            if (sigmaObject?.isError()) {
-                return sigmaObject;
-            }
-
-            if (arrayValues.length === 0) {
-                return ErrorValueObject.create(ErrorType.NA);
-            }
-
-            if (arrayValues.length === 1) {
-                return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
-            }
-
-            return this._handleSingleObject(arrayValues as number[], xObject, sigmaObject);
+            if (!Number.isFinite(standardDeviation)) return ErrorValueObject.create(ErrorType.NUM);
+            const standardError = standardDeviation / Math.sqrt(count);
+            if (standardError === 0) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+            const z = (Number(hypothesisNumber.getValue()) - mean) / standardError;
+            return normalResult(z, 1, true);
         });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
     }
 
-    private _handleSingleObject(
-        arrayValues: number[],
-        x: BaseValueObject,
-        sigma: BaseValueObject | undefined
-    ): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(x);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [xObject] = variants as BaseValueObject[];
-
-        const xValue = +xObject.getValue();
-
-        const n = arrayValues.length;
-
-        let sum = 0;
-        let sumSquare = 0;
-
-        for (let i = 0; i < n; i++) {
-            sum += arrayValues[i];
-            sumSquare += arrayValues[i] ** 2;
-        }
-
-        let sigmaValue = 0;
-
-        if (sigma !== undefined) {
-            const { isError: _isError, errorObject: _errorObject, variants: _variants } = checkVariantsErrorIsStringToNumber(sigma);
-
-            if (_isError) {
-                return _errorObject as ErrorValueObject;
-            }
-
-            const [sigmaObject] = _variants as BaseValueObject[];
-
-            sigmaValue = +sigmaObject.getValue();
-        } else {
-            const mean = sum / n;
-
-            sigmaValue = Math.sqrt((sumSquare - 2 * mean * sum + n * mean ** 2) / (n - 1));
-        }
-
-        if (sigmaValue <= 0) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const z = (sum / n - xValue) / (sigmaValue / Math.sqrt(n));
-
-        const result = 1 - normalCDF(z, 0, 1);
-
-        if (Number.isNaN(result) || !Number.isFinite(result)) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        return NumberValueObject.create(result);
-    }
-
-    private _getArrayValues(array: BaseValueObject): number[] | ErrorValueObject {
-        const values: number[] = [];
-
-        const arrayRowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
-        const arrayColumnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
-
-        for (let r = 0; r < arrayRowCount; r++) {
-            for (let c = 0; c < arrayColumnCount; c++) {
-                const valueObject = array.isArray() ? (array as ArrayValueObject).get(r, c) as BaseValueObject : array;
-
-                if (valueObject.isError()) {
-                    return valueObject as ErrorValueObject;
+    private _sampleNumbers(sample: FunctionVariantType): number[] | ErrorValueObject {
+        if (sample.isReferenceObject() || sample.isArray()) {
+            const values: number[] = [];
+            let error: ErrorValueObject | undefined;
+            (sample as BaseReferenceObject | ArrayValueObject).iterator((cell) => {
+                if (cell?.isError()) {
+                    error = cell as ErrorValueObject;
+                    return false;
                 }
-
-                if (valueObject.isNull() || valueObject.isBoolean() || valueObject.isString()) {
-                    continue;
-                }
-
-                const value = valueObject.getValue();
-
-                if (!isRealNum(value)) {
-                    continue;
-                }
-
-                values.push(+value);
-            }
+                if (cell?.isNumber()) values.push(Number(cell.getValue()));
+                return true;
+            });
+            return error ?? values;
         }
-
-        return values;
+        const value = sample as BaseValueObject;
+        if (value.isNull()) return [];
+        const scalar = coerceExcelDistributionNumber(value);
+        return scalar.isError() ? scalar as ErrorValueObject : [Number(scalar.getValue())];
     }
 }

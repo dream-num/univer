@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IUniverEngineFormulaConfig } from '../../config/config';
+import type { Ctor } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
@@ -23,17 +23,6 @@ import { chisquareSurvival } from '../../basics/statistical';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../compatibility/function-names';
-import { FUNCTION_NAMES_MATH } from '../math/function-names';
-import { Correl } from './correl';
-import { CovarianceP } from './covariance-p';
-import { CovarianceS } from './covariance-s';
-import { FUNCTION_NAMES_STATISTICAL } from './function-names';
-import { Intercept } from './intercept';
-import { Pearson } from './pearson';
-import { Rsq } from './rsq';
-import { Slope } from './slope';
-import { Steyx } from './steyx';
 
 function numericPairArgument(value: FunctionVariantType): BaseValueObject {
     if (!value.isReferenceObject()) return value as BaseValueObject;
@@ -41,7 +30,7 @@ function numericPairArgument(value: FunctionVariantType): BaseValueObject {
     return array.getRowCount() === 1 && array.getColumnCount() === 1 ? array.getFirstCell() : array;
 }
 
-function pairedAggregate(operation?: (left: number, right: number) => number) {
+export function pairedAggregate(operation?: (left: number, right: number) => number): Ctor<BaseFunction> {
     return class ExcelPairedAggregate extends BaseFunction {
         override minParams = 2;
 
@@ -100,54 +89,3 @@ function pairedAggregate(operation?: (left: number, right: number) => number) {
         }
     };
 }
-
-const ExcelChisquareTest = pairedAggregate();
-
-class ExcelCorrel extends Correl {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelCovarianceP extends CovarianceP {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelCovarianceS extends CovarianceS {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelIntercept extends Intercept {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelPearson extends Pearson {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelRsq extends Rsq {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelSlope extends Slope {
-    protected override readonly numbersOnly = true;
-}
-
-class ExcelSteyx extends Steyx {
-    protected override readonly numbersOnly = true;
-}
-
-export const excelPairedNumericFunctions: NonNullable<IUniverEngineFormulaConfig['function']> = [
-    [ExcelCorrel, FUNCTION_NAMES_STATISTICAL.CORREL],
-    [ExcelCovarianceP, FUNCTION_NAMES_STATISTICAL.COVARIANCE_P],
-    [ExcelCovarianceS, FUNCTION_NAMES_STATISTICAL.COVARIANCE_S],
-    [ExcelIntercept, FUNCTION_NAMES_STATISTICAL.INTERCEPT],
-    [ExcelPearson, FUNCTION_NAMES_STATISTICAL.PEARSON],
-    [ExcelRsq, FUNCTION_NAMES_STATISTICAL.RSQ],
-    [ExcelSlope, FUNCTION_NAMES_STATISTICAL.SLOPE],
-    [ExcelSteyx, FUNCTION_NAMES_STATISTICAL.STEYX],
-    [ExcelCovarianceP, FUNCTION_NAMES_COMPATIBILITY.COVAR],
-    [pairedAggregate((left, right) => left ** 2 - right ** 2), FUNCTION_NAMES_MATH.SUMX2MY2],
-    [pairedAggregate((left, right) => left ** 2 + right ** 2), FUNCTION_NAMES_MATH.SUMX2PY2],
-    [pairedAggregate((left, right) => (left - right) ** 2), FUNCTION_NAMES_MATH.SUMXMY2],
-    [ExcelChisquareTest, FUNCTION_NAMES_STATISTICAL.CHISQ_TEST],
-    [ExcelChisquareTest, FUNCTION_NAMES_COMPATIBILITY.CHITEST],
-];

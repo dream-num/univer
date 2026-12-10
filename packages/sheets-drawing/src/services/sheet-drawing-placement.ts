@@ -147,6 +147,13 @@ export function getLegacySheetDrawingPosition(drawing: ISheetDrawing, skeleton: 
     return position;
 }
 
+/** Whether a drawing's geometry is anchored to worksheet cells rather than absolute or group-relative coordinates. */
+export function isCellAnchoredSheetDrawing(
+    drawing: Pick<ISheetDrawing, 'groupId' | 'anchorType'>
+): boolean {
+    return !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None;
+}
+
 /** Convert old position and orientation fields at the drawing model boundary. */
 export function normalizeSheetDrawing<T extends ISheetDrawing>(drawing: T, skeleton?: SpreadsheetSkeleton): T {
     const { sheetTransform, axisAlignSheetTransform, ...model } = drawing;
@@ -154,7 +161,7 @@ export function normalizeSheetDrawing<T extends ISheetDrawing>(drawing: T, skele
     if (!sheetTransform && !axisHasOrientation) return drawing;
 
     const transform = getSheetDrawingTransformWithOrientation(drawing);
-    if (skeleton && !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None) {
+    if (skeleton && isCellAnchoredSheetDrawing(drawing)) {
         const result = tryRefreshSheetDrawingPlacement({ ...drawing, transform }, skeleton);
         if (!result.ok) return drawing;
         return {
@@ -165,7 +172,7 @@ export function normalizeSheetDrawing<T extends ISheetDrawing>(drawing: T, skele
     }
 
     const markers = axisAlignSheetTransform ?? sheetTransform;
-    if (!markers || (!axisAlignSheetTransform && drawing.anchorType !== SheetDrawingAnchorType.None && !drawing.groupId)) {
+    if (!markers || (!axisAlignSheetTransform && isCellAnchoredSheetDrawing(drawing))) {
         // The sheet may not have installed its layout yet.
         return { ...drawing, transform };
     }
@@ -276,10 +283,10 @@ export function validateSheetDrawingPlacement(drawing: ISheetDrawing): ISheetDra
     if (!drawing || typeof drawing !== 'object') {
         return { ok: false, reason: PLACEMENT_ERROR.KIND_INVALID };
     }
-    const anchorType = drawing.anchorType ?? SheetDrawingAnchorType.Position;
-    if (anchorType === SheetDrawingAnchorType.None) {
+    if (!isCellAnchoredSheetDrawing(drawing)) {
         return;
     }
+    const anchorType = drawing.anchorType ?? SheetDrawingAnchorType.Position;
     if (anchorType !== SheetDrawingAnchorType.Position && anchorType !== SheetDrawingAnchorType.Both) {
         return { ok: false, reason: PLACEMENT_ERROR.KIND_INVALID };
     }
@@ -298,7 +305,7 @@ export function tryRefreshSheetDrawingPlacement(drawing: ISheetDrawing, skeleton
     if (failure) {
         return failure;
     }
-    if (drawing.anchorType === SheetDrawingAnchorType.None) {
+    if (!isCellAnchoredSheetDrawing(drawing)) {
         return { ok: true, drawing };
     }
 

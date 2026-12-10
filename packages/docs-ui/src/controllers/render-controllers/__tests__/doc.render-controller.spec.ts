@@ -55,6 +55,7 @@ import {
     FontCache,
     ICanvasColorService,
     IRenderManagerService,
+    registerDocumentReferenceLayoutResolver,
     RenderManagerService,
 } from '@univerjs/engine-render';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
@@ -68,6 +69,7 @@ import { BreakLineCommand } from '../../../commands/commands/break-line.command'
 import { IMEInputCommand } from '../../../commands/commands/ime-input.command';
 import { DocAutoFormatService } from '../../../services/doc-auto-format.service';
 import { DocIMEInputManagerService } from '../../../services/doc-ime-input-manager.service';
+import { DocLayoutCoordinatorService } from '../../../services/doc-layout-coordinator.service';
 import { DocLayoutInteractionService } from '../../../services/doc-layout-interaction.service';
 import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import { DocMobileElementMenuService } from '../../../services/doc-mobile-element-menu.service';
@@ -88,7 +90,7 @@ import { MobileDocBackScrollRenderController } from '../mobile/back-scroll.rende
 import { MobileDocSelectionRenderController } from '../mobile/doc-selection-render.controller';
 import { MobileDocRenderController } from '../mobile/doc.render-controller';
 
-function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout = false, documentFlavor = DocumentFlavor.TRADITIONAL, withFootnote = false, mobile = false, renderingFontsReady?: Promise<void>, worker?: Partial<IDocLayoutExecutor>) {
+function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout = false, documentFlavor = DocumentFlavor.TRADITIONAL, withFootnote = false, mobile = false, renderingFontsReady?: Promise<void>, worker?: Partial<IDocLayoutExecutor>, referenceWorkerId?: string) {
     if (workerBeforeLayout) {
         // Model computation cost separately from fake timers so foreground work yields before Worker handoff.
         let elapsed = 0;
@@ -200,6 +202,11 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
             marginBottom: 20,
         },
     });
+    const references = referenceWorkerId && registerDocumentReferenceLayoutResolver(model, {
+        workerId: referenceWorkerId,
+        hasReferences: () => true,
+        project: () => undefined,
+    });
     const unitId = model.getUnitId();
     const instances = injector.get(IUniverInstanceService);
     instances.setCurrentUnitForType(unitId);
@@ -241,6 +248,7 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
         commands,
         input,
         model,
+        registration,
         render,
         selection,
         selectionManager,
@@ -249,6 +257,7 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
         startWorkerLayout,
         unitId,
         dispose(): void {
+            if (references) references.dispose();
             registration?.dispose();
             univer.dispose();
             root.remove();
@@ -417,6 +426,35 @@ describe('DocRenderController bounded input publication', () => {
         }
     });
 
+    it('hands off the range extended by idle lookahead before the Worker starts', async () => {
+        vi.useFakeTimers();
+        const idle: Array<() => void> = [];
+        vi.stubGlobal('requestIdleCallback', (run: () => void) => idle.push(run));
+        const editor = createEditor(500, false, false, DocumentFlavor.MODERN);
+        try {
+            const end = 200;
+            const extend = vi.spyOn(editor.skeleton, 'extendContinuousInteraction').mockReturnValue(end);
+            const handoff = vi.spyOn(DocLayoutCoordinatorService.prototype, 'scheduleWorker');
+            expect(await editor.commands.executeCommand(InsertTextCommand.id, {
+                unitId: editor.unitId,
+                range: { startOffset: 5, endOffset: 5, collapsed: true },
+                body: { dataStream: 'X' },
+            })).toBe(true);
+            for (let frame = 0; frame < 60 && !extend.mock.calls.length; frame++) {
+                await vi.advanceTimersByTimeAsync(10);
+                for (const run of idle.splice(0)) run();
+            }
+            expect(extend).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(handoff).toHaveBeenCalledOnce();
+            expect(handoff.mock.calls[0][4]).toEqual(expect.objectContaining({ mode: 'continuous', endOffset: end }));
+        } finally {
+            editor.dispose();
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+        }
+    });
+
     it('keeps short Modern edits and spaces complete while Worker initialization is pending', async () => {
         const editor = createEditor(3, false, false, DocumentFlavor.MODERN);
         try {
@@ -442,11 +480,20 @@ describe('DocRenderController bounded input publication', () => {
             await Promise.resolve();
             expect(editor.model.getBody()?.dataStream.startsWith('HelloA 中B\rC world')).toBe(true);
             expect(editor.skeleton.getLayoutProgress()?.complete ?? true).toBe(true);
+            const body = editor.model.getBody()!.dataStream;
+            const tail = body.indexOf('Paragraph 2') + 'Paragraph 2'.length;
+            editor.selection.replaceDocRanges([{ startOffset: tail, endOffset: tail }], true, { shouldFocus: false });
+            editor.input.textContent = 'D';
+            editor.input.dispatchEvent(new InputEvent('input', { data: 'D', inputType: 'insertText' }));
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(editor.model.getBody()!.dataStream).toBe(`${body.slice(0, tail)}D${body.slice(tail)}`);
+            expect(editor.skeleton.hasCompleteLayout()).toBe(true);
             await vi.advanceTimersByTimeAsync(1_000);
             expect(editor.startWorkerLayout).toHaveBeenCalledTimes(1);
             expect(beginExternalLayout).not.toHaveBeenCalled();
             expect(applyLayoutPublication).not.toHaveBeenCalled();
-            expect(editor.selection.getActiveTextRange()?.endOffset).toBe(11);
+            expect(editor.selection.getActiveTextRange()?.endOffset).toBe(tail + 1);
         } finally {
             editor.dispose();
         }
@@ -471,6 +518,41 @@ describe('DocRenderController bounded input publication', () => {
             expect(pages.every((page) => page.sections.length > 0)).toBe(true);
         } finally {
             editor.dispose();
+        }
+    });
+
+    it('retains the displayed caret page while the Worker paginates a later edit', async () => {
+        vi.useFakeTimers();
+        const editor = createEditor(80, false);
+        try {
+            const page = editor.skeleton.getSkeletonData()!.pages[0];
+            const change = page.ed + 5;
+            expect(editor.skeleton.getSkeletonData()!.pages.length).toBeGreaterThan(1);
+            vi.spyOn(editor.skeleton, 'getAppliedPaginatedLayoutVersion').mockReturnValue('acknowledged');
+            const prepare = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
+            editor.render.with(DocRenderController).reRender(editor.unitId, change, {
+                oldStart: change,
+                oldEnd: change + 1,
+                newEnd: change + 1,
+            }, 5);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(prepare).not.toHaveBeenCalled();
+            expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
+            expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
+
+            expect(editor.skeleton.getLayoutProgress()?.reason).toBe('edit');
+            editor.render.with(DocRenderController).reRender(editor.unitId, change + 2, {
+                oldStart: change + 2,
+                oldEnd: change + 3,
+                newEnd: change + 3,
+            }, 5);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(prepare).not.toHaveBeenCalled();
+            expect(editor.skeleton.getSkeletonData()!.pages[0]).toBe(page);
+            expect(editor.startWorkerLayout).toHaveBeenCalledTimes(2);
+        } finally {
+            editor.dispose();
+            vi.useRealTimers();
         }
     });
 
@@ -610,6 +692,74 @@ describe('DocRenderController bounded input publication', () => {
             await vi.advanceTimersByTimeAsync(1_000);
             expect(error).toHaveBeenCalledTimes(errorsBeforeRejection);
             expect(startMain).toHaveBeenCalledTimes(layoutsBeforeRejection);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it('falls back to Main without attempting recovery once the Worker executor is gone', async () => {
+        let rejectStart!: (error: Error) => void;
+        const recover = vi.fn(async () => {});
+        const editor = createEditor(500, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
+            initialize: async () => {},
+            createSession: async () => {},
+            startLayout: () => new Promise((_resolve, reject) => {
+                rejectStart = reject;
+            }),
+            disposeLayoutMount: async () => {},
+            recover,
+        });
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const startMain = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
+        try {
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(editor.startWorkerLayout).toHaveBeenCalled();
+
+            // An initialization failure unregisters the executor; the in-flight Worker slice then
+            // fails with nothing left to recover.
+            editor.registration?.dispose();
+            rejectStart(new Error('Worker failed'));
+            await vi.advanceTimersByTimeAsync(1_000);
+
+            expect(recover).not.toHaveBeenCalled();
+            expect(startMain).toHaveBeenCalled();
+            const messages = error.mock.calls.map(([message]) => String(message));
+            expect(messages.some((message) => message.includes(
+                '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
+            ))).toBe(true);
+            expect(messages.some((message) => message.includes('recovery failed'))).toBe(false);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it.each(['references', 'other', undefined])('keeps the first page visible while negotiating reference provider %s', async (reportedId) => {
+        let finish!: () => void;
+        const ready = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const editor = createEditor(120, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
+            referenceLayoutId: null,
+            async initialize(this: { referenceLayoutId?: string | null }) {
+                await ready;
+                this.referenceLayoutId = reportedId;
+            },
+            createSession: async () => {},
+            startLayout: () => new Promise(() => {}),
+        }, 'references');
+        try {
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(editor.skeleton.getSkeletonData()?.pages[0].sections.length).toBeGreaterThan(0);
+            expect(editor.skeleton.hasCompleteLayout()).toBe(false);
+            expect(editor.startWorkerLayout).not.toHaveBeenCalled();
+            finish();
+            await vi.advanceTimersByTimeAsync(1_000);
+            if (reportedId === 'references') {
+                expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
+            } else {
+                expect(editor.startWorkerLayout).not.toHaveBeenCalled();
+                expect(editor.skeleton.hasCompleteLayout()).toBe(true);
+            }
         } finally {
             editor.dispose();
         }

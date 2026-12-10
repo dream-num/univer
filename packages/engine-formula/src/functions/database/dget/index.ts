@@ -21,6 +21,7 @@ import { checkCriteria, checkDatabase, checkField, isCriteriaMatch } from '../..
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Dget extends BaseFunction {
     override minParams = 3;
@@ -77,3 +78,5 @@ export class Dget extends BaseFunction {
         return (database as ArrayValueObject).get(resultRowIndex, fieldIndex) as BaseValueObject;
     }
 }
+
+export const DgetFunction: ReturnType<typeof databaseFunction> = databaseFunction(Dget);

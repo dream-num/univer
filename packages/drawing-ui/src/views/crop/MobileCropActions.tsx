@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../locale/types';
 import { ICommandService, LocaleService } from '@univerjs/core';
 import { MobileActionRow } from '@univerjs/design';
 import { CheckMarkIcon, CloseIcon } from '@univerjs/icons';
 import { useDependency, useObservable } from '@univerjs/ui';
+import type { LocaleKey } from '../../locale/types';
 import { CloseImageCropOperation } from '../../commands/operations/image-crop.operation';
 import { MobileImageCropperController } from '../../controllers/mobile/image-cropper.controller';
 
@@ -52,7 +52,7 @@ export function MobileCropActions() {
             <MobileActionRow
                 icon={<CheckMarkIcon />}
                 title={localeService.t<LocaleKey>('drawing-ui.image-panel.crop.apply')}
-                className="!univer-bg-primary-600 !univer-text-white"
+                className="!univer-bg-primary-600 !univer-text-gray-0"
                 onClick={() => commandService.executeCommand(CloseImageCropOperation.id)}
             />
         </div>

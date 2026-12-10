@@ -14,27 +14,21 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { CeilingMath } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { CeilingMath } from '../index';
 
 describe('Test ceiling.math function', () => {
-    let injector: Injector;
     let testFunction: CeilingMath;
 
     beforeEach(() => {
-        injector = new Injector([
-            [CeilingMath, { useFactory: () => injector.createInstance(CeilingMath, FUNCTION_NAMES_MATH.CEILING_MATH) }],
-        ]);
-        testFunction = injector.get(CeilingMath);
+        testFunction = getRegisteredFunction<CeilingMath>(FUNCTION_NAMES_MATH.CEILING_MATH);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('CeilingMath', () => {
         it('Value is normal number', () => {

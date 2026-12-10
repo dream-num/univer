@@ -957,22 +957,30 @@ export class SheetPermissionCheckController extends Disposable {
                         params.customDelimiter,
                         params.treatMultipleDelimitersAsOne
                     );
-                    if (maxLength === 0) {
+                    if (maxLength <= 1) {
                         return;
                     }
 
                     const outputEndColumn = startColumn + maxLength - 1;
                     const writtenRanges: IRange[] = [];
                     for (let i = 0; i < rs.length; i++) {
-                        if (rs[i] === undefined) {
+                        const values = rs[i];
+                        if (values === undefined) {
                             continue;
                         }
                         const row = startRow + i;
+                        // Single-field rows skip writing the source cell and only clear destination columns.
+                        const rowStartColumn = values.length === 1 ? startColumn + 1 : startColumn;
                         const previous = writtenRanges[writtenRanges.length - 1];
-                        if (previous?.endRow === row - 1) {
+                        if (previous && previous.endRow === row - 1 && previous.startColumn === rowStartColumn) {
                             previous.endRow = row;
                         } else {
-                            writtenRanges.push({ startRow: row, endRow: row, startColumn, endColumn: outputEndColumn });
+                            writtenRanges.push({
+                                startRow: row,
+                                endRow: row,
+                                startColumn: rowStartColumn,
+                                endColumn: outputEndColumn,
+                            });
                         }
                     }
 

@@ -25,7 +25,7 @@ import {
     Range,
     sequenceExecute,
 } from '@univerjs/core';
-import type { IInsertColMutationParams } from '../../basics';
+import type { IInsertColMutationParams } from '../../basics/interfaces/mutation-interface';
 import type { SplitDelimiterEnum } from '../../basics/split-range-text';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import { splitRangeText } from '../../basics/split-range-text';
@@ -62,7 +62,7 @@ export const SplitTextToColumnsCommand = {
         }
 
         const { lastRow, rs, maxLength } = splitRangeText(worksheet, range, delimiter, customDelimiter, treatMultipleDelimitersAsOne);
-        if (maxLength === 0) {
+        if (maxLength <= 1) {
             return false;
         }
 

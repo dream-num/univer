@@ -96,30 +96,49 @@ describe('SplitTextToColumnsCommand', () => {
         expect(worksheet.getCellRaw(5, 2)?.v).toBe('B');
     });
 
-    it('does not write display-only interceptor values back into unsplit cells', () => {
+    it('ignores display-only formatting and preserves formulas, neighbors, and unsplit cells', () => {
         const { bed, split, worksheet } = createSheet(4, {
-            4: { 1: { v: 123, t: CellValueType.NUMBER } },
-            5: { 1: { v: 'North', t: CellValueType.STRING } },
-            6: { 1: { v: 'A,B', t: CellValueType.STRING } },
+            4: { 1: { f: '=1200+34', v: 1234, t: CellValueType.NUMBER }, 2: { v: 'KEEP', t: CellValueType.STRING } },
+            5: { 1: { v: 'North', t: CellValueType.STRING }, 2: { v: 'clear me', t: CellValueType.STRING } },
+            6: { 1: { v: 'East,West', t: CellValueType.STRING } },
         });
         const disposable = bed.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
             displayOnly: true,
             handler: (cell, _pos, next) => {
-                if (cell?.v === 123) {
-                    return next({ ...cell, v: 'USD 123.00' });
+                if (cell?.v === 1234) {
+                    return next({ ...cell, v: '1,234' });
                 }
                 if (cell?.v === 'North') {
-                    return next({ ...cell, v: 'DISPLAY:North' });
+                    return next({ ...cell, v: 'DISPLAY,North' });
                 }
                 return next(cell);
             },
         });
         onTestFinished(() => disposable.dispose());
 
+        expect(worksheet.getCell(4, 1)?.v).toBe('1,234');
         expect(split(4, 6, 1)).toBe(true);
-        expect(worksheet.getCellRaw(4, 1)).toEqual({ v: 123, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(4, 1)).toEqual({ f: '=1200+34', v: 1234, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(4, 2)?.v).toBe('KEEP');
         expect(worksheet.getCellRaw(5, 1)).toEqual({ v: 'North', t: CellValueType.STRING });
-        expect([1, 2].map((column) => worksheet.getCellRaw(6, column)?.v)).toEqual(['A', 'B']);
+        expect(worksheet.getCellRaw(5, 2)?.v).toBeUndefined();
+        expect([1, 2].map((column) => worksheet.getCellRaw(6, column)?.v)).toEqual(['East', 'West']);
+    });
+
+    it('returns false without recording an undo step when text has no delimiter', () => {
+        const { commands, split, worksheet } = createSheet(4, {
+            4: { 1: { v: 'East,West' } },
+            5: { 1: { v: 'North' } },
+        });
+        expect(split(4, 4, 1)).toBe(true);
+        expect([1, 2].map((column) => worksheet.getCellRaw(4, column)?.v)).toEqual(['East', 'West']);
+
+        expect(split(5, 5, 1)).toBe(false);
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe('North');
+
+        expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe('East,West');
+        expect(worksheet.getCellRaw(4, 2)?.v).toBeUndefined();
     });
 
     it('appends exactly the missing columns and restores the original last column on undo', () => {

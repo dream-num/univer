@@ -623,6 +623,7 @@ describe('SplitTextToColumnsCommand', () => {
             getMaxColumns: () => 5,
             getMaxRows: () => 10,
             getCell: () => ({ v: 'A,B', t: CellValueType.STRING }),
+            getCellWithFilteredInterceptors: () => ({ v: 'A,B', t: CellValueType.STRING }),
             getCellMatrix: () => new ObjectMatrix(),
         };
         const accessor = createAccessor(new Map<unknown, unknown>([

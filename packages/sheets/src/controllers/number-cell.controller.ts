@@ -38,13 +38,13 @@ export class NumberCellDisplayController extends Disposable {
                 displayOnly: true,
                 priority: 11,
                 effect: InterceptorEffectEnum.Value | InterceptorEffectEnum.Style,
-                handler: (cell, location, next) => {
+                handler: (cell, { workbook }, next) => {
                     if (!cell) {
                         return next(cell);
                     }
 
                     // Skip if the cell contains a numfmt pattern
-                    const style = location.workbook.getStyles().getStyleByCell(cell);
+                    const style = workbook.getStyles().getStyleByCell(cell);
                     if (!isDefaultFormat(style?.n?.pattern)) {
                         return next(cell);
                     }
@@ -54,20 +54,11 @@ export class NumberCellDisplayController extends Disposable {
                     // e.g.
                     // "v": "123413.23000000001",
                     // "t": 2,
-                    if (cell?.t === CellValueType.NUMBER && cell.v !== undefined && cell.v !== null && isRealNum(cell.v)) {
-                        if (!cell || cell === location.rawData) {
-                            cell = { ...location.rawData };
-                        }
-
-                        cell.v = stripErrorMargin(Number(cell.v));
-
-                        // If the cell format is General and the value is a scientific notation number, prevent it from displaying lowercase e.
-                        const text = String(cell.v);
-                        if (text.includes('e')) {
-                            cell.v = text.toUpperCase();
-                        }
-
-                        return next(cell);
+                    if (cell.t === CellValueType.NUMBER && cell.v != null && isRealNum(cell.v)) {
+                        const value = stripErrorMargin(Number(cell.v));
+                        const text = String(value);
+                        // A previous interceptor can reuse its semantic value on later reads.
+                        return next({ ...cell, v: text.includes('e') ? text.toUpperCase() : value });
                     }
 
                     return next(cell);

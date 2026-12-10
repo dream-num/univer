@@ -16,9 +16,10 @@
 
 import type { Dependency, IWorkbookData, Workbook } from '@univerjs/core';
 import type { ICopySheetCommandParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
-import type { ISheetNote } from '../../models/sheets-note.model';
 import {
+    Dimension,
     ICommandService,
+    IConfirmService,
     ILogService,
     Inject,
     Injector,
@@ -29,12 +30,16 @@ import {
     LocaleType,
     LogLevel,
     Plugin,
+    RedoCommand,
+    TestConfirmService,
     touchDependencies,
     UndoCommand,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    AddWorksheetMergeCommand,
+    AddWorksheetMergeMutation,
     CopySheetCommand,
     CopyWorksheetEndMutation,
     InsertColByRangeCommand,
@@ -48,6 +53,8 @@ import {
     RemoveRowMutation,
     RemoveSheetCommand,
     RemoveSheetMutation,
+    RemoveWorksheetMergeCommand,
+    RemoveWorksheetMergeMutation,
     SetRangeValuesMutation,
     SetSelectionsOperation,
     SetWorksheetActivateCommand,
@@ -57,8 +64,8 @@ import {
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import enUS from '@univerjs/sheets/locale/en-US';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-// Note mutations are registered by SheetsNoteController.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ISheetNote } from '../../models/sheets-note.model';
 import { PLUGIN_NAME } from '../../const';
 import { SheetsNoteModel } from '../../models/sheets-note.model';
 import { SheetsNoteResourceController } from '../sheets-note-resource.controller';
@@ -106,6 +113,7 @@ function createTestBed(resources?: Array<{ name: string; data: string }>) {
             this._injector.get(IUndoRedoService);
 
             ([
+                [IConfirmService, { useClass: TestConfirmService }],
                 [SheetInterceptorService],
                 [SheetsSelectionsService],
                 [SheetLazyExecuteScheduleService],
@@ -134,11 +142,15 @@ function createTestBed(resources?: Array<{ name: string; data: string }>) {
     logService.setLogLevel(LogLevel.SILENT);
 
     const localeService = get(LocaleService);
-    localeService.load({ enUS });
+    localeService.load({ 'en-US': enUS });
     localeService.setLocale(LocaleType.EN_US);
 
     const commandService = get(ICommandService);
     // Register sheet structure commands/mutations that resource controller intercepts.
+    commandService.registerCommand(AddWorksheetMergeCommand);
+    commandService.registerCommand(AddWorksheetMergeMutation);
+    commandService.registerCommand(RemoveWorksheetMergeCommand);
+    commandService.registerCommand(RemoveWorksheetMergeMutation);
     commandService.registerCommand(RemoveSheetCommand);
     commandService.registerCommand(CopySheetCommand);
     commandService.registerCommand(RemoveSheetMutation);
@@ -198,6 +210,23 @@ describe('SheetsNoteResourceController', () => {
         expect(model.getNote(unitId, subUnitId, { row: 1, col: 1 })?.note).toBe('from snapshot');
     });
 
+    it('recovers a note saved inside a merge without overwriting another note', async () => {
+        const sheet = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet();
+        const ranges = [{ startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 }];
+        await commandService.executeCommand(AddWorksheetMergeCommand.id, { unitId, subUnitId, selections: ranges });
+        const note = { id: 'old', row: 2, col: 2, width: 160, height: 72, note: 'first saved note' };
+        const second = { ...note, id: 'other', row: 3, note: 'second saved note' };
+        get(IResourceManagerService).loadResources(unitId, [{
+            name: PLUGIN_NAME,
+            data: JSON.stringify({ [subUnitId]: { 2: { 2: note }, 3: { 2: second } } }),
+        }]);
+        const model = get(SheetsNoteModel);
+        expect(model.getNote(unitId, subUnitId, { row: 1, col: 1 })).toEqual({ ...note, row: 1, col: 1 });
+        expect(await commandService.executeCommand(RemoveWorksheetMergeCommand.id, { unitId, subUnitId, ranges })).toBe(true);
+        expect(sheet.getMergedCell(3, 2)).toBeNull();
+        expect(model.getNote(unitId, subUnitId, { row: 3, col: 2 })).toEqual(second);
+    });
+
     it('clears unit notes on resource unload', () => {
         const model = get(SheetsNoteModel);
         model.updateNote(unitId, subUnitId, 2, 2, { id: 'n2', row: 2, col: 2, width: 160, height: 72, note: 'note' });
@@ -206,6 +235,63 @@ describe('SheetsNoteResourceController', () => {
         const resourceManager = get(IResourceManagerService);
         resourceManager.unloadResources(unitId, UniverInstanceType.UNIVER_SHEET);
         expect(model.getUnitNotes(unitId)).toBeUndefined();
+    });
+
+    it.each([Dimension.ROWS, Dimension.COLUMNS])('keeps each merge anchor and restores covered notes on undo (%s)', async (value) => {
+        const model = get(SheetsNoteModel);
+        const sheet = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet();
+        const ranges = [{ startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }];
+        const notes = [[1, 1], [1, 2], [2, 1], [2, 2], [4, 4]].map(([row, col]) => ({
+            id: `${row}-${col}`,
+            row,
+            col,
+            width: 160,
+            height: 72,
+            note: `Note at ${row},${col}`,
+            show: true,
+        }));
+        for (const note of notes) {
+            model.updateNote(unitId, subUnitId, note.row, note.col, note);
+        }
+        const stored = () => Array.from(model.getSheetNotes(unitId, subUnitId)!.values()).sort((a, b) => a.id.localeCompare(b.id));
+        const params = { unitId, subUnitId, selections: ranges, value };
+        const confirm = vi.spyOn(get(IConfirmService), 'confirm').mockResolvedValueOnce(false);
+        expect(await commandService.executeCommand(AddWorksheetMergeCommand.id, params)).toBe(false);
+        expect(stored()).toEqual(notes);
+        expect(sheet.getMergeData()).toHaveLength(0);
+
+        await commandService.executeCommand(SetSelectionsOperation.id, {
+            unitId,
+            subUnitId,
+            selections: [{ range: ranges[0], primary: { startRow: 2, endRow: 2, startColumn: 2, endColumn: 2, actualRow: 2, actualColumn: 2 } }],
+        });
+        expect(await commandService.executeCommand(AddWorksheetMergeCommand.id, params)).toBe(true);
+        const kept = notes.filter(({ row, col }) => (value === Dimension.ROWS ? col === 1 : row === 1) || row === 4);
+        expect(stored()).toEqual(kept);
+        expect(get(SheetsSelectionsService).getCurrentLastSelection()?.primary).toMatchObject(sheet.getMergedCell(2, 2)!);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(stored()).toEqual(notes);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(stored()).toEqual(kept);
+        expect(await commandService.executeCommand(RemoveWorksheetMergeCommand.id, { unitId, subUnitId, ranges })).toBe(true);
+        expect(stored()).toEqual(kept);
+        confirm.mockRestore();
+    });
+
+    it('merges a single covered note without a conflict and restores it on undo', async () => {
+        const model = get(SheetsNoteModel);
+        const note = { id: 'single', row: 2, col: 2, width: 160, height: 72, note: 'covered' };
+        model.updateNote(unitId, subUnitId, 2, 2, note);
+        const confirm = vi.spyOn(get(IConfirmService), 'confirm').mockResolvedValue(false);
+        expect(await commandService.executeCommand(AddWorksheetMergeCommand.id, {
+            unitId,
+            subUnitId,
+            selections: [{ startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 }],
+        })).toBe(true);
+        expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(0);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(model.getNote(unitId, subUnitId, { row: 2, col: 2 })).toEqual(note);
+        confirm.mockRestore();
     });
 
     it('intercepts RemoveSheetCommand to remove notes and supports undo', async () => {

@@ -14,14 +14,27 @@
  * limitations under the License.
  */
 
+import type { Nullable } from '@univerjs/core';
 import { DateSystem, excelDateSerial, getNumfmtNumberGrouping, getNumfmtParseValueFilter, isRealNum, numfmt, Tools } from '@univerjs/core';
 import { FormulaAstLRU } from '../../basics/cache-lru';
 import { reverseCompareOperator } from '../../basics/calculate';
 import { BooleanValue, ConcatenateType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { compareToken } from '../../basics/token';
-import { compareWithWildcard, isWildcard, normalizeTextForComparison } from '../utils/compare';
-import { ceil, divide, equals, floor, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, minus, mod, multiply, plus, pow, round, sqrt } from '../utils/math-kit';
+import { compareLiteralStrings, compareWithWildcard, isWildcard, normalizeTextForComparison } from '../utils/compare';
+import {
+    ceil,
+    compareFiniteNumbers,
+    divide,
+    floor,
+    minus,
+    mod,
+    multiply,
+    plus,
+    pow,
+    round,
+    sqrt,
+} from '../utils/math-kit';
 import { BaseValueObject, ErrorValueObject } from './base-value-object';
 
 const EXCEL_TRIGONOMETRIC_LIMIT = 2 ** 27;
@@ -170,9 +183,12 @@ export class NullValueObject extends BaseValueObject {
         return NumberValueObject.create(0).mod(valueObject);
     }
 
-    override compare(valueObject: BaseValueObject, operator: compareToken): BaseValueObject {
+    override compare(valueObject: BaseValueObject, operator: compareToken, isCaseSensitive?: boolean): BaseValueObject {
+        if (valueObject.isArray()) {
+            return valueObject.compare(this, reverseCompareOperator(operator), isCaseSensitive);
+        }
         if (valueObject.isString()) {
-            return StringValueObject.create('').compare(valueObject, operator);
+            return StringValueObject.create('').compare(valueObject, operator, isCaseSensitive);
         }
         if (valueObject.isBoolean()) {
             return BooleanValueObject.create(false).compare(valueObject, operator);
@@ -544,6 +560,24 @@ export class BooleanValueObject extends BaseValueObject {
     }
 }
 
+interface INumberWrite {
+    version: number;
+    // First version in the current uninterrupted sequence of writes to this cell.
+    since: number;
+}
+
+// Markers are allocated only for edited numbers and hold no references to their cells.
+const numberWrites = new WeakMap<BaseValueObject, INumberWrite>();
+let lastNumberWrite: INumberWrite = { version: 0, since: 0 };
+
+export function getLastNumberWrite(): Readonly<INumberWrite> {
+    return lastNumberWrite;
+}
+
+export function numberChangedSince(value: Nullable<BaseValueObject>, version: number) {
+    return value != null && (numberWrites.get(value)?.version ?? 0) > version;
+}
+
 export class NumberValueObject extends BaseValueObject {
     private _value: number = 0;
 
@@ -568,7 +602,20 @@ export class NumberValueObject extends BaseValueObject {
     }
 
     override setValue(value: number) {
-        this._value = value !== 0 && Math.abs(value) < EXCEL_MIN_NORMAL_NUMBER ? 0 : value;
+        const next = value !== 0 && Math.abs(value) < EXCEL_MIN_NORMAL_NUMBER ? 0 : value;
+        if (!Object.is(this._value, next)) {
+            this._value = next;
+            const version = lastNumberWrite.version + 1;
+            let write = numberWrites.get(this);
+            if (!write) {
+                write = { version, since: version };
+                numberWrites.set(this, write);
+            } else if (write !== lastNumberWrite) {
+                write.since = version;
+            }
+            write.version = version;
+            lastNumberWrite = write;
+        }
     }
 
     override isNumber() {
@@ -757,7 +804,7 @@ export class NumberValueObject extends BaseValueObject {
 
     override isDateFormat(): boolean {
         const pattern = this.getPattern();
-        return numfmt.isDateFormat(pattern);
+        return !!pattern && numfmt.isDateFormat(pattern);
     }
 
     override compare(valueObject: BaseValueObject, operator: compareToken): BaseValueObject {
@@ -765,12 +812,7 @@ export class NumberValueObject extends BaseValueObject {
             return valueObject.compare(this, reverseCompareOperator(operator));
         }
 
-        let isDateCompare = false;
-        if (valueObject.isDateFormat() && this.isDateFormat()) {
-            isDateCompare = true;
-        }
-
-        return this.compareBy(valueObject.getValue(), operator, isDateCompare);
+        return this.compareBy(valueObject.getValue(), operator);
     }
 
     override plusBy(value: string | number | boolean): BaseValueObject {
@@ -877,26 +919,12 @@ export class NumberValueObject extends BaseValueObject {
         return NumberValueObject.create(result);
     }
 
-    override compareBy(valueRaw: string | number | boolean, operator: compareToken, isDateCompare: boolean = false): BaseValueObject {
-        const currentValueRaw = this.getValue();
+    override compareBy(value: string | number | boolean, operator: compareToken, _isDateCompare = false): BaseValueObject {
         let result = false;
-
-        let currentValue = currentValueRaw;
-        let value = valueRaw;
-
-        /**
-         * When comparing dates, round to 6 decimal places to avoid precision issues
-         * e.g. 44561.99999999999 and 44562 both represent the date 2022-01-01
-         */
-        if (isDateCompare) {
-            currentValue = Math.round(currentValueRaw * 1e8) / 1e8;
-            value = Math.round((valueRaw as number) * 1e8) / 1e8;
-        }
-
         if (typeof value === 'string') {
             result = this._compareString(operator);
         } else if (typeof value === 'number') {
-            result = this._compareNumber(currentValue, value, operator);
+            result = this._compareNumber(this.getValue(), value, operator);
         } else if (typeof value === 'boolean') {
             result = this._compareBoolean(operator);
         }
@@ -926,19 +954,20 @@ export class NumberValueObject extends BaseValueObject {
     }
 
     private _compareFiniteNumber(currentValue: number, value: number, operator: compareToken): boolean {
+        const order = compareFiniteNumbers(currentValue, value);
         switch (operator) {
             case compareToken.EQUALS:
-                return equals(currentValue, value);
+                return order === 0;
             case compareToken.GREATER_THAN:
-                return greaterThan(currentValue, value);
+                return order > 0;
             case compareToken.GREATER_THAN_OR_EQUAL:
-                return greaterThanOrEquals(currentValue, value);
+                return order >= 0;
             case compareToken.LESS_THAN:
-                return lessThan(currentValue, value);
+                return order < 0;
             case compareToken.LESS_THAN_OR_EQUAL:
-                return lessThanOrEquals(currentValue, value);
+                return order <= 0;
             case compareToken.NOT_EQUAL:
-                return !equals(currentValue, value);
+                return order !== 0;
         }
     }
 
@@ -1634,7 +1663,7 @@ export class StringValueObject extends BaseValueObject {
                 _value = normalizeTextForComparison(_value);
             }
 
-            result = this._compareString(currentValue, _value, operator);
+            result = compareLiteralStrings(currentValue, _value, operator, isCaseSensitive);
         } else if (typeof value === 'number') {
             result = this._compareNumber(operator);
         } else if (typeof value === 'boolean') {
@@ -1642,25 +1671,6 @@ export class StringValueObject extends BaseValueObject {
         }
 
         return BooleanValueObject.create(result);
-    }
-
-    private _compareString(currentValue: string, value: string, operator: compareToken): boolean {
-        const compareResult = currentValue.localeCompare(value);
-
-        switch (operator) {
-            case compareToken.EQUALS:
-                return currentValue === value;
-            case compareToken.GREATER_THAN:
-                return compareResult > 0;
-            case compareToken.GREATER_THAN_OR_EQUAL:
-                return currentValue === value || compareResult > 0;
-            case compareToken.LESS_THAN:
-                return compareResult < 0;
-            case compareToken.LESS_THAN_OR_EQUAL:
-                return currentValue === value || compareResult < 0;
-            case compareToken.NOT_EQUAL:
-                return currentValue !== value;
-        }
     }
 
     private _compareNumber(operator: compareToken): boolean {

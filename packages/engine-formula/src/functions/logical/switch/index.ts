@@ -15,16 +15,23 @@
  */
 
 import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { compareToken } from '../../../basics/token';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { isLiteralTextMatch } from '../../../engine/utils/compare';
 import { getScalarRangeEndpointSelector } from '../../../engine/utils/value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { resolveSelectionArgument, selectionResult } from '../excel-logical';
+
+function switchValuesEqual(expression: BaseValueObject, candidate: BaseValueObject): boolean {
+    const left = expression.getValue() ?? 0;
+    const right = candidate.getValue() ?? 0;
+    if (typeof left === 'string' && typeof right === 'string') return left.toLowerCase() === right.toLowerCase();
+    if (typeof left === 'number' && typeof right === 'number') return left === right || left.toPrecision(15) === right.toPrecision(15);
+    return left === right;
+}
 
 export class Switch extends BaseFunction {
     override minParams = 3;
@@ -59,82 +66,35 @@ export class Switch extends BaseFunction {
         return params.length % 2 === 0 ? params[params.length - 1] : ErrorValueObject.create(ErrorType.NA);
     }
 
-    // TODO(formula-contract): Enforce the documented 255-argument maximum instead of inheriting the unlimited default.
-    override calculate(expression: BaseValueObject, ...args: BaseValueObject[]) {
-        if (expression.isError()) {
-            return expression;
-        }
+    override maxParams = 255;
+    override needsReferenceObject = true;
 
-        const hasDefault = args.length % 2 !== 0;
-        const defaultValue = hasDefault ? args[args.length - 1] : NullValueObject.create();
-
-        if (!expression.isArray() && !args.some((arg) => arg.isArray())) {
-            return this._handleNonArrayInputs(expression, args, defaultValue, hasDefault);
-        }
-
-        return this._handleArrayInputs(expression, args, defaultValue, hasDefault);
-    }
-
-    private _handleNonArrayInputs(expression: BaseValueObject, args: BaseValueObject[], defaultValue: BaseValueObject, hasDefault: boolean) {
-        for (let i = 0; i < args.length - (hasDefault ? 1 : 0); i += 2) {
-            const switchValue = args[i];
-            const resultValue = args[i + 1];
-
-            if (switchValue.isNull()) {
-                continue;
-            }
-
-            if (switchValue.isError()) {
-                return switchValue;
-            }
-
-            if (`${expression.getValue()}`.toLocaleLowerCase() === `${switchValue.getValue()}`.toLocaleLowerCase()) {
-                return resultValue.isNull() ? ErrorValueObject.create(ErrorType.NA) : resultValue;
+    override calculate(...input: FunctionVariantType[]): BaseValueObject {
+        const values = input.map(resolveSelectionArgument);
+        const [expression, ...args] = values;
+        const pairEnd = args.length - (args.length % 2);
+        if (!expression.isArray()) {
+            if (expression.isError()) return expression;
+            for (let index = 0; index < pairEnd; index += 2) {
+                const candidate = args[index];
+                if (candidate.isArray()) break;
+                if (candidate.isError()) return candidate;
+                if (switchValuesEqual(expression, candidate)) return selectionResult(args[index + 1]);
+                if (index + 2 === pairEnd) return this._fallback(args, pairEnd);
             }
         }
-
-        return defaultValue.isNull() ? ErrorValueObject.create(ErrorType.NA) : defaultValue;
-    }
-
-    private _handleArrayInputs(expression: BaseValueObject, args: BaseValueObject[], defaultValue: BaseValueObject, hasDefault: boolean) {
-        const maxRowLength = Math.max(
-            expression.isArray() ? (expression as ArrayValueObject).getRowCount() : 1,
-            ...args.map((arg) => (arg.isArray() ? (arg as ArrayValueObject).getRowCount() : 1)),
-            defaultValue.isArray() ? (defaultValue as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            expression.isArray() ? (expression as ArrayValueObject).getColumnCount() : 1,
-            ...args.map((arg) => (arg.isArray() ? (arg as ArrayValueObject).getColumnCount() : 1)),
-            defaultValue.isArray() ? (defaultValue as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const expandedExpression = expandArrayValueObject(maxRowLength, maxColumnLength, expression);
-        const expandedArgs = args.map((arg) =>
-            expandArrayValueObject(maxRowLength, maxColumnLength, arg, ErrorValueObject.create(ErrorType.NA))
-        );
-        const expandedDefault = expandArrayValueObject(maxRowLength, maxColumnLength, defaultValue, ErrorValueObject.create(ErrorType.NA));
-
-        return expandedExpression.map((expValue, rowIndex, columnIndex) => {
-            for (let i = 0; i < expandedArgs.length - (hasDefault ? 1 : 0); i += 2) {
-                const switchValue = expandedArgs[i].get(rowIndex, columnIndex) || NullValueObject.create();
-                const resultValue = expandedArgs[i + 1].get(rowIndex, columnIndex) || NullValueObject.create();
-
-                if (switchValue.isNull()) {
-                    continue;
-                }
-
-                if (switchValue.isError() || expValue.isError()) {
-                    return switchValue.isError() ? switchValue : expValue;
-                }
-
-                if (`${expValue.getValue()}`.toLocaleLowerCase() === `${switchValue.getValue()}`.toLocaleLowerCase()) {
-                    return resultValue.isNull() ? ErrorValueObject.create(ErrorType.NA) : resultValue;
-                }
+        return mapFinancialScalars(values, ([expression, ...pairs]) => {
+            if (expression.isError()) return expression;
+            for (let index = 0; index < pairEnd; index += 2) {
+                const candidate = pairs[index];
+                if (candidate.isError()) return candidate;
+                if (switchValuesEqual(expression, candidate)) return selectionResult(pairs[index + 1]);
             }
-
-            const defaultCellValue = expandedDefault.get(rowIndex, columnIndex) || NullValueObject.create();
-            return defaultCellValue.isNull() ? ErrorValueObject.create(ErrorType.NA) : defaultCellValue;
+            return this._fallback(pairs, pairEnd);
         });
+    }
+
+    private _fallback(args: BaseValueObject[], pairEnd: number): BaseValueObject {
+        return pairEnd < args.length ? selectionResult(args[pairEnd]) : ErrorValueObject.create(ErrorType.NA);
     }
 }

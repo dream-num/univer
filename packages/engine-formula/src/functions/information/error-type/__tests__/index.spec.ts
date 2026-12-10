@@ -14,20 +14,21 @@
  * limitations under the License.
  */
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ErrorType } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType as ErrorTypeBase } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { ErrorType } from '../index';
 
 describe('Test error.type function', () => {
-    const { univer } = createFunctionTestBed();
-    const testFunction = univer.__getInjector().createInstance(ErrorType, FUNCTION_NAMES_INFORMATION.ERROR_TYPE);
+    let testFunction: ErrorType;
 
-    afterAll(() => univer.dispose());
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ERROR_TYPE);
+    });
 
     describe('ErrorType', () => {
         it('errorVal is error', () => {

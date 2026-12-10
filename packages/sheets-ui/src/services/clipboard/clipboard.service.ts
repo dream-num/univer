@@ -256,6 +256,7 @@ export const ISheetClipboardService = createIdentifier<ISheetClipboardService>('
 
 interface ICapturedPasteView {
     worksheet: Worksheet;
+    hasMultipleSelections: boolean;
     render: Nullable<IRender>;
     manager: Nullable<SheetSkeletonManagerService>;
     projection: ISheetDisplayProjection | undefined;
@@ -399,6 +400,10 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const focusedObjectCopied = focusedObjectHooks
             .map((hook) => hook.onBeforeCopyFocusedObject?.(workbookId, worksheetId, copyType))
             .some(Boolean);
+        // A rectangular MoveRange cannot cut a multi-selection without moving unselected cells.
+        if (copyType === COPY_TYPE.CUT && !focusedObjectCopied && this._selectionManagerService.getCurrentSelections().length > 1) {
+            return false;
+        }
         if (chartSheet && !focusedObjectCopied) {
             return false;
         }
@@ -464,7 +469,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             unitId: workbook.getUnitId(),
             subUnitId: worksheet.getSheetId(),
             range: chartSheet ? OBJECT_CLIPBOARD_CARRIER_RANGE : selection!.range,
-        });
+        }, !chartSheet && this._selectionManagerService.getCurrentSelections().length > 1);
     }
 
     async paste(item: ClipboardItem, pasteType = PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, location = this.capturePasteTarget()): Promise<boolean> {
@@ -724,6 +729,10 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         for (let c = startColumn; c <= endColumn; c++) {
             discreteRange.cols.push(c);
         }
+        if (copyType === COPY_TYPE.CUT && worksheet.getMergeData().some((merge) =>
+            rangeIntersectWithDiscreteRange(merge, discreteRange) && !discreteRangeContainsRange(discreteRange, merge))) {
+            return null;
+        }
         hooks.forEach((hook) => hook.onBeforeCopy?.(unitId, subUnitId, range, copyType, discreteRange));
 
         const visibleOnly = projection && copyType === COPY_TYPE.COPY && copyHookType === PREDEFINED_HOOK_NAME_COPY.DEFAULT_COPY;
@@ -865,7 +874,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         return manager?.hasProjection(subUnitId) ? manager.getSkeleton(subUnitId) : undefined;
     }
 
-    private _bindPasteTarget(location: ISheetRangeLocation): ISheetRangeLocation {
+    private _bindPasteTarget(location: ISheetRangeLocation, hasMultipleSelections = false): ISheetRangeLocation {
         if (this._pasteViews.has(location)) {
             return location;
         }
@@ -875,7 +884,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const render = getFocusedRenderForUnit(this._renderManagerService, unitId);
         const manager = render?.with(SheetSkeletonManagerService);
         const projection = manager?.getSkeleton(subUnitId)?.getDisplayProjection();
-        const view = worksheet && !manager?.isProjectionPending(subUnitId) ? { worksheet, render, manager, projection } : null;
+        const view = worksheet && !manager?.isProjectionPending(subUnitId) ? { worksheet, render, manager, projection, hasMultipleSelections } : null;
         this._pasteViews.set(target, view);
         return target;
     }
@@ -1149,6 +1158,12 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
+        // Internal paste hooks share a single destination. Applying only the last of several
+        // selected areas would silently drop the rest, or consume a cut intended for all of them.
+        if (!skipCellCopy && this._pasteViews.get(target)?.hasMultipleSelections) {
+            return false;
+        }
+
         // MoveRange only supports one workbook. Reject before resource hooks can apply a partial cut.
         if (!skipCellCopy && cachedData.copyType === COPY_TYPE.CUT && copyUnitId !== target.unitId) {
             return false;
@@ -1346,6 +1361,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             const filteredHooks: ISheetClipboardHook[] = pasteHooks.filter(
                 (h) => (!h.specialPasteInfo && h.id !== PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE) || pasteType === h.id
             );
+            if (defaultHookMovesCells(source, target, filteredHooks)) {
+                payload.movesCells = true;
+            }
             filteredHooks.forEach((h) => {
                 if (!objectOnly) {
                     const rowReturn = h.onPasteRows?.({ range: pastedRange, unitId, subUnitId });
@@ -2029,6 +2047,18 @@ export const escapeSpecialCode = (cellStr: string) =>
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/\r\n|\r|\n/g, '<br>');
+
+// The default cell move collects source removal and destination overwrite. Resource hooks
+// must skip those two effects only when that hook participates in this paste.
+function defaultHookMovesCells(
+    source: (ISheetDiscreteRangeLocation & { copyType: COPY_TYPE; skipCellCopy?: boolean }) | undefined,
+    target: IPasteTarget,
+    hooks: ISheetClipboardHook[]
+) {
+    return source?.copyType === COPY_TYPE.CUT && !source.skipCellCopy
+        && source.unitId === target.unitId && source.subUnitId !== target.subUnitId
+        && hooks.some((hook) => hook.isDefaultHook && hook.id === PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE);
+}
 
 function rowAcrossMergedCell(row: number, startColumn: number, endColumn: number, worksheet: Worksheet): boolean {
     return worksheet

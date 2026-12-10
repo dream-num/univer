@@ -192,3 +192,9 @@ export class If extends BaseFunction {
         return this.currentArrayFormula || this.currentFormulaRowCount > 1 || this.currentFormulaColumnCount > 1;
     }
 }
+
+export class ExcelIf extends If {
+    override getOmittedBranchResult(): BaseValueObject {
+        return NullValueObject.create(true);
+    }
+}

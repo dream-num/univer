@@ -18,17 +18,17 @@ const locale = {
     'sheets-drawing-ui': {
         title: 'Image',
         backgroundImage: {
-            title: 'Background Image',
-            add: 'Add Background Image',
-            delete: 'Delete Background Image',
+            title: 'Background image',
+            add: 'Add background image',
+            delete: 'Delete background image',
         },
         uploadLoading: {
             loading: 'Loading..., remaining',
         },
 
         upload: {
-            float: 'Float Image',
-            cell: 'Cell Image',
+            float: 'Float image',
+            cell: 'Cell image',
         },
 
         panel: {
@@ -37,7 +37,7 @@ const locale = {
 
         save: {
             title: 'Save Cell Images',
-            menuLabel: 'Save Cell Images',
+            menuLabel: 'Save cell images',
             imageCount: 'Image Count',
             fileNameConfig: 'File Name',
             useRowCol: 'Use Cell Address (A1, B2...)',
@@ -52,9 +52,9 @@ const locale = {
             delete: 'Delete',
             edit: 'Edit',
             crop: 'Crop',
-            reset: 'Reset Size',
-            flipH: 'Flip Horizontal',
-            flipV: 'Flip Vertical',
+            reset: 'Reset size',
+            flipH: 'Flip horizontal',
+            flipV: 'Flip vertical',
         },
         'update-status': {
             exceedMaxSize: 'Image size exceeds limit, limit is {0}M',

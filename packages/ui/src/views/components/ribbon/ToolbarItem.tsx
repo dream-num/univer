@@ -15,9 +15,9 @@
  */
 
 import type { IDropdownMenuProps, IDropdownProps } from '@univerjs/design';
-import type { ComponentType } from 'react';
+import type { ComponentType, MouseEvent } from 'react';
 import { ICommandService, LocaleService } from '@univerjs/core';
-import { borderClassName, clsx, cva } from '@univerjs/design';
+import { borderClassName, clsx, cva, MobileActionRow } from '@univerjs/design';
 import { MoreDownIcon } from '@univerjs/icons';
 import { forwardRef, useMemo } from 'react';
 import { isObservable, Observable } from 'rxjs';
@@ -41,6 +41,7 @@ export type IToolbarItemProps = IDisplayMenuItem<IMenuItem> & {
     iconSize?: number;
     iconColor?: string;
     fullWidth?: boolean;
+    onMobileMenuSelect?: () => void;
     preserveStrokeWidth?: boolean;
     dropdownComponent?: ComponentType<IDropdownProps>;
     dropdownMenuComponent?: ComponentType<IDropdownMenuProps>;
@@ -207,7 +208,10 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
     const { value, hidden, disabled, activated } = useToolbarItemStatus(props);
 
     const executeCommand = (commandId: string, params?: Record<string, unknown>) => {
-        layoutService.focus();
+        props.onMobileMenuSelect?.();
+        if (!props.keepFocusOnTrigger) {
+            layoutService.focus();
+        }
         return commandService.executeCommand(commandId, params);
     };
 
@@ -533,25 +537,39 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
             );
         }
 
+        const buttonProps = {
+            'data-u-command': id,
+            'aria-label': buttonAriaLabel,
+            'aria-pressed': props.activated$ ? activated : undefined,
+            disabled,
+            onClick: (event: MouseEvent<HTMLButtonElement>) => {
+                // A double-click upgrades the first click's action; do not execute its toggle twice.
+                if (props.subId && event.detail > 1) {
+                    return;
+                }
+                const commandParams = typeof params === 'function' ? params() : params;
+                return executeCommand(props.commandId ?? props.id, commandParams ?? (typeof value === 'undefined' ? undefined : { value }));
+            },
+            onDoubleClick: () => props.subId && executeCommand(props.subId),
+        };
+
+        if (props.onMobileMenuSelect) {
+            return (
+                <MobileActionRow
+                    {...buttonProps}
+                    icon={<CustomLabel icon={iconToDisplay} iconSize={iconSize} preserveStrokeWidth={preserveStrokeWidth} />}
+                    title={<CustomLabel title={gridLabel} />}
+                />
+            );
+        }
+
         return (
             <ToolbarButton
-                data-u-command={id}
-                aria-label={buttonAriaLabel}
+                {...buttonProps}
                 className={buttonClassName}
                 style={buttonStyle}
                 noIcon={!icon}
                 active={activated}
-                aria-pressed={props.activated$ ? activated : undefined}
-                disabled={disabled}
-                onClick={(event) => {
-                    // A double-click upgrades the first click's action; do not execute its toggle twice.
-                    if (props.subId && event.detail > 1) {
-                        return;
-                    }
-                    const commandParams = typeof params === 'function' ? params() : params;
-                    return executeCommand(props.commandId ?? props.id, commandParams ?? (typeof value === 'undefined' ? undefined : { value }));
-                }}
-                onDoubleClick={() => props.subId && executeCommand(props.subId)}
             >
                 {icon
                     ? (

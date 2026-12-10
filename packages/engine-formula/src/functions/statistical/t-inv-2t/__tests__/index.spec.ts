@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { TInv2t } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { TInv2t } from '../index';
 
 describe('Test tInv2t function', () => {
-    const testFunction = new TInv2t(FUNCTION_NAMES_STATISTICAL.T_INV_2T);
+    let testFunction: TInv2t;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.T_INV_2T);
+    });
 
     describe('TInv2t', () => {
         it('Value is normal', () => {
@@ -56,7 +61,7 @@ describe('Test tInv2t function', () => {
             const probability = BooleanValueObject.create(true);
             const degFreedom = NumberValueObject.create(2);
             const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(0);
+            expect(getObjectValue(result)).toBe(-0);
         });
 
         it('Value is null', () => {
@@ -94,7 +99,7 @@ describe('Test tInv2t function', () => {
             const degFreedom = NumberValueObject.create(2);
             const result = testFunction.calculate(probability, degFreedom);
             expect(getObjectValue(result)).toStrictEqual([
-                [0, ErrorType.VALUE, ErrorType.NUM, 0, ErrorType.NUM, ErrorType.NUM],
+                [-0, ErrorType.VALUE, -0.33422960488652037, -0, ErrorType.NUM, ErrorType.NUM],
                 [ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
             ]);
         });

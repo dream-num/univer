@@ -14,29 +14,28 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelConcat } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { excelTextSerializationFunctions } from '../../excel-text-serialization';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
 import { Concat } from '../index';
 
 describe('Test concat function', () => {
-    const testFunction = new Concat(FUNCTION_NAMES_TEXT.CONCAT);
+    let testFunction: ExcelConcat;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.CONCAT);
+    });
 
     describe('Excel CONCAT error propagation', () => {
-        const registration = excelTextSerializationFunctions.find(([, name]) => name === FUNCTION_NAMES_TEXT.CONCAT);
-        if (!registration) {
-            throw new Error('Missing Excel CONCAT registration');
-        }
-        const [ExcelConcat] = registration;
-        const registeredFunction = new ExcelConcat(FUNCTION_NAMES_TEXT.CONCAT);
-        if (!(registeredFunction instanceof Concat)) {
-            throw new Error('The registered Excel CONCAT must extend Concat');
-        }
-        const excelFunction = registeredFunction;
+        let excelFunction: ExcelConcat;
+        beforeEach(() => {
+            excelFunction = getRegisteredFunction<ExcelConcat>(FUNCTION_NAMES_TEXT.CONCAT);
+        });
 
         it.each([ErrorType.NA, ErrorType.DIV_BY_ZERO])('preserves a later scalar %s after exceeding the cell limit', (errorType) => {
             const error = ErrorValueObject.create(errorType);
@@ -86,7 +85,9 @@ describe('Test concat function', () => {
         });
     });
 
-    describe('Concat', () => {
+    describe('Native CONCAT length handling', () => {
+        const nativeFunction = new Concat(FUNCTION_NAMES_TEXT.CONCAT);
+
         it.each([32766, 32767, 32768])('enforces the cell limit at %s characters across scalar, range and formatted inputs', (length) => {
             const text = 'x'.repeat(length);
             const prefix = text.slice(0, 16000);
@@ -99,7 +100,7 @@ describe('Test concat function', () => {
             ];
 
             for (const args of inputs) {
-                const result = testFunction.calculate(...args);
+                const result = nativeFunction.calculate(...args);
                 if (length > 32767) {
                     expect(result.getValue()).toBe(ErrorType.VALUE);
                 } else {
@@ -113,21 +114,23 @@ describe('Test concat function', () => {
         it.each([false, true])('preserves an array input error around an oversized string (errorFirst=%s)', (errorFirst) => {
             const oversized = 'x'.repeat(32768);
             const values = errorFirst ? [ErrorType.NA, oversized] : [oversized, ErrorType.NA];
-            const result = testFunction.calculate(ArrayValueObject.createByArray([values]));
+            const result = nativeFunction.calculate(ArrayValueObject.createByArray([values]));
 
             expect(result.getValue()).toBe(ErrorType.NA);
         });
 
         it('retains native scalar-error handling after exceeding the cell limit', () => {
-            const result = testFunction.calculate(StringValueObject.create('x'.repeat(32768)), ErrorValueObject.create(ErrorType.NA));
+            const result = nativeFunction.calculate(StringValueObject.create('x'.repeat(32768)), ErrorValueObject.create(ErrorType.NA));
             expect(result.getValue()).toBe(ErrorType.VALUE);
         });
 
         it('retains native scalar-error handling', () => {
-            const result = testFunction.calculate(StringValueObject.create('before'), ErrorValueObject.create(ErrorType.NA), StringValueObject.create('after'));
+            const result = nativeFunction.calculate(StringValueObject.create('before'), ErrorValueObject.create(ErrorType.NA), StringValueObject.create('after'));
             expect(result.getValue()).toBe('beforeafter');
         });
+    });
 
+    describe('Concat', () => {
         it('Text is single cell', () => {
             const text1 = StringValueObject.create('Start ');
             const text2 = StringValueObject.create('End');

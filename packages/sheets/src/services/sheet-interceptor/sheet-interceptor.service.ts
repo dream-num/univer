@@ -24,7 +24,6 @@ import type {
     IComposeInterceptors,
     IDisposable,
     IInterceptor,
-    IMutationInfo,
     IRange,
     IUndoRedoCommandInfosByInterceptor,
     Nullable,
@@ -56,14 +55,7 @@ export interface IBeforeCommandInterceptor {
 
 export interface ICommandInterceptor {
     priority?: number;
-    getMutations(command: ICommandInfo): ICommandMutationGroup | ICommandMutationGroup[];
-}
-
-export interface ICommandMutationGroup extends IUndoRedoCommandInfosByInterceptor {
-    /** Inverses for each step in [...preRedos, ...redos]. Required for multi-step delete/filter removal hooks. */
-    rollbackMutations?: IMutationInfo[][];
-    /** Restore layout-dependent after-hook state once the command has restored the sheet structure. */
-    undoAfterBase?: boolean;
+    getMutations(command: ICommandInfo): IUndoRedoCommandInfosByInterceptor;
 }
 
 export interface IRangesInfo {
@@ -97,6 +89,15 @@ interface ISheetLocationForEditor extends ISheetLocation {
 
 type ICellContentComposedInterceptor = ReturnType<IComposeInterceptors<ICellDataForSheetInterceptor, ICellContentLocation>>;
 type IRowFilteredComposedInterceptor = ReturnType<IComposeInterceptors<boolean, ISheetRowLocation>>;
+
+interface ISheetRowFilteredInterceptor extends IInterceptor<boolean, ISheetRowLocation> {
+    /**
+     * Return `false` only when this handler would not hide any row on the given worksheet.
+     * Handlers that cannot guarantee that must omit the hint; layout keeps the per-row chain.
+     * @internal
+     */
+    mayFilterRows?(unitId: string, subUnitId: string): boolean;
+}
 
 export const BEFORE_CELL_EDIT = createInterceptorKey<ICellDataForSheetInterceptor, ISheetLocationForEditor>('BEFORE_CELL_EDIT');
 export const AFTER_CELL_EDIT = createInterceptorKey<ICellDataForSheetInterceptor, ISheetLocationForEditor>('AFTER_CELL_EDIT');
@@ -215,7 +216,7 @@ export class SheetInterceptorService extends Disposable {
      * @returns
      */
     onCommandExecute(info: ICommandInfo): IUndoRedoCommandInfosByInterceptor {
-        const infos = this.getCommandMutationGroups(info);
+        const infos = this._commandInterceptors.map((i) => i.getMutations(info));
 
         return {
             preUndos: infos.map((i) => i.preUndos ?? []).flat(),
@@ -223,11 +224,6 @@ export class SheetInterceptorService extends Disposable {
             preRedos: infos.map((i) => i.preRedos ?? []).flat(),
             redos: infos.map((i) => i.redos).flat(),
         };
-    }
-
-    /** Keeps each hook's inverse mutations paired with its work for transaction rollback. */
-    getCommandMutationGroups(info: ICommandInfo): ICommandMutationGroup[] {
-        return this._commandInterceptors.flatMap((interceptor) => interceptor.getMutations(info));
     }
 
     interceptAfterCommand(interceptor: ICommandInterceptor): IDisposable {
@@ -242,16 +238,12 @@ export class SheetInterceptorService extends Disposable {
     }
 
     afterCommandExecute(info: ICommandInfo): IUndoRedoCommandInfosByInterceptor {
-        const infos = this.getAfterCommandMutationGroups(info);
+        const infos = this._afterCommandInterceptors.map((i) => i.getMutations(info));
 
         return {
             undos: infos.map((i) => i.undos).flat(),
             redos: infos.map((i) => i.redos).flat(),
         };
-    }
-
-    getAfterCommandMutationGroups(info: ICommandInfo): ICommandMutationGroup[] {
-        return this._afterCommandInterceptors.flatMap((interceptor) => interceptor.getMutations(info));
     }
 
     interceptAutoHeight(interceptor: IAutoHeightInterceptors): IDisposable {
@@ -370,6 +362,15 @@ export class SheetInterceptorService extends Disposable {
         return this.writeCellInterceptor.fetchThroughInterceptors(VALIDATE_CELL)(Promise.resolve(true), context);
     }
 
+    /**
+     * Register a row-filter handler that can report whether it may hide rows on a worksheet.
+     * See `ISheetRowFilteredInterceptor.mayFilterRows`.
+     * @internal
+     */
+    interceptRowFiltered(interceptor: ISheetRowFilteredInterceptor): IDisposable {
+        return this.intercept(INTERCEPTOR_POINT.ROW_FILTERED, interceptor);
+    }
+
     intercept<T extends IInterceptor<any, any>>(name: T, interceptor: T): IDisposable {
         const key = name as unknown as string;
         if (!this._interceptorsByName.has(key)) {
@@ -461,6 +462,17 @@ export class SheetInterceptorService extends Disposable {
         return cache.interceptor;
     }
 
+    /**
+     * Whether the row-filter chain may hide rows on the worksheet. The chain can be skipped only
+     * when every registered handler confirms it hides nothing here; a handler without the hint is
+     * treated as potentially filtering so third-party handlers keep the per-row path.
+     */
+    private _mayFilterRows(unitId: string, subUnitId: string): boolean {
+        const key = INTERCEPTOR_POINT.ROW_FILTERED as unknown as string;
+        const interceptors = this._interceptorsByName.get(key) as ISheetRowFilteredInterceptor[] | undefined;
+        return interceptors?.some((interceptor) => interceptor.mayFilterRows?.(unitId, subUnitId) !== false) ?? false;
+    }
+
     private _interceptWorkbook(workbook: Workbook): void {
         const disposables = new DisposableCollection();
         const unitId = workbook.getUnitId();
@@ -513,6 +525,7 @@ export class SheetInterceptorService extends Disposable {
                 }));
 
                 sheetDisposables.add(viewModel.registerRowFilteredInterceptor({
+                    mayFilterRows: () => sheetInterceptorService._mayFilterRows(unitId, subUnitId),
                     getRowFiltered(row: number): boolean {
                         if (commonRowFilteredInterceptorVersion !== sheetInterceptorService._composedInterceptorVersion) {
                             commonRowFilteredInterceptor.interceptor = null;

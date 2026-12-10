@@ -301,6 +301,9 @@ export function calculateRectRotate(
     radiusVertex: number,
     offsetPoint: Vector2 = Vector2.create(0, 0)
 ) {
+    if (radiusCenter === 0 && radiusVertex === 0) {
+        return startPoint.add(offsetPoint);
+    }
     const rotationVector = startPoint.add(centerPoint).rotateByPoint(radiusVertex);
 
     const newVector = rotationVector.subtract(centerPoint);

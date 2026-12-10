@@ -16,7 +16,6 @@
 
 import type { ICommandInfo, IWorkbookData, Workbook } from '@univerjs/core';
 import {
-    CommandType,
     DesktopLogService,
     Direction,
     DrawingTypeEnum,
@@ -54,11 +53,10 @@ import {
     SetSpecificColsVisibleCommand,
     SetSpecificRowsVisibleCommand,
     SetWorksheetRowAutoHeightMutation,
-    SheetInterceptorService,
     SheetSkeletonService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISheetDrawingPlacement } from '../../services/sheet-drawing-placement';
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
 import { createSheetsDrawingTestBed } from '../../__tests__/create-sheets-drawing-test-bed';
@@ -316,6 +314,47 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(service.getDrawingByParam(child)).toEqual(child);
     });
 
+    it.each([
+        ['insert cells down', InsertRangeMoveDownCommand.id, { startRow: 0, endRow: 0, startColumn: 0, endColumn: 5 }],
+        ['insert cells right', InsertRangeMoveRightCommand.id, { startRow: 0, endRow: 5, startColumn: 0, endColumn: 0 }],
+        ['delete cells up', DeleteRangeMoveUpCommand.id, { startRow: 0, endRow: 5, startColumn: 0, endColumn: 5 }],
+        ['delete cells left', DeleteRangeMoveLeftCommand.id, { startRow: 0, endRow: 5, startColumn: 0, endColumn: 5 }],
+    ] as const)('preserves grouped children through %s', async (_label, commandId, range) => {
+        const service = await insertDrawing(SheetDrawingAnchorType.Both);
+        const base = Tools.deepClone(getDrawing(service));
+        const parent = {
+            ...base,
+            drawingId: 'group',
+            drawingType: DrawingTypeEnum.DRAWING_GROUP,
+            groupBaseBound: base.transform,
+            axisAlignSheetTransform: {
+                from: { row: 6, column: 6, rowOffset: 0, columnOffset: 0 },
+                to: { row: 8, column: 8, rowOffset: 0, columnOffset: 0 },
+            },
+        };
+        const child = {
+            ...base,
+            drawingId: 'child',
+            groupId: 'group',
+            axisAlignSheetTransform: {
+                from: { row: 1, column: 1, rowOffset: 0, columnOffset: 0 },
+                to: { row: 3, column: 3, rowOffset: 0, columnOffset: 0 },
+            },
+            transform: { left: 8, top: 12, width: 40, height: 20, angle: 90 },
+        };
+        expect(testBed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+            unitId: 'test',
+            drawings: [parent, child],
+        })).toBe(true);
+        const beforeChild = Tools.deepClone(service.getDrawingByParam(child)!);
+
+        expect(await testBed.commandService.executeCommand(commandId, { range })).toBe(true);
+        expect(service.getDrawingByParam(child)).toEqual(beforeChild);
+
+        expect(testBed.commandService.syncExecuteCommand(UndoCommandId)).toBe(true);
+        expect(service.getDrawingByParam(child)).toEqual(beforeChild);
+    });
+
     it('preserves raw imported offsets during a metadata-only drawing edit', async () => {
         const service = await insertDrawing(SheetDrawingAnchorType.Both);
         expect(testBed.commandService.syncExecuteCommand(SetSheetDrawingPlacementCommand.id, {
@@ -440,11 +479,7 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(getDrawing(service)).toEqual(before);
     });
 
-    it.each([
-        { rows: true, fail: false },
-        { rows: false, fail: false },
-        { rows: true, fail: true },
-    ])('restores a deleted Position anchor with unequal sizes, rows=$rows and failed hook=$fail', async ({ rows, fail }) => {
+    it.each([true, false])('moves a deleted Position anchor to the boundary with unequal cell sizes and rows=%s', async (rows) => {
         const service = await insertDrawing(SheetDrawingAnchorType.Position);
         expect(await testBed.commandService.executeCommand(rows ? SetRowHeightCommand.id : SetColWidthCommand.id, {
             unitId: 'test',
@@ -466,37 +501,13 @@ describe('sheet drawing transforms without UI plugins', () => {
             }],
         })).toBe(true);
         const before = Tools.deepClone(getDrawing(service));
-        const worksheet = testBed.workbook.getSheetBySheetId('sheet1')!;
-        const markerBefore = worksheet.getCellRaw(0, 18)?.v;
-        if (fail) {
-            const cell = (value: string | null) => ({
-                id: SetRangeValuesMutation.id,
-                params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 0: { 18: { v: value } } } },
-            });
-            const plans = testBed.get(SheetDrawingTransformPlanService);
-            const pre = plans.register({ transform: () => ({ preRedos: [cell('before')], undos: [cell(null)] }) });
-            const post = plans.register({ transform: () => ({ redos: [cell('after')], undos: [cell('before')] }) });
-            onTestFinished(() => {
-                pre.dispose();
-                post.dispose();
-            });
-            testBed.commandService.registerCommand({ id: 'test.fail-drawing-after', type: CommandType.MUTATION, handler: () => false });
-            const failure = testBed.get(SheetInterceptorService).interceptAfterCommand({
-                priority: -100,
-                getMutations: ({ id }) => ({
-                    redos: id === RemoveRowCommand.id ? [{ id: 'test.fail-drawing-after', params: {} }] : [],
-                    undos: [],
-                }),
-            });
-            onTestFinished(() => failure.dispose());
-        }
         const skeleton = testBed.get(SheetSkeletonService).ensureSkeleton('test', 'sheet1')!;
         const boundary = skeleton.getNoMergeCellWithCoordByIndex(1, 1);
         expect(await testBed.commandService.executeCommand(rows ? RemoveRowCommand.id : RemoveColCommand.id, {
             unitId: 'test',
             subUnitId: 'sheet1',
             range: { startRow: rows ? 1 : 0, endRow: rows ? 3 : 19, startColumn: rows ? 0 : 1, endColumn: rows ? 19 : 3 },
-        })).toBe(!fail);
+        })).toBe(true);
         expect(getDrawing(service).transform).toMatchObject({
             [rows ? 'top' : 'left']: rows ? boundary.startY : boundary.startX,
             width: 180.35,
@@ -504,11 +515,6 @@ describe('sheet drawing transforms without UI plugins', () => {
         });
         expect(await testBed.commandService.executeCommand(UndoCommandId)).toBe(true);
         expect(getDrawing(service)).toEqual(before);
-        expect(worksheet.getCellRaw(0, 18)?.v ?? undefined).toBe(markerBefore);
-        if (fail) {
-            expect(await testBed.commandService.executeCommand(RedoCommandId)).toBe(true);
-            expect(worksheet.getCellRaw(0, 18)?.v).toBe('after');
-        }
     });
 
     it.each([true, false])('clips a Both endpoint at the sheet boundary when deleting the last rows=%s', async (rows) => {

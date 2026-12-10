@@ -148,10 +148,27 @@ export interface ISheetDisplayProjection {
     getCell(row: number, column: number): Pick<ICellData, 'v' | 't'> | null | undefined;
 }
 
-interface IProjectedRowLayout {
-    filteredOutRows: ReadonlySet<number>;
+interface IRowLayout {
     rowTotalHeight: number;
     rowHeightAccumulation: number[];
+}
+
+interface IProjectedRowLayout extends IRowLayout {
+    filteredOutRows: ReadonlySet<number>;
+}
+
+/**
+ * Resolve the height of a row from its explicit data, keeping the rules shared by the filtered and
+ * unfiltered layout paths: auto height wins when valid, manual hidden rows collapse to zero.
+ */
+function getRowDataHeight(row: Partial<IRowData>, fallbackHeight: number): number {
+    if (row.hd === BooleanNumber.TRUE) {
+        return 0;
+    }
+    const { h = fallbackHeight, ah, ia } = row;
+    return (ia == null || ia === BooleanNumber.TRUE) && isValidSheetDimension(ah, false)
+        ? ah
+        : normalizeSheetDimension(h, 0);
 }
 
 function sameFilterMask(left: ReadonlySet<number> | undefined, right: ReadonlySet<number> | undefined): boolean {
@@ -497,7 +514,7 @@ export class SheetSkeleton extends Skeleton {
         rowCount: number,
         rowData: IObjectArrayPrimitiveType<Partial<IRowData>>,
         defaultRowHeight: number
-    ): { rowTotalHeight: number; rowHeightAccumulation: number[] } {
+    ): IRowLayout {
         let rowTotalHeight = 0;
         const rowHeightAccumulation: number[] = [];
         const fallbackHeight = normalizeSheetDimension(defaultRowHeight, DEFAULT_WORKSHEET_ROW_HEIGHT, false);
@@ -513,19 +530,7 @@ export class SheetSkeleton extends Skeleton {
                     continue;
                 }
 
-                const { h = fallbackHeight, ah, ia } = rowDataItem;
-                if (
-                    (ia == null || ia === BooleanNumber.TRUE) &&
-                    isValidSheetDimension(ah, false)
-                ) {
-                    rowHeight = ah;
-                } else {
-                    rowHeight = normalizeSheetDimension(h, 0);
-                }
-
-                if (rowDataItem.hd === BooleanNumber.TRUE) {
-                    rowHeight = 0;
-                }
+                rowHeight = getRowDataHeight(rowDataItem, fallbackHeight);
             }
 
             // Add gap BEFORE this row (gap appears between row r-1 and row r)
@@ -534,6 +539,37 @@ export class SheetSkeleton extends Skeleton {
 
             rowTotalHeight += rowHeight;
 
+            rowHeightAccumulation.push(rowTotalHeight);
+        }
+
+        return {
+            rowTotalHeight,
+            rowHeightAccumulation,
+        };
+    }
+
+    /**
+     * Generate row geometry without consulting the row-filter chain. Only valid when no filter can
+     * hide a row, so the result is identical to `_generateRowMatrixCache` with an empty filter.
+     */
+    private _generateUnfilteredRowMatrixCache(
+        rowCount: number,
+        rowData: IObjectArrayPrimitiveType<Partial<IRowData>>,
+        defaultRowHeight: number
+    ): IRowLayout {
+        let rowTotalHeight = 0;
+        const rowHeightAccumulation: number[] = [];
+        const fallbackHeight = normalizeSheetDimension(defaultRowHeight, DEFAULT_WORKSHEET_ROW_HEIGHT, false);
+        const rowGaps = this._gapConfig.rowGaps;
+        for (let row = 0; row < rowCount; row++) {
+            const rowDataItem = rowData[row];
+            if (rowDataItem != null && !rowDataItem) {
+                continue;
+            }
+
+            // Add gap BEFORE this row (the gap renders between the previous row and this one)
+            rowTotalHeight += rowGaps?.[row]?.size ?? 0;
+            rowTotalHeight += rowDataItem != null ? getRowDataHeight(rowDataItem, fallbackHeight) : fallbackHeight;
             rowHeightAccumulation.push(rowTotalHeight);
         }
 
@@ -654,9 +690,14 @@ export class SheetSkeleton extends Skeleton {
 
         const filteredOutRows = this._projection?.filteredOutRows;
         const cached = this._projectedRowLayout;
-        const rowLayout = cached && sameFilterMask(cached.filteredOutRows, filteredOutRows)
-            ? cached
-            : this._generateRowMatrixCache(rowCount, rowData, defaultRowHeight);
+        let rowLayout: IRowLayout;
+        if (cached && sameFilterMask(cached.filteredOutRows, filteredOutRows)) {
+            rowLayout = cached;
+        } else if (this._projection || this.worksheet.mayFilterRows()) {
+            rowLayout = this._generateRowMatrixCache(rowCount, rowData, defaultRowHeight);
+        } else {
+            rowLayout = this._generateUnfilteredRowMatrixCache(rowCount, rowData, defaultRowHeight);
+        }
         if (filteredOutRows) {
             this._projectedRowLayout = { filteredOutRows, ...rowLayout };
         }

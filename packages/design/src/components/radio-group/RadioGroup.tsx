@@ -15,9 +15,10 @@
  */
 
 import type { CSSProperties, ReactNode } from 'react';
-import { Children, cloneElement, isValidElement, useId } from 'react';
+import { Children, cloneElement, isValidElement, useState } from 'react';
 import type { IRadioProps } from '../radio/Radio';
 import { clsx } from '../../helper/clsx';
+import { createComponentId } from '../../helper/create-component-id';
 
 export interface IRadioGroupProps {
     children: ReactNode[];
@@ -75,7 +76,7 @@ export function RadioGroup(props: IRadioGroupProps) {
         onChange,
     } = props;
 
-    const groupId = useId();
+    const [groupId] = useState(createComponentId);
     const groupName = name ?? groupId;
 
     const handleChange = (nextValue: string | number | boolean) => {

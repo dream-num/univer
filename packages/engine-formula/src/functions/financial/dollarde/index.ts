@@ -20,8 +20,10 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_FINANCIAL } from '../function-names';
 
-export class Dollarde extends BaseFunction {
+class DollardeScalar extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
@@ -53,25 +55,10 @@ export class Dollarde extends BaseFunction {
         return NumberValueObject.create(this._convert(fractionalDollarValue, fractionValue));
     }
 
-    protected _convert(fractionalDollarValue: number, fractionValue: number): number {
-        const integerFraction = Number.parseInt(`${fractionValue}`, 10);
-
-        // Compute integer part
-        let result = Number.parseInt(`${fractionalDollarValue}`, 10);
-
-        // Add decimal part
-        result += ((fractionalDollarValue % 1) * 10 ** Math.ceil(Math.log(integerFraction) / Math.LN10)) / integerFraction;
-
-        // Round result
-        const power = 10 ** (Math.ceil(Math.log(integerFraction) / Math.LN2) + 1);
-
-        return Math.round(result * power) / power;
-    }
-}
-
-export class ExcelDollarde extends Dollarde {
-    protected override _convert(value: number, fraction: number): number {
+    protected _convert(value: number, fraction: number): number {
         const integer = Math.trunc(value);
         return integer + ((value - integer) * 10 ** Math.ceil(Math.log10(fraction))) / fraction;
     }
 }
+
+export class ExcelDollarde extends numericArrayFunction(DollardeScalar, FUNCTION_NAMES_FINANCIAL.DOLLARDE) {}

@@ -33,8 +33,10 @@ import {
     Trigger,
 } from '@radix-ui/react-dropdown-menu';
 import { CheckMarkIcon, MoreRightIcon } from '@univerjs/icons';
+import { useContext } from 'react';
 import { borderClassName, scrollbarClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
+import { ConfigContext } from '../config-provider/ConfigProvider';
 
 function DropdownMenuPrimitive({
     ...props
@@ -45,8 +47,10 @@ function DropdownMenuPrimitive({
 function DropdownMenuPortal({
     ...props
 }: ComponentProps<typeof Portal>) {
+    const { mountContainer } = useContext(ConfigContext);
+
     return (
-        <Portal data-slot="dropdown-menu-portal" {...props} />
+        <Portal data-slot="dropdown-menu-portal" container={mountContainer} {...props} />
     );
 }
 
@@ -145,8 +149,8 @@ function DropdownMenuSubContent({
                   data-[side=right]:univer-slide-in-from-left-2
                   data-[side=top]:univer-slide-in-from-bottom-2
                   univer-z-[1080] univer-box-border univer-max-h-[--radix-popper-available-height]
-                  univer-overflow-y-auto univer-rounded-md univer-bg-gray-0 univer-p-1.5 univer-text-gray-900
-                  univer-shadow-md
+                  univer-max-w-[--radix-popper-available-width] univer-overflow-y-auto univer-rounded-md
+                  univer-bg-gray-0 univer-p-1.5 univer-text-gray-900 univer-shadow-md
                   motion-reduce:univer-animate-none
                   dark:!univer-bg-gray-700 dark:!univer-text-gray-0
                 `,
@@ -165,7 +169,7 @@ function DropdownMenuContent({
     ...props
 }: ComponentProps<typeof Content>) {
     return (
-        <Portal>
+        <DropdownMenuPortal>
             <Content
                 data-slot="dropdown-menu-content"
                 sideOffset={sideOffset}
@@ -180,8 +184,8 @@ function DropdownMenuContent({
                       data-[side=right]:univer-slide-in-from-left-2
                       data-[side=top]:univer-slide-in-from-bottom-2
                       univer-z-[1080] univer-box-border univer-max-h-[--radix-popper-available-height]
-                      univer-overflow-y-auto univer-rounded-md univer-bg-gray-0 univer-p-1.5 univer-text-gray-900
-                      univer-shadow-md
+                      univer-max-w-[--radix-popper-available-width] univer-overflow-y-auto univer-rounded-md
+                      univer-bg-gray-0 univer-p-1.5 univer-text-gray-900 univer-shadow-md
                       motion-reduce:univer-animate-none
                       dark:!univer-bg-gray-700 dark:!univer-text-gray-0
                     `,
@@ -191,7 +195,7 @@ function DropdownMenuContent({
                 )}
                 {...props}
             />
-        </Portal>
+        </DropdownMenuPortal>
     );
 }
 

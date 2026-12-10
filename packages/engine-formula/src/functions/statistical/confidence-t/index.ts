@@ -17,7 +17,7 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { studentTINV } from '../../../basics/statistical';
+import { studentTQuantile } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -93,6 +93,8 @@ export class ConfidenceT extends BaseFunction {
     }
 
     protected _margin(alpha: number, standardDev: number, size: number): BaseValueObject {
-        return NumberValueObject.create(Math.abs(studentTINV(alpha / 2, size - 1) * standardDev / Math.sqrt(size)));
+        if (size - 1 > 1e10) return ErrorValueObject.create(ErrorType.NUM);
+        const value = -studentTQuantile(alpha / 2, size - 1) * standardDev / Math.sqrt(size);
+        return Number.isFinite(value) ? NumberValueObject.create(value) : ErrorValueObject.create(ErrorType.NUM);
     }
 }

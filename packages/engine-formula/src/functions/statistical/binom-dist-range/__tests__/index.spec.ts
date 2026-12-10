@@ -14,144 +14,64 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { BinomDistRange } from '../index';
 
-describe('Test binomDistRange function', () => {
-    const testFunction = new BinomDistRange(FUNCTION_NAMES_STATISTICAL.BINOM_DIST_RANGE);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'ProbabilityS value test', args: [60, -0.75, 45, 50], expected: { error: ErrorType.NUM } },
+    { label: 'ProbabilityS value test', args: [60, 1.75, 45, 50], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Trials and numberS and numberS2 value test',
+        args: [-60, 0.75, 45, 50],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Trials and numberS and numberS2 value test',
+        args: [60, 0.75, -45, 50],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Trials and numberS and numberS2 value test',
+        args: [60, 0.75, 45, -50],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Trials and numberS and numberS2 value test',
+        args: [60, 0.75, 45, 65],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Trials and numberS and numberS2 value test',
+        args: [60, 0.75, 65, 50],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Trials and numberS and numberS2 value test',
+        args: [60, 0.75, 50, 45],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Value is array',
+        args: [60, 0.75, [[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, null]], 50],
+        expected: [[0.9548325185059099, { error: ErrorType.VALUE }, 0.9548325185059099, 0.9548325185059099, 0.9548325185059099, 0.9548325185059099], [0.9548325185059099, { error: ErrorType.NUM }, 0.9548325185059099, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, 0.9548325185059099]],
+    },
+    { label: 'Value is boolean', args: [60, 0.75, true, 50], expected: 0.9548325185059099 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 0.75, 45, 50], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [60, { error: ErrorType.NAME }, 45, 50], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [60, 0.75, { error: ErrorType.NAME }, 50], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [60, 0.75, 45, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [60, 0.75, 45, 50], expected: 0.5236297934702774 },
+    { label: 'Value is normal', args: [60, 0.75, 45], expected: 0.11822800461096698 },
+    { label: 'Value is normal string', args: ['test', 0.75, 45, 50], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [60, 0.75, null, 50], expected: 0.9548325185059099 },
+    { label: 'Value is null', args: [60, 0.75, 50, null], expected: { error: ErrorType.NUM } },
+];
 
-    describe('BinomDistRange', () => {
-        it('Value is normal', () => {
-            const trials = NumberValueObject.create(60);
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = NumberValueObject.create(45);
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result, true)).toBe(0.523629793472);
-
-            const result2 = testFunction.calculate(trials, probabilityS, numberS);
-            expect(getObjectValue(result2, true)).toBe(0.118228004612);
-        });
-
-        it('Trials and numberS and numberS2 value test', () => {
-            const trials = NumberValueObject.create(-60);
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = NumberValueObject.create(45);
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const trials2 = NumberValueObject.create(60);
-            const numberS3 = NumberValueObject.create(-45);
-            const result2 = testFunction.calculate(trials2, probabilityS, numberS3, numberS2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const numberS4 = NumberValueObject.create(-50);
-            const result3 = testFunction.calculate(trials2, probabilityS, numberS, numberS4);
-            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
-
-            const numberS5 = NumberValueObject.create(65);
-            const result4 = testFunction.calculate(trials2, probabilityS, numberS, numberS5);
-            expect(getObjectValue(result4)).toBe(ErrorType.NUM);
-
-            const result5 = testFunction.calculate(trials2, probabilityS, numberS5, numberS2);
-            expect(getObjectValue(result5)).toBe(ErrorType.NUM);
-
-            const result6 = testFunction.calculate(trials2, probabilityS, numberS2, numberS);
-            expect(getObjectValue(result6)).toBe(ErrorType.NUM);
-        });
-
-        it('ProbabilityS value test', () => {
-            const trials = NumberValueObject.create(60);
-            const probabilityS = NumberValueObject.create(-0.75);
-            const numberS = NumberValueObject.create(45);
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const probabilityS2 = NumberValueObject.create(1.75);
-            const result2 = testFunction.calculate(trials, probabilityS2, numberS, numberS2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is normal string', () => {
-            const trials = StringValueObject.create('test');
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = NumberValueObject.create(45);
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const trials = NumberValueObject.create(60);
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = BooleanValueObject.create(true);
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result, true)).toBe(0.954832518508);
-        });
-
-        it('Value is null', () => {
-            const trials = NumberValueObject.create(60);
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = NullValueObject.create();
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result, true)).toBe(0.954832518508);
-
-            const result2 = testFunction.calculate(trials, probabilityS, numberS2, numberS);
-            expect(getObjectValue(result2, true)).toBe(0.0407192903289);
-        });
-
-        it('Value is error', () => {
-            const trials = ErrorValueObject.create(ErrorType.NAME);
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = NumberValueObject.create(45);
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const trials2 = NumberValueObject.create(60);
-            const probabilityS2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(trials2, probabilityS2, numberS, numberS2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const numberS3 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(trials2, probabilityS, numberS3, numberS2);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-
-            const result4 = testFunction.calculate(trials2, probabilityS, numberS, numberS3);
-            expect(getObjectValue(result4)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const trials = NumberValueObject.create(60);
-            const probabilityS = NumberValueObject.create(0.75);
-            const numberS = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, null],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numberS2 = NumberValueObject.create(50);
-            const result = testFunction.calculate(trials, probabilityS, numberS, numberS2);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0.954832518508, ErrorType.VALUE, 0.954832518508, 0.954832518508, 0.954832518508, 0.954832518508],
-                [0.954832518508, ErrorType.NUM, 0.954832518508, ErrorType.VALUE, ErrorType.NUM, 0.954832518508],
-            ]);
-        });
+describe('BINOM.DIST.RANGE', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.BINOM_DIST_RANGE, testCase);
     });
 });

@@ -71,6 +71,7 @@ const MAX_SIDEBAR_WIDTH = 800;
 
 export function Sidebar() {
     const localeService = useDependency(LocaleService);
+    const direction = useObservable(localeService.direction$, localeService.getDirection());
     const sidebarService = useDependency(ISidebarService);
     const sidebarOptions = useObservable<ISidebarMethodOptions>(sidebarService.sidebarOptions$);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -113,7 +114,7 @@ export function Sidebar() {
     // ESC key to close sidebar
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && sidebarService.visible) {
+            if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && sidebarService.visible) {
                 e.stopPropagation();
                 sidebarService.close();
             }
@@ -173,7 +174,7 @@ export function Sidebar() {
             aria-hidden={!options?.visible}
             aria-label={localeService.t<LocaleKey>('ui.sidebar.panel')}
             className={clsx(`
-              univer-relative univer-h-full univer-flex-shrink-0 univer-bg-gray-0 univer-text-gray-900
+              univer-relative univer-h-full univer-max-w-full univer-flex-shrink-0 univer-bg-gray-0 univer-text-gray-900
               dark:!univer-bg-gray-900 dark:!univer-text-gray-0
             `, {
                 'univer-w-96 univer-translate-x-0': options?.visible,
@@ -189,7 +190,7 @@ export function Sidebar() {
                     getCurrentWidth={() => sidebarRef.current?.getBoundingClientRect().width || sidebarService.width || 384}
                     minimumWidth={MIN_SIDEBAR_WIDTH}
                     maximumWidth={MAX_SIDEBAR_WIDTH}
-                    side="left"
+                    side={direction === 'rtl' ? 'right' : 'left'}
                     step={20}
                     onResize={(nextWidth) => {
                         if (sidebarRef.current) sidebarRef.current.style.width = `${nextWidth}px`;
@@ -203,6 +204,7 @@ export function Sidebar() {
                 className={clsx(`
                   univer-box-border univer-grid univer-h-0 univer-min-h-full univer-grid-rows-[auto_1fr_auto]
                   univer-overflow-y-auto
+                  rtl:univer-border-l-0 rtl:univer-border-r
                 `, borderLeftBottomClassName, scrollbarClassName)}
             >
                 <header

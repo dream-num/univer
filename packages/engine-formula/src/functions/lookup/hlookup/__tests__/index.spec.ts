@@ -14,193 +14,154 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Hlookup } from '../index';
 
-const arrayValueObject1 = ArrayValueObject.create(/*ts*/ `{
-    1,2,3,4,5,6,7,8;
-    "First","Second","Third","Fourth","Fifth","Sixth","Seventh","Eighth"
-}`);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Approximate exceeding columns',
+        args: [8, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 3],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'Approximate not match',
+        args: [100, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2, 1],
+        expected: 'Eighth',
+    },
+    {
+        label: 'Approximate not order data',
+        args: [2, [[4, 5, 6, 7, 8, 1, 2, 3], ['Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'First', 'Second', 'Third']], 2, 1],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'Approximate not order data match',
+        args: [8, [[4, 5, 6, 7, 8, 1, 2, 3], ['Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'First', 'Second', 'Third']], 2],
+        expected: 'Third',
+    },
+    {
+        label: 'Approximate search eight',
+        args: [8, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2],
+        expected: 'Eighth',
+    },
+    {
+        label: 'Approximate search two',
+        args: [2, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2, 1],
+        expected: 'Second',
+    },
+    { label: 'Blank return cell should be returned as zero', args: [1, [[1], [null]], 2, 0], expected: 0 },
+    {
+        label: 'Exceeding columns',
+        args: [8, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 3, 0],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'Not match',
+        args: [100, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2, 0],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'Search eight',
+        args: [8, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2, 0],
+        expected: 'Eighth',
+    },
+    {
+        label: 'Search two',
+        args: [2, [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2, 0],
+        expected: 'Second',
+    },
+    { label: 'TableArray is number', args: [1, 1, 1], expected: { error: ErrorType.NA } },
+    {
+        label: 'array',
+        args: [[[1, 2, 8], [3, 6, 7]], [[1, 2, 3, 4, 5, 6, 7, 8], ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth']], 2, 0],
+        expected: [['First', 'Second', 'Eighth'], ['Third', 'Sixth', 'Seventh']],
+    },
+    {
+        label: 'looks up 1 before validating index 0',
+        args: [1, [[8, 10, 12]], 0, 0],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'looks up 1 before validating index 0',
+        args: [1, [[8, 10, 12]], 0, 1],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'looks up 1 before validating index 2',
+        args: [1, [[8, 10, 12]], 2, 0],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'looks up 1 before validating index 2',
+        args: [1, [[8, 10, 12]], 2, 1],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'looks up 20 before validating index 2',
+        args: [20, [[8, 10, 12]], 2, 0],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'looks up 20 before validating index 2',
+        args: [20, [[8, 10, 12]], 2, 1],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'looks up 8 before validating index -1',
+        args: [8, [[8, 10, 12]], -1, 0],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'looks up 8 before validating index -1',
+        args: [8, [[8, 10, 12]], -1, 1],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'looks up 8 before validating index 0',
+        args: [8, [[8, 10, 12]], 0, 0],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'looks up 8 before validating index 0',
+        args: [8, [[8, 10, 12]], 0, 1],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'looks up 8 before validating index 2',
+        args: [8, [[8, 10, 12]], 2, 0],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'looks up 8 before validating index 2',
+        args: [8, [[8, 10, 12]], 2, 1],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'looks up 8 before validating index 2.9',
+        args: [8, [[8, 10, 12]], 2.9, 0],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'looks up 8 before validating index 2.9',
+        args: [8, [[8, 10, 12]], 2.9, 1],
+        expected: { error: ErrorType.REF },
+    },
+    {
+        label: 'looks up 9 before validating index 2',
+        args: [9, [[8, 10, 12]], 2, 0],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'looks up 9 before validating index 2',
+        args: [9, [[8, 10, 12]], 2, 1],
+        expected: { error: ErrorType.REF },
+    },
+];
 
-const arrayValueObject2 = ArrayValueObject.create(/*ts*/ `{
-    4,5,6,7,8,1,2,3;
-    "Fourth","Fifth","Sixth","Seventh","Eighth","First","Second","Third"
-}`);
-
-const matchArrayValueObject = ArrayValueObject.create(/*ts*/ `{
-    1,2,8;
-    3,6,7
-}`);
-
-describe('Test hlookup', () => {
-    const testFunction = new Hlookup(FUNCTION_NAMES_LOOKUP.HLOOKUP);
-
-    describe('Exact match', () => {
-        it('Search two', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(2),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(0)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe('Second');
-        });
-
-        it('Search eight', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(8),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(0)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe('Eighth');
-        });
-
-        it('Exceeding columns', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(8),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(3),
-                NumberValueObject.create(0)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe(ErrorType.REF);
-        });
-
-        it('Not match', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(100),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(0)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe(ErrorType.NA);
-        });
-
-        it('Blank return cell should be returned as zero', async () => {
-            const tableArray = ArrayValueObject.createByArray([
-                [1],
-                [null],
-            ]);
-
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(1),
-                tableArray,
-                NumberValueObject.create(2),
-                NumberValueObject.create(0)
-            ) as BaseValueObject;
-
-            expect(resultObject.getValue()).toBe(0);
-        });
-
-        it('array', async () => {
-            const resultObject = testFunction.calculate(
-                matchArrayValueObject.clone(),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(0)
-            ) as BaseValueObject;
-            expect((resultObject as ArrayValueObject).toValue()).toStrictEqual([
-                ['First', 'Second', 'Eighth'],
-                ['Third', 'Sixth', 'Seventh'],
-            ]);
-        });
-    });
-
-    describe('Approximate match', () => {
-        it('Approximate search two', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(2),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(1)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe('Second');
-        });
-
-        it('Approximate search eight', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(8),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe('Eighth');
-        });
-
-        it('Approximate exceeding columns', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(8),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(3)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe(ErrorType.REF);
-        });
-
-        it('Approximate not match', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(100),
-                arrayValueObject1.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(1)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe('Eighth');
-        });
-
-        it('Approximate not order data', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(2),
-                arrayValueObject2.clone(),
-                NumberValueObject.create(2),
-                NumberValueObject.create(1)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe(ErrorType.NA);
-        });
-
-        it('Approximate not order data match', async () => {
-            const resultObject = testFunction.calculate(
-                NumberValueObject.create(8),
-                arrayValueObject2.clone(),
-                NumberValueObject.create(2)
-            ) as BaseValueObject;
-            expect(resultObject.getValue().toString()).toBe('Third');
-        });
-    });
-    describe('Error', () => {
-        it('TableArray is number', () => {
-            const result = testFunction.calculate(
-                NumberValueObject.create(1),
-                NumberValueObject.create(1),
-                NumberValueObject.create(1)
-            );
-            expect(result.getValue()).toBe(ErrorType.NA);
-        });
-    });
-});
-
-describe('Excel lookup error precedence', () => {
-    it.each([
-        [1, 0, '#N/A', '#N/A'],
-        [1, 2, '#N/A', '#N/A'],
-        [8, 0, '#VALUE!', '#VALUE!'],
-        [8, -1, '#VALUE!', '#VALUE!'],
-        [8, 2, '#REF!', '#REF!'],
-        [8, 2.9, '#REF!', '#REF!'],
-        [9, 2, '#N/A', '#REF!'],
-        [20, 2, '#N/A', '#REF!'],
-    ])('looks up %s before validating index %s', (key, index, exact, approximate) => {
-        const fn = new Hlookup(FUNCTION_NAMES_LOOKUP.HLOOKUP);
-        for (const [mode, expected] of [[0, exact], [1, approximate]] as const) {
-            const result = fn.calculate(
-                NumberValueObject.create(key as number),
-                ArrayValueObject.create('{8,10,12}'),
-                NumberValueObject.create(index as number),
-                NumberValueObject.create(mode)
-            );
-            expect(result.getValue()).toBe(expected);
-        }
+describe('HLOOKUP', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_LOOKUP.HLOOKUP, testCase);
     });
 });

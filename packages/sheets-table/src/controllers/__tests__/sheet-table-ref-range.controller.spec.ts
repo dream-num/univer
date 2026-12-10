@@ -15,6 +15,7 @@
  */
 
 import type { IRange, IWorkbookData, Workbook } from '@univerjs/core';
+import type { ITableOptions } from '../../types/type';
 import {
     Direction,
     ICommandService,
@@ -26,6 +27,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import {
     InsertColCommand,
     InsertRowMutation,
@@ -38,17 +40,22 @@ import {
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
+import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
+import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
+import { SheetTableInsertColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
 import { SetSheetTableFilterCommand } from '../../commands/commands/set-table-filter.command';
 import enUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../plugin';
 import { TableColumnFilterTypeEnum } from '../../types/enum';
 import { SheetTableRefRangeController } from '../sheet-table-ref-range.controller';
+import '@univerjs/engine-formula/facade';
+import '@univerjs/sheets/facade';
 
 const unitId = 'book';
 const subUnitId = 'sheet';
 
-async function createTableTestBed(range: IRange) {
+async function createTableTestBed(range: IRange, options?: ITableOptions) {
     const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
     onTestFinished(() => univer.dispose());
     univer.registerPlugin(UniverSheetsFormulaPlugin);
@@ -80,12 +87,282 @@ async function createTableTestBed(range: IRange) {
         id: 'table',
         name: 'Orders',
         range,
+        options,
     })).toBe(true);
     const table = () => tables.getTable(unitId, 'table')!.toJSON();
     return { commands, injector, table, worksheet: workbook.getActiveSheet() };
 }
 
 describe('SheetTableRefRangeController', () => {
+    it.each([InsertColCommand, SheetTableInsertColumnAtCommand])('replays the original inserted field identities for $id', async (command) => {
+        const { commands, table } = await createTableTestBed({ startRow: 0, endRow: 3, startColumn: 1, endColumn: 3 });
+        const original = table().columns;
+        const params = command.id === InsertColCommand.id
+            ? { unitId, subUnitId, direction: Direction.LEFT, range: { startRow: 0, endRow: 19, startColumn: 2, endColumn: 3 } }
+            : { unitId, subUnitId, tableId: 'table', index: 2, count: 2 };
+        expect(await commands.executeCommand(command.id, params)).toBe(true);
+        const inserted = table().columns;
+        expect(inserted).toHaveLength(original.length + 2);
+        expect(new Set(inserted.map((column) => column.id)).size).toBe(inserted.length);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(table().columns).toEqual(original);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(table().columns).toEqual(inserted);
+    });
+
+    it.each(['rows', 'columns'])('preserves table bounds and field IDs for every contiguous deletion on eight %s', async (axis) => {
+        const range = { startColumn: 2, endColumn: 4, startRow: 2, endRow: 5 };
+        const { commands, injector, table } = await createTableTestBed(range);
+        const sheet = FUniver.newAPI(injector).getWorkbook(unitId)!.getActiveSheet();
+        const tables = injector.get(TableManager);
+        const original = table();
+        const rows = axis === 'rows';
+        const startKey = rows ? 'startRow' : 'startColumn';
+        const endKey = rows ? 'endRow' : 'endColumn';
+        const members = Array.from({ length: range[endKey] - range[startKey] + 1 }, (_, i) => range[startKey] + i);
+        for (let start = 0; start < 8; start++) {
+            for (let end = start; end < 8; end++) {
+                const count = end - start + 1;
+                const survivors = members.filter((n) => n < start || n > end);
+                const hasTable = survivors.length > 0 && (!rows || survivors.includes(range.startRow));
+                const positions = survivors.map((n) => n < start ? n : n - count);
+                function checkDeleted() {
+                    const actual = tables.getTable(unitId, 'table')?.toJSON();
+                    if (hasTable) {
+                        expect(actual?.range).toEqual({ ...range, [startKey]: positions[0], [endKey]: positions[positions.length - 1] });
+                        expect(actual?.columns).toEqual(rows ? original.columns : survivors.map((n) => original.columns[n - range.startColumn]));
+                    } else {
+                        expect(actual).toBeUndefined();
+                    }
+                }
+                if (rows) sheet.deleteRows(start, count);
+                else sheet.deleteColumns(start, count);
+                checkDeleted();
+                expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+                expect(table()).toEqual(original);
+                expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+                checkDeleted();
+                expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            }
+        }
+    });
+
+    it.each([
+        { showHeader: false, showFooter: false, start: 0, count: 3, endRow: 2, total: 60 },
+        { showHeader: true, showFooter: true, start: 4, count: 3, endRow: 3, total: 10 },
+    ])('retains the surviving data of a table with header=$showHeader and footer=$showFooter', async ({ showHeader, showFooter, start, count, endRow, total }) => {
+        const range = { startColumn: 1, endColumn: 2, startRow: 2, endRow: 5 };
+        const { commands, injector, table } = await createTableTestBed(range, { showHeader, showFooter });
+        const api = FUniver.newAPI(injector);
+        const book = api.getWorkbook(unitId)!;
+        const sheet = book.getActiveSheet();
+        const sum = book.insertSheet('Checks').getRange('A1');
+        book.setActiveSheet(sheet);
+        sheet.getRange('C4:C6').setValues([[10], [20], [30]]);
+        sum.setValue({ f: '=SUM(Orders[Sales])' });
+        const before = table();
+        const expected = { ...range, startRow: showHeader ? range.startRow : 0, endRow };
+        const calculator = api.getFormula();
+        async function check(deleted: boolean) {
+            calculator.executeCalculation();
+            await calculator.onCalculationResultApplied();
+            expect(table().columns).toEqual(before.columns);
+            expect(table().range).toEqual(deleted ? expected : range);
+            expect(table().options.showFooter).toBe(showFooter && !deleted);
+            expect(sum.getValue()).toBe(deleted ? total : (showFooter ? 30 : 60));
+        }
+        await check(false);
+        sheet.deleteRows(start, count);
+        await check(true);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await check(false);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await check(true);
+    });
+
+    it.each([
+        { change: 'delete a data row', row: 1, footer: true, total: 20 },
+        { change: 'delete the footer row', row: 3, footer: false, total: 30 },
+        { change: 'hide the footer without resizing', row: undefined, footer: false, total: 60 },
+    ])('publishes one consistent range and recalculates on $change, undo and redo', async ({ row, footer, total }) => {
+        const range = { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 };
+        const { commands, injector, table } = await createTableTestBed(range, { showHeader: true, showFooter: true });
+        const api = FUniver.newAPI(injector);
+        const sheet = api.getWorkbook(unitId)!.getActiveSheet();
+        sheet.getRange('B2:B4').setValues([[10], [20], [30]]);
+        const sum = sheet.getRange('D1');
+        sum.setValue({ f: '=SUM(Orders[Sales])' });
+        const calculator = api.getFormula();
+        const received: Array<{ range: IRange; showFooter?: boolean }> = [];
+        const subscription = injector.get(TableManager).tableRangeChanged$.subscribe((event) => {
+            received.push({ range: event.range, showFooter: table().options.showFooter });
+        });
+        onTestFinished(() => subscription.unsubscribe());
+        const after = row === undefined ? range : { ...range, endRow: range.endRow - 1 };
+
+        async function check(bounds: IRange, showFooter: boolean, expectedSum: number) {
+            calculator.executeCalculation();
+            await calculator.onCalculationResultApplied();
+            expect(received.splice(0)).toEqual([{ range: bounds, showFooter }]);
+            expect(table().range).toEqual(bounds);
+            expect(table().options.showHeader).toBe(true);
+            expect(sum.getValue()).toBe(expectedSum);
+        }
+
+        const params = { unitId, tableId: 'table', options: { showFooter: false } };
+        if (row === undefined) {
+            expect(await commands.executeCommand(SetSheetTableCommand.id, params)).toBe(true);
+        } else {
+            sheet.deleteRows(row, 1);
+        }
+        await check(after, footer, total);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await check(range, true, 30);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await check(after, footer, total);
+        if (row === undefined) {
+            expect(await commands.executeCommand(SetSheetTableCommand.id, params)).toBe(true);
+            expect(received).toEqual([]);
+        }
+    });
+
+    it.each(['columns', 'rows'])('clips a worksheet deletion crossing the table boundary (%s)', async (axis) => {
+        const range = { startRow: 0, endRow: 3, startColumn: 1, endColumn: 3 };
+        const { commands, injector, table } = await createTableTestBed(range);
+        const api = FUniver.newAPI(injector);
+        const book = api.getWorkbook(unitId)!;
+        const sheet = book.getActiveSheet();
+        const checks = book.insertSheet('Checks').getRange('A1:B1');
+        book.setActiveSheet(sheet);
+        sheet.getRange('B2:D4').setValues([[1, 10, 100], [2, 20, 200], [3, 30, 300]]);
+        const sales = '=SUM(Orders[Sales])';
+        const region = '=SUM(Orders[Region])';
+        checks.setValues([[{ f: sales }, { f: region }]]);
+        const before = table();
+        const deletesColumns = axis === 'columns';
+        const expectedRange = deletesColumns ? { ...range, startColumn: 0, endColumn: 1 } : { ...range, endRow: 1 };
+        const calculator = api.getFormula();
+        async function check(deleted: boolean) {
+            calculator.executeCalculation();
+            await calculator.onCalculationResultApplied();
+            expect(table().range).toEqual(deleted ? expectedRange : range);
+            expect(table().columns).toEqual(deleted && deletesColumns ? before.columns.slice(1) : before.columns);
+            expect(checks.getFormulas()).toEqual([[sales, deleted && deletesColumns ? '=SUM(#REF!)' : region]]);
+            const expectedValues = deletesColumns ? [60, '#REF!'] : [10, 1];
+            expect(checks.getValues()).toEqual([deleted ? expectedValues : [60, 6]]);
+        }
+        await check(false);
+        if (deletesColumns) {
+            sheet.deleteColumns(0, 2);
+        } else {
+            sheet.deleteRows(2, 3);
+        }
+        await check(true);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await check(false);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await check(true);
+    });
+
+    it('clips the same deletion independently at opposite edges of two tables', async () => {
+        const first = { startRow: 0, endRow: 3, startColumn: 0, endColumn: 2 };
+        const { commands, injector } = await createTableTestBed(first);
+        const second = { ...first, startColumn: 4, endColumn: 6 };
+        expect(await commands.executeCommand(AddSheetTableCommand.id, {
+            unitId,
+            subUnitId,
+            id: 'budget',
+            name: 'Budget',
+            range: second,
+        })).toBe(true);
+        const tables = injector.get(TableManager);
+        const read = () => ['table', 'budget'].map((id) => tables.getTable(unitId, id)!.toJSON());
+        const [orders, budget] = read();
+        const expected = [
+            { ...orders, range: { ...first, endColumn: 1 }, columns: orders.columns.slice(0, 2) },
+            { ...budget, range: { ...second, startColumn: 2, endColumn: 3 }, columns: budget.columns.slice(1) },
+        ];
+        FUniver.newAPI(injector).getWorkbook(unitId)!.getActiveSheet().deleteColumns(2, 3);
+        expect(read()).toEqual(expected);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual([orders, budget]);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual(expected);
+    });
+
+    it.each(['delete one column', 'delete both columns', 'rename table', 'delete table'])('updates bidirectional references to same-named tables on %s', async (edit) => {
+        const range = { startRow: 0, endRow: 1, startColumn: 1, endColumn: 2 };
+        const { commands, injector } = await createTableTestBed(range);
+        const api = FUniver.newAPI(injector);
+        const local = api.getWorkbook(unitId)!.setName('Local Orders').getActiveSheet();
+        const remote = api.createWorkbook({
+            id: 'remote-id',
+            name: 'Remote',
+            sheetOrder: [subUnitId],
+            sheets: {
+                [subUnitId]: {
+                    id: subUnitId,
+                    name: 'Sheet',
+                    rowCount: 20,
+                    columnCount: 20,
+                    cellData: { 0: { 1: { v: 'Region' }, 2: { v: 'Sales' } }, 1: { 2: { v: 600 } } },
+                },
+            },
+        }).getActiveSheet();
+        expect(await commands.executeCommand(AddSheetTableCommand.id, {
+            unitId: 'remote-id',
+            subUnitId,
+            id: 'remote-table',
+            name: 'Orders',
+            range,
+        })).toBe(true);
+        injector.get(IUniverInstanceService).focusUnit(unitId);
+        local.getRange('C2').setValue(60);
+        const own = '=SUM(Orders[Sales])';
+        const outbound = '=SUM([Remote]!Orders[Sales])';
+        const inbound = '=SUM([Local Orders.xlsx]!Orders[Sales])';
+        const unresolved = '=SUM([Missing]!Orders[Sales])';
+        const localChecks = local.getRange('A5:A7');
+        const mixed = "=SUM('Local Orders'!Orders[Sales],Orders[Sales])";
+        const remoteChecks = remote.getRange('A5:A7');
+        localChecks.setValues([[{ f: outbound }], [{ f: own }], [{ f: unresolved }]]);
+        remoteChecks.setValues([[{ f: inbound }], [{ f: own }], [{ f: mixed }]]);
+
+        const calculator = api.getFormula();
+        async function check(edited: boolean) {
+            calculator.executeCalculation();
+            await calculator.onCalculationResultApplied();
+            const renamed = edited && edit === 'rename table';
+            const deleted = edited && !renamed;
+            const field = renamed ? 'Revenue[Sales]' : 'Orders[Sales]';
+            expect(localChecks.getFormulas()).toEqual([[outbound], [deleted ? '=SUM(#REF!)' : `=SUM(${field})`], [unresolved]]);
+            expect(remoteChecks.getFormulas()).toEqual([
+                [deleted ? '=SUM(#REF!)' : `=SUM([Local Orders.xlsx]!${field})`],
+                [own],
+                [deleted ? '=SUM(#REF!,Orders[Sales])' : `=SUM('Local Orders'!${field},Orders[Sales])`],
+            ]);
+            expect(localChecks.getValues()).toEqual([[600], [deleted ? '#REF!' : 60], ['#REF!']]);
+            expect(remoteChecks.getValues()).toEqual([[deleted ? '#REF!' : 60], [600], [deleted ? '#REF!' : 660]]);
+        }
+
+        // Also cover an edit before the first full calculation.
+        if (edit !== 'delete both columns') await check(false);
+        const target = { unitId, subUnitId, tableId: 'table' };
+        if (edit === 'rename table') {
+            expect(await commands.executeCommand(SetSheetTableCommand.id, { ...target, name: 'Revenue' })).toBe(true);
+        } else if (edit === 'delete table') {
+            expect(await commands.executeCommand(DeleteSheetTableCommand.id, target)).toBe(true);
+        } else {
+            const count = edit === 'delete one column' ? 1 : 2;
+            local.deleteColumns(range.endColumn - count + 1, count);
+        }
+        await check(true);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await check(false);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await check(true);
+    });
+
     it.each([
         { row: 2, secondStart: 0, ends: [5, 5] },
         { row: 0, secondStart: 0, ends: [undefined, undefined] },
@@ -120,6 +397,7 @@ describe('SheetTableRefRangeController', () => {
     it.each([
         { tableStart: 0, start: 1, end: 3, hidden: 2, expectedStart: 0, expectedEnd: 7 },
         { tableStart: 1, start: 0, end: 2, hidden: 1, expectedStart: 0, expectedEnd: 7 },
+        { tableStart: 0, start: 7, end: 11, hidden: 8, expectedStart: 0, expectedEnd: 7 },
     ])('counts actual deleted rows and preserves a hidden header (%j)', async ({ tableStart, start, end, hidden, expectedStart, expectedEnd }) => {
         const range = { startRow: tableStart, endRow: 9, startColumn: 1, endColumn: 2 };
         const { commands, injector, table } = await createTableTestBed(range);

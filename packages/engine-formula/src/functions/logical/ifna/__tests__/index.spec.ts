@@ -14,27 +14,21 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Ifna } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Ifna } from '../index';
 
 describe('Test ifna function', () => {
-    let injector: Injector;
     let textFunction: Ifna;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Ifna, { useFactory: () => injector.createInstance(Ifna, FUNCTION_NAMES_LOGICAL.IFNA) }],
-        ]);
-        textFunction = injector.get(Ifna);
+        textFunction = getRegisteredFunction<Ifna>(FUNCTION_NAMES_LOGICAL.IFNA);
     });
-
-    afterEach(() => injector.dispose());
 
     it('coerces array blanks without changing scalar blanks or its input', () => {
         const value = ArrayValueObject.create({ calculateValueList: transformToValueObject([[null], [''], [false], [0]]), rowCount: 4, columnCount: 1, unitId: '', sheetId: '', row: 0, column: 0 });

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { isRealNum } from '@univerjs/core';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -28,7 +28,7 @@ type valueMapType = Record<number, {
 }>;
 
 export class ModeMult extends BaseFunction {
-    protected readonly validateStringArguments: boolean = true;
+    protected readonly validateStringArguments = false;
 
     override minParams = 1;
 

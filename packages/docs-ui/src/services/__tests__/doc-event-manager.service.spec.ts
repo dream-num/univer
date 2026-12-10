@@ -25,6 +25,7 @@ import {
     Injector,
     JSONX,
     PresetListType,
+    SpacingRule,
     TextX,
     TextXActionType,
     Univer,
@@ -206,7 +207,8 @@ describe('custom-range hit testing with real document layout', () => {
         }
     });
 
-    function createBufferedRangeTestBed(univer: Univer, snapshot: IDocumentData) {
+    function createBufferedRangeTestBed(snapshot: IDocumentData) {
+        const univer = new Univer();
         const injector = univer.__getInjector();
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
@@ -222,11 +224,62 @@ describe('custom-range hit testing with real document layout', () => {
         render.scene.addObject(documents);
         render.scene.transformByState({ width: 320, height: 3200 });
         const viewport = injector.createInstance(Viewport, VIEWPORT_KEY.VIEW_MAIN, render.scene, { width: 240, height: 100 });
-        const scrollBar = new ScrollBar(viewport);
+        const scrollBar = injector.createInstance(ScrollBar, viewport);
         render.addRenderDependencies([[DocEventManagerService]]);
         const service = render.with(DocEventManagerService);
-        return { model, render, manager, skeleton, documents, viewport, scrollBar, service };
+        return { univer, model, render, manager, skeleton, documents, viewport, scrollBar, service };
     }
+
+    it('uses only the displayed list marker for each physical header and footer', () => {
+        const story = {
+            dataStream: 'Page \u001F0\u001E\r\n',
+            paragraphs: [{
+                paragraphId: 'story-marker',
+                startIndex: 8,
+                bullet: { listId: 'markers', listType: PresetListType.BULLET_LIST, nestingLevel: 0 },
+            }],
+            customRanges: [{
+                startIndex: 5,
+                endIndex: 7,
+                rangeType: CustomRangeType.FIELD,
+                rangeId: 'page',
+                properties: { fieldType: 'PAGE', instruction: 'PAGE' },
+            }],
+        };
+        const { univer, service, skeleton } = createBufferedRangeTestBed({
+            id: 'per-page-list-markers',
+            body: {
+                dataStream: 'First\rSecond\r\n',
+                paragraphs: [{ paragraphId: 'first', startIndex: 5 }, { paragraphId: 'second', startIndex: 12, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } }],
+                sectionBreaks: [{ startIndex: 13, sectionId: 'body' }],
+            },
+            headers: { h: { headerId: 'h', body: story } },
+            footers: { f: { footerId: 'f', body: story } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 400 },
+                marginTop: 64,
+                marginBottom: 64,
+                marginHeader: 12,
+                marginFooter: 12,
+                defaultHeaderId: 'h',
+                defaultFooterId: 'f',
+            },
+        });
+        try {
+            const data = skeleton.getSkeletonData()!;
+            expect(data.pages).toHaveLength(2);
+            expect(data.skeHeaders.get('h')!.size).toBeGreaterThan(1);
+            expect(data.skeFooters.get('f')!.size).toBeGreaterThan(1);
+            const markers = service.getBulletBounds();
+            expect(markers.map(({ segmentId, segmentPageIndex }) => [segmentId, segmentPageIndex]))
+                .toEqual([['h', 0], ['f', 0], ['h', 1], ['f', 1]]);
+            expect(markers[0].rect.top).toBeLessThan(markers[1].rect.top);
+            expect(markers[1].rect.top).toBeLessThan(markers[2].rect.top);
+        } finally {
+            univer.dispose();
+        }
+    });
 
     it.each([
         { endIndex: 12 },
@@ -256,9 +309,8 @@ describe('custom-range hit testing with real document layout', () => {
             },
         };
 
-        const univer = new Univer();
+        const { univer, documents, render, service } = createBufferedRangeTestBed(snapshot);
         try {
-            const { documents, render, service } = createBufferedRangeTestBed(univer, snapshot);
             const hovered: string[][] = [];
             const clicked: string[] = [];
             service.hoverCustomRangesRealTime$.subscribe((ranges) => hovered.push(ranges.map(({ range }) => range.rangeId)));
@@ -285,8 +337,9 @@ describe('custom-range hit testing with real document layout', () => {
         }
     });
 
-    it('keeps hover rectangles while scrolling within the buffer and rebuilds after a jump or layout change', () => {
+    it.each([DocumentFlavor.MODERN, DocumentFlavor.TRADITIONAL])('reuses nearby hover rectangles and updates after a scroll or edit in %s documents', (flavor) => {
         vi.useFakeTimers();
+        const paragraphStyle = flavor === DocumentFlavor.TRADITIONAL ? { lineSpacing: 20, spacingRule: SpacingRule.EXACT } : undefined;
         const paragraphs = Array.from({ length: 24 }, (_, index) => `Link ${index} example text\r`);
         const dataStream = `${paragraphs.join('')}\n`;
         const customRanges: ICustomRange[] = [];
@@ -299,21 +352,25 @@ describe('custom-range hit testing with real document layout', () => {
             id: 'hover-scroll-window',
             body: {
                 dataStream,
-                paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({ startIndex: match.index, paragraphId: `p-${index}` })),
+                paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({
+                    startIndex: match.index,
+                    paragraphId: `p-${index}`,
+                    paragraphStyle,
+                })),
                 sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'body' }],
                 customRanges,
             },
             documentStyle: {
-                documentFlavor: DocumentFlavor.MODERN,
-                pageSize: { width: 320, height: Number.POSITIVE_INFINITY },
+                documentFlavor: flavor,
+                pageSize: { width: 320, height: flavor === DocumentFlavor.TRADITIONAL ? 120 : Number.POSITIVE_INFINITY },
+                marginBottom: 8,
                 marginTop: 8,
                 marginLeft: 12,
             },
         };
 
-        const univer = new Univer();
+        const { univer, model, render, manager, skeleton, documents, viewport, scrollBar, service } = createBufferedRangeTestBed(snapshot);
         try {
-            const { model, render, manager, skeleton, documents, viewport, scrollBar, service } = createBufferedRangeTestBed(univer, snapshot);
             let hovered: Array<{ range: { rangeId: string }; rects: unknown }> = [];
             const clicks: string[] = [];
             service.clickCustomRanges$.subscribe(({ range }) => clicks.push(range.rangeId));
@@ -350,6 +407,17 @@ describe('custom-range hit testing with real document layout', () => {
             const firstHover = hover(0, 0);
             expect(lookup.mock.calls.some(([offset]) => offset >= customRanges[20].startIndex)).toBe(false);
 
+            if (flavor === DocumentFlavor.TRADITIONAL) {
+                const { docsTop, pageMarginTop } = documents.getOffsetConfig();
+                const edge = docsTop + skeleton.getSkeletonData()!.pages[0].pageHeight;
+                for (const y of [edge, edge + pageMarginTop / 2, edge + pageMarginTop]) {
+                    const x = firstHover.offsetX;
+                    const inside = expected.some(({ rects }) => rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom));
+                    expect(service.isPointerOnInteractiveRange(x, y)).toBe(inside);
+                }
+                expect(lookup.mock.calls.some(([offset]) => offset >= customRanges[20].startIndex)).toBe(false);
+            }
+
             lookup.mockClear();
             expect(service.isPointerOnInteractiveRange(firstHover.offsetX, firstHover.offsetY)).toBe(true);
             expect(lookup).not.toHaveBeenCalled();
@@ -366,7 +434,7 @@ describe('custom-range hit testing with real document layout', () => {
             edit.push({
                 t: TextXActionType.INSERT,
                 len: inserted.length,
-                body: { dataStream: inserted, paragraphs: [{ startIndex: inserted.length - 1, paragraphId: 'inserted' }] },
+                body: { dataStream: inserted, paragraphs: [{ startIndex: inserted.length - 1, paragraphId: 'inserted', paragraphStyle }] },
             });
             model.apply(JSONX.getInstance().editOp(edit.serialize(), ['body']));
             manager.getViewModel().reset(model);
@@ -379,7 +447,7 @@ describe('custom-range hit testing with real document layout', () => {
             expect(clicks).toEqual(['link-20']);
             expect(lookup).not.toHaveBeenCalled();
 
-            model.updateDocumentDataPageSize(170, Number.POSITIVE_INFINITY);
+            model.updateDocumentDataPageSize(170, flavor === DocumentFlavor.TRADITIONAL ? 60 : Number.POSITIVE_INFINITY);
             manager.getViewModel().reset(model);
             skeleton.makeDirty(true);
             manager.recalculate();
@@ -393,6 +461,51 @@ describe('custom-range hit testing with real document layout', () => {
         } finally {
             univer.dispose();
             vi.useRealTimers();
+        }
+    });
+
+    it('hits links in both cell fragments of a row continued across several pages', () => {
+        let column = 0;
+        const tableStream = genEmptyTable(1, 2).dataStream.replace(/\r/g, () => {
+            const cell = column++;
+            return Array.from({ length: 40 }, (_, row) => `Link-${cell}-${row}\r`).join('');
+        });
+        const dataStream = `${tableStream}\r\n`;
+        const ranges = Array.from(dataStream.matchAll(/Link-\d-\d+/g), (match) => ({
+            startIndex: match.index,
+            endIndex: match.index + match[0].length - 1,
+            rangeId: match[0],
+            rangeType: CustomRangeType.HYPERLINK,
+        }));
+        const { univer, service, viewport, skeleton } = createBufferedRangeTestBed({
+            id: 'continued-table-links',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream.matchAll(/\r/g), (m, i) => ({
+                    startIndex: m.index,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { lineSpacing: 18, spacingRule: SpacingRule.EXACT },
+                })),
+                sectionBreaks: Array.from(dataStream.matchAll(/\n/g), (m, i) => ({ startIndex: m.index, sectionId: `s${i}` })),
+                customRanges: ranges,
+                tables: [{ tableId: 'table', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: { table: { ...genTableSource(1, 2, 180), tableId: 'table' } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 300, height: 125 }, marginTop: 8, marginBottom: 8 },
+        });
+        try {
+            expect(skeleton.getSkeletonData()!.pages.length).toBeGreaterThan(3);
+            const bounds = service.getCustomRangeBounds();
+            expect(bounds).toHaveLength(80);
+            for (const { customRange, rects: [rect] } of bounds) {
+                viewport.scrollToViewportPos({ viewportScrollY: Math.max(0, rect.top - 12) });
+                expect(service.isPointerOnInteractiveRange(
+                    (rect.left + rect.right) / 2,
+                    (rect.top + rect.bottom) / 2 - viewport.viewportScrollY
+                ), customRange.rangeId).toBe(true);
+            }
+        } finally {
+            univer.dispose();
         }
     });
 
@@ -582,6 +695,18 @@ describe('custom-range hit testing with real document layout', () => {
                 expect(service.isPointerOnInteractiveRange(offsetX, offsetY)).toBe(bodyLink != null);
                 const tableIds = [...new Set(getTableViewport.mock.calls.map(([, tableId]) => tableId))];
                 expect(tableIds).toEqual(linkPlacement === 'one table link' ? [linkedTableId] : []);
+            }
+            if (linkPlacement === 'no link') {
+                let revision = {};
+                setDocsTableRenderViewportProvider(Object.assign(getTableViewport, { getGeometryRevision: () => revision }));
+                const bounds = service.tableBounds;
+                getTableViewport.mockClear();
+                expect(service.tableBounds).toBe(bounds);
+                expect(getTableViewport).not.toHaveBeenCalled();
+
+                revision = {};
+                expect(service.tableBounds).not.toBe(bounds);
+                expect(getTableViewport).toHaveBeenCalled();
             }
             if (bodyLink) {
                 const event = { offsetX, offsetY, buttons: 0 } as unknown as IPointerEvent;

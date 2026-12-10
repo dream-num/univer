@@ -833,6 +833,12 @@ export class TextX {
                     });
                 }
 
+                if (action.body.blockSettings?.length) {
+                    body.blockSettings = action.body.blockSettings.map((entry) => ({
+                        ...entry,
+                        value: doc.blockSettings?.find((old) => old.startIndex === index + entry.startIndex && old.key === entry.key)?.value ?? null,
+                    }));
+                }
                 action.oldBody = {
                     ...body,
                     dataStream: '',

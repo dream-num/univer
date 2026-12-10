@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         review: {
+            codeLanguage: 'Lenguaje del bloque de código',
+            calloutBackground: 'Fondo del bloque destacado',
             fieldCode: 'Código de campo',
             tabMark: 'Tabulación',
             lineBreak: 'Salto de línea',

@@ -17,6 +17,8 @@
 const locale = {
     'docs-ui': {
         review: {
+            codeLanguage: 'Code language',
+            calloutBackground: 'Callout background',
             fieldCode: 'Field code',
             tabMark: 'Tab',
             lineBreak: 'Line break',

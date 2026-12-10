@@ -43,6 +43,7 @@ export type DocStructureIssueCode =
     | 'table-end-token-mismatch'
     | 'missing-table-metadata'
     | 'overlapping-table'
+    | 'invalid-block-setting'
     | 'block-range-token-mismatch'
     | 'missing-block-range-metadata'
     | 'overlapping-block-range'
@@ -330,6 +331,18 @@ function validateTableMetadata(body: IDocumentBody, scan: IDocumentStructuralTok
 }
 
 function validateBlockRangeMetadata(body: IDocumentBody, scan: IDocumentStructuralTokenScan, issues: IDocStructureIssue[], context: IValidationContext) {
+    if (body.blockSettings?.length) {
+        const blocks = new Map(body.blockRanges?.map((entry) => [entry.startIndex, entry.blockType]));
+        const seen = new Set<number>();
+        for (const { startIndex, key, value } of body.blockSettings) {
+            const type = blocks.get(startIndex);
+            if (seen.has(startIndex) || typeof value !== 'string' ||
+                !isBlockSettingKey(type, key)) {
+                issues.push(createIssue(context, 'invalid-block-setting', 'Setting must belong to its block opening token.', startIndex));
+            }
+            seen.add(startIndex);
+        }
+    }
     const pairedBlocks = scan.blockRanges;
     for (const index of [...pairedBlocks.unmatchedStarts, ...pairedBlocks.unmatchedEnds]) {
         issues.push(createIssue(context, 'unbalanced-block', 'Block sentinel has no matching boundary.', index));

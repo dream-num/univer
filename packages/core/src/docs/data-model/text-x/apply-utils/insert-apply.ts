@@ -47,6 +47,13 @@ export function updateAttributeByInsert(
         ].sort((left, right) => left - right);
     }
 
+    if (body.blockSettings?.length || insertBody.blockSettings?.length) {
+        body.blockSettings = [
+            ...(body.blockSettings ?? []).map((entry) => entry.startIndex < currentIndex ? entry : { ...entry, startIndex: entry.startIndex + textLength }),
+            ...(insertBody.blockSettings ?? []).filter((entry) => entry.value !== null).map((entry) => ({ ...entry, startIndex: currentIndex + entry.startIndex })),
+        ].sort((left, right) => left.startIndex - right.startIndex);
+    }
+
     insertTextRuns(body, insertBody, textLength, currentIndex);
 
     insertParagraphs(body, insertBody, textLength, currentIndex, false, originalDataStream);

@@ -55,6 +55,8 @@ export interface IKolom {
     wajib?: boolean;
     /** Never emptied on a row that exists, but not needed to create one (the server has a default). */
     tidakKosong?: boolean;
+    /** The one-line note when the user types in a locked column of this kind (instead of the default). */
+    catatanKunci?: string;
     /** A list to choose from (a dropdown). A function gives the list of one row. */
     pilihan?: readonly string[] | ((ref: unknown) => readonly string[]);
 }
@@ -92,8 +94,8 @@ export interface ISpekTab {
 export const KOLOM_ID = 0;
 export const BARIS_JUDUL = 0;
 export const BARIS_DATA_PERTAMA = 1;
-export const TEKS_KOLOM_TERKUNCI = 'Kolom abu-abu dihitung server dan tidak bisa diubah di sini.';
-export const TEKS_STRUKTUR_DITOLAK = 'Menyisipkan, memindah, menyembunyikan baris atau kolom dan mengubah tab tidak diizinkan di lembar ini. Baris baru: ketik di baris kosong di bawah data.';
+export const TEKS_KOLOM_TERKUNCI = 'Otomatis dari sistem, tidak bisa diubah.';
+export const TEKS_STRUKTUR_DITOLAK = 'Tidak bisa menyisipkan atau memindah di sini. Baris baru: ketik di baris kosong di bawah.';
 export const TEKS_WAJIB_KOSONG = 'Kolom ini wajib diisi dan tidak boleh dikosongkan.';
 export const TEKS_DIBATALKAN = 'Dibatalkan: perubahan tidak dikirim, nilai lama dipulihkan.';
 
@@ -217,13 +219,19 @@ export function nilaiKirim(kolom: IKolom, teks: string, ref: unknown): HasilNila
 
 // ---------- the plan of a change ----------
 
+export interface ITolakSel {
+    kolom: number;
+    pesan: string;
+}
+
 export type Rencana =
     | { jenis: 'diam' }
     /** Not sent yet and not wrong: the row waits for more cells. The cells named get a mark; nothing is put back. */
     | { jenis: 'tunda'; kolom: number[]; pesan: string }
     /** Cannot be sent. The cells named are red with the sentence. */
     | { jenis: 'tolak'; kolom: number[]; pesan: string }
-    | { jenis: 'ubah'; kolom: number[]; isi: Record<string, unknown> }
+    /** `tolak`: other changed cells of the row that cannot be sent; they stay red while the valid ones are saved. */
+    | { jenis: 'ubah'; kolom: number[]; isi: Record<string, unknown>; tolak?: ITolakSel[] }
     | { jenis: 'tambah'; kolom: number[]; isi: Record<string, unknown> };
 
 /** The columns the user may type in. */
@@ -303,9 +311,27 @@ export function rencanaBaris(spek: ISpekTab, sel: readonly string[], baris: IBar
         }
     }
     if (galat.length > 0) {
-        return { jenis: 'tolak', kolom: galat.map(([c]) => c), pesan: galat.map(([c, p]) => `${spek.kolom[c].judul}: ${p}`).join(' ') };
+        const kolomGalat = galat.map(([c]) => c);
+        const pesan = galat.map(([c, p]) => `${spek.kolom[c].judul}: ${p}`).join(' ');
+        const valid = berubah.filter((c) => !kolomGalat.includes(c) && spek.kolom[c].field !== undefined);
+        // One wrong cell must not hold back the right ones in the same row: they are saved, the wrong ones stay red.
+        if (valid.length === 0) {
+            return { jenis: 'tolak', kolom: kolomGalat, pesan };
+        }
+        return { jenis: 'ubah', kolom: valid, isi, tolak: galat.map(([c, p]) => ({ kolom: c, pesan: `${spek.kolom[c].judul}: ${p}` })) };
     }
     return { jenis: 'ubah', kolom: berubah, isi };
+}
+
+/**
+ * The required columns that the user emptied on a row that exists (Delete, or Undo of the first typing of a new row).
+ * The server keeps its value, so the sheet must show it again instead of an empty cell the server does not have.
+ */
+export function kolomWajibKosong(spek: ISpekTab, sel: readonly string[], baris: IBaris): number[] {
+    return kolomMasukan(spek).filter((c) => {
+        const k = spek.kolom[c];
+        return (k.wajib === true || k.tidakKosong === true) && (sel[c] ?? '') === '' && (baris.sel[c] ?? '') !== '';
+    });
 }
 
 // ---------- sending ----------
@@ -321,6 +347,8 @@ export interface IHasilBaris {
     pesan: string;
     /** A sentence per cell, when the server named the field. A cell not in here takes `pesan`. */
     pesanKolom: Map<number, string>;
+    /** Cells of the same row that were not sent because their text is wrong (the valid cells were sent). */
+    tolak?: ITolakSel[];
     /** The row (or the tab) must be read again: someone else changed it, it is gone, or the answer never came. */
     muatUlang: boolean;
     /** The session is gone (401). */
@@ -411,7 +439,7 @@ export async function jalankanRencana(
             return hasilKosong('dibatalkan', rencana.kolom, TEKS_DIBATALKAN);
         }
         const baru = await spek.ubah(client, baris, rencana.isi);
-        return { ...hasilKosong('ok', rencana.kolom, 'Tersimpan.'), baris: baru };
+        return { ...hasilKosong('ok', rencana.kolom, 'Tersimpan.'), baris: baru, ...(rencana.tolak !== undefined && rencana.tolak.length > 0 ? { tolak: rencana.tolak } : {}) };
     } catch (error) {
         return hasilDariGalat(spek, rencana, error);
     }

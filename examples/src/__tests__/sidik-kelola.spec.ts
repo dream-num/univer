@@ -9,6 +9,7 @@ import {
     barisTeks,
     hasilDariGalat,
     jalankanRencana,
+    kolomWajibKosong,
     nilaiKirim,
     perintahHapusBaris,
     perintahStruktur,
@@ -36,6 +37,7 @@ import {
     SPEK_PARAMETER,
     SPEK_STANDAR,
     tabUntukPeran,
+    TEKS_IDENTITAS_CMC,
     TEKS_ISI_BERLAKU_MULAI,
     TEKS_MENUNGGU_PERSETUJUAN,
     TEKS_UBAH_PILIHAN_DULU,
@@ -686,5 +688,74 @@ describe('Kelola: large lists load 100 rows per call (server maximum), not the d
         await spekPelanggan.muat(c);
         expect(kemampuan.mock.calls.map(([q]) => q)).toEqual([{ page: 1, per_page: 100 }, { page: 2, per_page: 100 }]);
         expect(pelanggan.mock.calls.map(([q]) => q)).toEqual([{ page: 1, per_page: 100 }]);
+    });
+});
+
+describe('lembar Excel-like: satu sel salah tidak menahan sel lain', () => {
+    const dasar = barisStandar(standar());
+
+    it('sel yang benar tetap dikirim, sel yang salah tetap merah', () => {
+        const rencana = rencanaBaris(
+            SPEK_STANDAR,
+            selUbah(dasar, { [KOLOM_STANDAR.merk]: 'Hart', [KOLOM_STANDAR.u]: 'abc' }),
+            dasar
+        );
+        expect(rencana).toMatchObject({
+            jenis: 'ubah',
+            kolom: [KOLOM_STANDAR.merk],
+            isi: { merk: 'Hart' },
+            tolak: [{ kolom: KOLOM_STANDAR.u }],
+        });
+        expect((rencana as { isi: Record<string, unknown> }).isi).not.toHaveProperty('ketidakpastian');
+    });
+
+    it('semua sel salah: ditolak seperti biasa, tanpa permintaan', () => {
+        expect(rencanaBaris(SPEK_STANDAR, selUbah(dasar, { [KOLOM_STANDAR.u]: 'abc' }), dasar)).toMatchObject({ jenis: 'tolak', kolom: [KOLOM_STANDAR.u] });
+    });
+
+    it('hasil kirim membawa sel yang ditolak supaya sel itu merah', async () => {
+        const rencana = rencanaBaris(SPEK_STANDAR, selUbah(dasar, { [KOLOM_STANDAR.merk]: 'Hart', [KOLOM_STANDAR.u]: 'abc' }), dasar);
+        const ubah = vi.fn(async (_c: IStudioClient, b: IBaris) => b);
+        const hasil = await jalankanRencana({ ...SPEK_STANDAR, ubah }, {} as IStudioClient, rencana, dasar);
+        expect(hasil.status).toBe('ok');
+        expect(hasil.kolom).toEqual([KOLOM_STANDAR.merk]);
+        expect(hasil.tolak?.map((t) => t.kolom)).toEqual([KOLOM_STANDAR.u]);
+        expect(ubah.mock.calls[0][2]).toEqual({ merk: 'Hart' });
+    });
+});
+
+describe('lembar Excel-like: kolom wajib yang dikosongkan (Delete, Ctrl+Z)', () => {
+    const dasar = barisStandar(standar());
+
+    it('mengenali kolom wajib kosong di baris yang sudah ada', () => {
+        expect(kolomWajibKosong(SPEK_STANDAR, selUbah(dasar, { [KOLOM_STANDAR.nama]: '' }), dasar)).toEqual([KOLOM_STANDAR.nama]);
+        expect(kolomWajibKosong(SPEK_STANDAR, selUbah(dasar, { [KOLOM_STANDAR.k]: '' }), dasar)).toEqual([KOLOM_STANDAR.k]);
+    });
+
+    it('kolom opsional yang dikosongkan bukan urusan ini (itu null di server)', () => {
+        expect(kolomWajibKosong(SPEK_STANDAR, selUbah(dasar, { [KOLOM_STANDAR.merk]: '' }), dasar)).toEqual([]);
+    });
+
+    it('server memang kosong di kolom itu: tidak ada yang dipulihkan', () => {
+        const kosongDiServer = { ...dasar, sel: dasar.sel.map((t, i) => (i === KOLOM_STANDAR.k ? '' : t)) };
+        expect(kolomWajibKosong(SPEK_STANDAR, selUbah(kosongDiServer, { [KOLOM_STANDAR.k]: '' }), kosongDiServer)).toEqual([]);
+    });
+});
+
+describe('lembar Excel-like: kolom terkunci', () => {
+    it('identitas CMC punya catatan sendiri, bukan sekadar abu-abu', () => {
+        const dikunci = SPEK_KEMAMPUAN.kolom.filter((k) => k.peran === 'server' && k.catatanKunci !== undefined).map((k) => k.kunci);
+        expect(dikunci).toEqual(['kategori', 'namaAlat', 'parameter']);
+        expect(TEKS_IDENTITAS_CMC.length).toBeLessThan(80);
+    });
+
+    it('catatan hanya untuk kolom server: kolom isian tidak membawa catatan kunci', () => {
+        for (const spek of SEMUA_TAB) {
+            for (const k of spek.kolom) {
+                if (k.catatanKunci !== undefined) {
+                    expect(k.peran).toBe('server');
+                }
+            }
+        }
     });
 });

@@ -13,6 +13,7 @@ import {
     barisTeks,
     jalankanRencana,
     kolomMasukan,
+    kolomWajibKosong,
     perintahHapusBaris,
     perintahStruktur,
     pilihLembarSasaran,
@@ -52,8 +53,8 @@ export interface IKelola extends IHalaman {
 
 export const JUDUL_KELOLA = 'Kelola Data';
 export const PENGANTAR_KELOLA
-    = 'Ubah sel seperti di Excel: begitu Enter, Tab atau pindah sel, perubahan langsung dikirim ke server dan sampai ke aplikasi. Kolom abu-abu dihitung server. Baris baru: ketik di baris kosong di bawah data. Hapus baris: klik kanan, Hapus baris.';
-export const PETUNJUK_TANPA_IZIN_KELOLA = 'Akun ini tidak punya izin mengubah data ini. Perubahan sel tidak dikirim dan dikembalikan.';
+    = 'Ketik seperti di Excel; tiap perubahan langsung tersimpan. Kolom abu-abu otomatis. Baris baru: isi baris kosong di bawah. Hapus: klik kanan, Hapus baris.';
+export const PETUNJUK_TANPA_IZIN_KELOLA = 'Akun ini tidak boleh mengubah data ini.';
 export const TEKS_KELOLA_GAGAL = 'Data gagal dimuat.';
 
 const JEDA_KIRIM_MS = 250;
@@ -151,6 +152,26 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     let timerRingkas: ReturnType<typeof setTimeout> | undefined;
 
     const antrean = new AntreanBaris(JEDA_KIRIM_MS, (kunci) => kirimBaris(kunci));
+
+    /** A reload or a closed tab while a change waits or is red would lose it silently: the browser asks first. */
+    const jagaTutup = (e: BeforeUnloadEvent): void => {
+        if (antrean.sibuk > 0 || adaTandaMerah()) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    };
+    window.addEventListener('beforeunload', jagaTutup);
+
+    /** The status line counts the row that is still running; draw it again once the queue is idle (a no-op send, an undo). */
+    function gambarSetelahAntrean(): void {
+        void Promise.resolve()
+            .then(() => antrean.tunggu())
+            .then(() => {
+                if (!disposed) {
+                    gambar();
+                }
+            });
+    }
 
     // ---------- small helpers ----------
 
@@ -474,7 +495,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         }
         const kolom = spek.kolom[c];
         if (r < BARIS_DATA_PERTAMA || kolom === undefined || kolom.peran !== 'masukan') {
-            return TEKS_KOLOM_TERKUNCI;
+            return kolom?.catatanKunci ?? TEKS_KOLOM_TERKUNCI;
         }
         if ((ambilBayangan(idSheet)[r] ?? '') === '' && spek.tambah === undefined) {
             return spek.alasanTanpaBaris ?? 'Baris baru tidak bisa dibuat di tab ini.';
@@ -513,7 +534,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                     const semula = r < BARIS_DATA_PERTAMA ? kolom.judul : c === 0 ? id : (baris?.sel[c] ?? '');
                     if (sekarang !== semula) {
                         kembalikan.push({ r, c, teks: semula, gaya: r < BARIS_DATA_PERTAMA ? GAYA.judul : gayaKolom(kolom) });
-                        sebab = bisaUbah(spek) ? TEKS_KOLOM_TERKUNCI : PETUNJUK_TANPA_IZIN_KELOLA;
+                        sebab = bisaUbah(spek) ? (kolom.catatanKunci ?? TEKS_KOLOM_TERKUNCI) : PETUNJUK_TANPA_IZIN_KELOLA;
                     }
                     continue;
                 }
@@ -522,7 +543,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         }
         if (kembalikan.length > 0) {
             tulisSel(idSheet, kembalikan);
-            lapor(`${sebab ?? TEKS_KOLOM_TERKUNCI} Isi sel dikembalikan.`);
+            lapor(`${sebab ?? TEKS_KOLOM_TERKUNCI} Nilai lama dikembalikan.`);
         }
         for (const kunci of kirim) {
             antrean.minta(kunci);
@@ -562,6 +583,14 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     }
 
     async function kirimBaris(kunci: string): Promise<void> {
+        try {
+            await kirimBarisInti(kunci);
+        } finally {
+            gambarSetelahAntrean();
+        }
+    }
+
+    async function kirimBarisInti(kunci: string): Promise<void> {
         const pisah = kunci.indexOf('|');
         const kunciTab = kunci.slice(0, pisah) as KunciTab;
         const rujuk = kunci.slice(pisah + 1);
@@ -584,6 +613,18 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         }
         const sel = barisTeks(spek, bacaBaris(idSheet, r, spek.kolom.length));
         const baris = id === '' ? undefined : dasar.get(spek.kunci)?.get(id);
+        if (baris !== undefined) {
+            // A required cell that was emptied (Delete, or Undo of the first typing) shows the value the server still has.
+            const kosong = kolomWajibKosong(spek, sel, baris);
+            if (kosong.length > 0) {
+                tulisSel(idSheet, kosong.map((c) => ({ r, c, teks: baris.sel[c] ?? '' })));
+                for (const c of kosong) {
+                    sel[c] = baris.sel[c] ?? '';
+                    lepasTanda(spek, r, id, c);
+                }
+                lapor(`${kosong.map((c) => spek.kolom[c].judul).join(', ')}: wajib diisi, nilai lama dikembalikan.`);
+            }
+        }
         const rencana = rencanaBaris(spek, sel, baris);
 
         // A cell that came back to what the server has is no longer wrong.
@@ -620,6 +661,9 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                 return;
             }
             simpanBaris(spek, r, idSemula, hasil);
+            for (const t of hasil.tolak ?? []) {
+                pasangTanda(spek, r, hasil.baris.id, t.kolom, 'galat', t.pesan, false);
+            }
             jadwalRingkas();
             return;
         }
@@ -702,9 +746,11 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             const ringkas = teksRingkasan(ringkasan(hasilBatch));
             // One refused row: the sentence of the server stays in the status line, next to the count.
             const ditolak = hasilBatch.filter((h) => h.status === 'ditolak' || h.status === 'galat');
+            const tolakSel = hasilBatch.flatMap((h) => h.tolak ?? []);
             hasilBatch = [];
             if (ringkas !== undefined) {
-                teksStatus = ditolak.length === 1 ? `${ringkas} ${ditolak[0].pesan}` : ringkas;
+                const kalimat = ditolak.length === 1 ? ditolak[0].pesan : ditolak.length === 0 && tolakSel.length > 0 ? tolakSel[0].pesan : '';
+                teksStatus = kalimat === '' ? ringkas : `${ringkas} ${kalimat}`;
             }
             gambar();
         }, 400);
@@ -961,6 +1007,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         dispose() {
             disposed = true;
             urutan += 1;
+            window.removeEventListener('beforeunload', jagaTutup);
             antrean.hentikan();
             dialogBaru.batalkanSemua();
             if (timerRingkas !== undefined) {

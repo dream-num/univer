@@ -322,6 +322,8 @@ export const SPEK_PELANGGAN: ISpekTab = {
 
 // ---------- Kemampuan (CMC) ----------
 
+export const TEKS_IDENTITAS_CMC = 'Identitas CMC tetap. Baris baru: Tambah kemampuan.';
+
 export const ALASAN_LEMBAR = 'Sunting dari lembar Kelola Data Studio';
 
 export function barisKemampuan(k: IKemampuan): IBaris {
@@ -355,9 +357,9 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
     alasanTanpaBaris: 'Kemampuan baru dibuat lewat tombol Tambah kemampuan di atas lembar.',
     kolom: [
         { kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' },
-        { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'server' },
-        { kunci: 'namaAlat', judul: 'Nama alat', lebar: 240, peran: 'server' },
-        { kunci: 'parameter', judul: 'Parameter', lebar: 190, peran: 'server' },
+        { kunci: 'kategori', judul: 'Kategori', lebar: 110, peran: 'server', catatanKunci: TEKS_IDENTITAS_CMC },
+        { kunci: 'namaAlat', judul: 'Nama alat', lebar: 240, peran: 'server', catatanKunci: TEKS_IDENTITAS_CMC },
+        { kunci: 'parameter', judul: 'Parameter', lebar: 190, peran: 'server', catatanKunci: TEKS_IDENTITAS_CMC },
         { kunci: 'rangeMin', judul: 'Range min', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_min' },
         { kunci: 'rangeMax', judul: 'Range maks', lebar: 100, peran: 'masukan', tipe: 'angka', field: 'range_max' },
         { kunci: 'rangeNote', judul: 'Catatan rentang', lebar: 170, peran: 'masukan', field: 'range_note' },

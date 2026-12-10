@@ -53,7 +53,7 @@ export interface IKelola extends IHalaman {
 
 export const JUDUL_KELOLA = 'Kelola Data';
 export const PENGANTAR_KELOLA
-    = 'Ketik seperti di Excel; tiap perubahan langsung tersimpan. Kolom abu-abu otomatis. Baris baru: isi baris kosong di bawah. Hapus: klik kanan, Hapus baris.';
+    = 'Ketik seperti di Excel; tiap perubahan langsung tersimpan. Kolom abu-abu otomatis. Baris baru: isi baris kosong di bawah. Hapus: klik kanan nomor baris, Hapus Baris yang Dipilih.';
 export const PETUNJUK_TANPA_IZIN_KELOLA = 'Akun ini tidak boleh mengubah data ini.';
 export const TEKS_KELOLA_GAGAL = 'Data gagal dimuat.';
 

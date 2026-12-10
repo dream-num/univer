@@ -14,14 +14,32 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, Injector } from '@univerjs/core';
-import { DocumentDataModel, LocaleService, PRESET_LIST_TYPE, Univer } from '@univerjs/core';
+import type { IDocumentData } from '@univerjs/core';
+import {
+    AlignTypeH,
+    BooleanNumber,
+    DataStreamTreeTokenType,
+    DocumentDataModel,
+    DocumentFlavor,
+    Injector,
+    LocaleService,
+    NumberUnitType,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PRESET_LIST_TYPE,
+    TableAlignmentType,
+    TableRowHeightRule,
+    TableSizeType,
+    TableTextWrapType,
+    Univer,
+} from '@univerjs/core';
 import { afterEach } from 'vitest';
 import type { IDocumentSkeletonPage } from '../../../../../../basics/i-document-skeleton-cached';
 import type { ISectionBreakConfig } from '../../../../../../basics/interfaces';
 import type { DataStreamTreeNode } from '../../../../view-model/data-stream-tree-node';
 import type { ILayoutContext } from '../../../tools';
 import { DocumentViewModel } from '../../../../view-model/document-view-model';
+import { DocumentSkeleton } from '../../../doc-skeleton';
 import { Hyphen } from '../../../hyphenation/hyphen';
 import { LanguageDetector } from '../../../hyphenation/language-detector';
 import { createSkeletonPage } from '../../../model/page';
@@ -37,19 +55,29 @@ export interface IParagraphLayoutTestBed {
     curPage: IDocumentSkeletonPage;
 }
 
-const runtimes = new Set<Univer>();
+const roots = new Set<Injector>();
 afterEach(() => {
-    for (const runtime of runtimes) {
-        runtime.dispose();
+    for (const root of roots) {
+        root.dispose();
     }
-    runtimes.clear();
+    roots.clear();
 });
 
-function createDocModel(
-    injector: Injector,
+export function createDocumentLayoutTestBed(documentData: Partial<IDocumentData>) {
+    const root = new Injector([[Univer]]);
+    roots.add(root);
+    const injector = root.get(Univer).__getInjector();
+    injector.add([DocumentDataModel, { useFactory: () => injector.createInstance(DocumentDataModel, documentData) }]);
+    const dataModel = injector.get(DocumentDataModel);
+    injector.add([DocumentViewModel, { useFactory: () => injector.createInstance(DocumentViewModel, dataModel) }]);
+    injector.add([DocumentSkeleton, { useFactory: DocumentSkeleton.create, deps: [DocumentViewModel, LocaleService] }]);
+    return { injector, dataModel, viewModel: injector.get(DocumentViewModel) };
+}
+
+function createParagraphDocumentData(
     content: string,
     overrides: { body?: Record<string, unknown>; documentStyle?: Record<string, unknown>; [key: string]: unknown } = {}
-): DocumentDataModel {
+): Partial<IDocumentData> {
     const dataStream = `${content}\r\n`;
     const bodyOverride = (overrides.body ?? {}) as Record<string, unknown>;
     const documentStyleOverride = (overrides.documentStyle ?? {}) as Record<string, unknown>;
@@ -74,8 +102,7 @@ function createDocModel(
             ...documentStyleOverride,
         },
     };
-    injector.add([DocumentDataModel, { useFactory: () => injector.createInstance(DocumentDataModel, documentData as unknown as Partial<IDocumentData>) }]);
-    return injector.get(DocumentDataModel);
+    return documentData as unknown as Partial<IDocumentData>;
 }
 
 function createLayoutContext(viewModel: DocumentViewModel, localeService: LocaleService): ILayoutContext {
@@ -154,12 +181,7 @@ export function createParagraphLayoutTestBed(
     content: string,
     overrides: { body?: Record<string, unknown>; documentStyle?: Record<string, unknown>; [key: string]: unknown } = {}
 ): IParagraphLayoutTestBed {
-    const univer = new Univer();
-    runtimes.add(univer);
-    const injector = univer.__getInjector();
-    const dataModel = createDocModel(injector, content, overrides);
-    injector.add([DocumentViewModel, { useFactory: () => injector.createInstance(DocumentViewModel, dataModel) }]);
-    const viewModel = injector.get(DocumentViewModel);
+    const { injector, dataModel, viewModel } = createDocumentLayoutTestBed(createParagraphDocumentData(content, overrides));
     const ctx = createLayoutContext(viewModel, injector.get(LocaleService));
     const paragraphNode = getFirstParagraphNode(viewModel);
     const sectionBreakConfig = prepareSectionBreakConfig(ctx, 0);
@@ -213,13 +235,7 @@ export function createSectionLayoutTestBed(
         },
     };
 
-    const univer = new Univer();
-    runtimes.add(univer);
-    const injector = univer.__getInjector();
-    injector.add([DocumentDataModel, { useFactory: () => injector.createInstance(DocumentDataModel, documentData as unknown as Partial<IDocumentData>) }]);
-    injector.add([DocumentViewModel, { useFactory: () => injector.createInstance(DocumentViewModel, injector.get(DocumentDataModel)) }]);
-    const dataModel = injector.get(DocumentDataModel);
-    const viewModel = injector.get(DocumentViewModel);
+    const { injector, dataModel, viewModel } = createDocumentLayoutTestBed(documentData as unknown as Partial<IDocumentData>);
     const ctx = createLayoutContext(viewModel, injector.get(LocaleService));
     const sectionNode = viewModel.getChildren()[0];
     const sectionBreakConfig = prepareSectionBreakConfig(ctx, 0);
@@ -234,4 +250,89 @@ export function createSectionLayoutTestBed(
         sectionBreakConfig,
         curPage,
     };
+}
+
+interface IUnequalColumnTableOptions {
+    columnWidths: number[];
+    heights: number[];
+    beforeTable: string;
+    afterTable?: string;
+    pageHeight: number;
+    textWrap?: TableTextWrapType;
+    align?: TableAlignmentType;
+}
+
+export function createUnequalColumnTableTestBed(options: IUnequalColumnTableOptions) {
+    const {
+        columnWidths,
+        heights,
+        beforeTable,
+        afterTable = '',
+        pageHeight,
+        textWrap = TableTextWrapType.NONE,
+        align = TableAlignmentType.START,
+    } = options;
+    const columnGap = 20;
+    const pageWidth = columnWidths.reduce((sum, width) => sum + width, 0) + (columnWidths.length - 1) * columnGap + 40;
+    const T = DataStreamTreeTokenType;
+    const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+    const table = `${T.TABLE_START}${row.repeat(heights.length)}${T.TABLE_END}`;
+    const trailingText = afterTable.length > 0 && !afterTable.endsWith('\r') ? `${afterTable}\r` : afterTable;
+    const dataStream = `${beforeTable}${table}\r${trailingText}\n`;
+    const tableEnd = beforeTable.length + table.length;
+    return createParagraphLayoutTestBed('', {
+        body: {
+            dataStream,
+            paragraphs: [...dataStream.matchAll(/\r/g)]
+                .filter(({ index }) => index !== tableEnd)
+                .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
+            sectionBreaks: [
+                ...[...dataStream.matchAll(/\n/g)].slice(0, -1).map(({ index }) => ({
+                    startIndex: index,
+                    sectionId: `cell-${index}`,
+                })),
+                {
+                    startIndex: dataStream.length - 1,
+                    sectionId: 'columns',
+                    columnProperties: columnWidths.map((width, index) => ({
+                        width,
+                        paddingEnd: index < columnWidths.length - 1 ? columnGap : 0,
+                    })),
+                },
+            ],
+            tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+        },
+        tableSource: {
+            table: {
+                tableId: 'table',
+                align,
+                indent: { v: 0 },
+                textWrap,
+                position: {
+                    positionH: textWrap === TableTextWrapType.WRAP
+                        ? { relativeFrom: ObjectRelativeFromH.COLUMN, align: AlignTypeH.CENTER }
+                        : { relativeFrom: ObjectRelativeFromH.COLUMN },
+                    positionV: textWrap === TableTextWrapType.WRAP
+                        ? { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 }
+                        : { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                },
+                dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
+                tableRows: heights.map((height) => ({
+                    tableCells: [{}],
+                    cantSplit: BooleanNumber.TRUE,
+                    trHeight: { val: { v: height }, hRule: TableRowHeightRule.EXACT },
+                })),
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: columnWidths[0] } } }],
+            },
+        },
+        documentStyle: {
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: pageWidth, height: pageHeight },
+            marginTop: 20,
+            marginBottom: 20,
+            marginLeft: 20,
+            marginRight: 20,
+        },
+    });
 }

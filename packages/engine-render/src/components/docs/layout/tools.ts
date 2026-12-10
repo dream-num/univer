@@ -1658,14 +1658,22 @@ export function getPositionHorizon(
     }
 }
 
+export interface IStoryPageVerticalGeometry {
+    pageHeight: number;
+    marginTop: number;
+    marginBottom: number;
+    storyOriginTop: number;
+}
+
 export function getPositionVertical(
     positionV: IObjectPositionV,
-    page: IDocumentSkeletonPage,
+    page: Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>,
     lineTop: number,
     lineHeight: number,
     objectHeight: number,
     blockAnchorTop?: number,
-    isPageBreak: boolean = false
+    isPageBreak: boolean = false,
+    storyPage?: IStoryPageVerticalGeometry
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
 
@@ -1683,7 +1691,20 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.TOP_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
-            // TODO
+            const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
+            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            // An auto-height cell or pageless area has no lower edge during measurement.
+            if (!Number.isFinite(pageHeight)) {
+                return topAlignedTop;
+            }
+            const availableHeight = pageHeight - marginTop - marginBottom - objectHeight;
+            if (align === AlignTypeV.BOTTOM) {
+                return topAlignedTop + availableHeight;
+            }
+            if (align === AlignTypeV.CENTER) {
+                return topAlignedTop + availableHeight / 2;
+            }
+            return topAlignedTop;
         } else if (relativeFrom === ObjectRelativeFromV.BOTTOM_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.INSIDE_MARGIN) {
@@ -1692,6 +1713,9 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
             const { pageHeight } = page;
+            if (!Number.isFinite(pageHeight)) {
+                return 0;
+            }
             let absoluteTop = 0;
             if (align === AlignTypeV.BOTTOM) {
                 absoluteTop = pageHeight - objectHeight;
@@ -2105,6 +2129,8 @@ export interface IHeaderFooterFieldPageNumber {
 }
 
 export interface ILayoutContext {
+    /** Physical margins for floating drawings in the current header or footer story. */
+    storyPageVerticalGeometry?: IStoryPageVerticalGeometry;
     headerFooterReferenceResolver?: DocumentHeaderFooterReferenceResolver;
     headerFooterReferenceBodies?: Map<string, IDocumentBody>;
     headerFooterReferenceCandidates?: Set<string>;

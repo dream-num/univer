@@ -45,8 +45,6 @@ export class FontAndBaseLine extends docExtension {
 
     override Z_INDEX = DOC_EXTENSION_Z_INDEX;
 
-    private _preFontColor = '';
-
     /**
      * ctx.font = val;  then ctx.font is not exactly the same as val
      * that is because canvas would normalize the font string, remove default value and convert pt to px.
@@ -96,6 +94,9 @@ export class FontAndBaseLine extends docExtension {
         }
 
         if (!textStyle) {
+            if (this.extensionOffset.autoTextColor) {
+                ctx.fillStyle = this.extensionOffset.autoTextColor;
+            }
             this._fillText(ctx, glyph, spanPointWithFont);
             return;
         }
@@ -109,7 +110,7 @@ export class FontAndBaseLine extends docExtension {
         }
 
         const { cl: colorStyle, pos: position, va: baselineOffset, textFill, glow, outerShadow } = textStyle;
-        const fontColor = getColorStyleForCanvas(colorStyle) || COLOR_BLACK_RGB;
+        const fontColor = getColorStyleForCanvas(colorStyle) ?? this.extensionOffset.autoTextColor ?? COLOR_BLACK_RGB;
 
         if (this.extensionOffset.renderConfig?.applyTextPosition === BooleanNumber.TRUE
             && typeof position === 'number' && Number.isFinite(position)) {
@@ -144,10 +145,7 @@ export class FontAndBaseLine extends docExtension {
                 return;
             }
 
-            if (fontColor && this._preFontColor !== fontColor) {
-                ctx.fillStyle = fontColor;
-            }
-
+            ctx.fillStyle = fontColor;
             this._fillText(ctx, glyph, spanPointWithFont);
         };
         if (!glow && !outerShadow) {
@@ -664,10 +662,6 @@ export class FontAndBaseLine extends docExtension {
             default:
                 return '';
         }
-    }
-
-    override clearCache() {
-        this._preFontColor = '';
     }
 }
 

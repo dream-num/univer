@@ -15,6 +15,7 @@
  */
 
 import {
+    AlignTypeV,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -54,7 +55,10 @@ import { PageLayoutType } from '../basics/i-document-skeleton-cached';
 import { Vector2 } from '../basics/vector2';
 import { registerDocumentReferenceLayoutResolver } from '../components/docs/document-reference-layout';
 import { registerDocumentHeaderFooterReferenceResolver } from '../components/docs/header-footer-reference';
-import { createParagraphLayoutTestBed } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
+import {
+    createParagraphLayoutTestBed,
+    createUnequalColumnTableTestBed,
+} from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
@@ -181,6 +185,273 @@ describe('worker document layout session', () => {
         vi.unstubAllGlobals();
         Reflect.set(FontCache, '_context', null);
         FontCache.invalidateMetrics(() => true);
+    });
+
+    it.each([
+        {
+            label: 'inline across pages',
+            wrap: TableTextWrapType.NONE,
+            beforeTable: 'First column\rSecond line\rThird line\r',
+            afterTable: '',
+            pageHeight: 125,
+            heights: [72, 72],
+            pageCount: 2,
+            expectedSlices: undefined,
+            expectedRows: undefined,
+            expectedAfterPage: undefined,
+            expectedAfterColumn: undefined,
+        },
+        {
+            label: 'inline control splits row 2 to column 2 with After',
+            wrap: TableTextWrapType.NONE,
+            beforeTable: '',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [78, 58],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 0, width: 100, height: 78 },
+                { top: 0, left: 150, width: 100, height: 58 },
+            ]],
+            expectedRows: undefined,
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
+        },
+        {
+            label: 'wrapped Case 1 stays intact in column 1 with After in column 2',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: '',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [78, 58],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 0, width: 100, height: 136 },
+            ]],
+            expectedRows: [
+                { top: 0, height: 78 },
+                { top: 78, height: 58 },
+            ],
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
+        },
+        {
+            label: 'wrapped Case 2 oversized table keeps After on page 1 column 2',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: '',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [78, 96],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 0, width: 100, height: 174 },
+            ]],
+            expectedRows: [
+                { top: 0, height: 78 },
+                { top: 78, height: 96 },
+            ],
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
+        },
+        {
+            label: 'wrapped Case 3 moves oversized table after Intro to page 2 column 1 and After to page 3',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: 'Intro\r',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [78, 58],
+            pageCount: 3,
+            expectedSlices: [
+                [],
+                [{ top: 0, left: 0, width: 100, height: 136 }],
+                [],
+            ],
+            expectedRows: [
+                { top: 0, height: 78 },
+                { top: 78, height: 58 },
+            ],
+            expectedAfterPage: 2,
+            expectedAfterColumn: 0,
+        },
+        {
+            label: 'wrapped Case 3b moves short table after Intro to page 1 column 2 with After',
+            wrap: TableTextWrapType.WRAP,
+            beforeTable: 'Intro 1\rIntro 2\rIntro 3\r',
+            afterTable: 'After\r',
+            pageHeight: 150,
+            heights: [40, 40],
+            pageCount: 1,
+            expectedSlices: [[
+                { top: 0, left: 150, width: 100, height: 80 },
+            ]],
+            expectedRows: [
+                { top: 0, height: 40 },
+                { top: 40, height: 40 },
+            ],
+            expectedAfterPage: 0,
+            expectedAfterColumn: 1,
+        },
+    ])('publishes table slices across unequal columns with one work unit per step ($label)', ({
+        wrap,
+        beforeTable,
+        afterTable,
+        pageHeight,
+        heights,
+        pageCount,
+        expectedSlices,
+        expectedRows,
+        expectedAfterPage,
+        expectedAfterColumn,
+    }) => {
+        mockWorkerCanvas();
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable,
+            afterTable,
+            pageHeight,
+            heights,
+            textWrap: wrap,
+            align: TableAlignmentType.CENTER,
+        });
+        const locale = bed.injector.get(LocaleService);
+        const synchronous = bed.injector.get(DocumentSkeleton);
+        const worker = bed.injector.createInstance(DocumentLayoutSession, bed.dataModel, locale);
+        try {
+            const generation = worker.start();
+            let { progress } = worker.step(generation, 0, 1);
+            for (let step = 0; step < 200 && !progress.complete; step++) {
+                ({ progress } = worker.step(generation, 0, 1));
+            }
+            expect(progress).toMatchObject({ complete: true, publishedPageCount: pageCount });
+            const geometry = ({ top, left, width, height }: Pick<IDocumentSkeletonTable, 'top' | 'left' | 'width' | 'height'>) =>
+                ({ top, left, width, height });
+            synchronous.calculate();
+            const syncPages = synchronous.getSkeletonData()!.pages;
+            const syncSlices = syncPages.map((page) => [...page.skeTables.values()].map(geometry));
+            if (expectedSlices) {
+                expect(syncSlices).toEqual(expectedSlices);
+            }
+            const syncRowIndices = syncPages.flatMap((page) =>
+                [...page.skeTables.values()].flatMap((table) => table.rows.map((row) => row.index))
+            );
+            expect(syncRowIndices).toEqual([0, 1]);
+            if (expectedRows) {
+                const table = syncPages.flatMap((page) => [...page.skeTables.values()])[0];
+                expect(table.rows.map(({ top, height }) => ({ top, height }))).toEqual(expectedRows);
+            }
+            if (expectedAfterPage != null && expectedAfterColumn != null) {
+                const afterParagraphIndex = bed.dataModel.getBody()!.dataStream.lastIndexOf('\r');
+                const findAfterLocation = (pages: IDocumentSkeletonPage[]) => {
+                    for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+                        for (const section of pages[pageIndex].sections) {
+                            for (let colIndex = 0; colIndex < section.columns.length; colIndex++) {
+                                if (section.columns[colIndex].lines.some((line) => line.paragraphIndex === afterParagraphIndex)) {
+                                    return { pageIndex, colIndex };
+                                }
+                            }
+                        }
+                    }
+                    return undefined;
+                };
+                expect(findAfterLocation(syncPages)).toEqual({
+                    pageIndex: expectedAfterPage,
+                    colIndex: expectedAfterColumn,
+                });
+            }
+            const workerSlices = Array.from({ length: pageCount }, (_, index) =>
+                worker.getPage(index)?.page.skeTables.map(([, table]) => geometry(table)));
+            expect(workerSlices).toEqual(syncSlices);
+            const workerRowIndices = Array.from({ length: pageCount }, (_, index) =>
+                worker.getPage(index)?.page.skeTables.flatMap(([, table]) => table.rows.map((row) => row.index)) ?? []).flat();
+            expect(workerRowIndices).toEqual([0, 1]);
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.each([
+        { anchor: ObjectRelativeFromV.PAGE, offset: 0, percent: 95, mode: '15' },
+        { anchor: ObjectRelativeFromV.MARGIN, offset: 8, percent: 45, mode: '15' },
+        { anchor: ObjectRelativeFromV.PAGE, offset: 0, percent: 45, mode: '14' },
+    ])('publishes each row and the full body after a wrapped table retries placement ($anchor, $percent%, mode $mode)', ({ anchor, offset, percent, mode }) => {
+        mockWorkerCanvas();
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable: 'Intro1\r',
+            afterTable: 'After',
+            pageHeight: 150,
+            heights: [78, 58],
+            textWrap: TableTextWrapType.WRAP,
+        });
+        const source = bed.dataModel.getSnapshot().tableSource!.table;
+        bed.dataModel.documentStyle.compatibilitySettings = { compatibilityMode: mode };
+        source.position.positionV = { relativeFrom: anchor, posOffset: offset };
+        source.size!.width.v = percent;
+        const locale = bed.injector.get(LocaleService);
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const worker = bed.injector.createInstance(DocumentLayoutSession, bed.dataModel, locale);
+        try {
+            skeleton.calculate();
+            const pages = skeleton.getSkeletonData()!.pages;
+            const end = bed.dataModel.getBody()!.dataStream.length - 1;
+            expect(pages.at(-1)?.ed).toBe(end);
+            const tables = pages.flatMap((page) => [...page.skeTables.values()]);
+            expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1]);
+            if (mode === '14') {
+                const after = bed.dataModel.getBody()!.dataStream.lastIndexOf('\r');
+                expect(pages).toHaveLength(2);
+                expect(pages[1].sections[0].columns[1].lines.some((line) => line.paragraphIndex === after)).toBe(true);
+            }
+            for (const table of tables) {
+                expect(table.width).toBeCloseTo(percent);
+            }
+
+            const generation = worker.start();
+            let { progress } = worker.step(generation, 0, 1);
+            for (let step = 0; !progress.complete && step < 200; step++) {
+                ({ progress } = worker.step(generation, 0, 1));
+            }
+            expect(progress).toMatchObject({ complete: true, publishedPageCount: pages.length });
+            for (const [index, page] of pages.entries()) {
+                const published = worker.getPage(index)!.page;
+                expect([published.st, published.ed]).toEqual([page.st, page.ed]);
+                const expected = [...page.skeTables].map(([id, table]) => [id, table.width, table.rows.map((row) => row.index)]);
+                expect(published.skeTables.map(([id, table]) => [id, table.width, table.rows.map((row) => row.index)])).toEqual(expected);
+            }
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.each([
+        { mode: '12', anchor: ObjectRelativeFromV.MARGIN, position: {}, paperTop: undefined },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: 0 }, paperTop: undefined },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: 1 / 15 }, paperTop: 1 / 15 },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { align: AlignTypeV.TOP }, paperTop: 0 },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { align: AlignTypeV.CENTER }, paperTop: 284 },
+        { mode: '14', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: 590 }, paperTop: 568 },
+        { mode: '15', anchor: ObjectRelativeFromV.PAGE, position: { posOffset: -4 }, paperTop: 0 },
+        { mode: '15', anchor: ObjectRelativeFromV.PAGE, position: {}, paperTop: 0 },
+    ])('places a wrapped table against its Word vertical reference ($mode, $anchor, $position)', ({ mode, anchor, position, paperTop }) => {
+        mockWorkerCanvas();
+        const { dataModel, injector } = createUnequalColumnTableTestBed({
+            columnWidths: [160],
+            beforeTable: 'Intro\r',
+            pageHeight: 600,
+            heights: [32],
+            textWrap: TableTextWrapType.WRAP,
+        });
+        dataModel.documentStyle.compatibilitySettings = { compatibilityMode: mode };
+        const source = dataModel.getSnapshot().tableSource!.table;
+        source.position.positionV = { relativeFrom: anchor, ...position };
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const page = skeleton.getSkeletonData()!.pages[0];
+        const table = page.skeTables.get('table')!;
+        const intro = page.sections[0].columns[0].lines[0];
+        const expectedTop = paperTop == null ? intro.top + intro.lineHeight : paperTop - page.marginTop;
+        expect(table.top).toBeCloseTo(expectedTop);
+        expect(source.position.positionV).toEqual({ relativeFrom: anchor, ...position });
     });
 
     it.each([[false, 1, true], [true, 1, true], [false, 40, true], [false, 2200, true], [false, 1, false]] as const)('publishes the final caret page against stable references (empty: %s, characters: %i, has stable prefix: %s)', (empty, count, hasStablePrefix) => {

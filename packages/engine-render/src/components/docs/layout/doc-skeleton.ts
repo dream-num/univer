@@ -105,10 +105,12 @@ import { getDocsTableRenderViewport, hasDocsTableHorizontalViewport } from '../t
 import { DocumentEditArea, DocumentViewModel } from '../view-model/document-view-model';
 import { getListLevelsBefore, prepareParagraphLineBreaking } from './block/paragraph/linebreaking';
 import { getHyphenationLanguage } from './block/paragraph/shaping';
-import { dealWithSection, rollbackSectionPages } from './block/section';
+import { dealWithSection, getRetainedFloatTableIds, rollbackSectionPages } from './block/section';
 import {
     cachePrecomputedSlicedTableSkeletons,
     cachePrecomputedTableSkeleton,
+    clearAllPrecomputedTableSkeletons,
+    clearPrecomputedSlicedTableSkeletons,
     getLeadingRepeatHeaderRows,
     getTableIdAndSliceIndex,
     getTableSliceId,
@@ -4193,6 +4195,7 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         state.cancelled = true;
+        clearAllPrecomputedTableSkeletons(state.ctx);
         state.referencePagination?.return();
         if (state.retainReferenceCheckpoint && hasDocumentReferenceLayout(state.ctx.viewModel.getDataModel())) {
             // Main accumulates pending mutations against its acknowledged layout.
@@ -7266,7 +7269,6 @@ export class DocumentSkeleton extends Skeleton {
             this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
             return;
         }
-        const { ctx } = state;
 
         if (state.interactionWindowResume != null) {
             this._resumeAfterSealedInteractionPage(state);
@@ -7277,63 +7279,78 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         if (state.pendingSlicedTableBuild != null) {
-            if (!stepTableSkeletonsBuild(state.pendingSlicedTableBuild)) {
-                return;
-            }
-
-            const pending = state.pendingSlicedTableBuild;
-            if (pending.result != null) {
-                cachePrecomputedSlicedTableSkeletons(
-                    ctx,
-                    pending.tableNode,
-                    pending.availableHeight,
-                    pending.result
-                );
-            }
-            if (state.pendingParagraphCheckpoint != null) {
-                const tableAnchors = ctx.skeletonResourceReference.drawingAnchor?.get(pending.table.tableId);
-                this._restoreIncrementalParagraphCheckpoint(ctx, state.pendingParagraphCheckpoint);
-                // Restore the enclosing paragraph, not the completed table's
-                // newly paginated anchors with its old unbounded measurements.
-                if (tableAnchors != null) {
-                    ctx.skeletonResourceReference.drawingAnchor?.set(pending.table.tableId, tableAnchors);
-                }
-            }
-            state.pendingSlicedTableBuild = null;
-            state.pendingParagraphCheckpoint = null;
+            this._advanceSlicedTableBuild(state, state.pendingSlicedTableBuild);
             return;
         }
 
-        const sections = ctx.viewModel.getChildren();
-
-        // The bounded preview never becomes a canonical layout. Structural content,
-        // a new section, or a caller continuing past handoff needs the full context.
-        if (state.continuousInteraction) {
-            const node = sections[state.sectionIndex]?.children[state.paragraphIndex];
-            const content = node?.content?.replace(/\r?\n$|\r$/, '') ?? '';
-            if (state.anchorPublished || !state.sectionInitialized || !node ||
-                node.nodeType !== DataStreamTreeNodeType.PARAGRAPH || node.blocks.length ||
-                (node.children.length && !(state.continuousInteraction.tableEdit && node.children.length === 1 &&
-                    node.children[0].nodeType === DataStreamTreeNodeType.TABLE &&
-                    ctx.viewModel.getTableByStartIndex(node.children[0].startIndex)?.tableSource.textWrap === TableTextWrapType.NONE)) ||
-                /\p{Control}/u.test(node.startIndex === state.continuousInteraction.start
-                    ? content.replaceAll(DataStreamTreeTokenType.CUSTOM_RANGE_START, '').replaceAll(DataStreamTreeTokenType.CUSTOM_RANGE_END, '')
-                    : content) ||
-                state.ctx.viewModel.getCollapsedHeadingAtOffset(node.startIndex)) {
-                this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
-                return;
-            }
-        }
-        if (!this._canReplayTablePageBlock(state, sections[state.sectionIndex]?.children[state.paragraphIndex])) {
+        const sections = state.ctx.viewModel.getChildren();
+        const sectionNode = sections[state.sectionIndex];
+        const block = sectionNode?.children[state.paragraphIndex];
+        if (!this._canContinueContinuousInteraction(state, block) || !this._canReplayTablePageBlock(state, block)) {
             this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
             return;
         }
-        if (state.sectionIndex >= sections.length) {
+        if (sectionNode == null) {
             this._finishIncrementalLayout(state);
             return;
         }
 
-        const sectionNode = sections[state.sectionIndex];
+        this._advanceIncrementalSection(state, sectionNode, sections.length);
+    }
+
+    private _advanceSlicedTableBuild(state: IIncrementalLayoutState, pending: ISlicedTableSkeletonBuildState): void {
+        if (!stepTableSkeletonsBuild(pending)) {
+            return;
+        }
+
+        const { ctx } = state;
+        if (pending.result != null) {
+            cachePrecomputedSlicedTableSkeletons(
+                ctx,
+                pending.tableNode,
+                pending.availableWidth,
+                pending.availableHeight,
+                pending.result
+            );
+        }
+        if (state.pendingParagraphCheckpoint != null) {
+            const tableAnchors = ctx.skeletonResourceReference.drawingAnchor?.get(pending.table.tableId);
+            this._restoreIncrementalParagraphCheckpoint(ctx, state.pendingParagraphCheckpoint);
+            // Restore the enclosing paragraph, not the completed table's
+            // newly paginated anchors with its old unbounded measurements.
+            if (tableAnchors != null) {
+                ctx.skeletonResourceReference.drawingAnchor?.set(pending.table.tableId, tableAnchors);
+            }
+        }
+        state.pendingSlicedTableBuild = null;
+        state.pendingParagraphCheckpoint = null;
+    }
+
+    // A bounded interaction preview can continue through plain text or the inline table being edited.
+    private _canContinueContinuousInteraction(state: IIncrementalLayoutState, node: DataStreamTreeNode | undefined): boolean {
+        const interaction = state.continuousInteraction;
+        if (!interaction) return true;
+        if (state.anchorPublished || !state.sectionInitialized || !node || node.nodeType !== DataStreamTreeNodeType.PARAGRAPH || node.blocks.length) {
+            return false;
+        }
+
+        if (node.children.length) {
+            const child = node.children[0];
+            if (!interaction.tableEdit || node.children.length !== 1 || child.nodeType !== DataStreamTreeNodeType.TABLE ||
+                state.ctx.viewModel.getTableByStartIndex(child.startIndex)?.tableSource.textWrap !== TableTextWrapType.NONE) {
+                return false;
+            }
+        }
+
+        let content = node.content?.replace(/\r?\n$|\r$/, '') ?? '';
+        if (node.startIndex === interaction.start) {
+            content = content.replaceAll(DataStreamTreeTokenType.CUSTOM_RANGE_START, '').replaceAll(DataStreamTreeTokenType.CUSTOM_RANGE_END, '');
+        }
+        return !/\p{Control}/u.test(content) && !state.ctx.viewModel.getCollapsedHeadingAtOffset(node.startIndex);
+    }
+
+    private _advanceIncrementalSection(state: IIncrementalLayoutState, sectionNode: DataStreamTreeNode, sectionCount: number): void {
+        const { ctx } = state;
         if (!state.sectionInitialized) {
             this._initializeIncrementalSection(state, sectionNode);
         }
@@ -7345,53 +7362,50 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         const paragraphNode = sectionNode.children[state.paragraphIndex];
+        const result = this._layoutIncrementalParagraph(state, sectionNode, paragraphNode, curSkeletonPage, sectionBreakConfig);
+        if (result == null) return;
+
+        const interaction = state.continuousInteraction;
+        if (interaction && interaction.deferredWrapTop !== Infinity) {
+            const last = getLastLineByColumn(curSkeletonPage.sections[0].columns[0]);
+            if (last && interaction.sectionTop + last.top + last.lineHeight >= interaction.deferredWrapTop) {
+                this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
+                return;
+            }
+        }
+        if (interaction && !ctx.isDirty && !result.complete && paragraphNode && ctx.skeleton.pages.length === 1 && !curSkeletonPage.skeDrawings.size) {
+            this._reuseContinuousViewport(state, interaction);
+        }
+        this._recordContinuousPageBreak(state, paragraphNode, curSkeletonPage, sectionBreakConfig, result.complete);
+        if (this._finishInteractionParagraph(state, paragraphNode, result.complete)) return;
+        if (this._finishContinuousInteraction(state, curSkeletonPage, result.complete, sectionCount)) return;
+
+        if (ctx.isDirty) {
+            this._restartDirtyIncrementalLayout(state);
+            return;
+        }
+        if (result.complete) {
+            this._finishIncrementalSection(state, sectionBreakConfig, sectionCount);
+            if (state.sectionIndex >= sectionCount) {
+                this._finishIncrementalLayout(state);
+            }
+        }
+    }
+
+    private _layoutIncrementalParagraph(
+        state: IIncrementalLayoutState,
+        sectionNode: DataStreamTreeNode,
+        paragraphNode: DataStreamTreeNode | undefined,
+        curSkeletonPage: IDocumentSkeletonPage,
+        sectionBreakConfig: ISectionBreakConfig
+    ): ReturnType<typeof dealWithSection> | undefined {
+        const { ctx } = state;
         const tableNode = paragraphNode && !ctx.viewModel.getCollapsedHeadingAtOffset(paragraphNode.startIndex) && paragraphNode.children.length === 1 &&
             paragraphNode.children[0].nodeType === DataStreamTreeNodeType.TABLE
             ? paragraphNode.children[0]
             : null;
-        if (tableNode != null) {
-            if (!state.pendingTableBuild) {
-                state.pendingTableBuild = startTableSkeletonBuild(ctx, curSkeletonPage, ctx.viewModel, tableNode, sectionBreakConfig);
-                const interaction = state.continuousInteraction;
-                if (state.pendingTableBuild && interaction?.tableEdit && tableNode.startIndex === interaction.start) {
-                    const previous = interaction.source.pages[0].skeTables.get(state.pendingTableBuild.table.tableId);
-                    reuseContinuousTableCells(state.pendingTableBuild, previous, interaction.tableEdit);
-                }
-            }
-            if (state.pendingTableBuild != null && !stepTableSkeletonBuild(state.pendingTableBuild)) {
-                return;
-            }
-            if (state.pendingTableBuild != null) {
-                const tableSkeleton = state.pendingTableBuild.tableSkeleton;
-                cachePrecomputedTableSkeleton(
-                    ctx,
-                    tableNode,
-                    tableSkeleton
-                );
-            }
-        }
-
-        const checkpoint = tableNode == null || state.mode !== 'paginated'
-            ? null
-            : this._captureIncrementalParagraphCheckpoint(ctx, curSkeletonPage);
-        if (checkpoint != null) {
-            ctx.deferSlicedTableLayout = (request) => {
-                const pending = startTableSkeletonsBuild(
-                    ctx,
-                    request.curPage,
-                    request.viewModel,
-                    request.tableNode,
-                    request.sectionBreakConfig,
-                    request.availableHeight
-                );
-                if (pending == null) {
-                    return false;
-                }
-
-                state.pendingSlicedTableBuild = pending;
-                state.pendingParagraphCheckpoint = checkpoint;
-                return true;
-            };
+        if (tableNode != null && !this._prepareIncrementalTable(state, tableNode, curSkeletonPage, sectionBreakConfig)) {
+            return;
         }
 
         let result: ReturnType<typeof dealWithSection>;
@@ -7421,6 +7435,7 @@ export class DocumentSkeleton extends Skeleton {
             return;
         }
 
+        clearPrecomputedSlicedTableSkeletons(ctx, tableNode);
         state.pendingTableBuild = null;
 
         const lastPage = getLastPage(ctx.skeleton.pages);
@@ -7443,85 +7458,130 @@ export class DocumentSkeleton extends Skeleton {
             state.processedBlockCount++;
         }
 
-        const interaction = state.continuousInteraction;
-        if (interaction && interaction.deferredWrapTop !== Infinity) {
-            const last = getLastLineByColumn(curSkeletonPage.sections[0].columns[0]);
-            if (last && interaction.sectionTop + last.top + last.lineHeight >= interaction.deferredWrapTop) {
-                this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
-                return;
+        return result;
+    }
+
+    private _prepareIncrementalTable(
+        state: IIncrementalLayoutState,
+        tableNode: DataStreamTreeNode,
+        curSkeletonPage: IDocumentSkeletonPage,
+        sectionBreakConfig: ISectionBreakConfig
+    ): boolean {
+        const { ctx } = state;
+        if (!state.pendingTableBuild) {
+            state.pendingTableBuild = startTableSkeletonBuild(ctx, curSkeletonPage, ctx.viewModel, tableNode, sectionBreakConfig);
+            const interaction = state.continuousInteraction;
+            if (state.pendingTableBuild && interaction?.tableEdit && tableNode.startIndex === interaction.start) {
+                const previous = interaction.source.pages[0].skeTables.get(state.pendingTableBuild.table.tableId);
+                reuseContinuousTableCells(state.pendingTableBuild, previous, interaction.tableEdit);
             }
         }
-        if (state.continuousInteraction && !ctx.isDirty && !result.complete && paragraphNode &&
-            ctx.skeleton.pages.length === 1 && !curSkeletonPage.skeDrawings.size) {
-            this._reuseContinuousViewport(state, state.continuousInteraction);
+        if (state.pendingTableBuild != null && !stepTableSkeletonBuild(state.pendingTableBuild)) {
+            return false;
         }
+        if (state.pendingTableBuild != null) {
+            cachePrecomputedTableSkeleton(ctx, tableNode, state.pendingTableBuild.tableSkeleton);
+        }
+        if (state.mode === 'paginated') {
+            const checkpoint = this._captureIncrementalParagraphCheckpoint(ctx, curSkeletonPage);
+            ctx.deferSlicedTableLayout = (request) => {
+                const pending = startTableSkeletonsBuild(
+                    ctx,
+                    request.curPage,
+                    request.viewModel,
+                    request.tableNode,
+                    request.sectionBreakConfig,
+                    request.availableHeight
+                );
+                if (pending == null) {
+                    return false;
+                }
+
+                state.pendingSlicedTableBuild = pending;
+                state.pendingParagraphCheckpoint = checkpoint;
+                return true;
+            };
+        }
+        return true;
+    }
+
+    private _recordContinuousPageBreak(
+        state: IIncrementalLayoutState,
+        paragraphNode: DataStreamTreeNode | undefined,
+        curSkeletonPage: IDocumentSkeletonPage,
+        sectionBreakConfig: ISectionBreakConfig,
+        sectionComplete: boolean
+    ): void {
+        const { ctx } = state;
+        if (!this._batchContinuousPublications || state.mode !== 'continuous' || ctx.isDirty || sectionComplete || !paragraphNode) return;
 
         const continuation = getLastPage(ctx.skeleton.pages);
-        if (this._batchContinuousPublications && state.mode === 'continuous' && !ctx.isDirty &&
-            !result.complete && paragraphNode && continuation && curSkeletonPage !== continuation &&
-            continuation.breakType === BreakType.PAGE && !ctx.noteReferences?.size &&
-            !continuation.skeDrawings.size && !continuation.skeColumnGroups.size && hasOnlyExplicitPageBoundaryMarkers(continuation)) {
-            const breaks = this._continuousBreaks.get(ctx.skeleton) ?? [];
-            breaks.push({
-                end: paragraphNode.endIndex,
-                sectionIndex: state.sectionIndex,
-                nextParagraph: state.paragraphIndex,
-                processedBlocks: state.processedBlockCount,
-                sealedSections: ctx.skeleton.pages.slice(0, -1).reduce((sum, page) => sum + page.sections.length, 0),
-                pageNumberStart: sectionBreakConfig.pageNumberStart,
-                continuation: clonePageFlowForPublish(continuation),
-            });
-            this._continuousBreaks.set(ctx.skeleton, breaks);
-        }
-
-        if (this._finishInteractionParagraph(state, paragraphNode, result.complete)) return;
-        if (state.continuousInteraction && result.complete && state.sectionIndex === sections.length - 1 &&
-            !ctx.isDirty && !ctx.fieldCountCandidates && ctx.skeleton.pages.length === 1 && !curSkeletonPage.skeDrawings.size &&
-            state.priorityAnchor != null && state.laidOutThrough >= state.priorityAnchor) {
-            // At the end of the story the viewport can extend below the last line.
-            state.stableLaidOutThrough = state.laidOutThrough;
-            state.interactionPageComplete = true;
-            state.interactionWindowComplete = true;
-            return;
-        }
-        if (state.continuousInteraction && (ctx.isDirty || ctx.skeleton.pages.length !== 1 || result.complete ||
-            curSkeletonPage.skeDrawings.size)) {
-            this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
-            return;
-        }
-        if (ctx.isDirty) {
-            this._restartDirtyIncrementalLayout(state);
+        if (!continuation || curSkeletonPage === continuation || continuation.breakType !== BreakType.PAGE || ctx.noteReferences?.size ||
+            continuation.skeDrawings.size || continuation.skeColumnGroups.size || !hasOnlyExplicitPageBoundaryMarkers(continuation)) {
             return;
         }
 
-        if (result.complete) {
-            ctx.endnoteLayout?.finishSection(ctx.skeleton.pages, state.sectionIndex, sectionBreakConfig);
-            const nextColumnProperties = state.sectionIndex + 1 < sections.length
-                ? prepareSectionBreakConfig(ctx, state.sectionIndex + 1).columnProperties ?? []
-                : [];
-            if (
-                sectionBreakConfig.sectionTypeNext === SectionType.CONTINUOUS &&
-                (sectionBreakConfig.columnProperties?.length ?? 0) > 0 &&
-                !hasSameColumnGeometry(sectionBreakConfig.columnProperties!, nextColumnProperties)
-            ) {
-                const completedPage = getLastPage(ctx.skeleton.pages);
-                if (completedPage != null) {
-                    balanceFinalContinuousColumnSection(completedPage);
-                }
+        const breaks = this._continuousBreaks.get(ctx.skeleton) ?? [];
+        breaks.push({
+            end: paragraphNode.endIndex,
+            sectionIndex: state.sectionIndex,
+            nextParagraph: state.paragraphIndex,
+            processedBlocks: state.processedBlockCount,
+            sealedSections: ctx.skeleton.pages.slice(0, -1).reduce((sum, page) => sum + page.sections.length, 0),
+            pageNumberStart: sectionBreakConfig.pageNumberStart,
+            continuation: clonePageFlowForPublish(continuation),
+        });
+        this._continuousBreaks.set(ctx.skeleton, breaks);
+    }
+
+    private _finishContinuousInteraction(
+        state: IIncrementalLayoutState,
+        curSkeletonPage: IDocumentSkeletonPage,
+        sectionComplete: boolean,
+        sectionCount: number
+    ): boolean {
+        if (!state.continuousInteraction) return false;
+        const { ctx } = state;
+        if (!ctx.isDirty && ctx.skeleton.pages.length === 1 && !curSkeletonPage.skeDrawings.size) {
+            if (!sectionComplete) return false;
+            if (state.sectionIndex === sectionCount - 1 && !ctx.fieldCountCandidates && state.priorityAnchor != null &&
+                state.laidOutThrough >= state.priorityAnchor) {
+                // At the end of the story the viewport can extend below the last line.
+                state.stableLaidOutThrough = state.laidOutThrough;
+                state.interactionPageComplete = true;
+                state.interactionWindowComplete = true;
+                return true;
             }
-            state.sectionIndex++;
-            state.paragraphIndex = 0;
-            state.sectionInitialized = false;
-            state.sectionBreakConfig = null;
-            state.layoutAnchor = null;
-            state.pendingTableBuild = null;
-            state.pendingSlicedTableBuild = null;
-            state.pendingParagraphCheckpoint = null;
         }
 
-        if (state.sectionIndex >= sections.length) {
-            this._finishIncrementalLayout(state);
+        this._restartPagination(state, this._prepareLayoutContext(this._fieldInputs));
+        return true;
+    }
+
+    private _finishIncrementalSection(state: IIncrementalLayoutState, sectionBreakConfig: ISectionBreakConfig, sectionCount: number): void {
+        const { ctx } = state;
+        ctx.endnoteLayout?.finishSection(ctx.skeleton.pages, state.sectionIndex, sectionBreakConfig);
+        const nextColumnProperties = state.sectionIndex + 1 < sectionCount
+            ? prepareSectionBreakConfig(ctx, state.sectionIndex + 1).columnProperties ?? []
+            : [];
+        if (
+            sectionBreakConfig.sectionTypeNext === SectionType.CONTINUOUS &&
+            (sectionBreakConfig.columnProperties?.length ?? 0) > 0 &&
+            !hasSameColumnGeometry(sectionBreakConfig.columnProperties!, nextColumnProperties)
+        ) {
+            const completedPage = getLastPage(ctx.skeleton.pages);
+            if (completedPage != null) {
+                balanceFinalContinuousColumnSection(completedPage);
+            }
         }
+        state.sectionIndex++;
+        state.paragraphIndex = 0;
+        state.sectionInitialized = false;
+        state.sectionBreakConfig = null;
+        state.layoutAnchor = null;
+        state.pendingTableBuild = null;
+        state.pendingSlicedTableBuild = null;
+        state.pendingParagraphCheckpoint = null;
     }
 
     private _resumeAfterSealedInteractionPage(state: IIncrementalLayoutState): void {
@@ -7796,6 +7856,7 @@ export class DocumentSkeleton extends Skeleton {
 
     private _restartDirtyIncrementalLayout(state: IIncrementalLayoutState): void {
         const { ctx } = state;
+        clearAllPrecomputedTableSkeletons(ctx);
         this._continuousBreaks.delete(ctx.skeleton);
         state.continuousTextBase = undefined;
         const layoutAnchor = ctx.layoutStartPointer[''];
@@ -7837,7 +7898,7 @@ export class DocumentSkeleton extends Skeleton {
 
         // A float can invalidate a paragraph on an earlier page, outside the
         // single block passed to dealWithSection in this scheduler slice.
-        rollbackSectionPages(layoutAnchor, ctx.skeleton.pages);
+        rollbackSectionPages(layoutAnchor, ctx.skeleton.pages, getRetainedFloatTableIds(ctx, ''));
         state.sectionIndex = sectionIndex;
         state.paragraphIndex = paragraphIndex;
         state.sectionInitialized = false;
@@ -7944,6 +8005,7 @@ export class DocumentSkeleton extends Skeleton {
     }
 
     private _restartPagination(state: IIncrementalLayoutState, retry: ILayoutContext): void {
+        clearAllPrecomputedTableSkeletons(state.ctx);
         state.replayTablePageSection = undefined;
         state.continuousTextBase = undefined;
         state.continuousPublicationCache = undefined;

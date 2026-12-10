@@ -25,6 +25,7 @@ import type {
     Worksheet,
 } from '@univerjs/core';
 import type { INumfmtService } from '@univerjs/sheets';
+import type { SheetsNumfmtCellContentController } from '@univerjs/sheets-numfmt';
 import {
     CellValueType,
     getDisplayValueFromCell,
@@ -140,26 +141,31 @@ export function getEffectiveNumberFormat(
     row: number,
     column: number,
     rawCell: ICellData,
-    displayedCell?: ICellDataForSheetInterceptor
+    displayedCell?: ICellDataForSheetInterceptor,
+    numfmtController?: SheetsNumfmtCellContentController
 ): string | undefined {
     const cell = getSemanticCell(worksheet, row, column, rawCell, displayedCell);
     if (!cell) {
         return undefined;
     }
 
-    const tableFormat = cell.themeStyle?.n;
-    const directFormat = tableFormat !== undefined
-        ? workbook.getStyles().getStyleByCell(cell)?.n
-        : workbook.getStyles().get(cell.s)?.n;
-    if (directFormat !== undefined) {
-        return directFormat?.pattern;
+    const resolved = numfmtController
+        ? numfmtController.getNumfmtValue(cell, {
+            unitId: workbook.getUnitId(),
+            subUnitId: worksheet.getSheetId(),
+            row,
+            col: column,
+            workbook,
+            worksheet,
+        })
+        : workbook.getStyles().get(cell.s)?.n ?? numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column);
+    if (resolved?.pattern !== undefined) {
+        return resolved.pattern;
     }
-
-    const legacy = numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column);
-    if (tableFormat !== undefined) {
-        return legacy?.pattern ?? tableFormat?.pattern;
+    if (cell.themeStyle?.n !== undefined || workbook.getStyles().get(cell.s)?.n === null) {
+        return undefined;
     }
-    return legacy?.pattern ?? getInheritedTextFormat(worksheet, row, column);
+    return getInheritedTextFormat(worksheet, row, column);
 }
 
 function conditionMatches(operator: string, operand: number): (value: number) => boolean {

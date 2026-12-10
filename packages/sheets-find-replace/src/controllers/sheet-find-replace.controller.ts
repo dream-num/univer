@@ -1009,7 +1009,8 @@ export class SheetFindModel extends FindModel {
                 row,
                 column,
                 rawCell,
-                displayedCell
+                displayedCell,
+                this._numfmtCellContentController
             ),
         };
     }

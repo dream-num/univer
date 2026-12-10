@@ -2816,3 +2816,14 @@ button.sidik-baris:disabled {
     background: #fff;
     object-fit: contain;
 }
+
+.sidik-daftar-isian {
+    max-height: 180px;
+    margin: 0 0 12px;
+    padding: 6px 10px 6px 24px;
+    overflow: auto;
+    border: 1px solid var(--sidik-garis, #d0d5dd);
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: ui-monospace, monospace;
+}

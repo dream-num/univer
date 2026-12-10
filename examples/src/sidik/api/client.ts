@@ -21,6 +21,7 @@ import type {
     IAlat,
     IAlatStandarDetail,
     IAlatStandarRingkas,
+    IBerkasAsli,
     ICatatPenetapan,
     IDaftarFitur,
     IDampakKemampuan,
@@ -138,6 +139,8 @@ export interface IStudioClient {
     riwayat: (id: number) => Promise<IRiwayatWorkbook>;
     halamanSel: (workbookId: number, lembarId: number, barisDari?: number, barisSampai?: number) => Promise<IHalamanSel>;
     gambar: (workbookId: number, sha: string) => Promise<Blob>;
+    /** `GET /studio/workbook/{id}/berkas`: the original stored file. `perluSandi` is the `X-Sidik-Perlu-Sandi` header. */
+    berkasAsli: (workbookId: number) => Promise<IBerkasAsli>;
     hitung: (workbookId: number, edit: IEditSel[], waktuAcuan?: string | null) => Promise<IHasilHitung>;
     impor: (opsi: IOpsiImpor) => Promise<IRingkasanImpor>;
     /** `GET /studio/parameter-metode`: every method parameter of the registry with all its decisions. */
@@ -1503,6 +1506,16 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         async gambar(workbookId, sha) {
             const res = await kirim('GET', `/studio/workbook/${workbookId}/gambar/${encodeURIComponent(sha)}`, { biner: true });
             return res.blob();
+        },
+
+        async berkasAsli(workbookId) {
+            const res = await kirim('GET', `/studio/workbook/${workbookId}/berkas`, { biner: true });
+            const nama = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1];
+            return {
+                bytes: new Uint8Array(await res.arrayBuffer()),
+                nama: nama === undefined ? null : decodeURIComponent(nama),
+                perluSandi: res.headers.get('X-Sidik-Perlu-Sandi') === '1',
+            };
         },
 
         async hitung(workbookId, edit, waktuAcuan) {

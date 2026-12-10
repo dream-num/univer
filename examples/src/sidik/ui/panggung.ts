@@ -37,6 +37,8 @@ export interface IPanggungOpsi {
     onBerkas: (berkas: File[]) => void;
     /** The "Unduh .xlsx" button: the shell reads the open workbook and downloads it. */
     onUnduh?: () => void;
+    /** The "Simpan versi baru" button: saves the open active master as a new version. */
+    onSimpan?: () => void;
 }
 
 export interface IPanggung {
@@ -58,12 +60,14 @@ export interface IPanggung {
     setRiwayat: (tampil: boolean) => void;
     /** Shows "Baca saja" next to the tabs. */
     setBacaSaja: (bacaSaja: boolean) => void;
+    /** Shows the "Simpan versi baru" button (an active master from the server that can be edited). */
+    setBisaSimpan: (bisa: boolean) => void;
     dispose: () => void;
 }
 
 export const TEKS_BANNER_RIWAYAT = 'Riwayat — bukan master aktif';
 export const TEKS_BANNER_RIWAYAT_RINCI
-    = 'Versi lama yang sudah digantikan, disimpan sebagai arsip. Ubah data lewat versi yang aktif.';
+    = 'Arsip. Ubah lewat versi aktif.';
 
 const FORMAT_ANGKA = new Intl.NumberFormat('id-ID');
 
@@ -250,7 +254,10 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     const tombolUnduh = button('Unduh .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolUnduh.addEventListener('click', () => opsi.onUnduh?.());
     tombolUnduh.hidden = opsi.onUnduh === undefined;
-    bilah.append(kembali, daftarTab, status, bacaSaja, tombolUnduh, tombolRingkasan);
+    const tombolSimpan = button('Simpan versi baru', 'sidik-tombol sidik-kecil-tombol');
+    tombolSimpan.addEventListener('click', () => opsi.onSimpan?.());
+    tombolSimpan.hidden = true;
+    bilah.append(kembali, daftarTab, status, bacaSaja, tombolSimpan, tombolUnduh, tombolRingkasan);
 
     const spanduk = el('div', 'sidik-spanduk-riwayat');
     spanduk.setAttribute('role', 'note');
@@ -350,6 +357,9 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
         },
         setBacaSaja(nilai) {
             bacaSaja.hidden = !nilai;
+        },
+        setBisaSimpan(bisa) {
+            tombolSimpan.hidden = !bisa;
         },
         dispose() {
             lepasSeret();

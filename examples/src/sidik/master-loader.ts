@@ -15,6 +15,7 @@
  */
 
 import type { ImporBerhasil } from '@sidik/xlsx-import';
+import { imporBytes } from '@sidik/xlsx-import';
 import type { SelPerLembar } from './adapter';
 import type { IStudioClient } from './api/client';
 import type { ISelKanonik, IWorkbookDetail } from './api/tipe';
@@ -70,4 +71,54 @@ export async function muatMasterLengkap(client: IStudioClient, id: number): Prom
     }
 
     return { hasil: masterKeHasil(detail, sel as SelPerLembar), detail };
+}
+
+/** Why an active master opened as a view only. Short sentences for the notice. */
+export const CATATAN_TANPA_BERKAS = 'Berkas asli tidak ada; hanya lihat.';
+export const CATATAN_BERSANDI = 'Berkas bersandi; hanya lihat.';
+export const CATATAN_BERKAS_RUSAK = 'Berkas asli tidak terbaca; hanya lihat.';
+
+/** A master opened for editing (its original file) or, when that cannot be done, as the read-only snapshot. */
+export interface IMasterSunting extends IMasterTermuat {
+    /** The original file, when the master is open for editing. Undefined for a view only. */
+    bytes?: Uint8Array;
+    /** Name of the original file (with its extension). */
+    namaBerkas?: string;
+    /** Short notice when the master fell back to a view only. */
+    catatan?: string;
+}
+
+/**
+ * Opens a master. An ACTIVE master tries its original file first (`GET .../berkas`) and reads it with the same importer
+ * as a local file, so it can be edited and saved again without losing anything the file holds (names, validation,
+ * macros). When that is not possible (no original file, password protected, network failure, unreadable file) it falls
+ * back to the snapshot from the API, read only, with a short notice. An old version is always the snapshot.
+ */
+export async function muatMasterSunting(client: IStudioClient, id: number, riwayat: (d: IWorkbookDetail) => boolean): Promise<IMasterSunting> {
+    const detail = await client.detailWorkbook(id);
+    if (!riwayat(detail)) {
+        let catatan: string;
+        try {
+            const asli = await client.berkasAsli(id);
+            if (asli.perluSandi) {
+                catatan = CATATAN_BERSANDI;
+            } else {
+                const nama = asli.nama ?? `${detail.nama}.${detail.sumber === 'xlsm' ? 'xlsm' : 'xlsx'}`;
+                const hasil = await imporBytes({ nama, bytes: asli.bytes });
+                if (hasil.status === 'ok') {
+                    return { hasil, detail, bytes: asli.bytes, namaBerkas: nama };
+                }
+                catatan = CATATAN_BERKAS_RUSAK;
+            }
+        } catch (error) {
+            // A missing original (409/404) or a network failure is not an error of opening: show the snapshot.
+            if (error instanceof ApiError && error.kind === 'http' && (error.status === 401 || error.status === 426)) {
+                throw error;
+            }
+            catatan = CATATAN_TANPA_BERKAS;
+        }
+        const snapshot = await muatMasterLengkap(client, id);
+        return { ...snapshot, catatan };
+    }
+    return muatMasterLengkap(client, id);
 }

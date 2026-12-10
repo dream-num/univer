@@ -24,7 +24,7 @@ import type { HasilImpor } from '@sidik/xlsx-import';
 import type { IWorkbookData, Univer } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import type { IPreset } from '@univerjs/presets';
-import { imporFile } from '@sidik/xlsx-import';
+import { imporFile, tambalXlsx } from '@sidik/xlsx-import';
 import { LocaleType } from '@univerjs/core';
 import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
@@ -48,13 +48,15 @@ import { bacaTotalLencana, bolehKelolaAkun } from './akun-logika';
 import { bacaKesehatan, bacaKesehatanLengkap } from './api/kesehatan';
 import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
-import { siapkanUnduhan } from './ekspor-xlsx';
-import { muatMasterLengkap } from './master-loader';
+import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
+import { muatMasterSunting } from './master-loader';
+import { bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
 import { createAcuan } from './ui/acuan';
 import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
+import { bukaDialogIsian } from './ui/dialog-isian';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
@@ -97,11 +99,17 @@ export interface IRuangKerja {
 interface IEntriStudio {
     key: string;
     result: HasilImpor;
-    /** `server` is a master from the API (read only); `lokal` is a file the user dropped on the stage. */
+    /** `server` is a master from the API (read only unless `bytes` is set); `lokal` is a file the user dropped on the stage. */
     sumber: 'server' | 'lokal';
     /** An old version of a master. */
     riwayat: boolean;
     serverId?: number;
+    /** The original file of an active server master opened for editing. Undefined: a snapshot, read only. */
+    bytes?: Uint8Array;
+    /** Name of that file, with its extension. */
+    namaBerkas?: string;
+    /** Short notice shown under the tabs (why a master is a view only). */
+    catatan?: string;
     /** Latest state of the workbook, captured when the user leaves the tab. Undefined until then. */
     snapshot?: IWorkbookData;
     /** Copy of the workbook as the import made it, taken before Univer touches it. The patch compares the sheet to this. */
@@ -299,6 +307,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onTutup: (key) => jalankanDiam(() => tutupEntri(key)),
         onBerkas: (berkas) => tambahBerkas(berkas),
         onUnduh: () => void unduhAktif(),
+        onSimpan: () => simpanVersiBaru(),
     });
     const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, pengesahan, lembarHitung, pengaturan];
 
@@ -428,8 +437,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             const unduhan = await siapkanUnduhan({
                 nama: entri.result.nama,
                 kini: data,
-                asli: entri.sumber === 'lokal' ? entri.result.bytes : undefined,
-                awal: entri.sumber === 'lokal' ? entri.awal : undefined,
+                asli: entri.sumber === 'lokal' ? entri.result.bytes : entri.bytes,
+                awal: entri.sumber === 'lokal' || entri.bytes !== undefined ? entri.awal : undefined,
             });
             simpanBerkas(unduhan.bytes, unduhan.nama, unduhan.tipe);
             panggung.setStatus(`${unduhan.nama} diunduh${unduhan.mode === 'tambal' ? ' (berkas asli, hanya sel yang berubah ditambal)' : ''}.`);
@@ -439,6 +448,65 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         } catch (error) {
             panggung.setStatus(`Unduh gagal: ${pesanGalat(error)}`);
         }
+    }
+
+    /** The sandi of an encrypted original is never asked for or kept: such a master opens as a view only. */
+    function simpanVersiBaru(): void {
+        const entri = cariEntri(kunciAktifEntri);
+        const api = univerAPI;
+        if (entri === undefined || api === undefined || !bolehSimpanVersi(entri) || entri.awal === undefined
+            || entri.bytes === undefined || entri.serverId === undefined) {
+            return;
+        }
+        const { awal, bytes, serverId } = entri;
+        const namaBerkas = entri.namaBerkas ?? `${entri.result.nama}.xlsx`;
+        const kini = api.getActiveWorkbook()?.save();
+        if (kini === undefined) {
+            return;
+        }
+        const perubahan = hitungPerubahan(awal, kini);
+        if (perubahan.total === 0) {
+            pesanSementara('Tidak ada perubahan.');
+            return;
+        }
+        bukaDialogIsian(cangkang.el, {
+            judul: 'Simpan versi baru',
+            pengantar: ringkasPerubahan(perubahan),
+            daftar: teksDaftarPerubahan(perubahan).split('\n'),
+            fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true }],
+            labelKirim: 'Simpan',
+            kirim: async (nilai) => {
+                const alasan = nilai.alasan ?? '';
+                const salah = galatAlasan(alasan);
+                if (salah !== undefined) {
+                    return { galat: { alasan: salah } };
+                }
+                try {
+                    const tambal = await tambalXlsx(bytes, awal, kini, { ubahRumus: rumusUntukExcel });
+                    if (tambal.status !== 'ok') {
+                        return { pesan: 'Gagal simpan: struktur berubah.' };
+                    }
+                    const hasil = await controller.client.impor(susunOpsiImpor({ namaBerkas, bytes: tambal.bytes, serverId, alasan }));
+                    // A same-content upload answers `sudah_ada`: nothing new was stored.
+                    if (hasil.status === 'sudah_ada') {
+                        return { pesan: 'Tidak ada perubahan.' };
+                    }
+                    // Not through the task queue: opening the new version queues its own task and would wait on this one.
+                    void (async () => {
+                        await jalankan(() => tutupEntri(entri.key));
+                        await controller.muatUlang();
+                        if (hasil.id !== null) {
+                            await controller.buka(hasil.id);
+                        }
+                        pesanSementara(TEKS_SIMPAN_BERHASIL);
+                    })().catch((error: unknown) => pesanSementara(`Galat: ${pesanGalat(error)}`));
+                    return undefined;
+                } catch (error) {
+                    controller.tanganiKedaluwarsa(error);
+                    return { pesan: pesanGalatSimpan(error) };
+                }
+            },
+        });
     }
 
     function cariEntri(key: string | undefined): IEntriStudio | undefined {
@@ -451,9 +519,14 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             kunciAktifEntri
         );
         const aktif = cariEntri(kunciAktifEntri);
-        panggung.setRingkasan(aktif?.result, aktif?.sumber === 'server');
+        const hanyaLihat = aktif?.sumber === 'server' && aktif.bytes === undefined;
+        panggung.setRingkasan(aktif?.result, hanyaLihat);
+        if (aktif?.catatan !== undefined) {
+            panggung.setCatatan([aktif.catatan]);
+        }
         panggung.setRiwayat(aktif?.riwayat === true);
-        panggung.setBacaSaja(aktif?.sumber === 'server');
+        panggung.setBacaSaja(hanyaLihat);
+        panggung.setBisaSimpan(aktif !== undefined && bolehSimpanVersi(aktif));
     }
 
     /** One Univer instance in this element, with the locale, region, theme and direction of the workbench. */
@@ -584,18 +657,21 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         }
 
         const api = await pastikanUniver();
-        if (entri.sumber === 'lokal' && entri.awal === undefined && result.bytes !== undefined) {
+        const bisaEdit = entri.sumber === 'lokal' || entri.bytes !== undefined;
+        if (bisaEdit && entri.awal === undefined && result.data !== undefined) {
             // Univer edits the object it is given, so keep an untouched copy for the patch.
             entri.awal = structuredClone(result.data);
         }
-        // A master from the server shows the values the server saved and never calculates. A local file shows
-        // what Excel saved; after edits the snapshot already holds computed values, so only empty cells fill.
-        const modeHitung = entri.sumber === 'server'
+        // A snapshot from the server shows the values the server saved and never calculates. An editable master (its
+        // original file) is read like a local file: the values Excel saved are kept untouched (no rewrite of cells
+        // nobody edited), and an edit recalculates the formulas that depend on it. After edits the snapshot already
+        // holds computed values, so only empty cells fill.
+        const modeHitung = entri.sumber === 'server' && !bisaEdit
             ? CalculationMode.NO_CALCULATION
             : entri.snapshot ? CalculationMode.WHEN_EMPTY : CalculationMode[result.modeHitung];
         api.getFormula().setInitialFormulaComputing(modeHitung);
         const workbook = api.createWorkbook(entri.snapshot ?? result.data);
-        if (entri.sumber === 'server') {
+        if (entri.sumber === 'server' && !bisaEdit) {
             workbook.setNumfmtLocal('id');
             // Fail closed: if the sheet cannot be made read only, the master is not shown as editable.
             try {
@@ -605,7 +681,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 throw error;
             }
         }
-        if (entri.sumber === 'lokal') {
+        if (bisaEdit) {
             // Trace a cell of a file the user imported: where its value comes from and who reads it.
             telusur = pasangTelusurSel({ univerAPI: api, wadah: panggung.badan, wadahTombol: panggung.bilah, tombolSebelum: panggung.tombolSebelum });
         }
@@ -682,7 +758,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             await jalankan(() => aktifkan(sudahTerbuka.key));
             return;
         }
-        const termuat = await muatMasterLengkap(client, id);
+        const termuat = await muatMasterSunting(client, id, adalahRiwayat);
         if (disposed) {
             return;
         }
@@ -696,6 +772,9 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 sumber: 'server',
                 riwayat: adalahRiwayat(termuat.detail),
                 serverId: id,
+                bytes: termuat.bytes,
+                namaBerkas: termuat.namaBerkas,
+                catatan: termuat.catatan,
             };
             entries.push(entri);
             try {

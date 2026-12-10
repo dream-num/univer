@@ -187,6 +187,14 @@ export interface IRingkasanImpor {
     dikecualikan: number;
 }
 
+/** The original file of a master, as `GET /studio/workbook/{id}/berkas` sends it. */
+export interface IBerkasAsli {
+    bytes: Uint8Array;
+    nama: string | null;
+    /** The file is password protected (header `X-Sidik-Perlu-Sandi: 1`). */
+    perluSandi: boolean;
+}
+
 export interface IOpsiImpor {
     berkas: Blob;
     /** Original file name; the server derives the workbook name and type from it. */

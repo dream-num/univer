@@ -48,6 +48,8 @@ export interface IHasilKirimDialog {
 export interface IOpsiDialogIsian {
     judul: string;
     pengantar?: string;
+    /** A short scrolling list under the intro (for example the changed cells). One line per item. */
+    daftar?: readonly string[];
     fields: readonly IField[];
     labelKirim: string;
     labelBatal?: string;
@@ -91,6 +93,15 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
     dialog.append(kepala);
     if (opsi.pengantar !== undefined) {
         dialog.append(el('p', undefined, opsi.pengantar));
+    }
+    if (opsi.daftar !== undefined && opsi.daftar.length > 0) {
+        const daftar = el('ul', 'sidik-daftar-isian');
+        daftar.tabIndex = 0;
+        daftar.setAttribute('aria-label', 'Daftar');
+        for (const baris of opsi.daftar) {
+            daftar.append(el('li', undefined, baris));
+        }
+        dialog.append(daftar);
     }
 
     const spanduk = el('div', 'sidik-spanduk-galat');

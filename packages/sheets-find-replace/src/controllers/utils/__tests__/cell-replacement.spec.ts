@@ -97,14 +97,73 @@ describe('cell replacement', () => {
         expect(buildReplacedCellData('=', cell, undefined, edit, context)).toEqual({ v: '=', t: CellValueType.STRING });
     });
 
-    it('edits the 24-hour time even when the displayed format uses AM/PM', () => {
+    it('keeps AM/PM meridiem in the editable time and handles fractional seconds with meridiem', () => {
         const cell = { v: 45482 + 48270 / 86400, t: CellValueType.NUMBER };
         const pattern = 'h:mm AM/PM';
         const context = options();
         const edit = serializeCellForReplace(cell, pattern, context)!;
-        expect(edit.text).toBe('13:24:30');
-        const replacement = buildReplacedCellData('14:24:30', cell, pattern, edit, context);
-        expect(replacement.v).toBeCloseTo(45482 + 51870 / 86400, 9);
+        expect(edit.text).toBe('1:24:30 PM');
+        expect(edit.segments).toEqual([
+            { text: '1:24', visible: true },
+            { text: ':30', visible: false },
+            { text: ' PM', visible: true },
+        ]);
+        const replacement = buildReplacedCellData('1:24:30 AM', cell, pattern, edit, context);
+        expect(replacement.v).toBeCloseTo(45482 + 5070 / 86400, 9);
+
+        const fractionalCell = { v: 45482 + 48270.125 / 86400, t: CellValueType.NUMBER };
+        const fractionalEdit = serializeCellForReplace(fractionalCell, 'h:mm:ss.000 AM/PM', context)!;
+        expect(fractionalEdit.text).toBe('1:24:30.125 PM');
+        const fractionalReplacement = buildReplacedCellData('1:24:30.25 AM', fractionalCell, 'h:mm:ss.000 AM/PM', fractionalEdit, context);
+        expect(fractionalReplacement.v).toBeCloseTo(45482 + 5070.25 / 86400, 9);
+
+        const prefixEdit = serializeCellForReplace(cell, 'AM/PM h:mm', context)!;
+        expect(prefixEdit.text).toBe('PM 1:24:30');
+        const prefixReplacement = buildReplacedCellData('AM 1:24:30', cell, 'AM/PM h:mm', prefixEdit, context);
+        expect(prefixReplacement.v).toBeCloseTo(45482 + 5070 / 86400, 9);
+    });
+
+    it('preserves 15-digit decimal precision and consumes a leading apostrophe on write', () => {
+        const context = options();
+        const cell = { v: 'amount' };
+        const edit = serializeCellForReplace(cell, undefined, context)!;
+
+        expect(buildReplacedCellData('1.23456789012345', cell, undefined, edit, context)).toEqual({
+            v: 1.23456789012345,
+            t: CellValueType.NUMBER,
+        });
+        expect(buildReplacedCellData("'00123", cell, undefined, edit, context)).toEqual({
+            v: '00123',
+            t: CellValueType.FORCE_STRING,
+        });
+        expect(buildReplacedCellData("'", cell, undefined, edit, context)).toEqual({
+            v: '',
+            t: CellValueType.FORCE_STRING,
+        });
+    });
+
+    it('partitions hidden date and duration components out of visible replacement segments', () => {
+        const context = options();
+        const yearEdit = serializeCellForReplace({ v: 45497.5, t: CellValueType.NUMBER }, 'yyyy', context)!;
+        expect(yearEdit.text).toBe('2024/07/24');
+        expect(yearEdit.segments).toEqual([
+            { text: '2024', visible: true },
+            { text: '/07/24', visible: false },
+        ]);
+
+        const monthInitialEdit = serializeCellForReplace({ v: 39272.5, t: CellValueType.NUMBER }, 'mmmmm yyyy', context)!;
+        expect(monthInitialEdit.text).toBe('2007/07/09');
+        expect(monthInitialEdit.segments).toEqual([
+            { text: '2007', visible: true },
+            { text: '/07/09', visible: false },
+        ]);
+
+        const durationEdit = serializeCellForReplace({ v: (30 * 3600 + 30) / 86400, t: CellValueType.NUMBER }, '[h]:mm', context)!;
+        expect(durationEdit.text).toBe('30:00:30');
+        expect(durationEdit.segments).toEqual([
+            { text: '30:00', visible: true },
+            { text: ':30', visible: false },
+        ]);
     });
 
     it('preserves hidden milliseconds when non-second fields change in time or datetime formats', () => {

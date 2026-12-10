@@ -36,6 +36,7 @@ import {
 import { CanvasColorService, ICanvasColorService, IRenderManagerService, RENDER_RAW_FORMULA_KEY, RenderManagerService } from '@univerjs/engine-render';
 import { CloseFindDialogOperation, FindBy, FindDirection, FindScope, IFindReplaceService } from '@univerjs/find-replace';
 import {
+    InterceptCellContentPriority,
     INTERCEPTOR_POINT,
     INumfmtService,
     SelectRangeCommand,
@@ -45,19 +46,15 @@ import {
     SheetsSelectionsService,
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
+import { SetNumfmtCommand, SheetsNumfmtCellContentController, UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
 import { ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import enUS from '@univerjs/sheets/locale/en-US';
 import { Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { ISheetCellMatch } from '../sheet-find-replace.controller';
+import type { IHitCellOptions, ISheetCellMatch } from '../sheet-find-replace.controller';
 import { SheetReplaceCommand } from '../../commands/commands/sheet-replace.command';
 import { hitCell, SheetFindModel, SheetsFindReplaceController } from '../sheet-find-replace.controller';
-
-// Use the companion plugin's workspace entry only in integration tests.
-const { SetNumfmtCommand, UniverSheetsNumfmtPlugin } = await vi.importActual<{
-    SetNumfmtCommand: { id: string };
-    UniverSheetsNumfmtPlugin: Parameters<Univer['registerPlugin']>[0];
-}>('../../../../sheets-numfmt/src/index.ts');
+import { getEffectiveNumberFormat } from '../utils/cell-replacement';
 
 vi.mock('@univerjs/sheets-ui', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@univerjs/sheets-ui')>();
@@ -104,6 +101,9 @@ function createWorksheet(
         getCell: vi.fn((row: number, col: number) => getDisplayedCellData(row, col) ?? null),
         getCellRaw: vi.fn((row: number, col: number) => getCellData(row, col) ?? null),
         getCellWithFilteredInterceptors: (row: number, col: number) => getCellData(row, col) ?? null,
+        getRowStyle: () => null,
+        getColumnStyle: () => null,
+        getDefaultCellStyleInternal: () => null,
         getComposedCellStyleByCellData: () => ({}),
         * iterateByRow(range: IRange) {
             for (let row = range.startRow; row <= range.endRow; row++) {
@@ -684,7 +684,14 @@ describe('SheetFindModel workbook replacement', () => {
         renderManager.registerRenderModule(UniverInstanceType.UNIVER_SHEET, [SheetSkeletonManagerService]);
         const render = renderManager.createRender(workbook.getUnitId());
         model = injector.createInstance(SheetFindModel, workbook, render.with(SheetSkeletonManagerService));
-        return { model, worksheet, commandService, interceptor: injector.get(SheetInterceptorService) };
+        return {
+            model,
+            worksheet,
+            workbook,
+            commandService,
+            interceptor: injector.get(SheetInterceptorService),
+            numfmtController: injector.get(SheetsNumfmtCellContentController),
+        };
     }
 
     it.runIf(process.env.FIND_REPLACE_BENCHMARK === '1')('benchmarks 10,000 rows of year replacements', async () => {
@@ -854,6 +861,108 @@ describe('SheetFindModel workbook replacement', () => {
         expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
         await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
         expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
+    });
+
+    it('uses the table display precedence when a semantic interceptor overrides a direct cell format', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({
+            0: { v: 45482, t: CellValueType.NUMBER, s: { n: { pattern: '0' } } },
+        });
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT + 1,
+            handler: (cell, _location, next) => next({
+                ...cell,
+                themeStyle: { ...cell?.themeStyle, n: { pattern: 'd' } },
+                interceptorStyle: { ...cell?.interceptorStyle, n: { pattern: 'yyyy' } },
+            }),
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        model.start({ ...baseQuery, findString: '24' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45847, t: CellValueType.NUMBER });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+    });
+
+    it('respects the active number-format locale override during replacement', async () => {
+        const { model, worksheet, numfmtController } = createWorkbookModel({
+            0: { v: 0.125, t: CellValueType.NUMBER, s: { n: { pattern: '0.0%' } } },
+        });
+        numfmtController.setNumfmtLocal('fr');
+        expect(worksheet.getCell(0, 0)?.v).toBe('12,5%');
+
+        model.start({ ...baseQuery, findString: '12,5' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('13,5')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 0.135, t: CellValueType.NUMBER });
+        expect(worksheet.getCell(0, 0)?.v).toBe('13,5%');
+    });
+
+    it('preserves hidden date, second, and duration components when replacing visible matches in Values mode', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 45497.5, t: CellValueType.NUMBER, s: 'year' },
+            1: { v: 45482 + (13 * 3600 + 24 * 60 + 24) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: 'h:mm AM/PM' } } },
+            2: { v: (30 * 3600 + 30) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm' } } },
+            3: { v: 39272.5, t: CellValueType.NUMBER, s: { n: { pattern: 'mmmmm yyyy' } } },
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        expect(worksheet.getCell(0, 1)?.v).toBe('1:24 PM');
+        expect(worksheet.getCell(0, 2)?.v).toBe('30:00');
+        expect(worksheet.getCell(0, 3)?.v).toBe('J 2007');
+
+        model.start({ ...baseQuery, findString: '24' });
+        await expect(model.replaceAll('25')).resolves.toEqual({ success: 2, failure: 0 });
+        // July 24, 2025 12:00 (not July 25)
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45862.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+        // 1:25:24 PM (hidden seconds :24 preserved)
+        expect(worksheet.getCellRaw(0, 1)?.v).toBeCloseTo(45482 + (13 * 3600 + 25 * 60 + 24) / 86400, 9);
+        expect(worksheet.getCell(0, 1)?.v).toBe('1:25 PM');
+
+        model.start({ ...baseQuery, findString: '30' });
+        await expect(model.replaceAll('31')).resolves.toEqual({ success: 1, failure: 0 });
+        // 31:00:30 (hidden seconds :30 preserved)
+        expect(worksheet.getCellRaw(0, 2)?.v).toBeCloseTo((31 * 3600 + 30) / 86400, 9);
+
+        model.start({ ...baseQuery, findString: '07' });
+        await expect(model.replaceAll('08')).resolves.toEqual({ success: 1, failure: 0 });
+        // 2008-07-09 12:00 (hidden numeric month 07 preserved)
+        expect(worksheet.getCellRaw(0, 3)).toMatchObject({ v: 39638.5, t: CellValueType.NUMBER });
+    });
+
+    it('replaces AM/PM meridiem in both Formulas and Values modes while retaining the hidden date', async () => {
+        const original = 45482 + (13 * 3600 + 24 * 60 + 30) / 86400;
+        const expectedAm = 45482 + (1 * 3600 + 24 * 60 + 30) / 86400;
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: original, t: CellValueType.NUMBER, s: { n: { pattern: 'h:mm AM/PM' } } },
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('1:24 PM');
+
+        model.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: 'PM' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('AM')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBeCloseTo(expectedAm, 9);
+        expect(worksheet.getCell(0, 0)?.v).toBe('1:24 AM');
+
+        model.start({ ...baseQuery, findBy: FindBy.VALUE, findString: 'AM' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('PM')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBeCloseTo(original, 9);
+        expect(worksheet.getCell(0, 0)?.v).toBe('1:24 PM');
+    });
+
+    it('preserves 15-digit decimals and consumes a leading apostrophe like standard cell input', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 'decimal' },
+            1: { v: 'quoted' },
+        });
+
+        model.start({ ...baseQuery, findString: 'decimal', matchesTheWholeCell: true });
+        await expect(model.replaceAll('1.23456789012345')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 1.23456789012345, t: CellValueType.NUMBER });
+
+        model.start({ ...baseQuery, findString: 'quoted', matchesTheWholeCell: true });
+        await expect(model.replaceAll("'00123")).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: '00123', t: CellValueType.FORCE_STRING });
     });
 
     it('ignores a displayOnly text format interceptor when writing back a numeric cell', async () => {
@@ -1222,87 +1331,97 @@ describe('hitCell', () => {
         findBy: FindBy.VALUE,
     };
 
-    it('should mark formula matches replaceable only in formula mode', () => {
-        const worksheet = {
-            getCellRaw: () => ({ f: '=ABC()' }),
+    function createHitCellOptions(workbook: Workbook): IHitCellOptions {
+        const numfmtService = { getValue: () => undefined } as unknown as INumfmtService;
+        return {
+            locale: 'en',
+            dateSystem: DateSystem.Date1900,
+            region: 'en',
+            sections: new Map(),
+            getNumberFormat: (worksheet, row, column, rawCell, displayedCell) => getEffectiveNumberFormat(
+                workbook,
+                worksheet,
+                numfmtService,
+                row,
+                column,
+                rawCell,
+                displayedCell
+            ),
         };
+    }
+
+    it('should mark formula matches replaceable only in formula mode', () => {
+        const worksheet = createWorksheet('sheet-1', { '0,0': { f: '=ABC()' } });
+        const options = createHitCellOptions(createWorkbook(worksheet));
 
         const formulaQuery: IFindQuery = { ...baseQuery, findBy: FindBy.FORMULA, findString: '=abc' };
-        const res1 = hitCell(worksheet as any, 0, 0, formulaQuery, { v: 'xxx' } as any);
+        const res1 = hitCell(worksheet, 0, 0, formulaQuery, { v: 'xxx' }, options);
         expect(res1.hit).toBe(true);
         expect(res1.replaceable).toBe(true);
         expect(res1.isFormula).toBe(true);
 
         const valueQuery: IFindQuery = { ...baseQuery, findBy: FindBy.VALUE, findString: 'xxx' };
-        const res2 = hitCell(worksheet as any, 0, 0, valueQuery, { v: 'xxx' } as any);
+        const res2 = hitCell(worksheet, 0, 0, valueQuery, { v: 'xxx' }, options);
         expect(res2.hit).toBe(true);
         expect(res2.replaceable).toBe(false);
         expect(res2.isFormula).toBe(true);
     });
 
     it('should mark non-formula matches replaceable only when rawData exists', () => {
-        const worksheetWithRaw = {
-            getCellRaw: () => ({ v: 'abc' }),
-        };
-
-        const res1 = hitCell(worksheetWithRaw as any, 0, 0, baseQuery, { v: 'abc' } as any);
+        const worksheetWithRaw = createWorksheet('sheet-1', { '0,0': { v: 'abc' } });
+        const res1 = hitCell(worksheetWithRaw, 0, 0, baseQuery, { v: 'abc' }, createHitCellOptions(createWorkbook(worksheetWithRaw)));
         expect(res1.hit).toBe(true);
         expect(res1.replaceable).toBe(true);
 
-        const worksheetNoRaw = {
-            getCellRaw: () => null,
-        };
-
-        const res2 = hitCell(worksheetNoRaw as any, 0, 0, baseQuery, { v: 'abc' } as any);
+        const worksheetNoRaw = createWorksheet('sheet-1', {});
+        const res2 = hitCell(worksheetNoRaw, 0, 0, baseQuery, { v: 'abc' }, createHitCellOptions(createWorkbook(worksheetNoRaw)));
         expect(res2.hit).toBe(true);
         expect(res2.replaceable).toBe(false);
     });
 
     it('requires literal edge spaces when matching the whole cell', () => {
-        const worksheet = {
-            getCellRaw: () => ({ v: '  abc  ' }),
-        };
+        const worksheet = createWorksheet('sheet-1', { '0,0': { v: '  abc  ' } });
+        const options = createHitCellOptions(createWorkbook(worksheet));
 
-        const res = hitCell(worksheet as any, 0, 0, {
+        const res = hitCell(worksheet, 0, 0, {
             ...baseQuery,
             matchesTheWholeCell: true,
             findString: '  abc  ',
-        }, { v: '  abc  ' } as any);
+        }, { v: '  abc  ' }, options);
 
         expect(res.hit).toBe(true);
         expect(res.replaceable).toBe(true);
     });
 
-    it('should extract number and boolean cell values for matching', () => {
-        const worksheet = {
-            getCellRaw: (_row: number, col: number) => (col === 0 ? { v: 123 } : { v: true }),
-        };
+    it('should extract number and boolean cell values for matching through the format-resolution path', () => {
+        const worksheet = createWorksheet('sheet-1', {
+            '0,0': { v: 123, t: CellValueType.NUMBER },
+            '0,1': { v: true, t: CellValueType.BOOLEAN },
+        });
+        const options = createHitCellOptions(createWorkbook(worksheet));
 
-        expect(hitCell(worksheet as any, 0, 0, { ...baseQuery, findString: '23' }, { v: 123 } as any).hit).toBe(true);
-        expect(hitCell(worksheet as any, 0, 1, { ...baseQuery, findString: 'true' }, { v: true } as any).hit).toBe(true);
+        expect(hitCell(worksheet, 0, 0, { ...baseQuery, findString: '23' }, { v: 123 }, options)).toMatchObject({ hit: true, replaceable: true });
+        expect(hitCell(worksheet, 0, 1, { ...baseQuery, findString: 'true' }, { v: true }, options)).toMatchObject({ hit: true, replaceable: true });
     });
 
     it('should report misses for empty values and unmatched formula display values', () => {
-        const formulaWorksheet = {
-            getCellRaw: () => ({ f: '=SUM(1)' }),
-        };
-        const formulaRawMiss = hitCell(formulaWorksheet as any, 0, 0, {
+        const formulaWorksheet = createWorksheet('sheet-1', { '0,0': { f: '=SUM(1)' } });
+        const formulaOptions = createHitCellOptions(createWorkbook(formulaWorksheet));
+        const formulaRawMiss = hitCell(formulaWorksheet, 0, 0, {
             ...baseQuery,
             findBy: FindBy.FORMULA,
             findString: '=missing',
-        }, { v: 'alpha' } as any);
+        }, { v: 'alpha' }, formulaOptions);
         expect(formulaRawMiss.hit).toBe(false);
         expect(formulaRawMiss.replaceable).toBe(false);
 
-        const formulaMiss = hitCell(formulaWorksheet as any, 0, 0, { ...baseQuery, findString: 'missing' }, { v: 'alpha' } as any);
+        const formulaMiss = hitCell(formulaWorksheet, 0, 0, { ...baseQuery, findString: 'missing' }, { v: 'alpha' }, formulaOptions);
         expect(formulaMiss.hit).toBe(false);
         expect(formulaMiss.replaceable).toBe(false);
         expect(formulaMiss.isFormula).toBe(true);
 
-        const emptyWorksheet = {
-            getCellRaw: () => ({ v: '' }),
-        };
-        const emptyMiss = hitCell(emptyWorksheet as any, 0, 0, baseQuery, { v: '' } as any);
+        const emptyWorksheet = createWorksheet('sheet-1', { '0,0': { v: '' } });
+        const emptyMiss = hitCell(emptyWorksheet, 0, 0, baseQuery, { v: '' }, createHitCellOptions(createWorkbook(emptyWorksheet)));
         expect(emptyMiss.hit).toBe(false);
         expect(emptyMiss.replaceable).toBe(false);
     });
@@ -1316,7 +1435,23 @@ describe('hitCell formula case sensitivity', () => {
     ])('matches formula query $findString with caseSensitive=$caseSensitive', ({ findString, caseSensitive, hit }) => {
         const cell = { f: '=SUM(6, 3)', v: 9 };
         const worksheet = createWorksheet('sheet-1', { '0,0': cell });
-        expect(hitCell(worksheet, 0, 0, { ...baseQuery, findBy: FindBy.FORMULA, findString, caseSensitive }, cell))
+        const workbook = createWorkbook(worksheet);
+        const options: IHitCellOptions = {
+            locale: 'en',
+            dateSystem: DateSystem.Date1900,
+            region: 'en',
+            sections: new Map(),
+            getNumberFormat: (sheet, row, column, rawCell, displayedCell) => getEffectiveNumberFormat(
+                workbook,
+                sheet,
+                { getValue: () => undefined } as unknown as INumfmtService,
+                row,
+                column,
+                rawCell,
+                displayedCell
+            ),
+        };
+        expect(hitCell(worksheet, 0, 0, { ...baseQuery, findBy: FindBy.FORMULA, findString, caseSensitive }, cell, options))
             .toMatchObject({ hit, replaceable: hit });
     });
 });

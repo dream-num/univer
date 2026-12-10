@@ -58,6 +58,7 @@ import {
     IUniverInstanceService,
     LocaleService,
     ObjectMatrix,
+    Optional,
     regexp,
     RegionService,
     replaceInDocumentBody,
@@ -84,11 +85,12 @@ import {
     SetWorksheetActiveOperation,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
+import { SheetsNumfmtCellContentController } from '@univerjs/sheets-numfmt';
 import { getCoordByCell, getSheetObject, ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { debounceTime, filter, merge, skip, Subject, throttleTime } from 'rxjs';
 import type { ISheetReplaceCommandParams, ISheetReplacement } from '../commands/commands/sheet-replace.command';
 import type { ISheetFindReplaceHighlightShapeProps } from '../views/shapes/find-replace-highlight.shape';
-import type { ICellReplacementOptions } from './utils/cell-replacement';
+import type { ICellReplacementOptions, IEditSegment, IReplaceableCellEdit } from './utils/cell-replacement';
 import { SheetReplaceCommand } from '../commands/commands/sheet-replace.command';
 import { SheetFindReplaceHighlightShape } from '../views/shapes/find-replace-highlight.shape';
 import {
@@ -102,13 +104,13 @@ import {
 import {
     buildReplacedCellData,
     extractPureValue,
-    getEditableNumericText,
+    getEditableNumericMatchTarget,
     getEffectiveNumberFormat,
     getNumericCellValue,
     serializeCellForReplace,
 } from './utils/cell-replacement';
 
-interface IHitCellOptions extends ICellReplacementOptions {
+export interface IHitCellOptions extends ICellReplacementOptions {
     getNumberFormat: (
         worksheet: Worksheet,
         row: number,
@@ -224,7 +226,8 @@ export class SheetFindModel extends FindModel {
         @Inject(SheetsSelectionsService) _selectionManagerService: SheetsSelectionsService,
         @INumfmtService private readonly _numfmtService: INumfmtService,
         @Inject(LocaleService) private readonly _localeService: LocaleService,
-        @Inject(RegionService) private readonly _regionService: RegionService
+        @Inject(RegionService) private readonly _regionService: RegionService,
+        @Optional(SheetsNumfmtCellContentController) private readonly _numfmtCellContentController?: SheetsNumfmtCellContentController
     ) {
         super();
 
@@ -994,7 +997,8 @@ export class SheetFindModel extends FindModel {
 
     private _createHitCellOptions(): IHitCellOptions {
         return {
-            locale: getNumfmtLocaleTag(this._workbook.getSnapshot().locale ?? this._localeService.getCurrentLocale()),
+            locale: this._numfmtCellContentController?.getLocale(this._workbook)
+                ?? getNumfmtLocaleTag(this._workbook.getSnapshot().locale ?? this._localeService.getCurrentLocale()),
             dateSystem: this._workbook.getDateSystem(),
             region: this._regionService.getCurrentRegion(),
             sections: new Map(),
@@ -1063,12 +1067,12 @@ export class SheetFindModel extends FindModel {
             return updated.body.dataStream === richText.body.dataStream ? null : { p: updated };
         }
 
-        const pattern = options.getNumberFormat(worksheet, startRow, startColumn, currentContent);
+        const pattern = options.getNumberFormat(worksheet, startRow, startColumn, currentContent, displayedContent);
         const edit = serializeCellForReplace(currentContent, pattern, options);
         if (!edit) {
             return null;
         }
-        const text = replaceMatchedText(edit.text, replacement);
+        const text = replaceEditText(edit, replacement);
         return text === null ? null : buildReplacedCellData(text, currentContent, pattern, edit, options);
     }
 }
@@ -1168,7 +1172,7 @@ export function hitCell(
     col: number,
     query: IFindQuery,
     cellData: ICellDataForSheetInterceptor,
-    options?: IHitCellOptions
+    options: IHitCellOptions
 ): IValuePassingObject {
     const findByFormula = query.findBy === FindBy.FORMULA;
     const rawData = worksheet.getCellRaw(row, col);
@@ -1183,11 +1187,12 @@ export function hitCell(
             VALUE_PASSING_OBJECT.replaceable = hit;
             return VALUE_PASSING_OBJECT;
         }
-        if (options && rawData) {
+        if (rawData) {
             const serial = getNumericCellValue(rawData);
             if (serial !== undefined) {
                 const pattern = options.getNumberFormat(worksheet, row, col, rawData, cellData);
-                const hit = matchText(getEditableNumericText(rawData, serial, pattern, options), query);
+                const target = getEditableNumericMatchTarget(rawData, serial, pattern, options);
+                const hit = matchText(target?.text, query);
                 VALUE_PASSING_OBJECT.hit = hit;
                 VALUE_PASSING_OBJECT.replaceable = hit;
                 return VALUE_PASSING_OBJECT;
@@ -1197,17 +1202,31 @@ export function hitCell(
 
     const hit = matchText(extractPureValue(cellData), query);
     let replaceable = hit && !!rawData && !isFormula && matchText(extractPureValue(rawData), query);
-    if (hit && options && rawData && !isFormula) {
+    if (hit && rawData && !isFormula) {
         const serial = getNumericCellValue(rawData);
         if (serial !== undefined) {
             const pattern = options.getNumberFormat(worksheet, row, col, rawData, cellData);
-            replaceable = matchText(getEditableNumericText(rawData, serial, pattern, options), query);
+            const target = getEditableNumericMatchTarget(rawData, serial, pattern, options);
+            replaceable = matchEditableTarget(target, query);
         }
     }
 
     VALUE_PASSING_OBJECT.hit = hit;
     VALUE_PASSING_OBJECT.replaceable = replaceable;
     return VALUE_PASSING_OBJECT;
+}
+
+function matchEditableTarget(
+    target: Nullable<{ text: string; segments?: readonly IEditSegment[] }>,
+    query: IFindQuery
+): boolean {
+    if (!target) {
+        return false;
+    }
+    if (query.matchesTheWholeCell || !target.segments) {
+        return matchText(target.text, query);
+    }
+    return target.segments.some((segment) => segment.visible && matchText(segment.text, query));
 }
 
 function matchText(value: Nullable<string>, query: IFindQuery): boolean {
@@ -1218,6 +1237,23 @@ function matchText(value: Nullable<string>, query: IFindQuery): boolean {
     const needle = query.caseSensitive ? query.findString : query.findString.toLowerCase();
     const text = query.caseSensitive ? value : value.toLowerCase();
     return query.matchesTheWholeCell ? text === needle : text.includes(needle);
+}
+
+function replaceEditText(edit: IReplaceableCellEdit, replacement: ICellReplacement): string | null {
+    const { query, replaceString, expression } = replacement;
+    if (query.matchesTheWholeCell || query.findBy === FindBy.FORMULA || !edit.segments) {
+        return replaceMatchedText(edit.text, replacement);
+    }
+
+    let matched = false;
+    const text = edit.segments.map((segment) => {
+        if (!segment.visible || !matchText(segment.text, query)) {
+            return segment.text;
+        }
+        matched = true;
+        return segment.text.replace(expression, () => replaceString);
+    }).join('');
+    return matched && text !== edit.text ? text : null;
 }
 
 function replaceMatchedText(source: string, { query, replaceString, expression }: ICellReplacement): string | null {

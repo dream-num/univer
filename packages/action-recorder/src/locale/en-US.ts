@@ -26,11 +26,11 @@ const locale = {
             startWithId: 'Start(N)',
         },
         menu: {
-            title: 'Record Actions',
-            record: 'Record Actions...',
-            'replay-local': 'Replace Local Record...',
-            'replay-local-name': 'Replace Local Record by Subunit...',
-            'replay-local-active': 'Replace Local Record by Current Subunit...',
+            title: 'Record actions',
+            record: 'Record actions...',
+            'replay-local': 'Replace local record...',
+            'replay-local-name': 'Replace local record by subunit...',
+            'replay-local-active': 'Replace local record by current subunit...',
         },
     },
 };

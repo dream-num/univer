@@ -50,6 +50,8 @@ interface IMenuItemBase<TLocaleKey extends string, TValue> {
      */
     commandId?: string;
 
+    /** Keep keyboard focus on the trigger when a toolbar action opens its own UI. */
+    keepFocusOnTrigger?: boolean;
     subId?: string;
     title?: TLocaleKey;
     description?: string;

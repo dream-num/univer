@@ -29,8 +29,6 @@ export class BetaDist extends BaseFunction {
 
     override maxParams = 6;
 
-    protected readonly useExcelArguments: boolean = false;
-
     override calculate(
         x: BaseValueObject,
         alpha: BaseValueObject,
@@ -39,8 +37,8 @@ export class BetaDist extends BaseFunction {
         A?: BaseValueObject,
         B?: BaseValueObject
     ): BaseValueObject {
-        const _A = resolveBetaBound(A, 0, this.useExcelArguments);
-        const _B = resolveBetaBound(B, 1, this.useExcelArguments);
+        const _A = resolveBetaBound(A, 0);
+        const _B = resolveBetaBound(B, 1);
 
         const maxRowLength = Math.max(
             x.isArray() ? (x as ArrayValueObject).getRowCount() : 1,
@@ -92,14 +90,10 @@ export class BetaDist extends BaseFunction {
         AObject: BaseValueObject,
         BObject: BaseValueObject
     ): BaseValueObject {
-        const cumulative = this.useExcelArguments && cumulativeObject.isString()
+        const cumulative = cumulativeObject.isString()
             ? parseCumulative(cumulativeObject)
             : cumulativeObject;
         const argumentsInOrder = [xObject, alphaObject, betaObject, cumulative, AObject, BObject];
-        if (!this.useExcelArguments) {
-            const error = argumentsInOrder.find((value) => value.isError());
-            if (error) return error;
-        }
 
         const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(...argumentsInOrder);
 
@@ -120,7 +114,7 @@ export class BetaDist extends BaseFunction {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
-        if (this.useExcelArguments && !cumulativeValue && (xValue === AValue || xValue === BValue)) {
+        if (!cumulativeValue && (xValue === AValue || xValue === BValue)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
@@ -136,8 +130,8 @@ export class BetaDist extends BaseFunction {
     }
 }
 
-export function resolveBetaBound(value: BaseValueObject | undefined, fallback: number, useExcelArguments: boolean): BaseValueObject {
-    if (!value || (value.isNull() && (!useExcelArguments || (value instanceof NullValueObject && value.isOmitted())))) {
+export function resolveBetaBound(value: BaseValueObject | undefined, fallback: number): BaseValueObject {
+    if (!value || (value.isNull() && value instanceof NullValueObject && value.isOmitted())) {
         return NumberValueObject.create(fallback);
     }
     return value;

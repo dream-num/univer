@@ -55,10 +55,10 @@ const locale: typeof enUS = {
             },
         },
         autoFill: {
-            copy: 'Copiar Célula',
-            series: 'Preencher Série',
-            formatOnly: 'Apenas Formato',
-            noFormat: 'Sem Formato',
+            copy: 'Copiar célula',
+            series: 'Preencher série',
+            formatOnly: 'Apenas formato',
+            noFormat: 'Sem formato',
         },
         merge: {
             confirm: {

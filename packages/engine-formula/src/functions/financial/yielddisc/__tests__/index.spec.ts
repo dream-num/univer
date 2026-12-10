@@ -14,28 +14,23 @@
  * limitations under the License.
  */
 
-import { DateSystem, Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Yielddisc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Yielddisc } from '../index';
 
 describe('Test yielddisc function', () => {
-    let injector: Injector;
     let testFunction: Yielddisc;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Yielddisc, { useFactory: () => injector.createInstance(Yielddisc, FUNCTION_NAMES_FINANCIAL.YIELDDISC) }],
-        ]);
-        testFunction = injector.get(Yielddisc);
+        testFunction = getRegisteredFunction<Yielddisc>(FUNCTION_NAMES_FINANCIAL.YIELDDISC);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Yielddisc', () => {
         it('Value is normal', () => {

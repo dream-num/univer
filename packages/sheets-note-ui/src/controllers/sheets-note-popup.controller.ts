@@ -112,37 +112,15 @@ export class SheetsNotePopupController extends Disposable {
                 if (!cell?.location) return;
 
                 const { unitId, subUnitId, row, col } = cell.location;
-                const render = this._renderManagerService.getRenderUnitById(unitId);
-                const skeleton = render?.with(SheetSkeletonManagerService).getSkeletonParam(subUnitId)?.skeleton;
-
-                let targetRow = row;
-                let targetCol = col;
-                let note = this._sheetsNoteModel.getNote(unitId, subUnitId, { row: targetRow, col: targetCol });
-                if (!note && skeleton) {
-                    const actualCell = skeleton.getCellWithCoordByIndex(row, col);
-                    const { startRow, endRow, startColumn, endColumn } = actualCell.mergeInfo;
-                    if (startRow !== endRow || startColumn !== endColumn) {
-                        const sheetNotes = this._sheetsNoteModel.getSheetNotes(unitId, subUnitId);
-                        if (sheetNotes) {
-                            for (const [_id, _note] of sheetNotes) {
-                                if (_note.row >= startRow && _note.row <= endRow && _note.col >= startColumn && _note.col <= endColumn) {
-                                    note = _note;
-                                    targetRow = _note.row;
-                                    targetCol = _note.col;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
+                const note = this._sheetsNoteModel.getNote(unitId, subUnitId, { row, col });
                 if (note?.show) return;
                 if (note) {
                     this._sheetsNotePopupService.showPopup({
                         unitId,
                         subUnitId,
                         noteId: note.id,
-                        row: targetRow,
-                        col: targetCol,
+                        row,
+                        col,
                         temp: true,
                     });
                 } else {

@@ -15,7 +15,7 @@
  */
 
 import { DrawingTypeEnum, JSON1 } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ISheetDrawing } from '../sheet-drawing.service';
 import { normalizeHistoricalSheetDrawingEdit } from '../sheet-drawing-changeset';
 
@@ -79,6 +79,14 @@ describe('normalizeHistoricalSheetDrawingEdit', () => {
         expect(normalize(op)).toEqual(top);
     });
 
+    it('preserves whole axisAlignSheetTransform removal when the same edit assigns groupId', () => {
+        const op = compose(
+            JSON1.removeOp(path('axisAlignSheetTransform'), true),
+            JSON1.insertOp(path('groupId'), 'group-1')
+        );
+        expect(normalize(op)).toEqual(op);
+    });
+
     it('turns an insert of angle/flipX/flipY/skewX/skewY on transform into a replace of the value loading filled in', () => {
         // XLSX imports keep the angle on sheetTransform only; loading copies it
         // into transform, while v1.5.2 clients inserted their own value.
@@ -91,5 +99,111 @@ describe('normalizeHistoricalSheetDrawingEdit', () => {
     it('drops a removal of angle/flipX/flipY/skewX/skewY on transform that loading never filled in', () => {
         const top = JSON1.replaceOp(path('transform', 'top'), 92, 20);
         expect(normalize(compose(JSON1.removeOp(path('transform', 'flipX'), true), top))).toEqual(top);
+    });
+
+    it('returns null ops directly and still rejects malformed ops', () => {
+        const getDrawing = vi.fn(() => current);
+        const getSkeleton = vi.fn(() => undefined);
+        expect(normalizeHistoricalSheetDrawingEdit(null, unitId, subUnitId, getDrawing, getSkeleton)).toBeNull();
+        expect(getDrawing).not.toHaveBeenCalled();
+        expect(getSkeleton).not.toHaveBeenCalled();
+        expect(() => normalizeHistoricalSheetDrawingEdit([] as unknown as JSON1.JSONOp, unitId, subUnitId, getDrawing, getSkeleton)).toThrow();
+    });
+
+    it('returns modern anchor, orientation replacement, insert, remove, and order ops unchanged without looking up drawings', () => {
+        const ops: JSON1.JSONOp[] = [
+            // Modern drag/resize leaf edits on axisAlignSheetTransform + transform pixels
+            compose(
+                JSON1.replaceOp(path('axisAlignSheetTransform', 'from', 'row'), 2, 5),
+                JSON1.replaceOp(path('axisAlignSheetTransform', 'to', 'columnOffset'), 0, 12),
+                JSON1.replaceOp(path('transform', 'left'), 10, 42),
+                JSON1.replaceOp(path('transform', 'width'), 100, 140)
+            ),
+            // Modern whole-field replacement of axisAlignSheetTransform (has both r and i)
+            JSON1.replaceOp(path('axisAlignSheetTransform'), position(2), position(6)),
+            // Modern orientation replacements (has both r and i)
+            compose(
+                JSON1.replaceOp(path('transform', 'angle'), 0, 45),
+                JSON1.replaceOp(path('transform', 'flipX'), false, true),
+                JSON1.replaceOp(path('transform', 'flipY'), false, true),
+                JSON1.replaceOp(path('transform', 'skewX'), 0, 5),
+                JSON1.replaceOp(path('transform', 'skewY'), 0, 5)
+            ),
+            // Whole drawing insert / remove / arrange move / other-unit edit
+            compose(
+                JSON1.insertOp([unitId, subUnitId, 'data', 'd2'], current as unknown as JSON1.Doc),
+                JSON1.insertOp([unitId, subUnitId, 'order', 1], 'd2')
+            ),
+            JSON1.removeOp([unitId, subUnitId, 'data', 'd'], true),
+            JSON1.moveOp([unitId, subUnitId, 'order', 0], [unitId, subUnitId, 'order', 1]),
+            JSON1.replaceOp(['other-unit', subUnitId, 'data', 'd', 'sheetTransform', 'from', 'row'], 1, 2),
+        ];
+
+        for (const op of ops) {
+            const getDrawing = vi.fn(() => current);
+            const getSkeleton = vi.fn(() => undefined);
+            expect(normalizeHistoricalSheetDrawingEdit(op, unitId, subUnitId, getDrawing, getSkeleton)).toBe(op);
+            expect(getDrawing).not.toHaveBeenCalled();
+            expect(getSkeleton).not.toHaveBeenCalled();
+        }
+    });
+
+    it('returns unchanged op on fast path when insert-only or remove-only orientation/axisAlign needs no reconciliation', () => {
+        const { axisAlignSheetTransform: _axis, ...withoutAxis } = current;
+        const insertAxis = JSON1.insertOp(path('axisAlignSheetTransform'), position(5));
+        const getSkeleton = vi.fn(() => undefined);
+        expect(normalizeHistoricalSheetDrawingEdit(insertAxis, unitId, subUnitId, () => withoutAxis as ISheetDrawing, getSkeleton)).toBe(insertAxis);
+
+        const insertAngle = JSON1.insertOp(path('transform', 'angle'), 30);
+        expect(normalizeHistoricalSheetDrawingEdit(insertAngle, unitId, subUnitId, () => current, getSkeleton)).toBe(insertAngle);
+
+        const withFlip: ISheetDrawing = { ...current, transform: { ...current.transform, flipX: true } };
+        const removeFlip = JSON1.removeOp(path('transform', 'flipX'), true);
+        expect(normalizeHistoricalSheetDrawingEdit(removeFlip, unitId, subUnitId, () => withFlip, getSkeleton)).toBe(removeFlip);
+        expect(getSkeleton).not.toHaveBeenCalled();
+    });
+
+    it('preserves modern edits on other drawings and order moves when normalizing a mixed legacy batch', () => {
+        const modernOther = JSON1.replaceOp([unitId, subUnitId, 'data', 'other', 'axisAlignSheetTransform', 'from', 'row'], 1, 4);
+        const orderMove = JSON1.moveOp([unitId, subUnitId, 'order', 0], [unitId, subUnitId, 'order', 1]);
+        const legacyAxis = JSON1.replaceOp(path('axisAlignSheetTransform', 'from', 'row'), 2, 6);
+        const legacySheet = JSON1.replaceOp(path('sheetTransform', 'from', 'row'), 2, 6);
+        const mixed = compose(modernOther, orderMove, legacyAxis, legacySheet);
+
+        expect(normalize(mixed)).toEqual(compose(modernOther, orderMove, legacyAxis));
+    });
+
+    it('throws when a legacy sheetTransform-only edit targets a missing drawing', () => {
+        const legacyOnly = JSON1.replaceOp(path('sheetTransform', 'from', 'row'), 2, 6);
+        expect(() => normalizeHistoricalSheetDrawingEdit(legacyOnly, unitId, subUnitId, () => undefined, () => undefined))
+            .toThrow('Missing drawing for legacy placement edit.');
+    });
+
+    it('detaches legacy drawing insert payloads so store hydration does not mutate params.op', () => {
+        const legacyDraft = { ...current, drawingId: 'legacy', sheetTransform: position(3) };
+        const directInsert = JSON1.insertOp([unitId, subUnitId, 'data', 'legacy'], legacyDraft as unknown as JSON1.Doc);
+        const normalizedDirect = normalize(directInsert);
+        expect(normalizedDirect).not.toBe(directInsert);
+        expect(normalizedDirect).toEqual(directInsert);
+
+        const applied = JSON1.type.apply(
+            { [unitId]: { [subUnitId]: { data: {}, order: [] } } } as unknown as JSON1.Doc,
+            normalizedDirect
+        ) as unknown as Record<string, Record<string, { data: Record<string, ISheetDrawing> }>>;
+        delete applied[unitId][subUnitId].data.legacy.sheetTransform;
+        expect(legacyDraft.sheetTransform).toEqual(position(3));
+
+        const containerDraft = { ...current, drawingId: 'nested', sheetTransform: position(4) };
+        const sheetInsert = JSON1.insertOp([unitId, subUnitId], { data: { nested: containerDraft }, order: ['nested'] } as unknown as JSON1.Doc);
+        const normalizedSheet = normalize(sheetInsert);
+        expect(normalizedSheet).not.toBe(sheetInsert);
+        expect(normalizedSheet).toEqual(sheetInsert);
+
+        const appliedSheet = JSON1.type.apply(
+            { [unitId]: {} } as unknown as JSON1.Doc,
+            normalizedSheet
+        ) as unknown as Record<string, Record<string, { data: Record<string, ISheetDrawing> }>>;
+        delete appliedSheet[unitId][subUnitId].data.nested.sheetTransform;
+        expect(containerDraft.sheetTransform).toEqual(position(4));
     });
 });

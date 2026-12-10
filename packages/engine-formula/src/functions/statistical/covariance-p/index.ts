@@ -23,8 +23,6 @@ import { NumberValueObject } from '../../../engine/value-object/primitive-object
 import { BaseFunction } from '../../base-function';
 
 export class CovarianceP extends BaseFunction {
-    protected readonly numbersOnly: boolean = false;
-
     override minParams = 2;
 
     override maxParams = 2;
@@ -78,7 +76,7 @@ export class CovarianceP extends BaseFunction {
             array1RowCount * array1ColumnCount,
             array1ColumnCount,
             array2ColumnCount,
-            this.numbersOnly
+            true
         );
 
         if (isError) {

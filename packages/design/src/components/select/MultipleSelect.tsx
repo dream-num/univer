@@ -22,6 +22,7 @@ import { clsx } from '../../helper/clsx';
 import { Badge } from '../badge/Badge';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 import { DropdownMenu } from '../dropdown-menu/DropdownMenu';
+import { MobileDropdownMenu } from '../dropdown-menu/MobileDropdownMenu';
 import { FormLayoutContext } from '../form-layout/FormLayout';
 import { selectClassName } from './Select';
 
@@ -39,6 +40,7 @@ export interface IMultipleSelectProps {
     'aria-invalid'?: boolean;
     className?: string;
     size?: 'small' | 'large';
+    mobile?: boolean;
     placeholder?: string;
 
     /**
@@ -79,6 +81,7 @@ export function MultipleSelect(props: IMultipleSelectProps) {
         'aria-invalid': ariaInvalid,
         className,
         size = 'small',
+        mobile = false,
         placeholder,
         value = [],
         disabled = false,
@@ -120,12 +123,13 @@ export function MultipleSelect(props: IMultipleSelectProps) {
         onChange(newValue);
     }
 
+    const Menu = mobile ? MobileDropdownMenu : DropdownMenu;
     const displayValue = options
         .filter((option) => value.includes(option.value!))
         .map((option) => (
             <Badge
                 key={option.value}
-                className="univer-max-w-32"
+                className={clsx('univer-max-w-32', mobile && '[&_button]:univer-size-6')}
                 closable={!disabled && !option.disabled}
                 onClose={() => handleClose(option.value!)}
             >
@@ -134,7 +138,7 @@ export function MultipleSelect(props: IMultipleSelectProps) {
         ));
 
     return (
-        <DropdownMenu
+        <Menu
             className="univer-max-h-80 univer-w-[--radix-popper-anchor-width] univer-min-w-36 univer-overflow-auto"
             align="start"
             open={!disabled && open}
@@ -151,7 +155,15 @@ export function MultipleSelect(props: IMultipleSelectProps) {
                 aria-labelledby={ariaLabelledby}
                 aria-describedby={ariaDescribedby}
                 aria-expanded={!disabled && open}
-                aria-haspopup="menu"
+                aria-haspopup={mobile ? 'dialog' : 'menu'}
+                onKeyDown={mobile
+                    ? (event) => {
+                        if (event.target === event.currentTarget && ['Enter', ' ', 'ArrowDown'].includes(event.key)) {
+                            event.preventDefault();
+                            handleOpenChange(true);
+                        }
+                    }
+                    : undefined}
                 aria-disabled={disabled || undefined}
                 data-u-comp="multiple-select"
                 aria-invalid={ariaInvalid ?? (invalid || undefined)}
@@ -204,6 +216,6 @@ export function MultipleSelect(props: IMultipleSelectProps) {
                     )}
                 />
             </div>
-        </DropdownMenu>
+        </Menu>
     );
 }

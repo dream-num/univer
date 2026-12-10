@@ -201,6 +201,8 @@ export interface IFontCreateConfig {
 
 export interface INodeInfo {
     node: IDocumentSkeletonGlyph;
+    /** Editable offset of a caret placed on retained, offset-shifted body text. */
+    caretOffset?: number;
     /** The pointer is inside the glyph's content box, excluding line spacing and paragraph margins. */
     isInsideGlyph?: boolean;
     ratioX: number;

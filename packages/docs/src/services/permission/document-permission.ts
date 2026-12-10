@@ -143,15 +143,40 @@ export function clearDocumentPermissionValuesForUnit(
     });
 }
 
+// Object IDs are derived from document ranges and may span thousands of
+// paragraphs. Resolve them only when a registered object edit point can deny.
+export function hasDocumentObjectEditPoints(permissions: IPermissionService, unitId: string): boolean {
+    if (permissions.hasPermissionPointForUnit) {
+        return permissions.hasPermissionPointForUnit(unitId, UnitObject.DocumentSection, UnitAction.Edit) ||
+            permissions.hasPermissionPointForUnit(unitId, UnitObject.DocumentParagraph, UnitAction.Edit) ||
+            permissions.hasPermissionPointForUnit(unitId, UnitObject.DocumentEntity, UnitAction.Edit);
+    }
+    const points = permissions.getAllPermissionPoint?.();
+    if (!points) {
+        return true;
+    }
+    for (const id of points.keys()) {
+        if (id.startsWith(`${UnitObject.DocumentSection}.${UnitAction.Edit}_`) ||
+            id.startsWith(`${UnitObject.DocumentParagraph}.${UnitAction.Edit}_`) ||
+            id.startsWith(`${UnitObject.DocumentEntity}.${UnitAction.Edit}_`)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 export function canEditDocumentTargets(
     permissionService: IPermissionService,
     unitId: string,
-    objectIds: Iterable<string>
+    objectIds: Iterable<string> | (() => Iterable<string>)
 ): boolean {
     if (!getDocumentPermissionValue(permissionService, unitId, unitId, UnitAction.Edit)) {
         return false;
     }
-    for (const objectId of objectIds) {
+    if (typeof objectIds === 'function' && !hasDocumentObjectEditPoints(permissionService, unitId)) {
+        return true;
+    }
+    for (const objectId of typeof objectIds === 'function' ? objectIds() : objectIds) {
         if (!getDocumentPermissionValue(permissionService, unitId, objectId, UnitAction.Edit)) {
             return false;
         }

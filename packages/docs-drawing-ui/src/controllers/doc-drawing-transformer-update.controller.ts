@@ -508,11 +508,6 @@ export class DocDrawingTransformerController extends Disposable {
         const { mainComponent, scene } = currentRender;
         const documentComponent = mainComponent as Documents;
         const activeViewport = scene.getViewports()[0];
-        const {
-            pageLayoutType = PageLayoutType.VERTICAL,
-            pageMarginLeft,
-            pageMarginTop,
-        } = documentComponent.getOffsetConfig();
         let glyphAnchor: Nullable<IDocumentSkeletonGlyph> = null;
         let isBack = false;
         let segmentPageIndex = -1;
@@ -529,7 +524,7 @@ export class DocDrawingTransformerController extends Disposable {
             return;
         }
 
-        const nodeInfo = skeleton?.findNodeByCoord(coord, pageLayoutType, pageMarginLeft, pageMarginTop, {
+        const nodeInfo = skeleton?.findNodeByCoord(coord, documentComponent.getOffsetConfig(), {
             strict: false,
             segmentId: docSelectionRenderService.getSegment(),
             segmentPage: docSelectionRenderService.getSegmentPage(),
@@ -585,7 +580,8 @@ export class DocDrawingTransformerController extends Disposable {
         const { mainComponent, scene } = currentRender;
         const documentComponent = mainComponent as Documents;
         const activeViewport = scene.getViewports()[0];
-        const { pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, docsLeft, docsTop } = documentComponent.getOffsetConfig();
+        const offsetConfig = documentComponent.getOffsetConfig();
+        const { pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, docsLeft, docsTop } = offsetConfig;
         const { left, top, angle } = object;
         let { width, height } = object;
         const { positionV, positionH } = drawing.docTransform;
@@ -621,7 +617,7 @@ export class DocDrawingTransformerController extends Disposable {
             return;
         }
 
-        const nodeInfo = skeleton?.findNodeByCoord(coord, pageLayoutType, pageMarginLeft, pageMarginTop, {
+        const nodeInfo = skeleton?.findNodeByCoord(coord, offsetConfig, {
             strict: false,
             segmentId: docSelectionRenderService.getSegment(),
             segmentPage: docSelectionRenderService.getSegmentPage(),
@@ -666,6 +662,7 @@ export class DocDrawingTransformerController extends Disposable {
         let pageOffsetTop = this._liquid.y;
 
         for (const p of pages) {
+            this._liquid.alignPage(p, documentComponent.pageAlignmentWidth);
             const { headerId, footerId, pageHeight, pageWidth, marginLeft, marginBottom } = p;
             const pIndex = pages.indexOf(p);
 

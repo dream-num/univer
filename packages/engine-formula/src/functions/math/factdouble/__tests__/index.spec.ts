@@ -14,28 +14,22 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Factdouble } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Factdouble } from '../index';
 
 describe('Test factdouble function', () => {
-    let injector: Injector;
     let testFunction: Factdouble;
 
     beforeEach(() => {
-        injector = new Injector([
-            [Factdouble, { useFactory: () => injector.createInstance(Factdouble, FUNCTION_NAMES_MATH.FACTDOUBLE) }],
-        ]);
-        testFunction = injector.get(Factdouble);
+        testFunction = getRegisteredFunction<Factdouble>(FUNCTION_NAMES_MATH.FACTDOUBLE);
     });
-
-    afterEach(() => injector.dispose());
 
     describe('Factdouble', () => {
         it('Value is normal number', () => {

@@ -21,6 +21,7 @@ import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Rept extends BaseFunction {
     override minParams = 2;
@@ -103,5 +104,15 @@ export class Rept extends BaseFunction {
 
     protected _maxTimes(stringMaxLength: number, textLength: number): number {
         return stringMaxLength / textLength;
+    }
+}
+
+export class ExcelRept extends Rept {
+    protected override _maxTimes(stringMaxLength: number, textLength: number): number {
+        return textLength === 0 ? 0x7FFF_FFFE : super._maxTimes(stringMaxLength, textLength);
+    }
+
+    protected override _textValue(value: BaseValueObject): string | number | boolean | null {
+        return value.isNumber() ? formatExcelTextNumber(Number(value.getValue())) : super._textValue(value);
     }
 }

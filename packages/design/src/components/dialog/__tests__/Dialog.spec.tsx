@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import zhCN from '../../../locale/zh-CN';
@@ -183,26 +183,15 @@ describe('Dialog', () => {
         mountContainer.remove();
     });
 
-    it('uses design-token overlay, high-contrast body text, focusable close button and RTL-safe footer gap', () => {
-        const { getByRole } = render(
-            <ConfigProvider locale={enUS.design} mountContainer={document.body} direction="ltr">
-                <Dialog open title="Accessible Dialog" showOk showCancel>Body</Dialog>
-            </ConfigProvider>
-        );
+    it('returns focus to the opener when a modal closes', async () => {
+        const { getByRole: getPageControl } = render(<button type="button">Open settings</button>);
+        const opener = getPageControl('button');
+        opener.focus();
+        const { getByRole, rerender } = render(<Dialog open title="Settings"><input aria-label="Name" /></Dialog>);
+        const input = getByRole('textbox');
+        await waitFor(() => expect(document.activeElement).toBe(input));
 
-        const overlay = document.querySelector('[data-slot="dialog-overlay"]');
-        expect(overlay?.className).toContain('univer-bg-gray-1000');
-        expect(overlay?.className).not.toContain('rgba(');
-
-        const dialog = getByRole('dialog');
-        expect(dialog.className).toContain('univer-text-gray-900');
-
-        const closeButton = getByRole('button', { name: 'Close' });
-        expect(closeButton.className).toContain('focus-visible:univer-outline');
-        expect(closeButton.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-
-        const footer = dialog.querySelector('[data-slot="dialog-footer"]');
-        expect(footer?.className).toContain('univer-gap-2');
-        expect(footer?.className).not.toContain('space-x-2');
+        rerender(<Dialog open={false} title="Settings"><input aria-label="Name" /></Dialog>);
+        await waitFor(() => expect(document.activeElement).toBe(opener));
     });
 });

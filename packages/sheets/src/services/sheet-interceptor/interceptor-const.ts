@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import type { ICellData, ICellDataForSheetInterceptor, ICellInterceptor, Nullable } from '@univerjs/core';
+import type {
+    ICellData,
+    ICellDataForSheetInterceptor,
+    ICellInterceptor,
+    IRange,
+    Nullable,
+    Worksheet,
+} from '@univerjs/core';
 import { createInterceptorKey } from '@univerjs/core';
 import type { ISheetLocation, ISheetRowLocation } from './utils/interceptor';
 
@@ -29,6 +36,7 @@ const ROW_FILTERED = createInterceptorKey<boolean, ISheetRowLocation>('ROW_FILTE
 export const INTERCEPTOR_POINT = {
     CELL_CONTENT,
     ROW_FILTERED,
+    MERGE_REQUIRES_CONFIRMATION: createInterceptorKey<boolean, { worksheet: Worksheet; range: IRange }>('MERGE_REQUIRES_CONFIRMATION'),
 };
 
 export enum InterceptCellContentPriority {

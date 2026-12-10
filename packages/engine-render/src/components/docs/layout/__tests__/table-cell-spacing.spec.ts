@@ -17,6 +17,7 @@
 import type { IDocumentData, ITable } from '@univerjs/core';
 import {
     DocStyleType,
+    DocumentFlavor,
     NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
@@ -26,6 +27,7 @@ import {
     TableTextWrapType,
 } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import { getTableRowMinimumHeightForResize } from '../block/table';
 import {
     getTableCellSpacing,
     getTableCellSpacingInsets,
@@ -48,6 +50,16 @@ function table(): ITable {
 }
 
 describe('table cell spacing', () => {
+    it('converts a dragged height to the stored row minimum with the layout insets', () => {
+        const source = table();
+        source.cellMargin = { top: { v: 3 }, bottom: { v: 7 }, start: { v: 0 }, end: { v: 0 } };
+        expect(getTableRowMinimumHeightForResize(source, 0, 60, DocumentFlavor.TRADITIONAL)).toBe(50);
+        expect(getTableRowMinimumHeightForResize(source, 0, 60, DocumentFlavor.MODERN)).toBe(60);
+        source.cellSpacing = { v: 2 };
+        expect(getTableRowMinimumHeightForResize(source, 0, 60, DocumentFlavor.MODERN)).toBe(46);
+        expect(getTableRowMinimumHeightForResize(source, 0, 3, DocumentFlavor.TRADITIONAL)).toBe(1);
+    });
+
     it('resolves editable table-style inheritance and direct zero without changing authored data', () => {
         const source = table();
         source.styleId = 'Derived';

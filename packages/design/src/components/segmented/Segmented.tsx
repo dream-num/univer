@@ -62,10 +62,9 @@ export function Segmented<T extends ItemValue = ItemValue>({
             return;
         }
         const updateSlider = () => {
-            const containerRect = container.getBoundingClientRect();
-            const selectedRect = selectedElement.getBoundingClientRect();
-            slider.style.width = `${selectedRect.width}px`;
-            slider.style.transform = `translateX(${selectedRect.left - containerRect.left - padding}px)`;
+            // Keep the indicator in layout coordinates while a parent dialog scales into view.
+            slider.style.width = `${selectedElement.offsetWidth}px`;
+            slider.style.transform = `translateX(${selectedElement.offsetLeft - padding}px)`;
         };
         updateSlider();
         const observer = new ResizeObserver(updateSlider);
@@ -123,6 +122,7 @@ export function Segmented<T extends ItemValue = ItemValue>({
                 className={`
                   univer-absolute univer-rounded-md univer-bg-gray-0 univer-shadow-sm univer-transition-all
                   univer-duration-200
+                  motion-reduce:univer-transition-none
                   dark:!univer-bg-gray-700 dark:!univer-text-gray-400
                 `}
                 ref={sliderRef}

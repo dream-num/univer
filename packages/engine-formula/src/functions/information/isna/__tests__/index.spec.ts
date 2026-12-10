@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Isna } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Isna } from '../index';
 
 describe('Test isna function', () => {
-    const testFunction = new Isna(FUNCTION_NAMES_INFORMATION.ISNA);
+    let testFunction: Isna;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISNA);
+    });
 
     describe('Isna', () => {
         it('value error', () => {

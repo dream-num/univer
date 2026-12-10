@@ -14,90 +14,45 @@
  * limitations under the License.
  */
 
-import { DateSystem, excelDateSerial } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { DateSystem } from '@univerjs/core';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Datevalue } from '../index';
 
-describe('Test datevalue function', () => {
-    const testFunction = new Datevalue(FUNCTION_NAMES_DATE.DATEVALUE);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Date text blank', args: [null], expected: { error: ErrorType.VALUE } },
+    { label: 'Date text boolean', args: [true], expected: { error: ErrorType.VALUE } },
+    { label: 'Date text error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Date text number', args: [43832], expected: { error: ErrorType.VALUE } },
+    { label: 'Date text string', args: ['2020-01-02'], expected: 43832 },
+    { label: 'Date text string', args: ['5-Jul'], expected: 46208 },
+    { label: 'Date text string', args: ['2020-01-02 13:14:15'], expected: 43832 },
+    { label: 'Date text string', args: ['10:11:12'], expected: 0 },
+    {
+        label: 'Serial number is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, '2024-8-8 12:47:55', '2024-8-8', 'test', -3, { error: ErrorType.NAME }]]],
+        expected: [[{ error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }], [{ error: ErrorType.VALUE }, 45512, 45512, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }]],
+    },
+    { label: 'uses the configured Excel date system', args: ['1904-1-1'], expected: 1462 },
+    { label: 'uses the configured Excel date system', args: ['1904-2-2'], expected: 1494 },
+    {
+        label: 'uses the configured Excel date system',
+        args: ['1904-1-1'],
+        expected: 0,
+        dateSystem: DateSystem.Date1904,
+    },
+    {
+        label: 'uses the configured Excel date system',
+        args: ['1904-2-2'],
+        expected: 32,
+        dateSystem: DateSystem.Date1904,
+    },
+];
 
-    describe('Datevalue', () => {
-        it('Date text string', () => {
-            const dateText = StringValueObject.create('2020-01-02');
-            const result = testFunction.calculate(dateText);
-            expect(getObjectValue(result)).toStrictEqual(43832);
-
-            const dateText2 = StringValueObject.create('5-Jul'); // 7.5 of current year
-            const result2 = testFunction.calculate(dateText2);
-            expect(getObjectValue(result2)).toStrictEqual(excelDateSerial(new Date(Date.UTC(new Date().getUTCFullYear(), 6, 5))));
-
-            const dateText3 = StringValueObject.create('2020-01-02 13:14:15');
-            const result3 = testFunction.calculate(dateText3);
-            expect(getObjectValue(result3)).toStrictEqual(43832);
-
-            const dateText4 = StringValueObject.create('10:11:12');
-            const result4 = testFunction.calculate(dateText4);
-            expect(getObjectValue(result4)).toStrictEqual(0);
-        });
-
-        it('uses the configured Excel date system', () => {
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(getObjectValue(testFunction.calculate(StringValueObject.create('1904-1-1')))).toBe(1462);
-            expect(getObjectValue(testFunction.calculate(StringValueObject.create('1904-2-2')))).toBe(1494);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(getObjectValue(testFunction.calculate(StringValueObject.create('1904-1-1')))).toBe(0);
-            expect(getObjectValue(testFunction.calculate(StringValueObject.create('1904-2-2')))).toBe(32);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
-
-        it('Date text number', () => {
-            const dateText = NumberValueObject.create(43832);
-            const result = testFunction.calculate(dateText);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-        });
-        it('Date text boolean', () => {
-            const dateText = BooleanValueObject.create(true);
-            const result = testFunction.calculate(dateText);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Date text blank', () => {
-            const dateText = NullValueObject.create();
-            const result = testFunction.calculate(dateText);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-        });
-        it('Date text error', () => {
-            const dateText = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(dateText);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('Serial number is array', () => {
-            const serialNumber = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '2024-8-8 12:47:55', '2024-8-8', 'test', -3, ErrorType.NAME],
-                ], true),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(serialNumber);
-            expect(getObjectValue(result)).toStrictEqual([
-                [ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE],
-                [ErrorType.VALUE, 45512, 45512, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
-            ]);
-        });
+describe('DATEVALUE', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.DATEVALUE, testCase);
     });
 });

@@ -17,13 +17,13 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { calculatePMT } from '../../../basics/financial';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculatePayment } from '../excel-annuity';
 
 export class Pmt extends BaseFunction {
     override minParams = 3;
@@ -102,7 +102,7 @@ export class Pmt extends BaseFunction {
         return resultArray;
     }
 
-    protected _calculateValue(...args: Parameters<typeof calculatePMT>): number {
-        return calculatePMT(...args);
+    protected _calculateValue(...args: Parameters<typeof calculatePayment>): number {
+        return calculatePayment(...args);
     }
 }

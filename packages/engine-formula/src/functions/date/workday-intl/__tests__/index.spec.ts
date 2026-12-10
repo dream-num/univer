@@ -15,16 +15,21 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { WorkdayIntl } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { WorkdayIntl } from '../index';
 
 describe('Test workday.intl function', () => {
-    const testFunction = new WorkdayIntl(FUNCTION_NAMES_DATE.WORKDAY_INTL);
+    let testFunction: WorkdayIntl;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATE.WORKDAY_INTL);
+    });
 
     describe('WorkdayIntl', () => {
         it.each(['1', '000001', '00000110', '00000001', '00000|1', '0000011x', '0000011\n'])('rejects invalid weekend mask %j', (weekend) => {

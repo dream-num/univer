@@ -14,67 +14,63 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
+import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericValue } from '../excel-cash-flow';
+import { mapFinancialScalars, resolveSingleCellArgument } from '../scalar-arguments';
+
+function scheduleFactor(schedule: BaseValueObject): number | BaseValueObject {
+    if (schedule.isArray()) {
+        let factor = 1;
+        let error: BaseValueObject | undefined;
+        (schedule as ArrayValueObject).iterator((rate) => {
+            if (!rate || rate.isNull()) return true;
+            if (rate.isNumber()) {
+                factor *= 1 + Number(rate.getValue());
+                return true;
+            }
+            error = rate.isError() ? rate : ErrorValueObject.create(ErrorType.VALUE);
+            return false;
+        });
+        return error ?? factor;
+    }
+    if (schedule.isNull() && (schedule as NullValueObject).isOmitted()) return ErrorValueObject.create(ErrorType.NA);
+    if (schedule.isBoolean()) return ErrorValueObject.create(ErrorType.VALUE);
+    const rate = numericValue(schedule);
+    return typeof rate === 'number' ? 1 + rate : rate;
+}
 
 export class Fvschedule extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 2;
+    override needsReferenceObject = true;
 
-    override calculate(principal: BaseValueObject, schedule: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(principal);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [principalObject] = variants as BaseValueObject[];
-
-        const principalValue = +principalObject.getValue();
-
-        if (Number.isNaN(principalValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        let result = principalValue;
-
-        if (schedule.isArray()) {
-            const scheduleValues = schedule.getArrayValue().flat();
-
-            for (let i = 0; i < scheduleValues.length; i++) {
-                const scheduleObject = scheduleValues[i] as BaseValueObject;
-
-                if (scheduleObject.isBoolean()) {
-                    return ErrorValueObject.create(ErrorType.VALUE);
-                }
-
-                const scheduleValue = +scheduleObject.getValue();
-
-                if (Number.isNaN(scheduleValue)) {
-                    return ErrorValueObject.create(ErrorType.VALUE);
-                }
-
-                result *= 1 + scheduleValue;
-            }
+    override calculate(principalArg: FunctionVariantType, scheduleArg: FunctionVariantType): BaseValueObject {
+        const principal = resolveSingleCellArgument(principalArg);
+        let schedule: BaseValueObject;
+        if (scheduleArg instanceof MultiAreaReferenceObject && !scheduleArg.isArrayOfReferences()) {
+            schedule = ErrorValueObject.create(ErrorType.VALUE);
+        } else if (scheduleArg.isReferenceObject()) {
+            const array = (scheduleArg as BaseReferenceObject).toArrayValueObject();
+            schedule = array.getRowCount() === 1 && array.getColumnCount() === 1 ? array.getFirstCell() : array;
         } else {
-            if (schedule.isBoolean()) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            const scheduleValue = +schedule.getValue();
-
-            if (Number.isNaN(scheduleValue)) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            result *= 1 + scheduleValue;
+            schedule = scheduleArg as BaseValueObject;
         }
-
-        return NumberValueObject.create(result);
+        const factor = scheduleFactor(schedule);
+        return mapFinancialScalars([principal], ([value]) => {
+            if (value.isBoolean()) return ErrorValueObject.create(ErrorType.VALUE);
+            const amount = numericValue(value);
+            if (typeof amount !== 'number') return amount;
+            if (typeof factor !== 'number') return factor;
+            const result = amount * factor;
+            return NumberValueObject.create(Number.isFinite(result) ? result + 0 : 0);
+        });
     }
 }

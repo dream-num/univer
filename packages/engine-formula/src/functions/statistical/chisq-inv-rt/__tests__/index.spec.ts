@@ -14,100 +14,32 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { ChisqInvRt } from '../index';
 
-describe('Test chisqInvRt function', () => {
-    const testFunction = new ChisqInvRt(FUNCTION_NAMES_STATISTICAL.CHISQ_INV_RT);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'DegFreedom value test', args: [0.5, 0], expected: { error: ErrorType.NUM } },
+    { label: 'DegFreedom value test', args: [0.5, 10000000001], expected: 10000000000.333334 },
+    { label: 'Probability value test', args: [-0.5, 1], expected: { error: ErrorType.NUM } },
+    { label: 'Probability value test', args: [1.5, 1], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, null]], 1],
+        expected: [[0, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, 0, { error: ErrorType.NUM }, { error: ErrorType.NUM }], [{ error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NUM }]],
+    },
+    { label: 'Value is boolean', args: [true, 1], expected: 0 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 1], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [0.5, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [0.5, 1], expected: 0.4549364231196179 },
+    { label: 'Value is normal string', args: ['test', 1], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 1], expected: { error: ErrorType.NUM } },
+];
 
-    describe('ChisqInvRt', () => {
-        it('Value is normal', () => {
-            const probability = NumberValueObject.create(0.5);
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result, true)).toBe(0.45493642312);
-        });
-
-        it('Probability value test', () => {
-            const probability = NumberValueObject.create(-0.5);
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const probability2 = NumberValueObject.create(1.5);
-            const result2 = testFunction.calculate(probability2, degFreedom);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('DegFreedom value test', () => {
-            const probability = NumberValueObject.create(0.5);
-            const degFreedom = NumberValueObject.create(0);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const degFreedom2 = NumberValueObject.create(10 ** 10 + 1);
-            const result2 = testFunction.calculate(probability, degFreedom2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is normal string', () => {
-            const probability = StringValueObject.create('test');
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const probability = BooleanValueObject.create(true);
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(0);
-        });
-
-        it('Value is null', () => {
-            const probability = NullValueObject.create();
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const probability = ErrorValueObject.create(ErrorType.NAME);
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const probability2 = NumberValueObject.create(0.5);
-            const degFreedom2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(probability2, degFreedom2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const probability = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, null],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const degFreedom = NumberValueObject.create(1);
-            const result = testFunction.calculate(probability, degFreedom);
-            expect(getObjectValue(result)).toStrictEqual([
-                [0, ErrorType.VALUE, ErrorType.NUM, 0, ErrorType.NUM, ErrorType.NUM],
-                [ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM],
-            ]);
-        });
+describe('CHISQ.INV.RT', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.CHISQ_INV_RT, testCase);
     });
 });

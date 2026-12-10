@@ -44,6 +44,21 @@ describe('createDocumentFixture', () => {
             ? JSON.parse(drawingResource.data) as { data: unknown; order: unknown }
             : undefined;
 
+        const bodies = [
+            body,
+            ...Object.values(snapshot.headers ?? {}).map((header) => header.body),
+            ...Object.values(snapshot.footers ?? {}).map((footer) => footer.body),
+            ...comments.default_doc.flatMap((comment) => [comment, ...comment.children].map(({ text }) => text)),
+        ];
+        for (const sample of bodies) {
+            const ids = sample?.paragraphs?.map(({ paragraphId }) => paragraphId) ?? [];
+            expect(ids.length).toBeGreaterThan(0);
+            expect(new Set(ids).size).toBe(ids.length);
+            for (const id of ids) {
+                expect(id).toMatch(/^para_.+/);
+            }
+        }
+
         expect(validateDocumentStructure(snapshot)).toEqual([]);
         expect([...new Set(paragraphStyles.map(({ namedStyleType }) => namedStyleType))]).toEqual(expect.arrayContaining([
             NamedStyleType.TITLE,

@@ -15,23 +15,408 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { BaseValueObject } from '../base-value-object';
 import { DateSystem, Injector } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import type { BaseValueObject } from '../base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { compareToken } from '../../../basics/token';
+import { Compare } from '../../../functions/meta/compare';
+import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
+import { Plus } from '../../../functions/meta/plus';
 import { getObjectValue } from '../../../functions/util';
 import { FormulaCacheService } from '../../../services/formula-cache.service';
-import { ArrayValueObject, transformToValueObject, ValueObjectFactory } from '../array-value-object';
+import { ArrayValueObject, createOwnedArray, transformToValueObject, ValueObjectFactory } from '../array-value-object';
 import { ErrorValueObject } from '../base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../primitive-object';
+import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../primitive-object';
 
 describe('arrayValueObject test', () => {
+    it('compares blank references and empty text symmetrically', () => {
+        const injector = new Injector([[Compare, { useFactory: () => injector.createInstance(Compare, FUNCTION_NAMES_META.COMPARE) }]]);
+        try {
+            const compare = injector.get(Compare);
+            for (const [token, expected] of [
+                [compareToken.EQUALS, true],
+                [compareToken.NOT_EQUAL, false],
+                [compareToken.LESS_THAN, false],
+                [compareToken.LESS_THAN_OR_EQUAL, true],
+                [compareToken.GREATER_THAN, false],
+                [compareToken.GREATER_THAN_OR_EQUAL, true],
+            ] as const) {
+                compare.setCompareType(token);
+                expect(getObjectValue(compare.calculate(StringValueObject.create(''), NullValueObject.create()))).toBe(expected);
+                expect(getObjectValue(compare.calculate(NullValueObject.create(), StringValueObject.create('')))).toBe(expected);
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('pads missing operands with errors while retaining singleton expansion', () => {
+        const injector = new Injector([[Plus, { useFactory: () => injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS) }]]);
+        try {
+            const plus = injector.get(Plus);
+            for (const [left, right, expected] of [
+                ['{1,2,3}', '{10,20}', [[11, 22, ErrorType.NA]]],
+                ['{10,20}', '{1,2,3}', [[11, 22, ErrorType.NA]]],
+                ['{1;2;3}', '{10;20}', [[11], [22], [ErrorType.NA]]],
+                ['{1,2,3}', '{10;20}', [[11, 12, 13], [21, 22, 23]]],
+                ['{#DIV/0!,2,3}', '{10,#REF!}', [[ErrorType.DIV_BY_ZERO, ErrorType.REF, ErrorType.NA]]],
+            ] as const) {
+                expect(getObjectValue(plus.calculate(ArrayValueObject.create(left), ArrayValueObject.create(right)))).toEqual(expected);
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('preserves line breaks inside quoted array constants and ignores formatting outside them', () => {
+        const value = ValueObjectFactory.create('{\n"a\nb", "c\rd";\n"\r\n", "a""\nb"\n}') as ArrayValueObject;
+        expect(value.toValue()).toEqual([['a\nb', 'c\rd'], ['\r\n', 'a"\nb']]);
+    });
+
+    it('keeps typed comparison results identical across partial coverage, date formats and text modes', () => {
+        const n = NumberValueObject.create;
+        const t = StringValueObject.create;
+        const values = [
+            NullValueObject.create(),
+            t(''),
+            n(0),
+            t('0'),
+            BooleanValueObject.create(false),
+            ErrorValueObject.create(ErrorType.NA),
+            t(ErrorType.NA),
+            n(1 + Number.EPSILON),
+            n(1),
+            n(45000.000000001),
+            n(45000.000000001, 'yyyy-mm-dd'),
+            n(45000, 'yyyy-mm-dd'),
+            t('Straße'),
+            t('STRASSE'),
+            t('str*'),
+            BooleanValueObject.create(true),
+        ];
+        const rows = [...values, ...values].map((v) => [v]);
+        const injector = new Injector([[FormulaCacheService]]);
+        const cache = injector.get(FormulaCacheService).createCalculation()!;
+        const range = (start: number, end: number, indexed: boolean) => ArrayValueObject[createOwnedArray]({
+            calculateValueList: rows.slice(start, end),
+            rowCount: end - start,
+            columnCount: 1,
+            unitId: 'typed',
+            sheetId: 'sheet',
+            row: start,
+            column: 0,
+            useInvertedIndexCache: indexed,
+        }).withCalculationCache(cache);
+        try {
+            range(2, 8, true).plus(n(1));
+            range(11, 15, true).plus(n(1));
+            const sum = range(0, rows.length, false).plus(n(1)).toValue();
+            expect(range(0, rows.length, true).plus(n(1)).toValue()).toEqual(sum);
+            expect(range(0, rows.length, true).plus(n(1)).toValue()).toEqual(sum);
+            for (const right of values) {
+                for (const operator of Object.values(compareToken)) {
+                    for (const sensitive of [true, false]) {
+                        cache.invertedIndex.clear();
+                        range(2, 8, true).compare(right, operator, sensitive);
+                        range(11, 15, true).compare(right, operator, sensitive);
+                        const expected = range(0, rows.length, false).compare(right, operator, sensitive).toValue();
+                        const input = range(0, rows.length, true);
+                        expect(input.compare(right, operator, sensitive).toValue()).toEqual(expected);
+                        expect(input.compare(right, operator, sensitive).toValue()).toEqual(expected);
+                    }
+                }
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('matches scalar equality across binary bucket edges, clustered values and exact integers', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        const cache = injector.get(FormulaCacheService).createCalculation()!;
+        const serials = [
+            45000.00000049999,
+            45000.00000050001,
+            -45000.00000049999,
+            -45000.00000050001,
+            2 ** 40 - 2 ** -13,
+            2 ** 40 + 2 ** -12,
+            -(2 ** 40 - 2 ** -13),
+            -(2 ** 40 + 2 ** -12),
+            -999999999999998.5,
+            -999999999999999,
+            1e7 - 2e-9,
+            1e7,
+            1e7 + 2e-9,
+            ...Array.from({ length: 40 }, (_, i) => 2 + i / 1e11),
+        ];
+        const rows = serials.flatMap((serial) => [
+            [NumberValueObject.create(serial)],
+            [NumberValueObject.create(serial, 'yyyy-mm-dd')],
+        ]);
+        try {
+            const source = ArrayValueObject[createOwnedArray]({
+                calculateValueList: rows,
+                rowCount: rows.length,
+                columnCount: 1,
+                unitId: 'precision',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(cache);
+            source.compare(rows[0][0], compareToken.EQUALS);
+            for (const [right] of rows) {
+                const expected = rows.map(([left]) => [left.compare(right, compareToken.EQUALS).getValue()]);
+                expect(source.compare(right, compareToken.EQUALS).toValue()).toEqual(expected);
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('updates decimal and date equality candidates when rows change type or format', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const cache = injector.get(FormulaCacheService).createCalculation()!;
+            const date = NumberValueObject.create(1, 'yyyy-mm-dd');
+            const near = NumberValueObject.create(1 + Number.EPSILON);
+            const rows: BaseValueObject[][] = [[near], [NumberValueObject.create(1.000000001, 'yyyy-mm-dd')], [date]];
+            const input = ArrayValueObject[createOwnedArray]({
+                calculateValueList: rows,
+                rowCount: 3,
+                columnCount: 1,
+                unitId: 'dates',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(cache);
+            input.compare(date, compareToken.EQUALS);
+            expect(input.compare(date, compareToken.EQUALS).toValue()).toEqual([[true], [false], [true]]);
+            for (const [row, next] of [
+                [0, StringValueObject.create('1')],
+                [1, NumberValueObject.create(1.000000001)],
+                [2, ErrorValueObject.create(ErrorType.NA)],
+            ] as const) {
+                rows[row][0] = next;
+                cache.invertedIndex.set('dates', 'sheet', 0, next, row, true);
+            }
+            expect(input.compare(date, compareToken.EQUALS).toValue()).toEqual([[false], [false], [ErrorType.NA]]);
+            rows[1][0] = near;
+            cache.invertedIndex.set('dates', 'sheet', 0, near, 1, true);
+            expect(input.compare(date, compareToken.EQUALS).toValue()).toEqual([[false], [true], [ErrorType.NA]]);
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('streams a zero lookup with more matching rows than an argument list can hold', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const zero = NumberValueObject.create(0);
+            const rows = 200_000;
+            const input = ArrayValueObject[createOwnedArray]({
+                calculateValueList: new Array(rows).fill([zero]),
+                rowCount: rows,
+                columnCount: 1,
+                unitId: 'large',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            input.compare(zero, compareToken.EQUALS);
+            const mask = input.compare(zero, compareToken.EQUALS);
+            expect(mask.getRowCount()).toBe(rows);
+            expect(mask.getFirstCell().getValue()).toBe(true);
+            expect(mask.getLastCell().getValue()).toBe(true);
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('compares writable snapshots with their current data without contaminating other worksheet reads', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const cache = injector.get(FormulaCacheService).createCalculation()!;
+            const sheetRange = {
+                calculateValueList: transformToValueObject([[1], [2]]),
+                rowCount: 2,
+                columnCount: 1,
+                unitId: 'mutable',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            };
+            const one = NumberValueObject.create(1);
+            const snapshot = ArrayValueObject[createOwnedArray](sheetRange).withCalculationCache(cache);
+            snapshot.compare(one, compareToken.EQUALS);
+            const read = (range: ArrayValueObject) => range.compare(one, compareToken.EQUALS).toValue();
+            const supplied = ArrayValueObject.create({ ...sheetRange, calculateValueList: transformToValueObject([[2], [1]]) })
+                .withCalculationCache(cache);
+            expect(read(supplied)).toEqual([[false], [true]]);
+            supplied.getArrayValue()[1][0] = NumberValueObject.create(2);
+            expect(read(supplied)).toEqual([[false], [false]]);
+            const independent = ArrayValueObject[createOwnedArray]({ ...sheetRange, calculateValueList: transformToValueObject([[1], [2]]) })
+                .withCalculationCache(cache);
+            const unread = ArrayValueObject[createOwnedArray]({ ...sheetRange, calculateValueList: transformToValueObject([[1], [2]]) })
+                .withCalculationCache(cache);
+            unread.get(0, 0)!.setValue(2);
+            expect(read(unread)).toEqual([[false], [false]]);
+            expect(read(independent)).toEqual([[true], [false]]);
+            const unrelated = NumberValueObject.create(0);
+            unrelated.setValue(8);
+            expect(read(snapshot)).toEqual([[true], [false]]);
+            const shared = snapshot.slice([0, 2], undefined)!.getArrayValue()[0][0]!;
+            shared.setValue(99);
+            snapshot.get(1, 0)!.setValue(1);
+            unrelated.setValue(9);
+            expect(read(snapshot)).toEqual([[false], [true]]);
+            expect(snapshot.compare(NumberValueObject.create(99), compareToken.EQUALS).toValue()).toEqual([[true], [false]]);
+            expect(read(independent)).toEqual([[true], [false]]);
+            snapshot.get(1, 0)!.setValue(2);
+            snapshot.getArrayValue()[0][0] = NumberValueObject.create(2);
+            expect(read(snapshot)).toEqual([[false], [false]]);
+            expect(read(independent)).toEqual([[true], [false]]);
+            const relocated = ArrayValueObject[createOwnedArray]({ ...sheetRange, calculateValueList: transformToValueObject([[2], [1]]), row: 4 })
+                .withCalculationCache(cache);
+            relocated.setCurrent(0, 0);
+            expect(read(relocated)).toEqual([[false], [true]]);
+            independent.set(1, 0, one);
+            expect(read(independent)).toEqual([[true], [true]]);
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('observes writes through the supplied matrix and through a subsequently exposed matrix', () => {
+        const rows = transformToValueObject([[1], [2]]);
+        const supplied = ArrayValueObject.create({
+            calculateValueList: rows,
+            rowCount: 2,
+            columnCount: 1,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(supplied.slice([0, 1])?.getFirstCell().getValue()).toBe(1);
+        rows[0][0] = NumberValueObject.create(33);
+        expect(supplied.slice([0, 1])?.getFirstCell().getValue()).toBe(33);
+        const owned = ArrayValueObject.createByArray([[1], [2]]);
+        owned.flatten();
+        owned.getArrayValue()[0][0] = NumberValueObject.create(33);
+        expect(owned.flatten().getFirstCell().getValue()).toBe(33);
+    });
+
+    it('preserves sparse two-dimensional coordinates and observes mutations through the writable matrix', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const input = ArrayValueObject[createOwnedArray]({
+                calculateValueList: transformToValueObject([[1, 3], [3, 2], [3, 3]]),
+                rowCount: 3,
+                columnCount: 2,
+                unitId: 'sparse',
+                sheetId: 'sheet',
+                row: 0,
+                column: 0,
+                useInvertedIndexCache: true,
+            }).withCalculationCache(injector.get(FormulaCacheService).createCalculation());
+            const two = NumberValueObject.create(2);
+            input.compare(two, compareToken.EQUALS);
+            const mask = input.compare(two, compareToken.EQUALS);
+            expect(mask.getRealValue(0, 0)).toBeNull();
+            expect(mask.get(0, 0)?.getValue()).toBe(false);
+            expect(mask.get(3, 0)?.getValue()).toBe(false);
+            expect(mask.transpose().toValue()).toEqual([[false, false, false], [false, true, false]]);
+            expect(mask.slice([0, 2])!.toValue()).toEqual([[false, false], [false, true]]);
+            mask.set(0, 1, two);
+            mask.setDefaultValue(NumberValueObject.create(9));
+            expect(mask.get(0, 0)?.getValue()).toBe(9);
+            mask.setDefaultValue(BooleanValueObject.create(false));
+            const matrix = mask.getArrayValue();
+            expect(mask.getArrayValue()).toBe(matrix);
+            expect(mask.slice([0, 1])!.toValue()).toEqual([[false, 2]]);
+            matrix[0][0] = two;
+            expect(mask.slice([0, 1])!.toValue()).toEqual([[2, 2]]);
+            expect(mask.toValue()).toEqual([[2, 2], [false, true], [false, false]]);
+            const allFalse = input.compare(NumberValueObject.create(99), compareToken.EQUALS);
+            allFalse.setRowCount(4);
+            expect(allFalse.getRealValue(2, 1)).toBeNull();
+            expect(allFalse.get(3, 1)?.getValue()).toBe(false);
+            expect(allFalse.getRealValue(3, 1)).toBeNull();
+            allFalse.setDefaultValue(null);
+            expect(allFalse.toValue()).toEqual(Array.from({ length: 4 }, () => [null, null]));
+            expect(allFalse.slice([0, 1])!.get(0, 1)?.isNull()).toBe(true);
+            mask.setRowCount(4);
+            expect(matrix[3][0]?.getValue()).toBe(false);
+            delete matrix[1];
+            mask.setColumnCount(3);
+            expect(matrix[1][2]?.getValue()).toBe(false);
+            mask.setColumnCount(1);
+            mask.setColumnCount(2);
+            expect(matrix[0][1]?.getValue()).toBe(false);
+            expect(mask.getArrayValue()).toBe(matrix);
+        } finally {
+            injector.dispose();
+        }
+    });
+
+    it('matches a scan while decimal groups grow, shrink and change type', () => {
+        const injector = new Injector([[FormulaCacheService]]);
+        try {
+            const cache = injector.get(FormulaCacheService).createCalculation()!;
+            const values = [
+                ...Array.from({ length: 65 }, (_, i) => NumberValueObject.create(1 + i * Number.EPSILON)),
+                ...[1e7, 1e16 + 2, -1e16, 45000.000000001].map((value) => NumberValueObject.create(value, 'yyyy-mm-dd')),
+                StringValueObject.create('1'),
+                NullValueObject.create(),
+                ErrorValueObject.create(ErrorType.NA),
+            ];
+            const operators = Object.values(compareToken);
+            for (const seed of [1, 7, 42, 24301]) {
+                let state = seed;
+                const next = (limit: number) => {
+                    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+                    return state % limit;
+                };
+                cache.invertedIndex.clear();
+                const rows = values.map((value) => [value]);
+                const range = {
+                    calculateValueList: rows,
+                    rowCount: rows.length,
+                    columnCount: 1,
+                    unitId: 'fuzz',
+                    sheetId: 'sheet',
+                    row: 0,
+                    column: 0,
+                };
+                const indexed = ArrayValueObject[createOwnedArray]({ ...range, useInvertedIndexCache: true }).withCalculationCache(cache);
+                const scan = ArrayValueObject.create(range);
+                indexed.compare(values[0], compareToken.EQUALS);
+                for (let i = 0; i < 90; i++) {
+                    const row = next(rows.length);
+                    const value = values[next(values.length)];
+                    rows[row][0] = value;
+                    cache.invertedIndex.set('fuzz', 'sheet', 0, value, row, true);
+                    const key = values[next(values.length)];
+                    const op = operators[i % operators.length];
+                    expect(indexed.compare(key, op).toValue()).toEqual(scan.compare(key, op).toValue());
+                }
+            }
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it('matches uncached comparisons after repeated formula-result updates', () => {
         const values = [[1], [3], [5], [7], [9]];
         const injector = new Injector([[FormulaCacheService]]);
         const context = injector.get(FormulaCacheService).createCalculation()!;
-        const createArray = (useInvertedIndexCache: boolean): ArrayValueObject => ArrayValueObject.create({
+        const createArray = (useInvertedIndexCache: boolean): ArrayValueObject => ArrayValueObject[createOwnedArray]({
             calculateValueList: transformToValueObject(values),
             rowCount: values.length,
             columnCount: 1,
@@ -449,6 +834,9 @@ describe('arrayValueObject test', () => {
             ['+.5', 0.5],
             ['007', 7],
             ['1.5e-2', 0.015],
+            ['572363714.5093731', 572363714.509373],
+            ['0.00001234567890123456', 0.0000123456789012345],
+            ['2.2250738585072014E-308', 0],
         ])('parses decimal formula number literals: %s', (token, expected) => {
             const value = ValueObjectFactory.createNumberLiteral(token, DateSystem.Date1904);
 

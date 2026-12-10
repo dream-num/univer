@@ -117,6 +117,9 @@ export interface IDialogProps {
      */
     onClose?: () => void;
 
+    /** Restore focus to the control that opened a programmatically controlled dialog. */
+    onCloseAutoFocus?: (event: Event) => void;
+
     showOk?: boolean;
     showCancel?: boolean;
 
@@ -282,6 +285,7 @@ export function Dialog(props: IDialogProps) {
         showCancel,
         onOpenChange,
         onClose,
+        onCloseAutoFocus,
         onOk,
         onCancel,
     } = props;
@@ -323,7 +327,7 @@ export function Dialog(props: IDialogProps) {
         if (!isOpen) {
             onClose?.();
         }
-    }, [onClose, onOpenChange]);
+    }, [mask, onClose, onOpenChange]);
 
     function handleClickClose() {
         onOpenChange?.(false);
@@ -337,6 +341,7 @@ export function Dialog(props: IDialogProps) {
             modal={mask !== false}
         >
             <DialogContent
+                aria-modal={mask || undefined}
                 ref={handleContentRef}
                 className={clsx(className, {
                     '!univer-animate-none': draggable,
@@ -344,7 +349,7 @@ export function Dialog(props: IDialogProps) {
                 style={{
                     ...style,
                     width: width ? (typeof width === 'number' ? `${width}px` : width) : undefined,
-                    maxWidth: width ? 'initial' : undefined,
+                    maxWidth: style?.maxWidth ?? (width ? '100%' : undefined),
                     ...(draggable
                         ? {
                             position: 'absolute',
@@ -357,11 +362,13 @@ export function Dialog(props: IDialogProps) {
                         }
                         : {}),
                 }}
+                restoreOpenerFocus={mask}
                 closable={closable}
                 mountContainer={mountContainer}
                 overlayClassName={overlayClassName}
                 dir={direction}
                 onClickClose={handleClickClose}
+                onCloseAutoFocus={onCloseAutoFocus}
                 onEscapeKeyDown={(e) => {
                     if (e.isComposing) {
                         e.preventDefault();
@@ -382,6 +389,7 @@ export function Dialog(props: IDialogProps) {
                 <DialogHeader
                     className={clsx({
                         '!univer-hidden': !title,
+                        'univer-pe-8': closable,
                     })}
                     data-drag-handle={draggable ? 'true' : undefined}
                     style={{

@@ -16,12 +16,12 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuItem, IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import { ICommandService, NamedStyleType, ThemeService, UniverInstanceType } from '@univerjs/core';
 import { SetTextSelectionsOperation } from '@univerjs/docs';
 import { UnitAction } from '@univerjs/protocol';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
 import { Observable } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import {
     DocCopyCommand,
     DocCopyCurrentParagraphCommand,
@@ -616,20 +616,6 @@ export function ParagraphMenuIndentDecreaseMenuItemFactory(accessor: IAccessor):
     };
 }
 
-export function ParagraphMenuDefaultTextColorMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    const defaultTextColor = accessor.get(ThemeService).getColorFromTheme('gray.900');
-
-    return {
-        id: `${SetInlineFormatTextColorCommand.id}.default`,
-        commandId: SetInlineFormatTextColorCommand.id,
-        type: MenuItemType.BUTTON,
-        icon: 'DefaultTextColorIcon',
-        title: 'docs-ui.paragraphMenu.defaultTextColor',
-        params: { value: defaultTextColor },
-        hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
-    };
-}
-
 export function ParagraphMenuNoBackgroundMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
     return {
         id: ResetInlineFormatTextBackgroundColorCommand.id,
@@ -651,17 +637,6 @@ export function ParagraphMenuResetTextColorMenuItemFactory(accessor: IAccessor):
         title: 'docs-ui.toolbar.resetColor',
         tooltip: 'docs-ui.toolbar.resetColor',
         params: () => ({ value: themeService.getColorFromTheme('gray.900') }),
-        hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
-    };
-}
-
-export function ParagraphMenuResetColorsMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return {
-        id: DOC_PARAGRAPH_T_RESET_COLORS_ID,
-        type: MenuItemType.BUTTON,
-        icon: 'PaintBucketDoubleIcon',
-        title: 'docs-ui.toolbar.resetColor',
-        tooltip: 'docs-ui.toolbar.resetColor',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
     };
 }

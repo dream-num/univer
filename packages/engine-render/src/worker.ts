@@ -14,6 +14,16 @@
  * limitations under the License.
  */
 
+export { getFontStyleString, resolveDocumentDefaultFont } from './basics/tools';
 export { setDocsCustomBlockRenderViewportProvider } from './components/docs/custom-block-render-viewport';
+export type { DocumentPageReferenceReader, IDocumentPageReferenceResult, IDocumentReferenceLayoutPage } from './components/docs/document-reference-layout';
+export { getDocumentReferenceLayoutResolver, registerDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
+export { registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
+export { resolveDocumentParagraphNumbering } from './components/docs/layout/block/paragraph/linebreaking';
+export { measureDocumentNoWrapTextWidth } from './components/docs/layout/doc-no-wrap-measure';
+export { getHeaderFooterReferenceOffsetMap } from './components/docs/layout/header-footer-reference-projection';
+export { formatNoteNumber, resolveNoteReferences } from './components/docs/layout/note-numbering';
 export { FontCache } from './components/docs/layout/shaping-engine/font-cache';
+export { getNumberUnitValue } from './components/docs/layout/tools';
+
 export { DocumentLayoutSession } from './worker-layout';

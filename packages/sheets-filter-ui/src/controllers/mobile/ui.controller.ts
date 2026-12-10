@@ -15,9 +15,11 @@
  */
 
 import type { Dependency } from '@univerjs/core';
+import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import { ICommandService, Inject, Injector, LocaleService, RxDisposable, UniverInstanceType } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import {
     ReCalcSheetsFilterMutation,
     RemoveSheetsFilterMutation,
@@ -31,7 +33,9 @@ import {
     ChangeFilterByOperation,
     CloseFilterPanelOperation,
     OpenFilterPanelOperation,
+    RequestOpenFilterPanelOperation,
 } from '../../commands/operations/sheets-filter.operation';
+import { ISheetsFilterPanelService } from '../../services/sheets-filter-panel.service';
 import { MobileSheetsFilterPanel } from '../../views/mobile/MobileSheetsFilterPanel';
 import { SheetsFilterRenderController } from '../../views/render-modules/sheets-filter.render-controller';
 
@@ -44,13 +48,15 @@ export class SheetsFilterUIMobileController extends RxDisposable {
         @IMessageService messageService: IMessageService,
         @IUIPartsService uiPartsService: IUIPartsService,
         @IRenderManagerService renderManagerService: IRenderManagerService,
-        @Inject(SheetsRenderService) sheetsRenderService: SheetsRenderService
+        @Inject(SheetsRenderService) sheetsRenderService: SheetsRenderService,
+        @ISheetsFilterPanelService private readonly _sheetsFilterPanelService: ISheetsFilterPanelService
     ) {
         super();
 
         [
             ChangeFilterByOperation,
             OpenFilterPanelOperation,
+            RequestOpenFilterPanelOperation,
             CloseFilterPanelOperation,
         ].forEach((command) => {
             this.disposeWithMe(commandService.registerCommand(command));
@@ -80,6 +86,21 @@ export class SheetsFilterUIMobileController extends RxDisposable {
                     content: localeService.t(content),
                 });
             }
+        }));
+        // The panel edits one column of one worksheet; close it when another worksheet becomes active,
+        // including when the switch is programmatic and therefore has no pointer interaction.
+        this.disposeWithMe(commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id !== SetWorksheetActiveOperation.id) {
+                return;
+            }
+
+            const params = commandInfo.params as ISetWorksheetActiveOperationParams | undefined;
+            const panelSheetId = this._sheetsFilterPanelService.filterModel?.subUnitId;
+            if (panelSheetId && params?.subUnitId === panelSheetId) {
+                return;
+            }
+
+            commandService.syncExecuteCommand(CloseFilterPanelOperation.id);
         }));
     }
 }

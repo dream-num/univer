@@ -17,7 +17,6 @@
 import type { IDrawingParam, IDrawingSearch } from '@univerjs/core';
 import { BooleanNumber, DrawingTypeEnum, Injector, JSON1 } from '@univerjs/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { DrawingManagerService, UnitDrawingService } from '../drawing-manager-impl.service';
 
 const unitId = 'unit';
@@ -463,6 +462,7 @@ describe('UnitDrawingService', () => {
             transform: { left: 1, top: 2 } as NonNullable<IDrawingParam['transform']>,
             transforms: [{ left: 3, top: 4 } as NonNullable<IDrawingParam['transform']>] as NonNullable<IDrawingParam['transforms']>,
             isMultiTransform: BooleanNumber.TRUE,
+            selectable: false,
             behindText: true,
             hidden: true,
         } as Partial<IDrawingParam>);
@@ -473,6 +473,7 @@ describe('UnitDrawingService', () => {
             transform: { left: 1, top: 2 },
             transforms: [{ left: 3, top: 4 }],
             isMultiTransform: BooleanNumber.TRUE,
+            selectable: false,
             behindText: true,
             hidden: true,
         });

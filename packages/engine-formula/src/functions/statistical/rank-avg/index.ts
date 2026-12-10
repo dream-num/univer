@@ -92,7 +92,7 @@ export class RankAvg extends BaseFunction {
             const numberValue = +numberObject.getValue();
             const orderValue = +orderObject.getValue();
 
-            if (Number.isNaN(numberValue) || Number.isNaN(orderValue)) {
+            if (orderObject.isString() || Number.isNaN(numberValue) || Number.isNaN(orderValue)) {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
@@ -152,7 +152,7 @@ export class RankAvg extends BaseFunction {
                 return false;
             }
 
-            if (_refObject.isNull() || _refObject.isBoolean()) {
+            if (_refObject.isNull() || _refObject.isBoolean() || (!_refObject.isNumber())) {
                 return true;
             }
 

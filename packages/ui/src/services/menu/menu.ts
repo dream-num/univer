@@ -50,6 +50,8 @@ interface IMenuItemBase<TLocaleKey extends string, TValue> {
      */
     commandId?: string;
 
+    /** Keep keyboard focus on the trigger when a toolbar action opens its own UI. */
+    keepFocusOnTrigger?: boolean;
     subId?: string;
     title?: TLocaleKey;
     description?: string;
@@ -87,6 +89,11 @@ export interface IValueOption<TLocaleKey extends string = string, TValue = undef
     style?: object;
     disabled?: boolean;
     commandId?: string;
+}
+
+export function isSingleEmbeddedMenuPanel(options: readonly IValueOption[]) {
+    const label = options.length === 1 ? options[0].label : undefined;
+    return typeof label === 'object' && label?.hoverable === false && label.props?.embedded === true;
 }
 
 export interface ICustomComponentProps<T> {

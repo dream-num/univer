@@ -14,28 +14,10 @@
  * limitations under the License.
  */
 
-import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { ErrorType } from '../../../basics/error-type';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-
-interface IRefType {
-    refHasError: boolean;
-    refErrorObject: ErrorValueObject;
-    refNumbers: number[];
-}
-
-function isSameRankNumber(left: number, right: number): boolean {
-    if (left === right || Number.isInteger(left) || Number.isInteger(right)) {
-        return left === right;
-    }
-    const scale = Math.max(1, Math.abs(left), Math.abs(right));
-    return Math.abs(left - right) <= Number.EPSILON * scale * 2;
-}
+import { calculateEqualRank } from '../equal-rank';
 
 export class RankEq extends BaseFunction {
     override minParams = 2;
@@ -47,116 +29,6 @@ export class RankEq extends BaseFunction {
     override lazyIfReferenceArrayArgumentIndexes = [1];
 
     override calculate(number: FunctionVariantType, ref: FunctionVariantType, order?: FunctionVariantType): BaseValueObject {
-        let _number = number;
-
-        if (_number.isReferenceObject()) {
-            _number = (_number as BaseReferenceObject).toArrayValueObject();
-        }
-
-        const { refHasError, refErrorObject, refNumbers } = this._checkRefReferenceObject(ref);
-
-        let _order = order ?? NumberValueObject.create(0);
-
-        if (_order.isReferenceObject()) {
-            _order = (_order as BaseReferenceObject).toArrayValueObject();
-        }
-
-        const maxRowLength = Math.max(
-            _number.isArray() ? (_number as ArrayValueObject).getRowCount() : 1,
-            _order.isArray() ? (_order as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            _number.isArray() ? (_number as ArrayValueObject).getColumnCount() : 1,
-            _order.isArray() ? (_order as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const numberArray = expandArrayValueObject(maxRowLength, maxColumnLength, _number as BaseValueObject, ErrorValueObject.create(ErrorType.NA));
-        const orderArray = expandArrayValueObject(maxRowLength, maxColumnLength, _order as BaseValueObject, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = numberArray.map((numberObject, rowIndex, columnIndex) => {
-            const orderObject = orderArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            if (!number.isReferenceObject() && (number as BaseValueObject).isNull()) {
-                return ErrorValueObject.create(ErrorType.NA);
-            }
-
-            if (refHasError) {
-                return refErrorObject;
-            }
-
-            if (orderObject.isError()) {
-                return orderObject;
-            }
-
-            const numberValue = +numberObject.getValue();
-            const orderValue = +orderObject.getValue();
-
-            if (Number.isNaN(numberValue) || Number.isNaN(orderValue)) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            const refOrderNumbers = [...refNumbers].sort((a, b) => !orderValue ? b - a : a - b);
-
-            const result = refOrderNumbers.findIndex((refNumber) => isSameRankNumber(refNumber, numberValue));
-
-            if (result === -1) {
-                return ErrorValueObject.create(ErrorType.NA);
-            }
-
-            return NumberValueObject.create(result + 1);
-        });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
-    }
-
-    private _checkRefReferenceObject(ref: FunctionVariantType): IRefType {
-        let refHasError = false;
-        let refErrorObject = ErrorValueObject.create(ErrorType.NA);
-        const refNumbers: number[] = [];
-
-        if (!ref.isReferenceObject() && !ref.isArray()) {
-            return {
-                refHasError: true,
-                refErrorObject,
-                refNumbers,
-            };
-        }
-
-        const _ref = ref.isReferenceObject()
-            ? (ref as BaseReferenceObject).toArrayValueObject()
-            : ref as ArrayValueObject;
-
-        _ref.iterator((refObject) => {
-            const _refObject = refObject as BaseValueObject;
-
-            if (_refObject.isError()) {
-                refHasError = true;
-                refErrorObject = _refObject as ErrorValueObject;
-                return false;
-            }
-
-            if (_refObject.isNull() || _refObject.isBoolean()) {
-                return true;
-            }
-
-            const refValue = +_refObject.getValue();
-
-            if (Number.isNaN(refValue)) {
-                return true;
-            }
-
-            refNumbers.push(refValue);
-        });
-
-        return {
-            refHasError,
-            refErrorObject,
-            refNumbers,
-        };
+        return calculateEqualRank(number, ref, order);
     }
 }

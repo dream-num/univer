@@ -19,15 +19,15 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-thread-comment-ui': {
         panel: {
-            title: 'Manajemen Komentar',
+            title: 'Manajemen komentar',
         },
         permission: {
             commentErr: 'Anda tidak memiliki izin untuk menggunakan komentar.',
         },
         menu: {
-            addComment: 'Tambah Komentar',
-            openComments: 'Buka Komentar',
-            commentManagement: 'Manajemen Komentar',
+            addComment: 'Tambah komentar',
+            openComments: 'Buka komentar',
+            commentManagement: 'Manajemen komentar',
         },
     },
 };

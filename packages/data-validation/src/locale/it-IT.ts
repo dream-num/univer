@@ -19,14 +19,14 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'data-validation': {
         operators: {
-            between: 'tra',
-            greaterThan: 'maggiore di',
-            greaterThanOrEqual: 'maggiore o uguale a',
-            lessThan: 'minore di',
-            lessThanOrEqual: 'minore o uguale a',
-            equal: 'uguale a',
-            notEqual: 'diverso da',
-            notBetween: 'non tra',
+            between: 'Tra',
+            greaterThan: 'Maggiore di',
+            greaterThanOrEqual: 'Maggiore o uguale a',
+            lessThan: 'Minore di',
+            lessThanOrEqual: 'Minore o uguale a',
+            equal: 'Uguale a',
+            notEqual: 'Diverso da',
+            notBetween: 'Non tra',
         },
         ruleName: {
             between: 'È tra {FORMULA1} e {FORMULA2}',

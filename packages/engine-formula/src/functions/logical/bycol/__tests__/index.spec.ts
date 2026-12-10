@@ -15,46 +15,32 @@
  */
 
 import type { Injector } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
-import { IFunctionService } from '../../../../services/function.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { FUNCTION_NAMES_META } from '../../../meta/function-names';
-import { Multiply } from '../../../meta/multiply';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { getObjectValue } from '../../../util';
-import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Lambda } from '../../lambda';
-import { Bycol } from '../index';
 
 describe('Test bycol', () => {
-    // const testFunction = new Bycol(FUNCTION_NAMES_LOGICAL.BYCOL);
     let get: Injector['get'];
     let lexer: Lexer;
     let astTreeBuilder: AstTreeBuilder;
     let interpreter: Interpreter;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed();
+        const testBed = createIndexedFormulaTestBed();
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
-
-        functionService.registerExecutors(
-            new Bycol(FUNCTION_NAMES_LOGICAL.BYCOL),
-            new Lambda(FUNCTION_NAMES_LOGICAL.LAMBDA),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY)
-        );
     });
 
     describe('normal', () => {
@@ -69,7 +55,7 @@ describe('Test bycol', () => {
             lexerNode = lexer.treeBuilder('=BYCOL(1,LAMBDA(x,x*2))');
             astNode = astTreeBuilder.parse(lexerNode as LexerNode);
             result = await interpreter.executeAsync(generateExecuteAstNodeData(astNode as BaseAstNode));
-            expect(getObjectValue(result)).toStrictEqual(2);
+            expect(getObjectValue(result)).toStrictEqual([[2]]);
 
             lexerNode = lexer.treeBuilder('=BYCOL({1,2,3;4,5,6},LAMBDA(x,x*2))');
             astNode = astTreeBuilder.parse(lexerNode as LexerNode);

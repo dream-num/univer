@@ -17,7 +17,6 @@
 import type { ICellWithCoord, IRangeWithCoord, Nullable, ThemeService } from '@univerjs/core';
 import type { IObjectFullState, IRectProps, Scene, SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ISelectionStyle, ISelectionWidgetConfig, ISelectionWithCoord } from '@univerjs/sheets';
-import type { ISelectionShapeExtensionOption } from './selection-shape-extension';
 import { ColorKit, Disposable, RANGE_TYPE, Rectangle, toDisposable, Tools } from '@univerjs/core';
 import { cancelRequestFrame, DashedRect, FIX_ONE_PIXEL_BLUR_OFFSET, Group, Rect, requestNewFrame, TRANSFORM_CHANGE_OBSERVABLE_TYPE } from '@univerjs/engine-render';
 import {
@@ -25,7 +24,7 @@ import {
     SELECTION_CONTROL_BORDER_BUFFER_WIDTH,
 } from '@univerjs/sheets';
 import { BehaviorSubject, Subject } from 'rxjs';
-
+import type { ISelectionShapeExtensionOption } from './selection-shape-extension';
 import { SHEET_COMPONENT_HEADER_SELECTION_LAYER_INDEX, SHEET_COMPONENT_SELECTION_LAYER_INDEX } from '../../common/keys';
 import { genNormalSelectionStyle } from './const';
 import { SelectionRenderModel } from './selection-render-model';
@@ -251,6 +250,7 @@ export class SelectionControl extends Disposable {
 
         this._widgetRects = this._initialWidget();
         this._selectionShapeGroup = new Group(SELECTION_MANAGER_KEY.Selection + zIndex, ...shapes, ...this._widgetRects);
+        this._selectionShapeGroup.combineLargeTranslations = true;
         this._selectionShapeGroup.hide();
         this._selectionShapeGroup.evented = false;
         this._selectionShapeGroup.zIndex = zIndex;
@@ -292,6 +292,7 @@ export class SelectionControl extends Disposable {
         );
 
         this._rowHeaderGroup.hide();
+        this._rowHeaderGroup.combineLargeTranslations = true;
         this._rowHeaderGroup.evented = false;
         this._rowHeaderGroup.zIndex = zIndex;
 
@@ -312,6 +313,7 @@ export class SelectionControl extends Disposable {
         );
 
         this._columnHeaderGroup.hide();
+        this._columnHeaderGroup.combineLargeTranslations = true;
         this._columnHeaderGroup.evented = false;
         this._columnHeaderGroup.zIndex = zIndex;
 

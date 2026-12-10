@@ -463,11 +463,14 @@ describe('render primitive raster cache', () => {
         cache.draw(ctx, () => ctx.fillText('Merged title', 10, 20));
     }
 
-    it('preserves the native text transform when matrix readback loses precision', () => {
+    it.each([
+        { primitive: 'text', draw: text, y: 20.987654321 },
+        { primitive: 'distant gridline', draw: line, y: -52_498_258.5 },
+    ])('preserves the native $primitive transform when matrix readback loses precision', ({ draw, y }) => {
         const implementation = vi.mocked(native.getTransform).getMockImplementation()!;
         const getTransform = implementation.bind(native);
         const image = vi.spyOn(native, 'drawImage');
-        native.setTransform(1.1, 0, 0, 1.1, 10.123456789, 20.987654321);
+        native.setTransform(1.1, 0, 0, 1.1, 10.123456789, y);
         const before = getTransform();
         // Native Canvas matrix readback can round values retained by its save stack.
         const readback = vi.spyOn(native, 'getTransform').mockImplementation(() => {
@@ -484,7 +487,7 @@ describe('render primitive raster cache', () => {
 
         try {
             for (let index = 0; index < 2; index++) {
-                text();
+                draw();
                 expect(getTransform()).toEqual(before);
             }
             expect(image).toHaveBeenCalledTimes(2);

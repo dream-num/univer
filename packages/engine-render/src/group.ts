@@ -20,6 +20,7 @@ import type { CURSOR_TYPE } from './basics/const';
 import type { IViewportInfo } from './basics/vector2';
 import type { UniverRenderingContext } from './context';
 import { BaseObject } from './base-object';
+import { hasLargeCanvasTranslation } from './basics/canvas-transform';
 import { RENDER_CLASS_TYPE } from './basics/const';
 import { getGroupState, transformObjectOutOfGroup } from './basics/group-transform';
 import { isString } from './basics/tools';
@@ -27,6 +28,8 @@ import { isString } from './basics/tools';
 export class Group extends BaseObject {
     protected _objects: BaseObject[] = [];
     protected _selfSizeMode = false;
+    /** Compose distant sheet positions with the viewport before submitting them to Canvas. */
+    combineLargeTranslations = false;
 
     constructor(key?: string, ...objects: BaseObject[]) {
         super(key);
@@ -233,7 +236,13 @@ export class Group extends BaseObject {
         ctx.save();
         const m = this.transform.getMatrix();
 
-        ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        if (this.combineLargeTranslations && hasLargeCanvasTranslation(m[4], m[5])
+            && m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1) {
+            const { a, b, c, d, e, f } = ctx.getTransform();
+            ctx.setTransform(a, b, c, d, a * m[4] + c * m[5] + e, b * m[4] + d * m[5] + f);
+        } else {
+            ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        }
         const objects = this.getObjectsByOrder();
 
         for (let i = 0; i < objects.length; i++) {

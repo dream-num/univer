@@ -30,8 +30,12 @@ export abstract class BaseSheetValidator extends BaseDataValidator {
             return this.localeService.t<LocaleKey>(OperatorTitleMap.NONE, this.titleStr);
         }
 
-        const ruleName = this.localeService.t<LocaleKey>(OperatorTitleMap[rule.operator], rule.formula1 ?? '', rule.formula2 ?? '');
-        return `${this.titleStr} ${ruleName}`;
+        return this.localeService.t<LocaleKey>(
+            OperatorTitleMap[rule.operator],
+            rule.formula1 ?? '',
+            rule.formula2 ?? '',
+            this.titleStr
+        );
     }
 
     override generateRuleErrorMessage(rule: IDataValidationRuleBase, _position: ISheetLocationBase) {

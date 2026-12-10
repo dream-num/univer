@@ -69,7 +69,7 @@ describe('DecimalValidator', () => {
         localeService.setDirection('ltr');
         const validator = testBed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.DECIMAL) as DecimalValidator;
         const rule = { ...BETWEEN_0_AND_100, formula1: '="{1} $&"', formula2: '85' };
-        expect(validator.generateRuleName(rule)).toBe('Number Is between ="{1} $&" and 85');
+        expect(validator.generateRuleName(rule)).toBe('Number is between ="{1} $&" and 85');
         expect(validator.generateRuleErrorMessage(rule, {
             unitId: 'test',
             subUnitId: 'sheet1',

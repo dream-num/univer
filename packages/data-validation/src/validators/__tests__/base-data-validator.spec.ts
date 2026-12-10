@@ -137,14 +137,14 @@ describe('data validator behavior', () => {
                         notEqual: 'not equal',
                     },
                     ruleName: {
-                        between: 'up to {1} from {0}',
-                        equal: 'equal to {0}',
-                        greaterThan: 'greater than {0}',
-                        greaterThanOrEqual: 'greater than or equal to {0}',
-                        lessThan: 'less than {0}',
-                        lessThanOrEqual: 'less than or equal to {0}',
-                        notBetween: 'not between {0} and {1}',
-                        notEqual: 'not equal to {0}',
+                        between: 'up to {1} from {0} ({2})',
+                        equal: 'equal to {0} ({2})',
+                        greaterThan: 'greater than {0} ({2})',
+                        greaterThanOrEqual: 'greater than or equal to {0} ({2})',
+                        lessThan: 'less than {0} ({2})',
+                        lessThanOrEqual: 'less than or equal to {0} ({2})',
+                        notBetween: 'not between {0} and {1} ({2})',
+                        notEqual: 'not equal to {0} ({2})',
                         legal: 'Legal {0}',
                     },
                     errorMsg: {
@@ -202,7 +202,7 @@ describe('data validator behavior', () => {
             'not equal',
         ]);
         expect(validator.titleStr).toBe('Number');
-        expect(validator.generateRuleName(createRule())).toBe('Number up to 5 from 1');
+        expect(validator.generateRuleName(createRule())).toBe('up to 5 from 1 (Number)');
         expect(validator.generateRuleName(createRule({ operator: undefined }))).toBe('Legal Number');
         expect(validator.generateRuleErrorMessage(createRule({ operator: DataValidationOperator.LESS_THAN, formula1: '10' }), {
             row: 0,

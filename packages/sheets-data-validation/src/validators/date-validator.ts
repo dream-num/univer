@@ -175,8 +175,12 @@ export class DateValidator extends BaseSheetValidator {
             return this.localeService.t<LocaleKey>(DateOperatorTitleMap.NONE);
         }
 
-        const ruleName = this.localeService.t<LocaleKey>(DateOperatorTitleMap[rule.operator], rule.formula1 ?? '', rule.formula2 ?? '');
-        return `${this.titleStr} ${ruleName}`;
+        return this.localeService.t<LocaleKey>(
+            DateOperatorTitleMap[rule.operator],
+            rule.formula1 ?? '',
+            rule.formula2 ?? '',
+            this.titleStr
+        );
     }
 
     override generateRuleErrorMessage(rule: IDataValidationRuleBase, pos: ISheetLocationBase) {

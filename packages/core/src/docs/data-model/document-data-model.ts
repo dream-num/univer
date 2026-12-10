@@ -117,6 +117,39 @@ function createDocumentSnapshot(snapshot: Partial<IDocumentData>): IDocumentData
     return mergedSnapshot;
 }
 
+// With the drawing plugin absent, its saved geometry must follow explicit additions and removals.
+// Leave resource-only legacy drawings intact until they are materialized by their owner.
+function syncStoredDrawingMembership(snapshot: IDocumentData, ids: string[]): void {
+    const resources = snapshot.resources;
+    if (!resources) return;
+    const stored = resources.find((entry) => entry.name === 'DOC_DRAWING_PLUGIN');
+    if (!stored?.data) return;
+    let resource: { data: IDrawings; order: string[] };
+    try {
+        resource = JSON.parse(stored.data);
+    } catch {
+        return;
+    }
+    if (!resource?.data || typeof resource.data !== 'object' || !Array.isArray(resource.order)) return;
+    const geometries = new Map(Object.entries(resource.data));
+    for (const id of ids) {
+        const drawing = snapshot.drawings?.[id];
+        if (drawing) {
+            const { textBox, ...geometry } = drawing;
+            geometries.set(id, geometry);
+        } else {
+            geometries.delete(id);
+        }
+    }
+    const order = new Set(snapshot.drawingsOrder);
+    for (const id of resource.order) {
+        if (geometries.has(id)) order.add(id);
+    }
+    resource.data = Object.fromEntries(geometries);
+    resource.order = [...order];
+    snapshot.resources = resources.map((entry) => entry === stored ? { ...entry, data: JSON.stringify(resource) } : entry);
+}
+
 interface IDrawingUpdateConfig {
     left: number;
     top: number;
@@ -468,10 +501,12 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         const previousNotes = this.snapshot.notes;
         const previousDrawings = this.snapshot.drawings;
         const changedNotes = new Set<string>();
+        const drawingMembership: string[] = [];
         let changedInheritedNoteStyles = false;
         const cursor = JSON1.type.readCursor(actions);
         cursor.traverse(null, () => {
             const path = cursor.getPath();
+            if (path[0] === 'drawings' && path.length === 2 && typeof path[1] === 'string') drawingMembership.push(path[1]);
             if (path[0] === 'notes' && typeof path[1] === 'string') {
                 changedNotes.add(path[1]);
             }
@@ -483,6 +518,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         this.snapshot = JSONX.apply(this.snapshot, Tools.deepClone(actions)) as unknown as IDocumentData;
         this._markMutation();
         if (changedInheritedNoteStyles) this._clearDrawingTextModels();
+        if (drawingMembership.length) syncStoredDrawingMembership(this.snapshot, drawingMembership);
         if (previousDrawings !== this.snapshot.drawings) {
             for (const [id, entry] of this._drawingTextModels) {
                 if (!getDrawingTextId(this.snapshot, id)) {

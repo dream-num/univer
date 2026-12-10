@@ -15,7 +15,7 @@
  */
 
 import type { IParagraph } from '@univerjs/core';
-import { CustomRangeType, DataStreamTreeTokenType, SpecialCharacterKind } from '@univerjs/core';
+import { CustomRangeType, DataStreamTreeTokenType, SpecialCharacterKind, Tools } from '@univerjs/core';
 import type { ISectionBreakConfig } from '../../../../../basics/interfaces';
 import type { DataStreamTreeNode } from '../../../view-model/data-stream-tree-node';
 import type { DocumentViewModel } from '../../../view-model/document-view-model';
@@ -100,13 +100,16 @@ export function ArabicHandler(
 ) {
     const config = getFontCreateConfig(index, viewModel, paragraphNode, sectionBreakConfig, paragraph);
     const start = paragraphNode.contentStartIndex + index;
-    const run = viewModel.getTextRun(start);
-    // Canvas shapes joined letters together, but each differently formatted run needs its own font.
-    const limit = run ? Math.min(charArray.length, run.ed - start) : charArray.length;
+    let run = viewModel.getTextRun(start);
     let step = 0;
-    while (step < limit && hasArabic(charArray[step])) {
-        if (!run && step > 0 && viewModel.getTextRun(start + step)) {
-            break;
+    while (step < charArray.length && hasArabic(charArray[step])) {
+        if (step && (!run || start + step >= run.ed)) {
+            const next = viewModel.getTextRun(start + step);
+            if (next !== run) {
+                const font = getFontCreateConfig(index + step, viewModel, paragraphNode, sectionBreakConfig, paragraph);
+                if (!Tools.diffValue(font.fontStyle, config.fontStyle)) break;
+                run = next;
+            }
         }
         step++;
     }

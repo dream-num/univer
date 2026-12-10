@@ -5635,7 +5635,7 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
-    it('DOCX golden e2e keeps a nested table in the outer cell skeleton', () => {
+    it.each([false, true])('lays out a nested table in its containing cell (percentage: %s)', (percentage) => {
         const measureSpy = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string) => ({
             width: text.length * 8,
             fontBoundingBoxAscent: 8,
@@ -5663,7 +5663,7 @@ describe('doc skeleton', () => {
             }],
             tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }],
         });
-        const documentModel = new DocumentDataModel({
+        const { injector, viewModel, dataModel } = createParagraphLayoutTestBed('', {
             id: 'nested-table-skeleton',
             body: {
                 dataStream,
@@ -5674,11 +5674,18 @@ describe('doc skeleton', () => {
                 sectionBreaks: [{ sectionId: 'body', startIndex: dataStream.length - 1 }],
             },
             tableSource: {
-                outer: table('outer', 280),
-                inner: table('inner', 240),
+                outer: { ...table('outer', 280), cellMargin: { start: { v: 8 }, end: { v: 16 } } },
+                inner: {
+                    ...table('inner', 240),
+                    ...(percentage && {
+                        size: { type: TableSizeType.SPECIFIED, width: { u: NumberUnitType.PERCENT, v: 50 } },
+                        cellMargin: { start: { v: 5 }, end: { v: 10 } },
+                    }),
+                },
             },
             documentStyle: {
                 documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '14' },
                 pageSize: { width: 320, height: 400 },
                 marginTop: 20,
                 marginBottom: 20,
@@ -5686,9 +5693,7 @@ describe('doc skeleton', () => {
                 marginRight: 20,
             },
         });
-        const univer = new Univer();
-        const localeService = univer.__getInjector().get(LocaleService);
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(documentModel), localeService);
+        const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
 
         skeleton.calculate();
 
@@ -5699,12 +5704,14 @@ describe('doc skeleton', () => {
         const outerCellLines = outerCell!.sections[0].columns[0].lines;
         const innerAnchorLine = outerCellLines.find((line) => line.paragraphIndex === innerStart + inner.length);
         const innerSkeleton = outerCell!.skeTables.get('inner')!;
+        expect(innerSkeleton.width).toBeCloseTo(percentage ? 128 : 240);
         expect(innerAnchorLine?.lineHeight).toBe(0);
         expect(innerAnchorLine?.top).toBeCloseTo(innerSkeleton.top + innerSkeleton.height);
         expect(outerCellLines.filter((line) => line !== innerAnchorLine).every((line) => line.lineHeight > 0)).toBe(true);
 
         skeleton.dispose();
-        univer.dispose();
+        viewModel.dispose();
+        dataModel.dispose();
         measureSpy.mockRestore();
     });
 
@@ -5993,7 +6000,7 @@ describe('doc skeleton', () => {
     });
 
     it.each([false, true].flatMap((incremental) => [false, true].map((movesColumn) => ({ incremental, movesColumn }))))(
-        'sizes a centered percentage table to its starting Word column (incremental: $incremental, moves: $movesColumn)',
+        'centers a percentage table in its destination column using the narrowest column for width (incremental: $incremental, moves: $movesColumn)',
         ({ incremental, movesColumn }) => {
             mockCanvasTextMetrics();
             const T = DataStreamTreeTokenType;
@@ -6004,8 +6011,7 @@ describe('doc skeleton', () => {
             const dataStream = movesColumn
                 ? `${beforeTable}${table}\r\n`
                 : `${table}\r${T.COLUMN_BREAK}Right column\r\n`;
-            const univer = new Univer();
-            const model = new DocumentDataModel({
+            const { injector, viewModel, dataModel } = createParagraphLayoutTestBed('', {
                 id: 'column-percentage-table',
                 body: {
                     dataStream,
@@ -6062,8 +6068,7 @@ describe('doc skeleton', () => {
                     marginRight: 20,
                 },
             });
-            const viewModel = new DocumentViewModel(model);
-            const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+            const skeleton = DocumentSkeleton.create(viewModel, injector.get(LocaleService));
             try {
                 if (incremental) {
                     completeIncrementalLayout(skeleton);
@@ -6073,13 +6078,12 @@ describe('doc skeleton', () => {
                 const [page] = skeleton.getSkeletonData()!.pages;
                 const layout = page.skeTables.get('table')!;
                 const [, rightColumn] = page.sections[0].columns;
+                expect(layout.width).toBeCloseTo(103.88);
                 if (movesColumn) {
-                    expect(layout.width).toBeCloseTo(166.208);
                     expect(layout.top).toBe(0);
-                    expect(layout.left).toBeCloseTo(116.896);
+                    expect(layout.left).toBeCloseTo(rightColumn.left + (rightColumn.width - layout.width) / 2);
                     return;
                 }
-                expect(layout.width).toBeCloseTo(103.88);
                 expect(layout.left).toBeCloseTo(-1.94);
                 expect(page.marginLeft + layout.left).toBeGreaterThan(0);
                 expect(layout.left + layout.width).toBeLessThan(rightColumn.left);
@@ -6089,8 +6093,7 @@ describe('doc skeleton', () => {
             } finally {
                 skeleton.dispose();
                 viewModel.dispose();
-                model.dispose();
-                univer.dispose();
+                dataModel.dispose();
             }
         }
     );
@@ -10937,7 +10940,12 @@ describe('doc skeleton', () => {
         }
     });
 
-    it.each([ObjectRelativeFromH.PAGE, ObjectRelativeFromH.MARGIN])('measures percentage-width wrapped tables relative to %s against page body width in multi-column sections', (relativeFromH) => {
+    it.each([
+        { relativeFromH: ObjectRelativeFromH.PAGE, mode: '15', expectedWidth: 60 },
+        { relativeFromH: ObjectRelativeFromH.MARGIN, mode: '15', expectedWidth: 60 },
+        { relativeFromH: ObjectRelativeFromH.PAGE, mode: '14', expectedWidth: 69 },
+        { relativeFromH: ObjectRelativeFromH.MARGIN, mode: '14', expectedWidth: 69 },
+    ])('uses the section percentage basis for a wrapped table ($relativeFromH, Word mode $mode)', ({ relativeFromH, mode, expectedWidth }) => {
         mockCanvasTextMetrics();
         const T = DataStreamTreeTokenType;
         const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
@@ -10952,8 +10960,8 @@ describe('doc skeleton', () => {
                         startIndex: dataStream.length - 1,
                         sectionId: 'body-s',
                         columnProperties: [
-                            { width: 100, paddingEnd: 20 },
-                            { width: 160, paddingEnd: 0 },
+                            { width: 160, paddingEnd: 20 },
+                            { width: 100, paddingEnd: 0 },
                         ],
                     },
                 ],
@@ -10970,7 +10978,8 @@ describe('doc skeleton', () => {
                         positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
                     },
                     dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
-                    size: { type: TableSizeType.SPECIFIED, width: { v: 100, u: NumberUnitType.PERCENT } },
+                    cellMargin: { start: { v: 5 }, end: { v: 10 } },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 60, u: NumberUnitType.PERCENT } },
                     tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
                     tableRows: [{
                         tableCells: [{}],
@@ -10980,6 +10989,7 @@ describe('doc skeleton', () => {
             },
             documentStyle: {
                 documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: mode },
                 pageSize: { width: 320, height: 240 },
                 marginTop: 20,
                 marginBottom: 20,
@@ -10991,7 +11001,7 @@ describe('doc skeleton', () => {
         try {
             skeleton.calculate();
             const table = skeleton.getSkeletonData()!.pages[0].skeTables.get('wide-float')!;
-            expect(table.width).toBeCloseTo(280);
+            expect(table.width).toBeCloseTo(expectedWidth);
         } finally {
             skeleton.dispose();
             bed.viewModel.dispose();

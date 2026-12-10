@@ -2345,7 +2345,6 @@ function _lineOperator(
     );
 
     const pendingTableInLine = skeTablesInParagraph?.find((item) => !item.hasPositioned);
-    const hadPendingTableFloatCache = pendingTableInLine != null && ctx.floatObjectsCache.has(pendingTableInLine.tableId);
     if (skeTablesInParagraph != null && skeTablesInParagraph.length > 0) {
         needOpenNewPageByTableLayout = _updateAndPositionTable(ctx, lineTop + spaceBeforeTable, lineHeight, lastPage, pages, column, section, skeTablesInParagraph, paragraphConfig.paragraphIndex, sectionBreakConfig, pDrawingAnchor?.get(paragraphIndex)?.top);
     }
@@ -2404,12 +2403,15 @@ function _lineOperator(
     const lineOverflowsSection = !clipsSameParagraphInlineDrawing &&
         _getLineOverflowHeight(lastPage, paragraphConfig, glyphGroup, isParagraphFirstShapedText, lineMetrics, lineHeight) + newLineTop - availableSectionHeight > lineOverflowTolerance;
 
-    if (
-        (lineOverflowsSection &&
-            (column.lines.length > 0 || initialFootnoteTop > 0 || section.top > 0 || (lastPage.footnoteHeight ?? 0) > 0 || footnoteBodyLimit === -1) &&
-            lastPage.sections.length > 0) ||
-        needOpenNewPageByTableLayout
-    ) {
+    const moveLineToNextColumn = lineOverflowsSection &&
+        (column.lines.length > 0 || initialFootnoteTop > 0 || section.top > 0 || (lastPage.footnoteHeight ?? 0) > 0 || footnoteBodyLimit === -1) &&
+        lastPage.sections.length > 0;
+    // A rejected float must not invalidate text on the page it is about to leave.
+    if ((!moveLineToNextColumn || needOpenNewPageByTableLayout) && pendingTableInLine?.hasPositioned &&
+        !pendingTableInLine.isSlideTable && pendingTableInLine.table.tableSource.textWrap === TableTextWrapType.WRAP) {
+        _checkWrapTableRelayout(ctx, pendingTableInLine.table, column, paragraphIndex, pendingTableInLine.tableId);
+    }
+    if (moveLineToNextColumn || needOpenNewPageByTableLayout) {
         // Cell after-spacing contributes to the fragment's height when it fits.
         // Never let a trial next paragraph inflate the fragment beyond its capacity.
         const keepCellAfterSpacing = lastPage.type === DocumentSkeletonPageType.CELL && preLine != null &&
@@ -2435,9 +2437,6 @@ function _lineOperator(
             lastPage.skeTables.delete(pendingTableInLine.tableId);
             pendingTableInLine.table.parent = undefined;
             pendingTableInLine.hasPositioned = false;
-            if (!hadPendingTableFloatCache && ctx.floatObjectsCache.get(pendingTableInLine.tableId)?.page === lastPage) {
-                ctx.floatObjectsCache.delete(pendingTableInLine.tableId);
-            }
         }
         setColumnFullState(column, true);
         _columnOperator(
@@ -2958,6 +2957,8 @@ function _updateAndPositionTable(
                 _checkWrapTableRelayout(ctx, firstTable, column, paragraphIndex, tableId);
             }
 
+            // The first published slice supersedes an intact table retained for text wrapping.
+            page.skeTables.delete(tableId);
             page.skeTables.set(firstTable.tableId, firstTable);
             firstTable.parent = page;
             ctx.footnoteLayout?.getTableBodyLimit(page, pages, sectionBreakConfig, firstTable);
@@ -2983,10 +2984,6 @@ function _updateAndPositionTable(
 
         return true;
     } else {
-        if (hasWrapTablePosition) {
-            _checkWrapTableRelayout(ctx, table, column, paragraphIndex, tableId);
-        }
-
         page.skeTables.set(tableId, table);
         table.parent = page;
         ctx.footnoteLayout?.getTableBodyLimit(page, pages, sectionBreakConfig, table);

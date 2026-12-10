@@ -107,10 +107,12 @@ describe('cell replacement', () => {
         expect(replacement.v).toBeCloseTo(45482 + 51870 / 86400, 9);
     });
 
-    it('preserves hidden milliseconds when only the date changes in a datetime format', () => {
-        const pattern = 'yyyy-mm-dd hh:mm:ss';
+    it('preserves hidden milliseconds when non-second fields change in time or datetime formats', () => {
         const context = options();
-        for (const [seconds, expectedDisplay] of [[48270.125, '2024-07-09 13:24:30'], [48270.625, '2024-07-09 13:24:31']] as const) {
+        for (const [pattern, seconds, expectedDisplay] of [
+            ['yyyy-mm-dd hh:mm:ss', 48270.125, '2024-07-09 13:24:30'],
+            ['yyyy-mm-dd hh:mm:ss', 48270.625, '2024-07-09 13:24:31'],
+        ] as const) {
             const cell = { v: 45482 + seconds / 86400, t: CellValueType.NUMBER };
             const edit = serializeCellForReplace(cell, pattern, context)!;
             expect(edit.text).toBe(expectedDisplay);
@@ -118,11 +120,22 @@ describe('cell replacement', () => {
             const yearOnly = buildReplacedCellData(edit.text.replace('2024', '2025'), cell, pattern, edit, context);
             expect(yearOnly.v).toBeCloseTo(45847 + seconds / 86400, 9);
             expect(yearOnly.t).toBe(CellValueType.NUMBER);
+
+            const hourOnly = buildReplacedCellData(edit.text.replace('13:', '14:'), cell, pattern, edit, context);
+            expect(hourOnly.v).toBeCloseTo(45482 + (seconds + 3600) / 86400, 9);
+            expect(hourOnly.t).toBe(CellValueType.NUMBER);
         }
 
-        const cell = { v: 45482 + 48270.125 / 86400, t: CellValueType.NUMBER };
-        const edit = serializeCellForReplace(cell, pattern, context)!;
-        expect(buildReplacedCellData('2024-07-09 13:24:35', cell, pattern, edit, context).v).toBeCloseTo(45482 + 48275 / 86400, 9);
-        expect(buildReplacedCellData('2025-07-09 13:24:30.000', cell, pattern, edit, context).v).toBeCloseTo(45847 + 48270 / 86400, 9);
+        const timeCell = { v: 45482 + 48270.125 / 86400, t: CellValueType.NUMBER };
+        const timeEdit = serializeCellForReplace(timeCell, 'hh:mm:ss', context)!;
+        expect(timeEdit.text).toBe('13:24:30');
+        expect(buildReplacedCellData('14:24:30', timeCell, 'hh:mm:ss', timeEdit, context).v).toBeCloseTo(45482 + 51870.125 / 86400, 9);
+        expect(buildReplacedCellData('13:25:30', timeCell, 'hh:mm:ss', timeEdit, context).v).toBeCloseTo(45482 + 48330.125 / 86400, 9);
+        expect(buildReplacedCellData('13:24:35', timeCell, 'hh:mm:ss', timeEdit, context).v).toBeCloseTo(45482 + 48275 / 86400, 9);
+
+        const datetimeCell = { v: 45482 + 48270.125 / 86400, t: CellValueType.NUMBER };
+        const datetimeEdit = serializeCellForReplace(datetimeCell, 'yyyy-mm-dd hh:mm:ss', context)!;
+        expect(buildReplacedCellData('2024-07-09 13:24:35', datetimeCell, 'yyyy-mm-dd hh:mm:ss', datetimeEdit, context).v).toBeCloseTo(45482 + 48275 / 86400, 9);
+        expect(buildReplacedCellData('2025-07-09 13:24:30.000', datetimeCell, 'yyyy-mm-dd hh:mm:ss', datetimeEdit, context).v).toBeCloseTo(45847 + 48270 / 86400, 9);
     });
 });

@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 
-import type { DateSystem, ICellData, ICellDataForSheetInterceptor, INumfmtLocaleTag, Workbook, Worksheet } from '@univerjs/core';
+import type {
+    DateSystem,
+    ICellData,
+    ICellDataForSheetInterceptor,
+    ICellInterceptor,
+    INumfmtLocaleTag,
+    Nullable,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
 import type { INumfmtService } from '@univerjs/sheets';
 import {
     CellValueType,
@@ -29,6 +38,7 @@ import {
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MILLISECONDS_PER_SECOND = 1000;
+const EDIT_STYLE_INTERCEPTOR_KEY = 'sheets-find-replace.edit-style';
 // Match the spreadsheet editor's floating-point error margin without a formula-engine dependency.
 const EDIT_SIGNIFICANT_DIGITS = 12;
 const SPREADSHEET_SIGNIFICANT_DIGITS = 15;
@@ -57,7 +67,7 @@ export interface ICellReplacementOptions {
     region: string;
     decimal?: string;
     sections: Map<string, IFormatSection[]>;
-    lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean; hasFractionalSeconds: boolean };
+    lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean };
 }
 
 interface IReplaceableCellEdit {
@@ -69,29 +79,74 @@ interface IReplaceableCellEdit {
     fractionalSeconds?: boolean;
 }
 
+function getSemanticCell(
+    worksheet: Worksheet,
+    row: number,
+    column: number,
+    rawCell: ICellData,
+    displayedCell?: ICellDataForSheetInterceptor
+): Nullable<ICellDataForSheetInterceptor> {
+    if (
+        displayedCell &&
+        displayedCell.s === rawCell.s &&
+        displayedCell.themeStyle === undefined &&
+        displayedCell.interceptorStyle === undefined
+    ) {
+        return rawCell;
+    }
+    return worksheet.getCellWithFilteredInterceptors(
+        row,
+        column,
+        EDIT_STYLE_INTERCEPTOR_KEY,
+        (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
+    );
+}
+
+function getInheritedNumberFormat(
+    worksheet: Worksheet,
+    row: number,
+    column: number,
+    cell: ICellDataForSheetInterceptor
+): string | undefined {
+    const tableFormat = cell.themeStyle?.n;
+    if (tableFormat !== undefined && cell.interceptorStyle?.n !== undefined) {
+        return cell.interceptorStyle.n?.pattern;
+    }
+
+    if (
+        tableFormat === undefined &&
+        typeof worksheet.getRowStyle === 'function' &&
+        worksheet.getRowStyle(row)?.n === undefined &&
+        worksheet.getColumnStyle(column)?.n === undefined &&
+        worksheet.getDefaultCellStyleInternal()?.n === undefined
+    ) {
+        return undefined;
+    }
+
+    return worksheet.getComposedCellStyleByCellData(row, column, { themeStyle: cell.themeStyle }).n?.pattern;
+}
+
 export function getEffectiveNumberFormat(
     workbook: Workbook,
     worksheet: Worksheet,
     numfmtService: INumfmtService,
     row: number,
     column: number,
-    cell: ICellDataForSheetInterceptor
+    rawCell: ICellData,
+    displayedCell?: ICellDataForSheetInterceptor
 ): string | undefined {
-    const styles = workbook.getStyles();
-    const tableFormat = cell.themeStyle?.n;
-    if (tableFormat === undefined) {
-        const directFormat = styles.get(cell.s)?.n;
-        if (directFormat) {
-            return directFormat.pattern;
-        }
-        return numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column)?.pattern;
+    const cell = getSemanticCell(worksheet, row, column, rawCell, displayedCell);
+    if (!cell) {
+        return undefined;
     }
 
-    const directFormat = styles.getStyleByCell(cell)?.n;
+    const directFormat = workbook.getStyles().get(cell.s)?.n;
     if (directFormat !== undefined) {
         return directFormat?.pattern;
     }
-    return (numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column) ?? tableFormat)?.pattern;
+
+    const legacy = numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column);
+    return legacy?.pattern ?? getInheritedNumberFormat(worksheet, row, column, cell);
 }
 
 function conditionMatches(operator: string, operand: number): (value: number) => boolean {
@@ -378,6 +433,36 @@ function normalizeCalendarInput(text: string, pattern: string | undefined): stri
     return `${year}${sep}${month}${sep}${day}${text.slice(match[0].length)}`;
 }
 
+function preserveUneditedSubseconds(parsedTime: number, originalTime: number, text: string): number {
+    if (/\.\d/.test(text) || !/:\d{1,2}:\d{1,2}/.test(text)) {
+        return parsedTime;
+    }
+
+    const rawOriginalSeconds = originalTime * SECONDS_PER_DAY;
+    const roundedOriginalSeconds = Math.round(rawOriginalSeconds);
+    const subsecondDelta = rawOriginalSeconds - roundedOriginalSeconds;
+    if (subsecondDelta === 0) {
+        return parsedTime;
+    }
+
+    const originalDisplayedTotalSeconds = roundedOriginalSeconds % SECONDS_PER_DAY;
+    const parsedTotalSeconds = Math.round(parsedTime * SECONDS_PER_DAY) % SECONDS_PER_DAY;
+    if (parsedTotalSeconds === originalDisplayedTotalSeconds) {
+        return originalTime;
+    }
+    if (parsedTotalSeconds % 60 !== originalDisplayedTotalSeconds % 60) {
+        return parsedTime;
+    }
+
+    let adjustedSeconds = parsedTotalSeconds + subsecondDelta;
+    if (adjustedSeconds < 0) {
+        adjustedSeconds += SECONDS_PER_DAY;
+    } else if (adjustedSeconds >= SECONDS_PER_DAY) {
+        adjustedSeconds -= SECONDS_PER_DAY;
+    }
+    return adjustedSeconds / SECONDS_PER_DAY;
+}
+
 function parseTemporalValue(text: string, edit: IReplaceableCellEdit, options: ICellReplacementOptions): number | undefined {
     const { serial, kind } = edit;
     if (serial === undefined || kind === undefined) {
@@ -388,10 +473,15 @@ function parseTemporalValue(text: string, edit: IReplaceableCellEdit, options: I
         return parseDuration(text);
     }
     const originalDay = Math.floor(serial);
+    const originalTime = serial - originalDay;
     if (kind === 'time') {
         const time = numfmt.parseTime(text, options)?.v;
+        if (time === undefined) {
+            return undefined;
+        }
         // Calendar conversion would normalize the fictitious leap day with serial 60.
-        return time === undefined ? undefined : originalDay + time;
+        const adjustedTime = edit.fractionalSeconds ? time : preserveUneditedSubseconds(time, originalTime, text);
+        return originalDay + adjustedTime;
     }
 
     // Repeated edits to the same date can share validation without retaining every unique input.
@@ -402,22 +492,17 @@ function parseTemporalValue(text: string, edit: IReplaceableCellEdit, options: I
             text,
             serial: parsed?.v,
             includesTime,
-            hasFractionalSeconds: /\.\d/.test(text),
         };
     }
-    const { serial: date, includesTime, hasFractionalSeconds } = options.lastParsedDate;
+    const { serial: date, includesTime } = options.lastParsedDate;
     if (date !== undefined) {
-        const originalTime = serial - originalDay;
         if (kind === 'date' && !includesTime) {
             return date + originalTime;
         }
-        if (kind === 'datetime' && !edit.fractionalSeconds && includesTime && !hasFractionalSeconds) {
-            const originalDisplayedSeconds = Math.round(originalTime * SECONDS_PER_DAY) % SECONDS_PER_DAY;
+        if (kind === 'datetime' && !edit.fractionalSeconds && includesTime) {
             const parsedDay = Math.floor(date);
-            const parsedSeconds = Math.round((date - parsedDay) * SECONDS_PER_DAY) % SECONDS_PER_DAY;
-            if (parsedSeconds === originalDisplayedSeconds) {
-                return parsedDay + originalTime;
-            }
+            const parsedTime = date - parsedDay;
+            return parsedDay + preserveUneditedSubseconds(parsedTime, originalTime, text);
         }
         return date;
     }

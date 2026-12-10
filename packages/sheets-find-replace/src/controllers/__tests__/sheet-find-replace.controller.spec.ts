@@ -748,8 +748,10 @@ describe('SheetFindModel workbook replacement', () => {
         { pattern: 'yyyy;[h]:mm', serial: 45482, find: '2024', replacement: '2025', expected: 45847 },
         { pattern: '[>10]0;yyyy', serial: 12345, find: '23', replacement: '67', expected: 16745 },
         { pattern: 'hh:mm:ss', serial: 60 + 48271 / 86400, find: '31', replacement: '35', expected: 60 + 48275 / 86400 },
+        { pattern: 'hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '13:', replacement: '14:', expected: 45482 + 51870.125 / 86400 },
         { pattern: 'mmmmm yyyy', serial: 45482 + 48270.125 / 86400, find: '2024', replacement: '2025', expected: 45847 + 48270.125 / 86400 },
         { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '2024', replacement: '2025', expected: 45847 + 48270.125 / 86400 },
+        { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '13:', replacement: '14:', expected: 45482 + 51870.125 / 86400 },
         { pattern: '[h]:mm', serial: 1.25, find: '30', replacement: '31', expected: 31 / 24 },
     ])('edits the serial using the active $pattern section', async ({ pattern, serial, find, replacement, expected }) => {
         const { model, worksheet } = createWorkbookModel({ 0: { v: serial, t: CellValueType.NUMBER, s: { n: { pattern } } } });
@@ -851,6 +853,44 @@ describe('SheetFindModel workbook replacement', () => {
         expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
         await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
         expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
+    });
+
+    it('ignores a displayOnly text format interceptor when writing back a numeric cell', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({
+            0: { v: 12.5, t: CellValueType.NUMBER },
+        });
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            displayOnly: true,
+            handler: (cell, _location, next) => next({ ...cell, s: { n: { pattern: '@' } } }),
+        });
+        model.start({ ...baseQuery, findString: '12.5', matchesTheWholeCell: true });
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
+    });
+
+    it('inherits text number format from row, column, and default styles while honoring explicit null clears', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 'label' },
+            1: { v: 'label', s: { n: null } },
+        });
+        worksheet.setRowStyle(0, { n: { pattern: '@' } });
+        model.start({ ...baseQuery, findString: 'label', matchesTheWholeCell: true });
+        await expect(model.replaceAll('00123')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '00123', t: CellValueType.STRING });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 123, t: CellValueType.NUMBER });
+
+        worksheet.setRowStyle(0, null);
+        worksheet.setColumnStyle(0, { n: { pattern: '@' } });
+        model.start({ ...baseQuery, findString: '00123', matchesTheWholeCell: true });
+        await expect(model.replaceAll('00456')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '00456', t: CellValueType.STRING });
+
+        worksheet.setColumnStyle(0, null);
+        worksheet.setDefaultCellStyle({ n: { pattern: '@' } });
+        model.start({ ...baseQuery, findString: '00456', matchesTheWholeCell: true });
+        await expect(model.replaceAll('00789')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: '00789', t: CellValueType.STRING });
     });
 
     it('uses the standard input types and keeps literal replacement text through the write command', async () => {

@@ -170,6 +170,37 @@ describe('tambal berkas asli', { timeout: 60000 }, () => {
     });
 });
 
+describe('nilai hasil hitung ulang ikut tersimpan', { timeout: 60000 }, () => {
+    it('writes the new cached value of a dependent formula, keeping its formula', async () => {
+        const asli = await berkasMaster();
+        const hasil = await imporBytes({ nama: 'm.xlsx', bytes: asli });
+        if (hasil.status !== 'ok') {
+            throw new Error(hasil.status);
+        }
+        const awal = structuredClone(hasil.data);
+        const kini = structuredClone(hasil.data);
+        const sel = Object.values(kini.sheets)[0]!.cellData as any;
+        sel[0][0] = { ...sel[0][0], v: 9 }; // input A1
+        sel[0][1] = { ...sel[0][1], v: 27 }; // B1 = A1*3, recalculated by the sheet
+        // Without the option the stale cached value stays (Excel recalculates on open).
+        const lama = await tambalXlsx(asli, awal, kini, { ubahRumus: rumusUntukExcel });
+        const baru = await tambalXlsx(asli, awal, kini, { ubahRumus: rumusUntukExcel, nilaiRumusBaru: true });
+        if (lama.status !== 'ok' || baru.status !== 'ok') {
+            throw new Error('tambal');
+        }
+        expect(lama.selBerubah).toBe(1);
+        expect(baru.selBerubah).toBe(2);
+        const ulang = await imporBytes({ nama: 'm.xlsx', bytes: baru.bytes });
+        if (ulang.status !== 'ok') {
+            throw new Error(ulang.status);
+        }
+        const out = Object.values(ulang.data.sheets)[0]!.cellData as any;
+        expect(out[0][1].v).toBe(27);
+        expect(out[0][1].f).toBe('=A1*3');
+        expect(out[0][0].v).toBe(9);
+    });
+});
+
 describe('muatMasterSunting', { timeout: 60000 }, () => {
     function detailAktif() {
         return fixtureHandler({ method: 'GET', path: '/api/studio/workbook/9001', search: '' });

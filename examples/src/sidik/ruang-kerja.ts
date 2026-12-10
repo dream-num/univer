@@ -507,7 +507,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                     return { galat: { alasan: salah } };
                 }
                 try {
-                    const tambal = await tambalXlsx(bytes, awal, kini, { ubahRumus: rumusUntukExcel });
+                    const tambal = await tambalXlsx(bytes, awal, kini, { ubahRumus: rumusUntukExcel, nilaiRumusBaru: true });
                     if (tambal.status !== 'ok') {
                         return { pesan: 'Gagal simpan: struktur berubah.' };
                     }

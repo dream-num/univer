@@ -30,6 +30,11 @@ import { bacaZipPenuh, isiEntri, tulisZip } from './zip-tulis';
 export interface OpsiTambal {
     /** Teks rumus Univer ("=SUM(A1)") menjadi isi <f> di berkas (tanpa "="). Bawaan: buang "=" saja. */
     ubahRumus?: (f: string) => string;
+    /**
+     * Tulis juga nilai tersimpan sel berumus yang rumusnya sama tetapi hasilnya berubah (hasil hitung ulang sesudah sebuah
+     * input disunting). Bawaan mati: nilai itu dibiarkan dan Excel menghitung ulang saat dibuka.
+     */
+    nilaiRumusBaru?: boolean;
 }
 
 export type HasilTambal =
@@ -133,7 +138,7 @@ function dalamRef(ref: string, r: number, c: number): boolean {
 
 type Banding = { ok: true; perubahan: Perubahan[] } | { ok: false; alasan: string };
 
-function bandingkanSel(nama: string, a: Partial<IWorksheetData>, b: Partial<IWorksheetData>): Banding {
+function bandingkanSel(nama: string, a: Partial<IWorksheetData>, b: Partial<IWorksheetData>, nilaiRumusBaru = false): Banding {
     const ca = a.cellData ?? {};
     const cb = b.cellData ?? {};
     const refArray: string[] = [];
@@ -156,7 +161,7 @@ function bandingkanSel(nama: string, a: Partial<IWorksheetData>, b: Partial<IWor
             const alamat = `${hurufKolom(c)}${r + 1}`;
             let berubah: boolean;
             if (fa !== '' || fb !== '') {
-                berubah = fa !== fb;
+                berubah = fa !== fb || (nilaiRumusBaru && fa !== '' && kunciNilai(nilaiSel(sa)) !== kunciNilai(nilaiSel(sb)));
             } else {
                 berubah = kunciNilai(nilaiSel(sa)) !== kunciNilai(nilaiSel(sb));
             }
@@ -548,7 +553,7 @@ export async function tambalXlsx(
         const a = awal.sheets[id];
         const b = kini.sheets[id];
         const nama = a.name ?? id;
-        const banding = bandingkanSel(nama, a, b);
+        const banding = bandingkanSel(nama, a, b, opsi.nilaiRumusBaru === true);
         if (!banding.ok) return struktur(banding.alasan);
         if (banding.perubahan.length === 0) continue;
         const part = partLembar.get(nama);

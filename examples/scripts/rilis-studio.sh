@@ -28,7 +28,7 @@ echo "API:   $VITE_SIDIK_API"
 
 cd "$EXAMPLES"
 rm -rf dist
-pnpm exec vite build
+if command -v pnpm >/dev/null 2>&1; then pnpm exec vite build; else npx --no-install vite build; fi
 
 [ -f dist/index.html ] || { echo "GAGAL: dist/index.html tidak ada" >&2; exit 1; }
 [ -f dist/versi.json ] || { echo "GAGAL: dist/versi.json tidak ada" >&2; exit 1; }
@@ -42,5 +42,8 @@ if [ "$KERING" -eq 1 ]; then
 fi
 
 cd "$EXAMPLES/studio-hosting"
+# Firebase menolak folder publik di luar direktori proyek: salin dist ke sini.
+rm -rf public
+cp -r "$EXAMPLES/dist" public
 firebase deploy --only "hosting:${SITUS}" --project "$PROYEK"
 echo "Selesai: https://${SITUS}.web.app (versi $SIDIK_VERSI)"

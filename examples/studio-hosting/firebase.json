@@ -1,7 +1,7 @@
 {
     "hosting": {
         "site": "sidik-studio",
-        "public": "../dist",
+        "public": "public",
         "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/*.map"],
         "cleanUrls": true,
         "rewrites": [{ "source": "**", "destination": "/index.html" }],

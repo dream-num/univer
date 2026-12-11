@@ -105,7 +105,8 @@ export function ceil(base: number, precision: number): number {
     const scaled = places < 0 ? base / factor : base * factor;
     // Powers through 10^22 are exactly representable as doubles.
     if (Math.abs(places) <= 22 && scaled !== 0 && Math.abs(scaled) < 1e15) {
-        const nearest = Math.round(scaled);
+        // Excel tests the boundary away from zero when the quotient is halfway between integers.
+        const nearest = Math.sign(scaled) * Math.round(Math.abs(scaled));
         const boundary = places < 0 ? nearest * factor : nearest / factor;
         if (compareFiniteNumbers(base, boundary) === 0) {
             return boundary;
@@ -136,7 +137,10 @@ export function ceil(base: number, precision: number): number {
     }
     const unit = Decimal.pow(10, -places);
     const truncated = decimal.toNearest(unit, Decimal.ROUND_FLOOR);
-    return truncated.eq(decimal) ? value : truncated.toNumber() + unit.toNumber();
+    if (truncated.eq(decimal)) return value;
+    // A subnormal rounding increment is zero in Excel, even if the truncated value is normal.
+    const increment = unit.toNumber();
+    return truncated.toNumber() + (increment < MIN_NORMAL ? 0 : increment);
 }
 
 export function baseEpsilon(base: number, factor: number) {

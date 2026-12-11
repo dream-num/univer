@@ -483,14 +483,14 @@ export function studentTPositiveTailFromSquare(square: number, degrees: number):
         return (1 / root) / (root + Math.sqrt(square));
     }
 
-    const halfDegrees = degrees / 2;
     const ratio = square / degrees;
-    const logRatio = Math.log1p(ratio);
-    const logBeta = logStudentTBeta(halfDegrees);
-    if (degrees >= 4096 && ratio <= 1 / 32) {
-        return studentTNormalTail(degrees, logRatio, logBeta);
+    if (degrees >= 4096 && ratio <= 1 / 16) {
+        return studentTNormalTail(square, degrees);
     }
 
+    const halfDegrees = degrees / 2;
+    const logRatio = Math.log1p(ratio);
+    const logBeta = logStudentTBeta(halfDegrees);
     const center = ratio / (1 + ratio);
     if (center === 0) return 0.5;
     const weight = Math.exp(-logBeta - halfDegrees * logRatio + 0.5 * Math.log(center));
@@ -500,33 +500,59 @@ export function studentTPositiveTailFromSquare(square: number, degrees: number):
     return 0.5 * weight * betaContinuedFraction(1 / (1 + ratio), halfDegrees, 0.5, 1e-15) / halfDegrees;
 }
 
-// Coefficients of sqrt(w / (1 - exp(-w))) at w = 0. Using the transformed
-// density avoids a beta continued fraction evaluated just below 1.
-const STUDENT_T_TAIL_COEFFICIENTS = [
-    1 / 4,
-    1 / 96,
-    -1 / 384,
-    -1 / 10240,
-    19 / 368640,
-    79 / 61931520,
-    -55 / 49545216,
-    -2339 / 118908518400,
-];
-
-function studentTNormalTail(degrees: number, logRatio: number, logBeta: number): number {
-    const square = degrees * logRatio;
-    const z = Math.sqrt(square);
-    const logSqrtTwoPi = 0.5 * Math.log(2 * Math.PI);
-    let boundary = z * Math.exp(-square / 2 - logSqrtTwoPi) / degrees;
-    let tail = excelErfc(z / Math.SQRT2) / 2;
-    let term = tail;
-    // Integrate each transformed Gaussian moment by parts.
-    for (let index = 0; index < STUDENT_T_TAIL_COEFFICIENTS.length; index++) {
-        term = boundary + ((2 * index + 1) / degrees) * term;
-        tail += STUDENT_T_TAIL_COEFFICIENTS[index] * term;
-        boundary *= logRatio;
+// The beta coordinates are rounded separately in Excel. Near one, recover the
+// logarithm from the complementary coordinate using log(1-y) = 2 atanh(-y/(2-y)).
+function studentTLogBetaCoordinate(x: number, y: number): number {
+    if (x >= 0.99) {
+        const v = -y / (2 - y);
+        const square = v * v;
+        return 2 * (v + v * square * (1 / 3 + square * (1 / 5 + square * (1 / 7 + square / 9))));
     }
-    return Math.exp(logSqrtTwoPi - 0.5 * Math.log(degrees) - logBeta) * tail;
+
+    // Here |x-1| <= 1/17. Split the first two log-series terms to retain the
+    // rounding bit that gets amplified when multiplied by the degrees of freedom.
+    const offset = x - 1;
+    const high = Math.fround(x) - 1;
+    const low = offset - high;
+    let power = offset * offset * offset;
+    let remainder = 0;
+    for (let order = 3; order <= 16; order++) {
+        remainder += power / order;
+        power *= -offset;
+    }
+    return (high - high * high / 2) + (low * (1 - (offset + high) / 2) + remainder);
+}
+
+// Even Taylor coefficients of sqrt((u/2) / sinh(u/2)) through u^8.
+const STUDENT_T_TAIL_COEFFICIENTS = [-1 / 48, 1 / 2560, -61 / 7741440, 1261 / 7431782400];
+
+function studentTNormalTail(square: number, degrees: number): number {
+    const denominator = degrees + square;
+    const x = degrees / denominator;
+    if (x === 1) return 0.5;
+    const h = -studentTLogBetaCoordinate(x, square / denominator);
+    // With u = -log(x), the beta density is proportional to
+    // exp(-rate*u) / sqrt(u) times the even series above.
+    const rate = degrees / 2 - 0.25;
+    const z = rate * h;
+    let moment = excelErfc(Math.sqrt(z));
+    let tail = moment;
+    let fullMoment = 1;
+    let mass = 1;
+    let boundary = Math.sqrt(z / Math.PI) * Math.exp(-z) / rate;
+    // Integrate successive moments by parts, then normalize by the full integral.
+    for (let order = 1; order <= 2 * STUDENT_T_TAIL_COEFFICIENTS.length; order++) {
+        const factor = (order - 0.5) / rate;
+        moment = factor * moment + boundary;
+        fullMoment *= factor;
+        boundary *= h;
+        if (order % 2 === 0) {
+            const coefficient = STUDENT_T_TAIL_COEFFICIENTS[order / 2 - 1];
+            tail += coefficient * moment;
+            mass += coefficient * fullMoment;
+        }
+    }
+    return tail / (2 * mass);
 }
 
 export function studentTQuantile(probability: number, degrees: number): number {

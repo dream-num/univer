@@ -30,7 +30,8 @@ const SQRT_TWO_PI = Math.sqrt(2 * Math.PI);
 const MIN_NORMAL = 2 ** -1022;
 
 function normalProbability(z: number): number {
-    return 0.5 * excelErfc(-z / Math.SQRT2);
+    // Excel rounds the reciprocal before multiplying. A one-ulp shift in the argument changes deep tails.
+    return 0.5 * excelErfc(-z * Math.SQRT1_2);
 }
 
 export function normalResult(z: number, scale: number, cumulative: boolean): BaseValueObject {

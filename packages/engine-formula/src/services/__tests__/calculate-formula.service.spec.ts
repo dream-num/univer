@@ -942,7 +942,7 @@ describe('CalculateFormulaService', () => {
 });
 
 describe('Excel numeric formulas', () => {
-    it('preserves near-zero error function values, decimal rounding boundaries and nested errors', async () => {
+    it('matches Excel for error functions, distribution tails, decimal rounding and nested errors', async () => {
         const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed();
         try {
             const cases = [
@@ -962,6 +962,14 @@ describe('Excel numeric formulas', () => {
                 ['=ERFC.PRECISE(26.5)', 2.2109076642637346e-307],
                 ['=ERFC.PRECISE(26.55)', 0],
                 ['=ERFC.PRECISE(1E300)', 0],
+                ['=NORM.S.DIST(-20.65,TRUE)>4.88099202004228E-95', false],
+                ['=T.DIST.RT(1E-7,10000)', 0.5],
+                ['=T.DIST.RT(9.1,9999)', 5.3783004902946157e-20],
+                ['=T.DIST.RT(24.9,10000)', 3.912338052912156e-133],
+                ['=ROUNDUP(1.25E-307,308)/1E-307', 1.2000000000000002],
+                ['=ROUNDUP(1.23456789012345E-303,309)/1E-303', 1.2345670000000002],
+                ['=ROUNDUP(-2.25E-308,307)', -1e-307],
+                ['=ROUNDUP(-2.25E-308,308)', 0],
                 ['=ROUNDUP(-1E-20,0)', -1],
                 ['=ROUNDUP(1E-18,2)', 0.01],
                 ['=ROUNDUP(1E-300,-30)', 1e30],
@@ -978,6 +986,8 @@ describe('Excel numeric formulas', () => {
                 ['=CEILING.PRECISE(1+2^-46,1)', 2],
                 ['=CEILING(1E-300,1E8)', 0],
                 ['=CEILING.MATH(1E300,1E-300)', ErrorType.NUM],
+                ['=MOD(FLOOR.MATH(10^15-0.5),10000)', 0],
+                ['=CEILING.MATH(-10^15+0.5)', -1e15],
                 ['=FLOOR.MATH(-1E-300)', -1],
                 ['=FLOOR.MATH(2^52)', 4503599627370500],
                 ['=FLOOR.MATH(2^53)', 9007199254740990],

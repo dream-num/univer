@@ -23,7 +23,6 @@ import {
     DocxBreakType,
     GridType,
     PositionedObjectLayoutType,
-    resolveDocumentParagraphStyle,
     TabStopAlignment,
 } from '@univerjs/core';
 import type { IDocumentSkeletonGlyph } from '../../../../../basics/i-document-skeleton-cached';
@@ -75,6 +74,7 @@ import {
     getCustomRangeGlyphMetrics,
     getCustomRangeGlyphMetricsFromRange,
     getFontCreateConfig,
+    getLayoutBaseParagraphStyle,
     isMeasuredWholeEntityRange,
 } from '../../tools';
 import { ArabicHandler, emojiHandler, otherHandler, ThaiHandler, TibetanHandler } from './language-ruler';
@@ -673,10 +673,7 @@ export function shaping(
     const { paragraphStyle = {} } = paragraph;
     const { snapToGrid = BooleanNumber.TRUE } = paragraphStyle;
     const snapshot = viewModel.getSnapshot();
-    const resolvedParagraphStyle = resolveDocumentParagraphStyle(snapshot.documentStyle, paragraphStyle, {
-        styles: snapshot.styles,
-        paragraphStyleId: paragraph.styleId,
-    });
+    const resolvedParagraphStyle = getLayoutBaseParagraphStyle(sectionBreakConfig, snapshot, paragraph);
     const wordWrap = viewModel.getParagraphWordWrap(resolvedParagraphStyle);
     const measuredWholeEntityRanges = collectMeasuredWholeEntityRanges(content, viewModel, paragraphNode);
     const measuredWholeEntityRangeByStart = new Map(measuredWholeEntityRanges.map((range) => [

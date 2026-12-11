@@ -47,37 +47,74 @@ export function isSegmentIntersects(start: number, end: number, start2: number, 
 }
 
 export function getParagraphsInRange(activeRange: ITextRange, paragraphs: IParagraph[], dataStream: string, paragraphRanges?: IParagraphRange[]) {
-    const { startOffset, endOffset } = activeRange;
-    const fullParagraphs = paragraphRanges ?? transformParagraphs(paragraphs, dataStream);
-    const results: IParagraphRange[] = [];
-
-    let start = -1;
-
-    for (let i = 0; i < fullParagraphs.length; i++) {
-        const paragraph = fullParagraphs[i];
-        const { startIndex } = paragraph;
-        if ((startOffset > start && startOffset <= startIndex) || (endOffset > start && endOffset <= startIndex)) {
-            results.push(paragraph);
-        } else if (startIndex >= startOffset && startIndex <= endOffset) {
-            results.push(paragraph);
-        }
-
-        start = startIndex;
-    }
-
-    return results;
+    return collectSelectedParagraphs(
+        activeRange,
+        paragraphRanges ?? paragraphs,
+        dataStream,
+        paragraphRanges != null,
+        paragraphRanges == null && hasOrderedParagraphs(paragraphs)
+    );
 }
 
 export function getParagraphsInRanges(ranges: readonly ITextRange[], paragraphs: IParagraph[], dataStream: string) {
     const results: IParagraphRange[] = [];
-    const fullParagraphs = transformParagraphs(paragraphs, dataStream);
+    const ordered = hasOrderedParagraphs(paragraphs);
     for (const range of ranges) {
-        const ps = getParagraphsInRange(range, paragraphs, dataStream, fullParagraphs);
+        for (const paragraph of collectSelectedParagraphs(range, paragraphs, dataStream, false, ordered)) {
+            results.push(paragraph);
+        }
+    }
+    return results;
+}
 
-        results.push(...ps);
+function hasOrderedParagraphs(paragraphs: IParagraph[]): boolean {
+    // The document model normally stores paragraph marks in stream order.
+    // The public helper also accepts arrays supplied directly by consumers.
+    for (let index = 1; index < paragraphs.length; index++) {
+        if (!(paragraphs[index - 1].startIndex < paragraphs[index].startIndex)) return false;
+    }
+    return true;
+}
+
+function collectSelectedParagraphs(
+    range: ITextRange,
+    paragraphs: IParagraph[],
+    dataStream: string,
+    alreadyTransformed: boolean,
+    ordered: boolean
+): IParagraphRange[] {
+    const { startOffset, endOffset } = range;
+    let first = 0;
+    let limit = paragraphs.length;
+    if (ordered && startOffset <= endOffset) {
+        first = findParagraphAtOrAfter(paragraphs, startOffset);
+        limit = Math.min(limit, findParagraphAtOrAfter(paragraphs, endOffset) + 1);
     }
 
+    const results: IParagraphRange[] = [];
+    let previousEnd = paragraphs[first - 1]?.startIndex ?? -1;
+    for (let index = first; index < limit; index++) {
+        const paragraph = paragraphs[index];
+        const { startIndex } = paragraph;
+        if ((startOffset > previousEnd && startOffset <= startIndex) ||
+            (endOffset > previousEnd && endOffset <= startIndex) ||
+            (startIndex >= startOffset && startIndex <= endOffset)) {
+            results.push(alreadyTransformed ? paragraph as IParagraphRange : transformParagraph(paragraph, dataStream));
+        }
+        previousEnd = startIndex;
+    }
     return results;
+}
+
+function findParagraphAtOrAfter(paragraphs: IParagraph[], offset: number): number {
+    let low = 0;
+    let high = paragraphs.length;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (paragraphs[middle].startIndex < offset) low = middle + 1;
+        else high = middle;
+    }
+    return low;
 }
 
 const NOT_PARAGRAPH_TOKENS: string[] = [
@@ -89,25 +126,18 @@ const NOT_PARAGRAPH_TOKENS: string[] = [
     DataStreamTreeTokenType.TABLE_CELL_END,
 
 ];
-export function transformParagraphs(paragraphs: IParagraph[], dataStream: string) {
-    const results: IParagraphRange[] = [];
-
-    for (let i = 0; i < paragraphs.length; i++) {
-        const paragraph = paragraphs[i];
-        const { startIndex } = paragraph;
-
-        let j = startIndex - 1;
-
-        while (!NOT_PARAGRAPH_TOKENS.includes(dataStream[j]) && j >= 0) {
-            j--;
-        }
-
-        results.push({
-            ...paragraph,
-            paragraphStart: j + 1,
-            paragraphEnd: paragraph.startIndex,
-        });
+function transformParagraph(paragraph: IParagraph, dataStream: string): IParagraphRange {
+    let index = paragraph.startIndex - 1;
+    while (index >= 0 && !NOT_PARAGRAPH_TOKENS.includes(dataStream[index])) {
+        index--;
     }
+    return {
+        ...paragraph,
+        paragraphStart: index + 1,
+        paragraphEnd: paragraph.startIndex,
+    };
+}
 
-    return results;
+export function transformParagraphs(paragraphs: IParagraph[], dataStream: string): IParagraphRange[] {
+    return paragraphs.map((paragraph) => transformParagraph(paragraph, dataStream));
 }

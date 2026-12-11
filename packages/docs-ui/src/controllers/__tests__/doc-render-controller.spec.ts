@@ -1795,6 +1795,8 @@ describe('doc render controller', () => {
                 reason: 'edit',
                 anchor: 2_630,
                 priorityAnchor: 2_630,
+                materializedPageRange: { startPageIndex: 0, endPageIndex: 4 },
+                protectedPageRange: { startPageIndex: 0, endPageIndex: 4 },
                 invalidation: {
                     oldStart: 2_630,
                     oldEnd: 2_630,
@@ -2222,12 +2224,12 @@ describe('doc render controller', () => {
 
             expect(layoutExecutorService.startLayout).toHaveBeenCalledWith(
                 expect.anything(),
-                {
+                expect.objectContaining({
                     reason: 'edit',
                     anchor: 4_000,
                     priorityAnchor: 4_000,
                     invalidation: { oldStart: 4_000, oldEnd: 8_000, newEnd: 8_000 },
-                },
+                }),
                 expect.any(Number)
             );
             controller.dispose();

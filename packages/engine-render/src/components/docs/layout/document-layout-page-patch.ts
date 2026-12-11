@@ -566,6 +566,22 @@ export function hydrateDocumentSkeletonPagePlaceholder(
     };
 }
 
+export function compactPaginatedPage(page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch): IDocumentSkeletonPagePatch {
+    if (page.isMaterializationPlaceholder && Array.isArray(page.skeDrawings)) {
+        return page as IDocumentSkeletonPagePatch;
+    }
+    const { parent, notes, noteDecorations, ...geometry } = page as IDocumentSkeletonPagePatch & { parent?: unknown };
+    return {
+        ...geometry,
+        characterIndex: getPageCharacterIndex(page),
+        isMaterializationPlaceholder: true,
+        sections: [],
+        skeDrawings: [],
+        skeTables: [],
+        skeColumnGroups: [],
+    };
+}
+
 export function getPageCharacterIndex(
     source: IDocumentSkeletonPage | IDocumentSkeletonPagePatch,
     origin = source.st

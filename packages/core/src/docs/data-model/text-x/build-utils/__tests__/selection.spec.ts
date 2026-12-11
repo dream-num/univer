@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { ITextRange } from '../../../../../sheets/typedef';
 import { describe, expect, it } from 'vitest';
-import { makeSelection, normalizeSelection } from '../selection';
+import type { ITextRange } from '../../../../../sheets/typedef';
+import { getParagraphsInRange, getParagraphsInRanges, makeSelection, normalizeSelection, transformParagraphs } from '../selection';
 
 describe('makeSelection', () => {
     it('should create a collapsed selection when only startOffset is provided', () => {
@@ -78,5 +78,31 @@ describe('normalizeSelection', () => {
         const expected: ITextRange = { startOffset: 5, endOffset: 10, collapsed: true };
         const result = normalizeSelection(selection);
         expect(result).toEqual(expected);
+    });
+});
+
+describe('paragraphs intersecting selections', () => {
+    it('preserves endpoint and multi-range semantics on a long body', () => {
+        const text = 'One line of a larger document\r';
+        const count = 10000;
+        const stream = text.repeat(count);
+        const paragraphs = Array.from({ length: count }, (_, index) => ({
+            startIndex: (index + 1) * text.length - 1,
+            paragraphId: String(index),
+        }));
+        const all = transformParagraphs(paragraphs, stream);
+        const boundary = paragraphs[400].startIndex;
+        const ranges = [
+            makeSelection(boundary),
+            makeSelection(boundary + 1, boundary + 3 * text.length),
+            normalizeSelection({ startOffset: boundary, endOffset: boundary - 2, collapsed: false }),
+        ];
+        expect(getParagraphsInRanges(ranges, paragraphs, stream)).toEqual([
+            all[400],
+            ...all.slice(401, 404),
+            all[400],
+        ]);
+        const reversed = { startOffset: paragraphs[450].startIndex, endOffset: boundary, collapsed: false };
+        expect(getParagraphsInRange(reversed, paragraphs, stream)).toEqual([all[400], all[450]]);
     });
 });

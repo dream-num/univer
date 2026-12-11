@@ -15,7 +15,7 @@
  */
 
 import type { ITextStyle } from '@univerjs/core';
-import { BooleanNumber, BulletAlignment, DataStreamTreeTokenType, GridType } from '@univerjs/core';
+import { BooleanNumber, BulletAlignment, DataStreamTreeTokenType, GridType, Tools } from '@univerjs/core';
 import type {
     IAdjustability,
     IDocumentSkeletonBoundingBox,
@@ -434,6 +434,23 @@ const ZERO_WIDTH_TOKENS = new Set<string>([
     DataStreamTreeTokenType.CUSTOM_BLOCK,
 ]);
 
+const MAX_LAYOUT_GLYPH_STYLES = 4096;
+
+/** Reuse equal style records within one layout pass. */
+export function internLayoutGlyphStyle<T extends object>(pool: Map<string, T> | undefined, style: T): T {
+    if (pool == null) return style;
+    const key = JSON.stringify(style);
+    const existing = pool.get(key);
+    if (existing != null) {
+        // A JSON key can omit undefined values. Verify the full record before sharing.
+        return Tools.diffValue(existing, style) ? existing : style;
+    }
+    if (pool.size < MAX_LAYOUT_GLYPH_STYLES) {
+        pool.set(key, Object.freeze(style));
+    }
+    return style;
+}
+
 export function _createSkeletonWordOrLetter(
     glyphType: GlyphType,
     raw: string,
@@ -452,7 +469,10 @@ export function _createSkeletonWordOrLetter(
         ? getDocumentFontStyle({ ...textStyle, ff: glyphFamily }, undefined, undefined, documentCompatibilityPolicy)
         : config.fontStyle;
 
-    const fontStyle = getSmallCapsFontStyle(raw, textStyle, baseFontStyle, documentCompatibilityPolicy);
+    const smallCapsFontStyle = getSmallCapsFontStyle(raw, textStyle, baseFontStyle, documentCompatibilityPolicy);
+    const fontStyle = smallCapsFontStyle !== config.fontStyle
+        ? internLayoutGlyphStyle(config.glyphStylePool?.fontStyles, smallCapsFontStyle)
+        : config.fontStyle;
     let streamType = DataStreamTreeTokenType.LETTER;
 
     const zeroWidthToken = ZERO_WIDTH_TOKENS.has(content);
@@ -497,7 +517,7 @@ export function _createSkeletonWordOrLetter(
 
     const isDrawingMLLineSeparator = glyphWidth == null && content === '\u2028' && documentCompatibilityPolicy.mode === 'drawingml';
     bBox = FontCache.getTextSize(content, fontStyle, isTraditionalDocumentCompatibility(documentCompatibilityPolicy));
-    if (fontStyle !== baseFontStyle) {
+    if (smallCapsFontStyle !== baseFontStyle) {
         bBox = {
             ...FontCache.getTextSize(content, baseFontStyle, isTraditionalDocumentCompatibility(documentCompatibilityPolicy)),
             width: bBox.width,

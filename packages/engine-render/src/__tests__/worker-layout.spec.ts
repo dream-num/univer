@@ -60,6 +60,7 @@ import {
     createUnequalColumnTableTestBed,
 } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
+import { getPageCharacterIndex } from '../components/docs/layout/document-layout-page-patch';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
 import { DocumentLayoutSession } from '../worker-layout';
@@ -3026,9 +3027,18 @@ describe('worker document layout session', () => {
 
         const initialWindow = { startPageIndex: 0, endPageIndex: 4 };
         const generation = session.start({ reason: 'initial' });
-        let result = session.step(generation, 0);
+        let result = session.step(generation, 0, undefined, initialWindow);
         for (let step = 0; step < 4_000; step++) {
             if (result.publication != null) {
+                if (result.publication.kind === 'page') {
+                    for (const { pageIndex, page } of result.publication.pages) {
+                        if (pageIndex > initialWindow.endPageIndex) {
+                            expect(page.isMaterializationPlaceholder).toBe(true);
+                            expect(page.sections).toHaveLength(0);
+                            expect(page.characterIndex).toEqual(getPageCharacterIndex(session.getPage(pageIndex)!.page));
+                        }
+                    }
+                }
                 mainSkeleton.applyLayoutPublication(
                     structuredClone(result.publication),
                     result.progress,
@@ -3041,7 +3051,7 @@ describe('worker document layout session', () => {
             if (result.progress.complete) {
                 break;
             }
-            result = session.step(generation, 0);
+            result = session.step(generation, 0, undefined, initialWindow);
         }
 
         const pages = mainSkeleton.getSkeletonData()?.pages;

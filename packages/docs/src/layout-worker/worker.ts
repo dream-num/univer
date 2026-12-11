@@ -15,7 +15,7 @@
  */
 
 import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
-import type { IDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
+import type { IDocsCustomBlockRenderViewport, IDocumentLayoutPageRange } from '@univerjs/engine-render';
 import type { IMessageProtocol } from '@univerjs/rpc';
 import { DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
 import {
@@ -255,6 +255,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             reason: request.reason,
             anchor: request.anchor,
             priorityAnchor: request.priorityAnchor,
+            protectedPageRange: request.protectedPageRange,
             invalidation: request.invalidation,
             modernPageWidth: request.modernPageWidth,
             modernHorizontalMargin: request.modernHorizontalMargin,
@@ -268,7 +269,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
         mount.cancelledGeneration = null;
         return {
             status: DocLayoutSessionStatus.ACCEPTED,
-            step: await this._runLayoutStep(session, mount, generation, request.budgetMs),
+            step: await this._runLayoutStep(session, mount, generation, request.budgetMs, request.materializedPageRange),
         };
     }
 
@@ -379,14 +380,14 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     async stepLayout(request: IDocLayoutStepRequest): Promise<IDocLayoutStepResult> {
         const session = this._getSession(request.unitId);
         const mount = this._getLayoutMount(session, request);
-        return await this._runLayoutStep(session, mount, request.generation, request.budgetMs);
+        return await this._runLayoutStep(session, mount, request.generation, request.budgetMs, request.materializedPageRange);
     }
 
     async publishBacklog(request: Omit<IDocLayoutStepRequest, 'budgetMs'>): Promise<IDocLayoutStepResult> {
         const session = this._getSession(request.unitId);
         const mount = this._getLayoutMount(session, request);
         return this._runWithCustomBlockViewports(session, mount, () => ({
-            ...mount.layoutSession.publishBacklog(request.generation),
+            ...mount.layoutSession.publishBacklog(request.generation, request.materializedPageRange),
             unitId: request.unitId,
             mountId: request.mountId,
             mountEpoch: mount.mountEpoch,
@@ -493,12 +494,13 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
         session: IDocsLayoutWorkerSession,
         mount: IDocsLayoutWorkerMount,
         generation: number,
-        budgetMs: number
+        budgetMs: number,
+        materializedPageRange?: IDocumentLayoutPageRange
     ): Promise<IDocLayoutStepResult> {
         const deadline = Tools.now() + budgetMs;
         const step = (remaining: number, maxWorkUnits: number) =>
             this._runWithCustomBlockViewports(session, mount, () => ({
-                ...mount.layoutSession.step(generation, remaining, maxWorkUnits),
+                ...mount.layoutSession.step(generation, remaining, maxWorkUnits, materializedPageRange),
                 unitId: session.dataModel.getUnitId(),
                 mountId: mount.mountId,
                 mountEpoch: mount.mountEpoch,

@@ -1306,6 +1306,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     true,
                     retryFullWorkerPublication
                 ),
+                getMaterializedPageRange: () => this._resolveMaterializedPageRange(skeleton, undefined, true),
                 onComplete: () => {
                     if (layoutRequestId === this._layoutRequestId) {
                         this._pendingWorkerEditBatch = null;
@@ -1600,7 +1601,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
 
     private _resolveMaterializedPageRange(
         skeleton: DocumentSkeleton,
-        publishedPageCount?: number
+        publishedPageCount?: number,
+        includeUnpublished = false
     ): IDocumentLayoutPageRange | undefined {
         if (this._context.unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
             return undefined;
@@ -1634,7 +1636,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         pageIndex = Math.max(0, Math.min(pageIndex, availablePageCount - 1));
         const preferredStart = Math.max(0, pageIndex - 1);
         const endPageIndex = Math.min(
-            availablePageCount - 1,
+            includeUnpublished ? Number.POSITIVE_INFINITY : availablePageCount - 1,
             preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1
         );
         return {

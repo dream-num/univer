@@ -1292,6 +1292,17 @@ export function prepareParagraphLineBreaking(
         }
     }
 
+    const checkpoint = ctx.paragraphConfigCheckpoint;
+    if (checkpoint != null) {
+        let entries = checkpoint.get(segmentId);
+        if (entries == null) {
+            entries = new Map();
+            checkpoint.set(segmentId, entries);
+        }
+        if (!entries.has(endIndex)) {
+            entries.set(endIndex, segmentParagraphCache.get(endIndex));
+        }
+    }
     segmentParagraphCache.set(endIndex, paragraphConfig);
 
     return {

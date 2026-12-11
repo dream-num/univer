@@ -23,6 +23,7 @@ import { konversiWorkbook } from './konversi';
 import { bacaInfoPaket } from './paket';
 import { ringkasImpor } from './ringkasan';
 import { bacaPaletTema } from './warna';
+import { bacaZipPenuh, tulisZip } from './zip-tulis';
 
 export interface BerkasMasuk {
     nama: string;
@@ -84,6 +85,30 @@ function idBukuKerja(): string {
     return `sidik-impor-${urutanId}`;
 }
 
+/** Penanda gaya font yang dimatikan secara eksplisit: `<b val="0"/>`, `<i val="false"/>`, `<strike val="0"/>`. */
+const FONT_MATI = /<(b|i|strike|outline|shadow|condense|extend)\s+val="(?:0|false)"\s*\/>/;
+const FONT_MATI_SEMUA = new RegExp(FONT_MATI.source, 'g');
+
+/**
+ * ExcelJS membaca `<b val="0"/>` sebagai tebal (ia hanya melihat ada tidaknya tag, bukan nilai `val`), jadi
+ * berkas yang ditulis alat lain (PhpSpreadsheet, LibreOffice, openpyxl) tampil tebal, miring, dan tercoret
+ * di seluruh sel. Excel sendiri menghilangkan tag itu bila fontnya tidak tebal. Salinan yang dibaca ExcelJS
+ * dibuang tag matinya; `bytes` asli (yang disimpan/ditambal) tidak pernah disentuh.
+ */
+export async function bersihkanFontMati(bytes: Uint8Array, gayaXml: string | null): Promise<Uint8Array> {
+    if (gayaXml === null || !FONT_MATI.test(gayaXml)) {
+        return bytes;
+    }
+    try {
+        const zip = bacaZipPenuh(bytes);
+        if (zip === null) return bytes;
+        const bersih = gayaXml.replace(FONT_MATI_SEMUA, '');
+        return await tulisZip(zip, { ganti: new Map([['xl/styles.xml', new TextEncoder().encode(bersih)]]), hapus: new Set() });
+    } catch {
+        return bytes;
+    }
+}
+
 export async function imporBytes(berkas: BerkasMasuk): Promise<HasilImpor> {
     const { nama, bytes } = berkas;
     const ukuran = bytes.byteLength;
@@ -96,7 +121,8 @@ export async function imporBytes(berkas: BerkasMasuk): Promise<HasilImpor> {
         const [ExcelJS, paket] = await Promise.all([muatExcelJs(), bacaInfoPaket(bytes)]);
         const wb = new ExcelJS.Workbook();
         // ExcelJS (JSZip) wants an ArrayBuffer that is exactly the file; slice in case `bytes` is a view into a larger buffer.
-        const salinan = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+        const bacaan = await bersihkanFontMati(bytes, paket?.gayaXml ?? null);
+        const salinan = bacaan.buffer.slice(bacaan.byteOffset, bacaan.byteOffset + bacaan.byteLength) as ArrayBuffer;
         await wb.xlsx.load(salinan);
         // Fitur tampilan (format bersyarat, validasi, tautan, catatan, gambar) dibaca dari XML; gagal baca = berkas tetap terbuka tanpa itu.
         const kaya = await bacaFiturKaya({ bytes, tema: bacaPaletTema(paket?.temaXml), gayaXml: paket?.gayaXml ?? null }).catch(() => null);

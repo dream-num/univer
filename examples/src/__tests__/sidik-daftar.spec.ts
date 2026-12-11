@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { IWorkbookRingkas } from '../sidik/api/tipe';
+import { parseRingkas } from '../sidik/api/client';
 import {
     adalahRiwayat,
+    barisPerJenis,
     digantikanOleh,
-    dipetakan,
-    hitungWorkbook,
-    kelompokkanWorkbook,
     labelImpor,
+    labelJenis,
     labelStatus,
     labelSumber,
-    normalkanNamaWorkbook,
-    pasangkanSumber,
     ringkasanBeranda,
 } from '../sidik/workbook-daftar';
 import fixture from './fixtures/api-studio.json';
@@ -29,6 +27,8 @@ function master(sisa: Partial<IWorkbookRingkas> & Pick<IWorkbookRingkas, 'id' | 
         versi_xlsm_id: null,
         kunci_jenis: null,
         aktif: true,
+        utama: false,
+        grup: 'alat',
         status: 'aktif',
         versi: 1,
         digantikan_oleh_id: null,
@@ -38,83 +38,55 @@ function master(sisa: Partial<IWorkbookRingkas> & Pick<IWorkbookRingkas, 'id' | 
     };
 }
 
-describe('master name normal form', () => {
-    it('makes the CSV export and the xlsm file name equal', () => {
-        expect(normalkanNamaWorkbook('Master_Olah_Data_Micrometer_0-25mm')).toBe('master olah data micrometer 0 25mm');
-        expect(normalkanNamaWorkbook('Master Olah Data Micrometer 0-25mm.xlsm')).toBe('master olah data micrometer 0 25mm');
-        expect(normalkanNamaWorkbook('  Alat  Ukur.XLSX ')).toBe('alat ukur');
-    });
-});
-
-describe('mapped or not', () => {
-    it('depends on the profile code, not on the family', () => {
-        expect(dipetakan(master({ id: 1, nama: 'a', kode_profil: 'NERACA' }))).toBe(true);
-        expect(dipetakan(master({ id: 2, nama: 'b', keluarga: 'massa' }))).toBe(false);
-        expect(dipetakan(master({ id: 3, nama: 'c', kode_profil: '' }))).toBe(false);
-    });
-});
-
-describe('grouping', () => {
-    it('groups by family, sorts groups and masters, and puts unmapped masters last', () => {
+describe('one row per tool kind', () => {
+    it('shows the workbook the server marked as main and moves the others under it, newest first', () => {
         const daftar = [
-            master({ id: 1, nama: 'Zeta', kode_profil: 'P1', keluarga: 'suhu' }),
-            master({ id: 2, nama: 'alfa', kode_profil: 'P2', keluarga: 'massa' }),
-            master({ id: 3, nama: 'Beta', kode_profil: 'P3', keluarga: 'suhu' }),
-            master({ id: 4, nama: 'Tanpa profil', keluarga: 'massa' }),
-            master({ id: 5, nama: 'Tanpa keluarga', kode_profil: 'KODE9' }),
+            master({ id: 1, nama: 'Mikro 0-25', grup: 'micrometer', diimpor_pada: '2026-12-11T08:00:00+00:00' }),
+            master({ id: 2, nama: 'Mikro 25-50', grup: 'micrometer', utama: true, diimpor_pada: '2026-12-11T09:00:00+00:00' }),
+            master({ id: 3, nama: 'Mikro 50-75', grup: 'micrometer', diimpor_pada: '2026-12-11T10:00:00+00:00' }),
+            master({ id: 4, nama: 'Visko', grup: 'viscometer', utama: true }),
         ];
-        const kelompok = kelompokkanWorkbook(daftar);
-        expect(kelompok.map((k) => k.judul)).toEqual(['KODE9', 'massa', 'suhu', null]);
-        expect(kelompok[2].baris.map((b) => b.utama.nama)).toEqual(['Beta', 'Zeta']);
-        expect(kelompok[3].baris.map((b) => b.utama.id)).toEqual([4]);
-        expect(hitungWorkbook(kelompok)).toBe(5);
+        const baris = barisPerJenis(daftar);
+        expect(baris.map((b) => b.jenis)).toEqual(['micrometer', 'viscometer']);
+        expect(baris[0].utama.id).toBe(2);
+        expect(baris[0].lain.map((m) => m.id)).toEqual([3, 1]);
+        expect(baris[1].lain).toEqual([]);
     });
 
-    it('has no groups for an empty list', () => {
-        expect(kelompokkanWorkbook([])).toEqual([]);
-    });
-
-    it('groups the fixture list: two mapped tools and one unmapped master', () => {
-        const kelompok = kelompokkanWorkbook(fixture.daftar.data as IWorkbookRingkas[]);
-        expect(kelompok.map((k) => k.judul)).toEqual(['massa', 'suhu', null]);
-        expect(kelompok[2].baris[0].utama.nama).toBe('Fixture_PoC_Viewer');
-    });
-});
-
-describe('pairing sources of one tool', () => {
-    it('shows the xlsm and moves the CSV export under it', () => {
-        const csv = master({ id: 10, nama: 'Master_Olah_Data_X', sumber: 'csv' });
-        const xlsm = master({ id: 11, nama: 'Master Olah Data X.xlsm', sumber: 'xlsm' });
-        const baris = pasangkanSumber([csv, xlsm]);
-        expect(baris).toHaveLength(1);
-        expect(baris[0].utama.id).toBe(11);
-        expect(baris[0].lain.map((m) => m.id)).toEqual([10]);
-    });
-
-    it('keeps every master as its own row when the tool has no xlsm', () => {
-        const a = master({ id: 20, nama: 'Alat_Y', sumber: 'csv' });
-        const b = master({ id: 21, nama: 'Alat Z', sumber: 'csv' });
-        const baris = pasangkanSumber([a, b]);
-        expect(baris.map((r) => r.utama.id)).toEqual([20, 21]);
-        expect(baris.every((r) => r.lain.length === 0)).toBe(true);
-    });
-
-    it('keeps the order of the input and shows a tool once', () => {
-        const baris = pasangkanSumber([
-            master({ id: 1, nama: 'B', sumber: 'xlsm' }),
-            master({ id: 2, nama: 'A', sumber: 'csv' }),
-            master({ id: 3, nama: 'a.xlsm', sumber: 'xlsm' }),
+    it('lets the newest stand in when the server marks none, so a kind never has two rows', () => {
+        const baris = barisPerJenis([
+            master({ id: 5, nama: 'A', grup: 'timbangan', diimpor_pada: '2026-12-10T08:00:00+00:00' }),
+            master({ id: 6, nama: 'B', grup: 'timbangan', diimpor_pada: '2026-12-11T08:00:00+00:00' }),
+            master({ id: 7, nama: 'C', grup: 'timbangan', diimpor_pada: null }),
         ]);
-        expect(baris.map((r) => r.utama.id)).toEqual([1, 3]);
-        expect(baris[1].lain.map((m) => m.id)).toEqual([2]);
+        expect(baris).toHaveLength(1);
+        expect(baris[0].utama.id).toBe(6);
+        expect(baris[0].lain.map((m) => m.id)).toEqual([5, 7]);
+    });
+
+    it('has no rows for an empty list', () => {
+        expect(barisPerJenis([])).toEqual([]);
+    });
+
+    it('groups the fixture list: one row per kind', () => {
+        const daftar = (fixture.daftar.data as unknown[]).map((w, i) => parseRingkas(w, `data[${i}]`));
+        const baris = barisPerJenis(daftar);
+        expect(new Set(baris.map((b) => b.jenis)).size).toBe(baris.length);
+        expect(baris.reduce((n, b) => n + 1 + b.lain.length, 0)).toBe(daftar.length);
+    });
+
+    it('writes the kind as a plain label', () => {
+        expect(labelJenis('anak_timbangan')).toBe('Anak timbangan');
+        expect(labelJenis('micrometer')).toBe('Micrometer');
+        expect(labelJenis('flowmeter_flowrate')).toBe('Flowmeter flowrate');
     });
 });
 
 describe('Beranda numbers', () => {
     it('counts masters, unmapped masters and sources', () => {
-        const ringkasan = ringkasanBeranda(fixture.daftar.data as IWorkbookRingkas[]);
+        const ringkasan = ringkasanBeranda((fixture.daftar.data as unknown[]).map((w, i) => parseRingkas(w, `data[${i}]`)));
         expect(ringkasan.jumlah).toBe(3);
-        expect(ringkasan.belumDipetakan).toBe(1);
+        expect(ringkasan.jenis + ringkasan.versiLain).toBe(3);
         expect(ringkasan.perSumber).toEqual([
             { sumber: 'xlsm', jumlah: 2 },
             { sumber: 'csv', jumlah: 1 },
@@ -122,7 +94,7 @@ describe('Beranda numbers', () => {
     });
 
     it('is all zero for an empty list', () => {
-        expect(ringkasanBeranda([])).toEqual({ jumlah: 0, belumDipetakan: 0, perSumber: [] });
+        expect(ringkasanBeranda([])).toEqual({ jumlah: 0, jenis: 0, versiLain: 0, perSumber: [] });
     });
 });
 
@@ -150,12 +122,12 @@ describe('version status', () => {
     });
 
     it('has plain labels for status, source and import number', () => {
-        expect(labelStatus(master({ id: 1, nama: 'a' }))).toBe('Master aktif');
-        expect(labelStatus(master({ id: 2, nama: 'b', status: 'riwayat' }))).toBe('Riwayat');
+        expect(labelStatus(master({ id: 1, nama: 'a' }))).toBe('Aktif');
+        expect(labelStatus(master({ id: 2, nama: 'b', status: 'riwayat' }))).toBe('Lama');
         expect(labelSumber(master({ id: 3, nama: 'c', sumber: 'xlsm' }))).toBe('Excel asli');
         expect(labelSumber(master({ id: 4, nama: 'd', sumber: 'csv' }))).toBe('CSV');
         expect(labelSumber(master({ id: 5, nama: 'e', sumber: 'ods' }))).toBe('ODS');
-        expect(labelImpor(master({ id: 6, nama: 'f', versi: 3 }))).toBe('Impor #3');
+        expect(labelImpor(master({ id: 6, nama: 'f', versi: 3 }))).toBe('Impor ke-3');
         expect(labelImpor(master({ id: 7, nama: 'g', versi: null }))).toBeNull();
     });
 

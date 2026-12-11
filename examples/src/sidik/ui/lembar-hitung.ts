@@ -324,7 +324,7 @@ export function createLembarHitung(opsi: ILembarHitungOpsi): ILembarHitung {
         const nama = el('div');
         nama.append(el('h3', 'sidik-judul-besar', namaAlat(alat)), el('div', 'sidik-kecil sidik-teks2', alat));
         const wb = state === undefined ? null : workbookAlat(state.daftar, alat);
-        const tombolWb = button(wb === null ? 'Workbook alat tidak ada di daftar' : 'Buka Workbook Alat', 'sidik-tombol-garis sidik-kecil-tombol');
+        const tombolWb = button(wb === null ? 'Workbook alat tidak ada di daftar' : 'Buka workbook alat', 'sidik-tombol-garis sidik-kecil-tombol');
         tombolWb.dataset.aksi = 'buka-workbook';
         tombolWb.disabled = wb === null;
         if (wb !== null) {

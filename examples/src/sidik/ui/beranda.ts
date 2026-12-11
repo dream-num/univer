@@ -15,8 +15,8 @@
  */
 
 import type { IStudioClient } from '../api/client';
-import type { IBarisBeranda, IRingkasanBeranda, KlienBeranda } from '../beranda-logika';
 import type { KunciBagian } from '../bagian';
+import type { IBarisBeranda, IRingkasanBeranda, KlienBeranda } from '../beranda-logika';
 import type { IHalaman, StateMasuk } from './tipe';
 import { bolehKelolaAkun } from '../akun-logika';
 import { bolehBagian, cariBagian, labelPeran } from '../bagian';
@@ -45,9 +45,9 @@ export interface IBeranda extends IHalaman {
 export const TEKS_BERANDA_KOSONG = 'Belum ada ringkasan untuk akun ini.';
 export const CATATAN_BERANDA_KOSONG = 'Kartu Beranda mengikuti izin akun dan modul yang sudah tersedia.';
 
-/** "12 workbook · 3 belum dipetakan" */
-export function barisJumlah(jumlah: number, belumDipetakan: number): string {
-    return `${jumlah} workbook · ${belumDipetakan} belum dipetakan`;
+/** "12 jenis alat · 3 versi lain" */
+export function barisJumlah(jenis: number, versiLain: number): string {
+    return `${jenis} jenis alat · ${versiLain} versi lain`;
 }
 
 /** "9 dari CSV · 3 dari .xlsm" */
@@ -176,7 +176,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             const kepala = el('div', 'sidik-kartu-kepala');
             const buka = button('Buka', 'sidik-tombol-teks');
             buka.addEventListener('click', opsi.onBuka);
-            kepala.append(icon(IKON.grid, 18), el('span', 'sidik-judul-kecil', 'Workbook Alat'), buka);
+            kepala.append(icon(IKON.grid, 18), el('span', 'sidik-judul-kecil', 'Workbook alat'), buka);
 
             const isi = el('div', 'sidik-kartu-isi');
             const gagal = berikut.galat !== undefined && !berikut.memuat && berikut.daftar.length === 0;
@@ -190,7 +190,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             } else {
                 const ringkas = ringkasanBeranda(berikut.daftar);
                 isi.append(
-                    el('div', undefined, barisJumlah(ringkas.jumlah, ringkas.belumDipetakan)),
+                    el('div', undefined, barisJumlah(ringkas.jenis, ringkas.versiLain)),
                     el('div', 'sidik-teks2 sidik-kecil', barisSumber(ringkas.perSumber))
                 );
             }

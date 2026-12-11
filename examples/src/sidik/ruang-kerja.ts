@@ -54,6 +54,7 @@ import { muatMasterSunting } from './master-loader';
 import { daftarkanPenjagaPerubahan } from './pembaruan-versi';
 import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
 import { createAcuan } from './ui/acuan';
+import { cobaKirim } from './ui/aksi-akun';
 import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
@@ -76,7 +77,7 @@ import { pasangTelusurSel } from './ui/telusur-sel';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
 import { createUjiAlur } from './ui/uji-alur';
 import { simpanBerkas } from './ui/unduh-xlsx';
-import { adalahRiwayat } from './workbook-daftar';
+import { adalahRiwayat, labelJenis } from './workbook-daftar';
 
 export const TEKS_TANPA_IZIN_IMPOR = 'Akun ini tidak punya izin mengimpor berkas.';
 const JEDA_PESAN_MS = 4000;
@@ -232,6 +233,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onCari: (cari) => void controller.muatUlang(cari),
         onBuka: (id) => void controller.buka(id),
         onRiwayat: (workbook) => bukaRiwayat(workbook),
+        onJadikanUtama: (workbook) => jadikanUtama(workbook),
         onCobaLagi: () => void controller.muatUlang(),
     });
     const riwayat = createRiwayat({
@@ -440,6 +442,29 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         }
     }
 
+    /** Asks for a reason, then makes the workbook the main one of its tool kind. The old main one stays as "versi lain". */
+    function jadikanUtama(workbook: IWorkbookRingkas): void {
+        bukaDialogIsian(cangkang.el, {
+            judul: 'Jadikan utama',
+            pengantar: `${workbook.nama} jadi workbook utama untuk ${labelJenis(workbook.grup).toLowerCase()}. Yang utama sekarang jadi versi lain, tidak dihapus.`,
+            fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. Minimal 5 huruf.' }],
+            labelKirim: 'Jadikan utama',
+            kirim: async (nilai) => {
+                const alasan = (nilai.alasan ?? '').trim();
+                const salah = galatAlasan(alasan);
+                if (salah !== undefined) {
+                    return { galat: { alasan: salah } };
+                }
+                const hasil = await cobaKirim(() => controller.client.jadikanUtama(workbook.id, alasan), (error) => controller.tanganiKedaluwarsa(error), ['alasan']);
+                if (hasil === undefined) {
+                    await controller.muatUlang();
+                    pesanSementara(`${workbook.nama} sekarang jadi workbook utama.`);
+                }
+                return hasil;
+            },
+        });
+    }
+
     function bukaRiwayat(workbook: IWorkbookRingkas): void {
         bagianAktif = 'workbookAlat';
         cangkang.setAktif('workbookAlat');
@@ -516,7 +541,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             return;
         }
         bukaDialogIsian(cangkang.el, {
-            judul: 'Simpan versi baru',
+            judul: 'Simpan versi',
             pengantar: ringkasPerubahan(perubahan),
             daftar: teksDaftarPerubahan(perubahan).split('\n'),
             fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true }],

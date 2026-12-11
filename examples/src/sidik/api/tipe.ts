@@ -63,6 +63,10 @@ export interface IWorkbookRingkas {
     versi_xlsm_id: number | null;
     kunci_jenis: string | null;
     aktif: boolean | null;
+    /** The main workbook of its tool kind (one per `grup`). The others of the same `grup` are "versi lain". */
+    utama: boolean;
+    /** The tool kind (`micrometer`, `timbangan`, ...). One main workbook per kind. */
+    grup: string;
     /** `aktif` or `riwayat`. */
     status: string;
     versi: number | null;

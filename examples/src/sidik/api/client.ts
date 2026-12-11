@@ -21,6 +21,7 @@ import type {
     IAlat,
     IAlatStandarDetail,
     IAlatStandarRingkas,
+    IBarisData,
     IBarisUjiAlur,
     IBerkasAsli,
     ICatatPenetapan,
@@ -58,7 +59,6 @@ import type {
     IIsiGantiSandi,
     IIsiKemampuan,
     IIsiOrganisasi,
-    IBarisData,
     IIsiPelanggan,
     IIsiPengguna,
     IIsiRevisiBaruFormulir,
@@ -185,6 +185,8 @@ export interface IStudioClient {
     daftarWorkbook: (filter?: IFilterDaftar) => Promise<IWorkbookRingkas[]>;
     detailWorkbook: (id: number) => Promise<IWorkbookDetail>;
     riwayat: (id: number) => Promise<IRiwayatWorkbook>;
+    /** `POST /studio/workbook/{id}/utama`: makes this workbook the main one of its tool kind. `alasan` is required and audited. */
+    jadikanUtama: (id: number, alasan: string) => Promise<void>;
     halamanSel: (workbookId: number, lembarId: number, barisDari?: number, barisSampai?: number) => Promise<IHalamanSel>;
     gambar: (workbookId: number, sha: string) => Promise<Blob>;
     /** `GET /studio/workbook/{id}/berkas`: the original stored file. `perluSandi` is the `X-Sidik-Perlu-Sandi` header. */
@@ -462,6 +464,15 @@ function roleAkun(user: unknown, cadangan: string): string {
     return isRec(user) && typeof user.role === 'string' && user.role !== '' ? user.role : cadangan;
 }
 
+/** Same rule as the server (`UtamaWorkbook::grup`): the part of `kunci_jenis` before ":"; else the profile code. */
+export function grupDariKunci(kunci: string | null, kodeProfil: string | null): string {
+    const depan = kunci === null ? '' : kunci.split(':')[0];
+    if (depan !== '') {
+        return depan;
+    }
+    return kodeProfil !== null && kodeProfil !== '' ? kodeProfil : 'tanpa-profil';
+}
+
 export function parseRingkas(raw: unknown, ctx = 'workbook'): IWorkbookRingkas {
     if (!isRec(raw)) {
         throw kontrakGalat(`${ctx} bukan objek`);
@@ -481,6 +492,8 @@ export function parseRingkas(raw: unknown, ctx = 'workbook'): IWorkbookRingkas {
         versi_xlsm_id: optNum(raw, 'versi_xlsm_id', ctx),
         kunci_jenis: optStr(raw, 'kunci_jenis', ctx),
         aktif: optBool(raw, 'aktif'),
+        utama: raw.utama === true,
+        grup: optStr(raw, 'grup', ctx) ?? grupDariKunci(optStr(raw, 'kunci_jenis', ctx), optStr(raw, 'kode_profil', ctx)),
         status: reqStr(raw, 'status', ctx),
         versi: optNum(raw, 'versi', ctx),
         digantikan_oleh_id: optNum(raw, 'digantikan_oleh_id', ctx),
@@ -1849,6 +1862,10 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async detailWorkbook(id) {
             return parseDetail(unwrapData(await kirimJson('GET', `/studio/workbook/${id}`)));
+        },
+
+        async jadikanUtama(id, alasan) {
+            await kirimJson('POST', `/studio/workbook/${id}/utama`, { json: { alasan } });
         },
 
         async riwayat(id) {

@@ -29,7 +29,7 @@ describe('Studio sections', () => {
             'Saklar fitur',
             'Uji alur',
             'Formulir lembar kerja',
-            'Workbook Alat',
+            'Workbook alat',
             'Lembar Hitung',
             'Pengesahan',
             'Impor',
@@ -42,7 +42,7 @@ describe('Studio sections', () => {
     });
 
     it('finds a section by key', () => {
-        expect(cariBagian('workbookAlat').label).toBe('Workbook Alat');
+        expect(cariBagian('workbookAlat').label).toBe('Workbook alat');
     });
 });
 

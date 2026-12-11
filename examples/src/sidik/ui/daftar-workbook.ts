@@ -15,16 +15,10 @@
  */
 
 import type { IWorkbookRingkas } from '../api/tipe';
-import type { IBarisWorkbook } from '../workbook-daftar';
+import type { IBarisJenis } from '../workbook-daftar';
 import type { IHalaman, StateMasuk } from './tipe';
 import { badge, button, el, formatTanggal, icon } from '../dom';
-import {
-    adalahRiwayat,
-    kelompokkanWorkbook,
-    labelImpor,
-    labelStatus,
-    labelSumber,
-} from '../workbook-daftar';
+import { barisPerJenis, labelJenis, labelSumber } from '../workbook-daftar';
 import { IKON } from './ikon';
 
 export interface IDaftarWorkbookOpsi {
@@ -32,22 +26,29 @@ export interface IDaftarWorkbookOpsi {
     onCari: (cari: string) => void;
     /** Opens one master in the sheet. */
     onBuka: (id: number) => void;
-    /** Opens the history of one master. */
+    /** Opens the older versions of one workbook. */
     onRiwayat: (workbook: IWorkbookRingkas) => void;
+    /** Asks for a reason and makes this workbook the main one of its tool kind. */
+    onJadikanUtama: (workbook: IWorkbookRingkas) => void;
     onCobaLagi: () => void;
 }
 
 export const JEDA_CARI_MS = 300;
-export const PENGANTAR_DAFTAR = 'Master Excel persis seperti tersimpan. Ubah angka standar dan koreksi di Standar & acuan per alat, metode hitung di Lembar Hitung; ganti master lewat Impor.';
-export const TEKS_BELUM_DIPETAKAN = 'Belum dipetakan';
-export const CATATAN_BELUM_DIPETAKAN = 'Belum punya profil kalibrasi — menunggu keputusan peta workbook.';
-export const TEKS_DAFTAR_KOSONG = 'Belum ada workbook yang diimpor.';
-export const CATATAN_DAFTAR_KOSONG = 'Workbook diimpor di server lewat perintah studio:impor-workbook.';
-export const CATATAN_SUMBER_LAIN = 'Ekspor dari workbook alat yang sama. Excel aslinya ditampilkan di atas.';
+export const PENGANTAR_DAFTAR = 'Satu jenis alat, satu workbook. Yang utama dipakai dan diubah; versi lain tetap tersimpan.';
+export const TEKS_UTAMA = 'Utama';
+export const TEKS_BUKA = 'Buka';
+export const TEKS_JADIKAN_UTAMA = 'Jadikan utama';
+export const TEKS_DAFTAR_KOSONG = 'Belum ada workbook.';
+export const CATATAN_DAFTAR_KOSONG = 'Tambahkan lewat menu Impor.';
 export const TEKS_DAFTAR_GAGAL = 'Workbook gagal dimuat.';
 
 export function teksTidakCocok(cari: string): string {
-    return `Tidak ada workbook yang cocok dengan “${cari}”.`;
+    return `Tidak ada workbook untuk “${cari}”.`;
+}
+
+/** "3 versi lain". */
+export function teksVersiLain(jumlah: number): string {
+    return `${jumlah} versi lain`;
 }
 
 function kerangkaBaris(): HTMLElement {
@@ -80,8 +81,8 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
     const cari = el('div', 'sidik-cari');
     const input = el('input');
     input.type = 'search';
-    input.placeholder = 'Cari nama workbook atau kode profil';
-    input.setAttribute('aria-label', 'Cari nama workbook atau kode profil');
+    input.placeholder = 'Cari jenis alat atau nama workbook';
+    input.setAttribute('aria-label', 'Cari jenis alat atau nama workbook');
     input.autocomplete = 'off';
     input.spellcheck = false;
     cari.append(icon(IKON.cari, 18), input);
@@ -110,36 +111,25 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
         }, JEDA_CARI_MS);
     });
 
-    function baris(workbook: IWorkbookRingkas, turunan: boolean): HTMLButtonElement {
-        const node = el('button', turunan ? 'sidik-baris sidik-baris-turunan' : 'sidik-baris');
+    function teksSub(workbook: IWorkbookRingkas): string {
+        const tanggal = formatTanggal(workbook.diimpor_pada);
+        return [`${workbook.jumlah_lembar} lembar`, tanggal === null ? null : `diimpor ${tanggal}`].filter((x) => x !== null).join(' · ');
+    }
+
+    /** The main workbook of a kind: the whole row opens it. */
+    function barisUtama(item: IBarisJenis): HTMLButtonElement {
+        const workbook = item.utama;
+        const node = el('button', 'sidik-baris');
         node.type = 'button';
-        const sedangMembuka = state?.membukaId !== undefined;
-        node.disabled = sedangMembuka;
+        node.disabled = state?.membukaId !== undefined;
         node.addEventListener('click', () => opsi.onBuka(workbook.id));
 
         const teks = el('div', 'sidik-baris-teks');
         const sub = el('div', 'sidik-baris-sub');
-        const kode = el(
-            'span',
-            'sidik-mono',
-            workbook.kode_profil !== null && workbook.kode_profil !== '' ? workbook.kode_profil : TEKS_BELUM_DIPETAKAN
-        );
-        sub.append(kode);
-        const impor = labelImpor(workbook);
-        if (impor !== null) {
-            sub.append(' · ', el('span', 'sidik-mono', impor));
-        }
-        teks.append(el('div', 'sidik-baris-nama', workbook.nama), sub);
+        sub.append(el('span', 'sidik-mono', workbook.nama), ` · ${teksSub(workbook)}`);
+        teks.append(el('div', 'sidik-baris-nama', labelJenis(item.jenis)), sub);
 
-        const tanggal = formatTanggal(workbook.diimpor_pada);
-        node.append(
-            icon(IKON.grid, 20),
-            teks,
-            badge(labelSumber(workbook), workbook.sumber === 'xlsm' ? 'aksen' : 'info'),
-            badge(labelStatus(workbook), adalahRiwayat(workbook) ? 'awas' : 'lulus'),
-            el('span', 'sidik-baris-lembar', `${workbook.jumlah_lembar} lembar`),
-            el('span', 'sidik-baris-tanggal', tanggal === null ? '' : `Diimpor ${tanggal}`)
-        );
+        node.append(icon(IKON.grid, 20), teks, badge(TEKS_UTAMA, 'lulus'), badge(labelSumber(workbook), workbook.sumber === 'xlsm' ? 'aksen' : 'info'));
 
         if (state?.membukaId === workbook.id) {
             const putar = el('span', 'sidik-putar');
@@ -152,23 +142,36 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
         return node;
     }
 
-    function subAksi(item: IBarisWorkbook, gambarUlang: () => void): HTMLElement | null {
+    /** Another workbook of the same kind: open it, or make it the main one. */
+    function barisLain(workbook: IWorkbookRingkas): HTMLElement {
+        const node = el('div', 'sidik-baris sidik-baris-turunan');
+        const teks = el('div', 'sidik-baris-teks');
+        teks.append(el('div', 'sidik-baris-nama', workbook.nama), el('div', 'sidik-baris-sub', teksSub(workbook)));
+        const sibuk = state?.membukaId !== undefined;
+
+        const buka = button(TEKS_BUKA, 'sidik-tombol-teks sidik-kecil-tombol');
+        buka.disabled = sibuk;
+        buka.addEventListener('click', () => opsi.onBuka(workbook.id));
+        const jadikan = button(TEKS_JADIKAN_UTAMA, 'sidik-tombol-garis sidik-kecil-tombol');
+        jadikan.disabled = sibuk;
+        jadikan.addEventListener('click', () => opsi.onJadikanUtama(workbook));
+
+        node.append(teks, badge(labelSumber(workbook), workbook.sumber === 'xlsm' ? 'aksen' : 'info'), buka, jadikan);
+        return node;
+    }
+
+    function subAksi(item: IBarisJenis, gambarUlang: () => void): HTMLElement | null {
         const { utama, lain } = item;
-        const adaRiwayat = !adalahRiwayat(utama) && utama.jumlah_riwayat > 0;
+        const adaRiwayat = utama.jumlah_riwayat > 0;
         if (!adaRiwayat && lain.length === 0) {
             return null;
         }
         const aksi = el('div', 'sidik-sub-aksi');
-        if (adaRiwayat) {
-            const riwayat = button(`Riwayat (${utama.jumlah_riwayat})`, 'sidik-tombol-teks sidik-kecil-tombol');
-            riwayat.addEventListener('click', () => opsi.onRiwayat(utama));
-            aksi.append(riwayat);
-        }
         if (lain.length > 0) {
             const buka = terbuka.has(utama.id);
-            const sumber = button(`Sumber lain (${lain.length})`, 'sidik-tombol-teks sidik-kecil-tombol');
-            sumber.setAttribute('aria-expanded', String(buka));
-            sumber.addEventListener('click', () => {
+            const versi = button(`${buka ? '▾' : '▸'} ${teksVersiLain(lain.length)}`, 'sidik-tombol-teks sidik-kecil-tombol');
+            versi.setAttribute('aria-expanded', String(buka));
+            versi.addEventListener('click', () => {
                 if (terbuka.has(utama.id)) {
                     terbuka.delete(utama.id);
                 } else {
@@ -176,7 +179,12 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
                 }
                 gambarUlang();
             });
-            aksi.append(sumber);
+            aksi.append(versi);
+        }
+        if (adaRiwayat) {
+            const riwayat = button(`Riwayat (${utama.jumlah_riwayat})`, 'sidik-tombol-teks sidik-kecil-tombol');
+            riwayat.addEventListener('click', () => opsi.onRiwayat(utama));
+            aksi.append(riwayat);
         }
         return aksi;
     }
@@ -218,35 +226,22 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
             return;
         }
 
-        const kartuKartu: HTMLElement[] = [];
-        for (const kelompok of kelompokkanWorkbook(sekarang.daftar)) {
-            const kartu = el('section', 'sidik-kartu');
-            const judul = el('div', 'sidik-judul-kecil', kelompok.judul ?? TEKS_BELUM_DIPETAKAN);
-            if (kelompok.judul === null) {
-                judul.append(el('span', 'sidik-catatan-kelompok', CATATAN_BELUM_DIPETAKAN));
+        const kartu = el('section', 'sidik-kartu');
+        const isi = el('div', 'sidik-kelompok-isi');
+        for (const item of barisPerJenis(sekarang.daftar)) {
+            isi.append(barisUtama(item));
+            const aksi = subAksi(item, gambar);
+            if (aksi !== null) {
+                isi.append(aksi);
             }
-            const jumlah = kelompok.baris.reduce((n, b) => n + 1 + b.lain.length, 0);
-            const kepalaKelompok = el('div', 'sidik-kartu-kepala-kelompok');
-            kepalaKelompok.append(judul, el('span', 'sidik-mono sidik-redup sidik-kecil', String(jumlah)));
-
-            const isi = el('div', 'sidik-kelompok-isi');
-            for (const item of kelompok.baris) {
-                isi.append(baris(item.utama, false));
-                const aksi = subAksi(item, gambar);
-                if (aksi !== null) {
-                    isi.append(aksi);
-                }
-                if (item.lain.length > 0 && terbuka.has(item.utama.id)) {
-                    for (const lain of item.lain) {
-                        isi.append(baris(lain, true));
-                    }
-                    isi.append(el('div', 'sidik-catatan-turunan', CATATAN_SUMBER_LAIN));
+            if (item.lain.length > 0 && terbuka.has(item.utama.id)) {
+                for (const lain of item.lain) {
+                    isi.append(barisLain(lain));
                 }
             }
-            kartu.append(kepalaKelompok, isi);
-            kartuKartu.push(kartu);
         }
-        badan.replaceChildren(...kartuKartu);
+        kartu.append(isi);
+        badan.replaceChildren(kartu);
     }
 
     return {

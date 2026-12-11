@@ -26,7 +26,7 @@ export interface IImporOpsi {
 
 export const JUDUL_IMPOR = 'Impor Excel';
 export const PENGANTAR_IMPOR
-    = 'Seret satu atau beberapa berkas .xlsx ke sini. Setiap berkas dibuka di Workbook Alat, dan rumusnya terlihat di bilah rumus.';
+    = 'Seret satu atau beberapa berkas .xlsx ke sini. Setiap berkas dibuka di Workbook alat, dan rumusnya terlihat di bilah rumus.';
 export const CATATAN_SANDI = 'Berkas terenkripsi tidak dibuka; Studio tidak meminta atau membaca sandi.';
 
 /** The Impor section: a drop zone and a button to choose Excel files. The files open in Workbook Alat. */

@@ -26,8 +26,8 @@ import { namaBerkasAman, TIPE_XLSM, TIPE_XLSX } from './ekspor-xlsx';
 
 export const MAKS_DAFTAR_PERUBAHAN = 200;
 export const MIN_ALASAN = 5;
-export const TEKS_TOMBOL_SIMPAN = 'Simpan versi baru';
-export const TEKS_SIMPAN_BERHASIL = 'Tersimpan. Versi baru aktif.';
+export const TEKS_TOMBOL_SIMPAN = 'Simpan versi';
+export const TEKS_SIMPAN_BERHASIL = 'Versi tersimpan dan sudah aktif.';
 
 export interface IPerubahanSel {
     lembar: string;

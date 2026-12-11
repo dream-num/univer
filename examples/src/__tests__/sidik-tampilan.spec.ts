@@ -46,6 +46,8 @@ function workbook(ubah: Partial<IWorkbookRingkas> = {}): IWorkbookRingkas {
         versi_xlsm_id: null,
         kunci_jenis: 'fixture:poc',
         aktif: true,
+        utama: true,
+        grup: 'fixture',
         status: 'aktif',
         versi: 1,
         digantikan_oleh_id: null,
@@ -60,9 +62,9 @@ function hasilImpor(rumus: number, rumusTanpaCache: number, modeHitung: ImporBer
 }
 
 describe('beranda text', () => {
-    it('writes the count line with the unmapped count', () => {
-        expect(barisJumlah(12, 3)).toBe('12 workbook · 3 belum dipetakan');
-        expect(barisJumlah(0, 0)).toBe('0 workbook · 0 belum dipetakan');
+    it('writes the count line with kinds and other versions', () => {
+        expect(barisJumlah(12, 3)).toBe('12 jenis alat · 3 versi lain');
+        expect(barisJumlah(0, 0)).toBe('0 jenis alat · 0 versi lain');
     });
 
     it('counts CSV and .xlsm sources, and zero for a missing source', () => {
@@ -74,7 +76,7 @@ describe('beranda text', () => {
 
 describe('list text', () => {
     it('names the search text in the empty answer', () => {
-        expect(teksTidakCocok('suhu')).toBe('Tidak ada workbook yang cocok dengan “suhu”.');
+        expect(teksTidakCocok('suhu')).toBe('Tidak ada workbook untuk “suhu”.');
     });
 });
 
@@ -113,7 +115,7 @@ describe('summary text on the stage', () => {
     });
 
     it('says the server calculates a master that came from the server', () => {
-        expect(jelaskanHitungan(hasilImpor(40, 0, 'NO_CALCULATION'), true)).toContain('dihitung dan disimpan oleh server');
+        expect(jelaskanHitungan(hasilImpor(40, 0, 'NO_CALCULATION'), true)).toContain('dihitung oleh server');
         const tanpaCache = jelaskanHitungan(hasilImpor(40, 5, 'NO_CALCULATION'), true);
         expect(tanpaCache).toContain('5 rumus belum punya hasil tersimpan di server');
         expect(tanpaCache).toContain('tidak menghitung ulang');

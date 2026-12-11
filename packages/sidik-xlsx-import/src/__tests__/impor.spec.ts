@@ -19,6 +19,8 @@ import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import type { ImporBerhasil } from '../index';
 import { imporBytes, normalisasiRumus, serialDariTanggal } from '../index';
+import { bacaInfoPaket } from '../paket';
+import { bacaZipPenuh, isiEntri, tulisZip } from '../zip-tulis';
 
 async function buatXlsx(isi: (wb: ExcelJS.Workbook) => void): Promise<Uint8Array> {
     const wb = new ExcelJS.Workbook();
@@ -256,5 +258,43 @@ describe('rejected and broken input', () => {
         for (let i = 4; i < sampah.length; i++) sampah[i] = (i * 31) % 251;
         const hasil = await imporBytes({ nama: 'rusak.xlsx', bytes: sampah });
         expect(hasil.status).toBe('galat');
+    });
+});
+
+describe('font switches written as val="0"', () => {
+    /** Writes `<b val="0"/>` etc. into every font, the way PhpSpreadsheet and LibreOffice do. ExcelJS alone reads these as bold/italic/strike. */
+    async function tulisFontMati(bytes: Uint8Array): Promise<Uint8Array> {
+        const zip = bacaZipPenuh(bytes);
+        if (zip === null) throw new Error('bukan zip');
+        const entri = zip.entri.find((e) => e.nama === 'xl/styles.xml');
+        if (entri === undefined) throw new Error('tanpa styles.xml');
+        const xml = new TextDecoder().decode((await isiEntri(zip, entri)) as Uint8Array);
+        const baru = xml.replace(/<font>/g, '<font><b val="0"/><i val="0"/><strike val="0"/>');
+        return tulisZip(zip, { ganti: new Map([['xl/styles.xml', new TextEncoder().encode(baru)]]), hapus: new Set() });
+    }
+
+    it('keeps a plain styled cell plain, and a really bold cell bold', async () => {
+        const asli = await buatXlsx((wb) => {
+            const ws = wb.addWorksheet('Data');
+            ws.getCell('A1').value = 'biasa';
+            ws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE699' } };
+            ws.getCell('A2').value = 'tebal';
+            ws.getCell('A2').font = { bold: true };
+        });
+        const ditulis = await tulisFontMati(asli);
+        // The premise: the patched file really carries the switches.
+        expect((await bacaInfoPaket(ditulis))?.gayaXml).toContain('<b val="0"/>');
+
+        const h = await imporBytes({ nama: 'mati.xlsx', bytes: ditulis });
+        if (h.status !== 'ok') throw new Error(`import gagal: ${h.status}`);
+        const sheet = pertama(h);
+        const gaya = (baris: number) => h.data.styles?.[sheet.cellData?.[baris]?.[0]?.s as string] ?? {};
+        expect(gaya(0).bg).toEqual({ rgb: '#FFE699' });
+        expect(gaya(0).bl).toBeUndefined();
+        expect(gaya(0).it).toBeUndefined();
+        expect(gaya(0).st).toBeUndefined();
+        expect(gaya(1).bl).toBe(BooleanNumber.TRUE);
+        // The bytes the caller keeps (saved and patched later) are the original ones.
+        expect(h.bytes).toBe(ditulis);
     });
 });

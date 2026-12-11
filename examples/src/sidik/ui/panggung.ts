@@ -37,7 +37,7 @@ export interface IPanggungOpsi {
     onBerkas: (berkas: File[]) => void;
     /** The "Unduh .xlsx" button: the shell reads the open workbook and downloads it. */
     onUnduh?: () => void;
-    /** The "Simpan versi baru" button: saves the open active master as a new version. */
+    /** The "Simpan versi" button: saves the open active master as a new version. */
     onSimpan?: () => void;
 }
 
@@ -60,14 +60,14 @@ export interface IPanggung {
     setRiwayat: (tampil: boolean) => void;
     /** Shows "Baca saja" next to the tabs. */
     setBacaSaja: (bacaSaja: boolean) => void;
-    /** Shows the "Simpan versi baru" button (an active master from the server that can be edited). */
+    /** Shows the "Simpan versi" button (an active master from the server that can be edited). */
     setBisaSimpan: (bisa: boolean) => void;
     dispose: () => void;
 }
 
-export const TEKS_BANNER_RIWAYAT = 'Riwayat — bukan master aktif';
+export const TEKS_BANNER_RIWAYAT = 'Versi lama';
 export const TEKS_BANNER_RIWAYAT_RINCI
-    = 'Arsip. Ubah lewat versi aktif.';
+    = 'Hanya dibaca. Untuk mengubah, buka versi yang aktif.';
 
 const FORMAT_ANGKA = new Intl.NumberFormat('id-ID');
 
@@ -89,7 +89,7 @@ export function jelaskanHitungan(hasil: ImporBerhasil, dariServer: boolean): str
     }
     if (dariServer) {
         return rumusTanpaCache === 0
-            ? 'Nilai rumus dihitung dan disimpan oleh server. Studio menampilkannya apa adanya dan tidak menghitung ulang.'
+            ? 'Nilai rumus dihitung oleh server dan ditampilkan apa adanya.'
             : `${FORMAT_ANGKA.format(rumusTanpaCache)} rumus belum punya hasil tersimpan di server, jadi selnya tampil kosong. Studio tidak menghitung ulang.`;
     }
     if (hasil.modeHitung === 'NO_CALCULATION') {
@@ -124,7 +124,7 @@ function seksi(judul: string, nada: 'ok' | 'warn' | 'note', isi: HTMLElement): H
 export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefined, dariServer: boolean): void {
     wadah.replaceChildren();
     if (hasil === undefined) {
-        wadah.append(el('p', 'sidik-muted', 'Belum ada berkas. Ringkasan muncul di sini setelah workbook dibuka.'));
+        wadah.append(el('p', 'sidik-muted', 'Belum ada workbook yang dibuka.'));
         return;
     }
 
@@ -145,19 +145,19 @@ export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefine
         barisStat('Rumus', ringkasan.rumus),
         barisStat('Rumus array', ringkasan.rumusArray),
         barisStat('Sel digabung', ringkasan.merge),
-        barisStat('Nama terdefinisi', ringkasan.namaTerdefinisi)
+        barisStat('Nama sel', ringkasan.namaTerdefinisi)
     );
-    wadah.append(seksi('Terbaca dan dibawa', 'ok', stat));
+    wadah.append(seksi('Isi yang terbaca', 'ok', stat));
     if (ringkasan.tampil !== undefined && ringkasan.tampil.length > 0) {
-        wadah.append(seksi('Tampil seperti Excel', 'ok', daftarFitur(ringkasan.tampil)));
+        wadah.append(seksi('Tampil seperti di Excel', 'ok', daftarFitur(ringkasan.tampil)));
     }
     wadah.append(seksi('Nilai rumus', 'note', el('p', undefined, jelaskanHitungan(hasil, dariServer))));
 
     if (ringkasan.tidakTerbawa.length > 0) {
-        wadah.append(seksi(dariServer ? 'Tidak terbawa' : 'Tidak tampil di Studio (tetap ikut saat diunduh)', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
+        wadah.append(seksi(dariServer ? 'Tidak terbawa' : 'Belum tampil di Studio (tetap ikut saat diunduh)', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
     }
     if (ringkasan.disederhanakan.length > 0) {
-        wadah.append(seksi('Disederhanakan', 'note', daftarFitur(ringkasan.disederhanakan)));
+        wadah.append(seksi('Tampil lebih sederhana', 'note', daftarFitur(ringkasan.disederhanakan)));
     }
 
     wadah.append(
@@ -254,7 +254,7 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     const tombolUnduh = button('Unduh .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolUnduh.addEventListener('click', () => opsi.onUnduh?.());
     tombolUnduh.hidden = opsi.onUnduh === undefined;
-    const tombolSimpan = button('Simpan versi baru', 'sidik-tombol sidik-kecil-tombol');
+    const tombolSimpan = button('Simpan versi', 'sidik-tombol sidik-kecil-tombol');
     tombolSimpan.addEventListener('click', () => opsi.onSimpan?.());
     tombolSimpan.hidden = true;
     bilah.append(kembali, daftarTab, status, bacaSaja, tombolSimpan, tombolUnduh, tombolRingkasan);

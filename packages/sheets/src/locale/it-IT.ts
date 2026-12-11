@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Attraverso una cella unita',
             partOfCell: 'È selezionata solo una parte di una cella unita',
             hideSheet: 'Nessun foglio visibile dopo aver nascosto questo',
+            sheetNameAlreadyExists: 'Il nome del foglio esiste già. Inserisci un altro nome.',
         },
         definedName: {
             nameEmpty: 'Il nome non può essere vuoto',

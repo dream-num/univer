@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'در سراسر سلول ادغام شده',
             partOfCell: 'فقط بخشی از سلول ادغام شده انتخاب شده است',
             hideSheet: 'پس از پنهان کردن این برگ، هیچ برگی قابل مشاهده نخواهد بود',
+            sheetNameAlreadyExists: 'نام برگه قبلاً وجود دارد. لطفا نام دیگری وارد کنید.',
         },
         definedName: {
             nameEmpty: 'نام نمی‌تواند خالی باشد',

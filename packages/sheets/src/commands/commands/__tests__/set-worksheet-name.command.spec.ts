@@ -42,28 +42,23 @@ describe('Test set worksheet name commands', () => {
 
     describe('set worksheet name', () => {
         describe('set worksheet name', async () => {
-            it('correct situation: ', async () => {
+            it('rejects names taken by another sheet without adding an undo step', async () => {
                 const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-                if (!workbook) {
-                    throw new Error('This is an error');
-                }
+                workbook.addWorksheet('other', 1, { name: 'Report' });
+                const rename = (name: string) => commandService.executeCommand(SetWorksheetNameCommand.id, {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    name,
+                });
 
-                expect(
-                    await commandService.executeCommand(SetWorksheetNameCommand.id, {
-                        unitId: 'test',
-                        subUnitId: 'sheet1',
-                        name: 'new name',
-                    })
-                ).toBeTruthy();
-
-                expect(workbook.getSheetBySheetId('sheet1')?.getConfig().name).toEqual('new name');
-
-                // undo;
+                expect(await rename('SHEET1')).toBe(true);
+                expect(await rename('Report')).toBe(false);
+                expect(await rename('REPORT')).toBe(false);
+                expect(workbook.getSheetsName()).toEqual(['SHEET1', 'Report']);
                 expect(await commandService.executeCommand(UndoCommand.id)).toBeTruthy();
-                expect(workbook.getSheetBySheetId('sheet1')?.getConfig().name).toEqual('sheet1');
-                // redo
+                expect(workbook.getSheetsName()).toEqual(['sheet1', 'Report']);
                 expect(await commandService.executeCommand(RedoCommand.id)).toBeTruthy();
-                expect(workbook.getSheetBySheetId('sheet1')?.getConfig().name).toEqual('new name');
+                expect(workbook.getSheetsName()).toEqual(['SHEET1', 'Report']);
             });
 
             it('carries the previous name through rename and undo/redo', async () => {

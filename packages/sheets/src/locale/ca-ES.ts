@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'A través d\'una cel·la combinada',
             partOfCell: 'Només una part d\'una cel·la combinada està seleccionada',
             hideSheet: 'No hi ha fulls visibles després d\'ocultar aquest',
+            sheetNameAlreadyExists: 'El nom del full ja existeix. Si us plau, introduïu un altre nom.',
         },
         definedName: {
             nameEmpty: 'El nom no pot estar buit',

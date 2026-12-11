@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Através de uma célula mesclada',
             partOfCell: 'Apenas parte de uma célula mesclada está selecionada',
             hideSheet: 'Nenhuma planilha visível após ocultar esta',
+            sheetNameAlreadyExists: 'O nome da planilha já existe. Por favor, digite outro nome.',
         },
         definedName: {
             nameEmpty: 'O nome não pode estar vazio',

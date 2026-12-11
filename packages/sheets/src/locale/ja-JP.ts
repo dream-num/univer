@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: '結合セルをまたいでいます',
             partOfCell: '結合セルの一部が選択されています',
             hideSheet: '表示されるシートがなくなるため、このシートを非表示にできません。',
+            sheetNameAlreadyExists: '同じシート名が既に存在します。別の名前を入力してください。',
         },
         definedName: {
             nameEmpty: '名前を空白にすることはできません',

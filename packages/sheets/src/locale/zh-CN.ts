@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: '无法跨越合并单元格',
             partOfCell: '仅选择了合并单元格的一部分',
             hideSheet: '隐藏后无可见工作表',
+            sheetNameAlreadyExists: '工作表名称已存在，请使用其他名称。',
         },
         definedName: {
             nameEmpty: '名称不能为空',

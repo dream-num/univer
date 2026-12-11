@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Через объединенную ячейку',
             partOfCell: 'Выделена только часть объединенной ячейки',
             hideSheet: 'После скрытия этого листа не будет видно ни одного листа',
+            sheetNameAlreadyExists: 'Имя листа уже существует. Пожалуйста, введите другое имя.',
         },
         definedName: {
             nameEmpty: 'Имя не может быть пустым',

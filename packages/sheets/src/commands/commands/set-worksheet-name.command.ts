@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import type { IAccessor, ICommand } from '@univerjs/core';
-import type { ISetWorksheetNameMutationParams } from '../mutations/set-worksheet-name.mutation';
+import type { IAccessor, ICommand, Workbook } from '@univerjs/core';
 import {
     CommandType,
     ICommandService,
@@ -23,6 +22,8 @@ import {
     IUniverInstanceService,
     sequenceExecute,
 } from '@univerjs/core';
+import type { LocaleKey } from '../../locale/types';
+import type { ISetWorksheetNameMutationParams } from '../mutations/set-worksheet-name.mutation';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import {
     SetWorksheetNameMutation,
@@ -34,6 +35,16 @@ export interface ISetWorksheetNameCommandParams {
     name: string;
     subUnitId?: string;
     unitId?: string;
+}
+
+export function getWorksheetRenameError(workbook: Workbook, subUnitId: string, name: string): LocaleKey | undefined {
+    const lowerName = name.toLowerCase();
+    const taken = workbook.getSheets().some((sheet) =>
+        sheet.getSheetId() !== subUnitId && sheet.getName().toLowerCase() === lowerName
+    );
+    if (taken) {
+        return 'sheets.info.sheetNameAlreadyExists';
+    }
 }
 
 /**
@@ -53,7 +64,11 @@ export const SetWorksheetNameCommand: ICommand = {
             return false;
         }
 
-        const { unitId, subUnitId, worksheet } = target;
+        const { workbook, unitId, subUnitId, worksheet } = target;
+        if (getWorksheetRenameError(workbook, subUnitId, params.name)) {
+            return false;
+        }
+
         const redoMutationParams: ISetWorksheetNameMutationParams = {
             subUnitId,
             name: params.name,

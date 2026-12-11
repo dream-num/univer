@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Cez zlúčenú bunku',
             partOfCell: 'Je vybraná iba časť zlúčenej bunky',
             hideSheet: 'Po skrytí tohto hárka nebude viditeľný žiadny hárok',
+            sheetNameAlreadyExists: 'Názov hárka už existuje. Zadajte iný názov.',
         },
         definedName: {
             nameEmpty: 'Názov nemôže byť prázdny',

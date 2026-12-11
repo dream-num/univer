@@ -25,6 +25,7 @@ const locale = {
             acrossMergedCell: 'Across a merged cell',
             partOfCell: 'Only part of a merged cell is selected',
             hideSheet: 'No visible sheet after you hide this',
+            sheetNameAlreadyExists: 'The sheet name already exists. Please enter another name.',
         },
         definedName: {
             nameEmpty: 'Name cannot be empty',

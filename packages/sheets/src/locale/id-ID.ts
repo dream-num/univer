@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Melintasi sel gabungan',
             partOfCell: 'Hanya sebagian sel gabungan yang dipilih',
             hideSheet: 'Tidak ada lembar yang terlihat setelah Anda menyembunyikan ini',
+            sheetNameAlreadyExists: 'Nama lembar sudah ada. Silakan masukkan nama lain.',
         },
         definedName: {
             nameEmpty: 'Nama tidak boleh kosong',

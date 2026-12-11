@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'À travers une cellule fusionnée',
             partOfCell: 'Seule une partie d\'une cellule fusionnée est sélectionnée',
             hideSheet: 'Aucune feuille visible après avoir masqué celle-ci',
+            sheetNameAlreadyExists: 'Le nom de la feuille existe déjà. Veuillez entrer un autre nom.',
         },
         definedName: {
             nameEmpty: 'Le nom ne peut pas être vide',

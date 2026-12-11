@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Über eine verbundene Zelle',
             partOfCell: 'Es ist nur ein Teil einer verbundenen Zelle ausgewählt',
             hideSheet: 'Nach dem Ausblenden ist kein Blatt mehr sichtbar',
+            sheetNameAlreadyExists: 'Der Blattname existiert bereits. Bitte geben Sie einen anderen Namen ein.',
         },
         definedName: {
             nameEmpty: 'Name darf nicht leer sein',

@@ -257,7 +257,7 @@ export type {
 export { SetWorksheetColumnCountCommand } from './commands/commands/set-worksheet-column-count.command';
 export { SetWorksheetDefaultStyleCommand } from './commands/commands/set-worksheet-default-style.command';
 export { SetWorksheetHideCommand } from './commands/commands/set-worksheet-hide.command';
-export { SetWorksheetNameCommand } from './commands/commands/set-worksheet-name.command';
+export { getWorksheetRenameError, SetWorksheetNameCommand } from './commands/commands/set-worksheet-name.command';
 export { type ISetWorksheetNameCommandParams } from './commands/commands/set-worksheet-name.command';
 export { SetWorksheetOrderCommand } from './commands/commands/set-worksheet-order.command';
 export { SetWorksheetPermissionPointsCommand } from './commands/commands/set-worksheet-permission-points.command';

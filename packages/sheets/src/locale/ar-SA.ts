@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'عبر خلية مدمجة',
             partOfCell: 'تم تحديد جزء فقط من خلية مدمجة',
             hideSheet: 'لا توجد ورقة مرئية بعد إخفاء هذه الورقة',
+            sheetNameAlreadyExists: 'اسم الورقة موجود بالفعل. يرجى إدخال اسم آخر.',
         },
         definedName: {
             nameEmpty: 'لا يمكن أن يكون الاسم فارغًا',

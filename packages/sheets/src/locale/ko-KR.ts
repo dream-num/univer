@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: '병합된 셀을 가로지름',
             partOfCell: '병합된 셀의 일부만 선택됨',
             hideSheet: '이 시트를 숨기면 표시되는 시트가 없습니다.',
+            sheetNameAlreadyExists: '시트 이름이 이미 존재합니다. 다른 이름을 입력해주세요.',
         },
         definedName: {
             nameEmpty: '이름은 비워 둘 수 없습니다',

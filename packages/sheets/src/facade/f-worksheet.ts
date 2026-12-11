@@ -46,6 +46,7 @@ import {
     ILogService,
     Inject,
     Injector,
+    LocaleService,
     ObjectMatrix,
     RANGE_TYPE,
     WorksheetHiddenState,
@@ -60,6 +61,7 @@ import {
     ClearSelectionContentCommand,
     ClearSelectionFormatCommand,
     copyRangeStyles,
+    getWorksheetRenameError,
     InsertColByRangeCommand,
     InsertRowByRangeCommand,
     MoveColsCommand,
@@ -2378,6 +2380,7 @@ export class FWorksheet extends FBaseInitialable {
 
     /**
      * Sets the sheet name.
+     * @throws {Error} If another sheet in this workbook has the same name, ignoring case.
      * @param {string} name - The new name for the sheet.
      * @returns {FWorksheet} Returns the current worksheet instance for method chaining
      * @example
@@ -2390,11 +2393,18 @@ export class FWorksheet extends FBaseInitialable {
      * ```
      */
     setName(name: string): FWorksheet {
-        this._commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
+        const subUnitId = this._worksheet.getSheetId();
+        const success = this._commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
             unitId: this._workbook.getUnitId(),
-            subUnitId: this._worksheet.getSheetId(),
+            subUnitId,
             name,
         });
+        if (!success) {
+            const error = getWorksheetRenameError(this._workbook, subUnitId, name);
+            if (error) {
+                throw new Error(this._injector.get(LocaleService).t(error));
+            }
+        }
 
         return this;
     }

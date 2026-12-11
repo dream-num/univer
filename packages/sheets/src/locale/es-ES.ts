@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'A través de una celda combinada',
             partOfCell: 'Solo una parte de una celda combinada está seleccionada',
             hideSheet: 'No hay hojas visibles después de ocultar esta',
+            sheetNameAlreadyExists: 'El nombre de la hoja ya existe. Por favor, introduce otro nombre.',
         },
         definedName: {
             nameEmpty: 'El nombre no puede estar vacío',

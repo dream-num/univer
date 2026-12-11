@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Không thể vượt qua các ô đã hợp nhất',
             partOfCell: 'Chỉ chọn một phần của ô đã hợp nhất',
             hideSheet: 'Không có bảng tính nào hiển thị sau khi ẩn',
+            sheetNameAlreadyExists: 'Trang bảng đã tồn tại, vui lòng nhập tên khác.',
         },
         definedName: {
             nameEmpty: 'Tên không được để trống',

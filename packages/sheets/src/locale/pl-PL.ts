@@ -27,6 +27,7 @@ const locale: typeof enUS = {
             acrossMergedCell: 'Przez scaloną komórkę',
             partOfCell: 'Zaznaczono tylko część scalonej komórki',
             hideSheet: 'Po ukryciu tego arkusza nie będzie widocznych arkuszy',
+            sheetNameAlreadyExists: 'Nazwa arkusza już istnieje. Wprowadź inną nazwę.',
         },
         definedName: {
             nameEmpty: 'Nazwa nie może być pusta',

@@ -22,6 +22,8 @@ import {
     ILogService,
     Injector,
     IUniverInstanceService,
+    LocaleService,
+    LocaleType,
     RANGE_TYPE,
     TestConfirmService,
     UniverInstanceType,
@@ -721,9 +723,39 @@ describe('Test FWorksheet', () => {
         activeSheet.setHiddenState(WorksheetHiddenState.VISIBLE);
         expect(activeSheet.isSheetHidden()).toBe(false);
 
-        activeSheet.setName('Renamed');
-        expect(activeSheet.getSheetName()).toBe('Renamed');
+        const localeService = get(LocaleService);
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const renamed: string[] = [];
+        univerAPI.addEvent(univerAPI.Event.SheetNameChanged, (event) => {
+            renamed.push(event.newName);
+        });
+        expect(activeSheet.setName('Renamed')).toBe(activeSheet);
+        expect(() => activeSheet.setName('SECOND')).toThrow(/sheet name already exists/i);
+        expect(workbook.getSheets().map((sheet) => sheet.getSheetName())).toEqual(['Renamed', 'Second']);
+        expect(renamed).toEqual(['Renamed']);
         expect(activeSheet.getIndex()).toBe(0);
+    });
+
+    it('allows a workbook saved with duplicate names to be repaired by sheet ID', () => {
+        const workbook = univerAPI.createWorkbook({
+            id: 'duplicate-names',
+            sheetOrder: ['first', 'second'],
+            sheets: {
+                first: { id: 'first', name: 'Report' },
+                second: { id: 'second', name: 'Report' },
+            },
+        });
+        const sheet = workbook.getSheetBySheetId('second')!;
+        const renamed: string[] = [];
+        univerAPI.addEvent(univerAPI.Event.SheetNameChanged, (event) => {
+            renamed.push(event.newName);
+        });
+
+        expect(() => sheet.setName('Report')).toThrow();
+        sheet.setName('Data');
+        expect(workbook.getSheets().map((sheet) => sheet.getSheetName())).toEqual(['Report', 'Data']);
+        expect(renamed).toEqual(['Data']);
     });
 
     // #endregion

@@ -103,12 +103,20 @@ export function ceil(base: number, precision: number): number {
     const places = Math.trunc(precision);
     const factor = 10 ** Math.abs(places);
     const scaled = places < 0 ? base / factor : base * factor;
-    // Powers through 10^22 are exact doubles. Compare the lower grid point at Excel's precision.
+    // Powers through 10^22 are exactly representable as doubles.
     if (Math.abs(places) <= 22 && scaled !== 0 && Math.abs(scaled) < 1e15) {
+        const nearest = Math.round(scaled);
+        const boundary = places < 0 ? nearest * factor : nearest / factor;
+        if (compareFiniteNumbers(base, boundary) === 0) {
+            return boundary;
+        }
+        if (places === 0) {
+            return Math.ceil(scaled);
+        }
+        // Excel converts the truncated decimal to a double before adding one rounding unit.
         const lower = Math.floor(scaled);
-        const boundary = places < 0 ? lower * factor : lower / factor;
-        const integer = compareFiniteNumbers(base, boundary) === 0 ? lower : Math.ceil(scaled);
-        return places < 0 ? integer * factor : integer / factor;
+        const truncated = places < 0 ? lower * factor : lower / factor;
+        return truncated + (places < 0 ? factor : 1 / factor);
     }
 
     if (Number.isFinite(factor) && Math.abs(scaled) >= 1e15) {
@@ -126,7 +134,9 @@ export function ceil(base: number, precision: number): number {
     if (places >= decimal.decimalPlaces()) {
         return value;
     }
-    return decimal.toNearest(Decimal.pow(10, -places), Decimal.ROUND_CEIL).toNumber();
+    const unit = Decimal.pow(10, -places);
+    const truncated = decimal.toNearest(unit, Decimal.ROUND_FLOOR);
+    return truncated.eq(decimal) ? value : truncated.toNumber() + unit.toNumber();
 }
 
 export function baseEpsilon(base: number, factor: number) {

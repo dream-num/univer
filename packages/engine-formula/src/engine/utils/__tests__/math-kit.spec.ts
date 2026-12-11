@@ -151,9 +151,9 @@ describe('Test math kit', () => {
         expect(ceil(1.235, 2)).toBe(1.24);
         expect(ceil(1.23456789, 0)).toBe(2);
         expect(ceil(1.23456789, 1)).toBe(1.3);
-        expect(ceil(1.23456789, 3)).toBe(1.235);
+        expect(ceil(1.23456789, 3)).toBe(1.2349999999999999);
         expect(ceil(1.23456789, 4)).toBe(1.2346);
-        expect(ceil(1.23456789, 5)).toBe(1.23457);
+        expect(ceil(1.23456789, 5)).toBe(1.2345700000000002);
         expect(ceil(0.6789, 4)).toBe(0.6789);
         expect(ceil(0.6789, 3)).toBe(0.679);
         expect(ceil(0.6789, 2)).toBe(0.68);

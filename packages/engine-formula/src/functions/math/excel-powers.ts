@@ -23,6 +23,7 @@ import { NullValueObject, NumberValueObject } from '../../engine/value-object/pr
 import { BaseFunction } from '../base-function';
 
 const MIN_NORMAL = 2 ** -1022;
+const powersOfTen: number[] = [];
 
 export function normalIntermediate(value: number): number {
     return Math.abs(value) < MIN_NORMAL ? 0 : value;
@@ -39,6 +40,25 @@ export function coerceNumber(value: BaseValueObject): BaseValueObject {
 export function strictNumber(value: BaseValueObject): BaseValueObject {
     if (value instanceof NullValueObject && value.isOmitted()) return ErrorValueObject.create(ErrorType.NA);
     return value.isBoolean() ? ErrorValueObject.create(ErrorType.VALUE) : coerceNumber(value);
+}
+
+// Excel stores a positive decimal power with a 64-bit significand before converting it to a cell double.
+// Smaller powers through 10^22 are already exact. At most 286 larger powers can occur.
+function decimalPower(magnitude: number): number {
+    const cached = powersOfTen[magnitude];
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    const exact = BigInt(10) ** BigInt(magnitude);
+    const shift = BigInt(exact.toString(2).length - 64);
+    const significand = exact >> shift;
+    const remainder = exact - (significand << shift);
+    const half = BigInt(1) << (shift - BigInt(1));
+    const roundUp = remainder > half || (remainder === half && significand % BigInt(2) !== BigInt(0));
+    const stored = Number(significand + BigInt(Number(roundUp))) * 2 ** Number(shift);
+    powersOfTen[magnitude] = stored;
+    return stored;
 }
 
 function positivePower(base: number, exponent: number): number {
@@ -60,6 +80,11 @@ export function powerValue(base: number, exponent: number): number | ErrorType {
     if (base === 0) return exponent < 0 ? ErrorType.DIV_BY_ZERO : 0;
 
     const magnitude = Math.abs(exponent);
+    // Excel uses the general integer power path for -10.
+    if (base === 10 && Number.isInteger(magnitude) && magnitude > 22 && magnitude <= 308) {
+        const stored = decimalPower(magnitude);
+        return exponent < 0 ? normalIntermediate(1 / stored) : stored;
+    }
     if (base < 0 && magnitude >= 0xFFFFFFFF) return ErrorType.NUM;
     let negative = base < 0 && magnitude % 2 !== 0;
     if (base < 0 && !Number.isInteger(magnitude)) {

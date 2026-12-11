@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { evaluateRegisteredFormula } from '../../../__tests__/evaluate-registered-formula';
 import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
@@ -95,6 +96,14 @@ const cases: IRegisteredFunctionCase[] = [
 ];
 
 describe('SERIESSUM', () => {
+    it('uses the same decimal power as the caret operator', async () => {
+        expect(await evaluateRegisteredFormula('=SIGN(SERIESSUM(10,100,1,1)-10^100)')).toBe(0);
+    });
+
+    it('applies decimal power underflow before multiplying by the coefficient', async () => {
+        expect(await evaluateRegisteredFormula('=SERIESSUM(10,-308,1,1E50)')).toBe(0);
+    });
+
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.SERIESSUM, testCase);
     });

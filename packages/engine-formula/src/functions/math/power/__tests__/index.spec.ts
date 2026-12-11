@@ -14,17 +14,14 @@
  * limitations under the License.
  */
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { evaluateRegisteredFormula } from '../../../__tests__/evaluate-registered-formula';
 import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
-    { label: 'Decimal powers round once before use in downstream arithmetic', args: [10, 100], expected: 1e100 },
-    { label: 'Decimal powers round through the extended significand', args: [10, 126], expected: 1.0000000000000001e126 },
-    { label: 'Negative exponents invert the stored positive decimal power', args: [10, -45], expected: 1.0000000000000001e-45 },
-    { label: 'A negative base uses integer exponentiation', args: [-10, 100], expected: 1.0000000000000002e100 },
     { label: 'Number is 0', args: [0, 2], expected: 0 },
     { label: 'Number is 0', args: [0, 0], expected: { error: ErrorType.NUM } },
     { label: 'Number is 0', args: [0, -1], expected: { error: ErrorType.DIV_BY_ZERO } },
@@ -48,6 +45,17 @@ const cases: IRegisteredFunctionCase[] = [
 ];
 
 describe('POWER', () => {
+    it.each([
+        ['=10^100', 1e100],
+        ['=POWER(10,126)', 1.0000000000000001e126],
+        ['=POWER(10,-45)', 1.0000000000000001e-45],
+        ['=10^-307', 1.0000000000000001e-307],
+        ['=10^-308', 0],
+        ['=(-10)^100', 1.0000000000000002e100],
+    ] as const)('returns the exact Excel cell value for %s', async (formula, expected) => {
+        expect(await evaluateRegisteredFormula(formula)).toBe(expected);
+    });
+
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.POWER, testCase);
     });

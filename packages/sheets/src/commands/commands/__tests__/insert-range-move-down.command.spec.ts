@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import { ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { Dimension, ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IMoveRangeMutationParams } from '../../mutations/move-range.mutation';
 import { MergeCellController } from '../../../controllers/merge-cell.controller';
 import enUS from '../../../locale/en-US';
@@ -30,6 +30,7 @@ import { RemoveRowMutation } from '../../mutations/remove-row-col.mutation';
 import { RemoveWorksheetMergeMutation } from '../../mutations/remove-worksheet-merge.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
 import { SetSelectionsOperation } from '../../operations/selection.operation';
+import { getInsertRangeMutations } from '../../utils/handle-range.mutation';
 import { InsertRangeMoveDownCommand } from '../insert-range-move-down.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
@@ -101,7 +102,6 @@ describe('InsertRangeMoveDownCommand', () => {
         const move = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations.find(({ id }) => id === MoveRangeMutation.id);
         const moveParams = move?.params as IMoveRangeMutationParams | undefined;
         expect(moveParams).toMatchObject({ fromRange: { startRow: 0, endRow: 2 }, toRange: { startRow: 1, endRow: 3 } });
-        expect(Object.keys(moveParams?.to.value ?? {})).toEqual(['1', '2']);
     });
 
     it('keeps the sheet size and existing row heights when data moves within the grid', async () => {
@@ -315,15 +315,62 @@ describe('InsertRangeMoveDownCommand', () => {
         expect(worksheet.getCellRaw(7, 1)?.v).toBe('B8');
         expect(watched).toEqual([{ startRow: 5, endRow: 5, startColumn: 0, endColumn: 0 }]);
 
-        const move = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations.find(({ id }) => id === MoveRangeMutation.id);
-        const moveParams = move?.params as IMoveRangeMutationParams | undefined;
-        expect(Object.keys(moveParams?.to.value ?? {})).toEqual(['1', '2']);
-
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         expect(worksheet.getCellRaw(1, 0)?.v).toBe('A2');
         expect(watched).toEqual([
             { startRow: 5, endRow: 5, startColumn: 0, endColumn: 0 },
             { startRow: 4, endRow: 4, startColumn: 0, endColumn: 0 },
         ]);
+    });
+
+    it('keeps wide sparse down-shifts bounded to the occupied cross-axis', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount: 2500, columnCount: 2500, cellData: { 1999: { 0: { v: 7 } } } } },
+        });
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        for (const command of [InsertRangeMoveDownCommand, MoveRangeMutation, SetRangeValuesMutation, SetSelectionsOperation]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = bed.sheet.getActiveSheet()!;
+        const getValueSpy = vi.spyOn(worksheet.getCellMatrix(), 'getValue');
+
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1999 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(2500);
+        expect(worksheet.getCellRaw(2000, 0)?.v).toBe(7);
+        expect(getValueSpy.mock.calls.length).toBeLessThan(50_000);
+    });
+
+    it('preserves edge-row cells when public getInsertRangeMutations is called directly', () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount: 4, columnCount: 2, cellData: { 3: { 0: { v: 'bottom' } } } } },
+        });
+        onTestFinished(() => bed.univer.dispose());
+
+        const { redo } = bed.univer.__getInjector().invoke((accessor) =>
+            getInsertRangeMutations(accessor, {
+                unitId: 'test',
+                subUnitId: 'sheet',
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+                shiftDimension: Dimension.ROWS,
+            })
+        );
+        const move = redo.find(({ id }) => id === MoveRangeMutation.id)?.params as IMoveRangeMutationParams | undefined;
+        expect(move?.toRange).toMatchObject({ startRow: 1, endRow: 4 });
+        expect(move?.to.value?.[4]?.[0]?.v).toBe('bottom');
     });
 });

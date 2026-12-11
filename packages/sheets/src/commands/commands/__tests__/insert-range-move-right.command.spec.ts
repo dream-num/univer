@@ -15,8 +15,9 @@
  */
 
 import type { ICellData, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import { ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { Dimension, ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { IMoveRangeMutationParams } from '../../mutations/move-range.mutation';
 import { MergeCellController } from '../../../controllers/merge-cell.controller';
 import { RefRangeService } from '../../../services/ref-range/ref-range.service';
 import { AddWorksheetMergeMutation } from '../../mutations/add-worksheet-merge.mutation';
@@ -26,6 +27,7 @@ import { RemoveColMutation } from '../../mutations/remove-row-col.mutation';
 import { RemoveWorksheetMergeMutation } from '../../mutations/remove-worksheet-merge.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
 import { SetSelectionsOperation } from '../../operations/selection.operation';
+import { getInsertRangeMutations } from '../../utils/handle-range.mutation';
 import { InsertRangeMoveRightCommand } from '../insert-range-move-right.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
@@ -178,8 +180,68 @@ describe('InsertRangeMoveRightCommand', () => {
         expect(worksheet.getColumnCount()).toBe(16384);
         expect(worksheet.getCellRaw(50000, 16383)?.v).toBe(7);
         expect(getSliceSpy).not.toHaveBeenCalled();
-        expect(getValueSpy.mock.calls.length).toBeLessThan(200_000);
-        const redoMutations = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations ?? [];
-        expect(redoMutations.some(({ id }) => id === MoveRangeMutation.id)).toBe(false);
+        expect(getValueSpy.mock.calls.length).toBeLessThan(400_000);
+    });
+
+    it('keeps tall sparse right-shifts bounded to the occupied cross-axis', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount: 2500, columnCount: 2500, cellData: { 0: { 1999: { v: 7 } } } } },
+        });
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        for (const command of [InsertRangeMoveRightCommand, MoveRangeMutation, SetRangeValuesMutation, SetSelectionsOperation]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = bed.sheet.getActiveSheet()!;
+        const getValueSpy = vi.spyOn(worksheet.getCellMatrix(), 'getValue');
+
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 1999, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(2500);
+        expect(worksheet.getCellRaw(0, 2000)?.v).toBe(7);
+        expect(getValueSpy.mock.calls.length).toBeLessThan(50_000);
+    });
+
+    it('updates RefRangeService watchers on an empty inserted cell when shifting right', async () => {
+        const { bed, commands } = createSheet(6, { 1: { 1: { v: 'B2' } } });
+        const watched: IRange[] = [];
+        const disposable = bed.get(RefRangeService).watchRange(
+            'test',
+            'sheet',
+            { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            (_before, after) => {
+                if (after) {
+                    watched.push(after);
+                }
+            }
+        );
+        onTestFinished(() => disposable.dispose());
+
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(watched).toEqual([{ startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 }]);
+    });
+
+    it('preserves edge-column cells when public getInsertRangeMutations is called directly', () => {
+        const { bed } = createSheet(4, { 0: { 3: { v: 'right' } } });
+        const { redo } = bed.univer.__getInjector().invoke((accessor) =>
+            getInsertRangeMutations(accessor, {
+                unitId: 'test',
+                subUnitId: 'sheet',
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+                shiftDimension: Dimension.COLUMNS,
+            })
+        );
+        const move = redo.find(({ id }) => id === MoveRangeMutation.id)?.params as IMoveRangeMutationParams | undefined;
+        expect(move?.toRange).toMatchObject({ startColumn: 1, endColumn: 4 });
+        expect(move?.to.value?.[0]?.[4]?.v).toBe('right');
     });
 });

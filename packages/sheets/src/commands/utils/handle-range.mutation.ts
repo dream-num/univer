@@ -37,14 +37,12 @@ import type {
     IDeleteRangeMutationParams,
     IInsertRangeMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import type { IMoveRangeMutationParams } from '../mutations/move-range.mutation';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import { generateNullCell } from '../../basics/utils';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { getMoveRangeUndoRedoMutations } from '../commands/move-range.command';
 import { SetRangeValuesCommand } from '../commands/set-range-values.command';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
-import { MoveRangeMutation } from '../mutations/move-range.mutation';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
 
 /**
@@ -92,10 +90,9 @@ export const InsertRangeUndoMutationFactory = (
  * @returns
  */
 
-export interface IBuildInsertRangeMutationsOptions {
+export interface IInsertRangeMoveLimit {
     maxRow?: number;
     maxColumn?: number;
-    lastOccupiedIndex?: number;
 }
 
 export function getInsertRangeMutations(accessor: IAccessor, params: IInsertRangeMutationParams) {
@@ -216,11 +213,11 @@ export function getInsertRangeLastOccupiedIndex(
     return -1;
 }
 
-// eslint-disable-next-line max-lines-per-function, complexity -- keeps logical shift bounds, bounded data moves, and fallback SetRangeValues assembly together in one cohesive builder
+// eslint-disable-next-line max-lines-per-function -- keeps MoveRangeMutation and SetRangeValuesMutation assembly in one cohesive builder
 export function buildInsertRangeMutations(
     accessor: IAccessor,
     params: IInsertRangeMutationParams,
-    options?: IBuildInsertRangeMutationsOptions
+    limit?: IInsertRangeMoveLimit
 ) {
     const redo: IMutationInfo[] = [];
     const undo: IMutationInfo[] = [];
@@ -233,116 +230,67 @@ export function buildInsertRangeMutations(
     if (worksheet) {
         const cellMatrix = worksheet.getCellMatrix();
         const dataRange = cellMatrix.getDataRange();
-        const maxRow = options?.maxRow ?? worksheet.getRowCount() - 1;
-        const maxColumn = options?.maxColumn ?? worksheet.getColumnCount() - 1;
-        const moveColumns = shiftDimension === Dimension.COLUMNS;
-        const lastOccupiedIndex = options?.lastOccupiedIndex
-            ?? getInsertRangeLastOccupiedIndex(worksheet, range, shiftDimension);
 
-        let logicalFromRange: IRange | null = null;
-        let logicalToRange: IRange | null = null;
-        let dataFromRange: IRange | null = null;
-        let dataToRange: IRange | null = null;
-
-        if (moveColumns) {
-            const shift = range.endColumn - range.startColumn + 1;
-            const endRow = Math.min(range.endRow, maxRow);
-            const endColumn = Math.min(lastOccupiedIndex, maxColumn - shift);
-            if (range.startRow <= endRow && range.startColumn <= endColumn) {
-                logicalFromRange = {
-                    startRow: range.startRow,
-                    endRow,
-                    startColumn: range.startColumn,
-                    endColumn,
-                };
-                logicalToRange = {
-                    startRow: range.startRow,
-                    endRow,
-                    startColumn: range.startColumn + shift,
-                    endColumn: endColumn + shift,
-                };
-                dataFromRange = logicalFromRange;
-                dataToRange = logicalToRange;
-            }
-        } else if (dataRange.endRow >= 0) {
-            const shift = range.endRow - range.startRow + 1;
-            const endColumn = Math.min(range.endColumn, maxColumn);
-            const logicalEndRow = Math.min(dataRange.endRow, maxRow - shift);
-            if (range.startRow <= logicalEndRow && range.startColumn <= endColumn) {
-                logicalFromRange = {
-                    startRow: range.startRow,
-                    endRow: logicalEndRow,
-                    startColumn: range.startColumn,
-                    endColumn,
-                };
-                logicalToRange = {
-                    startRow: range.startRow + shift,
-                    endRow: logicalEndRow + shift,
-                    startColumn: range.startColumn,
-                    endColumn,
-                };
-
-                const dataEndRow = Math.min(lastOccupiedIndex, logicalEndRow);
-                if (range.startRow <= dataEndRow) {
-                    dataFromRange = {
-                        startRow: range.startRow,
-                        endRow: dataEndRow,
-                        startColumn: range.startColumn,
-                        endColumn,
-                    };
-                    dataToRange = {
-                        startRow: range.startRow + shift,
-                        endRow: dataEndRow + shift,
-                        startColumn: range.startColumn,
-                        endColumn,
-                    };
+        if (range.startColumn <= dataRange.endColumn || range.startRow <= dataRange.endRow) {
+            let moveFromRange: IRange;
+            let moveToRange: IRange;
+            if (shiftDimension === Dimension.COLUMNS) {
+                const endRow = Math.min(range.endRow, dataRange.endRow);
+                let endColumn = 0;
+                for (let row = range.startRow; row <= endRow; row++) {
+                    const rowData = cellMatrix.getRow(row);
+                    const rowLength = rowData ? getArrayLength(rowData) - 1 : 0;
+                    endColumn = Math.max(endColumn, rowLength);
                 }
-            }
-        }
 
-        if (logicalFromRange && logicalToRange) {
-            if (dataFromRange && dataToRange) {
+                const shift = range.endColumn - range.startColumn + 1;
+                if (limit?.maxColumn !== undefined) {
+                    endColumn = Math.min(endColumn, limit.maxColumn - shift);
+                }
+
+                moveFromRange = {
+                    startRow: range.startRow,
+                    startColumn: range.startColumn,
+                    endRow,
+                    endColumn,
+                };
+                moveToRange = {
+                    startRow: range.startRow,
+                    startColumn: moveFromRange.startColumn + shift,
+                    endRow,
+                    endColumn: moveFromRange.endColumn + shift,
+                };
+            } else {
+                const endColumn = Math.min(range.endColumn, dataRange.endColumn);
+                const shift = range.endRow - range.startRow + 1;
+                const endRow = limit?.maxRow !== undefined
+                    ? Math.min(dataRange.endRow, limit.maxRow - shift)
+                    : dataRange.endRow;
+                moveFromRange = {
+                    startRow: range.startRow,
+                    startColumn: range.startColumn,
+                    endRow,
+                    endColumn,
+                };
+                moveToRange = {
+                    startRow: moveFromRange.startRow + shift,
+                    startColumn: range.startColumn,
+                    endRow: moveFromRange.endRow + shift,
+                    endColumn,
+                };
+            }
+
+            if (moveFromRange.startRow <= moveFromRange.endRow && moveFromRange.startColumn <= moveFromRange.endColumn) {
                 const moveRangeMutations = getMoveRangeUndoRedoMutations(
                     accessor,
-                    { unitId, subUnitId, range: dataFromRange },
-                    { unitId, subUnitId, range: dataToRange },
+                    { unitId, subUnitId, range: moveFromRange },
+                    { unitId, subUnitId, range: moveToRange },
                     true
                 );
                 if (moveRangeMutations) {
-                    for (const mutation of moveRangeMutations.redos) {
-                        if (mutation.id === MoveRangeMutation.id && mutation.params) {
-                            const moveParams = mutation.params as IMoveRangeMutationParams;
-                            moveParams.fromRange = logicalFromRange;
-                            moveParams.toRange = logicalToRange;
-                        }
-                    }
-                    for (const mutation of moveRangeMutations.undos) {
-                        if (mutation.id === MoveRangeMutation.id && mutation.params) {
-                            const moveParams = mutation.params as IMoveRangeMutationParams;
-                            moveParams.fromRange = logicalToRange;
-                            moveParams.toRange = logicalFromRange;
-                        }
-                    }
                     redo.push(...moveRangeMutations.redos);
                     undo.push(...moveRangeMutations.undos);
                 }
-            } else {
-                const redoMoveParams: IMoveRangeMutationParams = {
-                    unitId,
-                    fromRange: logicalFromRange,
-                    toRange: logicalToRange,
-                    from: { subUnitId, value: {} },
-                    to: { subUnitId, value: {} },
-                };
-                const undoMoveParams: IMoveRangeMutationParams = {
-                    unitId,
-                    fromRange: logicalToRange,
-                    toRange: logicalFromRange,
-                    from: { subUnitId, value: {} },
-                    to: { subUnitId, value: {} },
-                };
-                redo.push({ id: MoveRangeMutation.id, params: redoMoveParams });
-                undo.push({ id: MoveRangeMutation.id, params: undoMoveParams });
             }
         }
 

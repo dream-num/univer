@@ -136,10 +136,7 @@ export const InsertRangeMoveDownCommand: ICommand = {
         const { redo: insertRangeRedo, undo: insertRangeUndo } = buildInsertRangeMutations(
             accessor,
             insertRangeMutationParams,
-            {
-                maxRow: rowCount + insertCount - 1,
-                lastOccupiedIndex: lastOccupiedRow,
-            }
+            { maxRow: rowCount + insertCount - 1 }
         );
 
         redoMutations.push(...insertRangeRedo);

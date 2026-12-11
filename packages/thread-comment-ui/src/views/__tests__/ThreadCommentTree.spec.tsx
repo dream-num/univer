@@ -523,10 +523,8 @@ function getRootCommentItem(container: HTMLElement, commentId: string) {
 }
 
 function getReplyAction(container: HTMLElement, commentId: string) {
-    const item = getRootCommentItem(container, commentId);
-    const nameRow = item.children[1] as HTMLElement | undefined;
-    const controls = nameRow?.lastElementChild as HTMLElement | undefined;
-    const action = controls?.firstElementChild;
+    const item = container.querySelector(`[data-comment-id="${commentId}"]`);
+    const action = item?.querySelector('button[aria-label="thread-comment-ui.item.reply"]');
     if (!action) {
         throw new Error('Reply action was not found.');
     }
@@ -825,21 +823,24 @@ describe('ThreadCommentTree', () => {
         expect(container.querySelector('[data-part="avatar"]')?.textContent).toBe('opaque-author');
     });
 
-    it('adds a reply through the tree editor and stores it under the root thread', async () => {
+    it('replies to the selected child after its prefilled mention is replaced', async () => {
         const testBed = createTreeTestBed();
         addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread', ref: 'A1' }));
 
+        for (const id of ['first', 'second']) {
+            testBed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({ id, parentId: 'root-thread', threadId: 'root-thread' }));
+        }
         const rendered = renderDefaultTree(testBed.injector, 'root-thread');
         root = rendered.root;
         container = rendered.container;
 
         await act(async () => {
-            getRootCommentItem(container!, 'root-thread').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            container!.querySelector('[data-comment-id="second"]')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
             await waitForFrame();
         });
 
         await act(async () => {
-            getReplyAction(container!, 'root-thread').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            getReplyAction(container!, 'second').dispatchEvent(new MouseEvent('click', { bubbles: true }));
             await waitForFrame();
         });
 
@@ -853,11 +854,21 @@ describe('ThreadCommentTree', () => {
         });
 
         const thread = testBed.threadCommentModel.getCommentWithChildren(UNIT_ID, SHEET_ID, 'root-thread');
-        expect(thread?.children).toHaveLength(1);
-        expect(thread?.children[0].parentId).toBe('root-thread');
-        expect(thread?.children[0].threadId).toBe('root-thread');
-        expect(thread?.children[0].personId).toBe('owner');
-        expect(thread?.children[0].text.dataStream).toBe('Reply from tree\r\n');
+        expect(thread?.children).toHaveLength(3);
+        expect(thread?.children[2]).toMatchObject({
+            parentId: 'root-thread',
+            threadId: 'root-thread',
+            replyToCommentId: 'second',
+            personId: 'owner',
+            text: { dataStream: 'Reply from tree\r\n' },
+        });
+        expect(container.querySelector('[data-reply-to-comment-id="second"]')?.textContent).toContain('second');
+        await act(async () => {
+            testBed.threadCommentModel.deleteComment(UNIT_ID, SHEET_ID, 'second');
+            await waitForTreeRefresh();
+        });
+        expect(container.querySelector('[data-reply-to-comment-id="second"]')?.textContent).toBe('thread-comment-ui.item.deletedComment');
+        expect(container.textContent).toContain('Reply from tree');
         expect(TestState.addedComments).toHaveLength(1);
         expect(TestState.addedComments[0].parentId).toBe('root-thread');
     });

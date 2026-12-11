@@ -51,7 +51,8 @@ export interface IFUniverThreadCommentMixin {
     createCommentAsync(options: ThreadComment.ICreateThreadCommentOptions): Promise<boolean>;
     /**
      * Adds a reply to an existing root thread.
-     * @param options Reply content and the owning unit, subunit, and thread IDs.
+     * @param options Reply content, the owning unit, subunit and thread IDs, and an optional target comment ID.
+     * @throws {Error} If the supplied target comment does not exist within the thread.
      * @returns {Promise<boolean>} `true` when the reply is created. Returns `false` when the root thread is not loaded or the command fails. Rejects when a host permission interceptor denies the write.
      * @throws {TypeError} If the content is empty.
      * @example
@@ -62,6 +63,7 @@ export interface IFUniverThreadCommentMixin {
      *     unitId: thread.unitId,
      *     subUnitId: thread.subUnitId,
      *     threadId: thread.threadId,
+     *     replyToCommentId: thread.children[0]?.id,
      *     content: 'Verified.',
      *   });
      * }

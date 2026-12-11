@@ -15,9 +15,9 @@
  */
 
 import type { IDocumentBody } from '@univerjs/core';
+import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
 import type { IThreadCommentQuery, IThreadInfo } from '../models/thread-comment.model';
 import type { IThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
-import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
 import {
     AddCommentCommand,
     DeleteCommentCommand,
@@ -59,6 +59,8 @@ export interface IReplyThreadCommentOptions {
     subUnitId: string;
     /** Stable ID of the root thread being replied to. */
     threadId: string;
+    /** ID of the specific root or reply the user is responding to in this thread. */
+    replyToCommentId?: string;
     /** Plain text or a Univer document body for rich reply content. */
     content: ThreadCommentContent;
     /** Attachment resource IDs. */
@@ -236,6 +238,7 @@ export class ThreadCommentFacadeService {
                 id: options.id ?? generateRandomId(),
                 threadId: options.threadId,
                 parentId: root.id,
+                replyToCommentId: options.replyToCommentId,
                 unitId: options.unitId,
                 subUnitId: options.subUnitId,
                 ref: root.ref,

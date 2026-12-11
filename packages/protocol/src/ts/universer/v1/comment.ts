@@ -34,6 +34,7 @@ export interface IReply {
     content: string;
     userId: string;
     createTimestamp: number;
+    replyToCommentId?: string | undefined;
 }
 
 export interface IThread {
@@ -71,6 +72,7 @@ export interface IReplyCommentRequest {
     threadId: string;
     content: string;
     mention: string[];
+    replyToCommentId?: string | undefined;
 }
 
 export interface IReplyCommentResponse {

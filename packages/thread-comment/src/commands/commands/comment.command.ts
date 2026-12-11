@@ -15,9 +15,9 @@
  */
 
 import type { ICommand } from '@univerjs/core';
+import { CommandType, ICommandService } from '@univerjs/core';
 import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
 import type { IUpdateCommentPayload } from '../mutations/comment.mutation';
-import { CommandType, ICommandService } from '@univerjs/core';
 import { ThreadCommentModel } from '../../models/thread-comment.model';
 import { IThreadCommentDataSourceService } from '../../services/tc-datasource.service';
 import {
@@ -62,6 +62,12 @@ export const AddCommentCommand: ICommand<IAddCommentCommandParams> = {
         const isRoot = !originComment.parentId;
         if (!isRoot && threadCommentModel.getRootComment(params.unitId, params.subUnitId, originComment.threadId)?.id !== originComment.parentId) {
             return false;
+        }
+        if (originComment.replyToCommentId !== undefined) {
+            const target = threadCommentModel.getComment(params.unitId, params.subUnitId, originComment.replyToCommentId);
+            if (isRoot || !target || target.threadId !== originComment.threadId) {
+                throw new Error('The reply target does not exist in this thread.');
+            }
         }
         const savedComment = await dataSourceService.addComment(originComment);
         const comment = {

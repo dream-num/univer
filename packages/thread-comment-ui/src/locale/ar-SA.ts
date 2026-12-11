@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: 'حفظ',
         },
         item: {
+            reply: 'رد',
+            deletedComment: 'تعليق محذوف',
             markResolved: 'وضع علامة كمحلول',
             markUnresolved: 'وضع علامة كغير محلول',
             edit: 'تحرير',

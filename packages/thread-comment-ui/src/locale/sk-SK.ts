@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: 'Uložiť',
         },
         item: {
+            reply: 'Odpovedať',
+            deletedComment: 'Odstránený komentár',
             markResolved: 'Označiť ako vyriešené',
             markUnresolved: 'Označiť ako nevyriešené',
             edit: 'Upraviť',

@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: '保存',
         },
         item: {
+            reply: '返信',
+            deletedComment: '削除されたコメント',
             markResolved: '解決済みにする',
             markUnresolved: '未解決にする',
             edit: '編集',

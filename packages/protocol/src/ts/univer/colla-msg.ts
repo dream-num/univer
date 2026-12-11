@@ -166,6 +166,7 @@ export interface ICommentUpdate {
     threadVersion?: number;
     targetId?: string;
     bindingGeneration?: number;
+    replyToCommentId?: string | undefined;
 }
 
 export enum CommentSolvedStatus {

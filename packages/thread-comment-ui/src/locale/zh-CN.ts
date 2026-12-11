@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: '保存',
         },
         item: {
+            reply: '回复',
+            deletedComment: '已删除的评论',
             markResolved: '标记为已解决',
             markUnresolved: '标记为未解决',
             edit: '编辑',

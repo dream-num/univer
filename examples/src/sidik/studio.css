@@ -2859,3 +2859,10 @@ button.sidik-baris:disabled {
     border: 0;
     border-radius: 6px;
 }
+
+/* Editor lembar penuh (Sesi & sertifikat): isian yang berubah disorot. */
+.sidik-payload-isi { display: grid; gap: 12px; margin-top: 12px; }
+.sidik-payload-skalar { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; }
+.sidik-payload-baris { display: grid; gap: 4px; }
+.sidik-payload input.sidik-sel-berubah, .sidik-payload select.sidik-sel-berubah { background: #fff4d6; border-color: #d99a00; }
+.sidik-payload table input { min-width: 84px; }

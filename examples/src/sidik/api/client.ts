@@ -59,6 +59,7 @@ import type {
     IIsiGantiSandi,
     IIsiKemampuan,
     IIsiKoreksiSesi,
+    IPayloadSesi,
     IIsiOrganisasi,
     IIsiPelanggan,
     IIsiPengguna,
@@ -127,7 +128,7 @@ import type {
     IWorkbookRingkas,
     NilaiAngka,
 } from './tipe';
-import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
+import { keNilaiSel, keTeksJson, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
 import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SESI, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
@@ -315,6 +316,10 @@ export interface IStudioClient {
     detailSesi: (id: number) => Promise<ISesiDetail>;
     /** `PUT /studio/sesi/{id}`: corrects readings. `alasan_koreksi` is required by the server; old and new values go to the audit trail. */
     koreksiSesi: (id: number, isi: IIsiKoreksiSesi) => Promise<ISesiDetail>;
+    /** `GET /studio/sesi/{id}/payload`: the full payload of any worksheet, numbers kept as text. */
+    payloadSesi: (id: number) => Promise<IPayloadSesi>;
+    /** `PUT /studio/sesi/{id}/payload`: the same validation and recalculation as the lab app; the reason is required. */
+    simpanPayloadSesi: (id: number, payload: NodeJson, alasan: string) => Promise<ISesiDetail>;
     /** `POST /studio/sesi/{id}/approve`: the lab rules (certificate number, order number, separation of duties) apply. Returns the server sentence. */
     setujuiSesi: (id: number, isi: IIsiSetujuiSesi) => Promise<string>;
     /** `GET /studio/sertifikat/{id}`. */
@@ -1831,6 +1836,8 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         biner?: boolean;
         /** Read the answer with every number kept as text (reference data). The result is a `NodeJson`. */
         angkaTeks?: boolean;
+        /** A body that is ready JSON text (numbers written as the user typed them). */
+        jsonMentah?: string;
     }
 
     function bangunUrl(path: string, query?: IRequestInit['query']): string {
@@ -1851,6 +1858,9 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         if (init.form !== undefined) {
             // No manual Content-Type: the browser adds the multipart boundary.
             body = init.form;
+        } else if (init.jsonMentah !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            body = init.jsonMentah;
         } else if (init.json !== undefined) {
             headers['Content-Type'] = 'application/json';
             body = JSON.stringify(init.json);
@@ -2332,6 +2342,26 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async koreksiSesi(id, isi) {
             return parseSesiDetail(unwrapData(await kirimJson('PUT', JALUR_SESI.satu(id), { json: isi })), 'data');
+        },
+
+        async payloadSesi(id) {
+            const pohon = await kirimJson('GET', JALUR_SESI.payload(id), { angkaTeks: true }) as NodeJson | undefined;
+            const data = pohon instanceof Map ? pohon.get('data') : undefined;
+            if (!(data instanceof Map)) {
+                throw kontrakGalat('data payload bukan objek');
+            }
+            const jenis = data.get('jenis');
+            const status = data.get('status');
+            const payload = data.get('payload');
+            if ((jenis !== 'pembacaan' && jenis !== 'autoclave') || typeof status !== 'string' || !(payload instanceof Map)) {
+                throw kontrakGalat('data payload tidak lengkap');
+            }
+            return { jenis, status, payload };
+        },
+
+        async simpanPayloadSesi(id, payload, alasan) {
+            const jsonMentah = `{"payload":${keTeksJson(payload)},"alasan":${JSON.stringify(alasan)}}`;
+            return parseSesiDetail(unwrapData(await kirimJson('PUT', JALUR_SESI.payload(id), { jsonMentah })), 'data');
         },
 
         async setujuiSesi(id, isi) {

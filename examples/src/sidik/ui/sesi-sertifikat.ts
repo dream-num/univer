@@ -34,9 +34,10 @@ import {
 } from '../sesi-sertifikat-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
+import { buatEditorPayload } from './sesi-payload-editor';
 
 export interface ISesiSertifikatOpsi {
-    client: Pick<IStudioClient, 'sesi' | 'detailSesi' | 'koreksiSesi' | 'setujuiSesi' | 'detailSertifikat' | 'tarikSertifikat' | 'batalkanSertifikat'
+    client: Pick<IStudioClient, 'sesi' | 'detailSesi' | 'koreksiSesi' | 'payloadSesi' | 'simpanPayloadSesi' | 'setujuiSesi' | 'detailSertifikat' | 'tarikSertifikat' | 'batalkanSertifikat'
         | 'revisiSertifikat' | 'terbitUlangSertifikat' | 'ubahNomorSertifikat' | 'cetakUlangSertifikat' | 'unduhSertifikat' | 'alat' | 'pelanggan'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /** Hands a PDF to the browser as a file. Absent: a download link. */
@@ -406,6 +407,15 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
 
         if (sesi.pembacaan.length === 0) {
             kartuBaca.append(el('p', 'sidik-teks2', 'Sesi ini belum punya pembacaan tersimpan.'));
+            // Autoclave keeps its sheet as a snapshot, not as reading rows: the full-sheet editor covers it.
+            if (bisaKoreksiSesi(sesi.status)) {
+                kartuBaca.append(buatEditorPayload({
+                    client: opsi.client,
+                    sesi,
+                    tanganiKedaluwarsa: opsi.tanganiKedaluwarsa,
+                    sesudahSimpan: (pesan) => void muatDetail(sesi.id, pesan),
+                }));
+            }
         } else {
             const tabel = el('table', 'sidik-tabel');
             const kepalaTabel = el('thead');
@@ -446,7 +456,16 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
             } else if (sesi.status === 'disetujui') {
                 kartuBaca.append(el('p', 'sidik-teks2', 'Sesi yang sudah disetujui dikoreksi lewat tarik sertifikat (di bawah), lalu setujui lagi.'));
             } else if (!bisaSuntingPembacaan(sesi.pembacaan)) {
-                kartuBaca.append(el('p', 'sidik-teks2', TEKS_PEMBACAAN_KHUSUS));
+                if (bisaKoreksiSesi(sesi.status)) {
+                    kartuBaca.append(buatEditorPayload({
+                        client: opsi.client,
+                        sesi,
+                        tanganiKedaluwarsa: opsi.tanganiKedaluwarsa,
+                        sesudahSimpan: (pesan) => void muatDetail(sesi.id, pesan),
+                    }));
+                } else {
+                    kartuBaca.append(el('p', 'sidik-teks2', TEKS_PEMBACAAN_KHUSUS));
+                }
             }
         }
 

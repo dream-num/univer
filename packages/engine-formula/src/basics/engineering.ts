@@ -423,7 +423,33 @@ export function isValidHexadecimalNumber(number: string): boolean {
     return /^[0-9A-Fa-f]{1,10}$/.test(number);
 }
 
-// DNA Calc's measured Excel coefficients, ordered by descending power (see LICENSE.erf).
+/*!
+ * ERF and ERFC polynomial coefficients from DNA Calc, ordered by descending power.
+ * https://github.com/DnaCalc/DnaCalc/blob/82ef174dad91bb992936ce151630eb5963a6ac52/crates/calc-func/src/ported/normal_dist_common.rs#L29-L53
+ * https://github.com/DnaCalc/DnaCalc/blob/82ef174dad91bb992936ce151630eb5963a6ac52/crates/calc-func/src/ported/normal_dist_common.rs#L136-L160
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 DNA Kode, Inc.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 const ERF_NUMERATOR = [
     0.00019223877368396787,
     0.001805221200785652,
@@ -454,7 +480,7 @@ export function erf(x: number): number {
     return x < 0 ? complement - 1 : 1 - complement;
 }
 
-// DNA Calc's measured coefficients for exp(x²) * erfc(x) above 4 (see LICENSE.erf).
+// Coefficients for exp(x²) * erfc(x) above 4.
 const ERFC_TAIL_NUMERATOR = [
     0.0025465291507224333,
     0.022255175677805633,

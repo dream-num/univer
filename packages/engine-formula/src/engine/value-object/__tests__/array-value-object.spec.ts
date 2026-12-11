@@ -109,8 +109,10 @@ describe('arrayValueObject test', () => {
             useInvertedIndexCache: indexed,
         }).withCalculationCache(cache);
         try {
-            range(2, 8, true).plus(n(1));
-            range(11, 15, true).plus(n(1));
+            range(2, 8, true).ceil(n(1));
+            range(11, 15, true).ceil(n(1));
+            const rounded = range(0, rows.length, false).ceil(n(1)).toValue();
+            expect(range(0, rows.length, true).ceil(n(1)).toValue()).toEqual(rounded);
             const sum = range(0, rows.length, false).plus(n(1)).toValue();
             expect(range(0, rows.length, true).plus(n(1)).toValue()).toEqual(sum);
             expect(range(0, rows.length, true).plus(n(1)).toValue()).toEqual(sum);
@@ -182,7 +184,7 @@ describe('arrayValueObject test', () => {
             const cache = injector.get(FormulaCacheService).createCalculation()!;
             const date = NumberValueObject.create(1, 'yyyy-mm-dd');
             const near = NumberValueObject.create(1 + Number.EPSILON);
-            const rows: BaseValueObject[][] = [[near], [NumberValueObject.create(1.000000001, 'yyyy-mm-dd')], [date]];
+            const rows: BaseValueObject[][] = [[NumberValueObject.create(2)], [NumberValueObject.create(1.000000001, 'yyyy-mm-dd')], [date]];
             const input = ArrayValueObject[createOwnedArray]({
                 calculateValueList: rows,
                 rowCount: 3,
@@ -193,7 +195,9 @@ describe('arrayValueObject test', () => {
                 column: 0,
                 useInvertedIndexCache: true,
             }).withCalculationCache(cache);
-            input.compare(date, compareToken.EQUALS);
+            input.ceil(NumberValueObject.create(1));
+            rows[0][0] = near;
+            cache.invertedIndex.set('dates', 'sheet', 0, near, 0, true);
             expect(input.compare(date, compareToken.EQUALS).toValue()).toEqual([[true], [false], [true]]);
             for (const [row, next] of [
                 [0, StringValueObject.create('1')],

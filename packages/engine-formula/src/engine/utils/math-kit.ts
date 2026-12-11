@@ -14,9 +14,19 @@
  * limitations under the License.
  */
 
-import Decimal from 'decimal.js';
-
 const MIN_NORMAL = 2 ** -1022;
+const EXACT_POWERS_OF_TEN = Array.from({ length: 23 }, (_, power) => 10 ** power);
+const SIGNIFICAND_BINARY_POWERS = Array.from({ length: 51 }, (_, exponent) => 2 ** exponent);
+const DECIMAL_POWERS = Array.from({ length: 634 }, (_, index) => Number(`1e${index - 324}`));
+
+interface IDecimalScale {
+    high: number;
+    low: number;
+    exponent: number;
+    multiplier: number;
+}
+
+const decimalScales: IDecimalScale[] = [];
 
 /**
  * Since Excel follows the IEEE 754 specification, it only handles precision issues when displaying cells. For example, =0.1+0.2, the stored value in XML is 0.30000000000000004, and the displayed value is 0.3. The accuracy of the calculation process does not need to be considered. We only focus on the accuracy of the calculation results. Any result is processed within 15 digits.
@@ -101,44 +111,32 @@ export function ceil(base: number, precision: number): number {
         return 0;
     }
     const places = Math.trunc(precision);
-    const factor = 10 ** Math.abs(places);
+    const factor = EXACT_POWERS_OF_TEN[Math.abs(places)] ?? 10 ** Math.abs(places);
     const scaled = places < 0 ? base / factor : base * factor;
     // Powers through 10^22 are exactly representable as doubles.
     if (Math.abs(places) <= 22 && scaled !== 0 && Math.abs(scaled) < 1e15) {
         // Excel tests the boundary away from zero when the quotient is halfway between integers.
         const nearest = Math.sign(scaled) * Math.round(Math.abs(scaled));
         const boundary = places < 0 ? nearest * factor : nearest / factor;
-        if (compareFiniteNumbers(base, boundary) === 0) {
-            return boundary;
+        // A grid point with at most 15 significant digits stays in the same decimal
+        // rounding interval within one relative machine epsilon of its stored double.
+        if (Math.abs(base - boundary) <= Math.abs(boundary) * Number.EPSILON || compareFiniteNumbers(base, boundary) === 0) {
+            // An exact decimal through thousandths cannot double-round at a binary midpoint.
+            if (Math.abs(places) <= 3 || (places > 3 && nearest % EXACT_POWERS_OF_TEN[places - 3] === 0)) {
+                return boundary;
+            }
+            return decimalGridValue(nearest, -places);
         }
         if (places === 0) {
             return Math.ceil(scaled);
         }
         // Excel converts the truncated decimal to a double before adding one rounding unit.
         const lower = Math.floor(scaled);
-        const truncated = places < 0 ? lower * factor : lower / factor;
+        const truncated = decimalGridValue(lower, -places);
         return truncated + (places < 0 ? factor : 1 / factor);
     }
 
-    if (Number.isFinite(factor) && Math.abs(scaled) >= 1e15) {
-        // This grid already holds all 15 significant digits. A short decimal is its own comparison key.
-        const text = Math.abs(base).toString();
-        const shortDecimal = text.length <= 15 || (text.length === 16 && text.includes('.'));
-        return storeRoundedDecimal(shortDecimal ? base : numericComparisonKey(base));
-    }
-
-    // Keep the decimal scale when the intermediate double would lose precision, overflow, or underflow.
-    const value = numericComparisonKey(base);
-    const decimal = new Decimal(value);
-    if (places >= decimal.decimalPlaces()) {
-        return storeRoundedDecimal(value);
-    }
-    const unit = Decimal.pow(10, -places);
-    const truncated = decimal.toNearest(unit, Decimal.ROUND_FLOOR);
-    if (truncated.eq(decimal)) return storeRoundedDecimal(value);
-    // A subnormal rounding increment is zero in Excel, even if the truncated value is normal.
-    const increment = unit.toNumber();
-    return truncated.toNumber() + (increment < MIN_NORMAL ? 0 : increment);
+    return ceilDecimalGrid(base, places);
 }
 
 export function baseEpsilon(base: number, factor: number) {
@@ -318,6 +316,134 @@ export function numericComparisonKey(value: number): number {
     // Five guard digits isolate every midpoint affected by extended rounding.
     const roundUp = fraction > 50000 || (fraction >= 49995 && roundsUpAtMidpoint(magnitude, whole, decimalShift));
     return Math.sign(value) * Number(`${whole + Number(roundUp)}e${-decimalShift}`);
+}
+
+// Dekker's split retains the low part of a double product after subtracting the rounded value.
+export function productRemainder(a: number, b: number, product: number): number {
+    const splitA = 134217729 * a;
+    const highA = splitA - (splitA - a);
+    const lowA = a - highA;
+    const splitB = 134217729 * b;
+    const highB = splitB - (splitB - b);
+    const lowB = b - highB;
+    return ((highA * highB - product + lowA * highB) + highA * lowB) + lowA * lowB;
+}
+
+function binarySpacing(value: number): number {
+    comparisonBits.setFloat64(0, value);
+    return 2 ** ((comparisonBits.getUint32(0) >>> 20) - 1023 - 52);
+}
+
+// Cache 10^power as (high + low) * 2^exponent. Keeping the exponent separate
+// avoids overflow when a small normal double needs more than 308 decimal places.
+function decimalScale(power: number): IDecimalScale {
+    const index = power + 324;
+    const cached = decimalScales[index];
+    if (cached) return cached;
+    const fives = BigInt(5) ** BigInt(Math.abs(power));
+    const numerator = power >= 0 ? fives : BigInt(1);
+    const denominator = power >= 0 ? BigInt(1) : fives;
+    const exponent = power >= 0 ? fives.toString(2).length - 1 : -fives.toString(2).length;
+    const shift = 105 - exponent;
+    const fixed = shift >= 0
+        ? roundQuotientToEven(numerator << BigInt(shift), denominator)
+        : roundQuotientToEven(numerator, denominator << BigInt(-shift));
+    const rounded = Number(fixed);
+    const binaryExponent = exponent + power;
+    const scale = {
+        high: rounded * 2 ** -105,
+        low: Number(fixed - BigInt(rounded)) * 2 ** -105,
+        exponent: binaryExponent,
+        multiplier: 2 ** binaryExponent,
+    };
+    decimalScales[index] = scale;
+    return scale;
+}
+
+// Convert the decimal grid point to a cell double. Only a decimal near a binary
+// midpoint can cross it during Excel's intermediate 64-bit-significand stores.
+function decimalGridValue(integer: number, power: number): number {
+    if (integer === 0) return integer;
+    const factor = EXACT_POWERS_OF_TEN[Math.abs(power)];
+    let value: number;
+    let remainder: number;
+    let multiplier = 1;
+    if (factor !== undefined) {
+        value = power < 0 ? integer / factor : integer * factor;
+        // Through thousandths an exact decimal cannot be close enough to a binary
+        // midpoint for the intermediate 64-bit store to change the double.
+        if (Math.abs(power) <= 3 || Number.isSafeInteger(value)) return value;
+        remainder = power < 0 ? -productRemainder(value, factor, integer) / factor : productRemainder(integer, factor, value);
+    } else {
+        const scale = decimalScale(power);
+        const product = integer * scale.high;
+        const low = productRemainder(integer, scale.high, product) + integer * scale.low;
+        value = product + low;
+        remainder = (product - value) + low;
+        multiplier = scale.multiplier;
+    }
+    const result = value * multiplier;
+    return awayFromBinaryMidpoint(value, remainder) ? result : storeRoundedDecimal(result);
+}
+
+function awayFromBinaryMidpoint(value: number, remainder: number): boolean {
+    const distance = Math.abs(remainder);
+    if (distance < Math.abs(value) * Number.EPSILON * 0.12) return true;
+    const spacing = binarySpacing(Math.abs(value));
+    const lowerNeighborIsCloser = Math.sign(remainder) !== Math.sign(value) && Math.abs(value) === spacing * 2 ** 52;
+    return distance < spacing * (lowerNeighborIsCloser ? 0.247 : 0.494);
+}
+
+function ceilDecimalGrid(value: number, places: number): number {
+    if (!Number.isFinite(value)) return value;
+    if (places < -308) return Number.POSITIVE_INFINITY;
+    const magnitude = Math.abs(value);
+    if (Number.isInteger(value) && magnitude < 1e15 && places >= 0) return value;
+    comparisonBits.setFloat64(0, magnitude);
+    const high = comparisonBits.getUint32(0);
+    const binaryExponent = (high >>> 20) - 1023;
+    const decade = Math.floor(binaryExponent * Math.LOG10E * Math.LN2);
+    const power = (magnitude < DECIMAL_POWERS[decade + 1 + 324] ? decade : decade + 1) - 14;
+    const factor = EXACT_POWERS_OF_TEN[Math.abs(power)];
+    let scaled: number;
+    let error: number;
+    if (factor !== undefined) {
+        scaled = power < 0 ? magnitude * factor : magnitude / factor;
+        error = power < 0 ? productRemainder(magnitude, factor, scaled) : -productRemainder(scaled, factor, magnitude) / factor;
+    } else {
+        comparisonBits.setUint32(0, (high & 0xFFFFF) | 0x3FF00000);
+        const mantissa = comparisonBits.getFloat64(0);
+        const scale = decimalScale(-power);
+        const product = mantissa * scale.high;
+        // After scaling, a 15-digit significand is less than 10^15 (below 2^50).
+        const multiplier = SIGNIFICAND_BINARY_POWERS[binaryExponent + scale.exponent];
+        scaled = product * multiplier;
+        error = (productRemainder(mantissa, scale.high, product) + mantissa * scale.low) * multiplier;
+    }
+    const lower = Math.floor(scaled);
+    // Halfway decimal significands round away from zero after the extended store.
+    const delta = ((scaled - lower) - 0.5) + error;
+    const up = delta >= 0 || (delta > -0.001 && delta >= -binarySpacing(scaled) / 4096);
+    const digits = Math.sign(value) * (lower + Number(up));
+    if (power >= -places) {
+        if (factor === undefined && power >= -307) {
+            // Reuse the scaled input to apply the difference between adjacent decimal
+            // significands. Near a binary midpoint, use the full decimal conversion.
+            const adjustment = ((Math.abs(digits) - scaled) - error) * DECIMAL_POWERS[power + 324];
+            const result = magnitude + adjustment;
+            if (awayFromBinaryMidpoint(result, (magnitude - result) + adjustment)) {
+                return Math.sign(value) * result;
+            }
+        }
+        return decimalGridValue(digits, power);
+    }
+    const discarded = -places - power;
+    const divisor = EXACT_POWERS_OF_TEN[discarded];
+    if (divisor !== undefined && digits % divisor === 0) return decimalGridValue(digits, power);
+    // Excel stores the truncated value and the rounding increment independently before adding.
+    const units = divisor === undefined ? Math.min(0, Math.sign(value)) : Math.floor(digits / divisor);
+    const increment = places > 307 ? 0 : decimalGridValue(1, -places);
+    return decimalGridValue(units, -places) + increment;
 }
 
 function roundQuotientToEven(numerator: bigint, denominator: bigint): bigint {

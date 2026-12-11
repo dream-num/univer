@@ -85,6 +85,39 @@ export class ColumnValueIndex extends Map<ValueTypeWithSymbol, Set<number>> {
 
     private _numericBuckets?: NumericBuckets;
 
+    private _pendingRows?: { start: number; keys: ValueTypeWithSymbol[] };
+    private _deferNumericBuckets: boolean;
+
+    constructor(startRow?: number) {
+        super();
+        this._deferNumericBuckets = startRow !== undefined;
+        if (startRow !== undefined) {
+            this._pendingRows = { start: startRow, keys: [] };
+        }
+    }
+
+    appendUncoveredRow(row: number, key: ValueTypeWithSymbol) {
+        const pending = this._pendingRows;
+        if (pending && row === pending.start + pending.keys.length) {
+            pending.keys.push(key);
+        } else {
+            this.materialize().setRow(row, key, false);
+        }
+    }
+
+    // A ROUNDUP-only scan can retain the source keys without allocating a Set
+    // for every distinct value. Materialize before handing out groups or updating a row.
+    materialize() {
+        const pending = this._pendingRows;
+        if (pending) {
+            this._pendingRows = undefined;
+            for (let i = 0; i < pending.keys.length; i++) {
+                this.setRow(pending.start + i, pending.keys[i], false);
+            }
+        }
+        return this;
+    }
+
     setRow(row: number, value: ValueTypeWithSymbol, isForceUpdate: boolean) {
         // Ascending scans cannot overwrite an indexed row. For low-cardinality
         // columns, bounded bucket scans avoid allocating a map entry per row.
@@ -137,8 +170,20 @@ export class ColumnValueIndex extends Map<ValueTypeWithSymbol, Set<number>> {
     }
 
     private _updateNumericGroup(key: ValueTypeWithSymbol, add: boolean) {
-        if (typeof key !== 'number' || !Number.isFinite(key) || (Number.isInteger(key) && Math.abs(key) < 1e15)) return;
+        if (this._deferNumericBuckets || typeof key !== 'number' || !Number.isFinite(key) || (Number.isInteger(key) && Math.abs(key) < 1e15)) return;
         updateBucket(this._numericBuckets ??= new Map(), key, numericBucket(key), add);
+    }
+
+    // ROUNDUP needs raw groups for later worksheet operators. Build the separate
+    // numeric equality buckets only if a subsequent query needs their aliases.
+    private _getNumericBuckets() {
+        if (this._deferNumericBuckets) {
+            this._deferNumericBuckets = false;
+            for (const key of this.keys()) {
+                this._updateNumericGroup(key, true);
+            }
+        }
+        return this._numericBuckets;
     }
 
     canLookupNumberDirectly(value: number) {
@@ -152,7 +197,7 @@ export class ColumnValueIndex extends Map<ValueTypeWithSymbol, Set<number>> {
                 return false;
             }
         }
-        const buckets = this._numericBuckets;
+        const buckets = this._getNumericBuckets();
         if (!buckets?.size) return true;
         const group = buckets.get(numericBucket(value));
         return (group === undefined || group === value) &&
@@ -180,9 +225,11 @@ export class ColumnValueIndex extends Map<ValueTypeWithSymbol, Set<number>> {
             keys.add(Math.floor(value));
             keys.add(Math.ceil(value));
         }
-        if (!this._numericBuckets?.size || !Number.isFinite(value)) return;
+        if (!Number.isFinite(value)) return;
+        const buckets = this._getNumericBuckets();
+        if (!buckets?.size) return;
         for (let offset = -1; offset <= 1; offset++) {
-            const bucket = this._numericBuckets.get(numericBucket(value, offset));
+            const bucket = buckets.get(numericBucket(value, offset));
             if (typeof bucket === 'number') {
                 keys.add(bucket);
             } else {
@@ -248,6 +295,19 @@ export class InvertedIndexCache {
             return;
         }
 
+        const columnMap = this._getOrCreateColumn(unitId, sheetId, column).materialize();
+        const key = value === UNGROUPED_VALUE_KEY ? value : this._valueKey(value, isForceUpdate);
+        columnMap.setRow(row, key, isForceUpdate);
+    }
+
+    // A worksheet scan can append an already established gap in a column without
+    // looking up the same coverage and column maps again for every row.
+    uncoveredRowWriter(unitId: string, sheetId: string, column: number, start: number) {
+        const columnMap = this._getOrCreateColumn(unitId, sheetId, column, start);
+        return (value: BaseValueObject, row: number) => columnMap.appendUncoveredRow(row, this._valueKey(value, false));
+    }
+
+    private _getOrCreateColumn(unitId: string, sheetId: string, column: number, startRow?: number) {
         let unitMap = this._cache.get(unitId);
         if (unitMap == null) {
             unitMap = new Map();
@@ -262,16 +322,15 @@ export class InvertedIndexCache {
 
         let columnMap = sheetMap.get(column);
         if (columnMap == null) {
-            columnMap = new ColumnValueIndex();
+            columnMap = new ColumnValueIndex(startRow);
             sheetMap.set(column, columnMap);
         }
 
-        const key = value === UNGROUPED_VALUE_KEY ? value : this._valueKey(value, isForceUpdate);
-        columnMap.setRow(row, key, isForceUpdate);
+        return columnMap;
     }
 
     getCellValuePositions(unitId: string, sheetId: string, column: number) {
-        return this._cache.get(unitId)?.get(sheetId)?.get(column);
+        return this._cache.get(unitId)?.get(sheetId)?.get(column)?.materialize();
     }
 
     /** A spill follower may resolve to a blank, another spill or a feature cell after its anchor changes. */

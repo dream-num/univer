@@ -15,7 +15,7 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { erf } from '../../../basics/engineering';
+import { worksheetErf } from '../../../basics/engineering';
 import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -44,7 +44,7 @@ export class ErfPrecise extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        const result = erf(xValue);
+        const result = worksheetErf(xValue);
 
         return NumberValueObject.create(result);
     }

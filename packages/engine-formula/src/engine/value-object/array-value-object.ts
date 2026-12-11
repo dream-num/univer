@@ -1871,6 +1871,9 @@ export class ArrayValueObject extends BaseValueObject {
         const absoluteColumn = column + startColumn;
         const scan = (start: number, end: number, populate = true) => {
             const writeIndex = populate ? index : undefined;
+            const append = batchOperatorType === BatchOperatorType.CEIL && start >= 0 && absoluteColumn >= 0
+                ? writeIndex?.uncoveredRowWriter(unitId, sheetId, absoluteColumn, start)
+                : undefined;
             for (let row = start; row <= end; row++) {
                 const relativeRow = row - startRow;
                 const left = this.getValueOrDefault(relativeRow, column);
@@ -1880,7 +1883,11 @@ export class ArrayValueObject extends BaseValueObject {
                 } else {
                     (result[relativeRow] ??= [])[column] = output;
                 }
-                writeIndex?.set(unitId, sheetId, absoluteColumn, left ?? ErrorValueObject.create(ErrorType.NA), row);
+                if (append) {
+                    append(left ?? ErrorValueObject.create(ErrorType.NA), row);
+                } else {
+                    writeIndex?.set(unitId, sheetId, absoluteColumn, left ?? ErrorValueObject.create(ErrorType.NA), row);
+                }
             }
             writeIndex?.setContinueBuildingCache(unitId, sheetId, absoluteColumn, start, end);
         };

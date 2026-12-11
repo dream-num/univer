@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { productRemainder } from '../engine/utils/math-kit';
+
 function _horner(arr: number[], v: number): number {
     let z = 0;
 
@@ -424,9 +426,8 @@ export function isValidHexadecimalNumber(number: string): boolean {
 }
 
 /*!
- * ERF and ERFC polynomial coefficients from DNA Calc, ordered by descending power.
+ * ERF polynomial coefficients from DNA Calc, ordered by descending power.
  * https://github.com/DnaCalc/DnaCalc/blob/82ef174dad91bb992936ce151630eb5963a6ac52/crates/calc-func/src/ported/normal_dist_common.rs#L29-L53
- * https://github.com/DnaCalc/DnaCalc/blob/82ef174dad91bb992936ce151630eb5963a6ac52/crates/calc-func/src/ported/normal_dist_common.rs#L136-L160
  *
  * MIT License
  *
@@ -466,21 +467,50 @@ const ERF_DENOMINATOR = [
     0.9899450977749467,
 ];
 
-export function erf(x: number): number {
-    if (x === 0) {
-        return 0;
-    }
+export function worksheetErf(x: number): number {
+    if (x === 0) return 0;
     if (Math.abs(x) <= 0.5) {
         // Multiplying before dividing preserves the endpoint rounding observed in Excel's two-limit ERF.
         const square = x * x;
         return x * _horner(ERF_NUMERATOR, square) / _horner(ERF_DENOMINATOR, square);
     }
 
+    return erf(x);
+}
+
+export function erf(x: number): number {
+    if (x === 0) return 0;
     const complement = erfComplement(Math.abs(x));
     return x < 0 ? complement - 1 : 1 - complement;
 }
 
-// Coefficients for exp(x²) * erfc(x) above 4.
+// Rational coefficients for exp(x²) * erfc(x), in descending powers.
+// Source (0BSD): https://github.com/zac-scheiwe/xlcalc/blob/c03b61f1d186fb9b17891f9b873d7a5e80c90800/crates/fnlib/src/statdist/special.rs#L321-L369
+const ERFC_MID_NUMERATOR = [
+    2.853892058798777e-05,
+    0.0006138066387309207,
+    0.006348969040437286,
+    0.04110260172693343,
+    0.18275463061854574,
+    0.5780986302521861,
+    1.3036192048424995,
+    2.0334493038775228,
+    2.016719098695491,
+    0.9999999999999892,
+];
+const ERFC_MID_DENOMINATOR = [
+    5.058391992671494e-05,
+    0.0010879439261419052,
+    0.011278547023686922,
+    0.07339642799281594,
+    0.3295256097389463,
+    1.0605339943111198,
+    2.4670163186997796,
+    4.081359865933331,
+    4.582312665466074,
+    3.1450982657907907,
+    1,
+];
 const ERFC_TAIL_NUMERATOR = [
     0.0025465291507224333,
     0.022255175677805633,
@@ -488,9 +518,9 @@ const ERFC_TAIL_NUMERATOR = [
     0.46212370807529407,
     1.224350916430729,
     2.302857616690908,
-    3.007665078662864,
-    2.4815186024709144,
-    1.0001666513688918,
+    3.0076650786628667,
+    2.481518602470922,
+    1.0001666513688992,
 ];
 const ERFC_TAIL_DENOMINATOR = [
     0.004513605399641127,
@@ -498,23 +528,78 @@ const ERFC_TAIL_DENOMINATOR = [
     0.22517246755925643,
     0.8388160818923082,
     2.279306526289092,
-    4.471532191673218,
+    4.471532191673217,
     6.310184387183285,
     6.07899452238681,
-    3.6109180444465654,
+    3.6109180444465694,
     1,
 ];
+
+// Each anchor is the lower double at 2^(j/128), paired with its residual in log2 units.
+// Build them from the high and low parts of 2^(1/128), keeping both parts of each product.
+const EXP_SCALE = 184.6649652337873; // 128 / ln(2)
+const EXP_SCALE_LOW = 2.6054750388391722e-15;
+const expAnchors = new Float64Array(256);
+export function distributionExp(exponent: number): number {
+    if (exponent < -708) return Math.exp(exponent);
+    if (expAnchors[0] === 0) {
+        const step = 1.0054299011128027;
+        const stepLow = 9.499186535455032e-17;
+        let high = 1;
+        let low = 0;
+        for (let j = 0; j < 128; j++) {
+            const anchor = low < 0 ? high - Number.EPSILON : high;
+            expAnchors[2 * j] = anchor;
+            expAnchors[2 * j + 1] = (((high - anchor) + low) / anchor) * EXP_SCALE;
+            const product = high * step;
+            const residual = productRemainder(high, step, product) + high * stepLow + low * step;
+            high = product + residual;
+            low = (product - high) + residual;
+        }
+    }
+
+    const scaled = exponent * EXP_SCALE;
+    const bin = Math.floor(scaled);
+    const fraction = scaled - bin;
+    const index = 2 * (bin & 127);
+    const anchor = expAnchors[index];
+    const carry = productRemainder(exponent, EXP_SCALE, scaled) + exponent * EXP_SCALE_LOW;
+    const reduced = fraction + (expAnchors[index + 1] + carry);
+
+    // For a probability in [0.5, 1], one binary scaling is enough. expm1 keeps
+    // the small increment relative to the anchor accurate before the final addition.
+    if (bin >= -128 && bin < 0) {
+        const increment = Math.expm1(reduced * (Math.LN2 / 128));
+        return 0.5 * addReducedProduct(anchor, increment, anchor);
+    }
+
+    // Chebyshev interpolation of (2^(f/128)-1)/f on [0,1] at five nodes.
+    // Its two real quadratic factors retain the separately rounded scale in the beta series.
+    const factorA = addReducedProduct(reduced, fraction - 68.9265596005899, 404678.88686046115);
+    const factorB = addReducedProduct(reduced, fraction + 990.1681598884546, 344055.64834844886);
+    const delta = reduced * 3.889343067183083e-14 * factorA * factorB;
+    return addReducedProduct(anchor, delta, anchor) * 2 ** Math.floor(bin / 128);
+}
+
+// The addend dominates the product in each of the three reduced exponential products.
+function addReducedProduct(a: number, b: number, addend: number): number {
+    const product = a * b;
+    const sum = addend + product;
+    return sum + (((addend - sum) + product) + productRemainder(a, b, product));
+}
 
 type ErfcEvaluation = 'worksheet' | 'normal-tail';
 
 function erfComplement(x: number, evaluation?: ErfcEvaluation): number {
-    if (evaluation && x > 4) {
-        const exponential = Math.exp(-x * x);
+    if (evaluation && (x > 4 || (evaluation === 'normal-tail' && x >= 0.5))) {
+        const exponential = distributionExp(-x * x);
         if (exponential === 0) {
             return 0;
         }
         // Excel rounds the scaled tail and the exponential separately before multiplying.
-        const scaled = _horner(ERFC_TAIL_NUMERATOR, x) / _horner(ERFC_TAIL_DENOMINATOR, x);
+        const numerator = x > 4 ? ERFC_TAIL_NUMERATOR : ERFC_MID_NUMERATOR;
+        const denominator = x > 4 ? ERFC_TAIL_DENOMINATOR : ERFC_MID_DENOMINATOR;
+        const scaled = _horner(numerator, x) / _horner(denominator, x);
         return exponential * scaled;
     }
 

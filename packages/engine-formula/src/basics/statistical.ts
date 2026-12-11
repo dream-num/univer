@@ -22,10 +22,11 @@ import type { ArrayValueObject } from '../engine/value-object/array-value-object
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { FormulaDataModel } from '../models/formula-data.model';
 import { createNewArray } from '../engine/utils/array-object';
+import { productRemainder } from '../engine/utils/math-kit';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../functions/math/function-names';
-import { erf, erfcINV, excelErfc } from './engineering';
+import { distributionExp, erf, erfcINV, excelErfc } from './engineering';
 import { ErrorType } from './error-type';
 import {
     calculateCombin,
@@ -526,6 +527,43 @@ function studentTLogBetaCoordinate(x: number, y: number): number {
 // Even Taylor coefficients of sqrt((u/2) / sinh(u/2)) through u^8.
 const STUDENT_T_TAIL_COEFFICIENTS = [-1 / 48, 1 / 2560, -61 / 7741440, 1261 / 7431782400];
 
+const studentTLogBits = new DataView(new ArrayBuffer(8));
+const LOG_ODD_RECIPROCALS = Array.from({ length: 11 }, (_, index) => 1 / (2 * index + 5));
+
+// Reduce the logarithm to k*ln(2) + 2*atanh((m-1)/(m+1)), with m close to one.
+// The center probability subtracts two logarithms; a single rounding bit in either can
+// change a worksheet comparison. Keep the remainder of the division and the final sum.
+function studentTCenterLog(value: number): number {
+    studentTLogBits.setFloat64(0, value);
+    const high = studentTLogBits.getUint32(0);
+    let exponent = (high >>> 20) - 1023;
+    studentTLogBits.setUint32(0, (high & 0xFFFFF) | 0x3FF00000);
+    let mantissa = studentTLogBits.getFloat64(0);
+    if (mantissa > Math.SQRT2) {
+        exponent++;
+        mantissa *= 0.5;
+    }
+    const denominator = mantissa + 1;
+    const numerator = mantissa - 1;
+    const ratio = numerator / denominator;
+    const square = ratio * ratio;
+    const correction = (-productRemainder(ratio, denominator, numerator) - ratio * ((1 - denominator) + mantissa)) / denominator;
+    let series = 0;
+    for (let index = LOG_ODD_RECIPROCALS.length - 1; index >= 0; index--) {
+        series = LOG_ODD_RECIPROCALS[index] + square * series;
+    }
+    const highLog = exponent * 0.6931471803691238;
+    const sum = highLog + 2 * ratio;
+    const carry = (highLog - sum) + 2 * ratio;
+    const cube = ratio * square;
+    const third = cube / 3;
+    const lead = sum + 2 * third;
+    const cubeError = productRemainder(ratio, square, cube) + ratio * productRemainder(ratio, ratio, square);
+    const thirdError = (cubeError - productRemainder(third, 3, cube)) / 3;
+    const tail = correction / (1 - square) + cube * square * series + thirdError;
+    return lead + (((sum - lead) + 2 * third) + carry + exponent * 1.9082149292705877e-10 + 2 * tail);
+}
+
 function studentTNormalTail(square: number, degrees: number): number {
     const denominator = degrees + square;
     const x = degrees / denominator;
@@ -535,19 +573,26 @@ function studentTNormalTail(square: number, degrees: number): number {
     // Near the center Excel integrates the lower beta density. Its binomial series
     // converges rapidly while sqrt(halfDegrees * y) <= 0.7.
     if (halfDegrees * y <= 0.49) {
-        const logRatio = Math.log1p(0.5 / halfDegrees);
+        const shift = 0.5 / halfDegrees;
+        const ratio = shift / (2 + shift);
+        const ratioSquare = ratio * ratio;
+        const logRatio = 2 * (ratio + ratio * ratioSquare * (1 / 3 + ratioSquare / 5));
         const correction = studentTStirlingCorrection(halfDegrees) - studentTStirlingCorrection(halfDegrees + 0.5);
         const logBeta = 0.5 * Math.log(Math.PI) + correction + 0.5 * logRatio + 0.5 -
-            0.5 * Math.log(halfDegrees + 0.5) - halfDegrees * logRatio;
+            0.5 * studentTCenterLog(halfDegrees + 0.5) - halfDegrees * logRatio;
         let term = 1;
-        let sum = 0;
+        let sum = 2;
         for (let order = 1; order <= 24; order++) {
-            term *= (order - halfDegrees) * y / order;
-            const increment = term / (2 * order + 1);
-            sum += increment;
-            if (Math.abs(increment) < Number.EPSILON / 2) break;
+            term *= y * (0.5 + (0.5 - halfDegrees / order));
+            const next = sum + term / (order + 0.5);
+            if (next === sum) break;
+            sum = next;
+            if (order >= 2 && Math.abs(term) <= 20 * Number.EPSILON) break;
         }
-        const centralMass = 2 * Math.exp(0.5 * Math.log(y) - logBeta) * (1 + sum);
+        const logPower = 0.5 * studentTCenterLog(y);
+        const exponent = logPower - logBeta;
+        const residual = (logPower - exponent) - logBeta;
+        const centralMass = distributionExp(exponent) * sum * (1 + residual);
         return 0.5 * (0.5 + (0.5 - centralMass));
     }
     const h = -studentTLogBetaCoordinate(x, y);
@@ -555,11 +600,12 @@ function studentTNormalTail(square: number, degrees: number): number {
     // exp(-rate*u) / sqrt(u) times the even series above.
     const rate = degrees / 2 - 0.25;
     const z = rate * h;
-    let moment = excelErfc(Math.sqrt(z), 'normal-tail');
-    let tail = moment;
+    const gaussianTail = excelErfc(Math.sqrt(z), 'normal-tail');
+    let moment = gaussianTail;
     let fullMoment = 1;
-    let mass = 1;
-    let boundary = Math.sqrt(z / Math.PI) * Math.exp(-z) / rate;
+    let tailCorrection = 0;
+    let massCorrection = 0;
+    let boundary = Math.sqrt(z / Math.PI) * distributionExp(-z) / rate;
     // Integrate successive moments by parts, then normalize by the full integral.
     for (let order = 1; order <= 2 * STUDENT_T_TAIL_COEFFICIENTS.length; order++) {
         const factor = (order - 0.5) / rate;
@@ -568,11 +614,13 @@ function studentTNormalTail(square: number, degrees: number): number {
         boundary *= h;
         if (order % 2 === 0) {
             const coefficient = STUDENT_T_TAIL_COEFFICIENTS[order / 2 - 1];
-            tail += coefficient * moment;
-            mass += coefficient * fullMoment;
+            tailCorrection += coefficient * moment;
+            massCorrection += coefficient * fullMoment;
         }
     }
-    return tail / (2 * mass);
+    // Normalize the small corrections before adding them to the rounded Gaussian tail.
+    const correction = (tailCorrection - gaussianTail * massCorrection) / (1 + massCorrection);
+    return 0.5 * (gaussianTail + correction);
 }
 
 export function studentTQuantile(probability: number, degrees: number): number {

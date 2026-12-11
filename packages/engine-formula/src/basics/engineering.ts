@@ -423,32 +423,63 @@ export function isValidHexadecimalNumber(number: string): boolean {
     return /^[0-9A-Fa-f]{1,10}$/.test(number);
 }
 
+const SQRT_PI = Math.sqrt(Math.PI);
+const ERF_SCALE = 2 / SQRT_PI;
+const ERF_SERIES_LIMIT = 0.5;
+
+function erfSeries(linearTerm: number, square: number): number {
+    // Sum the alternating Taylor terms in pairs. Each pair increases with the argument on this interval.
+    let term = linearTerm;
+    let sum = 0;
+    for (let n = 0; ; n += 2) {
+        const first = term / (2 * n + 1);
+        term = term * square / (n + 1);
+        const pair = first - term / (2 * n + 3);
+        const next = sum + pair;
+        if (next === sum) {
+            return sum;
+        }
+        sum = next;
+        term = term * square / (n + 2);
+    }
+}
+
 export function erf(x: number): number {
     if (x === 0) {
         return 0;
     }
-    if (Math.abs(x) <= 0.5) {
+    if (Math.abs(x) <= ERF_SERIES_LIMIT) {
         // With t = 2x/√π, erf(x) is the integral of exp(-πu²/4) from 0 to t.
-        // Sum the alternating Taylor terms in pairs. Each pair increases with t on this interval.
-        const t = x * (2 / Math.sqrt(Math.PI));
-        const square = t * t * (Math.PI / 4);
-        let term = t;
-        let sum = 0;
-        for (let n = 0; ; n += 2) {
-            const first = term / (2 * n + 1);
-            term = term * square / (n + 1);
-            const pair = first - term / (2 * n + 3);
-            const next = sum + pair;
-            if (next === sum) {
-                return sum;
-            }
-            sum = next;
-            term = term * square / (n + 2);
-        }
+        const t = x * ERF_SCALE;
+        return erfSeries(t, t * t * (Math.PI / 4));
     }
 
     const complement = erfComplement(Math.abs(x));
     return x < 0 ? complement - 1 : 1 - complement;
+}
+
+export function erfInterval(lower: number, upper: number): number {
+    const lowerValue = erf(lower);
+    const difference = erf(upper) - lowerValue;
+    const maxAbs = Math.max(Math.abs(lower), Math.abs(upper));
+    if (difference !== 0 || lower === upper || maxAbs > ERF_SERIES_LIMIT) {
+        return difference;
+    }
+
+    // The smallest slope on the interval is 2 exp(-maxAbs²)/√π. Keep ties when the
+    // resulting half-span fits within the rounding error of the common endpoint.
+    const halfSpan = Math.abs(upper - lower) * Math.exp(-maxAbs * maxAbs) / SQRT_PI;
+    const magnitude = Math.abs(lowerValue);
+    if (magnitude + halfSpan === magnitude) {
+        return 0;
+    }
+
+    // Recompute the tied endpoints with x² directly. Splitting 2/√π as (2/π)·√π
+    // keeps this evaluation independent of the rounded linear term that produced the tie.
+    const lowerRefined = erfSeries(lower * (2 / Math.PI) * SQRT_PI, lower * lower);
+    const upperRefined = erfSeries(upper * (2 / Math.PI) * SQRT_PI, upper * upper);
+    const refined = upperRefined - lowerRefined;
+    return Math.sign(refined) === Math.sign(upper - lower) ? refined : 0;
 }
 
 function erfComplement(x: number): number {

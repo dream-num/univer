@@ -15,7 +15,7 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { erf } from '../../../basics/engineering';
+import { erf, erfInterval } from '../../../basics/engineering';
 import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -51,7 +51,7 @@ class ErfScalar extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
-            result = erf(upperLimitValue) - erf(lowerLimitValue);
+            result = erfInterval(lowerLimitValue, upperLimitValue);
         } else {
             const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(argument(lowerLimit));
 

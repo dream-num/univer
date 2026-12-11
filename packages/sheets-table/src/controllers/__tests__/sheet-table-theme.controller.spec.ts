@@ -17,8 +17,20 @@
 import type { Dependency, IWorkbookData, Workbook } from '@univerjs/core';
 import { BooleanNumber, ICommandService, IUniverInstanceService, LocaleService, LocaleType, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
-import { RangeThemeInterceptorId, RangeThemeStyle, SheetInterceptorService, SheetRangeThemeModel, SheetRangeThemeService, UniverSheetsPlugin } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+    INTERCEPTOR_POINT,
+    RangeThemeInterceptorId,
+    RangeThemeStyle,
+    RemoveRowByRangeCommand,
+    SetRowHiddenMutation,
+    SheetInterceptorService,
+    SheetRangeThemeModel,
+    SheetRangeThemeService,
+    UniverSheetsPlugin,
+    ZebraCrossingCacheController,
+} from '@univerjs/sheets';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
 import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
 import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../../commands/mutations/delete-sheet-table.mutation';
@@ -82,6 +94,75 @@ describe('SheetsTableThemeController', () => {
         expect(service.getAppliedRangeThemeStyle({ unitId: 'book', subUnitId: 'sheet', range })).toBe('table-default-1');
     });
 
+    it('reuses sheet row visibility across repeated table theme switches while still invalidating on hidden rows and deleting on table removal', () => {
+        const injector = univer.__getInjector();
+        const commands = injector.get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        injector.add([ZebraCrossingCacheController]);
+        injector.get(ZebraCrossingCacheController);
+
+        const sheet = workbook.getActiveSheet();
+        const rowCount = 200_000;
+        sheet.setRowCount(rowCount);
+
+        const model = injector.get(SheetRangeThemeModel);
+        const themes = [
+            { name: 'perf-theme-0', bg: '#111111' },
+            { name: 'perf-theme-1', bg: '#222222' },
+            { name: 'perf-theme-2', bg: '#333333' },
+            { name: 'perf-theme-3', bg: '#444444' },
+            { name: 'perf-theme-4', bg: '#555555' },
+        ];
+        for (const item of themes) {
+            model.registerDefaultRangeTheme(new RangeThemeStyle(item.name, {
+                firstRowStyle: { bg: { rgb: item.bg } },
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            }));
+        }
+
+        const range = { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 };
+        const id = manager.addTable('book', 'sheet', 'Orders', range, ['Name', 'Amount'], undefined, { tableStyleId: 'perf-theme-0' });
+        expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe('#111111');
+        expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeDefined();
+
+        const getRowVisible = vi.spyOn(sheet, 'getRowVisible');
+        const scanVisibility = vi.spyOn(model, 'refreshSheetRowVisibleFuncSet');
+
+        // Switching the sole table's theme 3 times on a 200k-row sheet must not rescan row visibility.
+        for (let index = 1; index <= 3; index++) {
+            manager.setTableByConfig('book', id, { theme: themes[index].name });
+            expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe(themes[index].bg);
+            expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeDefined();
+        }
+        expect(getRowVisible).not.toHaveBeenCalled();
+        expect(scanVisibility).not.toHaveBeenCalled();
+
+        // Hiding a row before switching theme must still invalidate visibility and update the last-row border.
+        expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+            unitId: 'book',
+            subUnitId: 'sheet',
+            ranges: [{ startRow: 3, endRow: 3, startColumn: 0, endColumn: 1 }],
+        })).toBe(true);
+        manager.setTableByConfig('book', id, { theme: 'perf-theme-4' });
+        expect(getRowVisible).not.toHaveBeenCalled();
+
+        expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe('#555555');
+        expect(model.getCellStyle('book', 'sheet', 2, 0)?.bd?.b).toBeDefined();
+        expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeUndefined();
+        expect(scanVisibility).toHaveBeenCalledTimes(1);
+        expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+
+        // Truly deleting the sole table cleans up cached visibility, so a later table re-scans current state.
+        getRowVisible.mockClear();
+        scanVisibility.mockClear();
+        manager.deleteTable('book', id);
+        sheet.getRowManager().getRowOrCreate(2).hd = BooleanNumber.TRUE;
+        manager.addTable('book', 'sheet', 'Orders2', range, ['Name', 'Amount'], undefined, { tableStyleId: 'perf-theme-0' });
+        expect(model.getCellStyle('book', 'sheet', 1, 0)?.bd?.b).toBeDefined();
+        expect(model.getCellStyle('book', 'sheet', 2, 0)?.bd?.b).toBeUndefined();
+        expect(scanVisibility).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps unformatted tables and nonmatching regions on the ordinary theme path', () => {
         const id = manager.addTable('book', 'sheet', 'Orders', { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 }, ['Name', 'Amount']);
         const table = manager.getTable('book', id)!;
@@ -138,6 +219,101 @@ describe('SheetsTableThemeController', () => {
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         expect(manager.getTable('book', id)!.toJSON()).toMatchObject(before);
     });
+    it('updates stripes and the last visible border with one lazy scan after deleting or restoring filtered rows', async () => {
+        const headless = new Univer();
+        try {
+            headless.registerPlugin(UniverSheetsPlugin);
+            headless.registerPlugin(UniverSheetsTablePlugin);
+            const injector = headless.__getInjector();
+            const locale = injector.get(LocaleService);
+            locale.load({ 'en-US': enUS });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+
+            const target = { unitId: 'striped-book', subUnitId: 'data' };
+            const book = headless.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+                id: target.unitId,
+                name: 'Striped table',
+                appVersion: '1.0.0',
+                locale: LocaleType.EN_US,
+                styles: {},
+                sheetOrder: [target.subUnitId],
+                sheets: {
+                    data: {
+                        id: target.subUnitId,
+                        rowCount: 10,
+                        columnCount: 2,
+                        cellData: {
+                            0: { 0: { v: 'Name' } },
+                            1: { 0: { v: 'Delete' } },
+                            2: { 0: { v: 'Filtered' } },
+                            3: { 0: { v: 'Delete' } },
+                            4: { 0: { v: 'Keep visible' } },
+                            5: { 0: { v: 'Filtered' } },
+                            6: { 0: { v: 'Keep visible' } },
+                        },
+                    },
+                },
+            });
+            injector.get(IUniverInstanceService).focusUnit(target.unitId);
+            const commands = injector.get(ICommandService);
+            const tableId = 'striped-table';
+            expect(commands.syncExecuteCommand(AddSheetTableCommand.id, {
+                ...target,
+                name: 'Striped',
+                id: tableId,
+                range: { startRow: 0, endRow: 6, startColumn: 0, endColumn: 1 },
+            })).toBe(true);
+            const table = injector.get(TableManager).getTable(target.unitId, tableId)!;
+            const themes = injector.get(SheetRangeThemeModel);
+            const firstStripe = '#ffffff';
+            const secondStripe = '#eeeeee';
+            themes.registerDefaultRangeTheme(new RangeThemeStyle(table.getTableStyleId(), {
+                firstRowStyle: { bg: { rgb: firstStripe } },
+                secondRowStyle: { bg: { rgb: secondStripe } },
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            }));
+            const sheet = book.getActiveSheet();
+            injector.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+                handler: (filtered, { row }, next) => next(filtered || sheet.getCellRaw(row, 0)?.v === 'Filtered'),
+            });
+            expect(sheet.isRowFiltered(2)).toBe(true);
+            expect(sheet.isRowFiltered(5)).toBe(true);
+            const readStyle = (row: number) => themes.getCellStyle(target.unitId, target.subUnitId, row, 0);
+            expect(readStyle(1)?.bg?.rgb).toBe(firstStripe);
+            expect(readStyle(3)?.bg?.rgb).toBe(secondStripe);
+            expect(readStyle(6)?.bd?.b).toBeDefined();
+
+            const scanVisibility = vi.spyOn(themes, 'refreshSheetRowVisibleFuncSet');
+            expect(commands.syncExecuteCommand(RemoveRowByRangeCommand.id, {
+                ...target,
+                range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 1 },
+            })).toBe(true);
+            expect(table.getRange().endRow).toBe(4);
+            expect(scanVisibility).not.toHaveBeenCalled();
+
+            expect(sheet.getCellRaw(2, 0)?.v).toBe('Keep visible');
+            expect(sheet.getCellRaw(4, 0)?.v).toBe('Keep visible');
+            expect(readStyle(2)?.bg?.rgb).toBe(firstStripe);
+            expect(readStyle(2)?.bd?.b).toBeUndefined();
+            expect(readStyle(4)?.bg?.rgb).toBe(secondStripe);
+            expect(readStyle(4)?.bd?.b).toBeDefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+            scanVisibility.mockClear();
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(table.getRange().endRow).toBe(6);
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(readStyle(1)?.bg?.rgb).toBe(firstStripe);
+            expect(readStyle(3)?.bg?.rgb).toBe(secondStripe);
+            expect(readStyle(3)?.bd?.b).toBeUndefined();
+            expect(readStyle(6)?.bd?.b).toBeDefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+        } finally {
+            headless.dispose();
+        }
+    });
+
     it('keeps theme identity and all region metadata through actual Facade structural edits and save', async () => {
         const headless = new Univer();
         try {

@@ -1050,12 +1050,13 @@ export class ArrayValueObject extends BaseValueObject {
         }
 
         const { stringArray, stringPosition, numberArray, numberPosition } = this.flattenPosition();
+        const findLastMatch = preferLastMatch || (searchType === ArrayBinarySearchType.MAX && matchType === ArrayOrderSearchType.NORMAL);
 
         if (valueObject.isString()) {
-            return this._binarySearch(valueObject, stringArray, stringPosition, searchType, matchType, preferLastMatch);
+            return this._binarySearch(valueObject, stringArray, stringPosition, searchType, matchType, findLastMatch);
         }
 
-        const result = this._binarySearch(valueObject, numberArray, numberPosition, searchType, matchType, preferLastMatch);
+        const result = this._binarySearch(valueObject, numberArray, numberPosition, searchType, matchType, findLastMatch);
         // if (result == null) {
         //     result = this._binarySearch(valueObject, stringArray, stringPosition, searchType);
         // }
@@ -1089,9 +1090,9 @@ export class ArrayValueObject extends BaseValueObject {
     ) {
         const compareFunc = getCompare();
 
-        // Convert to number if possible, otherwise use string
+        // Numeric-looking text must use the same string ordering as the selected string array.
         const value = Number(valueObject.getValue());
-        const isValueNumber = !Number.isNaN(value);
+        const isValueNumber = !valueObject.isString() && !Number.isNaN(value);
 
         let start = 0;
         let end = searchArray.length - 1;

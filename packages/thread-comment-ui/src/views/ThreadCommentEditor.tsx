@@ -33,7 +33,7 @@ import {
     IEditorService,
     RichTextEditor,
 } from '@univerjs/docs-ui';
-import { KeyCode, useDependency } from '@univerjs/ui';
+import { ComponentManager, KeyCode, useDependency } from '@univerjs/ui';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../locale/types';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
@@ -250,4 +250,17 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                 : null}
         </div>
     );
+});
+
+/**
+ * Register a host editor with FUniver.registerComponent before opening a comment view.
+ * Forward the reply ref and pass the supplied props when wrapping ThreadCommentEditor.
+ */
+export const THREAD_COMMENT_EDITOR_COMPONENT = 'ThreadCommentEditor';
+
+export const ThreadCommentEditorSlot = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>((props, ref) => {
+    const components = useDependency(ComponentManager);
+    const EditorComponent: typeof ThreadCommentEditor = components.get(THREAD_COMMENT_EDITOR_COMPONENT)
+        ?? ThreadCommentEditor;
+    return <EditorComponent {...props} ref={ref} />;
 });

@@ -43,11 +43,11 @@ import { UI_PLUGIN_CONFIG_KEY, useConfigValue, useDependency, useEvent, useObser
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { debounceTime, map, of, startWith } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
-import type { IThreadCommentEditorInstance } from './ThreadCommentEditor';
+import type { IThreadCommentEditorInstance, ThreadCommentEditor } from './ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { transformDocument2TextNodes, transformTextNodes2Document } from './thread-comment-editor/util';
 import { getThreadCommentEditorId } from './thread-comment-tree/util';
-import { ThreadCommentEditor } from './ThreadCommentEditor';
+import { ThreadCommentEditorSlot } from './ThreadCommentEditor';
 
 export enum ThreadCommentTreeLocation {
     CELL = 'CELL',
@@ -372,7 +372,11 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                                             case 'mention':
                                                 return (
                                                     <span className="univer-text-primary-600" key={key}>
-                                                        {node.content.label}
+                                                        <UserInfo
+                                                            part="name"
+                                                            user={{ userId: node.content.id, name: node.content.label }}
+                                                            context={{ ...userContext, scene: 'comment-mention' }}
+                                                        />
                                                         {' '}
                                                     </span>
                                                 );
@@ -431,7 +435,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         style,
         full,
         DropdownComponent = Dropdown,
-        EditorComponent = ThreadCommentEditor,
+        EditorComponent = ThreadCommentEditorSlot,
     } = props;
     const threadCommentModel = useDependency(ThreadCommentModel);
     const [isHover, setIsHover] = useState(false);

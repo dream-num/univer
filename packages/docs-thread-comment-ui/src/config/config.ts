@@ -22,6 +22,8 @@ export const configSymbol = Symbol(DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY);
 
 export interface IUniverDocsThreadCommentUIConfig {
     menu?: MenuConfig;
+    /** The collaboration server materializes Docs comment anchors from authenticated range requests. */
+    serverAddsCommentAnchor?: boolean;
 }
 
 export const defaultPluginConfig: IUniverDocsThreadCommentUIConfig = {};

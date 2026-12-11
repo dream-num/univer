@@ -63,14 +63,16 @@ import {
     UpdateCommentMutation,
 } from '@univerjs/thread-comment';
 import { ComponentManager, IShortcutService, ISidebarService, RediContext, USER_INFO_COMPONENT } from '@univerjs/ui';
-import { act } from 'react';
+import { act, forwardRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
+import { THREAD_COMMENT_EDITOR_COMPONENT, ThreadCommentEditor } from '../ThreadCommentEditor';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -567,6 +569,10 @@ function waitForFrame() {
     return new Promise((resolve) => setTimeout(resolve, 16));
 }
 
+const HostEditor = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>((props, ref) => (
+    <div data-host-editor><ThreadCommentEditor {...props} ref={ref} /></div>
+));
+
 describe('ThreadCommentTree', () => {
     let root: Root | undefined;
     let container: HTMLElement | undefined;
@@ -814,19 +820,30 @@ describe('ThreadCommentTree', () => {
         expect(container.textContent).toContain('Imported author');
     });
 
-    it('exposes an unresolved author ID to a host name and avatar renderer', () => {
+    it('exposes distinct author and mention identities to the host renderer', () => {
         const testBed = createTreeTestBed();
         testBed.injector.get(ComponentManager).register(USER_INFO_COMPONENT, OpaqueAuthor, { override: true });
-        addRootComment(testBed.threadCommentModel, createComment({ id: 'opaque-thread', personId: 'opaque-author' }));
+        addRootComment(testBed.threadCommentModel, createComment({
+            id: 'opaque-thread',
+            personId: 'opaque-author',
+            text: transformTextNodes2Document([
+                { type: 'mention', content: { id: 'first', label: '@Lee' } },
+                { type: 'text', content: ' and ' },
+                { type: 'mention', content: { id: 'second', label: '@Lee' } },
+            ]),
+        }));
         const rendered = renderDefaultTree(testBed.injector, 'opaque-thread');
         root = rendered.root;
         container = rendered.container;
         expect(container.querySelector('[data-part="name"]')?.textContent).toBe('opaque-author');
         expect(container.querySelector('[data-part="avatar"]')?.textContent).toBe('opaque-author');
+        expect(Array.from(container.querySelectorAll('[data-scene="comment-mention"]'), (entry) => entry.textContent))
+            .toEqual(['first', 'second']);
     });
 
-    it('adds a reply through the tree editor and stores it under the root thread', async () => {
+    it('adds a reply through a registered editor wrapping the default editor', async () => {
         const testBed = createTreeTestBed();
+        testBed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_COMPONENT, HostEditor);
         addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread', ref: 'A1' }));
 
         const rendered = renderDefaultTree(testBed.injector, 'root-thread');
@@ -842,6 +859,11 @@ describe('ThreadCommentTree', () => {
             getReplyAction(container!, 'root-thread').dispatchEvent(new MouseEvent('click', { bubbles: true }));
             await waitForFrame();
         });
+
+        expect(container.querySelector('[data-host-editor]')).not.toBeNull();
+        expect(getOnlyEditor(testBed).getDocumentData().body?.customRanges).toMatchObject([
+            { rangeType: CustomRangeType.MENTION, rangeId: 'owner' },
+        ]);
 
         act(() => {
             getOnlyEditor(testBed).replaceText('Reply from tree');
@@ -946,6 +968,6 @@ describe('ThreadCommentTree', () => {
     });
 });
 
-function OpaqueAuthor({ user, part }: IUserInfoProps) {
-    return <span data-part={part}>{user.userId}</span>;
+function OpaqueAuthor({ user, part, context }: IUserInfoProps) {
+    return <span data-part={part} data-scene={context.scene}>{user.userId}</span>;
 }

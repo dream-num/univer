@@ -162,14 +162,14 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             inheritedRanges = range ? [range] : [];
         }
         const curTextRun = isCompositionStart && !replacesComplexSelection
-            ? getTextRunForSelection(body, { startOffset, endOffset }, defaultTextStyle, styleCache, SHEET_EDITOR_UNITS.includes(unitId), getEditorRuntimeConfig(docDataModel)?.inheritParagraphStartStyle === true)
+            ? getTextRunForSelection(body, { startOffset, endOffset }, defaultTextStyle, styleCache, SHEET_EDITOR_UNITS.includes(unitId), getEditorRuntimeConfig(docDataModel))
             : getTextRunAtInputPosition(
                 body,
                 replacesComplexSelection ? replacementOffset : startOffset + oldTextLen,
                 defaultTextStyle,
                 styleCache,
                 SHEET_EDITOR_UNITS.includes(unitId),
-                getEditorRuntimeConfig(docDataModel)?.inheritParagraphStartStyle === true
+                getEditorRuntimeConfig(docDataModel)
             );
 
         const customDecorations = getCustomDecorationAtPosition(body.customDecorations ?? [], styleOffset);

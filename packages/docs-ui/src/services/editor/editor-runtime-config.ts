@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, ITextStyle } from '@univerjs/core';
 import type { IDocumentLayoutPresentation } from '@univerjs/engine-render';
 import { toDisposable } from '@univerjs/core';
 import { registerDocumentLayoutPresentation } from '@univerjs/engine-render';
@@ -23,6 +23,8 @@ export interface IEditorRuntimeConfig {
     layout?: IDocumentLayoutPresentation;
     workbenchHostUnitId?: string;
     inheritParagraphStartStyle?: boolean;
+    /** Base typing style of the host when the editor contains no text. */
+    getEmptyTextStyle?: () => ITextStyle;
     disableSelectionAutoScroll?: boolean;
     /** The host editor provides its own hyperlink menus and pointer interaction. */
     customHyperLinkUI?: boolean;

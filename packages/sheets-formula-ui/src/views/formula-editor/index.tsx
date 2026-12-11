@@ -73,6 +73,7 @@ import { useStateRef } from './hooks/use-state-ref';
 import { useSwitchSheet } from './hooks/use-switch-sheet';
 import { useVerify } from './hooks/use-verify';
 import { SearchFunction } from './search-function/SearchFunction';
+import { getCellEditorRuntimeConfig } from './utils/cell-editor-runtime-config';
 import { getFormulaText } from './utils/get-formula-text';
 import { syncCounterpartFormulaEditorSelection } from './utils/sync-counterpart-formula-editor-selection';
 
@@ -314,6 +315,7 @@ export const FormulaEditor = forwardRef((props: IFormulaEditorProps, ref: Ref<IF
         if (formulaEditorContainerRef.current) {
             dispose = editorService.register({
                 autofocus,
+                renderConfig: getCellEditorRuntimeConfig(editorId, injector),
                 editorUnitId: editorId,
                 preserveHostFocus: editorId === DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
                 initialSnapshot: {
@@ -354,7 +356,7 @@ export const FormulaEditor = forwardRef((props: IFormulaEditorProps, ref: Ref<IF
             editorRef.current = undefined;
             dispose?.dispose();
         };
-    }, []);
+    }, [injector]);
 
     useEffect(() => {
         const formulaEditorContainer = formulaEditorContainerRef.current;

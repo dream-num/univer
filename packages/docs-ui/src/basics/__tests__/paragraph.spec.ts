@@ -35,10 +35,20 @@ describe('getTextRunAtPosition', () => {
             ],
         };
 
-        expect(getTextRunAtInputPosition(body, position, { ff: 'Heading', fs: 14 }, null, false, true).ts)
+        expect(getTextRunAtInputPosition(body, position, { ff: 'Heading', fs: 14 }, null, false, { inheritParagraphStartStyle: true }).ts)
             .toEqual({ ff: 'Monospace', fs: 10 });
-        expect(getTextRunAtInputPosition(body, position, {}, { fs: 12 }, false, true).ts)
+        expect(getTextRunAtInputPosition(body, position, {}, { fs: 12 }, false, { inheritParagraphStartStyle: true }).ts)
             .toEqual({ ff: 'Monospace', fs: 12 });
+    });
+
+    it('uses the same implicit color for the first and following characters in an unstyled cell', () => {
+        const defaultStyle = { cl: { rgb: '#1b1c1f' } };
+        const config = { getEmptyTextStyle: () => ({}) };
+        const first = getTextRunAtInputPosition({ dataStream: '\r\n' }, 0, defaultStyle, null, true, config);
+        const body = { dataStream: 'N\r\n', textRuns: [{ ...first, st: 0, ed: 1 }] };
+        const next = getTextRunAtInputPosition(body, 1, defaultStyle, null, true, config);
+        expect(first.ts).toEqual(defaultStyle);
+        expect(next.ts).toEqual(first.ts);
     });
 
     it('retains left-run inheritance inside a column at an ordinary style boundary', () => {
@@ -107,7 +117,7 @@ describe('getTextRunAtPosition', () => {
             ff: 'Previous',
             fs: 20,
         });
-        expect(getTextRunAtInputPosition(body, 2, {}, null, false, true).ts).toEqual({
+        expect(getTextRunAtInputPosition(body, 2, {}, null, false, { inheritParagraphStartStyle: true }).ts).toEqual({
             ff: 'Following',
             fs: 8,
         });

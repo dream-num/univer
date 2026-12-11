@@ -60,7 +60,7 @@ export const InsertSpecialCharacterCommand: ICommand<{
             docMenuStyleService.getDefaultStyle(),
             docMenuStyleService.getStyleCache(),
             false,
-            getEditorRuntimeConfig(docDataModel)?.inheritParagraphStartStyle === true
+            getEditorRuntimeConfig(docDataModel)
         );
         const curCustomRange = getCustomRangeAtPosition(originBody.customRanges ?? [], activeRange.endOffset);
         const curCustomDecorations = getCustomDecorationAtPosition(originBody.customDecorations ?? [], activeRange.endOffset);

@@ -25,7 +25,8 @@ import type {
     ITextStyle,
     Nullable,
 } from '@univerjs/core';
-import { DataStreamTreeTokenType, getParagraphContentStartOffset } from '@univerjs/core';
+import { DataStreamTreeTokenType, DEFAULT_EMPTY_DOCUMENT_VALUE, getParagraphContentStartOffset } from '@univerjs/core';
+import type { IEditorRuntimeConfig } from '../services/editor/editor-runtime-config';
 
 export function isTopLevelStructuralGap(dataStream: string, offset: number): boolean {
     const previousToken = dataStream[offset - 1];
@@ -107,9 +108,14 @@ export function getTextRunAtInputPosition(
     defaultStyle: ITextStyle,
     cacheStyle: Nullable<ITextStyle>,
     isCellEditor?: boolean,
-    inheritParagraphStartStyle = false
+    config?: IEditorRuntimeConfig
 ): ITextRun {
-    if (!inheritParagraphStartStyle) {
+    if (body.dataStream === DEFAULT_EMPTY_DOCUMENT_VALUE && config?.getEmptyTextStyle) {
+        const emptyStyle = config.getEmptyTextStyle();
+        const run = getTextRunAtPosition(body, position, { ...defaultStyle, ...emptyStyle }, cacheStyle, isCellEditor);
+        return { ...run, ts: { ...emptyStyle, ...run.ts } };
+    }
+    if (!config?.inheritParagraphStartStyle) {
         return getTextRunAtPosition(body, position, defaultStyle, cacheStyle, isCellEditor);
     }
     const inheritedTextRun = getTextRunAtPosition(body, position, defaultStyle, cacheStyle, isCellEditor);
@@ -140,10 +146,10 @@ export function getTextRunForSelection(
     defaultStyle: ITextStyle,
     cacheStyle: Nullable<ITextStyle>,
     isCellEditor?: boolean,
-    inheritParagraphStartStyle = false
+    config?: IEditorRuntimeConfig
 ): ITextRun {
     const position = !isCellEditor && range.startOffset !== range.endOffset ? range.startOffset + 1 : range.endOffset;
-    return getTextRunAtInputPosition(body, position, defaultStyle, cacheStyle, isCellEditor, inheritParagraphStartStyle);
+    return getTextRunAtInputPosition(body, position, defaultStyle, cacheStyle, isCellEditor, config);
 }
 
 export function getCustomRangeAtPosition(customRanges: ICustomRange[], position: number, extendRange?: boolean) {

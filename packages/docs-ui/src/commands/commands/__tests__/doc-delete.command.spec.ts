@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
+import type { DocumentDataModel, IDocumentData, ITextStyle } from '@univerjs/core';
 import type { RenderUnit } from '@univerjs/engine-render';
 import {
     DeleteDirection,
+    DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
     HorizontalAlign,
     ICommandService,
@@ -36,6 +37,7 @@ import {
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
+    InsertTextCommand,
     RichTextEditingMutation,
     UniverDocsPlugin,
     UpdateTextCommand,
@@ -47,14 +49,87 @@ import {
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
     RenderManagerService,
 } from '@univerjs/engine-render';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { getTextRunForSelection } from '../../../basics/paragraph';
 import { DocMoveCursorController } from '../../../controllers/doc-move-cursor.controller';
 import { EditorService, IEditorService } from '../../../services/editor/editor-manager.service';
+import { getEditorRuntimeConfig } from '../../../services/editor/editor-runtime-config';
 import { MoveSelectionOperation } from '../../operations/doc-cursor.operation';
 import { CutContentCommand } from '../clipboard.inner.command';
 import { DeleteLeftCommand, DeleteRightCommand, MergeTwoParagraphCommand } from '../doc-delete.command';
 
 describe('empty editor deletion', () => {
+    it.each([
+        { formatting: 'mixed', selectAll: true },
+        { formatting: 'whole cell', selectAll: true },
+        { formatting: 'mixed', selectAll: false },
+        { formatting: 'whole cell', selectAll: false },
+    ])('retypes in the cell font with $formatting formatting and selectAll=$selectAll', async ({ formatting, selectAll }) => {
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        const unitId = DOCS_NORMAL_EDITOR_UNIT_ID_KEY;
+        let skeleton: DocSkeletonManagerService | undefined;
+        injector.add([IRenderManagerService, { useValue: {
+            createRender: () => null,
+            getRenderUnitById: () => skeleton && { with: () => skeleton },
+        } as unknown as IRenderManagerService }]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([DocStateEmitService]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([IEditorService, { useClass: EditorService }]);
+        const cellStyle: ITextStyle = { fs: 18, cl: { rgb: '#008800' }, it: 1 };
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            id: unitId,
+            body: {
+                dataStream: 'AB\r\n',
+                paragraphs: [{ startIndex: 2, paragraphId: 'source' }],
+                textRuns: formatting === 'mixed'
+                    ? [
+                        { st: 0, ed: 1, ts: { fs: 24, cl: { rgb: '#ff0000' }, bl: 1 } },
+                        { st: 1, ed: 2, ts: { fs: 12 } },
+                    ]
+                    : [{ st: 0, ed: 2, ts: cellStyle }],
+            },
+        });
+        const registration = injector.get(IEditorService).register({
+            initialSnapshot: model.getSnapshot(),
+            renderConfig: { getEmptyTextStyle: () => cellStyle },
+        }, document.createElement('div'));
+        onTestFinished(() => {
+            registration.dispose();
+            skeleton?.dispose();
+            univer.dispose();
+        });
+
+        injector.get(IUniverInstanceService).focusUnit(unitId);
+        skeleton = injector.createInstance(DocSkeletonManagerService, { unit: model, unitId, type: UniverInstanceType.UNIVER_DOC });
+        const commands = injector.get(ICommandService);
+        for (const command of [DeleteLeftCommand, DeleteTextCommand, CutContentCommand, InsertTextCommand, RichTextEditingMutation]) {
+            commands.registerCommand(command);
+        }
+        const selections = injector.get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+        const ranges = selectAll ? [[0, 2]] : [[2, 2], [1, 1]];
+        for (const [startOffset, endOffset] of ranges) {
+            selections.__TEST_ONLY_add([{ startOffset, endOffset, collapsed: startOffset === endOffset, isActive: true }]);
+            skeleton.getViewModel().reset(model);
+            skeleton.getSkeleton().calculate();
+            await commands.executeCommand(DeleteLeftCommand.id);
+        }
+        expect(model.getBody()?.dataStream).toBe('\r\n');
+        const range = { startOffset: 0, endOffset: 0, collapsed: true };
+        const run = getTextRunForSelection(model.getBody()!, range, {}, null, true, getEditorRuntimeConfig(model));
+        await commands.executeCommand(InsertTextCommand.id, {
+            unitId,
+            segmentId: '',
+            range,
+            body: { dataStream: 'NEW', textRuns: [{ ...run, st: 0, ed: 3 }] },
+        });
+        expect(model.getBody()?.dataStream).toBe('NEW\r\n');
+        expect(model.getBody()?.textRuns?.[0]).toMatchObject({ st: 0, ed: 3 });
+        expect(model.getBody()?.textRuns?.[0].ts).toEqual(cellStyle);
+    });
+
     it.each([DeleteLeftCommand, DeleteRightCommand])('keeps registered embedded editor formatting for $id', async (command) => {
         const univer = new Univer();
         const injector = univer.__getInjector();

@@ -30,11 +30,6 @@ import type {
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { DocumentViewModel, IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-render';
-import type {
-    IDocClipboardPasteBlockRangeMapping,
-    IDocClipboardPasteCustomBlockMapping,
-    IDocClipboardPasteCustomRangeMapping,
-} from '../../services/clipboard/doc-paste-mutation-adapter.service';
 import {
     BuildTextUtils,
     cloneBodyWithFreshParagraphIds,
@@ -59,12 +54,18 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import type {
+    IDocClipboardPasteBlockRangeMapping,
+    IDocClipboardPasteCustomBlockMapping,
+    IDocClipboardPasteCustomRangeMapping,
+} from '../../services/clipboard/doc-paste-mutation-adapter.service';
 import { getCustomDecorationAtPosition, getCustomRangeAtPosition } from '../../basics/paragraph';
 import {
     IDocClipboardPasteAdapterService,
 } from '../../services/clipboard/doc-paste-mutation-adapter.service';
 import { cloneClipboardNotes, omitClipboardNotes } from '../../services/clipboard/internal-fragment';
 import { IEditorService } from '../../services/editor/editor-manager.service';
+import { getEditorRuntimeConfig } from '../../services/editor/editor-runtime-config';
 import { getCommandSkeleton } from '../util';
 import { getDeleteRowContentActionParams, getDeleteRowsActionsParams, getDeleteTableActionParams } from './table/table';
 
@@ -577,7 +578,7 @@ function isWholeBodySelected(
     return editableEnd > 0;
 }
 
-function createClearedBody(body: IDocumentBody, preserveFormatting: boolean): IDocumentBody {
+function createClearedBody(body: IDocumentBody, preserveFormatting: boolean, inheritFirstRun: boolean): IDocumentBody {
     const emptyBody: IDocumentBody = {
         dataStream: DataStreamTreeTokenType.PARAGRAPH,
         paragraphs: [{
@@ -586,7 +587,7 @@ function createClearedBody(body: IDocumentBody, preserveFormatting: boolean): ID
             startIndex: 0,
         }],
     };
-    if (preserveFormatting) {
+    if (preserveFormatting && inheritFirstRun) {
         const firstRun = body.textRuns?.find((run) => run.st === 0);
         if (firstRun) {
             emptyBody.textRuns = [{ st: 0, ed: 1, ts: Tools.deepClone(firstRun.ts) }];
@@ -606,7 +607,7 @@ function getWholeBodyCutActions(
         return [];
     }
 
-    const emptyBody = createClearedBody(body, preserveFormatting);
+    const emptyBody = createClearedBody(body, preserveFormatting, !getEditorRuntimeConfig(docDataModel)?.getEmptyTextStyle);
     const deleteLength = Math.max(0, body.dataStream.length - 1);
     const textX = new TextX();
     textX.push({ t: TextXActionType.INSERT, len: emptyBody.dataStream.length, body: emptyBody });

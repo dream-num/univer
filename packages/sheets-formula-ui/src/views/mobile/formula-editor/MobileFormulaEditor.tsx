@@ -72,6 +72,7 @@ import { useSheetSelectionChange } from '../../formula-editor/hooks/use-sheet-se
 import { useStateRef } from '../../formula-editor/hooks/use-state-ref';
 import { useSwitchSheet } from '../../formula-editor/hooks/use-switch-sheet';
 import { useVerify } from '../../formula-editor/hooks/use-verify';
+import { getCellEditorRuntimeConfig } from '../../formula-editor/utils/cell-editor-runtime-config';
 import { getFormulaText } from '../../formula-editor/utils/get-formula-text';
 import { syncCounterpartFormulaEditorSelection } from '../../formula-editor/utils/sync-counterpart-formula-editor-selection';
 import { findIndexFromSequenceNodes, findRefSequenceIndex } from '../../range-selector/utils/find-index-from-sequence-nodes';
@@ -407,6 +408,7 @@ export const MobileFormulaEditor = forwardRef((props: IMobileFormulaEditorProps,
         if (formulaEditorContainerRef.current) {
             dispose = editorService.register({
                 autofocus,
+                renderConfig: getCellEditorRuntimeConfig(editorId, injector),
                 editorUnitId: editorId,
                 initialSnapshot: {
                     id: editorId,
@@ -448,7 +450,7 @@ export const MobileFormulaEditor = forwardRef((props: IMobileFormulaEditorProps,
             restoreMobileFormulaEditorHostFocus(editorService, univerInstanceService, editorId, unitId);
             dispose?.dispose();
         };
-    }, []);
+    }, [injector]);
 
     useEffect(() => {
         const formulaEditorContainer = formulaEditorContainerRef.current;

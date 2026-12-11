@@ -77,6 +77,7 @@ export const IKON_BAGIAN: Readonly<Record<KunciBagian, string>> = {
     standarAlat: IKON.dataset,
     saklarFitur: IKON.sakelar,
     ujiAlur: IKON.sah,
+    sesiSertifikat: IKON.berkasOrang,
     formulir: IKON.dataset,
     workbookAlat: IKON.grid,
     lembarHitung: IKON.fungsi,

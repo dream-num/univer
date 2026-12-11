@@ -170,3 +170,21 @@ export const JALUR_FORMULIR = {
     aksi: (id: number, aksi: 'jalur' | 'isi' | 'validasi' | 'ajukan' | 'simulasi' | 'aktifkan' | 'tolak' | 'tarik' | 'riwayat'): string =>
         `/studio/formulir/versi/${encodeURIComponent(String(id))}/${aksi}`,
 };
+
+/** Sessions and certificates through the Studio gate (API PR 419, 11 Dec 2026). The server runs the same rules as the lab routes. */
+export const JALUR_SESI = {
+    daftar: '/studio/sesi',
+    satu: (id: number): string => `/studio/sesi/${encodeURIComponent(String(id))}`,
+    aksi: (id: number, aksi: 'approve' | 'admin' | 'validasi'): string => `/studio/sesi/${encodeURIComponent(String(id))}/${aksi}`,
+    sertifikat: (id: number): string => `/studio/sertifikat/${encodeURIComponent(String(id))}`,
+    sertifikatAksi: (id: number, aksi: 'tarik' | 'batalkan' | 'revisi' | 'retry' | 'nomor' | 'cetak-ulang'): string =>
+        `/studio/sertifikat/${encodeURIComponent(String(id))}/${aksi}`,
+} as const;
+
+/** Status filter of the session list (`CalibrationSession::STATUS_*`). */
+export const STATUS_SESI: ReadonlyArray<{ nilai: string; label: string }> = [
+    { nilai: 'draft', label: 'Draf' },
+    { nilai: 'menunggu_approval', label: 'Menunggu approval' },
+    { nilai: 'perlu_revisi', label: 'Perlu revisi' },
+    { nilai: 'disetujui', label: 'Disetujui' },
+];

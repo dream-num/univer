@@ -176,6 +176,7 @@ export const JALUR_SESI = {
     daftar: '/studio/sesi',
     satu: (id: number): string => `/studio/sesi/${encodeURIComponent(String(id))}`,
     aksi: (id: number, aksi: 'approve' | 'admin' | 'validasi'): string => `/studio/sesi/${encodeURIComponent(String(id))}/${aksi}`,
+    payload: (id: number): string => `/studio/sesi/${encodeURIComponent(String(id))}/payload`,
     sertifikat: (id: number): string => `/studio/sertifikat/${encodeURIComponent(String(id))}`,
     sertifikatAksi: (id: number, aksi: 'tarik' | 'batalkan' | 'revisi' | 'retry' | 'nomor' | 'cetak-ulang'): string =>
         `/studio/sertifikat/${encodeURIComponent(String(id))}/${aksi}`,

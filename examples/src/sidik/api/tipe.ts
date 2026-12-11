@@ -1186,6 +1186,13 @@ export interface IIsiKoreksiSesi {
     alasan_koreksi: string;
 }
 
+/** `GET /studio/sesi/{id}/payload`: the payload the lab app sends for this session, every number kept as text. */
+export interface IPayloadSesi {
+    jenis: 'pembacaan' | 'autoclave';
+    status: string;
+    payload: NodeJson;
+}
+
 /** Body of `POST /studio/sesi/{id}/approve`. */
 export interface IIsiSetujuiSesi {
     nomor_sertifikat: string;

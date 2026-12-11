@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import type { DateSystem, ICellData, ICellDataForSheetInterceptor, INumfmtLocaleTag, Nullable, Workbook } from '@univerjs/core';
+import type {
+    DateSystem,
+    ICellData,
+    ICellDataForSheetInterceptor,
+    INumfmtLocaleTag,
+    Nullable,
+    Workbook,
+} from '@univerjs/core';
 import type { ISetNumfmtMutationParams, ISetRangeValuesMutationParams, ISheetLocation } from '@univerjs/sheets';
 import {
     CellValueType,
@@ -51,6 +58,13 @@ import { BehaviorSubject, merge, of, skip, switchMap } from 'rxjs';
 import type { IUniverSheetsNumfmtConfig } from '../config/config';
 import { SHEETS_NUMFMT_PLUGIN_CONFIG_KEY } from '../config/config';
 import { getPatternPreviewIgnoreGeneral } from '../utils/pattern';
+
+// A later style interceptor can replace the style after the display value has been formatted.
+const DISPLAY_NUMFMT = Symbol('displayNumfmt');
+
+interface IDisplayCell extends ICellDataForSheetInterceptor {
+    [DISPLAY_NUMFMT]: Nullable<string>;
+}
 
 const TEXT_FORMAT_MARK = {
     tl: {
@@ -131,10 +145,18 @@ export class SheetsNumfmtCellContentController extends Disposable {
     }
 
     /**
-     * Resolve the effective runtime number format for an intercepted cell using the
-     * worksheet's direct style, `INumfmtService`, table `themeStyle`, and `interceptorStyle` precedence.
+     * Returns the format this controller resolved before later display interceptors ran.
+     * For cells that bypassed number formatting or have yet to reach it, resolves their current styles.
      */
     public getNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
+        if (DISPLAY_NUMFMT in cell) {
+            const pattern = (cell as IDisplayCell)[DISPLAY_NUMFMT];
+            return pattern == null ? pattern : { pattern };
+        }
+        return this._resolveNumfmtValue(cell, location);
+    }
+
+    private _resolveNumfmtValue(cell: ICellDataForSheetInterceptor, location: ISheetLocation) {
         const { unitId, subUnitId: sheetId, row, col, workbook } = location;
         const tableDxfNumfmt = cell.themeStyle?.n;
         if (tableDxfNumfmt === undefined) {
@@ -154,11 +176,12 @@ export class SheetsNumfmtCellContentController extends Disposable {
             return cell;
         }
 
-        const numfmtValue = this.getNumfmtValue(cell, location);
+        const numfmtValue = this._resolveNumfmtValue(cell, location);
         const pattern = numfmtValue?.pattern;
+        const displayCell: IDisplayCell = { ...cell, [DISPLAY_NUMFMT]: numfmtValue === null ? null : pattern };
         // General must preserve numeric strings such as '001'.
         if (isDefaultFormat(pattern)) {
-            return cell;
+            return displayCell;
         }
 
         const { unitId, subUnitId: sheetId, row, col, workbook } = location;
@@ -166,17 +189,17 @@ export class SheetsNumfmtCellContentController extends Disposable {
         const dateSystem = workbook.getDateSystem();
 
         if (!this._isNumericCell(cell, pattern, locale, dateSystem)) {
-            return cell;
+            return displayCell;
         }
 
         if (isTextFormat(pattern)) {
-            return this._formatTextCell(cell);
+            return this._formatTextCell(displayCell);
         }
 
         const cacheParameters = `${unitId}_${sheetId}_${cell.v}_${pattern}_${locale}_${dateSystem}`;
         const cache = this._renderCache.getValue(row, col);
         if (cache && cache.parameters === cacheParameters) {
-            return this._applyFormatResult(cell, cache.result);
+            return this._applyFormatResult(displayCell, cache.result);
         }
 
         const info = getPatternPreviewIgnoreGeneral(pattern as string, Number(cell.v), locale, dateSystem, this.region);
@@ -192,33 +215,26 @@ export class SheetsNumfmtCellContentController extends Disposable {
         }
 
         this._renderCache.setValue(row, col, { result: res, parameters: cacheParameters });
-        return this._applyFormatResult(cell, res);
+        return this._applyFormatResult(displayCell, res);
     }
 
     private _applyFormatResult(
-        cell: ICellDataForSheetInterceptor,
+        cell: IDisplayCell,
         result: ICellDataForSheetInterceptor
     ): ICellDataForSheetInterceptor {
-        if (result.interceptorStyle && cell.interceptorStyle) {
-            return {
-                ...cell,
-                ...result,
-                interceptorStyle: {
-                    ...cell.interceptorStyle,
-                    ...result.interceptorStyle,
-                },
-            };
+        const upstreamStyle = cell.interceptorStyle;
+        Object.assign(cell, result);
+        if (result.interceptorStyle && upstreamStyle) {
+            cell.interceptorStyle = { ...upstreamStyle, ...result.interceptorStyle };
         }
-
-        return { ...cell, ...result };
+        return cell;
     }
 
-    private _formatTextCell(cell: ICellDataForSheetInterceptor): ICellDataForSheetInterceptor {
-        const formattedCell = { ...cell };
+    private _formatTextCell(formattedCell: IDisplayCell): IDisplayCell {
         // The cell stays text-formatted (keep its marker), but a numeric result
         // must remain numeric and go through General's precision cleanup.
-        if (cell.t === CellValueType.NUMBER && isRealNum(cell.v)) {
-            formattedCell.v = stripErrorMargin(Number(cell.v));
+        if (formattedCell.t === CellValueType.NUMBER && isRealNum(formattedCell.v)) {
+            formattedCell.v = stripErrorMargin(Number(formattedCell.v));
         } else {
             formattedCell.t = CellValueType.STRING;
         }

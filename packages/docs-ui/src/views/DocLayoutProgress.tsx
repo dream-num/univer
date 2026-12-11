@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../locale/types';
 import { LocaleService } from '@univerjs/core';
 import { useDependency, useObservable } from '@univerjs/ui';
+import type { LocaleKey } from '../locale/types';
 import { DocLayoutProgressService } from '../services/doc-layout-progress.service';
 
 export function DocLayoutProgress() {
@@ -26,8 +26,11 @@ export function DocLayoutProgress() {
         return null;
     }
 
-    const { progress } = progressState;
-    const label = localeService.t<LocaleKey>('docs-ui.layout.progress');
+    const { progress, reason } = progressState;
+    const labelKey: LocaleKey = progress == null
+        ? 'docs-ui.layout.updating'
+        : reason === 'edit' ? 'docs-ui.layout.editedProgress' : 'docs-ui.layout.progress';
+    const label = localeService.t<LocaleKey>(labelKey);
 
     return (
         <div
@@ -43,22 +46,37 @@ export function DocLayoutProgress() {
                 aria-label={label}
                 aria-valuemax={100}
                 aria-valuemin={0}
-                aria-valuenow={progress}
+                aria-valuenow={progress ?? undefined}
                 className="
                   univer-h-1 univer-w-32 univer-overflow-hidden univer-rounded-full univer-bg-gray-200
                   dark:univer-bg-gray-700
                 "
                 role="progressbar"
             >
-                <div
-                    className="univer-h-full univer-rounded-full univer-bg-primary-600 univer-transition-[width]"
-                    style={{ width: `${progress}%` }}
-                />
+                {progress == null
+                    ? (
+                        <div
+                            className="
+                              univer-h-full univer-animate-pulse univer-bg-primary-400
+                              motion-reduce:univer-animate-none
+                            "
+                        />
+                    )
+                    : (
+                        <div
+                            className="
+                              univer-h-full univer-rounded-full univer-bg-primary-600 univer-transition-[width]
+                            "
+                            style={{ width: `${progress}%` }}
+                        />
+                    )}
             </div>
-            <span className="univer-w-8 univer-tabular-nums">
-                {progress}
-                %
-            </span>
+            {progress != null && (
+                <span className="univer-w-8 univer-tabular-nums">
+                    {progress}
+                    %
+                </span>
+            )}
         </div>
     );
 }

@@ -40,11 +40,12 @@ import {
     TableSizeType,
     TableTextWrapType,
     TabStopAlignment,
+    ThemeService,
     Univer,
     WrapStrategy,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocumentSkeletonGlyph } from '../../../basics/i-document-skeleton-cached';
+import type { IDocumentSkeletonGlyph, IDocumentSkeletonPage, IDocumentSkeletonTable } from '../../../basics/i-document-skeleton-cached';
 import type { IExtensionConfig } from '../../extension';
 import type { IDocumentRenderBounds } from '../doc-component';
 import { setupRenderTestEnv } from '../../../__tests__/render-test-utils';
@@ -61,6 +62,7 @@ import { UniverPrintingContext, UniverRenderingContext } from '../../../context'
 import { DrawingGroupObject } from '../../../drawing-group';
 import { Engine } from '../../../engine';
 import { MAIN_VIEW_PORT_KEY, Scene } from '../../../scene';
+import { CanvasColorService, ICanvasColorService } from '../../../services/canvas-color.service';
 import { Image } from '../../../shape/image';
 import { Path } from '../../../shape/path';
 import { Rect } from '../../../shape/rect';
@@ -75,6 +77,7 @@ import { Border } from '../extensions/border';
 import { createParagraphLayoutTestBed } from '../layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import wordParagraphSeparators from '../layout/block/paragraph/__tests__/fixtures/word-paragraph-separator-spacing.json';
 import { DocumentSkeleton } from '../layout/doc-skeleton';
+import { resolvePageReferenceGlyphs } from '../layout/page-reference-glyphs';
 import { FontCache } from '../layout/shaping-engine/font-cache';
 import { Liquid } from '../liquid';
 import { setDocsTableRenderViewportProvider } from '../table-render-viewport';
@@ -174,6 +177,28 @@ function createLine(type: LineType, top: number, withBorder = false, backgroundC
 
     return line;
 }
+
+it('paints a page reference atomically only when the entire result has the same advances', () => {
+    const divide = createLine(LineType.PARAGRAPH, 0).divides[0];
+    const glyphs = ['\x1F', '3', '4', '\x1E'].map((value, i) => createGlyph(value, i * 8, 8));
+    divide.st = 10;
+    divide.ed = 13;
+    divide.glyphGroup = glyphs;
+    const results = new Map([[10, { start: 10, end: 13, value: '35' }]]);
+    const metrics = vi.spyOn(FontCache, 'getTextSize').mockReturnValue(glyphs[1].bBox);
+    try {
+        const rendered = resolvePageReferenceGlyphs(divide, results);
+        expect(rendered.map((g) => g.content)).toEqual(['\x1F', '3', '5', '\x1E']);
+        expect(rendered[1]).toBe(glyphs[1]);
+        expect(glyphs[2].content).toBe('4');
+        metrics.mockImplementation((text) => ({ ...glyphs[1].bBox, width: text === '5' ? 9 : 8 }));
+        expect(resolvePageReferenceGlyphs(divide, results)).toBe(glyphs);
+        divide.ed = 12;
+        expect(resolvePageReferenceGlyphs(divide, results)).toBe(glyphs);
+    } finally {
+        metrics.mockRestore();
+    }
+});
 
 function createPage(pageType: DocumentSkeletonPageType, segmentId: string, backgroundColor?: string) {
     const lineBlock = createLine(LineType.BLOCK, 0, false, backgroundColor);
@@ -358,6 +383,7 @@ function attachColumnGroup(page: any) {
 
 describe('documents render', () => {
     let restoreEnv: () => void;
+    let renderInjector: Injector;
     let container: HTMLDivElement;
     let engine: Engine;
     let scene: Scene;
@@ -370,17 +396,18 @@ describe('documents render', () => {
         container.style.height = '520px';
         document.body.appendChild(container);
 
-        engine = new Engine('document-engine', { elementWidth: 800, elementHeight: 500, dpr: 1 });
+        renderInjector = new Injector([[ThemeService], [ICanvasColorService, { useClass: CanvasColorService }]]);
+        engine = renderInjector.createInstance(Engine, 'document-engine', { elementWidth: 800, elementHeight: 500, dpr: 1 });
         engine.mount(container, false);
 
-        scene = new Scene('document-scene', engine);
+        scene = renderInjector.createInstance(Scene, 'document-scene', engine);
         scene.transformByState({
             width: 1200,
             height: 900,
             scaleX: 1,
             scaleY: 1,
         });
-        new Viewport(MAIN_VIEW_PORT_KEY, scene, {
+        renderInjector.createInstance(Viewport, MAIN_VIEW_PORT_KEY, scene, {
             left: 0,
             top: 0,
             width: 600,
@@ -391,13 +418,14 @@ describe('documents render', () => {
             bufferEdgeY: 8,
         });
 
-        canvas = new Canvas({ width: 800, height: 500, pixelRatio: 1 });
+        canvas = renderInjector.createInstance(Canvas, { width: 800, height: 500, pixelRatio: 1 });
     });
 
     afterEach(() => {
         canvas.dispose();
         scene.dispose();
         engine.dispose();
+        renderInjector.dispose();
         restoreEnv();
         container.remove();
         document.body.innerHTML = '';
@@ -459,6 +487,222 @@ describe('documents render', () => {
             skeleton.dispose();
             bed.viewModel.dispose();
             bed.dataModel.dispose();
+        }
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('renders automatic text against the painted cell shading in %s documents', (documentFlavor) => {
+        const bed = createParagraphLayoutTestBed('Outside', { documentStyle: { documentFlavor } });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const documents = bed.injector.createInstance(Documents, 'cell-auto-text-color', skeleton);
+        try {
+            skeleton.calculate();
+            const bodyPage = skeleton.getSkeletonData()!.pages[0];
+            attachTable(bodyPage);
+            const table = bodyPage.skeTables.get('table-1')!;
+            const row = table.rows[0];
+            const cellSource = row.rowSource.tableCells[0];
+            cellSource.backgroundColor = { rgb: '#c00000' };
+            const textLine = row.cells[0].sections[0].columns[0].lines[1];
+            const [auto, explicit] = textLine.divides[0].glyphGroup;
+            auto.ts = documentFlavor === DocumentFlavor.TRADITIONAL ? undefined : { cl: { rgb: 'auto' } };
+            explicit.ts = { cl: { rgb: '#000000' } };
+            const whiteBackground = createGlyph('C', 36, 16, '#ffffff');
+            delete whiteBackground.ts.cl;
+            whiteBackground.parent = textLine.divides[0];
+            textLine.divides[0].glyphGroup.push(whiteBackground);
+
+            scene.addObject(documents, 1);
+            const ctx = canvas.getContext();
+            const textColors = new Map<string, string>();
+            vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
+                textColors.set(String(text), String(ctx.fillStyle));
+            });
+            documents.draw(ctx);
+            expect(textColors.get('A')).toBe(documentFlavor === DocumentFlavor.TRADITIONAL ? '#ffffff' : '#000000');
+            expect(textColors.get('B')).toBe('#000000');
+            expect(textColors.get('C')).toBe('#000000');
+
+            if (documentFlavor === DocumentFlavor.TRADITIONAL) {
+                cellSource.backgroundColor = { th: 0 };
+                textColors.clear();
+                documents.draw(ctx);
+                expect(textColors.get('A')).toBe('#000000');
+            }
+        } finally {
+            documents.dispose();
+        }
+    });
+
+    it('paints white automatic text over a #585858 cell in dark mode', () => {
+        const bed = createParagraphLayoutTestBed('Outside', { documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL } });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const documents = bed.injector.createInstance(Documents, 'dark-cell-auto-text-color', skeleton);
+        renderInjector.get(ThemeService).setDarkMode(true);
+        try {
+            skeleton.calculate();
+            const bodyPage = skeleton.getSkeletonData()!.pages[0];
+            attachTable(bodyPage);
+            const row = bodyPage.skeTables.get('table-1')!.rows[0];
+            row.rowSource.tableCells[0].backgroundColor = { rgb: '#a7a7a7' };
+            row.cells[0].sections[0].columns[0].lines[1].divides[0].glyphGroup[0].ts = undefined;
+            expect(renderInjector.get(ICanvasColorService).getRenderColor('#a7a7a7')).toBe('#585858');
+
+            scene.addObject(documents, 1);
+            const ctx = engine.getCanvas().getContext();
+            const textColors = new Map<string, string>();
+            vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
+                textColors.set(String(text), String(ctx.fillStyle));
+            });
+            documents.draw(ctx);
+            expect(textColors.get('A')).toBe('#ffffff');
+        } finally {
+            documents.dispose();
+        }
+    });
+
+    it('inherits enclosing cell shading for automatic text inside a nested table cell', () => {
+        const T = DataStreamTreeTokenType;
+        const innerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}W\r\n${T.TABLE_CELL_END}${T.TABLE_CELL_START}L\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const outerTable = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}M\r${innerTable}\rE\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${outerTable}\rO\r\n`;
+        const innerStart = outerTable.indexOf(innerTable);
+        const bed = createParagraphLayoutTestBed('', {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p-${match.index}`,
+                })),
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match) => ({
+                    startIndex: match.index!,
+                    sectionId: `s-${match.index}`,
+                })),
+                tables: [
+                    { tableId: 'outer', startIndex: 0, endIndex: outerTable.length },
+                    { tableId: 'inner', startIndex: innerStart, endIndex: innerStart + innerTable.length },
+                ],
+            },
+            tableSource: {
+                outer: {
+                    tableId: 'outer',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    tableRows: [{
+                        tableCells: [{ backgroundColor: { rgb: '#000000' } }],
+                        trHeight: { val: { v: 40 }, hRule: TableRowHeightRule.AT_LEAST },
+                    }],
+                },
+                inner: {
+                    tableId: 'inner',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 120 } },
+                    tableColumns: [
+                        { size: { type: TableSizeType.SPECIFIED, width: { v: 60 } } },
+                        { size: { type: TableSizeType.SPECIFIED, width: { v: 60 } } },
+                    ],
+                    tableRows: [{
+                        tableCells: [{}, { backgroundColor: { rgb: '#ffffff' } }],
+                        trHeight: { val: { v: 24 }, hRule: TableRowHeightRule.AT_LEAST },
+                    }],
+                },
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const documents = bed.injector.createInstance(Documents, 'nested-cell-auto-text-color', skeleton);
+        try {
+            skeleton.calculate();
+            scene.addObject(documents, 1);
+            const ctx = engine.getCanvas().getContext();
+            const textColors = new Map<string, string>();
+            vi.spyOn(ctx, 'fillText').mockImplementation((text) => {
+                textColors.set(String(text), String(ctx.fillStyle));
+            });
+            documents.draw(ctx);
+            expect(textColors.get('M')).toBe('#ffffff');
+            expect(textColors.get('W')).toBe('#ffffff');
+            expect(textColors.get('L')).toBe('#000000');
+            expect(textColors.get('E')).toBe('#ffffff');
+            expect(textColors.get('O')).toBe('#000000');
+        } finally {
+            documents.dispose();
+        }
+    });
+
+    it('uses resolved automatic text color for auto-colored underlines over dark shading while preserving explicit underline color', () => {
+        const content = 'AutoDark';
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+            body: {
+                paragraphs: [{
+                    startIndex: content.length,
+                    paragraphId: 'shaded',
+                    paragraphStyle: {
+                        shading: { backgroundColor: { rgb: '#c00000' } },
+                    },
+                }],
+                textRuns: [
+                    {
+                        st: 0,
+                        ed: 4,
+                        ts: {
+                            ul: { s: BooleanNumber.TRUE, c: BooleanNumber.FALSE, cl: { rgb: 'auto' } },
+                        },
+                    },
+                    {
+                        st: 4,
+                        ed: 8,
+                        ts: {
+                            ul: { s: BooleanNumber.TRUE, c: BooleanNumber.FALSE, cl: { rgb: '#000000' } },
+                        },
+                    },
+                ],
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const documents = bed.injector.createInstance(Documents, 'auto-underline-color', skeleton);
+        try {
+            skeleton.calculate();
+            scene.addObject(documents, 1);
+            const ctx = canvas.getContext();
+            const strokeColors: string[] = [];
+            vi.spyOn(ctx, 'stroke').mockImplementation(() => {
+                strokeColors.push(String(ctx.strokeStyle));
+            });
+            documents.draw(ctx);
+            expect(strokeColors).toContain('#ffffff');
+            expect(strokeColors).toContain('#000000');
+        } finally {
+            documents.dispose();
         }
     });
 
@@ -2316,11 +2560,12 @@ describe('documents render', () => {
     });
 
     it.each([
-        { name: 'paints them when the merge starts on a previous page', split: true, expected: [4, 4, 4] },
-        { name: 'leaves them to the merge start cell on the same page', split: false, expected: [] },
-    ])('draws the merged cell side borders across a page break: $name', ({ split, expected }) => {
+        { name: 'paints the top and side edges on a new page', split: true, rowIndex: 5, expected: [6, 4, 4] },
+        { name: 'paints the bottom edge at the end of the merge', split: true, rowIndex: 9, expected: [4, 6, 4] },
+        { name: 'leaves them to the merge start cell on the same page', split: false, rowIndex: 5, expected: [] },
+    ])('draws the merged cell borders across a page break: $name', ({ split, rowIndex, expected }) => {
         const skeleton = { getSkeletonData: () => ({ pages: [] }) } as any;
-        const documents = new Documents('docs-merged-border', skeleton, {
+        const documents = renderInjector.createInstance(Documents, 'docs-merged-border', skeleton, {
             pageLayoutType: PageLayoutType.VERTICAL,
             pageMarginLeft: 0,
             pageMarginTop: 0,
@@ -2337,7 +2582,7 @@ describe('documents render', () => {
         const startCell = {
             rowSpan: 6,
             borderTop: visible,
-            borderBottom: visible,
+            borderBottom: { ...visible, width: { v: 6 } },
             borderLeft: visible,
             borderRight: visible,
         };
@@ -2347,7 +2592,7 @@ describe('documents render', () => {
         }));
 
         const row = {
-            index: 5,
+            index: rowIndex,
             cells: [cell],
             rowSource: { tableCells: [coveredCell] },
         } as any;
@@ -2381,7 +2626,7 @@ describe('documents render', () => {
         documents.dispose();
     });
 
-    it('still paints borders for covered merged cells so a page split keeps its side edges', () => {
+    it('still paints the merge background and borders for covered merged cells on a continuation page', () => {
         const bodyPage = createPage(DocumentSkeletonPageType.BODY, '');
         bodyPage.marginLeft = 0;
         bodyPage.marginTop = 0;
@@ -2444,8 +2689,8 @@ describe('documents render', () => {
             { scaleX: 1, scaleY: 1 }
         );
 
-        // Skipping the covered cell here is what dropped the merged cell's borders on the next page.
-        expect(borderSpy).toHaveBeenCalledWith({} as any, bodyPage, coveredCell, false);
+        // Skipping the covered cell here dropped the merged cell's borders and background on the next page.
+        expect(borderSpy).toHaveBeenCalledWith({} as any, bodyPage, coveredCell, true);
         expect(cellSpy).not.toHaveBeenCalled();
         documents.dispose();
     });
@@ -3878,7 +4123,7 @@ describe('documents render', () => {
         documents.dispose();
     });
 
-    function createContinuousTableFixture(frameOwner?: 'table' | 'row', frameEdge: 'top' | 'bottom' = 'bottom', includeThirdTable = false) {
+    function createTableViewportFixture(frameOwner?: 'table' | 'row', frameEdge: 'top' | 'bottom' = 'bottom', includeThirdTable = false, flavor = DocumentFlavor.MODERN) {
         const T = DataStreamTreeTokenType;
         const wrapTable = (text: string) => `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
         const gap = 'gap\r'.repeat(70);
@@ -3921,12 +4166,19 @@ describe('documents render', () => {
         const bed = createParagraphLayoutTestBed('', {
             body: {
                 dataStream,
-                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({ startIndex: match.index!, paragraphId: `p-${index}` })),
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p-${index}`,
+                    paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 16 },
+                })),
                 sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match, index) => ({ startIndex: match.index!, sectionId: `s-${index}` })),
                 tables,
             },
             tableSource,
-            documentStyle: { documentFlavor: DocumentFlavor.MODERN },
+            documentStyle: {
+                documentFlavor: flavor,
+                ...(flavor === DocumentFlavor.TRADITIONAL ? { pageSize: { width: 500, height: 6000 }, marginTop: 0, marginBottom: 0 } : {}),
+            },
         });
         const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
         skeleton.calculate();
@@ -3939,6 +4191,7 @@ describe('documents render', () => {
         const page = skeleton.getSkeletonData()!.pages[0];
         const [firstTable, secondTable] = [...page.skeTables.values()];
         return {
+            injector: bed.injector,
             documents,
             viewport,
             page,
@@ -4055,7 +4308,7 @@ describe('documents render', () => {
     });
 
     it('uses the actual Canvas clip despite stale viewport bounds and preserves border overflow', () => {
-        const { documents, viewport, page, firstTable, secondTable, bottomBorder, dispose } = createContinuousTableFixture();
+        const { documents, viewport, page, firstTable, secondTable, bottomBorder, dispose } = createTableViewportFixture();
         const ctx = canvas.getContext();
         const text = vi.spyOn(ctx, 'fillText');
         try {
@@ -4087,8 +4340,39 @@ describe('documents render', () => {
         }
     });
 
+    it('paints visible rows of a continuous table including a merged cell that starts above the viewport', () => {
+        const { documents, viewport, page, firstTable, dispose } = createTableViewportFixture();
+        try {
+            const template = firstTable.rows[0];
+            const height = 50;
+            firstTable.rows = Array.from({ length: 80 }, (_, index) => ({
+                ...template,
+                index,
+                top: index * height,
+                height,
+                cells: template.cells.map((cell) => ({ ...cell, pageHeight: index === 0 ? 30 * height : height })),
+            }));
+            firstTable.tableSource.tableRows = firstTable.rows.map((row) => row.rowSource);
+            firstTable.height = firstTable.rows.length * height;
+            const paint = vi.spyOn(canvas.getContext(), 'fillText');
+            const scrollTo = (row: number) => {
+                viewport.scrollToViewportPos({ viewportScrollX: 0, viewportScrollY: documents.top + page.marginTop + firstTable.top + row * height });
+                paint.mockClear();
+                viewport.render(canvas.getContext(), [documents]);
+                return paint.mock.calls.filter(([text]) => text === 'A').length;
+            };
+            const belowMerge = scrollTo(40);
+            expect(belowMerge).toBeGreaterThan(0);
+            expect(belowMerge).toBeLessThan(firstTable.rows.length);
+            expect(scrollTo(20)).toBe(belowMerge + 1);
+            expect(scrollTo(40)).toBe(belowMerge);
+        } finally {
+            dispose();
+        }
+    });
+
     it.each(['table', 'row'] as const)('draws a thick %s frame that reaches a zoomed viewport', (frameOwner) => {
-        const { documents, viewport, page, firstTable, frameBorder, dispose } = createContinuousTableFixture(frameOwner);
+        const { documents, viewport, page, firstTable, frameBorder, dispose } = createTableViewportFixture(frameOwner);
         try {
             scene.transformByState({ scaleX: 0.5, scaleY: 0.5 });
             const ctx = canvas.getContext();
@@ -4108,7 +4392,7 @@ describe('documents render', () => {
     });
 
     it('draws the top frame past the table bottom at 200% zoom', () => {
-        const { documents, viewport, page, firstTable, frameBorder, dispose } = createContinuousTableFixture('table', 'top');
+        const { documents, viewport, page, firstTable, frameBorder, dispose } = createTableViewportFixture('table', 'top');
         try {
             scene.transformByState({ scaleX: 2, scaleY: 2 });
             const ctx = canvas.getContext();
@@ -4134,7 +4418,7 @@ describe('documents render', () => {
     });
 
     it('delivers clipped table glyphs to independently registered extensions', () => {
-        const { documents, viewport, dispose } = createContinuousTableFixture();
+        const { documents, viewport, dispose } = createTableViewportFixture();
         const text: string[] = [];
         class TableGlyphExtension extends docExtension {
             override uKey = 'TableGlyphExtension';
@@ -4157,7 +4441,7 @@ describe('documents render', () => {
     });
 
     it('preserves the visible text border when an intervening table is clipped', () => {
-        const { documents, viewport, page, dispose } = createContinuousTableFixture(undefined, 'bottom', true);
+        const { documents, viewport, page, dispose } = createTableViewportFixture(undefined, 'bottom', true);
         const tables = [...page.skeTables.values()];
         const blue = { s: BorderStyleTypes.MEDIUM_DASHED, cl: { rgb: '#2244ee' } };
         const red = { s: BorderStyleTypes.THIN, cl: { rgb: '#cc2222' } };
@@ -4206,8 +4490,8 @@ describe('documents render', () => {
         }
     });
 
-    it('draws declared offscreen table glyphs while skipping ordinary offscreen tables on a jump and return', () => {
-        const { documents, viewport, page, secondTable, dispose } = createContinuousTableFixture(undefined, 'bottom', true);
+    it.each([DocumentFlavor.MODERN, DocumentFlavor.TRADITIONAL])('draws declared offscreen table glyphs on a jump and return in %s', (flavor) => {
+        const { injector, documents, viewport, page, secondTable, dispose } = createTableViewportFixture(undefined, 'bottom', true, flavor);
         const thirdTable = [...page.skeTables.values()][2];
         const text: string[] = [];
         let hasKnownRanges = true;
@@ -4230,7 +4514,7 @@ describe('documents render', () => {
                 }
             }
         }
-        const injector = new Injector([[ScopedTableExtension]]);
+        injector.add([ScopedTableExtension]);
         const registration = documents.register(injector.get(ScopedTableExtension));
         const renderAt = (scrollY: number) => {
             text.length = 0;
@@ -4247,13 +4531,33 @@ describe('documents render', () => {
             expect(renderAt(0)).toBe('ABC');
         } finally {
             registration.dispose();
-            injector.dispose();
             dispose();
         }
     });
 
-    it('keeps legal offscreen formula glyphs when an earlier legacy range lacks an end index', () => {
-        const { documents, viewport, page, dispose } = createContinuousTableFixture(undefined, 'bottom', true);
+    it('paints a floating nested table that reaches the viewport from an offscreen cell', () => {
+        const { documents, viewport, firstTable, secondTable, dispose } = createTableViewportFixture(undefined, 'bottom', false, DocumentFlavor.TRADITIONAL);
+        try {
+            expect(secondTable.top).toBeGreaterThan(viewport.height ?? 0);
+            const floating = {
+                ...firstTable,
+                tableId: 'floating',
+                tableSource: { ...firstTable.tableSource, tableId: 'floating', textWrap: TableTextWrapType.WRAP },
+                top: -secondTable.top,
+            };
+            secondTable.rows[0].cells[0].skeTables.set(floating.tableId, floating);
+            const paint = vi.spyOn(documents as unknown as {
+                _drawTable: (ctx: UniverRenderingContext, page: IDocumentSkeletonPage, tables: Iterable<[string, IDocumentSkeletonTable]>) => void;
+            }, '_drawTable');
+            viewport.render(canvas.getContext(), [documents]);
+            expect(paint.mock.calls.some(([, , tables]) => [...tables].some(([, table]) => table === floating))).toBe(true);
+        } finally {
+            dispose();
+        }
+    });
+
+    it.each([true, false])('keeps offscreen formula glyphs with declared or legacy range dependencies (declared %s)', (declared) => {
+        const { injector, documents, viewport, page, secondTable, dispose } = createTableViewportFixture(undefined, 'bottom', true);
         const formulaTable = [...page.skeTables.values()][2];
         const [paragraph] = formulaTable.rows[0].cells[0].sections[0].columns[0].lines;
         const formulaRange = {
@@ -4271,6 +4575,9 @@ describe('documents render', () => {
         const text: string[] = [];
         class FormulaGlyphExtension extends docExtension {
             override uKey = 'FormulaGlyphExtension';
+            readonly needsOffscreenTableCustomRange = declared
+                ? (range: { rangeType: CustomRangeType }) => range.rangeType === CustomRangeType.CUSTOM
+                : undefined;
 
             getOffscreenTablePaintRanges(): readonly [] {
                 return [];
@@ -4282,8 +4589,7 @@ describe('documents render', () => {
                 }
             }
         }
-        const injector = new Injector([[FormulaGlyphExtension]]);
-        const registration = documents.register(injector.get(FormulaGlyphExtension));
+        const registration = documents.register(injector.createInstance(FormulaGlyphExtension));
         const render = () => {
             text.length = 0;
             viewport.render(canvas.getContext(), [documents]);
@@ -4291,13 +4597,16 @@ describe('documents render', () => {
         };
         try {
             expect(render()).toBe('AC');
+            const bookmark = { rangeId: 'bookmark', rangeType: CustomRangeType.BOOKMARK, startIndex: secondTable.st, endIndex: secondTable.ed };
+            model.apply(json.insertOp(['body', 'customRanges', 0], bookmark));
+            expect(render()).toBe(declared ? 'AC' : 'ABC');
+            model.apply(json.removeOp(['body', 'customRanges', 0], bookmark));
             model.apply(json.insertOp(['body', 'customRanges', 0], legacyLink));
             expect(render()).toBe('ABC');
             model.apply(json.removeOp(['body', 'customRanges', 0], legacyLink));
             expect(render()).toBe('AC');
         } finally {
             registration.dispose();
-            injector.dispose();
             dispose();
         }
     });

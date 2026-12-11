@@ -20,7 +20,9 @@ import type {
     DocumentSkeleton,
     IBoundRectNoAngle,
     IDocsTableRenderViewport,
+    IDocumentOffsetConfig,
     IDocumentSkeletonGlyph,
+    IDocumentSkeletonLine,
     IDocumentSkeletonLineContext,
     IDocumentSkeletonPage,
     IDocumentSkeletonSection,
@@ -35,9 +37,13 @@ import {
     documentSkeletonLineIterator,
     documentSkeletonTableIterator,
     getDocsTableRenderViewport,
+    getDocsTableRenderViewportRevision,
     getTableIdAndSliceIndex,
     getTopmostDocsTableHit,
+    lineIterator,
+    PageLayoutType,
     TRANSFORM_CHANGE_OBSERVABLE_TYPE,
+    Vector2,
 } from '@univerjs/engine-render';
 import { BehaviorSubject, distinctUntilChanged, filter, map, Subject, switchMap, take, tap, throttleTime } from 'rxjs';
 import type { IDocHoverRangeGeometry } from './doc-hover-range-geometry';
@@ -384,6 +390,60 @@ function getTableViewportSignature(viewport: IDocsTableRenderViewport | null): s
         : [viewport.scrollLeft, viewport.viewportWidth, viewport.contentWidth, viewport.leadingInsetLeft, viewport.trailingInsetRight].join(':');
 }
 
+// A split row can display cell offsets outside the body's page range.
+function getRenderedPageExtent(page: IDocumentSkeletonPage): { start: number; end: number } {
+    let start = page.st;
+    let end = page.ed;
+    const visit = (fragment: IDocumentSkeletonPage) => {
+        if (fragment.st >= 0 && fragment.ed >= fragment.st) {
+            start = start < 0 ? fragment.st : Math.min(start, fragment.st);
+            end = Math.max(end, fragment.ed);
+        }
+        for (const table of fragment.skeTables.values()) {
+            for (const row of table.rows) {
+                for (const cell of row.cells) {
+                    if (!cell.isMergedCellCovered) visit(cell);
+                }
+            }
+        }
+        for (const group of fragment.skeColumnGroups.values()) {
+            for (const column of group.columns) {
+                if (column.st >= 0 && column.ed >= column.st) {
+                    start = start < 0 ? column.st : Math.min(start, column.st);
+                    end = Math.max(end, column.ed);
+                }
+                visit(column.page);
+            }
+        }
+    };
+    visit(page);
+    return { start, end };
+}
+
+function findHoverPageIndex(
+    skeleton: DocumentSkeleton,
+    pages: IDocumentSkeletonPage[],
+    point: { x: number; y: number },
+    config: IDocumentOffsetConfig
+): number {
+    const { docsLeft, docsTop, pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop } = config;
+    if (pageLayoutType === PageLayoutType.AUTO) {
+        return skeleton.findEditAreaByCoord(Vector2.create(point.x - docsLeft, point.y - docsTop), config).pageNumber;
+    }
+
+    const vertical = pageLayoutType === PageLayoutType.VERTICAL;
+    const offset = vertical ? point.y - docsTop : point.x - docsLeft;
+    const gap = vertical ? pageMarginTop : pageMarginLeft;
+    let end = 0;
+    for (const [index, page] of pages.entries()) {
+        end += (vertical ? page.pageHeight : page.pageWidth) + gap;
+        // Include the gap in the preceding page's window. Exact rectangles on both
+        // sides still decide hits, including selection padding beyond a page edge.
+        if (offset <= end) return index;
+    }
+    return pages.length - 1;
+}
+
 function hasStoryCustomRanges(unit: DocumentDataModel, segmentId?: string): boolean {
     return Boolean(segmentId && unit.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.customRanges?.length);
 }
@@ -501,6 +561,7 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
 
     private _bulletDirty = true;
     private _paragraphDirty = true;
+    private _headingBounds?: Map<number, IMutiPageParagraphBound>;
     private _tableBoundsDirty = true;
 
     /**
@@ -517,7 +578,7 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
     private _tableParagraphBounds: Map<string, ITableParagraphBound[]> = new Map();
     private _tableParagraphBoundsByIndex: Map<number, ITableParagraphBound> = new Map();
     private _segmentParagraphBounds: Map<string, Map<number, IMutiPageParagraphBound[]>> = new Map();
-    private _tableViewportSignature = '';
+    private _tableViewportSignature: string | object = '';
 
     private _tableCellBounds: Map<string, ITableCellBound[]> = new Map();
     private _tableCellGeometries: Map<string, ITableCellGeometryEntry[]> = new Map();
@@ -574,6 +635,7 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
             this._customRangeBoundsCache = null;
             this._bulletDirty = true;
             this._paragraphDirty = true;
+            this._headingBounds = undefined;
             this._tableBoundsDirty = true;
         };
         this.disposeWithMe(this._documents.onTransformChange$.subscribeEvent(invalidateBounds));
@@ -701,6 +763,13 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         return [...this._getAllCustomRangeBounds()];
     }
 
+    getCustomRangeBound(range: ICustomRange, segmentId?: string, segmentPage = -1): ICustomRangeBound | undefined {
+        if (segmentId) {
+            return this._buildCustomRangeBound(range, segmentId, segmentPage) ?? undefined;
+        }
+        return this._getBodyCustomRangeBounds([range], this._getCustomRangeBoundsCache(), new Map()).bounds[0];
+    }
+
     getListContextMenuBulletByOffset(offsetX: number, offsetY: number): Nullable<IBulletBound> {
         const point = transformOffset2Bound(offsetX, offsetY, this._context.scene);
 
@@ -803,10 +872,12 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         return cache.allBounds.bounds;
     }
 
-    private _buildStoryCustomRangeBounds(): ICustomRangeBound[] {
+    private _buildStoryCustomRangeBounds(firstPage = 0, lastPage = Infinity): ICustomRangeBound[] {
         const { unit } = this._context;
         const bounds: ICustomRangeBound[] = [];
-        this._skeleton.getSkeletonData()?.pages.forEach((page, pageIndex) => {
+        const pages = this._skeleton.getSkeletonData()?.pages ?? [];
+        for (let pageIndex = firstPage; pageIndex < pages.length && pageIndex <= lastPage; pageIndex++) {
+            const page = pages[pageIndex];
             for (const segmentId of [page.headerId, page.footerId]) {
                 if (!segmentId) {
                     continue;
@@ -819,18 +890,34 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
                     }
                 }
             }
-        });
+        }
         return bounds;
     }
 
     private _calcActiveRanges(point: { x: number; y: number }): ICustomRangeActive[] {
         const { scene, unit } = this._context;
         const viewport = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
-        if (unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.MODERN || viewport?.isActive !== true) {
+        const flavor = unit.getSnapshot().documentStyle.documentFlavor;
+        const pages = this._skeleton.getSkeletonData()?.pages ?? [];
+        if (flavor === DocumentFlavor.TRADITIONAL && pages.length > 1) {
+            const pageNumber = findHoverPageIndex(this._skeleton, pages, point, this._documents.getOffsetConfig());
+            const page = pages[pageNumber];
+            if (page && page.st >= 0 && page.ed >= page.st) {
+                // Include neighbors for selection padding at page edges. Preserve model order for nested fields.
+                const first = Math.max(0, pageNumber - 1);
+                const last = Math.min(pages.length - 1, pageNumber + 1);
+                const nearby = pages.slice(first, last + 1).map(getRenderedPageExtent);
+                const ranges = (unit.getBody()?.customRanges ?? []).filter((range) =>
+                    !Number.isSafeInteger(range.startIndex) || !Number.isSafeInteger(range.endIndex) || range.endIndex < range.startIndex ||
+                    nearby.some(({ start, end }) => start >= 0 && range.startIndex <= end && range.endIndex >= start));
+                const body = this._getBodyCustomRangeBounds(ranges, this._getCustomRangeBoundsCache(), new Map());
+                return this._hitCustomRangeBounds(point, [...body.bounds, ...this._buildStoryCustomRangeBounds(first, last)]);
+            }
+        }
+        if (flavor !== DocumentFlavor.MODERN || viewport?.isActive !== true) {
             return this._hitCustomRangeBounds(point, this._getAllCustomRangeBounds());
         }
 
-        const pages = this._skeleton.getSkeletonData()?.pages ?? [];
         if (pages.length === 0) {
             return [];
         }
@@ -910,88 +997,61 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         );
     }
 
-    private _buildBulletBoundsBySegment(segmentId?: string, segmentPage = -1): IBulletBound[] {
-        const body = this._context.unit.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-        const snapshot = this._context.unit.getSnapshot();
-        const paragraphs = (body?.paragraphs ?? []).flatMap((paragraph) => {
-            const bullet = resolveDocumentParagraphBullet(snapshot, paragraph);
-            return bullet ? [{ ...paragraph, bullet }] : [];
-        });
-        const bounds: IBulletBound[] = [];
-        const skeletonData = this._skeleton.getSkeletonData();
-        if (!skeletonData) {
-            return bounds;
-        }
-
-        const calc = (pages: IDocumentSkeletonPage[]) => {
-            for (const page of pages) {
-                const sections = [...page.sections];
-                if (page.skeTables) {
-                    const tables = Array.from(page.skeTables.values());
-                    sections.push(...tables.map((i) => i.rows.map((i) => i.cells.map((i) => i.sections))).flat(4));
-                }
-
-                for (const selection of sections) {
-                    for (const column of selection.columns) {
-                        for (const line of column.lines) {
-                            if (line.paragraphStart) {
-                                const paragraph: Nullable<IParagraph> = paragraphs.find((p) => p.startIndex === line.paragraphIndex);
-                                if (paragraph) {
-                                    const targetLine = line;
-                                    const bulletNode = targetLine?.divides?.[0]?.glyphGroup?.[0];
-
-                                    if (!bulletNode) {
-                                        continue;
-                                    }
-
-                                    const rect = calcDocGlyphPosition(bulletNode, this._documents, this._skeleton, segmentPage);
-
-                                    if (!rect) {
-                                        continue;
-                                    }
-
-                                    bounds.push({
-                                        rect,
-                                        segmentId,
-                                        segmentPageIndex: segmentPage,
-                                        paragraph,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            return bounds;
-        };
-
-        if (segmentId) {
-            const page = skeletonData.skeFooters.get(segmentId)?.values() ?? skeletonData.skeHeaders.get(segmentId)?.values();
-            if (!page) {
-                return bounds;
-            }
-            return calc(Array.from(page));
-        }
-
-        return calc(skeletonData.pages);
-    }
-
     private _buildBulletBounds() {
         if (!this._bulletDirty) {
             return;
         }
         this._bulletDirty = false;
-
         this._bulletBounds = [];
-        this._bulletBounds.push(...this._buildBulletBoundsBySegment());
+        const data = this._skeleton.getSkeletonData();
+        if (!data) {
+            return;
+        }
 
-        this._skeleton.getSkeletonData()?.pages.forEach((page, pageIndex) => {
-            if (page.headerId) {
-                this._bulletBounds.push(...this._buildBulletBoundsBySegment(page.headerId, pageIndex));
+        const snapshot = this._context.unit.getSnapshot();
+        const paragraphsBySegment = new Map<string | undefined, Map<number, IParagraph>>();
+        const collect = (pages: IDocumentSkeletonPage[], segmentId?: string, segmentPageIndex = -1) => {
+            let paragraphs = paragraphsBySegment.get(segmentId);
+            if (!paragraphs) {
+                paragraphs = new Map<number, IParagraph>();
+                const body = this._context.unit.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+                for (const paragraph of body?.paragraphs ?? []) {
+                    const bullet = resolveDocumentParagraphBullet(snapshot, paragraph);
+                    if (bullet && !paragraphs.has(paragraph.startIndex)) {
+                        paragraphs.set(paragraph.startIndex, { ...paragraph, bullet });
+                    }
+                }
+                paragraphsBySegment.set(segmentId, paragraphs);
+            }
+            if (!paragraphs.size) {
+                return;
             }
 
-            if (page.footerId) {
-                this._bulletBounds.push(...this._buildBulletBoundsBySegment(page.footerId, pageIndex));
+            const collectLine = (line: IDocumentSkeletonLine) => {
+                const paragraph = line.paragraphStart && paragraphs.get(line.paragraphIndex);
+                const glyph = line.divides?.[0]?.glyphGroup?.[0];
+                if (paragraph && glyph) {
+                    const rect = calcDocGlyphPosition(glyph, this._documents, this._skeleton, segmentPageIndex);
+                    if (rect) {
+                        this._bulletBounds.push({ rect, segmentId, segmentPageIndex, paragraph });
+                    }
+                }
+            };
+            for (const page of pages) {
+                lineIterator([page], collectLine);
+                page.skeTables?.forEach((table) => table.rows.forEach((row) => lineIterator(row.cells, collectLine)));
+            }
+        };
+
+        collect(data.pages);
+        data.pages.forEach((page, index) => {
+            const header = page.headerId && data.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth);
+            if (header) {
+                collect([header], page.headerId, index);
+            }
+            const footer = page.footerId && data.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth);
+            if (footer) {
+                collect([footer], page.footerId, index);
             }
         });
     }
@@ -1035,7 +1095,7 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         return paragraph && { ...paragraph, bullet: resolveDocumentParagraphBullet(this._context.unit.getSnapshot(), paragraph) };
     }
 
-    private _buildParagraphBoundsBySegment(segmentId?: string) {
+    private _buildParagraphBoundsBySegment(segmentId?: string, indices?: ReadonlySet<number>) {
         const skeletonData = this._skeleton.getSkeletonData();
         const documents = this._documents;
         const documentOffsetConfig = documents.getOffsetConfig();
@@ -1076,11 +1136,13 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
 
             const lineContextsBySource = new Map<number, IDocumentSkeletonLineContext[]>();
             documentSkeletonLineIterator(pages, {
+                includeTableCells: false,
+                pageAlignmentWidth: documentOffsetConfig.pageAlignmentWidth,
                 docsLeft: documentOffsetConfig.docsLeft,
                 pageMarginTop: documentOffsetConfig.pageMarginTop,
                 unitId: this._context.unitId,
             }, (context) => {
-                if (context.source === 'table-cell') {
+                if (indices && !indices.has(context.line.paragraphIndex)) {
                     return;
                 }
 
@@ -1129,8 +1191,11 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
                 bottom: bound.rect.bottom,
             },
         }));
+        this._segmentParagraphBounds.clear();
         const handleSegment = (segmentId: string) => {
-            this._segmentParagraphBounds.set(segmentId, this._buildParagraphBoundsBySegment(segmentId) ?? new Map());
+            if (!this._segmentParagraphBounds.has(segmentId)) {
+                this._segmentParagraphBounds.set(segmentId, this._buildParagraphBoundsBySegment(segmentId) ?? new Map());
+            }
         };
 
         this._skeleton.getSkeletonData()?.pages.forEach((page) => {
@@ -1145,7 +1210,7 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
     }
 
     private _buildTableBounds() {
-        const tableViewportSignature = this._getTableViewportSignature();
+        const tableViewportSignature = getDocsTableRenderViewportRevision(this._context.unitId) ?? this._getTableViewportSignature();
         if (!this._tableBoundsDirty && this._tableViewportSignature === tableViewportSignature) {
             return;
         }
@@ -1165,10 +1230,11 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
             return;
         }
 
-        const { docsLeft, docsTop, pageMarginTop } = this._documents.getOffsetConfig();
+        const { docsLeft, docsTop, pageAlignmentWidth, pageMarginTop } = this._documents.getOffsetConfig();
         for (const tableContext of documentSkeletonTableIterator(pages, {
             docsLeft,
             docsTop,
+            pageAlignmentWidth,
             includeCells: false,
             pageMarginTop,
             skeFooters: skeletonData.skeFooters,
@@ -1205,12 +1271,13 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         }
 
         this._tableCellPages.add(pageIndex);
-        const { docsLeft, docsTop, pageMarginTop } = this._documents.getOffsetConfig();
+        const { docsLeft, docsTop, pageAlignmentWidth, pageMarginTop } = this._documents.getOffsetConfig();
         const pageTop = skeletonData.pages.slice(0, pageIndex).reduce((top, previousPage) =>
             top + (previousPage.pageHeight === Infinity ? 0 : previousPage.pageHeight) + pageMarginTop, 0);
         const contexts = documentSkeletonTableIterator([page], {
             docsLeft,
             docsTop: docsTop + pageTop,
+            pageAlignmentWidth,
             includeCells: true,
             pageMarginTop,
             skeFooters: skeletonData.skeFooters,
@@ -1396,12 +1463,29 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
         ));
     }
 
+    findHeadingBoundByIndex(index: number) {
+        if (!this._paragraphDirty) return this.findParagraphBoundByIndex(index);
+        if (!this._headingBounds) {
+            const headings = this._docSkeletonManagerService.getViewModel().getHeadingSections();
+            this._headingBounds = this._buildParagraphBoundsBySegment(undefined, new Set(headings.map((heading) => heading.paragraphIndex))) ?? new Map();
+        }
+        const heading = this._headingBounds.get(index);
+        if (heading) return heading;
+        if (this._context.unit.getBody()?.tables?.some((table) => table.startIndex < index && index < table.endIndex)) {
+            return this._findTableParagraphBoundByIndex(index);
+        }
+    }
+
     findParagraphBoundByIndex(index: number) {
         this._buildParagraphBounds();
         const paragraph = this._paragraphBounds.get(index);
         if (paragraph) {
             return paragraph;
         }
+        return this._findTableParagraphBoundByIndex(index);
+    }
+
+    private _findTableParagraphBoundByIndex(index: number) {
         this._buildTableBounds();
         this._buildTableCellsForDocumentRange(index, index);
         let tableParagraph = this._tableParagraphBoundsByIndex.get(index);

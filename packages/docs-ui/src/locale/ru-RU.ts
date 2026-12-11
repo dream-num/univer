@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Свернуть инструменты',
         },
         layout: {
+            locating: 'Идёт поиск фрагмента. Переход произойдёт, когда его разметка будет готова.',
+            targetMissing: 'Не удалось найти цель ссылки.',
             progress: 'Выполняется разметка документа…',
+            updating: 'Обновление разметки…',
+            editedProgress: 'Выполняется разметка изменённого документа…',
             recovering: 'Восстановление макета документа…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Нижний индекс',
             superscript: 'Верхний индекс',
             underline: 'Подчеркнутый',
+            underlineStyle: {
+                single: 'Одинарная',
+                double: 'Двойная',
+                dotted: 'Точечная',
+                dashed: 'Штриховая',
+                heavyDash: 'Толстая штриховая',
+                heavyDashDot: 'Толстая штрихпунктирная',
+                thick: 'Толстая',
+                wave: 'Волнистая',
+                doubleWave: 'Двойная волнистая',
+            },
             textColor: {
                 main: 'Цвет текста',
             },

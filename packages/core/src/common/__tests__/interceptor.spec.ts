@@ -105,6 +105,41 @@ describe('interceptor subscription cleanup', () => {
 });
 
 describe('synchronous interceptor lifecycle', () => {
+    it('reports a match when any requested interception point has a registered handler', () => {
+        const first = createInterceptorKey<boolean, null>('first');
+        const second = createInterceptorKey<number, number>('second');
+        const manager = createManager({ first, second });
+
+        expect(manager.has()).toBe(false);
+        expect(manager.has(first, second)).toBe(false);
+
+        const release = manager.intercept(second, { handler: (value, context) => value ?? context });
+        expect(manager.has(first)).toBe(false);
+        expect(manager.has(second)).toBe(true);
+        expect(manager.has(first, second)).toBe(true);
+
+        release();
+        expect(manager.has(first, second)).toBe(false);
+    });
+
+    it('queries independently registered interception points outside the constructor map', () => {
+        const host = createInterceptorKey<boolean, null>('host');
+        const ext = createInterceptorKey<number, null>('plugin');
+        const manager = createManager({ host });
+
+        expect(manager.has(ext)).toBe(false);
+        expect(manager.has(host, ext)).toBe(false);
+
+        const release = manager.intercept(ext, { handler: (value) => value });
+        expect(manager.fetchThroughInterceptors(ext)(42, null)).toBe(42);
+        expect(manager.has(ext)).toBe(true);
+        expect(manager.has(host, ext)).toBe(true);
+
+        release();
+        expect(manager.has(ext)).toBe(false);
+        expect(manager.has(host, ext)).toBe(false);
+    });
+
     it('preserves priority, context, filtering and cached chains when unregistering', () => {
         const key = createInterceptorKey<number, number>('chain');
         const manager = createManager({ key });
@@ -180,6 +215,7 @@ describe('synchronous interceptor lifecycle', () => {
         const release = manager.intercept(key, handler);
         manager.dispose();
         expect(() => manager.dispose()).not.toThrow();
+        expect(() => manager.has(key)).toThrow(/disposed/);
         expect(() => manager.intercept(key, handler)).toThrow(/disposed/);
         expect(() => manager.fetchThroughInterceptors(key)).toThrow(/disposed/);
         const filter = vi.fn(() => true);

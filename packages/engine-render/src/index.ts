@@ -41,7 +41,7 @@ export {
 } from './basics/drawing-effect';
 export type { IResolvedDrawingShadow } from './basics/drawing-effect';
 export { getOffsetRectForDom } from './basics/position';
-export { getFontStyleString, resolveDocumentDefaultFont } from './basics/tools';
+export { collectEastAsianGlyphFontFamilies, getEastAsianGlyphFontFamily, getFontStyleString, resolveDocumentDefaultFont, resolveTextStyleEastAsiaFont } from './basics/tools';
 export * from './canvas';
 export * from './components/component';
 export type { DocsCustomBlockRenderViewportProvider, IDocsCustomBlockRenderViewport, IDocsCustomBlockRenderViewportInput } from './components/docs/custom-block-render-viewport';
@@ -70,12 +70,12 @@ export type {
     IDocumentLayoutTextRun,
     IDocumentLayoutTextStyle,
 } from './components/docs/document-layout-presentation';
-export type { IDocumentReferenceLayoutPage, IDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
+export type { DocumentPageReferenceReader, IDocumentPageReferenceResult, IDocumentReferenceLayoutPage, IDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
 export { getDocumentReferenceLayoutResolver, hasDocumentReferenceLayout, registerDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
 export type { DocumentHeaderFooterReferenceResolver, IDocumentHeaderFooterReferencePage } from './components/docs/header-footer-reference';
-export { getDocumentHeaderFooterReferenceResolver, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
+export { getDocumentHeaderFooterReferenceResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
 export { resolveDocumentParagraphNumbering } from './components/docs/layout/block/paragraph/linebreaking';
-export { getTableIdAndSliceIndex } from './components/docs/layout/block/table';
+export { getTableIdAndSliceIndex, getTableRowMinimumHeightForResize } from './components/docs/layout/block/table';
 export {
     measureDocumentNoWrapTextRangeWidth,
     measureDocumentNoWrapTextWidth,
@@ -114,7 +114,7 @@ export {
 } from './components/docs/layout/tools';
 export type { IDocumentSkeletonColumnPagePathInfo, IDocumentSkeletonLineContext, IDocumentSkeletonLineIteratorOptions, IDocumentSkeletonTableCellGeometry, IDocumentSkeletonTableContext, IDocumentSkeletonTableIteratorOptions } from './components/docs/layout/tools';
 export { getLastColumn } from './components/docs/layout/tools';
-export { Liquid } from './components/docs/liquid';
+export { getDocPageCenterOffset, Liquid } from './components/docs/liquid';
 export { getTopmostDocsTableHit } from './components/docs/table-hit-test';
 export type {
     DocsTableRenderViewportProvider,
@@ -123,6 +123,7 @@ export type {
 export {
     getDocsTableLayoutViewportWidth,
     getDocsTableRenderViewport,
+    getDocsTableRenderViewportRevision,
     getDocsTableViewportLeft,
     setDocsTableRenderViewportProvider,
 } from './components/docs/table-render-viewport';

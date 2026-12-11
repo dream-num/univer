@@ -90,6 +90,15 @@ interface ISheetLocationForEditor extends ISheetLocation {
 type ICellContentComposedInterceptor = ReturnType<IComposeInterceptors<ICellDataForSheetInterceptor, ICellContentLocation>>;
 type IRowFilteredComposedInterceptor = ReturnType<IComposeInterceptors<boolean, ISheetRowLocation>>;
 
+interface ISheetRowFilteredInterceptor extends IInterceptor<boolean, ISheetRowLocation> {
+    /**
+     * Return `false` only when this handler would not hide any row on the given worksheet.
+     * Handlers that cannot guarantee that must omit the hint; layout keeps the per-row chain.
+     * @internal
+     */
+    mayFilterRows?(unitId: string, subUnitId: string): boolean;
+}
+
 export const BEFORE_CELL_EDIT = createInterceptorKey<ICellDataForSheetInterceptor, ISheetLocationForEditor>('BEFORE_CELL_EDIT');
 export const AFTER_CELL_EDIT = createInterceptorKey<ICellDataForSheetInterceptor, ISheetLocationForEditor>('AFTER_CELL_EDIT');
 export const VALIDATE_CELL = createInterceptorKey<Promise<boolean>, ISheetLocation>('VALIDATE_CELL');
@@ -353,6 +362,15 @@ export class SheetInterceptorService extends Disposable {
         return this.writeCellInterceptor.fetchThroughInterceptors(VALIDATE_CELL)(Promise.resolve(true), context);
     }
 
+    /**
+     * Register a row-filter handler that can report whether it may hide rows on a worksheet.
+     * See `ISheetRowFilteredInterceptor.mayFilterRows`.
+     * @internal
+     */
+    interceptRowFiltered(interceptor: ISheetRowFilteredInterceptor): IDisposable {
+        return this.intercept(INTERCEPTOR_POINT.ROW_FILTERED, interceptor);
+    }
+
     intercept<T extends IInterceptor<any, any>>(name: T, interceptor: T): IDisposable {
         const key = name as unknown as string;
         if (!this._interceptorsByName.has(key)) {
@@ -444,6 +462,17 @@ export class SheetInterceptorService extends Disposable {
         return cache.interceptor;
     }
 
+    /**
+     * Whether the row-filter chain may hide rows on the worksheet. The chain can be skipped only
+     * when every registered handler confirms it hides nothing here; a handler without the hint is
+     * treated as potentially filtering so third-party handlers keep the per-row path.
+     */
+    private _mayFilterRows(unitId: string, subUnitId: string): boolean {
+        const key = INTERCEPTOR_POINT.ROW_FILTERED as unknown as string;
+        const interceptors = this._interceptorsByName.get(key) as ISheetRowFilteredInterceptor[] | undefined;
+        return interceptors?.some((interceptor) => interceptor.mayFilterRows?.(unitId, subUnitId) !== false) ?? false;
+    }
+
     private _interceptWorkbook(workbook: Workbook): void {
         const disposables = new DisposableCollection();
         const unitId = workbook.getUnitId();
@@ -496,6 +525,7 @@ export class SheetInterceptorService extends Disposable {
                 }));
 
                 sheetDisposables.add(viewModel.registerRowFilteredInterceptor({
+                    mayFilterRows: () => sheetInterceptorService._mayFilterRows(unitId, subUnitId),
                     getRowFiltered(row: number): boolean {
                         if (commonRowFilteredInterceptorVersion !== sheetInterceptorService._composedInterceptorVersion) {
                             commonRowFilteredInterceptor.interceptor = null;

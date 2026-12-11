@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Ciutkan alat',
         },
         layout: {
+            locating: 'Sedang mencari tujuan. Anda akan diarahkan ke sana saat tata letaknya siap.',
+            targetMissing: 'Tujuan tautan tidak ditemukan.',
             progress: 'Menata dokumen…',
+            updating: 'Memperbarui tata letak…',
+            editedProgress: 'Menata dokumen yang telah diedit…',
             recovering: 'Memulihkan tata letak dokumen…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Subskrip',
             superscript: 'Superskrip',
             underline: 'Garis bawah',
+            underlineStyle: {
+                single: 'Tunggal',
+                double: 'Ganda',
+                dotted: 'Titik-titik',
+                dashed: 'Putus-putus',
+                heavyDash: 'Putus-putus tebal',
+                heavyDashDot: 'Setrip-titik tebal',
+                thick: 'Tebal',
+                wave: 'Bergelombang',
+                doubleWave: 'Gelombang ganda',
+            },
             textColor: {
                 main: 'Warna teks',
             },

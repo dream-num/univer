@@ -21,6 +21,7 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
 import type {
     ITableAddedEvent,
+    ITableColumnJson,
     ITableDeletedEvent,
     ITableFilterChangedEvent,
     ITableFilterItem,
@@ -283,6 +284,12 @@ export class TableManager extends Disposable {
         }
     }
 
+    createInsertedColumns(table: Table, count: number, columns?: ITableColumnJson[]): ITableColumnJson[] {
+        const prefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
+        return Array.from({ length: count }, (_, index) => columns?.[index] ??
+            new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + index + 1, prefix)).toJSON());
+    }
+
     operationTableRowCol(unitId: string, tableId: string, config: ITableRangeRowColOperation) {
         const table = this.getTableById(unitId, tableId);
         if (!table) return;
@@ -298,9 +305,13 @@ export class TableManager extends Disposable {
                 for (let i = 0; i < count; i++) {
                     // There is no need to enforce column name uniqueness.
                     const columnPrefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
-                    const column = new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + 1 + i, columnPrefix));
-                    if (columnsJson?.[i]) {
-                        column.fromJSON(columnsJson[i]);
+                    const definition = columnsJson?.[i];
+                    const column = new TableColumn(
+                        definition?.id ?? generateRandomId(),
+                        definition?.displayName ?? getColumnName(table.getColumnsCount() + 1 + i, columnPrefix)
+                    );
+                    if (definition) {
+                        column.fromJSON(definition);
                     }
                     const columnIndex = index + i - oldRange.startColumn;
                     table.insertColumn(columnIndex, column);
@@ -400,6 +411,7 @@ export class TableManager extends Disposable {
         }
         const subUnitId = table.getSubunitId();
         const { name, updateRange, rowColOperation, theme, sortInfo, options, filterButtons } = config;
+        const rowVisibilityChanged = options && table.setRowVisibility(options);
         if (config.calculatedColumn) {
             const column = table.getColumn(config.calculatedColumn.columnId);
             if (column) {
@@ -434,6 +446,9 @@ export class TableManager extends Disposable {
         }
         if (updateRange) {
             this.updateTableRange(unitId, tableId, updateRange);
+        } else if (!rowColOperation && rowVisibilityChanged) {
+            // Structured references use the data rows even when the outer bounds stay the same.
+            this.updateTableRange(unitId, tableId, { newRange: table.getRange() });
         }
         if (theme) {
             const oldTheme = table.getTableStyleId() ?? 'default';
@@ -449,12 +464,6 @@ export class TableManager extends Disposable {
 
         if ('sortInfo' in config) {
             table.getTableFilters().setSortInfo(sortInfo);
-        }
-
-        if (options) {
-            if (options.showHeader !== undefined) {
-                table.setShowHeader(options.showHeader);
-            }
         }
     }
 

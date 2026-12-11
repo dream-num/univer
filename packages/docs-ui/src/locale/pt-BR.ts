@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'Recolher ferramentas',
         },
         layout: {
+            locating: 'Localizando o destino. Você irá até ele assim que o layout estiver pronto.',
+            targetMissing: 'O destino do link não foi encontrado.',
             progress: 'Formatando o documento…',
+            updating: 'Atualizando o layout…',
+            editedProgress: 'Formatando o documento editado…',
             recovering: 'Restaurando o layout do documento…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Subscrito',
             superscript: 'Sobrescrito',
             underline: 'Sublinhado',
+            underlineStyle: {
+                single: 'Simples',
+                double: 'Duplo',
+                dotted: 'Pontilhado',
+                dashed: 'Tracejado',
+                heavyDash: 'Tracejado grosso',
+                heavyDashDot: 'Traço e ponto grosso',
+                thick: 'Grosso',
+                wave: 'Ondulado',
+                doubleWave: 'Ondulado duplo',
+            },
             textColor: {
                 main: 'Cor do texto',
             },

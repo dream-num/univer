@@ -28,6 +28,9 @@ import {
 import {
     InsertSheetCommand,
     InsertSheetMutation,
+    SetWorksheetNameCommand,
+    SetWorksheetNameMutation,
+    SheetInterceptorService,
     WorkbookCreateSheetPermission,
     WorkbookEditablePermission,
     WorkbookHideSheetPermission,
@@ -50,6 +53,7 @@ function renderSheetBar(show = true) {
     const univer = new Univer();
     const injector = univer.__getInjector();
     injector.add([ISheetBarService, { useClass: SheetBarService }]);
+    injector.add([SheetInterceptorService]);
     injector.add([IContextMenuService, { useClass: ContextMenuService }]);
     injector.get(IConfigService).setConfig(SHEETS_UI_PLUGIN_CONFIG_KEY, { footer: { addSheetButtonConfig: { show } } });
     const localeService = injector.get(LocaleService);
@@ -70,6 +74,8 @@ function renderSheetBar(show = true) {
     const commandService = injector.get(ICommandService);
     commandService.registerCommand(InsertSheetCommand);
     commandService.registerCommand(InsertSheetMutation);
+    commandService.registerCommand(SetWorksheetNameCommand);
+    commandService.registerCommand(SetWorksheetNameMutation);
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -79,12 +85,41 @@ function renderSheetBar(show = true) {
         container.remove();
         univer.dispose();
     });
-    return { container, workbook, permissions };
+    return { container, workbook, permissions, injector };
 }
 
 afterEach(() => disposals.splice(0).forEach((dispose) => dispose()));
 
-describe('MobileSheetBar permissions', () => {
+describe('MobileSheetBar', () => {
+    it('keeps a conflicting name editable and accepts a case-only rename of the current sheet', async () => {
+        const { workbook, injector } = renderSheetBar();
+        const sheet = workbook.getActiveSheet()!;
+        workbook.addWorksheet('report', 1, { id: 'report', name: 'Report' });
+        act(() => injector.get(ISheetBarService).setRenameId(sheet.getSheetId()));
+        const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+
+        async function submitName(name: string) {
+            act(() => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, name);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            await act(async () => {
+                input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            });
+        }
+
+        const originalName = sheet.getName();
+        await submitName('REPORT');
+        expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent)
+            .toBe(enUS['sheets-ui'].sheetConfig.sheetNameAlreadyExistsError);
+        expect(input.value).toBe('REPORT');
+        expect(sheet.getName()).toBe(originalName);
+
+        await submitName(originalName.toUpperCase());
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(sheet.getName()).toBe(originalName.toUpperCase());
+    });
+
     it.each([
         { label: 'workbook editing', Permission: WorkbookEditablePermission },
         { label: 'sheet creation', Permission: WorkbookCreateSheetPermission },

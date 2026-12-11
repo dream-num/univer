@@ -16,9 +16,11 @@
 
 import type {
     DocumentDataModel,
+    IColorStyle,
     ICustomRange,
     IDisposable,
     IParagraphBorder,
+    IRgbColor,
     IScale,
     ITableCell,
     ITableCellBorder,
@@ -27,9 +29,11 @@ import type {
 import {
     BooleanNumber,
     CellValueType,
+    ColorKit,
     ColumnSeparatorType,
     DashStyleType,
     DocumentFlavor,
+    getColorStyle,
     HorizontalAlign,
     mergeIntervals,
     TableTextWrapType,
@@ -56,6 +60,7 @@ import type { Transform } from '../../basics/transform';
 import type { IBoundRectNoAngle } from '../../basics/vector2';
 import type { UniverRenderingContext } from '../../context';
 import type { Scene } from '../../scene';
+import type { ICanvasColorService } from '../../services/canvas-color.service';
 import type { ComponentExtension, IDrawInfo, IExtensionConfig } from '../extension';
 import type { IDocumentRenderBounds, IDocumentsConfig, IPageMarginLayout } from './doc-component';
 import type { IDocumentLayoutRenderConfig } from './document-layout-presentation';
@@ -83,8 +88,14 @@ import { getTableIdAndSliceIndex } from './layout/block/table';
 import { resolveHeaderFooterFieldGlyph } from './layout/header-footer-field';
 import { getTextHorizontalScale } from './layout/model/glyph';
 import { getPlainTextLineInkBounds } from './layout/model/line';
+import { resolvePageReferenceGlyphs } from './layout/page-reference-glyphs';
 import { FontCache } from './layout/shaping-engine/font-cache';
-import { getColorStyleForCanvas } from './layout/style/color';
+import {
+    getColorStyleForCanvas,
+    getWordAutomaticTextColor,
+    getWordShadingColor,
+    WORD_DEFAULT_PAGE_COLOR,
+} from './layout/style/color';
 import {
     getCellBorderWidth,
     getTableCellSpacing,
@@ -122,6 +133,8 @@ interface IDocumentTablePaintExtension {
     uKey: string;
     /** Inclusive body offsets whose table glyphs must be dispatched even offscreen. */
     getOffscreenTablePaintRanges?(): readonly (readonly [number, number])[] | undefined;
+    /** Without a declaration, every body custom range can require offscreen glyph dispatch. */
+    needsOffscreenTableCustomRange?(range: ICustomRange): boolean;
 }
 
 function canCullWithCanvasState(ctx: UniverRenderingContext): boolean {
@@ -186,7 +199,7 @@ function getSpacedTableFrame(table: IDocumentSkeletonTable) {
     };
 }
 
-function getTablePaintExtent(table: IDocumentSkeletonTable): ITablePaintExtent | null {
+function getTablePaintExtent(table: IDocumentSkeletonTable, traditional: boolean): ITablePaintExtent | null {
     let top = 0;
     let bottom = table.height;
     let maxBorderWidth = 1;
@@ -195,6 +208,10 @@ function getTablePaintExtent(table: IDocumentSkeletonTable): ITablePaintExtent |
         // A merged cell can extend past the row that owns its content and borders.
         top = Math.min(top, row.top);
         for (const cell of row.cells) {
+            // A floating nested table is painted outside its cell clip in paginated documents.
+            if (traditional && cell.skeTables.size && [...cell.skeTables.values()].some((nested) => nested.tableSource.textWrap === TableTextWrapType.WRAP)) {
+                return null;
+            }
             if (!shouldClipNestedPageContent(cell) || ![cell.pageHeight, cell.pageWidth].every(Number.isFinite) ||
                 cell.pageHeight < 0 || cell.pageWidth < 0) {
                 return null;
@@ -390,6 +407,7 @@ function resolveHeaderFooterFieldGlyphGroup(
 }
 
 export interface IDocumentOffsetConfig extends IPageMarginLayout {
+    pageAlignmentWidth?: number;
     docsLeft: number;
     docsTop: number;
     documentTransform: Transform;
@@ -432,6 +450,16 @@ export interface IDocumentGlyphPaint {
     draw(context: UniverRenderingContext): void;
 }
 
+interface IWordAutoTextDrawContext {
+    canvasColorService?: ICanvasColorService;
+    pageShadingRgb: IRgbColor;
+    darkModeText?: { black: number; white: number };
+    defaultPageTextColor: string;
+    currentShadingRgb: IRgbColor;
+    currentDefaultTextColor: string;
+    pageCellShadingCache: Map<string, { shadingRgb: IRgbColor; defaultTextColor: string }>;
+}
+
 export class Documents extends DocComponent {
     private _glyphPaintSink?: (paints: readonly IDocumentGlyphPaint[]) => void;
     private _glyphPaints: IDocumentGlyphPaint[] = [];
@@ -440,6 +468,7 @@ export class Documents extends DocComponent {
         revision: number;
         ranges: readonly ICustomRange[];
         intervals: [number, number][] | null;
+        extensions: readonly IDocumentTablePaintExtension[];
     };
 
     private readonly _tablePaintExtents = new WeakMap<IDocumentSkeletonCached, WeakMap<IDocumentSkeletonTable, ITablePaintExtent | null>>();
@@ -467,6 +496,7 @@ export class Documents extends DocComponent {
     readonly pageRender$ = this._pageRender$.asObservable();
 
     private _drawLiquid: Nullable<Liquid> = new Liquid();
+    private _wordAutoTextDrawContext?: IWordAutoTextDrawContext;
 
     private _inactiveAreaOpacity = 1;
     private readonly _pageFieldContext?: IDocumentsConfig['pageFieldContext'];
@@ -506,6 +536,7 @@ export class Documents extends DocComponent {
 
         return {
             documentTransform,
+            pageAlignmentWidth: this.pageAlignmentWidth,
             pageLayoutType,
             pageMarginLeft,
             pageMarginTop,
@@ -527,12 +558,7 @@ export class Documents extends DocComponent {
             );
             const skeleton = this.getSkeleton();
             if (drawingHit && skeleton) {
-                const node = skeleton.findNodeByCoord(
-                    this.getInverseCoord(coord),
-                    this.pageLayoutType,
-                    this.pageMarginLeft,
-                    this.pageMarginTop
-                );
+                const node = skeleton.findNodeByCoord(this.getInverseCoord(coord), this.getOffsetConfig());
                 if (node?.isInsideGlyph) {
                     return true;
                 }
@@ -557,6 +583,7 @@ export class Documents extends DocComponent {
         const { docsLeft } = this.getOffsetConfig();
         return documentSkeletonTableIterator(pages, {
             includeCells: false,
+            pageAlignmentWidth: this.pageAlignmentWidth,
             pageMarginTop: this.pageMarginTop,
             resolveViewport: false,
             skeFooters,
@@ -603,17 +630,33 @@ export class Documents extends DocComponent {
 
     override draw(ctx: UniverRenderingContext, bounds?: IDocumentRenderBounds) {
         const skeletonData = this.getSkeleton()?.getSkeletonData();
-
-        if (skeletonData == null || this._drawLiquid == null) {
+        const drawLiquid = this._drawLiquid;
+        if (skeletonData == null || drawLiquid == null) {
             return;
         }
 
+        const isTraditionalLayout = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
+        const previousDrawContext = this._wordAutoTextDrawContext;
+        this._wordAutoTextDrawContext = isTraditionalLayout ? this._getWordAutoTextDrawContext() : undefined;
+        try {
+            this._drawPages(ctx, bounds, skeletonData, drawLiquid, isTraditionalLayout);
+        } finally {
+            this._wordAutoTextDrawContext = previousDrawContext;
+        }
+    }
+
+    private _drawPages(
+        ctx: UniverRenderingContext,
+        bounds: IDocumentRenderBounds | undefined,
+        skeletonData: IDocumentSkeletonCached,
+        drawLiquid: Liquid,
+        isTraditionalLayout: boolean
+    ): void {
         this._glyphPaints = [];
-        this._drawLiquid.reset();
+        drawLiquid.reset();
 
         const { pages, skeHeaders, skeFooters } = skeletonData;
         const isContinuousLayout = this.getSkeleton()?.getViewModel?.().getDataModel().documentStyle.documentFlavor === DocumentFlavor.MODERN;
-        const isTraditionalLayout = this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL;
         const bodyFieldContext = this._getEmbeddedPageFieldContext();
         const dataModel = this.getSkeleton()?.getViewModel?.().getDataModel();
         const sectionBorders = new Map((dataModel?.getBody?.()?.sectionBreaks ?? [])
@@ -632,7 +675,7 @@ export class Documents extends DocComponent {
             extension.clearCache();
         }
 
-        const canClipTables = isContinuousLayout && !this._glyphPaintSink && viewportRenderClips.has(ctx);
+        const canClipTables = (isContinuousLayout || isTraditionalLayout) && ctx.__mode !== 'printing' && !this._glyphPaintSink && viewportRenderClips.has(ctx);
         let extensionTablePaintRanges: readonly [number, number][] | null | undefined;
         const backgroundExtension = extensions.find((e) => e.uKey === 'DefaultDocsBackgroundExtension');
         const preTextBackgroundExtensions = extensions.filter((e) => e.type === DOCS_EXTENSION_TYPE.BACKGROUND);
@@ -640,13 +683,25 @@ export class Documents extends DocComponent {
             .filter((e) => e.type === DOCS_EXTENSION_TYPE.SPAN && e.uKey !== 'DefaultDocsBackgroundExtension');
 
         // broadcasting the pageTop and pageLeft for each page in the document with multiple pages.
-        let pageTop = 0;
-        let pageLeft = 0;
+        const alignmentWidth = ctx.__mode === 'printing' ? undefined : this.pageAlignmentWidth;
 
         for (let i = 0, len = pages.length; i < len; i++) {
             const page = pages[i];
+            const pageLeft = drawLiquid.alignPage(page, alignmentWidth);
+            const pageTop = drawLiquid.y;
             const firstPageInSection = !renderedSections.has(page.sectionId);
             renderedSections.add(page.sectionId);
+            if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
+                drawLiquid.translatePage(
+                    page,
+                    this.pageLayoutType,
+                    this.pageMarginLeft,
+                    this.pageMarginTop
+                );
+
+                continue;
+            }
+
             const pageBorders = (page.sectionId == null ? undefined : sectionBorders.get(page.sectionId)) ?? dataModel?.documentStyle.pageBorders;
             const {
                 marginTop: pagePaddingTop = 0,
@@ -690,24 +745,11 @@ export class Documents extends DocComponent {
             const vertexAngle = degToRad(vertexAngleDeg);
             const finalAngle = vertexAngle - centerAngle;
 
-            if (!isContinuousLayout && this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
-                const { x, y } = this._drawLiquid.translatePage(
-                    page,
-                    this.pageLayoutType,
-                    this.pageMarginLeft,
-                    this.pageMarginTop
-                );
-                pageLeft += x;
-                pageTop += y;
-
-                continue;
-            }
-
             const clipsToPhysicalPage = isTraditionalLayout && Number.isFinite(pageWidth) && Number.isFinite(page.pageHeight);
             if (clipsToPhysicalPage) {
                 ctx.save();
                 ctx.beginPath();
-                ctx.rect(this._drawLiquid.x, this._drawLiquid.y, pageWidth, page.pageHeight);
+                ctx.rect(drawLiquid.x, drawLiquid.y, pageWidth, page.pageHeight);
                 ctx.clip();
             }
 
@@ -717,13 +759,14 @@ export class Documents extends DocComponent {
 
             if (skeTables.size > 0) {
                 let tables: Iterable<[string, IDocumentSkeletonTable]> = skeTables;
+                const visibleRows = isContinuousLayout && canClipTables ? new Map<IDocumentSkeletonTable, IDocumentSkeletonRow[]>() : undefined;
                 if (canClipTables && centerAngle === 0 && vertexAngle === 0 && !renderConfig.stackedText &&
                     renderConfig.useCustomGlyphRenderer !== BooleanNumber.TRUE && renderConfig.paintTextOutline !== BooleanNumber.TRUE) {
                     if (extensionTablePaintRanges === undefined) {
                         extensionTablePaintRanges = getExtensionTablePaintRanges(extensions) ?? null;
                     }
                     if (extensionTablePaintRanges != null) {
-                        tables = this._getTablesInViewport(ctx, page, skeletonData, dataModel, extensionTablePaintRanges);
+                        tables = this._getTablesInViewport(ctx, page, skeletonData, dataModel, extensionTablePaintRanges, extensions, visibleRows);
                     }
                 }
                 ctx.save();
@@ -741,7 +784,8 @@ export class Documents extends DocComponent {
                     vertexAngle,
                     renderConfig,
                     parentScale,
-                    bodyFieldContext
+                    bodyFieldContext,
+                    visibleRows
                 );
                 ctx.restore();
             }
@@ -879,19 +923,20 @@ export class Documents extends DocComponent {
                 ctx,
             });
 
-            const { x, y } = this._drawLiquid.translatePage(
+            drawLiquid.translatePage(
                 page,
                 this.pageLayoutType,
                 this.pageMarginLeft,
                 this.pageMarginTop
             );
-            pageLeft += x;
-            pageTop += y;
         }
         this._glyphPaintSink?.(this._glyphPaints);
     }
 
-    private _getTablePaintRanges(model: DocumentDataModel | undefined): readonly [number, number][] | null {
+    private _getTablePaintRanges(
+        model: DocumentDataModel | undefined,
+        extensions: readonly IDocumentTablePaintExtension[]
+    ): readonly [number, number][] | null {
         const ranges = model?.getBody?.()?.customRanges;
         if (ranges != null && !Array.isArray(ranges)) {
             this._tablePaintRanges = undefined;
@@ -904,7 +949,10 @@ export class Documents extends DocComponent {
 
         const revision = model.getMutationRevision();
         let index = this._tablePaintRanges;
-        if (index?.model !== model || index.revision !== revision || index.ranges !== ranges) {
+        if (index?.model !== model || index.revision !== revision || index.ranges !== ranges ||
+            index.extensions.length !== extensions.length || extensions.some((extension, i) => extension !== index!.extensions[i])) {
+            const consumers = extensions.filter((extension) => !isBuiltInDocumentExtension(extension));
+            const declared = consumers.length > 0 && consumers.every((extension) => typeof extension.needsOffscreenTableCustomRange === 'function');
             let intervals: [number, number][] | null = [];
             for (const range of ranges) {
                 if (range == null || !hasValidTablePaintOffsets(range.startIndex, range.endIndex)) {
@@ -912,9 +960,11 @@ export class Documents extends DocComponent {
                     intervals = null;
                     break;
                 }
-                intervals.push([range.startIndex, range.endIndex]);
+                if (!declared || consumers.some((extension) => extension.needsOffscreenTableCustomRange!(range))) {
+                    intervals.push([range.startIndex, range.endIndex]);
+                }
             }
-            index = { model, revision, ranges, intervals: intervals && mergeIntervals(intervals) };
+            index = { model, revision, ranges, extensions, intervals: intervals && mergeIntervals(intervals) };
             this._tablePaintRanges = index;
         }
         return index.intervals;
@@ -925,7 +975,9 @@ export class Documents extends DocComponent {
         page: IDocumentSkeletonPage,
         skeletonData: IDocumentSkeletonCached,
         dataModel: DocumentDataModel | undefined,
-        extensionRanges: readonly [number, number][]
+        extensionRanges: readonly [number, number][],
+        extensions: readonly IDocumentTablePaintExtension[],
+        visibleRows?: Map<IDocumentSkeletonTable, IDocumentSkeletonRow[]>
     ): Iterable<[string, IDocumentSkeletonTable]> {
         const tables = page.skeTables;
         const clip = viewportRenderClips.get(ctx);
@@ -960,7 +1012,7 @@ export class Documents extends DocComponent {
             const [, table] = entry;
             let extent = extents.get(table);
             if (extent === undefined) {
-                extent = getTablePaintExtent(table);
+                extent = getTablePaintExtent(table, this._getDocumentFlavor() === DocumentFlavor.TRADITIONAL);
                 extents.set(table, extent);
             }
             const tableY = originY + table.top;
@@ -977,13 +1029,27 @@ export class Documents extends DocComponent {
                 viewportTop,
                 viewportBottom
             );
-            if (overlaps || hasTablePaintRange(extensionRanges, table)) {
+            if (hasTablePaintRange(extensionRanges, table)) {
                 visibleTables.push(entry);
+                continue;
+            }
+            if (overlaps) {
+                visibleTables.push(entry);
+                if (visibleRows && table.rows.length > 1 && (tableY + extent.top < viewportTop || tableY + extent.bottom > viewportBottom)) {
+                    paintRanges ??= this._getTablePaintRanges(dataModel, extensions);
+                    if (paintRanges && !hasTablePaintRange(paintRanges, table)) {
+                        // A merged cell paints from its owning row even when that row starts above the clip.
+                        visibleRows.set(table, table.rows.filter((row) => {
+                            const top = tableY + row.top;
+                            return top - padding <= viewportBottom && row.cells.some((cell) => top + cell.pageHeight + padding >= viewportTop);
+                        }));
+                    }
+                }
                 continue;
             }
 
             // Custom ranges can trigger render work such as formula preparation even outside the viewport.
-            paintRanges ??= this._getTablePaintRanges(dataModel);
+            paintRanges ??= this._getTablePaintRanges(dataModel, extensions);
             if (paintRanges == null) {
                 return tables;
             }
@@ -1017,6 +1083,7 @@ export class Documents extends DocComponent {
         const { verticalAlign = VerticalAlign.TOP, wrapStrategy = WrapStrategy.UNSPECIFIED } = renderConfig;
         const isVertical = renderConfig.vertexAngle === VERTICAL_ROTATE_ANGLE && renderConfig.centerAngle === VERTICAL_ROTATE_ANGLE;
         const fieldContext = this._getEmbeddedPageFieldContext();
+        const pageReferences = !fieldContext && !isContinuousLayout ? this.getSkeleton()?.getPendingPageReferences?.() : undefined;
         const clip = bounds?.glyphClipBound;
         const matrix = clip ? ctx.getTransform() : undefined;
         // Unknown extensions and deferred streams must receive their original complete glyph sequence.
@@ -1121,7 +1188,9 @@ export class Documents extends DocComponent {
 
                         for (let i = 0; i < divideLength; i++) {
                             const divide = divides[i];
-                            const glyphGroup = fieldContext ? resolveHeaderFooterFieldGlyphGroup(divide, fieldContext) : divide.glyphGroup;
+                            const glyphGroup = fieldContext
+                                ? resolveHeaderFooterFieldGlyphGroup(divide, fieldContext)
+                                : pageReferences ? resolvePageReferenceGlyphs(divide, pageReferences) : divide.glyphGroup;
 
                             this._drawLiquid.translateSave();
                             this._drawLiquid.translateDivide(divide, isVertical && wrapStrategy === WrapStrategy.WRAP, verticalAlign, rotatedHeightStore);
@@ -1272,7 +1341,22 @@ export class Documents extends DocComponent {
         const { asc = 0, lineHeight = 0 } = line;
         const maxLineAscSin = asc * Math.sin(centerAngle);
         const maxLineAscCos = asc * Math.cos(centerAngle);
+        const wordColors = this._wordAutoTextDrawContext;
+        let lineShading = wordColors?.currentShadingRgb;
+        let defaultTextColor = wordColors?.currentDefaultTextColor;
+        if (wordColors && line.backgroundColor?.rgb) {
+            lineShading = getWordShadingColor(
+                line.backgroundColor.rgb,
+                wordColors.currentShadingRgb,
+                wordColors.canvasColorService
+            );
+            if (lineShading !== wordColors.currentShadingRgb) {
+                defaultTextColor = getWordAutomaticTextColor(lineShading, wordColors.darkModeText);
+            }
+        }
+        let textColorsByShading: Map<IColorStyle, string> | undefined;
 
+        const horizontal = centerAngle === 0 && vertexAngle === 0;
         for (const glyph of glyphGroup) {
             if (!glyph.content) {
                 continue;
@@ -1281,25 +1365,27 @@ export class Documents extends DocComponent {
             const { x, y } = this._drawLiquid;
             const originTranslate = Vector2.create(x, y);
             const centerPoint = Vector2.create(spanWidth / 2, lineHeight / 2);
-            const spanStartPoint = calculateRectRotate(
-                originTranslate.addByPoint(spanLeft + xOffset, 0),
-                centerPoint,
-                centerAngle,
-                vertexAngle,
-                alignOffset
-            );
-            const spanPointWithFont = renderConfig.stackedText
-                ? Vector2.create(
+            const left = spanLeft + xOffset;
+            const spanStartPoint = horizontal
+                ? Vector2.create(x + left + alignOffset.x, y + alignOffset.y)
+                : calculateRectRotate(originTranslate.addByPoint(left, 0), centerPoint, centerAngle, vertexAngle, alignOffset);
+            let spanPointWithFont: Vector2;
+            if (renderConfig.stackedText) {
+                spanPointWithFont = Vector2.create(
                     spanStartPoint.x + centerPoint.x - glyph.bBox.width / 2,
                     spanStartPoint.y + centerPoint.y + (glyph.bBox.aba - glyph.bBox.abd) / 2
-                )
-                : calculateRectRotate(
+                );
+            } else if (horizontal) {
+                spanPointWithFont = Vector2.create(spanStartPoint.x, y + asc + alignOffset.y);
+            } else {
+                spanPointWithFont = calculateRectRotate(
                     originTranslate.addByPoint(spanLeft + maxLineAscSin + xOffset, maxLineAscCos),
                     centerPoint,
                     centerAngle,
                     vertexAngle,
                     alignOffset
                 );
+            }
             const extensionOffset: IExtensionConfig = {
                 originTranslate,
                 spanStartPoint,
@@ -1308,6 +1394,21 @@ export class Documents extends DocComponent {
                 alignOffset,
                 renderConfig,
             };
+
+            const background = glyph.ts?.bg;
+            if (background && lineShading && wordColors) {
+                textColorsByShading ??= new Map();
+                let textColor = textColorsByShading.get(background);
+                if (!textColor) {
+                    // Character shading is painted from getColorStyle in Background.
+                    const shading = getWordShadingColor(getColorStyle(background), lineShading, wordColors.canvasColorService);
+                    textColor = getWordAutomaticTextColor(shading, wordColors.darkModeText);
+                    textColorsByShading.set(background, textColor);
+                }
+                extensionOffset.autoTextColor = textColor;
+            } else {
+                extensionOffset.autoTextColor = defaultTextColor;
+            }
 
             this._paintGlyph(ctx, parentScale, glyph, extensionOffset, extensions, drawInfo);
         }
@@ -1372,7 +1473,8 @@ export class Documents extends DocComponent {
         vertexAngle: number,
         renderConfig: IDocumentLayoutRenderConfig,
         parentScale: IScale,
-        fieldContext?: IHeaderFooterFieldContext
+        fieldContext?: IHeaderFooterFieldContext,
+        visibleRows?: ReadonlyMap<IDocumentSkeletonTable, IDocumentSkeletonRow[]>
     ) {
         const drawLiquid = this._drawLiquid;
         if (drawLiquid == null) {
@@ -1382,7 +1484,8 @@ export class Documents extends DocComponent {
         const renderUnitId = this._getRenderUnitId();
 
         for (const [tableId, tableSkeleton] of skeTables) {
-            const { top: tableTop, left: tableLeft, rows } = tableSkeleton;
+            const { top: tableTop, left: tableLeft } = tableSkeleton;
+            const rows = visibleRows?.get(tableSkeleton) ?? tableSkeleton.rows;
             const sourceTableId = getTableIdAndSliceIndex(tableId).tableId;
             // Printed tables follow paper geometry, independently of editor scrolling and viewport registration.
             const viewport = ctx.__mode === 'printing'
@@ -1407,7 +1510,7 @@ export class Documents extends DocComponent {
                 drawLiquid.translate(-viewport.scrollLeft, 0);
             }
 
-            this._drawTableCellBackgrounds(ctx, page, tableSkeleton);
+            this._drawTableCellBackgrounds(ctx, page, tableSkeleton, rows);
             this._drawSpacedTableFrame(ctx, page, tableSkeleton);
 
             for (const row of rows) {
@@ -1415,20 +1518,23 @@ export class Documents extends DocComponent {
                 drawLiquid.translateSave();
                 drawLiquid.translate(0, rowTop);
 
-                for (const cell of cells) {
+                for (let column = 0; column < cells.length; column++) {
+                    const cell = cells[column];
                     const { left: cellLeft } = cell;
                     drawLiquid.translateSave();
                     drawLiquid.translate(cellLeft, 0);
 
                     if ((cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
                         // A covered cell paints no content of its own, but a page break can cut the merge
-                        // it belongs to; the side borders then have to be painted from this page.
-                        this._drawTableCellBordersAndBg(ctx, page, cell, false);
+                        // it belongs to; the side borders and the merge master's background then have to be
+                        // painted from this page as well.
+                        this._drawTableCellBordersAndBg(ctx, page, cell, true);
                     } else {
                         this._drawTableCell(
                             ctx,
                             page,
                             cell,
+                            column,
                             extensions,
                             backgroundExtension,
                             preTextBackgroundExtensions,
@@ -1517,7 +1623,8 @@ export class Documents extends DocComponent {
     private _drawTableCellBackgrounds(
         ctx: UniverRenderingContext,
         page: IDocumentSkeletonPage,
-        tableSkeleton: IDocumentSkeletonTable
+        tableSkeleton: IDocumentSkeletonTable,
+        rows = tableSkeleton.rows
     ) {
         if (this._drawLiquid == null) {
             return;
@@ -1527,7 +1634,7 @@ export class Documents extends DocComponent {
         const tableX = this._drawLiquid.x + page.marginLeft;
         const tableY = this._drawLiquid.y + page.marginTop;
 
-        for (const row of tableSkeleton.rows) {
+        for (const row of rows) {
             row.cells.forEach((cell, index) => {
                 if ((cell as IDocumentSkeletonPage & { isMergedCellCovered?: boolean }).isMergedCellCovered) {
                     return;
@@ -1628,6 +1735,80 @@ export class Documents extends DocComponent {
         const documentFlavor = skeleton?.getViewModel?.()?.getSnapshot?.()?.documentStyle?.documentFlavor;
 
         return documentFlavor;
+    }
+
+    private _getWordAutoTextDrawContext(): IWordAutoTextDrawContext {
+        const canvasColorService = this.getScene()?.getEngine()?.canvasColorService;
+        const pageShading = new ColorKit(canvasColorService?.getRenderColor(WORD_DEFAULT_PAGE_COLOR) ?? WORD_DEFAULT_PAGE_COLOR);
+        const pageShadingRgb = pageShading.toRgb();
+        const renderedBlackLuminance = canvasColorService
+            ? new ColorKit(canvasColorService.getRenderColor(COLOR_BLACK_RGB)).getLuminance()
+            : 0;
+        const renderedWhiteLuminance = pageShading.getLuminance();
+        // Dark mode transforms both logical colors before the canvas paints them.
+        const darkModeText = renderedBlackLuminance > renderedWhiteLuminance
+            ? { black: renderedBlackLuminance, white: renderedWhiteLuminance }
+            : undefined;
+        const defaultPageTextColor = getWordAutomaticTextColor(pageShadingRgb, darkModeText);
+        return {
+            canvasColorService,
+            pageShadingRgb,
+            darkModeText,
+            defaultPageTextColor,
+            currentShadingRgb: pageShadingRgb,
+            currentDefaultTextColor: defaultPageTextColor,
+            pageCellShadingCache: new Map(),
+        };
+    }
+
+    private _applyWordCellShading(
+        wordColors: IWordAutoTextDrawContext,
+        cell: IDocumentSkeletonPage,
+        column: number
+    ): boolean {
+        const row = cell.parent as Nullable<IDocumentSkeletonRow>;
+        const cellSource = column >= 0 ? row?.rowSource.tableCells[column] : undefined;
+        const paintedCell = cellSource?.rowSpan === 0 && row
+            ? this._getVerticalMergeStart(row, column)?.cell
+            : cellSource;
+        const cellBackground = paintedCell?.backgroundColor?.rgb;
+        if (!cellBackground) {
+            return false;
+        }
+
+        if (wordColors.currentShadingRgb === wordColors.pageShadingRgb) {
+            let cached = wordColors.pageCellShadingCache.get(cellBackground);
+            if (!cached) {
+                const shadingRgb = getWordShadingColor(
+                    cellBackground,
+                    wordColors.pageShadingRgb,
+                    wordColors.canvasColorService
+                );
+                const defaultTextColor = shadingRgb === wordColors.pageShadingRgb
+                    ? wordColors.defaultPageTextColor
+                    : getWordAutomaticTextColor(shadingRgb, wordColors.darkModeText);
+                cached = { shadingRgb, defaultTextColor };
+                wordColors.pageCellShadingCache.set(cellBackground, cached);
+            }
+            if (cached.shadingRgb === wordColors.currentShadingRgb) {
+                return false;
+            }
+            wordColors.currentShadingRgb = cached.shadingRgb;
+            wordColors.currentDefaultTextColor = cached.defaultTextColor;
+            return true;
+        }
+
+        const shadingRgb = getWordShadingColor(
+            cellBackground,
+            wordColors.currentShadingRgb,
+            wordColors.canvasColorService
+        );
+        if (shadingRgb === wordColors.currentShadingRgb) {
+            return false;
+        }
+        wordColors.currentShadingRgb = shadingRgb;
+        wordColors.currentDefaultTextColor = getWordAutomaticTextColor(shadingRgb, wordColors.darkModeText);
+        return true;
     }
 
     private _drawLineBackground(
@@ -1819,6 +2000,7 @@ export class Documents extends DocComponent {
         ctx: UniverRenderingContext,
         page: IDocumentSkeletonPage,
         cell: IDocumentSkeletonPage,
+        column: number,
         extensions: ComponentExtension<IDocumentSkeletonGlyph | IDocumentSkeletonLine, DOCS_EXTENSION_TYPE, IBoundRectNoAngle[]>[],
         backgroundExtension: Nullable<ComponentExtension<IDocumentSkeletonGlyph | IDocumentSkeletonLine, DOCS_EXTENSION_TYPE, IBoundRectNoAngle[]>>,
         preTextBackgroundExtensions: ComponentExtension<IDocumentSkeletonGlyph | IDocumentSkeletonLine, DOCS_EXTENSION_TYPE, IBoundRectNoAngle[]>[],
@@ -1835,21 +2017,33 @@ export class Documents extends DocComponent {
         }
         this._drawTableCellBordersAndBg(ctx, page, cell, false);
 
-        this._drawNestedPageContent(
-            ctx,
-            page,
-            cell,
-            extensions,
-            backgroundExtension,
-            preTextBackgroundExtensions,
-            glyphExtensionsExcludeBackground,
-            alignOffsetNoAngle,
-            centerAngle,
-            vertexAngle,
-            renderConfig,
-            parentScale,
-            fieldContext
-        );
+        const wordColors = this._wordAutoTextDrawContext;
+        const previousShadingRgb = wordColors?.currentShadingRgb;
+        const previousDefaultTextColor = wordColors?.currentDefaultTextColor;
+        const updatedWordShading = wordColors != null && this._applyWordCellShading(wordColors, cell, column);
+
+        try {
+            this._drawNestedPageContent(
+                ctx,
+                page,
+                cell,
+                extensions,
+                backgroundExtension,
+                preTextBackgroundExtensions,
+                glyphExtensionsExcludeBackground,
+                alignOffsetNoAngle,
+                centerAngle,
+                vertexAngle,
+                renderConfig,
+                parentScale,
+                fieldContext
+            );
+        } finally {
+            if (updatedWordShading && previousShadingRgb != null && previousDefaultTextColor != null) {
+                wordColors.currentShadingRgb = previousShadingRgb;
+                wordColors.currentDefaultTextColor = previousDefaultTextColor;
+            }
+        }
     }
 
     private _drawNestedPageContent(
@@ -2190,6 +2384,22 @@ export class Documents extends DocComponent {
         return row?.rowSource.tableCells[column] ?? null;
     }
 
+    private _getVerticalMergeStart(row: IDocumentSkeletonRow, column: number) {
+        const rows = row.parent?.tableSource.tableRows;
+        if (!rows) {
+            return;
+        }
+        let index = row.index - 1;
+        while (index >= 0 && rows[index]?.tableCells[column]?.rowSpan === 0) {
+            index -= 1;
+        }
+        const cell = rows[index]?.tableCells[column];
+        const span = cell?.rowSpan ?? 0;
+        if (cell && span > 1) {
+            return { cell, index, span };
+        }
+    }
+
     /**
      * A vertically merged cell is painted once, by the cell that starts the merge. A page break can
      * cut that cell in two, and then the start cell only covers the first page: the covered cells on
@@ -2204,23 +2414,15 @@ export class Documents extends DocComponent {
         drawBackground: boolean,
         bounds: { x: number; y: number; pageWidth: number; pageHeight: number }
     ) {
-        const tableRows = tableSke?.tableSource?.tableRows;
         const cellSource = rowSke.rowSource.tableCells[column];
-        if (!tableRows || !cellSource) {
+        const mergeStart = this._getVerticalMergeStart(rowSke, column);
+        const tableRows = tableSke?.tableSource?.tableRows;
+        if (!cellSource || !mergeStart || !tableRows) {
             return;
         }
 
+        const { cell: startCell, index: startRowIndex, span: rowSpan } = mergeStart;
         const rowSourceIndex = rowSke.index ?? 0;
-        let startRowIndex = rowSourceIndex - 1;
-        while (startRowIndex >= 0 && tableRows[startRowIndex]?.tableCells[column]?.rowSpan === 0) {
-            startRowIndex -= 1;
-        }
-
-        const startCell = startRowIndex >= 0 ? tableRows[startRowIndex]?.tableCells[column] : undefined;
-        const rowSpan = startCell?.rowSpan ?? 0;
-        if (!startCell || rowSpan <= 1) {
-            return;
-        }
 
         // The page that owns the merge start already paints the whole merged cell box. Repeated
         // header rows are copied from row 0, so compare against the first body row of this page.

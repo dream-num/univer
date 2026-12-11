@@ -50,7 +50,6 @@ import { ConditionalFormattingAutoFillController } from './controllers/cf.auto-f
 import { ConditionalFormattingClearController } from './controllers/cf.clear.controller';
 import { ConditionalFormattingCopyPasteController } from './controllers/cf.copy-paste.controller';
 import { ConditionalFormattingEditorController } from './controllers/cf.editor.controller';
-import { ConditionalFormattingI18nController } from './controllers/cf.i18n.controller';
 import { ConditionalFormattingPainterController } from './controllers/cf.painter.controller';
 import { ConditionalFormattingPanelController } from './controllers/cf.panel.controller';
 import { SheetsCfRenderController } from './controllers/cf.render.controller';
@@ -102,7 +101,6 @@ export class UniverSheetsConditionalFormattingUIPlugin extends Plugin {
             [ConditionalFormattingAutoFillController],
             [ConditionalFormattingPanelController],
             [ConditionalFormattingMenuController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingEditorController],
             [ConditionalFormattingClearController],
             [ConditionalFormattingPainterController],
@@ -129,7 +127,6 @@ export class UniverSheetsConditionalFormattingUIPlugin extends Plugin {
             [ConditionalFormattingClearController],
             [ConditionalFormattingCopyPasteController],
             [ConditionalFormattingEditorController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingPainterController],
             [ConditionalFormattingViewportController],
         ]);

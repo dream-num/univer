@@ -81,6 +81,16 @@ interface ISparseExtensionFeatureFlags {
     selectionProtectionRanges: IRange[];
 }
 
+function getScrollDisplacementScale(native: number, zoom: number, pixelRatio: number): number {
+    const logical = zoom * pixelRatio;
+    // Some canvases also round the product after rounding each scale operand.
+    if (native === Math.fround(Math.fround(zoom) * Math.fround(pixelRatio))
+        || Math.abs(native - logical) <= Math.abs(logical) * 2 ** -23) {
+        return logical;
+    }
+    return native;
+}
+
 function pushSparseCellRange(ranges: IRange[], row: number, col: number) {
     const last = ranges[ranges.length - 1];
     if (last && last.startRow === row && last.endRow === row && last.endColumn + 1 === col) {
@@ -293,17 +303,6 @@ function canKeepDiagonalRepairStrips(viewportInfo: IViewportInfo, scaleX: number
     // Translated native glyphs can have different coverage on denser backing stores.
     return (pixelRatio === 1 || pixelRatio === 2) && scaleX === pixelRatio && scaleY === pixelRatio
         && viewportInfo.diffX !== 0 && viewportInfo.diffY !== 0 && !!viewportInfo.shouldCacheUpdate;
-}
-
-function hasPreparedDocumentText(skeleton: SpreadsheetSkeleton) {
-    let found = false;
-    skeleton.stylesCache.fontMatrix.forValue((_row, _column, font) => {
-        if (font.documentSkeleton) {
-            found = true;
-            return false;
-        }
-    });
-    return found;
 }
 
 function exceedsMergeRepairThreshold(
@@ -762,15 +761,9 @@ export class Spreadsheet extends SheetComponent {
             || this._requiresNativeFrozenEdgeRepaint(mainCtx, viewportInfo, repaintBounds);
         const shouldRefreshForNativeGridlines = isScrolling && this._requiresNativeGridlineRepaint(mainCtx, spreadsheetSkeleton, viewportInfo, hasMergeData);
         const shouldRefreshForGapStripes = isScrolling && this._requiresGapStripeRepaint(spreadsheetSkeleton, viewportInfo);
-        // At unit zoom on high-DPR displays, cached native document glyphs can differ at clip edges after a copy.
-        const shouldRefreshForHighDensityText = isScrolling && cachePixelRatio > 2
-            && scaleX === cachePixelRatio && scaleY === cachePixelRatio
-            && (viewportInfo.viewportKey === SHEET_VIEWPORT_KEY.VIEW_MAIN || viewportInfo.viewportKey === SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT)
-            && hasPreparedDocumentText(spreadsheetSkeleton);
         const incompatibleCache = this._scrollCacheStates.has(viewportInfo.viewportKey) && !previousState;
         const shouldRefreshCache = isDirty || isForceDirty || incompatibleCache || isScrollJumpOutsideCache || shouldRefreshForMergeRepairArea
             || shouldRefreshForHorizontalResampling || shouldRefreshForFrozenEdge || shouldRefreshForNativeGridlines || shouldRefreshForGapStripes
-            || shouldRefreshForHighDensityText
             || (shouldCacheUpdate && diffX !== 0 && !this._canPaintHorizontalScrollIncrementally(mainCtx, viewportInfo));
         if (diffBounds.length === 0 || (diffX === 0 && diffY === 0) || shouldRefreshCache) {
             if (shouldRefreshCache) {
@@ -905,7 +898,9 @@ export class Spreadsheet extends SheetComponent {
             return repaintBounds;
         }
         const current = this._getScrollCacheState(mainCtx, viewportInfo);
-        const nativeClipRanges = this._fontExtension.getNativeTextClipRepairRanges(skeleton);
+        const zoom = this.getScene().getAncestorScale();
+        const canRepairGlyphs = current.scaleX === current.scaleY && (zoom.scaleX !== 1 || zoom.scaleY !== 1);
+        const nativeClipRanges = this._fontExtension.getNativeTextClipRepairRanges(skeleton, canRepairGlyphs);
         const columns = skeleton.columnWidthAccumulation;
         const rows = skeleton.rowHeightAccumulation;
         const headerX = skeleton.rowHeaderWidthAndMarginLeft;
@@ -1115,11 +1110,8 @@ export class Spreadsheet extends SheetComponent {
         }
         const current = this._getScrollCacheState(mainCtx, viewportInfo);
         const sceneScale = this.getScene().getAncestorScale();
-        const logicalScaleX = sceneScale.scaleX * canvas.getPixelRatio();
-        const logicalScaleY = sceneScale.scaleY * canvas.getPixelRatio();
-        // Native Canvas may report Float32 scales while viewport displacements retain scene precision.
-        const displacementScaleX = a === Math.fround(logicalScaleX) ? logicalScaleX : a;
-        const displacementScaleY = d === Math.fround(logicalScaleY) ? logicalScaleY : d;
+        const displacementScaleX = getScrollDisplacementScale(a, sceneScale.scaleX, previous.pixelRatio);
+        const displacementScaleY = getScrollDisplacementScale(d, sceneScale.scaleY, previous.pixelRatio);
         // The repair strips cover one rounding pixel, not precision loss at very large coordinates.
         return Math.abs(current.left - previous.left - viewportInfo.diffX * displacementScaleX) <= 1 + 1e-6
             && Math.abs(current.top - previous.top - viewportInfo.diffY * displacementScaleY) <= 1 + 1e-6

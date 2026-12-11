@@ -17,13 +17,14 @@
 import type { CellValue, IDataValidationRule, IDataValidationRuleBase, IStyleData, Nullable, Workbook, Worksheet } from '@univerjs/core';
 import type { CellValueType } from '@univerjs/protocol';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import type { IBaseDataValidationWidget } from './base-widget';
 import { DataValidationOperator, Inject, Injector, LocaleService } from '@univerjs/core';
+import type { LocaleKey } from '../locale/types';
+import type { IBaseDataValidationWidget } from './base-widget';
 import { OperatorErrorTitleMap, OperatorTitleMap } from '../types/const/operator-text-map';
 
-export const FORMULA1 = '{FORMULA1}';
-export const FORMULA2 = '{FORMULA2}';
-export const TYPE = '{TYPE}';
+export const FORMULA1 = '{0}';
+export const FORMULA2 = '{1}';
+export const TYPE = '{0}';
 
 const operatorNameMap: Record<DataValidationOperator, string> = {
     [DataValidationOperator.BETWEEN]: 'data-validation.operators.between',
@@ -107,20 +108,23 @@ export abstract class BaseDataValidator {
 
     generateRuleName(rule: IDataValidationRuleBase): string {
         if (!rule.operator) {
-            return this.localeService.t(OperatorTitleMap.NONE).replace(TYPE, this.titleStr);
+            return this.localeService.t<LocaleKey>(OperatorTitleMap.NONE, this.titleStr);
         }
 
-        const ruleName = this.localeService.t(OperatorTitleMap[rule.operator]).replace(FORMULA1, rule.formula1 ?? '').replace(FORMULA2, rule.formula2 ?? '');
-        return `${this.titleStr} ${ruleName}`;
+        return this.localeService.t<LocaleKey>(
+            OperatorTitleMap[rule.operator],
+            rule.formula1 ?? '',
+            rule.formula2 ?? '',
+            this.titleStr
+        );
     }
 
     generateRuleErrorMessage(rule: IDataValidationRuleBase, position: ISheetLocationBase) {
         if (!rule.operator) {
-            return this.localeService.t(OperatorErrorTitleMap.NONE).replace(TYPE, this.titleStr); ;
+            return this.localeService.t<LocaleKey>(OperatorErrorTitleMap.NONE, this.titleStr);
         }
 
-        const errorMsg = this.localeService.t(OperatorErrorTitleMap[rule.operator]).replace(FORMULA1, rule.formula1 ?? '').replace(FORMULA2, rule.formula2 ?? '');
-        return `${errorMsg}`;
+        return this.localeService.t<LocaleKey>(OperatorErrorTitleMap[rule.operator], rule.formula1 ?? '', rule.formula2 ?? '');
     }
 
     getExtraStyle(rule: IDataValidationRuleBase, value: Nullable<CellValue>, ctx: { style: IStyleData }, row: number, column: number): Nullable<IStyleData> {}

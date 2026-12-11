@@ -233,7 +233,12 @@ export class DocLayoutCoordinatorService extends Disposable {
                 !this._scheduledLayout.anchorReady &&
                 synchronousStepCount < MAX_SYNCHRONOUS_EDIT_STEPS
             ) {
-                this._runSlice(0, false, false);
+                const layout = this._scheduledLayout;
+                const remaining = layout.foregroundBudgetMs - layout.foregroundElapsedMs;
+                if (layout.foregroundEndOffset != null && remaining <= 0) {
+                    break;
+                }
+                this._runSlice(layout.foregroundEndOffset == null ? 0 : Math.min(FOREGROUND_BUDGET_MS, remaining), false, false);
                 synchronousStepCount++;
             }
             const foregroundLayout = this._scheduledLayout;
@@ -402,6 +407,11 @@ export class DocLayoutCoordinatorService extends Disposable {
         if (!paused) {
             this._pendingWorkerPresentation?.resume();
         }
+    }
+
+    isSchedulingInteractionWindow(): boolean {
+        const layout = this._scheduledLayout;
+        return layout?.executor === 'main-thread' && layout.callbacks.onForegroundReady != null;
     }
 
     hasScheduledLayout(): boolean {
@@ -906,7 +916,7 @@ export class DocLayoutCoordinatorService extends Disposable {
                     return;
                 }
 
-                cancelFrame = this._scheduleVisualFrame(() => {
+                const present = () => {
                     cancelFrame = null;
                     if (this._workerPresentationPaused) {
                         this._pendingWorkerPresentation = { cancel, resume: commit };
@@ -941,8 +951,14 @@ export class DocLayoutCoordinatorService extends Disposable {
                             reject(error);
                         }
                     }
-                });
+                };
                 this._pendingWorkerPresentation = { cancel, resume: commit };
+                if (result.progress.mode === 'continuous' && !result.progress.didPublish &&
+                    !result.progress.complete && result.publication == null) {
+                    present();
+                } else {
+                    cancelFrame = this._scheduleVisualFrame(present);
+                }
             };
             commit();
         });

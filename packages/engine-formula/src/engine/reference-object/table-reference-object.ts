@@ -19,6 +19,7 @@ import type { ISuperTable, IUnitSheetNameMap } from '../../basics/common';
 import { TableOptionType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { matchToken } from '../../basics/token';
+import { getTableColumnIndex } from '../utils/reference';
 import { BaseReferenceObject } from './base-reference-object';
 
 /**
@@ -326,7 +327,7 @@ export class TableReferenceObject extends BaseReferenceObject {
     ): { startColumn: number; endColumn: number } {
         const s = raw.trim();
 
-        const singleColumnIndex = this._titleToIndex(this._stripOuterBracketIfAny(s), titleMap);
+        const singleColumnIndex = getTableColumnIndex(this._stripOuterBracketIfAny(s), titleMap);
         if (singleColumnIndex !== -1) {
             const column = fullStartCol + singleColumnIndex;
             return { startColumn: column, endColumn: column };
@@ -337,7 +338,7 @@ export class TableReferenceObject extends BaseReferenceObject {
         if (colonAt === -1) {
             // Single column (may be "[Col]" or "Col")
             const name = this._stripOuterBracketIfAny(s);
-            const idx = this._titleToIndex(name, titleMap);
+            const idx = getTableColumnIndex(name, titleMap);
             return { startColumn: fullStartCol + idx, endColumn: +fullStartCol + idx };
         }
 
@@ -348,8 +349,8 @@ export class TableReferenceObject extends BaseReferenceObject {
         const leftName = this._stripOuterBracketIfAny(left);
         const rightName = this._stripOuterBracketIfAny(right);
 
-        const l = this._titleToIndex(leftName, titleMap);
-        const r = this._titleToIndex(rightName, titleMap);
+        const l = getTableColumnIndex(leftName, titleMap);
+        const r = getTableColumnIndex(rightName, titleMap);
 
         // Excel requires l <= r; swap for error tolerance here (could throw error for strict conformance)
         if (l !== -1 && r !== -1 && l > r) {
@@ -375,30 +376,6 @@ export class TableReferenceObject extends BaseReferenceObject {
             else if (ch === matchToken.COLON && depth === 0) return i;
         }
         return -1;
-    }
-
-    /** Column title → column index; returns -1 if not found (caller should handle as parse error) */
-    private _titleToIndex(name: string, titleMap: Map<string, number>): number {
-        const key = this._unescapeColumnName(name.trim());
-        const hit = titleMap.get(key);
-        if (hit !== undefined) return hit;
-
-        // Defensive: Full-width space → half-width, then trim
-        const keyNorm = key.replace(/\u3000/g, ' ').trim();
-        const normalizedHit = titleMap.get(keyNorm);
-        if (normalizedHit !== undefined) return normalizedHit;
-
-        const lineBreakNorm = keyNorm.replace(/\r\n?/g, '\n').toLowerCase();
-        for (const [title, index] of titleMap.entries()) {
-            if (title.replace(/\u3000/g, ' ').trim().replace(/\r\n?/g, '\n').toLowerCase() === lineBreakNorm) {
-                return index;
-            }
-        }
-        return -1;
-    }
-
-    private _unescapeColumnName(name: string): string {
-        return name.replace(/'(['#\[\]@])/g, '$1');
     }
 
     /** Resolve #This Row's row number; takes first data row (tableStartRow+1) when no context available */

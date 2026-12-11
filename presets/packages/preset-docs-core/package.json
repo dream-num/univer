@@ -1,6 +1,6 @@
 {
     "name": "@univerjs/preset-docs-core",
-    "version": "1.7.0-alpha.0",
+    "version": "1.7.0-alpha.1",
     "private": false,
     "description": "Preset for core Univer Docs editing and UI features.",
     "author": "DreamNum Co., Ltd. <developer@univer.ai>",
@@ -73,7 +73,6 @@
         "@univerjs/design": "workspace:*",
         "@univerjs/docs": "workspace:*",
         "@univerjs/docs-ui": "workspace:*",
-        "@univerjs/engine-formula": "workspace:*",
         "@univerjs/engine-render": "workspace:*",
         "@univerjs/network": "workspace:*",
         "@univerjs/ui": "workspace:*"

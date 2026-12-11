@@ -14,5 +14,13 @@
  * limitations under the License.
  */
 
-export const FORMULA1 = '{FORMULA1}';
-export const FORMULA2 = '{FORMULA2}';
+/** Immutable input selected before enqueueing a PDF export task. */
+export interface IPdfReviewExportVersion {
+    documentRevision: number;
+    commentVersion: number;
+    commentFreezeId: string;
+    manifestFileId: string;
+    manifestChecksum: string;
+    expiresAt: number;
+    locale: string;
+}

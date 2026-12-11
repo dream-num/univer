@@ -29,9 +29,11 @@ import {
 } from '@univerjs/core';
 import type { DataKaya, GambarKaya, TitikKaya } from './kaya';
 import type { InfoPaket } from './paket';
+import type { ProteksiLembar } from './proteksi';
 import type { PaletTema, WarnaMentah } from './warna';
 import { bangunTautanLuar, tulisUlangRujukanLuar } from './luar';
 import { bacaFontBawaan } from './paket';
+import { hitungProteksi, NAMA_RESOURCE_PROTEKSI } from './proteksi';
 import { bacaPaletTema, selesaikanWarna } from './warna';
 
 /** Huruf kolom ("A", "AB") -> indeks 0-based. */
@@ -83,6 +85,10 @@ export interface Hitungan {
     gambar: number;
     lembarDilindungi: number;
     filterOtomatis: number;
+    /** Lembar dilindungi yang dipasang di Studio (sel terkunci baca saja). */
+    lembarDilindungiDibawa: number;
+    /** AutoFilter yang dipasang di Studio (tombol filter di baris judul; kriteria aktif tidak dibawa). */
+    filterOtomatisDibawa: number;
     isianGradien: number;
     isianPola: number;
     indentasi: number;
@@ -139,6 +145,8 @@ const hitunganKosong = (): Hitungan => ({
     gambar: 0,
     lembarDilindungi: 0,
     filterOtomatis: 0,
+    lembarDilindungiDibawa: 0,
+    filterOtomatisDibawa: 0,
     isianGradien: 0,
     isianPola: 0,
     indentasi: 0,
@@ -437,6 +445,10 @@ interface KonteksGaya {
     hitungan: Hitungan;
   /** (nomor tautan, lembar luar) -> nama lembar cache; kosong/tidak ada = rujukan luar dibiarkan. */
     petaLuar?: Map<string, string>;
+    /** id lembar -> proteksi (hanya lembar ber-sheetProtection). */
+    proteksi?: Record<string, ProteksiLembar>;
+    /** id lembar -> rentang AutoFilter. */
+    filter?: Record<string, { startRow: number; endRow: number; startColumn: number; endColumn: number }>;
 }
 
 interface GayaMentah {
@@ -543,7 +555,7 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
     const tema = bacaPaletTema(paket?.temaXml);
     const date1904 = Boolean((wb.properties as { date1904?: boolean } | undefined)?.date1904);
     const luar = bangunTautanLuar(paket?.tautanLuar ?? [], { idBuku: opsi.id, namaAda: wb.worksheets.map((w) => w.name), date1904 });
-    const k: KonteksGaya = { tema, hitungan, petaLuar: luar.peta };
+    const k: KonteksGaya = { tema, hitungan, petaLuar: luar.peta, proteksi: {}, filter: {} };
 
     const styles: Record<string, IStyleData> = {};
     const idGaya = new Map<string, string>();
@@ -581,6 +593,7 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
 
     const resources: Array<{ name: string; data: string }> = bangunSumberDaya(paket, idLembarDariNama, hitungan, luar.peta);
     const fontBawaan = bacaFontBawaan(paket?.gayaXml ?? null);
+    resources.push(...sumberDayaProteksiFilter(k));
     if (opsi.kaya) {
         resources.push(...terapkanKaya(opsi.kaya, { idBuku: opsi.id, idLembarDariNama, sheets, styles, fontBawaan, hitungan }));
     }
@@ -599,6 +612,7 @@ export function konversiWorkbook(wb: Workbook, opsi: OpsiKonversi): HasilKonvers
     return { data, hitungan };
 }
 
+const NAMA_RESOURCE_FILTER = 'SHEET_FILTER_PLUGIN';
 const NAMA_RESOURCE_KONDISIONAL = 'SHEET_CONDITIONAL_FORMATTING_PLUGIN';
 const NAMA_RESOURCE_VALIDASI = 'SHEET_DATA_VALIDATION_PLUGIN';
 const NAMA_RESOURCE_CATATAN = 'SHEET_NOTE_PLUGIN';
@@ -810,6 +824,42 @@ function terapkanKaya(kaya: DataKaya, k: KonteksKaya): Array<{ name: string; dat
     return out;
 }
 
+/** `ws.autoFilter` di ExcelJS: teks "A1:D10" atau `{ from, to }` (alamat teks atau `{ row, column }`, berbasis satu). */
+function bacaRentangFilter(f: unknown): { startRow: number; endRow: number; startColumn: number; endColumn: number } | null {
+    const titik = (x: unknown): { r: number; c: number } | null => {
+        if (typeof x === 'string') {
+            const m = /^\$?([A-Za-z]{1,3})\$?(\d+)$/.exec(x.trim());
+            return m ? { r: Number(m[2]) - 1, c: colToIndex(m[1]) } : null;
+        }
+        const o = x as { row?: number; column?: number } | null;
+        return o && typeof o.row === 'number' && typeof o.column === 'number' ? { r: o.row - 1, c: o.column - 1 } : null;
+    };
+    let a: { r: number; c: number } | null;
+    let b: { r: number; c: number } | null;
+    if (typeof f === 'string') {
+        const [dari, ke = dari] = f.split(':');
+        a = titik(dari);
+        b = titik(ke);
+    } else {
+        const o = f as { from?: unknown; to?: unknown } | null;
+        a = titik(o?.from);
+        b = titik(o?.to);
+    }
+    if (!a || !b || a.r < 0 || a.c < 0 || b.r < a.r || b.c < a.c) return null;
+    return { startRow: a.r, endRow: b.r, startColumn: a.c, endColumn: b.c };
+}
+
+function sumberDayaProteksiFilter(k: KonteksGaya): Array<{ name: string; data: string }> {
+    const out: Array<{ name: string; data: string }> = [];
+    if (k.filter && Object.keys(k.filter).length > 0) {
+        const peta: Record<string, unknown> = {};
+        for (const [sid, ref] of Object.entries(k.filter)) peta[sid] = { ref, filterColumns: [] };
+        out.push({ name: NAMA_RESOURCE_FILTER, data: JSON.stringify(peta) });
+    }
+    if (k.proteksi && Object.keys(k.proteksi).length > 0) out.push({ name: NAMA_RESOURCE_PROTEKSI, data: JSON.stringify(k.proteksi) });
+    return out;
+}
+
 function bangunSumberDaya(paket: InfoPaket | null, idLembarDariNama: Map<string, string>, hitungan: Hitungan, petaLuar: Map<string, string>) {
     const peta: Record<string, unknown> = {};
     let n = 0;
@@ -910,8 +960,27 @@ function konversiLembar(
     hitungan.validasiData += Object.keys(dalam.dataValidations?.model ?? {}).length;
     hitungan.tabel += ws.getTables?.().length ?? 0;
     hitungan.gambar += ws.getImages?.().length ?? 0;
-    if ((ws.model as { sheetProtection?: unknown }).sheetProtection) hitungan.lembarDilindungi++;
-    if (ws.autoFilter) hitungan.filterOtomatis++;
+    if ((ws.model as { sheetProtection?: unknown }).sheetProtection) {
+        hitungan.lembarDilindungi++;
+        const takTerkunci: Array<[number, number]> = [];
+        ws.eachRow({ includeEmpty: true }, (row, nomorBaris) => {
+            row.eachCell({ includeEmpty: true }, (cell, nomorKolom) => {
+                if ((cell.style as { protection?: { locked?: boolean } } | undefined)?.protection?.locked === false) takTerkunci.push([nomorBaris - 1, nomorKolom - 1]);
+            });
+        });
+        const barisMaks = Math.max(ws.rowCount + 200, 1000);
+        const kolomMaks = Math.max(ws.columnCount + 20, 26);
+        (k.proteksi ??= {})[sid] = hitungProteksi(takTerkunci, ws.rowCount, ws.columnCount, barisMaks, kolomMaks);
+        hitungan.lembarDilindungiDibawa++;
+    }
+    if (ws.autoFilter) {
+        hitungan.filterOtomatis++;
+        const ref = bacaRentangFilter(ws.autoFilter);
+        if (ref) {
+            (k.filter ??= {})[sid] = ref;
+            hitungan.filterOtomatisDibawa++;
+        }
+    }
 
     const tampilan = (ws.views?.[0] ?? {}) as {
         state?: string;

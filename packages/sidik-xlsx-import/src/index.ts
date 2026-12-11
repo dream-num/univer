@@ -24,6 +24,8 @@ export { geserRumusBersama, irisanImplisit, konversiWorkbook, normalisasiRumus, 
 export type { HasilKonversi, Hitungan, OpsiKonversi } from './konversi';
 export { bacaInfoPaket, bacaTautanLuarXml } from './paket';
 export type { InfoPaket, LembarCache, NamaTerdefinisi, NilaiCache, SelCache, TautanLuar } from './paket';
+export { BATAS_RENTANG_PROTEKSI, hitungProteksi, NAMA_RESOURCE_PROTEKSI } from './proteksi';
+export type { ProteksiLembar, RentangProteksi } from './proteksi';
 export { ringkasImpor } from './ringkasan';
 export type { FiturImpor, RingkasanImpor, RingkasanTautanLuar } from './ringkasan';
 export { tambalXlsx } from './tambal';

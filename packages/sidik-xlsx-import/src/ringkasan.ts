@@ -77,6 +77,8 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'tautan', label: 'Hyperlink (http, https, mailto, dan ke lembar lain)', jumlah: h.tautanDibawa },
         { kode: 'catatan', label: 'Catatan sel (baca saja)', jumlah: h.catatanDibawa },
         { kode: 'gambar', label: 'Gambar / logo (baca saja)', jumlah: h.gambarDibawa },
+        { kode: 'proteksi', label: 'Proteksi lembar (sel terkunci baca saja; super admin: Buka proteksi)', jumlah: h.lembarDilindungiDibawa },
+        { kode: 'filter', label: 'Filter otomatis (tombol filter dan urutkan di baris judul)', jumlah: h.filterOtomatisDibawa },
     ];
 
     const kandidatTidakTerbawa: FiturImpor[] = [
@@ -87,7 +89,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'objek', label: 'Objek gambar (bentuk, kotak teks)', jumlah: baca ? h.objekDilewati : objekGambar },
         { kode: 'batas', label: 'Fitur tampilan yang dipotong karena melewati batas pengaman ukuran atau jumlah (nilai dan rumus tetap diimpor)', jumlah: h.kayaBatas },
         { kode: 'grafik', label: 'Grafik', jumlah: grafik },
-        { kode: 'proteksi', label: 'Proteksi lembar', jumlah: h.lembarDilindungi },
+        { kode: 'proteksi', label: 'Proteksi lembar', jumlah: h.lembarDilindungi - h.lembarDilindungiDibawa },
         { kode: 'nama-dilewati', label: 'Nama terdefinisi (rujukan rusak, buku kerja lain, atau lembar tak dikenal)', jumlah: h.namaDilewati },
         { kode: 'tautan-luar', label: 'Tautan ke buku kerja lain (external links): koneksi tidak dibawa, hanya nilai cache-nya', jumlah: tautanLuar },
         { kode: 'tautan-luar-tersisa', label: 'Rumus yang masih menunjuk buku kerja lain tanpa cache (hasilnya galat)', jumlah: h.rumusLuarTersisa },
@@ -96,7 +98,7 @@ export function ringkasImpor(h: Hitungan, paket: InfoPaket | null, lembarTersemb
         { kode: 'kontrol', label: 'Kontrol formulir / ActiveX', jumlah: kontrolForm },
         { kode: 'catatan', label: baca ? 'Catatan sel yang tidak terbaca' : 'Catatan sel (komentar)', jumlah: h.catatanSel },
         { kode: 'tabel', label: 'Tabel Excel (gaya dan filter tabel)', jumlah: h.tabel },
-        { kode: 'filter', label: 'Filter otomatis (AutoFilter)', jumlah: h.filterOtomatis },
+        { kode: 'filter', label: 'Filter otomatis (AutoFilter)', jumlah: h.filterOtomatis - h.filterOtomatisDibawa },
         { kode: 'cetak', label: 'Area atau judul cetak', jumlah: areaCetak },
     ];
 

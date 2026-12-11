@@ -39,6 +39,8 @@ export interface IPanggungOpsi {
     onUnduh?: () => void;
     /** The "Simpan versi" button: saves the open active master as a new version. */
     onSimpan?: () => void;
+    /** The "Buka proteksi" button (super admin): removes the protection of the sheets that came from the file. */
+    onBukaProteksi?: () => void;
 }
 
 export interface IPanggung {
@@ -62,6 +64,8 @@ export interface IPanggung {
     setBacaSaja: (bacaSaja: boolean) => void;
     /** Shows the "Simpan versi" button (an active master from the server that can be edited). */
     setBisaSimpan: (bisa: boolean) => void;
+    /** Shows "Buka proteksi" (the open workbook has protected sheets and the account is a super admin). */
+    setBisaBukaProteksi: (bisa: boolean) => void;
     dispose: () => void;
 }
 
@@ -257,7 +261,10 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     const tombolSimpan = button('Simpan versi', 'sidik-tombol sidik-kecil-tombol');
     tombolSimpan.addEventListener('click', () => opsi.onSimpan?.());
     tombolSimpan.hidden = true;
-    bilah.append(kembali, daftarTab, status, bacaSaja, tombolSimpan, tombolUnduh, tombolRingkasan);
+    const tombolProteksi = button('Buka proteksi', 'sidik-tombol-teks sidik-kecil-tombol');
+    tombolProteksi.addEventListener('click', () => opsi.onBukaProteksi?.());
+    tombolProteksi.hidden = true;
+    bilah.append(kembali, daftarTab, status, bacaSaja, tombolProteksi, tombolSimpan, tombolUnduh, tombolRingkasan);
 
     const spanduk = el('div', 'sidik-spanduk-riwayat');
     spanduk.setAttribute('role', 'note');
@@ -360,6 +367,9 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
         },
         setBisaSimpan(bisa) {
             tombolSimpan.hidden = !bisa;
+        },
+        setBisaBukaProteksi(bisa) {
+            tombolProteksi.hidden = !bisa;
         },
         dispose() {
             lepasSeret();

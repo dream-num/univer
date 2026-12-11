@@ -36,6 +36,7 @@ import type { IWorkbookRingkas } from './api/tipe';
 import type { KunciBagian } from './bagian';
 import type { KunciTab } from './kelola-inti';
 import type { HasilCobaSandi, PenyediaSandi } from './master-loader';
+import type { PetaProteksi } from './proteksi-lembar';
 import type { IServerController } from './server-controller';
 import type { ICangkang } from './ui/cangkang';
 import type { IDialogSesi } from './ui/dialog-sesi';
@@ -52,6 +53,7 @@ import { bolehBagian, cariBagian } from './bagian';
 import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterSunting } from './master-loader';
 import { daftarkanPenjagaPerubahan } from './pembaruan-versi';
+import { adaProteksi, bacaPetaProteksi, bukaProteksi, pasangProteksi } from './proteksi-lembar';
 import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
 import { createAcuan } from './ui/acuan';
 import { cobaKirim } from './ui/aksi-akun';
@@ -121,6 +123,8 @@ interface IEntriStudio {
     snapshot?: IWorkbookData;
     /** Copy of the workbook as the import made it, taken before Univer touches it. The patch compares the sheet to this. */
     awal?: IWorkbookData;
+    /** Sheet protection the import found in the file. Applied when the workbook opens, until a super admin opens it up. */
+    proteksi?: PetaProteksi;
 }
 
 /** Workbench locale ids are the same strings as `LocaleType`; resolve through the enum so the types agree. */
@@ -143,17 +147,19 @@ async function imporSatu(file: File): Promise<HasilImpor> {
 }
 
 /**
- * The Excel view of a file opened through Impor: conditional formatting, data validation, links, notes and images.
+ * The Excel view of a file opened through Impor: conditional formatting, data validation, links, notes, images, filter and sort.
  * Loaded only when the stage first needs it, so the page that signs in does not pay for it. The master data screens
  * (Data Acuan, Kelola Data, Kelola Alat) never get these plugins.
  */
 async function muatPresetTampilanExcel(): Promise<IPreset[]> {
-    const [kondisional, validasi, tautan, catatan, gambar] = await Promise.all([
+    const [kondisional, validasi, tautan, catatan, gambar, filter, urut] = await Promise.all([
         import('@univerjs/preset-sheets-conditional-formatting'),
         import('@univerjs/preset-sheets-data-validation'),
         import('@univerjs/preset-sheets-hyper-link'),
         import('@univerjs/preset-sheets-note'),
         import('@univerjs/preset-sheets-drawing'),
+        import('@univerjs/preset-sheets-filter'),
+        import('@univerjs/preset-sheets-sort'),
     ]);
     return [
         kondisional.UniverSheetsConditionalFormattingPreset(),
@@ -161,6 +167,8 @@ async function muatPresetTampilanExcel(): Promise<IPreset[]> {
         tautan.UniverSheetsHyperLinkPreset(),
         catatan.UniverSheetsNotePreset(),
         gambar.UniverSheetsDrawingPreset(),
+        filter.UniverSheetsFilterPreset(),
+        urut.UniverSheetsSortPreset(),
     ];
 }
 
@@ -326,6 +334,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBerkas: (berkas) => tambahBerkas(berkas),
         onUnduh: () => void unduhAktif(),
         onSimpan: () => simpanVersiBaru(),
+        onBukaProteksi: () => jalankanDiam(() => bukaProteksiAktif()),
     });
     const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, formulir, pengesahan, lembarHitung, pengaturan];
 
@@ -707,6 +716,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
 
     /** Keep edits: read the open workbook back into its entry, then remove it from Univer. */
     function tinggalkanWorkbook(): void {
+        panggung.setBisaBukaProteksi(false);
         telusur?.dispose();
         telusur = undefined;
         const open = univerAPI?.getActiveWorkbook();
@@ -771,11 +781,34 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 throw error;
             }
         }
+        if (entri.proteksi === undefined) {
+            entri.proteksi = bacaPetaProteksi(entri.awal ?? result.data);
+        }
+        if (Object.keys(entri.proteksi).length > 0) {
+            try {
+                await pasangProteksi(api, entri.proteksi);
+            } catch (error) {
+                // Fail closed: a sheet that cannot be protected is not shown as editable.
+                api.disposeUnit(workbook.getId());
+                throw error;
+            }
+        }
+        panggung.setBisaBukaProteksi(state.izin.role === 'super_admin' && await adaProteksi(api));
         if (bisaEdit) {
             // Trace a cell of a file the user imported: where its value comes from and who reads it.
             telusur = pasangTelusurSel({ univerAPI: api, wadah: panggung.badan, wadahTombol: panggung.bilah, tombolSebelum: panggung.tombolSebelum });
         }
         panggung.setOverlay({ kind: 'none' });
+    }
+
+    /** "Buka proteksi": only a super admin, and only for the workbook on the stage. */
+    async function bukaProteksiAktif(): Promise<void> {
+        if (state.izin.role !== 'super_admin' || univerAPI === undefined) {
+            return;
+        }
+        const dibuka = await bukaProteksi(univerAPI);
+        panggung.setBisaBukaProteksi(false);
+        pesanSementara(dibuka > 0 ? `Proteksi ${dibuka} lembar dibuka.` : 'Tidak ada proteksi yang perlu dibuka.');
     }
 
     async function aktifkan(key: string): Promise<void> {

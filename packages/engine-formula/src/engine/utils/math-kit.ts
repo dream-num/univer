@@ -111,6 +111,15 @@ export function ceil(base: number, precision: number): number {
         return places < 0 ? integer * factor : integer / factor;
     }
 
+    if (Number.isFinite(factor) && Math.abs(scaled) >= 1e15) {
+        // This grid already holds all 15 significant digits. A short decimal is its own comparison key.
+        const text = Math.abs(base).toString();
+        if (text.length <= 15 || (text.length === 16 && text.includes('.'))) {
+            return base;
+        }
+        return numericComparisonKey(base);
+    }
+
     // Keep the decimal scale when the intermediate double would lose precision, overflow, or underflow.
     const value = numericComparisonKey(base);
     const decimal = new Decimal(value);

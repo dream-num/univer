@@ -428,19 +428,23 @@ export function erf(x: number): number {
         return 0;
     }
     if (Math.abs(x) <= 0.5) {
-        // Expanding exp(x²) * erf(x) / x avoids cancellation and keeps the leading x even when x² underflows.
-        const twiceSquare = 2 * x * x;
-        let term = 1;
-        let sum = 1;
-        for (let denominator = 3; ; denominator += 2) {
-            term *= twiceSquare / denominator;
-            const next = sum + term;
+        // With t = 2x/√π, erf(x) is the integral of exp(-πu²/4) from 0 to t.
+        // Sum the alternating Taylor terms in pairs. Each pair increases with t on this interval.
+        const t = x * (2 / Math.sqrt(Math.PI));
+        const square = t * t * (Math.PI / 4);
+        let term = t;
+        let sum = 0;
+        for (let n = 0; ; n += 2) {
+            const first = term / (2 * n + 1);
+            term = term * square / (n + 1);
+            const pair = first - term / (2 * n + 3);
+            const next = sum + pair;
             if (next === sum) {
-                break;
+                return sum;
             }
             sum = next;
+            term = term * square / (n + 2);
         }
-        return x * ((2 / Math.sqrt(Math.PI)) * Math.exp(-x * x) * sum);
     }
 
     const complement = erfComplement(Math.abs(x));

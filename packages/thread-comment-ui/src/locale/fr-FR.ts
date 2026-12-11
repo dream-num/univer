@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: 'Enregistrer',
         },
         item: {
+            reply: 'Répondre',
+            deletedComment: 'Commentaire supprimé',
             markResolved: 'Marquer comme résolu',
             markUnresolved: 'Marquer comme non résolu',
             edit: 'Modifier',

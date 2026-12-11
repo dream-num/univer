@@ -31,6 +31,8 @@ const locale = {
             save: 'Save',
         },
         item: {
+            reply: 'Reply',
+            deletedComment: 'Deleted comment',
             markResolved: 'Mark as resolved',
             markUnresolved: 'Mark as unresolved',
             edit: 'Edit',

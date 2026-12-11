@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: 'Simpan',
         },
         item: {
+            reply: 'Balas',
+            deletedComment: 'Komentar dihapus',
             markResolved: 'Tandai sebagai terselesaikan',
             markUnresolved: 'Tandai sebagai belum terselesaikan',
             edit: 'Edit',

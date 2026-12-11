@@ -15,8 +15,6 @@
  */
 
 import type { IDocumentBody, Injector, IWorkbookData } from '@univerjs/core';
-import type { CommentUpdate } from '../../../models/thread-comment.model';
-import type { IThreadComment } from '../../../types/interfaces/i-thread-comment';
 import {
     ICommandService,
     IUniverInstanceService,
@@ -27,6 +25,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CommentUpdate } from '../../../models/thread-comment.model';
+import type { IThreadComment } from '../../../types/interfaces/i-thread-comment';
 import { ThreadCommentModel } from '../../../models/thread-comment.model';
 import { UniverThreadCommentPlugin } from '../../../plugin';
 import { IThreadCommentDataSourceService } from '../../../services/tc-datasource.service';
@@ -350,6 +350,38 @@ describe('Thread comment commands', () => {
         expect(facade.getComments()[0].children).toEqual([]);
         await facade.deleteCommentAsync({ ...location, commentId: 'facade-root', deleteThread: true });
         expect(facade.getComments()).toEqual([]);
+    });
+
+    it('addresses a specific reply across refresh and keeps its body when that target is removed', async () => {
+        const facade = get(ThreadCommentFacadeService);
+        const location = { unitId: 'unit-1', subUnitId: 'sheet-1' };
+        const root = createComment({ ...location, id: 'root' });
+        const other = createComment({ ...location, id: 'other' });
+        for (const comment of [root, other]) {
+            threadCommentModel.addComment(location.unitId, location.subUnitId, comment);
+        }
+        for (const id of ['first', 'second']) {
+            await facade.replyCommentAsync({ ...location, threadId: root.id, id, personId: 'B', content: id });
+        }
+        const reply = { ...location, id: 'answer', threadId: root.id, replyToCommentId: 'second', personId: 'C', content: 'Answer' };
+        await expect(facade.replyCommentAsync({ ...reply, replyToCommentId: other.id })).rejects.toThrow('reply target');
+        await expect(facade.replyCommentAsync(reply)).resolves.toBe(true);
+        const children = facade.getComments().find((thread) => thread.threadId === root.id)!.children;
+        expect(children[0].replyToCommentId).toBeUndefined();
+        expect(children[2]).toMatchObject({ id: 'answer', parentId: root.id, replyToCommentId: 'second' });
+
+        const source = get(IThreadCommentDataSourceService);
+        vi.spyOn(source, 'listThreadComments').mockResolvedValue([{ ...root, children }, other]);
+        const refreshed = await facade.listCommentsAsync();
+        expect(refreshed.find((thread) => thread.threadId === root.id)?.children[2].replyToCommentId).toBe('second');
+        await facade.deleteCommentAsync({ ...location, commentId: 'second' });
+        await expect(facade.replyCommentAsync({ ...reply, id: 'late' })).rejects.toThrow('reply target');
+        expect(facade.getComments().find((thread) => thread.threadId === root.id)?.children.at(-1)).toMatchObject({
+            id: 'answer',
+            parentId: root.id,
+            replyToCommentId: 'second',
+            text: { dataStream: 'Answer\r\n' },
+        });
     });
 
     it('batches facade refreshes by unit and subunit instead of issuing one request per thread', async () => {

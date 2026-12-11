@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: '저장',
         },
         item: {
+            reply: '답글',
+            deletedComment: '삭제된 댓글',
             markResolved: '해결됨으로 표시',
             markUnresolved: '미해결로 표시',
             edit: '편집',

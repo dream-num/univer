@@ -33,6 +33,8 @@ const locale: typeof enUS = {
             save: 'ذخیره',
         },
         item: {
+            reply: 'پاسخ',
+            deletedComment: 'نظر حذف\u200Cشده',
             markResolved: 'علامت‌گذاری به‌عنوان حل‌شده',
             markUnresolved: 'علامت‌گذاری به‌عنوان حل‌نشده',
             edit: 'ویرایش',

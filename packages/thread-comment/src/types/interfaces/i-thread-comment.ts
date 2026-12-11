@@ -35,6 +35,8 @@ export interface IBaseComment {
     updated?: boolean;
     mentions?: string[];
     parentId?: string;
+    /** ID of the specific comment this reply addresses within its thread. */
+    replyToCommentId?: string;
     resolved?: boolean;
     unitId: string;
     subUnitId: string;

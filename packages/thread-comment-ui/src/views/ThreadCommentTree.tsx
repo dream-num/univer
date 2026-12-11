@@ -82,6 +82,7 @@ export interface IThreadCommentTreeProps {
 
 export interface IThreadCommentItemProps {
     item: IThreadComment;
+    replyTarget?: IThreadComment;
     unitId: string;
     subUnitId: string;
     onEditingChange?: (editing: boolean) => void;
@@ -102,6 +103,7 @@ export interface IThreadCommentItemProps {
 const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const {
         item,
+        replyTarget,
         unitId,
         subUnitId,
         editing,
@@ -150,6 +152,10 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     }
 
     const dateText = formatCommentDateTime(item.dT, currentRegion);
+    const targetUser = replyTarget && userManagerService.getUser(replyTarget.personId);
+    const targetText = replyTarget && transformDocument2TextNodes(replyTarget.text)
+        .map((paragraph) => paragraph.map((node) => node.type === 'mention' ? node.content.label : node.content).join(''))
+        .join(' ');
 
     const handleDeleteItem = async () => {
         if (onDeleteComment?.(item) === false) {
@@ -186,6 +192,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
               univer-relative univer-mb-3 univer-pl-[30px]
               rtl:univer-pl-0 rtl:univer-pr-[30px]
             "
+            data-comment-id={item.id}
             onMouseLeave={() => setShowReply(false)}
             onMouseEnter={() => setShowReply(true)}
         >
@@ -208,11 +215,11 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                             {(resolved || !canReply)
                                 ? null
                                 : (
-                                    showReply && user
+                                    showReply
                                         ? (
                                             <button
                                                 type="button"
-                                                aria-label={localeService.t<LocaleKey>('thread-comment-ui.editor.reply')}
+                                                aria-label={localeService.t<LocaleKey>('thread-comment-ui.item.reply')}
                                                 className={`
                                                   univer-ml-1 univer-inline-flex univer-size-6 univer-cursor-pointer
                                                   univer-items-center univer-justify-center univer-rounded-sm
@@ -317,6 +324,28 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                     <bdo dir="ltr">{dateText}</bdo>
                 </time>
             )}
+            {item.replyToCommentId && (
+                <blockquote
+                    data-reply-to-comment-id={item.replyToCommentId}
+                    className="univer-m-0 univer-mb-1 univer-flex univer-items-center univer-gap-1 univer-text-xs"
+                >
+                    <ReplyToCommentIcon />
+                    <span className="univer-truncate">
+                        {replyTarget
+                            ? (
+                                <>
+                                    <UserInfo
+                                        user={{ userId: replyTarget.personId, name: targetUser?.name || replyTarget.authorName, avatar: targetUser?.avatar }}
+                                        context={{ ...userContext, commentId: replyTarget.id }}
+                                        part="name"
+                                    />
+                                    {targetText && ` · ${targetText}`}
+                                </>
+                            )
+                            : localeService.t<LocaleKey>('thread-comment-ui.item.deletedComment')}
+                    </span>
+                </blockquote>
+            )}
             {editing
                 ? (
                     <EditorComponent
@@ -361,7 +390,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
 
                             return (
                                 <div
-                                    key={item.text.paragraphs?.[paragraphIndex]?.paragraphId}
+                                    key={item.text.paragraphs?.[paragraphIndex]?.paragraphId ?? item.text.paragraphs?.[paragraphIndex]?.startIndex ?? item.id}
                                     className="univer-break-words"
                                 >
                                     {paragraph.map((node) => {
@@ -436,6 +465,10 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
     const threadCommentModel = useDependency(ThreadCommentModel);
     const [isHover, setIsHover] = useState(false);
     const [editingId, setEditingId] = useState('');
+    const replyToCommentId = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        replyToCommentId.current = undefined;
+    }, [id, subUnitId, unitId]);
     const updte$ = useMemo(() => threadCommentModel.commentUpdate$.pipe(debounceTime(16)), [threadCommentModel]);
     const comments = useObservable(
         () => id
@@ -461,7 +494,8 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         : authzService.canWrite('add', { unitId, subUnitId, ref: refStr ?? '' });
     const editorRef = useRef<IThreadCommentEditorInstance>(null);
     const fallbackEditorId = useMemo(() => generateRandomId(6), []);
-    const renderComments = comments ? [comments.root, ...comments.children] : [];
+    const renderComments = useMemo(() => comments ? [comments.root, ...comments.children] : [], [comments]);
+    const commentsById = useMemo(() => new Map(renderComments.map((comment) => [comment.id, comment])), [renderComments]);
     const scrollerRef = useRef<HTMLDivElement>(null);
     const handleMouseLeave = useEvent(onMouseLeave);
     const handleResolve: React.MouseEventHandler<HTMLButtonElement> = async (e) => {
@@ -657,6 +691,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                             unitId={unitId}
                             subUnitId={subUnitId}
                             item={item}
+                            replyTarget={item.replyToCommentId ? commentsById.get(item.replyToCommentId) : undefined}
                             key={item.id}
                             isRoot={item.id === comments?.root.id}
                             editing={editingId === item.id}
@@ -674,23 +709,23 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 }
                             }}
                             onReply={(user) => {
-                                if (!user) {
-                                    return;
-                                }
+                                replyToCommentId.current = item.id;
                                 requestAnimationFrame(() => {
-                                    editorRef.current?.reply(transformTextNodes2Document([
-                                        {
-                                            type: 'mention',
-                                            content: {
-                                                id: user.userID,
-                                                label: `@${user.name}`,
+                                    editorRef.current?.reply(transformTextNodes2Document(user
+                                        ? [
+                                            {
+                                                type: 'mention',
+                                                content: {
+                                                    id: user.userID,
+                                                    label: `@${user.name}`,
+                                                },
                                             },
-                                        },
-                                        {
-                                            type: 'text',
-                                            content: ' ',
-                                        },
-                                    ]));
+                                            {
+                                                type: 'text',
+                                                content: ' ',
+                                            },
+                                        ]
+                                        : []));
                                 });
                             }}
                             onDeleteComment={onDeleteComment}
@@ -718,12 +753,14 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 ref: refStr!,
                                 personId: currentUser?.userID ?? '',
                                 parentId: comments?.root.id,
+                                replyToCommentId: replyToCommentId.current,
                                 unitId,
                                 subUnitId,
                                 threadId: comments?.root.threadId ?? '',
                             };
 
                             if (await onAddComment?.(comment) === false) {
+                                replyToCommentId.current = undefined;
                                 if (!comments) {
                                     onClose?.();
                                 }
@@ -738,6 +775,9 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                     comment,
                                 } as IAddCommentCommandParams
                             );
+                            if (success) {
+                                replyToCommentId.current = undefined;
+                            }
                             if (success && scrollerRef.current) {
                                 scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight;
                             }
@@ -748,6 +788,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         }}
                         autoFocus={autoFocus || (!comments)}
                         onCancel={() => {
+                            replyToCommentId.current = undefined;
                             if (!comments) {
                                 onClose?.();
                             }

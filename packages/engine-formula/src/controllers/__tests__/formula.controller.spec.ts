@@ -39,6 +39,7 @@ import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { CustomFunction } from '../../functions/custom-function';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from '../../services/active-dirty-manager.service';
 import { FormulaCacheService } from '../../services/formula-cache.service';
+import { FormulaCalculationSessionService } from '../../services/formula/formula-calculation-session.service';
 import { FunctionService, IFunctionService } from '../../services/function.service';
 import { RegisterOtherFormulaService } from '../../services/register-other-formula.service';
 import { FormulaController } from '../formula.controller';
@@ -63,6 +64,7 @@ function createController(dataSyncPrimaryController?: FormulaDataSyncController,
     injector.add([IFunctionService, { useClass: FunctionService }]);
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
     injector.add([LifecycleService]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([RegisterOtherFormulaService]);
     injector.add([FormulaController]);
     if (dataSyncPrimaryController) {

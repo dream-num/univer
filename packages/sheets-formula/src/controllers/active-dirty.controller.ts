@@ -62,6 +62,7 @@ import {
     SetWorksheetOrderMutation,
     SetWorksheetRowCountMutation,
 } from '@univerjs/sheets';
+import { hasCellValueChanges } from './utils/has-cell-value-changes';
 
 export class ActiveDirtyController extends Disposable {
     constructor(
@@ -86,7 +87,8 @@ export class ActiveDirtyController extends Disposable {
                 return !options?.onlyLocal &&
                     params.trigger !== SetStyleCommand.id &&
                     params.trigger !== SetBorderCommand.id &&
-                    params.trigger !== ClearSelectionFormatCommand.id;
+                    params.trigger !== ClearSelectionFormatCommand.id &&
+                    hasCellValueChanges(params.cellValue);
             },
             getDirtyData: (command: ICommandInfo) => {
                 const params = command.params as ISetRangeValuesMutationParams;

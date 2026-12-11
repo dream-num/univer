@@ -15,13 +15,14 @@
  */
 
 import type { ICommandInfo, IUnitRange, Nullable } from '@univerjs/core';
+import type { Observable } from 'rxjs';
+import { Disposable, getRegionLocale, ICommandService, Optional, Rectangle, RegionService } from '@univerjs/core';
+import { distinctUntilChanged, map, merge, skip, Subject } from 'rxjs';
 import type { IDirtyUnitFeatureMap } from '../basics/common';
 import type {
     ISetFormulaCalculationNotificationMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
 import type { IFormulaDirtyData } from './current-data.service';
-import { Disposable, getRegionLocale, ICommandService, Optional, Rectangle, RegionService } from '@univerjs/core';
-import { distinctUntilChanged, map, skip } from 'rxjs';
 import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationStartMutation,
@@ -29,7 +30,13 @@ import {
     SetTriggerFormulaCalculationStartMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
 import { IActiveDirtyManagerService } from './active-dirty-manager.service';
+import { FormulaCalculationSessionService } from './formula/formula-calculation-session.service';
 import { FormulaExecutedStateType } from './runtime.service';
+
+interface IQueuedCalculation {
+    dirtyData: IFormulaDirtyData;
+    dispatched$: Subject<void>;
+}
 
 const LOCAL_ONLY = { onlyLocal: true };
 const CALCULATION_DEBOUNCE_TIME = 10;
@@ -45,6 +52,8 @@ export class FormulaCalculationTriggerService extends Disposable {
     private _waitingCommandQueue: ICommandInfo[] = [];
     private _pendingDirtyData = createEmptyDirtyData();
     private _runningDirtyData = createEmptyDirtyData();
+    private readonly _queuedCalculations: IQueuedCalculation[] = [];
+    private _dispatching$: Subject<void> | undefined;
     private _timer: ReturnType<typeof setTimeout> | undefined;
     private _started = false;
     private _executionInProgress = false;
@@ -55,9 +64,13 @@ export class FormulaCalculationTriggerService extends Disposable {
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
         @IActiveDirtyManagerService private readonly _activeDirtyManagerService: IActiveDirtyManagerService,
-        @Optional(RegionService) private readonly _regionService?: RegionService
+        @Optional(RegionService) private readonly _regionService?: RegionService,
+        @Optional(FormulaCalculationSessionService) session?: FormulaCalculationSessionService
     ) {
         super();
+        if (session) {
+            this.disposeWithMe(session.registerPendingDispatch((restarting) => this._capturePendingDispatch$(restarting)));
+        }
         this._registerGenericDirtyConversions();
         this._initialize();
     }
@@ -83,6 +96,21 @@ export class FormulaCalculationTriggerService extends Disposable {
         this._scheduleFlush();
     }
 
+    /** Capture the dirty commands submitted so far, before later writes enter the next batch. */
+    private _capturePendingDispatch$(restarting: boolean): Observable<void> | undefined {
+        // Interrupted work is merged into the first replacement, even when later batches are queued.
+        if (restarting && this._queuedCalculations.length) return this._queuedCalculations[0].dispatched$;
+        this._collectDirtyCommands();
+        if (this._hasPendingCalculation) {
+            this._queuedCalculations.push({ dirtyData: this._pendingDirtyData, dispatched$: new Subject<void>() });
+            this._pendingDirtyData = createEmptyDirtyData();
+            this._hasPendingCalculation = false;
+        }
+        const dispatches = this._queuedCalculations.map((batch) => batch.dispatched$);
+        if (this._dispatching$) dispatches.unshift(this._dispatching$);
+        return dispatches.length ? merge(...dispatches) : undefined;
+    }
+
     /** Snapshot reconstruction calculates these synchronous mutations in its isolated runtime. */
     runWithoutTriggering<T>(operation: () => T): T {
         const previous = this._suppressed;
@@ -96,6 +124,10 @@ export class FormulaCalculationTriggerService extends Disposable {
 
     override dispose(): void {
         clearTimeout(this._timer);
+        const error = new Error('Formula calculation runtime disposed');
+        this._queuedCalculations.forEach((batch) => batch.dispatched$.error(error));
+        this._queuedCalculations.length = 0;
+        this._dispatching$?.error(error);
         this._waitingCommandQueue = [];
         this._pendingDirtyData = createEmptyDirtyData();
         this._runningDirtyData = createEmptyDirtyData();
@@ -137,51 +169,73 @@ export class FormulaCalculationTriggerService extends Disposable {
     }
 
     private _scheduleFlush(): void {
-        if (!this._started || (this._waitingCommandQueue.length === 0 && !this._hasPendingCalculation)) {
+        if (!this._started || (!this._queuedCalculations.length && !this._waitingCommandQueue.length && !this._hasPendingCalculation)) {
             return;
         }
 
+        // Subsequent writes must not postpone a batch already captured by a reader.
+        if (this._queuedCalculations.length && this._timer !== undefined) return;
         clearTimeout(this._timer);
         this._timer = setTimeout(() => this._flush(), CALCULATION_DEBOUNCE_TIME);
     }
 
-    private _flush(): void {
+    private _collectDirtyCommands(): void {
         const commands = this._waitingCommandQueue;
+        if (!commands.length) return;
         const dirtyData = this._generateDirty(commands);
         this._waitingCommandQueue = [];
-        this._timer = undefined;
         if (hasDirtyData(dirtyData) || commands.some(({ id }) => id === SetTriggerFormulaCalculationStartMutation.id)) {
             this._pendingDirtyData = mergeDirtyData(this._pendingDirtyData, dirtyData);
             this._hasPendingCalculation = true;
         }
+    }
 
-        if (!this._hasPendingCalculation) {
-            return;
+    private _flush(): void {
+        this._timer = undefined;
+        const batch = this._queuedCalculations[0];
+        if (!batch) {
+            this._collectDirtyCommands();
+            if (!this._hasPendingCalculation) return;
         }
+        const dirtyData = batch?.dirtyData ?? this._pendingDirtyData;
 
         if (this._executionInProgress) {
-            if (!this._stopRequested && dirtyDataIntersects(this._runningDirtyData, this._pendingDirtyData)) {
+            if (!this._stopRequested && dirtyDataIntersects(this._runningDirtyData, dirtyData)) {
                 this._stopRequested = true;
                 this._commandService.executeCommand(SetFormulaCalculationStopMutation.id, {}, LOCAL_ONLY);
             }
             return;
         }
 
-        this._startCalculation();
+        if (batch) {
+            this._queuedCalculations.shift();
+        } else {
+            this._pendingDirtyData = createEmptyDirtyData();
+            this._hasPendingCalculation = false;
+        }
+        this._startCalculation(dirtyData, batch?.dispatched$ ?? new Subject<void>());
     }
 
-    private _startCalculation(): void {
-        this._runningDirtyData = this._pendingDirtyData;
-        this._pendingDirtyData = createEmptyDirtyData();
-        this._hasPendingCalculation = false;
+    private _startCalculation(dirtyData: IFormulaDirtyData, dispatched$: Subject<void>): void {
+        this._runningDirtyData = dirtyData;
+        this._dispatching$ = dispatched$;
         this._executionInProgress = true;
         this._stopRequested = false;
         const region = this._regionService?.getCurrentRegion();
         this._commandService.executeCommand(
             SetFormulaCalculationStartMutation.id,
-            { ...this._runningDirtyData, ...(region === undefined ? {} : { region }) },
+            { ...dirtyData, ...(region === undefined ? {} : { region }) },
             LOCAL_ONLY
-        );
+        ).then(() => {
+            this._dispatching$ = undefined;
+            dispatched$.next();
+            dispatched$.complete();
+        }, (error: unknown) => {
+            this._dispatching$ = undefined;
+            this._executionInProgress = false;
+            dispatched$.error(error);
+            this._scheduleFlush();
+        });
     }
 
     private _handleCalculationNotification(params: ISetFormulaCalculationNotificationMutation): void {
@@ -205,13 +259,16 @@ export class FormulaCalculationTriggerService extends Disposable {
         this._executionInProgress = false;
         this._stopRequested = false;
         if (state === FormulaExecutedStateType.STOP_EXECUTION) {
-            this._pendingDirtyData = mergeDirtyData(this._runningDirtyData, this._pendingDirtyData);
+            const next = this._queuedCalculations[0];
+            if (next) {
+                next.dirtyData = mergeDirtyData(this._runningDirtyData, next.dirtyData);
+            } else {
+                this._pendingDirtyData = mergeDirtyData(this._runningDirtyData, this._pendingDirtyData);
+            }
         }
         this._runningDirtyData = createEmptyDirtyData();
 
-        if (this._hasPendingCalculation || this._waitingCommandQueue.length > 0) {
-            this._scheduleFlush();
-        }
+        this._scheduleFlush();
     }
 
     private _generateDirty(commands: ICommandInfo[]): IFormulaDirtyData {

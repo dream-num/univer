@@ -20,7 +20,6 @@ import {
     IConfigService,
     Inject,
     Injector,
-    isNodeEnv,
     merge,
     Plugin,
     touchDependencies,
@@ -43,9 +42,6 @@ import { FormulaAutoFillController } from './controllers/formula-auto-fill.contr
 import { FormulaReorderController } from './controllers/formula-reorder.controller';
 import { FormulaController } from './controllers/formula.controller';
 import { ImageFormulaCellInterceptorController } from './controllers/image-formula-cell-interceptor.controller';
-import {
-    SheetFormulaCalculationResultApplyController,
-} from './controllers/sheet-formula-calculation-result-apply.controller';
 import { SuperTableController } from './controllers/super-table.controller';
 import { TriggerCalculationController } from './controllers/trigger-calculation.controller';
 import { UnitQualifierRenameController } from './controllers/unit-qualifier-rename.controller';
@@ -83,7 +79,6 @@ export class UniverSheetsFormulaPlugin extends Plugin {
     override onStarting(): void {
         const j = this._injector;
         const dependencies: Dependency[] = [
-            [SheetFormulaCalculationResultApplyController],
             [FormulaController],
             [FormulaRefRangeService],
             [ArrayFormulaCellInterceptorController],
@@ -128,15 +123,9 @@ export class UniverSheetsFormulaPlugin extends Plugin {
             [FormulaAutoFillController],
             [FormulaReorderController],
             [UnitQualifierRenameController],
-            [SheetFormulaCalculationResultApplyController],
+            // Admit startup work now. Browser dispatch still starts at Rendered.
+            [TriggerCalculationController],
         ]);
-
-        // There is no rendering in the nodejs environment, so initialize it here
-        if (isNodeEnv()) {
-            touchDependencies(this._injector, [
-                [TriggerCalculationController],
-            ]);
-        }
     }
 
     override onRendered(): void {
@@ -144,12 +133,5 @@ export class UniverSheetsFormulaPlugin extends Plugin {
             [DefinedNameController],
             [SuperTableController],
         ]);
-
-        // Wait for rendering to complete before initializing formula calculation
-        if (!isNodeEnv()) {
-            touchDependencies(this._injector, [
-                [TriggerCalculationController],
-            ]);
-        }
     }
 }

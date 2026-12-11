@@ -36,6 +36,8 @@ import { ENGINE_FORMULA_RETURN_DEPENDENCY_TREE } from '../../config/config';
 import { FFormula } from '../f-formula';
 
 interface ICommandServiceMock {
+    hasCommand: ReturnType<typeof vi.fn>;
+    syncExecuteCommand: ReturnType<typeof vi.fn>;
     executeCommand: ReturnType<typeof vi.fn>;
     onCommandExecuted: (callback: (commandInfo: ICommandInfo) => void) => { dispose: () => void };
     emit: (id: string, params?: unknown) => void;
@@ -44,6 +46,8 @@ interface ICommandServiceMock {
 function createCommandServiceMock(): ICommandServiceMock {
     const callbacks = new Set<(commandInfo: ICommandInfo) => void>();
     return {
+        hasCommand: vi.fn(() => true),
+        syncExecuteCommand: vi.fn(() => true),
         executeCommand: vi.fn(async () => true),
         onCommandExecuted: (callback: (commandInfo: ICommandInfo) => void) => {
             callbacks.add(callback);
@@ -124,7 +128,7 @@ describe('FFormula', () => {
         const onProgress = vi.fn();
 
         formula.executeCalculation();
-        expect(commandService.executeCommand).toHaveBeenCalledWith(
+        expect(commandService.syncExecuteCommand).toHaveBeenCalledWith(
             SetTriggerFormulaCalculationStartMutation.id,
             { commands: [], forceCalculation: true },
             { onlyLocal: true }

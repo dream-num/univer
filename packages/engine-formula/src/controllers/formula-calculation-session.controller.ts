@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo } from '@univerjs/core';
+import type { ICommandInfo, Workbook } from '@univerjs/core';
+import { Disposable, ICommandService, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import type {
     ISetFormulaCalculationNotificationMutation,
     ISetFormulaCalculationResultMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
-import { Disposable, ICommandService, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationResultMutation,
@@ -30,6 +30,7 @@ import {
     FormulaResultApplicationType,
 } from '../services/formula/formula-calculation-session.service';
 import { RegisterOtherFormulaService } from '../services/register-other-formula.service';
+import { FormulaExecutedStateType } from '../services/runtime.service';
 
 function isFormulaCalculationNotification(
     params: object | undefined
@@ -44,6 +45,8 @@ function isFormulaCalculationResult(
 }
 
 export class FormulaCalculationSessionController extends Disposable {
+    private readonly _remoteSheetResults = new Set<ISetFormulaCalculationResultMutation>();
+
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
@@ -56,13 +59,18 @@ export class FormulaCalculationSessionController extends Disposable {
         this._initialize();
     }
 
+    override dispose(): void {
+        this._remoteSheetResults.clear();
+        super.dispose();
+    }
+
     private _initialize(): void {
         this.disposeWithMe(this._registerOtherFormulaService.otherFormulaResultApplied$.subscribe((result) => {
             this._sessionService.markResultApplied(FormulaResultApplicationType.OTHER_FORMULA, result);
         }));
 
         this.disposeWithMe(
-            this._commandService.onCommandExecuted((command: ICommandInfo) => {
+            this._commandService.onCommandExecuted((command: ICommandInfo, options) => {
                 if (command.id === SetFormulaCalculationStartMutation.id) {
                     this._sessionService.start();
                     return;
@@ -70,35 +78,48 @@ export class FormulaCalculationSessionController extends Disposable {
 
                 if (command.id === SetFormulaCalculationNotificationMutation.id) {
                     if (isFormulaCalculationNotification(command.params)) {
-                        this._handleNotification(command.params);
+                        this._handleNotification(command.params, !!options?.fromSync);
                     }
                     return;
                 }
 
                 if (command.id === SetFormulaCalculationResultMutation.id) {
                     if (isFormulaCalculationResult(command.params)) {
-                        this._handleResult(command.params);
+                        if (options?.fromChangesetCalculation) {
+                            this._sessionService.reportReplayedResultApplied(command.params);
+                        } else {
+                            this._handleResult(command.params, !!options?.fromSync);
+                        }
                     }
                 }
             })
         );
     }
 
-    private _handleNotification(params: ISetFormulaCalculationNotificationMutation): void {
+    private _handleNotification(params: ISetFormulaCalculationNotificationMutation, fromWorker: boolean): void {
         if (params.stageInfo != null) {
             this._sessionService.updateProgress(params.stageInfo);
         }
 
         if (params.functionsExecutedState !== undefined) {
+            // The worker sends completion after the range writes for these results on the same RPC channel.
+            if (fromWorker && params.functionsExecutedState !== FormulaExecutedStateType.INITIAL && this._remoteSheetResults.size) {
+                const applied = [...this._remoteSheetResults];
+                this._remoteSheetResults.clear();
+                this._sessionService.markCompleted(params.functionsExecutedState);
+                applied.forEach((result) => this._sessionService.markResultApplied(FormulaResultApplicationType.SHEET, result));
+                return;
+            }
             this._sessionService.markCompleted(params.functionsExecutedState);
         }
     }
 
-    private _handleResult(params: ISetFormulaCalculationResultMutation): void {
+    private _handleResult(params: ISetFormulaCalculationResultMutation, fromWorker: boolean): void {
         const pendingApplications: FormulaResultApplicationType[] = [];
 
         if (this._hasSheetResultToApply(params)) {
             pendingApplications.push(FormulaResultApplicationType.SHEET);
+            if (fromWorker) this._remoteSheetResults.add(params);
         }
 
         if (this._hasBaseResultToApply(params)) {
@@ -113,20 +134,18 @@ export class FormulaCalculationSessionController extends Disposable {
     }
 
     private _hasSheetResultToApply(result: ISetFormulaCalculationResultMutation): boolean {
-        return this._hasUnitResultToApply(result, UniverInstanceType.UNIVER_SHEET);
+        return Object.entries(result.unitData).some(([unitId, sheets]) => {
+            const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+            return workbook != null && sheets != null && Object.entries(sheets).some(([sheetId, data]) =>
+                data != null && workbook.getSheetBySheetId(sheetId) != null
+            );
+        });
     }
 
     private _hasBaseResultToApply(result: ISetFormulaCalculationResultMutation): boolean {
-        return this._hasUnitResultToApply(result, UniverInstanceType.UNIVER_BASE);
-    }
-
-    private _hasUnitResultToApply(
-        result: ISetFormulaCalculationResultMutation,
-        unitType: UniverInstanceType
-    ): boolean {
         // Only registered host units have a matching result applicator. Unknown units must not keep the session pending.
         return Object.entries(result.unitData).some(([unitId, sheetData]) =>
-            this._univerInstanceService.getUnit(unitId, unitType) != null
+            this._univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_BASE) != null
             && sheetData != null
             && Object.values(sheetData).some((cellData) => cellData != null)
         );

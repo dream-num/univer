@@ -523,7 +523,14 @@ export interface IKemampuan {
     sumber: string | null;
     tanpa_cmc: boolean;
     dari_akreditasi: boolean;
+    /** Where the CMC floor of this tool is read from. Absent when the server is older than the field. */
+    sumber_cmc?: SumberCmc;
+    /** Code of the Data Acuan package when `sumber_cmc` is `acuan`. */
+    paket_acuan?: string | null;
 }
+
+/** `kemampuan`: the CMC table (this screen). `acuan`: Data Acuan, so a change here does not count. `tidak_ada`: no CMC floor. */
+export type SumberCmc = 'kemampuan' | 'acuan' | 'tidak_ada';
 
 export interface IQueryKemampuan {
     q?: string;
@@ -580,6 +587,8 @@ export interface IHasilUbahKemampuan {
     dampak: IDampakKemampuan | null;
     /** How many equipment of the lab were renamed with a new `nama_alat` (0 when the name did not change). */
     alat_ikut_diganti: number;
+    /** Short sentence of the server when the saved number is not read by the calculation (null when it is). */
+    peringatan?: string | null;
 }
 
 /** One reference standard of the lab as `StandardResource` answers it. Numbers stay TEXT: no rounding on the way. */

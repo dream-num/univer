@@ -256,6 +256,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         buatUniver: buatUniverKelola,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
         onBukaPengesahan: () => bukaBagian('pengesahan'),
+        onBukaDataAcuan: () => bukaBagian('standarAlat'),
     });
     const pengguna = createPengguna({
         client: controller.client,

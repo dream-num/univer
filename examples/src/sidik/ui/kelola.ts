@@ -28,7 +28,7 @@ import {
     teksSelKelola,
 } from '../kelola-inti';
 import { bangunBukuKelola, GAYA, gayaKolom, idLembar } from '../kelola-lembar';
-import { bolehUbahTab, cariTab, FIELD_KEMAMPUAN_BARU, periksaFormKemampuanBaru, pertanyaanHapusKemampuan, tabUntukLingkup } from '../kelola-spek';
+import { bolehUbahTab, cariTab, FIELD_KEMAMPUAN_BARU, perluCatatanAcuan, periksaFormKemampuanBaru, pertanyaanHapusKemampuan, TEKS_BUKA_DATA_ACUAN, TEKS_CMC_DARI_ACUAN, tabUntukLingkup } from '../kelola-spek';
 import { pesanGalat } from '../server-controller';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { tanyaKonfirmasi } from './dialog-konfirmasi';
@@ -43,6 +43,8 @@ export interface IKelolaOpsi {
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /** Opens the Pengesahan menu, where the decisions of Parameter Metode wait for approval. */
     onBukaPengesahan: () => void;
+    /** Opens the Data Acuan screen, where the CMC of tools that do not read the CMC table is changed. */
+    onBukaDataAcuan: () => void;
 }
 
 export interface IKelola extends IHalaman {
@@ -91,6 +93,10 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const tautanPengesahan = button('Keputusan menunggu: buka Pengesahan', 'sidik-tombol-garis sidik-kecil-tombol');
     tautanPengesahan.hidden = true;
     tautanPengesahan.addEventListener('click', () => opsi.onBukaPengesahan());
+    const bukaDataAcuan = button(TEKS_BUKA_DATA_ACUAN, 'sidik-tombol-garis sidik-kecil-tombol');
+    bukaDataAcuan.dataset.aksi = 'buka-data-acuan';
+    bukaDataAcuan.hidden = true;
+    bukaDataAcuan.addEventListener('click', () => opsi.onBukaDataAcuan());
     const tambahKemampuan = button('Tambah kemampuan', 'sidik-tombol sidik-kecil-tombol');
     tambahKemampuan.dataset.aksi = 'tambah-kemampuan';
     tambahKemampuan.hidden = true;
@@ -107,9 +113,11 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             gambar();
         },
     });
-    bar.append(judul, wadahLencana, status, tautanPengesahan, tambahKemampuan, pulihkan, unduh, muatUlang);
+    bar.append(judul, wadahLencana, status, tautanPengesahan, bukaDataAcuan, tambahKemampuan, pulihkan, unduh, muatUlang);
 
     const pengantar = el('p', 'sidik-pengantar sidik-data-pengantar', PENGANTAR_KELOLA);
+    const catatanAcuan = el('p', 'sidik-acuan-catatan sidik-kecil', TEKS_CMC_DARI_ACUAN);
+    catatanAcuan.hidden = true;
     const spanduk = el('div', 'sidik-spanduk-galat sidik-data-spanduk');
     spanduk.setAttribute('role', 'alert');
     spanduk.hidden = true;
@@ -120,7 +128,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const lembarHost = el('div', 'sidik-data-lembar');
     const lapis = el('div', 'sidik-data-lapis');
     badan.append(lembarHost, lapis);
-    akar.append(bar, pengantar, spanduk, badan);
+    akar.append(bar, pengantar, catatanAcuan, spanduk, badan);
 
     let state: StateMasuk | undefined;
     let univer: IUniverData | undefined;
@@ -371,6 +379,9 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         judul.textContent = cariTab(lingkup)?.judul ?? JUDUL_KELOLA;
         tautanPengesahan.hidden = lingkup !== 'parameter';
         tambahKemampuan.hidden = lingkup !== 'kemampuan' || tahap !== 'ada' || !tabs.some((t) => bisaUbah(t));
+        const adaAcuan = lingkup === 'kemampuan' && tahap === 'ada' && perluCatatanAcuan([...(dasar.get('kemampuan')?.values() ?? [])]);
+        catatanAcuan.hidden = !adaAcuan;
+        bukaDataAcuan.hidden = !adaAcuan;
         wadahLencana.replaceChildren(tanpaIzin ? badge('Tanpa izin ubah', 'awas') : badge('Langsung tersimpan', 'lulus'));
         pengantar.textContent = tanpaIzin ? PETUNJUK_TANPA_IZIN_KELOLA : PENGANTAR_KELOLA;
         const teks = antrean.sibuk > 0 ? 'Menyimpan...' : teksStatus;

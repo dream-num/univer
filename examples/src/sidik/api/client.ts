@@ -1004,6 +1004,8 @@ export function parseKemampuan(raw: unknown, ctx: string): IKemampuan {
         sumber: optStr(raw, 'sumber', ctx),
         tanpa_cmc: raw.tanpa_cmc === true,
         dari_akreditasi: raw.dari_akreditasi === true,
+        ...(raw.sumber_cmc === 'kemampuan' || raw.sumber_cmc === 'acuan' || raw.sumber_cmc === 'tidak_ada' ? { sumber_cmc: raw.sumber_cmc } : {}),
+        paket_acuan: typeof raw.paket_acuan === 'string' ? raw.paket_acuan : null,
     };
 }
 
@@ -2122,6 +2124,7 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
                 kemampuan: parseKemampuan(unwrapData(body), 'data'),
                 dampak: isRec(body) ? parseDampakKemampuan(body.dampak) : null,
                 alat_ikut_diganti: jumlahAlatIkutDiganti(body),
+                peringatan: isRec(body) && typeof body.peringatan === 'string' && body.peringatan.trim() !== '' ? body.peringatan.trim() : null,
             };
         },
 

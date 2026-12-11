@@ -337,6 +337,39 @@ export function teksAlatIkutDiganti(jumlah: number): string {
     return `${jumlah} alat ikut diganti`;
 }
 
+/** What the "Sumber CMC" cell says: where the calculation reads the CMC floor of this tool. Empty when the server does not say. */
+export function teksSumberCmc(k: Pick<IKemampuan, 'sumber_cmc' | 'paket_acuan'>): string {
+    switch (k.sumber_cmc) {
+        case 'kemampuan':
+            return 'Tabel ini';
+        case 'acuan':
+            return k.paket_acuan === undefined || k.paket_acuan === null || k.paket_acuan === '' ? 'Data Acuan' : `Data Acuan (${k.paket_acuan})`;
+        case 'tidak_ada':
+            return 'Tanpa lantai CMC';
+        default:
+            return '';
+    }
+}
+
+/** True when the number of this row is NOT read by the calculation (the floor comes from Data Acuan or there is none). */
+export function cmcTidakDibaca(k: Pick<IKemampuan, 'sumber_cmc'>): boolean {
+    return k.sumber_cmc === 'acuan' || k.sumber_cmc === 'tidak_ada';
+}
+
+export const TEKS_CMC_DARI_ACUAN = 'Baris yang bersumber Data Acuan tidak memakai angka di sini. Ubah CMC-nya di Data Acuan agar berlaku.';
+export const TEKS_BUKA_DATA_ACUAN = 'Buka Data Acuan';
+
+/** Show the Data Acuan notice and button: at least one row takes its floor from Data Acuan. */
+export function perluCatatanAcuan(baris: readonly IBaris[]): boolean {
+    return baris.some((b) => (b.ref as IKemampuan).sumber_cmc === 'acuan');
+}
+
+/** The sentence of the server after a save, trimmed of its last full stop (the status line adds its own). */
+export function catatanPeringatan(peringatan: string | null | undefined): string | undefined {
+    const bersih = (peringatan ?? '').trim().replace(/\.+$/, '');
+    return bersih === '' ? undefined : bersih;
+}
+
 export const ALASAN_LEMBAR = 'Sunting dari lembar Kelola Data Studio';
 
 export function barisKemampuan(k: IKemampuan): IBaris {
@@ -357,7 +390,8 @@ export function barisKemampuan(k: IKemampuan): IBaris {
             k.faktor_cakupan ?? '',
             k.metode ?? '',
             k.keterangan ?? '',
-            k.dari_akreditasi ? 'Lampiran akreditasi' : (k.sumber ?? '')
+            k.dari_akreditasi ? 'Lampiran akreditasi' : (k.sumber ?? ''),
+            teksSumberCmc(k)
         ),
     };
 }
@@ -383,6 +417,7 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
         { kunci: 'metode', judul: 'Metode', lebar: 180, peran: 'masukan', field: 'metode' },
         { kunci: 'keterangan', judul: 'Keterangan', lebar: 220, peran: 'masukan', field: 'keterangan' },
         { kunci: 'sumber', judul: 'Sumber', lebar: 170, peran: 'server' },
+        { kunci: 'sumberCmc', judul: 'Sumber CMC', lebar: 190, peran: 'server' },
     ],
     muat: async (c) => {
         const { data } = await bacaSemuaHalaman((halaman) => c.kemampuan({ page: halaman, per_page: PER_HALAMAN }));
@@ -398,7 +433,9 @@ export const SPEK_KEMAMPUAN: ISpekTab = {
         const hasil = await c.ubahKemampuan(k.id, body);
         const baru = barisKemampuan(hasil.kemampuan);
         const diganti = hasil.alat_ikut_diganti ?? 0;
-        return diganti > 0 ? { ...baru, catatanOk: teksAlatIkutDiganti(diganti) } : baru;
+        // A saved number that the calculation does not read must not pass silently: the sentence of the server goes to the status line.
+        const catatan = [diganti > 0 ? teksAlatIkutDiganti(diganti) : undefined, catatanPeringatan(hasil.peringatan)].filter((t): t is string => t !== undefined);
+        return catatan.length > 0 ? { ...baru, catatanOk: catatan.join('. ') } : baru;
     },
     galatKode: GALAT_KODE_KEMAMPUAN,
     hapus: (c, baris) => {

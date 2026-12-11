@@ -112,6 +112,14 @@ describe('cell values', () => {
         expect(toCell({ ...base, t: 'b', s: 'FALSE' }, undefined)).toMatchObject({ v: 0, t: CellValueType.BOOLEAN });
     });
 
+    it('shows every Excel error code as its own text, never blank or 0 (formula cell and plain error cell)', () => {
+        for (const kode of ['#REF!', '#NAME?', '#N/A', '#DIV/0!', '#VALUE!']) {
+            // A formula whose cached/computed value is an error: the API sends t 'f', n null, s = the code.
+            expect(toCell({ ...base, t: 'f', n: null, s: kode, r: '=VLOOKUP(A1,X,2,0)' }, undefined)).toMatchObject({ v: kode, t: CellValueType.STRING, f: '=VLOOKUP(A1,X,2,0)' });
+            expect(toCell({ ...base, t: 'e', n: null, s: kode }, undefined)).toEqual({ v: kode, t: CellValueType.STRING });
+        }
+    });
+
     it('shows the text of a type it does not know instead of hiding the cell', () => {
         expect(toCell({ ...base, t: 'zzz', s: 'x' }, undefined)).toEqual({ v: 'x', t: CellValueType.STRING });
     });

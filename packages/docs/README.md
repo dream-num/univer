@@ -45,10 +45,10 @@ univer.registerPlugin(UniverDocsWorkerPlugin);
 ## Integration Notes
 
 - Import `@univerjs/docs/facade` when using this package through Univer Facade APIs.
-- Use `document.getReviewedText('current')` to read the current text and `document.getReviewedText('original')` to reverse the pending changes in that text. Both include subsequent direct edits.
-- `document.getTrackedChanges()` returns pending revisions in the main body. Pass a segment ID and an optional UTF-16 range to query another part of the document. Each result has a stable ID, its author, and `accept()` and `reject()` methods. Collection actions apply to the revisions returned by that query.
+- Use `document.getReviewedText(univerAPI.Enum.DocumentReviewView.CURRENT)` to read the current text and `document.getReviewedText(univerAPI.Enum.DocumentReviewView.ORIGINAL)` to reverse the pending changes in that text. Both include subsequent direct edits.
+- `document.getTrackedChanges()` returns pending revisions in the main body. Pass a segment ID and an optional UTF-16 range to query another part of the document. Each result has a stable ID, its author, and `accept()` and `reject()` methods. Use `document.getTrackedChangeById(id)?.accept()` for one revision, or `document.getTextRange(start, end).getTrackedChanges().rejectAll()` for the captured changes in a range.
 - `acceptAll()` and `rejectAll()` return one result per captured ID. A nested revision resolved by an earlier decision in the same call returns `success: true` and `result: 'invalidated'`. A revision whose content changed before the call returns an error and can be reviewed again with a fresh query.
-- `document.setWriteMode('suggest')` enables tracked input for the local editor. `setReviewView()` and `setReviewFilter()` control local presentation. Hosts grant suggestion and review permissions independently.
+- `document.setWriteMode(univerAPI.Enum.DocumentWriteMode.SUGGEST)` enables tracked input for the local editor. `setReviewView()` and `setReviewFilter()` control local presentation. Hosts grant suggestion and review permissions independently.
 - `document.getReviewCompatibilityReport()` lists imported DOCX items that require review in Word. Each entry identifies the source XML part and element kind, with a source ID or byte offset when available.
 - Pending changes are stored on their document body. Decisions, replies and import diagnostics are stored in `review`. Collaborative writes to reviewed content require a review-capable client.
 - `document.replyToRevision(id, text)` locates the pending change or its archived decision by ID. Supplying `segmentId` explicitly restricts the reply to that story.

@@ -21,8 +21,8 @@ export { JSON1, JSONX } from './json-x/json-x';
 export type { JSONXActions, JSONXPath } from './json-x/json-x';
 export * from './preset-list-type';
 export { replaceInDocumentBody } from './replacement';
-export { getDocumentNestedInsertionContent, getDocumentReviewCardGroups, getDocumentReviewDecisionDependencies, getDocumentReviewedText, getDocumentReviewKind, getDocumentReviewTextRuns, getDocumentTrackedChangeIds, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById, getFieldCodeReviewDependencies, getRemovableInsertionSpans, hasDocumentReviewData, isFormattingOnInsertedText, matchesDocumentReviewFilter } from './revision-text';
-export type { DocumentReviewView, IDocumentReviewFilter, IDocumentReviewTextRun, IDocumentRevisionContentPart, IDocumentRevisionPosition, IDocumentTrackedChangeLocation } from './revision-text';
+export { DocumentReviewView, getDocumentNestedInsertionContent, getDocumentReviewCardGroups, getDocumentReviewDecisionDependencies, getDocumentReviewedText, getDocumentReviewKind, getDocumentReviewTextRuns, getDocumentTrackedChangeIds, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById, getFieldCodeReviewDependencies, getRemovableInsertionSpans, hasDocumentReviewData, isFormattingOnInsertedText, matchesDocumentReviewFilter } from './revision-text';
+export type { IDocumentReviewFilter, IDocumentReviewTextRun, IDocumentRevisionContentPart, IDocumentRevisionPosition, IDocumentTrackedChangeLocation } from './revision-text';
 export {
     ParagraphStyleBuilder,
     ParagraphStyleValue,

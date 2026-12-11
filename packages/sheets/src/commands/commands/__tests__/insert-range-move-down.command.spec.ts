@@ -16,6 +16,7 @@
 
 import { ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import type { IMoveRangeMutationParams } from '../../mutations/move-range.mutation';
 import { MergeCellController } from '../../../controllers/merge-cell.controller';
 import enUS from '../../../locale/en-US';
 import { RefRangeService } from '../../../services/ref-range/ref-range.service';
@@ -98,7 +99,53 @@ describe('InsertRangeMoveDownCommand', () => {
         expect(worksheet.getCellRaw(2, 0)?.v).toBe('move');
         expect(worksheet.getCellRaw(3, 1)?.v).toBe('stay');
         const move = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations.find(({ id }) => id === MoveRangeMutation.id);
-        expect(move?.params).toMatchObject({ toRange: { endRow: 2 } });
+        const moveParams = move?.params as IMoveRangeMutationParams | undefined;
+        expect(moveParams).toMatchObject({ fromRange: { startRow: 0, endRow: 2 }, toRange: { startRow: 1, endRow: 3 } });
+        expect(Object.keys(moveParams?.to.value ?? {})).toEqual(['1', '2']);
+    });
+
+    it('keeps the sheet size and existing row heights when data moves within the grid', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: { s1: { bg: { rgb: '#ff0000' } } },
+            sheetOrder: ['sheet'],
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    rowCount: 10,
+                    columnCount: 10,
+                    rowData: { 0: { h: 40 }, 2: { h: 31 } },
+                    cellData: { 1: { 0: { v: 'A2', s: 's1' } } },
+                },
+            },
+        }, [[MergeCellController], [RefRangeService]]);
+        onTestFinished(() => bed.univer.dispose());
+        bed.get(MergeCellController);
+        const commands = bed.get(ICommandService);
+        for (const command of [
+            InsertRangeMoveDownCommand,
+            AddWorksheetMergeMutation,
+            RemoveWorksheetMergeMutation,
+            InsertRowMutation,
+            RemoveRowMutation,
+            SetSelectionsOperation,
+            SetRangeValuesMutation,
+            MoveRangeMutation,
+        ]) {
+            commands.registerCommand(command);
+        }
+
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+
+        const worksheet = bed.sheet.getActiveSheet()!;
+        expect(worksheet.getRowCount()).toBe(10);
+        expect(worksheet.getRowHeight(2)).toBe(31);
+        expect(worksheet.getCell(4, 0)?.v).toBe('A2');
     });
 
     it.each([
@@ -218,5 +265,65 @@ describe('InsertRangeMoveDownCommand', () => {
         })).toBe(true);
         expect(watched).toEqual([{ startRow: 3, endRow: 3, startColumn: 0, endColumn: 0 }]);
         expect(bed.sheet.getActiveSheet()!.getRowCount()).toBe(6);
+    });
+
+    it('updates RefRangeService watchers on empty cells below the last populated row in the shifted column', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    rowCount: 10,
+                    columnCount: 4,
+                    cellData: {
+                        1: { 0: { v: 'A2' } },
+                        7: { 1: { v: 'B8' } },
+                    },
+                },
+            },
+        }, [[RefRangeService]]);
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        for (const command of [InsertRangeMoveDownCommand, MoveRangeMutation, SetRangeValuesMutation, SetSelectionsOperation]) {
+            commands.registerCommand(command);
+        }
+
+        const watched: Array<{ startRow: number; endRow: number; startColumn: number; endColumn: number }> = [];
+        const disposable = bed.get(RefRangeService).watchRange(
+            'test',
+            'sheet',
+            { startRow: 4, endRow: 4, startColumn: 0, endColumn: 0 },
+            (_before, after) => {
+                if (after) {
+                    watched.push(after);
+                }
+            }
+        );
+        onTestFinished(() => disposable.dispose());
+
+        const worksheet = bed.sheet.getActiveSheet()!;
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(10);
+        expect(worksheet.getCellRaw(2, 0)?.v).toBe('A2');
+        expect(worksheet.getCellRaw(7, 1)?.v).toBe('B8');
+        expect(watched).toEqual([{ startRow: 5, endRow: 5, startColumn: 0, endColumn: 0 }]);
+
+        const move = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations.find(({ id }) => id === MoveRangeMutation.id);
+        const moveParams = move?.params as IMoveRangeMutationParams | undefined;
+        expect(Object.keys(moveParams?.to.value ?? {})).toEqual(['1', '2']);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(1, 0)?.v).toBe('A2');
+        expect(watched).toEqual([
+            { startRow: 5, endRow: 5, startColumn: 0, endColumn: 0 },
+            { startRow: 4, endRow: 4, startColumn: 0, endColumn: 0 },
+        ]);
     });
 });

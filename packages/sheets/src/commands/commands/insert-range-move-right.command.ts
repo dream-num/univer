@@ -37,7 +37,7 @@ import { SheetsSelectionsService } from '../../services/selections/selection.ser
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation, InsertColMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../mutations/remove-row-col.mutation';
-import { buildInsertRangeMutations } from '../utils/handle-range.mutation';
+import { buildInsertRangeMutations, getInsertRangeLastOccupiedIndex } from '../utils/handle-range.mutation';
 import { hasOverlappingRanges } from '../utils/selection-command-util';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
@@ -102,22 +102,18 @@ export const InsertRangeMoveRightCommand: ICommand = {
             cellValue,
         };
 
-        const { redo: insertRangeRedo, undo: insertRangeUndo, moveBounds } = buildInsertRangeMutations(
-            accessor,
-            insertRangeMutationParams
-        );
-
         const columnCount = worksheet.getColumnCount();
         const shift = range.endColumn - range.startColumn + 1;
         const shiftBand = { ...range, endColumn: columnCount - 1 };
-        let lastDestination = moveBounds?.moveToRange.endColumn ?? -1;
+        const lastOccupiedColumn = getInsertRangeLastOccupiedIndex(worksheet, range, Dimension.COLUMNS);
+        let lastDestination = lastOccupiedColumn >= 0 ? lastOccupiedColumn + shift : -1;
         // The outer merge interceptor moves only merges entirely inside the shift band.
         for (const merge of worksheet.getMergeData()) {
             if (Rectangle.contains(shiftBand, merge)) {
                 lastDestination = Math.max(lastDestination, merge.endColumn + shift);
             }
         }
-        const insertCount = lastDestination - columnCount + 1;
+        const insertCount = Math.max(lastDestination - columnCount + 1, 0);
         if (insertCount > 0) {
             const width = worksheet.getColumnWidth(range.startColumn - 1);
             const insertParams: IInsertColMutationParams = {
@@ -135,6 +131,15 @@ export const InsertRangeMoveRightCommand: ICommand = {
             redoMutations.push({ id: InsertColMutation.id, params: insertParams });
             undoMutations.push({ id: RemoveColMutation.id, params: InsertColMutationUndoFactory(accessor, insertParams) });
         }
+
+        const { redo: insertRangeRedo, undo: insertRangeUndo } = buildInsertRangeMutations(
+            accessor,
+            insertRangeMutationParams,
+            {
+                maxColumn: columnCount + insertCount - 1,
+                lastOccupiedIndex: lastOccupiedColumn,
+            }
+        );
 
         redoMutations.push(...insertRangeRedo);
         undoMutations.push(...insertRangeUndo);

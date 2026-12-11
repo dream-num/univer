@@ -37,7 +37,7 @@ import { SheetsSelectionsService } from '../../services/selections/selection.ser
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertRowMutation, InsertRowMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveRowMutation } from '../mutations/remove-row-col.mutation';
-import { buildInsertRangeMutations } from '../utils/handle-range.mutation';
+import { buildInsertRangeMutations, getInsertRangeLastOccupiedIndex } from '../utils/handle-range.mutation';
 import { hasOverlappingRanges } from '../utils/selection-command-util';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
@@ -103,22 +103,18 @@ export const InsertRangeMoveDownCommand: ICommand = {
             cellValue,
         };
 
-        const { redo: insertRangeRedo, undo: insertRangeUndo, moveBounds } = buildInsertRangeMutations(
-            accessor,
-            insertRangeMutationParams
-        );
-
         const rowCount = worksheet.getRowCount();
         const shift = range.endRow - range.startRow + 1;
         const shiftBand = { ...range, endRow: rowCount - 1 };
-        let lastDestination = moveBounds?.moveToRange.endRow ?? -1;
+        const lastOccupiedRow = getInsertRangeLastOccupiedIndex(worksheet, range, Dimension.ROWS);
+        let lastDestination = lastOccupiedRow >= 0 ? lastOccupiedRow + shift : -1;
         // The outer merge interceptor moves only merges entirely inside the shift band.
         for (const merge of worksheet.getMergeData()) {
             if (Rectangle.contains(shiftBand, merge)) {
                 lastDestination = Math.max(lastDestination, merge.endRow + shift);
             }
         }
-        const insertCount = lastDestination - rowCount + 1;
+        const insertCount = Math.max(lastDestination - rowCount + 1, 0);
         if (insertCount > 0) {
             const height = worksheet.getRowManager().getRowHeight(range.startRow - 1);
             const insertParams: IInsertRowMutationParams = {
@@ -136,6 +132,15 @@ export const InsertRangeMoveDownCommand: ICommand = {
             redoMutations.push({ id: InsertRowMutation.id, params: insertParams });
             undoMutations.push({ id: RemoveRowMutation.id, params: InsertRowMutationUndoFactory(accessor, insertParams) });
         }
+
+        const { redo: insertRangeRedo, undo: insertRangeUndo } = buildInsertRangeMutations(
+            accessor,
+            insertRangeMutationParams,
+            {
+                maxRow: rowCount + insertCount - 1,
+                lastOccupiedIndex: lastOccupiedRow,
+            }
+        );
 
         redoMutations.push(...insertRangeRedo);
 

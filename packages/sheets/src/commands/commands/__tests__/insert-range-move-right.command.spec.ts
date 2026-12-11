@@ -15,8 +15,8 @@
  */
 
 import type { ICellData, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import { ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MergeCellController } from '../../../controllers/merge-cell.controller';
 import { RefRangeService } from '../../../services/ref-range/ref-range.service';
 import { AddWorksheetMergeMutation } from '../../mutations/add-worksheet-merge.mutation';
@@ -134,5 +134,52 @@ describe('InsertRangeMoveRightCommand', () => {
         })).toBe(true);
         expect(watched).toEqual([{ startRow: 0, endRow: 0, startColumn: 3, endColumn: 3 }]);
         expect(worksheet.getColumnCount()).toBe(6);
+    });
+
+    it('scans only occupied cells when shifting an empty band on a sparse sheet', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    rowCount: 50002,
+                    columnCount: 16384,
+                    cellData: { 50000: { 16383: { v: 7 } } },
+                },
+            },
+        });
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        for (const command of [
+            InsertRangeMoveRightCommand,
+            InsertColMutation,
+            RemoveColMutation,
+            MoveRangeMutation,
+            SetRangeValuesMutation,
+            SetSelectionsOperation,
+        ]) {
+            commands.registerCommand(command);
+        }
+
+        const worksheet = bed.sheet.getActiveSheet()!;
+        const cellMatrix = worksheet.getCellMatrix();
+        const getSliceSpy = vi.spyOn(cellMatrix, 'getSlice');
+        const getValueSpy = vi.spyOn(cellMatrix, 'getValue');
+
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 49999, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+
+        expect(worksheet.getColumnCount()).toBe(16384);
+        expect(worksheet.getCellRaw(50000, 16383)?.v).toBe(7);
+        expect(getSliceSpy).not.toHaveBeenCalled();
+        expect(getValueSpy.mock.calls.length).toBeLessThan(200_000);
+        const redoMutations = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations ?? [];
+        expect(redoMutations.some(({ id }) => id === MoveRangeMutation.id)).toBe(false);
     });
 });

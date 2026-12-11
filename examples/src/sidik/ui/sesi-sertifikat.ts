@@ -77,6 +77,70 @@ function buatSaring(label: string, semua: string, pilihan: ReadonlyArray<{ nilai
     return { label: bungkus, pilih };
 }
 
+let nomorDaftarCari = 0;
+
+/**
+ * A filter that asks the server while the user types (the `search` of the list route), instead of holding a fixed first
+ * page. Picking a suggestion sets the id; clearing the text clears the filter. Suggestions are text-only (`datalist`).
+ */
+function buatCariPilih(
+    label: string,
+    petunjuk: string,
+    cariServer: (q: string) => Promise<ReadonlyArray<{ id: number; teks: string }>>
+): { label: HTMLElement; pasang: (onPilih: (id: string) => void) => void } {
+    nomorDaftarCari += 1;
+    const bungkus = el('label', 'sidik-kelola-saring sidik-kecil sidik-teks2', `${label} `);
+    const input = el('input');
+    input.type = 'search';
+    input.placeholder = petunjuk;
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', `${label}: ${petunjuk}`);
+    const daftar = el('datalist');
+    daftar.id = `sidik-cari-pilih-${nomorDaftarCari}`;
+    input.setAttribute('list', daftar.id);
+    bungkus.append(input, daftar);
+    const peta = new Map<string, number>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let urut = 0;
+    return {
+        label: bungkus,
+        pasang(onPilih) {
+            input.addEventListener('input', () => {
+                const teks = input.value.trim();
+                const id = peta.get(teks);
+                if (id !== undefined) {
+                    onPilih(String(id));
+                    return;
+                }
+                if (teks === '') {
+                    onPilih('');
+                    return;
+                }
+                if (timer !== undefined) {
+                    clearTimeout(timer);
+                }
+                timer = setTimeout(() => {
+                    timer = undefined;
+                    urut += 1;
+                    const saya = urut;
+                    cariServer(teks).then((hasil) => {
+                        if (saya !== urut) {
+                            return;
+                        }
+                        peta.clear();
+                        daftar.replaceChildren(...hasil.map((h) => {
+                            peta.set(h.teks, h.id);
+                            const o = el('option');
+                            o.value = h.teks;
+                            return o;
+                        }));
+                    }, () => undefined);
+                }, JEDA_CARI_SESI_MS);
+            });
+        },
+    };
+}
+
 /** The "Sesi & sertifikat" screen: a list with search and filters, and one session with its readings and certificate. */
 export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat {
     const dialog = createPenampungDialog();
@@ -96,7 +160,6 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     let pelangganId = '';
     let data: IHalamanServer<ISesiRingkas> | undefined;
     let timerCari: ReturnType<typeof setTimeout> | undefined;
-    let pilihanDimuat = false;
 
     // ---------- list ----------
     const kepala = el('div', 'sidik-kelola-kepala');
@@ -109,8 +172,8 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     wadahCari.append(icon(IKON.cari, 18), inputCari);
 
     const saringStatus = buatSaring('Status', 'Semua status', STATUS_SESI);
-    const saringAlat = buatSaring('Alat', 'Semua alat', []);
-    const saringPelanggan = buatSaring('Pelanggan', 'Semua pelanggan', []);
+    const saringAlat = buatCariPilih('Alat', 'Cari nama atau nomor seri', async (q) => (await opsi.client.alat({ search: q, per_page: 10 })).data.map((a) => ({ id: a.id, teks: `${a.nama_alat} (${a.serial_number})` })));
+    const saringPelanggan = buatCariPilih('Pelanggan', 'Cari nama pelanggan', async (q) => (await opsi.client.pelanggan({ search: q, per_page: 10 })).data.map((p) => ({ id: p.id, teks: p.nama })));
     const teksStatus = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     teksStatus.setAttribute('role', 'status');
     const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
@@ -225,31 +288,6 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
         }
     }
 
-    async function muatPilihan(): Promise<void> {
-        if (pilihanDimuat || !boleh()) {
-            return;
-        }
-        pilihanDimuat = true;
-        try {
-            const [alat, pelanggan] = await Promise.all([opsi.client.alat({ per_page: 100 }), opsi.client.pelanggan({ per_page: 100 })]);
-            if (disposed) {
-                return;
-            }
-            const isiPilih = (pilih: HTMLSelectElement, butir: ReadonlyArray<{ id: number; teks: string }>): void => {
-                for (const b of butir) {
-                    const o = el('option', undefined, b.teks);
-                    o.value = String(b.id);
-                    pilih.append(o);
-                }
-            };
-            isiPilih(saringAlat.pilih, alat.data.map((a) => ({ id: a.id, teks: `${a.nama_alat} (${a.serial_number})` })));
-            isiPilih(saringPelanggan.pilih, pelanggan.data.map((p) => ({ id: p.id, teks: p.nama })));
-        } catch (error) {
-            pilihanDimuat = false;
-            opsi.tanganiKedaluwarsa(error);
-        }
-    }
-
     function ubahKueri(): void {
         halaman = 1;
         void muat();
@@ -272,12 +310,12 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
         status = saringStatus.pilih.value;
         ubahKueri();
     });
-    saringAlat.pilih.addEventListener('change', () => {
-        alatId = saringAlat.pilih.value;
+    saringAlat.pasang((id) => {
+        alatId = id;
         ubahKueri();
     });
-    saringPelanggan.pilih.addEventListener('change', () => {
-        pelangganId = saringPelanggan.pilih.value;
+    saringPelanggan.pasang((id) => {
+        pelangganId = id;
         ubahKueri();
     });
     muatUlang.addEventListener('click', () => {
@@ -632,7 +670,6 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
             gambarDaftar(false);
         },
         aktif() {
-            void muatPilihan();
             void muat();
         },
         dispose() {

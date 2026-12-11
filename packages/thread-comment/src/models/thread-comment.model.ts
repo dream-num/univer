@@ -15,9 +15,8 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
-import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import {
+    dateKit,
     Disposable,
     Inject,
     IUniverInstanceService,
@@ -26,6 +25,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
+import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { IThreadCommentDataSourceService } from '../services/tc-datasource.service';
 import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
 
@@ -88,6 +89,28 @@ export interface IThreadInfo {
     children: IThreadComment[];
     /** Unique user IDs participating in the root and reply tree. */
     relativeUsers: Set<string>;
+}
+
+/** Legacy wall-clock dates may have minute precision. Keep their relative order on ties. */
+function chronologicalReplies(children: IThreadComment[]): IThreadComment[] {
+    if (children.length < 2) {
+        return children;
+    }
+    const dated = children.map((comment) => {
+        const precise = Number.isFinite(comment.createTimestamp);
+        const time = precise ? comment.createTimestamp! : dateKit(comment.dT || null).valueOf();
+        return { comment, precise, time: Number.isFinite(time) ? time : Infinity };
+    });
+    dated.sort((left, right) => {
+        if (left.time !== right.time) {
+            return left.time - right.time;
+        }
+        if (left.precise && right.precise) {
+            return left.comment.id.localeCompare(right.comment.id);
+        }
+        return Number(left.precise) - Number(right.precise);
+    });
+    return dated.map(({ comment }) => comment);
 }
 
 export class ThreadCommentModel extends Disposable {
@@ -466,7 +489,7 @@ export class ThreadCommentModel extends Disposable {
 
         return {
             root,
-            children,
+            children: chronologicalReplies(children),
             relativeUsers,
             unitId,
             subUnitId,
@@ -582,7 +605,7 @@ export class ThreadCommentModel extends Disposable {
             });
             threadInfos.forEach((thread) => {
                 if (thread.root) {
-                    threads.push({ ...thread, root: thread.root });
+                    threads.push({ ...thread, root: thread.root, children: chronologicalReplies(thread.children) });
                 }
             });
         });

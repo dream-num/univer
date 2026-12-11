@@ -205,6 +205,7 @@ export class ThreadCommentFacadeService {
     createCommentAsync(options: ICreateThreadCommentOptions): Promise<boolean> {
         const id = options.id ?? generateRandomId();
         const threadId = options.threadId ?? id;
+        const created = options.dateTime ?? new Date();
         const personId = options.personId ?? this._userManagerService.getCurrentUser().userID;
 
         return this._commandService.executeCommand(AddCommentCommand.id, {
@@ -218,7 +219,8 @@ export class ThreadCommentFacadeService {
                 ref: serializeThreadCommentAnchor(options.anchor),
                 text: normalizeThreadCommentContent(options.content),
                 attachments: options.attachments ?? [],
-                dT: getDT(options.dateTime),
+                dT: getDT(created),
+                createTimestamp: created.getTime(),
                 authorName: options.authorName,
                 personId,
             },
@@ -231,6 +233,7 @@ export class ThreadCommentFacadeService {
             return Promise.resolve(false);
         }
 
+        const created = options.dateTime ?? new Date();
         return this._commandService.executeCommand(AddCommentCommand.id, {
             unitId: options.unitId,
             subUnitId: options.subUnitId,
@@ -244,7 +247,8 @@ export class ThreadCommentFacadeService {
                 ref: root.ref,
                 text: normalizeThreadCommentContent(options.content),
                 attachments: options.attachments ?? [],
-                dT: getDT(options.dateTime),
+                dT: getDT(created),
+                createTimestamp: created.getTime(),
                 authorName: options.authorName,
                 personId: options.personId ?? this._userManagerService.getCurrentUser().userID,
             },

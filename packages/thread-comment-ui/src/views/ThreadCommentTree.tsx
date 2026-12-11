@@ -83,6 +83,7 @@ export interface IThreadCommentTreeProps {
 export interface IThreadCommentItemProps {
     item: IThreadComment;
     replyTarget?: IThreadComment;
+    hideReply?: boolean;
     unitId: string;
     subUnitId: string;
     onEditingChange?: (editing: boolean) => void;
@@ -130,7 +131,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const authzService = useDependency(IThreadCommentAuthzService);
     const canEdit = authzService.canWrite('update', item);
     const canDelete = authzService.canWrite('delete', item);
-    const canReply = authzService.canWrite('reply', item);
+    const canReply = !props.hideReply && authzService.canWrite('reply', item);
     const [showReply, setShowReply] = useState(false);
     const uiConfig = useConfigValue<IUniverUIConfig>(UI_PLUGIN_CONFIG_KEY);
     const avatarFallback = uiConfig?.avatarFallback;
@@ -556,6 +557,11 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
 
     const subUnitName = getSubUnitName(comments?.root.subUnitId ?? subUnitId);
     const editorVisible = showEdit && !editingId && !resolved && canComment;
+    useEffect(() => {
+        if (!editorVisible) {
+            replyToCommentId.current = undefined;
+        }
+    }, [editorVisible]);
     const title = `${displayRef ?? refStr ?? comments?.root.ref ?? ''}${subUnitName ? ' · ' : ''}${subUnitName}`;
     const resolveLabel = localeService.t<LocaleKey>(resolved
         ? 'thread-comment-ui.item.markUnresolved'
@@ -691,6 +697,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                             unitId={unitId}
                             subUnitId={subUnitId}
                             item={item}
+                            hideReply={Boolean(editingId)}
                             replyTarget={item.replyToCommentId ? commentsById.get(item.replyToCommentId) : undefined}
                             key={item.id}
                             isRoot={item.id === comments?.root.id}
@@ -745,10 +752,12 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         subUnitId={subUnitId}
                         editorId={threadCommentEditorId}
                         onSave={async ({ text, attachments }) => {
+                            const created = new Date();
                             const comment: IThreadComment = {
                                 text,
                                 attachments,
-                                dT: getDT(),
+                                dT: getDT(created),
+                                createTimestamp: created.getTime(),
                                 id: generateRandomId(),
                                 ref: refStr!,
                                 personId: currentUser?.userID ?? '',

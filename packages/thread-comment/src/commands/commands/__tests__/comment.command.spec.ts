@@ -360,13 +360,14 @@ describe('Thread comment commands', () => {
         for (const comment of [root, other]) {
             threadCommentModel.addComment(location.unitId, location.subUnitId, comment);
         }
-        for (const id of ['first', 'second']) {
-            await facade.replyCommentAsync({ ...location, threadId: root.id, id, personId: 'B', content: id });
+        for (const [id, timestamp] of [['first', 1000], ['second', 1001]] as const) {
+            await facade.replyCommentAsync({ ...location, threadId: root.id, id, personId: 'B', content: id, dateTime: new Date(timestamp) });
         }
         const reply = { ...location, id: 'answer', threadId: root.id, replyToCommentId: 'second', personId: 'C', content: 'Answer' };
         await expect(facade.replyCommentAsync({ ...reply, replyToCommentId: other.id })).rejects.toThrow('reply target');
         await expect(facade.replyCommentAsync(reply)).resolves.toBe(true);
         const children = facade.getComments().find((thread) => thread.threadId === root.id)!.children;
+        expect(children[0]).toMatchObject({ id: 'first', createTimestamp: 1000 });
         expect(children[0].replyToCommentId).toBeUndefined();
         expect(children[2]).toMatchObject({ id: 'answer', parentId: root.id, replyToCommentId: 'second' });
 

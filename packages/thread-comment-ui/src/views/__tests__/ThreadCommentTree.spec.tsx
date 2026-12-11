@@ -63,10 +63,11 @@ import {
     UpdateCommentMutation,
 } from '@univerjs/thread-comment';
 import { ComponentManager, IShortcutService, ISidebarService, RediContext, USER_INFO_COMPONENT } from '@univerjs/ui';
-import { act } from 'react';
+import { act, forwardRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
@@ -386,6 +387,7 @@ function createComment(overrides: Partial<IThreadComment>): IThreadComment {
         children: overrides.children,
         mentions: overrides.mentions,
         parentId: overrides.parentId,
+        createTimestamp: overrides.createTimestamp,
         resolved: overrides.resolved,
         updateT: overrides.updateT,
         updated: overrides.updated,
@@ -827,13 +829,14 @@ describe('ThreadCommentTree', () => {
         const testBed = createTreeTestBed();
         addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread', ref: 'A1' }));
 
-        for (const id of ['first', 'second']) {
-            testBed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({ id, parentId: 'root-thread', threadId: 'root-thread' }));
+        for (const [id, createTimestamp] of [['second', 1001], ['first', 1000]] as const) {
+            testBed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({ id, createTimestamp, parentId: 'root-thread', threadId: 'root-thread' }));
         }
         const rendered = renderDefaultTree(testBed.injector, 'root-thread');
         root = rendered.root;
         container = rendered.container;
 
+        expect(Array.from(container.querySelectorAll<HTMLElement>('[data-comment-id]'), (row) => row.dataset.commentId)).toEqual(['root-thread', 'first', 'second']);
         await act(async () => {
             container!.querySelector('[data-comment-id="second"]')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
             await waitForFrame();
@@ -871,6 +874,65 @@ describe('ThreadCommentTree', () => {
         expect(container.textContent).toContain('Reply from tree');
         expect(TestState.addedComments).toHaveLength(1);
         expect(TestState.addedComments[0].parentId).toBe('root-thread');
+    });
+
+    it.each(['submit', 'collapse', 'edit'])('scopes the selected reply to the active composer across %s', async (action) => {
+        const testBed = createTreeTestBed();
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread' }));
+        const HostEditor = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>(({ onSave, onCancel }) => (
+            <div>
+                <button type="button" onClick={() => onSave?.({ text: { dataStream: 'Generic reply\r\n' } })}>Send draft</button>
+                <button type="button" onClick={onCancel}>Cancel draft</button>
+            </div>
+        ));
+        function CollapsibleTree() {
+            const [showEdit, setShowEdit] = useState(false);
+            return (
+                <>
+                    <button type="button" onClick={() => setShowEdit(false)}>Collapse</button>
+                    <ThreadCommentTree
+                        id="root-thread"
+                        unitId={UNIT_ID}
+                        subUnitId={SHEET_ID}
+                        type={UniverInstanceType.UNIVER_SHEET}
+                        getSubUnitName={() => ''}
+                        location={ThreadCommentTreeLocation.PANEL}
+                        EditorComponent={HostEditor}
+                        showEdit={showEdit}
+                        onClick={() => setShowEdit(true)}
+                    />
+                </>
+            );
+        }
+        const rendered = renderTree(testBed.injector, <CollapsibleTree />);
+        root = rendered.root;
+        container = rendered.container;
+        const row = getRootCommentItem(container, 'root-thread');
+        act(() => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+        await act(async () => {
+            getReplyAction(container!, 'root-thread').click();
+            await waitForFrame();
+        });
+        if (action === 'collapse') {
+            act(() => getButton(container!, 'Collapse').click());
+            act(() => row.click());
+        } else if (action === 'edit') {
+            act(() => getMoreAction(container!, 'root-thread').click());
+            await act(async () => {
+                getButton(document.body, 'thread-comment-ui.item.edit').click();
+                await waitForFrame();
+            });
+            expect(container!.querySelector('button[aria-label="thread-comment-ui.item.reply"]')).toBeNull();
+            act(() => getButton(container!, 'Cancel draft').click());
+        }
+
+        await act(async () => {
+            getButton(container!, 'Send draft').click();
+            await waitForTreeRefresh();
+        });
+        const children = testBed.threadCommentModel.getThread(UNIT_ID, SHEET_ID, 'root-thread')?.children;
+        expect(children).toHaveLength(1);
+        expect(children?.[0].replyToCommentId).toBe(action === 'submit' ? 'root-thread' : undefined);
     });
 
     it('awaits a product-handled root add and closes the temporary thread without adding it twice', async () => {

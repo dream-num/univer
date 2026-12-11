@@ -26,6 +26,8 @@ export interface IBaseComment {
     id: string;
     threadId: string;
     dT: string;
+    /** Creation time in Unix milliseconds, when available. */
+    createTimestamp?: number;
     updateT?: string;
     personId: string;
     /** Display-only fallback when the author profile cannot be resolved. Never used for permissions. */

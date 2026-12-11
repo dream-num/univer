@@ -17,7 +17,13 @@
 import type { IAccessor, ICommand } from '@univerjs/core';
 import type { ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
 import { CommandType, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
-import { RemoveDefinedNameMutation, SetDefinedNameMutation, SetDefinedNameMutationFactory } from '@univerjs/engine-formula';
+import {
+    IDefinedNamesService,
+    RemoveDefinedNameMutation,
+    SetDefinedNameMutation,
+    SetDefinedNameMutationFactory,
+} from '@univerjs/engine-formula';
+import { hasDefinedNameConflict } from '../../basics/defined-name-utils';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 
 /**
@@ -33,7 +39,9 @@ export const SetDefinedNameCommand: ICommand = {
         const undoRedoService = accessor.get(IUndoRedoService);
         const sheetInterceptorService = accessor.get(SheetInterceptorService);
 
-        if (!params) return false;
+        if (!params || hasDefinedNameConflict(accessor.get(IDefinedNamesService), params.name, params)) {
+            return false;
+        }
 
         const newDefinedNameMutationParams: ISetDefinedNameMutationParam = {
             ...params,

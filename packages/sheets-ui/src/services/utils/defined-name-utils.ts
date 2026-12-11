@@ -75,7 +75,7 @@ export function resolveDefinedNameBoxAction(params: IResolveDefinedNameBoxAction
         return { type: DefinedNameBoxActionType.Noop };
     }
 
-    const definedName = definedNamesService.getValueByName(unitId, inputValue);
+    const definedName = definedNamesService.getValueByName(unitId, inputValue, worksheet?.getSheetId());
     if (definedName) {
         return {
             type: DefinedNameBoxActionType.FocusDefinedName,

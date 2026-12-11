@@ -14,24 +14,19 @@
  * limitations under the License.
  */
 
-import type { ICellData, Injector, Nullable, Workbook } from '@univerjs/core';
+import type { Injector } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import { ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { ICommandService, LocaleService, LocaleType } from '@univerjs/core';
 import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
-import { RemoveDefinedNameCommand, SetDefinedNameCommand } from '@univerjs/sheets';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { RemoveDefinedNameCommand } from '../../commands/commands/remove-defined-name.command';
+import { SetDefinedNameCommand } from '../../commands/commands/set-defined-name.command';
 import { createFacadeTestBed } from './create-test-bed';
 
 describe('Test FDefinedName', () => {
     let get: Injector['get'];
     let commandService: ICommandService;
     let univerAPI: FUniver;
-    let getValueByPosition: (
-        startRow: number,
-        startColumn: number,
-        endRow: number,
-        endColumn: number
-    ) => Nullable<ICellData>;
 
     beforeEach(() => {
         const testBed = createFacadeTestBed();
@@ -43,18 +38,6 @@ describe('Test FDefinedName', () => {
         commandService.registerCommand(SetDefinedNameMutation);
         commandService.registerCommand(RemoveDefinedNameMutation);
         commandService.registerCommand(SetDefinedNameCommand);
-
-        getValueByPosition = (
-            startRow: number,
-            startColumn: number,
-            endRow: number,
-            endColumn: number
-        ): Nullable<ICellData> =>
-            get(IUniverInstanceService)
-                .getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)
-                ?.getSheetBySheetId('sheet1')
-                ?.getRange(startRow, startColumn, endRow, endColumn)
-                .getValue();
     });
 
     it('defined name insertDefinedName', () => {
@@ -95,11 +78,33 @@ describe('Test FDefinedName', () => {
         expect(definedName?.getComment()).eq('test comment');
     });
 
-    it('defined name updateDefinedName', () => {
-        const activeSpreadsheet = univerAPI.getActiveWorkbook()!;
-        const sheet = activeSpreadsheet.getActiveSheet();
-        sheet.insertDefinedName('test11', 'A1');
-        expect(activeSpreadsheet.getDefinedName('test11')?.getLocalSheetId()).eq(sheet.getSheetId());
+    it('rejects collisions in the target scope without changing the original definition', () => {
+        const workbook = univerAPI.createWorkbook({
+            id: 'regions',
+            sheetOrder: ['shanghai', 'beijing'],
+            sheets: { shanghai: { id: 'shanghai', name: 'Shanghai' }, beijing: { id: 'beijing', name: 'Beijing' } },
+        });
+        const locale = get(LocaleService);
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const [shanghai, beijing] = workbook.getSheets();
+        shanghai.insertDefinedName('Revenue', 'Shanghai!$A$1');
+        beijing.insertDefinedName('Revenue', 'Beijing!$A$1');
+        const local = beijing.getDefinedNames()[0];
+        const pending = local.toBuilder().setScopeToWorkbook().build();
+        workbook.insertDefinedNameBuilder({ ...pending, localSheetId: undefined, id: 'legacy-global' });
+
+        expect(workbook.getDefinedNames()).toHaveLength(3);
+        local.setName('revenue');
+        expect(() => local.setScopeToWorksheet(shanghai)).toThrow('Name already exists');
+        expect(() => local.setScopeToWorkbook()).toThrow('Name already exists');
+        expect(() => workbook.updateDefinedNameBuilder(pending)).toThrow('Name already exists');
+        expect(() => beijing.insertDefinedName('REVENUE', 'B2')).toThrow('Name already exists');
+        beijing.insertDefinedName('Profit', 'B2');
+        expect(() => local.setName('PROFIT')).toThrow('Name already exists');
+        expect(local.getLocalSheetId()).toBe(beijing.getSheetId());
+        expect(local.getName()).toBe('revenue');
+        expect(beijing.getDefinedNames().map((item) => item.getName()).sort()).toEqual(['Profit', 'revenue']);
     });
 
     it('defined names can be maintained as workbook and worksheet level business aliases', () => {

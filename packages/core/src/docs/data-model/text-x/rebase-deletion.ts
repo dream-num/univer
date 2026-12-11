@@ -91,7 +91,7 @@ function movePieces(pieces: IDeletionPiece[], changes: TextXAction[]): IDeletion
 function closeGap(pieces: IDeletionPiece[], text: TextXAction[]): IDeletionPiece[] {
     const result: IDeletionPiece[] = [];
     for (const part of movePieces(pieces, text)) {
-        const last = result.at(-1);
+        const last = result[result.length - 1];
         if (!last || last.revision.at.offset !== part.revision.at.offset) {
             result.push(part);
             continue;
@@ -176,7 +176,8 @@ export function splitDeletionHistory(projected: TextXAction[], undo: TextXAction
     }
     const input = old.find((entry) => entry.revision?.kind === 'insert');
     const removed = next.find((entry) => entry.revisionId === input?.revisionId && entry.revision === null);
-    const active = withoutRevisionUpdates(undo).filter((a) => a.len).at(-1);
+    const actions = withoutRevisionUpdates(undo).filter((a) => a.len);
+    const active = actions[actions.length - 1];
     if (!input || input.revision?.kind !== 'insert' || input.revision.moveId || old.length !== prior.length + 1 ||
         !removed || active?.t !== TextXActionType.DELETE || !active.body) {
         return;

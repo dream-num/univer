@@ -27,7 +27,7 @@ import {
     PositionedObjectLayoutType,
     TextXActionType,
 } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { buildFragmentDeleteEdit, validateDocumentReviewSubmission } from '../../../services/doc-review.service';
 import { RichTextEditingMutation } from '../../mutations/core-editing.mutation';
@@ -53,8 +53,15 @@ it('reassigns only the deleted glyph, preserving its nested ownership, undo and 
         const submission = { kind: 'suggest' as const, fragmentDelete: target, revisionIds, date, author: writer };
         validateDocumentReviewSubmission(bed.doc, '', wire, submission, writer.id);
         expect(() => validateDocumentReviewSubmission(bed.doc, '', wire, { ...submission, fragmentDelete: { ...target, start: 0 } }, writer.id)).toThrow();
-        const overlap = buildFragmentDeleteEdit(bed.doc, '', { ...target, start: 0, end: 1 }, writer, date, () => 'other')!;
-        expect(() => JSONX.transform(edit.actions, overlap.actions, 'left')).toThrow(/concurrently/);
+        const hasOwn = vi.spyOn(Object, 'hasOwn').mockImplementation(() => {
+            throw new Error('Object.hasOwn unavailable');
+        });
+        try {
+            const overlap = buildFragmentDeleteEdit(bed.doc, '', { ...target, start: 0, end: 1 }, writer, date, () => 'other')!;
+            expect(() => JSONX.transform(edit.actions, overlap.actions, 'left')).toThrow(/concurrently/);
+        } finally {
+            hasOwn.mockRestore();
+        }
         const inverse = JSONX.invertWithDoc(edit.actions, bed.doc.getSnapshot());
         bed.doc.apply(edit.actions);
         expect(bed.doc.getBody()?.revisions).toMatchObject({

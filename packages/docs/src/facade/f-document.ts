@@ -275,10 +275,12 @@ export class FDocument extends FBaseInitialable {
             if (sourceSpans.length) displayed.sourceSpans = sourceSpans;
         }
         const decide = (decision: 'accept' | 'reject'): boolean => {
-            const latest = this.getBody(segmentId);
-            const pending = members.filter((id) => latest.revisions?.[id]);
-            if (pending.length && (pending.length !== members.length || getDocumentReviewCardContent(latest, members) !== content)) {
-                throw new Error('Refresh the changed revision before reviewing it.');
+            const latest = this._documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+            if (latest) {
+                const pending = members.filter((id) => latest.revisions?.[id]);
+                if (pending.length && (pending.length !== members.length || getDocumentReviewCardContent(latest, members) !== content)) {
+                    throw new Error('Refresh the changed revision before reviewing it.');
+                }
             }
             return this._commandService.syncExecuteCommand(ReviewDocumentRevisionCommand.id, {
                 kind: 'decision',

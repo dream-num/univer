@@ -42,11 +42,9 @@ describe('Test set worksheet name commands', () => {
 
     describe('set worksheet name', () => {
         describe('set worksheet name', async () => {
-            it('correct situation: ', async () => {
+            it('keeps the previous rename undoable when another sheet already owns the requested name', async () => {
                 const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-                if (!workbook) {
-                    throw new Error('This is an error');
-                }
+                workbook.addWorksheet('report', 1, { name: 'Report' });
 
                 expect(
                     await commandService.executeCommand(SetWorksheetNameCommand.id, {
@@ -57,6 +55,13 @@ describe('Test set worksheet name commands', () => {
                 ).toBeTruthy();
 
                 expect(workbook.getSheetBySheetId('sheet1')?.getConfig().name).toEqual('new name');
+
+                expect(await commandService.executeCommand(SetWorksheetNameCommand.id, {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    name: 'REPORT',
+                })).toBe(false);
+                expect(workbook.getSheetsName()).toEqual(['new name', 'Report']);
 
                 // undo;
                 expect(await commandService.executeCommand(UndoCommand.id)).toBeTruthy();

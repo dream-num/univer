@@ -292,7 +292,7 @@ export function revisionsAfterActions(doc: IDocumentBody, actions: TextXAction[]
         size + (action.t === TextXActionType.INSERT ? action.len : action.t === TextXActionType.DELETE ? -action.len : 0), doc.dataStream.length);
     for (const update of updates) {
         validateUpdate(update, length);
-        if (update.createsSplit && doc.revisions && Object.hasOwn(doc.revisions, update.revisionId)) {
+        if (update.createsSplit && doc.revisions && Object.prototype.hasOwnProperty.call(doc.revisions, update.revisionId)) {
             throw new Error('Duplicate split deletion identity.');
         }
     }

@@ -19,6 +19,7 @@ import type { IDocumentBody, IDocumentData, IDrawingParam } from '../../../../ty
 import type { DocumentDataModel } from '../../document-data-model';
 import type { JSONXActions } from '../../json-x/json-x';
 import { createParagraphId } from '../../../paragraph-id';
+import { getDrawingTextSegmentId } from '../../drawing-text';
 import { JSONX } from '../../json-x/json-x';
 import { DataStreamTreeTokenType } from '../../types';
 import { TextXActionType } from '../action-types';
@@ -104,24 +105,44 @@ export function removeDrawingsById(
     const prefix = footnote ? ['notes', segmentId] : [];
     const drawings = source.drawings ?? {};
     const drawingOrder = source.drawingsOrder ?? [];
-    // A live reference to a group member also needs its ancestors and the other members of that group.
-    const kept = new Set<string>();
-    for (const retainedId of retained) {
-        let id: string | undefined = retainedId;
-        while (id && !kept.has(id)) {
-            kept.add(id);
-            id = drawings[id]?.groupId;
+    const children = new Map<string, string[]>();
+    const textBoxes: string[] = [];
+    function addChild(owner: string, child: string) {
+        const list = children.get(owner);
+        if (list) list.push(child);
+        else children.set(owner, [child]);
+    }
+    for (const drawing of Object.values(drawings)) {
+        const { drawingId, groupId, textBox } = drawing;
+        if (groupId) addChild(groupId, drawingId);
+        if (!textBox) continue;
+        textBoxes.push(drawingId);
+        // The caller already collected the edited story after the selection or decision.
+        if (getDrawingTextSegmentId(drawingId) === segmentId) continue;
+        const addBlocks = (body: IDocumentBody) => {
+            for (const block of body.customBlocks ?? []) {
+                if (!block.noteType) addChild(drawingId, block.blockId);
+            }
+        };
+        addBlocks(textBox.body);
+        for (const revision of Object.values(textBox.body.revisions ?? {})) {
+            if ('fragment' in revision) addBlocks(revision.fragment);
         }
     }
-    let previousSize = -1;
-    const groups = Object.values(drawings).filter((drawing) => drawing.groupId);
-    while (previousSize !== removedIds.size + kept.size) {
-        previousSize = removedIds.size + kept.size;
-        for (const drawing of groups) {
-            if (removedIds.has(drawing.groupId!)) removedIds.add(drawing.drawingId);
-            if (kept.has(drawing.groupId!)) kept.add(drawing.drawingId);
+    // Set iteration also visits newly discovered children, including nested text boxes and groups.
+    function expand(ids: Set<string>, keepAncestors: boolean) {
+        for (const id of ids) {
+            for (const child of children.get(id) ?? []) ids.add(child);
+            const parent = drawings[id]?.groupId;
+            if (keepAncestors && parent) ids.add(parent);
         }
     }
+    expand(removedIds, false);
+    const kept = new Set(retained);
+    for (const id of textBoxes) {
+        if (!removedIds.has(id)) kept.add(id);
+    }
+    expand(kept, true);
     const blockIds = [...removedIds].filter((id) => !kept.has(id)).sort((left, right) => drawingOrder.indexOf(right) - drawingOrder.indexOf(left));
     const jsonX = JSONX.getInstance();
     const actions: JSONXActions[] = [];

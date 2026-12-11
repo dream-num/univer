@@ -56,7 +56,7 @@ export function getTableFormatPositions(body: IDocumentBody, id: string): ITable
         else if (token === Token.TABLE_END) depth--;
         else if (depth === 1 && token === Token.TABLE_ROW_START) rows.push({ start: index, end: index, cells: [] });
         else if (depth === 1 && token === Token.TABLE_ROW_END && rows.length) rows[rows.length - 1].end = index + 1;
-        else if (depth === 1 && token === Token.TABLE_CELL_START) rows.at(-1)?.cells.push(index);
+        else if (depth === 1 && token === Token.TABLE_CELL_START) rows[rows.length - 1]?.cells.push(index);
     }
     return { table: ref.startIndex, rows };
 }
@@ -113,7 +113,7 @@ export function getDeletedCellControlEffect(body: IDocumentBody, revision: IDocu
     const placeholder = '     ';
     const shift = placeholder.length - text.length;
     const singleRow = positions.rows.length === 1;
-    const placement = singleRow ? 'row' : row === positions.rows.at(-1) ? 'table' : 'block';
+    const placement = singleRow ? 'row' : row === positions.rows[positions.rows.length - 1] ? 'table' : 'block';
     const container = { ...block, startIndex: singleRow ? row.start : table.startIndex, endIndex: (singleRow ? row.end - 1 : table.endIndex) + shift, properties: { ...block.properties, placement } };
     const run = body.textRuns?.find((r) => r.st <= start + 1 && r.ed > start + 1);
     const range = (r: typeof cell, showingPlaceholder: boolean) => ({ ...r, startIndex: start + 1, endIndex: start + placeholder.length, properties: { ...r.properties, placement: 'inline', ...(showingPlaceholder && { showingPlaceholder: true }) } });

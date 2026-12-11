@@ -676,7 +676,7 @@ function applyReviewedTableChanges(
 
 function replayArchivedDecision(
     review: IDocumentReview,
-    body: IDocumentBody,
+    body: IDocumentBody | undefined,
     segmentId: string,
     submission: Extract<IDocumentReviewSubmission, { kind: 'decision' }>,
     archived: NonNullable<IDocumentReview['decisions']>[string]
@@ -688,7 +688,7 @@ function replayArchivedDecision(
             !Tools.diffValue(archived.groupRevisionIds, submission.groupRevisionIds) ||
             !archived.groupRevisionIds.every((id) => {
                 const member = review.decisions?.[id];
-                return !body.revisions?.[id] && member?.result === archived.result && (member.segmentId ?? '') === segmentId;
+                return !body?.revisions?.[id] && member?.result === archived.result && (member.segmentId ?? '') === segmentId;
             }))) {
         throw new Error('Conflicting revision group decision.');
     }
@@ -715,12 +715,12 @@ export function buildDocumentReviewActions(
     const decided = archived && (archived.segmentId ?? '') === segmentId;
     if (!pending && !decided) throw new Error('Unknown document revision.');
     if (submission.kind === 'reply') return buildReviewReply(snapshot, submission);
-    if (!body) throw new Error('Unknown document revision.');
-
-    const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
     if (!pending && archived) {
         return replayArchivedDecision(review!, body, segmentId, submission, archived);
     }
+    if (!body) throw new Error('Unknown document revision.');
+
+    const result = submission.decision === 'accept' ? 'accepted' : 'rejected';
     const revision = body.revisions![revisionId];
     const note = snapshot.notes?.[segmentId];
     const members = getReviewDecisionMembers(snapshot, segmentId, body, revision, submission);
@@ -885,7 +885,7 @@ export function buildFragmentDeleteEdit(document: DocumentDataModel, segmentId: 
     const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
     const revisions = body?.revisions;
     const { revisionId, start, end } = target;
-    const revision = revisions && Object.hasOwn(revisions, revisionId) ? revisions[revisionId] : undefined;
+    const revision = revisions && Object.prototype.hasOwnProperty.call(revisions, revisionId) ? revisions[revisionId] : undefined;
     if (!body || !revisions || revision?.kind !== 'delete' || revision.moveId || revision.commentReferenceId || revision.previousFieldCache ||
         (revision.author.id ? revision.author.id === author.id : revision.author.name === author.name)) {
         return;

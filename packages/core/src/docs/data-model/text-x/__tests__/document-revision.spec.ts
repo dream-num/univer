@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces';
 import type { TextXAction } from '../action-types';
 import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces';
@@ -286,6 +286,19 @@ describe('tracked document text', () => {
         const result = converge(body, decision, track(body, insert(2, '!'), 'B'), priority);
         expect(result.dataStream).toBe('甲!乙\r\n');
         expect(result.revisions).toEqual({ B1: expect.objectContaining({ spans: [{ start: 1, end: 2 }] }) });
+    });
+
+    it('rebases the stored deletion ranges in an undo when a peer types before the deleted text', () => {
+        const body = { dataStream: 'Review' };
+        const deletion = track(body, remove(0, 1), 'alice');
+        const peer = insert(0, 'peer');
+        const undo = TextX.invert(TextX.makeInvertible(deletion, structuredClone(body)));
+        const committed = TextX.transform(deletion, peer, 'right');
+        const afterPeer = TextX.apply(structuredClone(body), peer);
+        const expected = TextX.invert(TextX.makeInvertible(committed, afterPeer));
+        const incoming = TextX.transform(peer, deletion, 'left');
+        const rebased = TextX.transform(undo, incoming, 'right');
+        expect(JSON.parse(JSON.stringify(rebased))).toEqual(JSON.parse(JSON.stringify(expected)));
     });
 
     it('keeps unrelated inserted text through compose, undo and redo', () => {
@@ -729,6 +742,28 @@ describe('tracked document text', () => {
         const restored = JSONX.apply(removed, undo) as unknown as IDocumentData;
         expect(restored.body?.dataStream).toBe(original.dataStream);
         expect(restored.body?.textRuns).toEqual(original.textRuns);
+    });
+
+    it('tracks character formatting on runtimes without Array.at', () => {
+        const body: IDocumentBody = { dataStream: 'AB' };
+        const at = vi.spyOn(Array.prototype, 'at').mockImplementation(() => {
+            throw new Error('Array.at unavailable');
+        });
+        try {
+            TextX.apply(body, track(body, [{
+                t: TextXActionType.RETAIN,
+                len: 2,
+                body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { bl: 1 } }] },
+            }], 'A'));
+        } finally {
+            at.mockRestore();
+        }
+        expect(Object.values(body.revisions ?? {})).toMatchObject([{
+            kind: 'format',
+            target: 'textRun',
+            spans: [{ start: 0, end: 2 }],
+            properties: [{ parent: 'ts', key: 'bl', after: 1 }],
+        }]);
     });
 
     it('rebuilds the local undo from the receiver after the source formatting changes', () => {

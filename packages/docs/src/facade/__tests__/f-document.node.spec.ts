@@ -225,6 +225,9 @@ describe('FDocument in Node', () => {
         const bed = createTestBed(data);
         univer = bed.univer;
         const document = bed.univerAPI.getActiveDocument()!;
+        const cards = document.getAllTrackedChanges();
+        expect(cards.map(({ revisionId }) => revisionId)).toEqual(['picture', 'child']);
+        expect(document.getBody(cards[1].segmentId).dataStream).toBe('X\r\n');
         await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
         const message = document.replyToRevision('child', 'Question', { segmentId: 'textBox/box' });
         expect(document.getTrackedChangeById('picture')!.reject()).toBe(true);

@@ -67,7 +67,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import { disposeDrawingRenderObject, insertGroupObject, syncDrawingKeepRatio } from '@univerjs/drawing-ui';
+import { disposeDrawingRenderObject, insertGroupObject, setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '@univerjs/drawing-ui';
 import {
     DEFAULT_TRANSFORMER_CONFIG,
     DRAWING_OBJECT_LAYER_INDEX,
@@ -340,12 +340,13 @@ export function applySheetChartTransformerConfig(rect: BaseObject): void {
 }
 
 function applySheetFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): void {
-    let ownerKeepRatio = applyFloatDomTransformerConfig(rect, floatDomParam);
+    let defaultKeepRatio = applyFloatDomTransformerConfig(rect, floatDomParam);
     if (floatDomParam.drawingType === DrawingTypeEnum.DRAWING_CHART) {
         applySheetChartTransformerConfig(rect);
-        ownerKeepRatio = SHEET_CHART_TRANSFORMER_CONFIG.keepRatio;
+        defaultKeepRatio = SHEET_CHART_TRANSFORMER_CONFIG.keepRatio;
     }
-    syncDrawingKeepRatio(rect, floatDomParam, { ownerKeepRatio });
+    setDrawingDefaultKeepRatio(rect, defaultKeepRatio);
+    syncDrawingKeepRatio(rect, floatDomParam);
 }
 
 function isStage2RuntimeEmbedFloatDom(floatDomParam: Pick<IFloatDomData, 'data'>): boolean {

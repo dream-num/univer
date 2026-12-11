@@ -18,25 +18,75 @@ import type { IDrawingParam } from '@univerjs/core';
 import type { BaseObject } from '@univerjs/engine-render';
 import { DEFAULT_TRANSFORMER_CONFIG } from '@univerjs/engine-render';
 
-interface IKeepRatioOverride {
-    ownerKeepRatio: boolean | undefined;
-    appliedKeepRatio: boolean;
+// Single WeakMap storing V8 SMI codes (zero heap object allocations; entries GC with BaseObject):
+// 0..2 = explicit host defaults declared via setDrawingDefaultKeepRatio;
+// 3..5 = implicit defaults captured from unregistered render objects while locks.noChangeAspect is active.
+const EXPLICIT_UNDEFINED = 0;
+const EXPLICIT_FALSE = 1;
+const EXPLICIT_TRUE = 2;
+const IMPLICIT_UNDEFINED = 3;
+const IMPLICIT_FALSE = 4;
+const IMPLICIT_TRUE = 5;
+
+type DefaultKeepRatioCode =
+    | typeof EXPLICIT_UNDEFINED
+    | typeof EXPLICIT_FALSE
+    | typeof EXPLICIT_TRUE
+    | typeof IMPLICIT_UNDEFINED
+    | typeof IMPLICIT_FALSE
+    | typeof IMPLICIT_TRUE;
+
+const defaultKeepRatios = new WeakMap<BaseObject, DefaultKeepRatioCode>();
+
+function encodeExplicit(value: boolean | undefined): DefaultKeepRatioCode {
+    if (value === undefined) {
+        return EXPLICIT_UNDEFINED;
+    }
+    return value ? EXPLICIT_TRUE : EXPLICIT_FALSE;
 }
 
-const keepRatioOverrides = new WeakMap<BaseObject, IKeepRatioOverride>();
+function encodeImplicit(value: boolean | undefined): DefaultKeepRatioCode {
+    if (value === undefined) {
+        return IMPLICIT_UNDEFINED;
+    }
+    return value ? IMPLICIT_TRUE : IMPLICIT_FALSE;
+}
 
-export function getDrawingKeepRatio(drawing: IDrawingParam, drawingObject?: BaseObject | null): boolean {
+function isExplicit(code: DefaultKeepRatioCode): boolean {
+    return code <= EXPLICIT_TRUE;
+}
+
+function decodeKeepRatio(code: DefaultKeepRatioCode): boolean | undefined {
+    if (code === EXPLICIT_TRUE || code === IMPLICIT_TRUE) {
+        return true;
+    }
+    if (code === EXPLICIT_FALSE || code === IMPLICIT_FALSE) {
+        return false;
+    }
+    return undefined;
+}
+
+export function setDrawingDefaultKeepRatio(
+    drawingObject: BaseObject,
+    defaultKeepRatio: boolean | undefined
+): void {
+    defaultKeepRatios.set(drawingObject, encodeExplicit(defaultKeepRatio));
+}
+
+export function getDrawingKeepRatio(
+    drawing: IDrawingParam,
+    drawingObject?: BaseObject | null
+): boolean {
     if (drawing.locks?.noChangeAspect != null) {
         return drawing.locks.noChangeAspect;
     }
     if (drawingObject) {
-        const configKeepRatio = drawingObject.transformerConfig?.keepRatio;
-        const previous = keepRatioOverrides.get(drawingObject);
-        const ownerKeepRatio = previous && configKeepRatio === previous.appliedKeepRatio
-            ? previous.ownerKeepRatio
-            : configKeepRatio;
-        if (ownerKeepRatio != null) {
-            return ownerKeepRatio;
+        const code = defaultKeepRatios.get(drawingObject);
+        if (code !== undefined) {
+            return decodeKeepRatio(code) ?? DEFAULT_TRANSFORMER_CONFIG.keepRatio;
+        }
+        if (drawingObject.transformerConfig?.keepRatio != null) {
+            return drawingObject.transformerConfig.keepRatio;
         }
     }
     return DEFAULT_TRANSFORMER_CONFIG.keepRatio;
@@ -44,25 +94,22 @@ export function getDrawingKeepRatio(drawing: IDrawingParam, drawingObject?: Base
 
 export function syncDrawingKeepRatio(
     drawingObject: BaseObject,
-    drawing: IDrawingParam,
-    { ownerKeepRatio, fallbackKeepRatio }: { ownerKeepRatio?: boolean; fallbackKeepRatio?: boolean } = {}
+    drawing: IDrawingParam
 ): void {
     const lock = drawing.locks?.noChangeAspect;
     const config = drawingObject.transformerConfig;
-    const previous = keepRatioOverrides.get(drawingObject);
-    // Keep the owner's setting available when undo removes an explicit lock. The
-    // owner may have updated the setting since the last model notification.
-    const keepRatioWithoutLock = ownerKeepRatio ?? (previous && config?.keepRatio === previous.appliedKeepRatio
-        ? previous.ownerKeepRatio
-        : config?.keepRatio ?? fallbackKeepRatio);
+    const code = defaultKeepRatios.get(drawingObject);
+    const defaultKeepRatio = code !== undefined ? decodeKeepRatio(code) : config?.keepRatio;
 
     if (lock == null) {
-        keepRatioOverrides.delete(drawingObject);
-    } else {
-        keepRatioOverrides.set(drawingObject, { ownerKeepRatio: keepRatioWithoutLock, appliedKeepRatio: lock });
+        if (code !== undefined && !isExplicit(code)) {
+            defaultKeepRatios.delete(drawingObject);
+        }
+    } else if (code === undefined) {
+        defaultKeepRatios.set(drawingObject, encodeImplicit(defaultKeepRatio));
     }
 
-    const keepRatio = lock ?? keepRatioWithoutLock;
+    const keepRatio = lock ?? defaultKeepRatio;
     if (config?.keepRatio === keepRatio) {
         return;
     }

@@ -2292,6 +2292,90 @@ it.each<{ label: string; drawingType: ISheetFloatDom['drawingType']; data: IShee
     expect(getKeepRatio()).toBe(true);
 });
 
+it('preserves aspect ratio locks across hide/show, retains chart move/resize flags, and enforces per-object Transformer corner resize', () => {
+    const embed: ISheetFloatDom = {
+        ...createAbsoluteChart('embed-aspect', 'grid'),
+        drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+        data: { version: 1, embedId: 'card', resizeBehavior: 'aspect-ratio' },
+        locks: { noChangeAspect: false },
+    };
+    const chart = createAbsoluteChart('chart-locked', 'grid');
+    const bed = createChartDrawingTestBed(undefined, embed);
+    expect(bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+        unitId: 'test',
+        drawings: [chart],
+    })).toBe(true);
+    bed.activate('grid');
+
+    const embedSearch = { unitId: embed.unitId, subUnitId: embed.subUnitId, drawingId: embed.drawingId };
+    const chartSearch = { unitId: chart.unitId, subUnitId: chart.subUnitId, drawingId: chart.drawingId };
+
+    expect(bed.manager.getFloatDomInfo(embed.drawingId)!.rect.transformerConfig.keepRatio).toBe(false);
+
+    // Hide then show rebuilds the FloatDOM rect and must preserve locks.noChangeAspect = false.
+    expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: embed.unitId,
+        drawings: [{ ...embedSearch, hidden: true }],
+    })).toBe(true);
+    expect(bed.manager.getFloatDomInfo(embed.drawingId)).toBeUndefined();
+
+    expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: embed.unitId,
+        drawings: [{ ...embedSearch, hidden: false }],
+    })).toBe(true);
+    const rebuiltEmbedRect = bed.manager.getFloatDomInfo(embed.drawingId)!.rect;
+    expect(rebuiltEmbedRect.transformerConfig.keepRatio).toBe(false);
+
+    // Chart preserves moveEnabled/resizeEnabled/rotateEnabled when locking aspect ratio.
+    const chartRect = bed.manager.getFloatDomInfo(chart.drawingId)!.rect;
+    chartRect.transformerConfig = { ...chartRect.transformerConfig, moveEnabled: false, resizeEnabled: false };
+    expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: chart.unitId,
+        drawings: [{ ...chartSearch, locks: { noChangeAspect: true } }],
+    })).toBe(true);
+    expect(chartRect.transformerConfig.keepRatio).toBe(true);
+    expect(chartRect.transformerConfig.moveEnabled).toBe(false);
+    expect(chartRect.transformerConfig.resizeEnabled).toBe(false);
+    expect(chartRect.transformerConfig.rotateEnabled).toBe(false);
+
+    // Real engine-render Transformer corner resize enforces per-object keepRatio without touching shared transformer.keepRatio.
+    const transformer = bed.render.scene.getTransformerByCreate() as unknown as {
+        keepRatio: boolean;
+        _startOffsetX: number;
+        _startOffsetY: number;
+        _startStateMap: Map<string, { left: number; top: number; width: number; height: number }>;
+        _getConfig: (object: unknown) => { keepRatio: boolean };
+        _moveFunc: (object: unknown, type: string, x: number, y: number, keepRatio: boolean) => void;
+    };
+    expect(transformer.keepRatio).toBe(true);
+    expect(transformer._getConfig(chartRect).keepRatio).toBe(true);
+    expect(transformer._getConfig(rebuiltEmbedRect).keepRatio).toBe(false);
+
+    const chartW0 = chartRect.width;
+    const chartH0 = chartRect.height;
+    transformer._startOffsetX = chartRect.left + chartW0;
+    transformer._startOffsetY = chartRect.top + chartH0;
+    transformer._startStateMap.set(chartRect.oKey, { left: chartRect.left, top: chartRect.top, width: chartW0, height: chartH0 });
+    transformer._moveFunc(chartRect, '__SpreadsheetTransformerResizeRB__', chartRect.left + chartW0 + 100, chartRect.top + chartH0 + 10, true);
+    expect(chartRect.width / chartRect.height).toBeCloseTo(chartW0 / chartH0, 2);
+
+    const embedW0 = rebuiltEmbedRect.width;
+    const embedH0 = rebuiltEmbedRect.height;
+    transformer._startOffsetX = rebuiltEmbedRect.left + embedW0;
+    transformer._startOffsetY = rebuiltEmbedRect.top + embedH0;
+    transformer._startStateMap.set(rebuiltEmbedRect.oKey, { left: rebuiltEmbedRect.left, top: rebuiltEmbedRect.top, width: embedW0, height: embedH0 });
+    transformer._moveFunc(rebuiltEmbedRect, '__SpreadsheetTransformerResizeRB__', rebuiltEmbedRect.left + embedW0 + 100, rebuiltEmbedRect.top + embedH0 + 10, false);
+    expect(rebuiltEmbedRect.width / rebuiltEmbedRect.height).not.toBeCloseTo(embedW0 / embedH0, 1);
+    expect(transformer.keepRatio).toBe(true);
+
+    // Clearing lock on rebuilt aspect-ratio embed restores host default (true).
+    expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: embed.unitId,
+        drawings: [{ ...embedSearch, locks: undefined }],
+    })).toBe(true);
+    expect(rebuiltEmbedRect.transformerConfig.keepRatio).toBe(true);
+});
+
 it('commits a real pointer move in viewport coordinates and cancels pending work on object or host removal', async () => {
     const drawing = createAbsoluteChart();
     drawing.transform = { ...drawing.transform, angle: 35 };

@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
+import type { DrawingManagerService } from '@univerjs/drawing';
 import type { ISheetDrawing, ISheetImage } from '@univerjs/sheets-drawing';
 import type { Root } from 'react-dom/client';
 import { DrawingTypeEnum, ImageSourceType, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
-import { UniverDrawingUIPlugin } from '@univerjs/drawing-ui';
+import { UniverDrawingMobileUIPlugin, UniverDrawingUIPlugin } from '@univerjs/drawing-ui';
 import { Image, IRenderManagerService } from '@univerjs/engine-render';
-import { InsertSheetDrawingCommand, ISheetDrawingService, SheetDrawingAnchorType } from '@univerjs/sheets-drawing';
+import { InsertSheetDrawingCommand, ISheetDrawingService, SetSheetDrawingCommand, SheetDrawingAnchorType } from '@univerjs/sheets-drawing';
 import { ComponentManager, IconManager, RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -447,5 +448,85 @@ describe('SheetDrawingPanel', () => {
         }) as ISheetImage | undefined)?.opacity).toBe(0.2);
         expect(transparencyInput?.value).toBe('80%');
         expect(transparencySlider?.getAttribute('aria-valuenow')).toBe('80');
+    });
+
+    it.each([
+        { label: 'desktop', createPlugin: (injector: ReturnType<typeof createSheetsDrawingUiTestBed>['injector']) => injector.createInstance(UniverDrawingUIPlugin, {}) },
+        { label: 'mobile', createPlugin: (injector: ReturnType<typeof createSheetsDrawingUiTestBed>['injector']) => injector.createInstance(UniverDrawingMobileUIPlugin, {}) },
+    ])('keeps the $label lock aspect ratio checkbox aligned with model and canvas when SetSheetDrawingCommand is rejected by permissions', async ({ createPlugin }) => {
+        currentTestBed = createSheetsDrawingUiTestBed(undefined, [
+            [IRenderManagerService, { useClass: TestRenderManagerService as never }],
+            [IconManager],
+            [ComponentManager],
+        ]);
+        const plugin = createPlugin(currentTestBed.injector);
+        plugin.onStarting();
+
+        const drawingManagerService = currentTestBed.get(IDrawingManagerService) as DrawingManagerService;
+        const sheetDrawingService = currentTestBed.get(ISheetDrawingService);
+        const renderManagerService = currentTestBed.get(IRenderManagerService) as unknown as TestRenderManagerService;
+        const drawing = createSheetDrawing(currentTestBed.unitId, currentTestBed.subUnitId, 'drawing-ro', SheetDrawingAnchorType.Position);
+        const search = { unitId: drawing.unitId, subUnitId: drawing.subUnitId, drawingId: drawing.drawingId };
+
+        await currentTestBed.commandService.executeCommand(InsertSheetDrawingCommand.id, {
+            unitId: currentTestBed.unitId,
+            drawings: [drawing],
+        });
+
+        const sub = drawingManagerService.featurePluginUpdate$.subscribe((params) => {
+            currentTestBed!.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+                unitId: currentTestBed!.unitId,
+                drawings: params,
+            });
+        });
+
+        const blockDisposable = drawingManagerService.registerCommandCheck(() => false);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        try {
+            await act(async () => {
+                drawingManagerService.focusDrawing([search]);
+                root!.render(
+                    <RediContext.Provider value={{ injector: currentTestBed!.injector }}>
+                        <SheetDrawingPanel />
+                    </RediContext.Provider>
+                );
+                await Promise.resolve();
+            });
+
+            const lockInput = container.querySelector<HTMLInputElement>('[data-u-comp="checkbox"] input')!;
+            expect(lockInput).not.toBeNull();
+            expect(lockInput.checked).toBe(true);
+
+            // Permission denied: command rejected -> model, canvas, and checkbox all stay locked (true).
+            await act(async () => {
+                lockInput.click();
+                await Promise.resolve();
+            });
+            expect(sheetDrawingService.getDrawingByParam(search)?.locks?.noChangeAspect).toBeUndefined();
+            expect(renderManagerService.scene.image.transformerConfig?.keepRatio).toBeUndefined();
+            expect(lockInput.checked).toBe(true);
+
+            // Re-enable permissions: toggling persists locks.noChangeAspect=false and Undo restores true.
+            blockDisposable.dispose();
+            await act(async () => {
+                lockInput.click();
+                await Promise.resolve();
+            });
+            expect(sheetDrawingService.getDrawingByParam(search)?.locks?.noChangeAspect).toBe(false);
+            expect(lockInput.checked).toBe(false);
+
+            await act(async () => {
+                expect(await currentTestBed!.commandService.executeCommand(UndoCommand.id)).toBe(true);
+                await Promise.resolve();
+            });
+            expect(sheetDrawingService.getDrawingByParam(search)?.locks).toBeUndefined();
+            expect(lockInput.checked).toBe(true);
+        } finally {
+            sub.unsubscribe();
+            blockDisposable.dispose();
+        }
     });
 });

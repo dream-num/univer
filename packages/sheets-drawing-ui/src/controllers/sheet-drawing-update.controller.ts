@@ -806,7 +806,7 @@ export class SheetDrawingUpdateController extends Disposable implements IRenderM
 
             if (drawings.length > 0) {
                 this._commandService.executeCommand(SetSheetDrawingCommand.id, {
-                    unitId: params[0].unitId,
+                    unitId: this._context.unitId,
                     drawings,
                 } as ISetDrawingCommandParams);
             }

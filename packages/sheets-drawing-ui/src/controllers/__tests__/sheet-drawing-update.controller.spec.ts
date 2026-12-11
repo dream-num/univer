@@ -41,6 +41,7 @@ import { SheetsSelectionsService } from '@univerjs/sheets';
 import {
     InsertSheetDrawingCommand,
     ISheetDrawingService,
+    SetSheetDrawingCommand,
     SheetDrawingAnchorType,
 } from '@univerjs/sheets-drawing';
 import {
@@ -284,6 +285,68 @@ it('persists aspect ratio lock updates through save/reopen and undo/redo', async
     const reopened = createChartDrawingTestBed(bed.save());
     expect(reopened.drawings.getDrawingByParam(search)?.locks?.noChangeAspect).toBe(false);
     expect(reopened.drawingManager.getDrawingByParam(search)?.locks?.noChangeAspect).toBe(false);
+});
+
+it('preserves geometry and sibling locks on cell-anchored lock updates and targets context unitId for mixed-unit batches', async () => {
+    const base = createAbsoluteChart('cell-anchored', 'grid');
+    const cellDrawing = {
+        ...base,
+        anchorType: SheetDrawingAnchorType.Position,
+        sheetTransform: {
+            from: { column: 1, columnOffset: 5, row: 2, rowOffset: 10 },
+            to: { column: 4, columnOffset: 15, row: 8, rowOffset: 20 },
+        },
+        locks: { noMove: true },
+    };
+    const bed = createChartDrawingTestBed(undefined, cellDrawing);
+    bed.activate('grid');
+    const search = { unitId: cellDrawing.unitId, subUnitId: cellDrawing.subUnitId, drawingId: cellDrawing.drawingId };
+    const before = structuredClone(bed.drawings.getDrawingByParam(search)!);
+
+    const executedUnits: string[] = [];
+    const executeSpy = vi.spyOn(bed.commandService, 'executeCommand');
+    onTestFinished(() => executeSpy.mockRestore());
+
+    // Mixed-unit batch starting with a foreign unit must still dispatch SetSheetDrawingCommand for the local context unitId.
+    bed.drawingManager.featurePluginUpdateNotification([
+        {
+            unitId: 'foreign-unit',
+            subUnitId: 'foreign-sheet',
+            drawingId: 'foreign-id',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            locks: { noChangeAspect: false },
+        },
+        {
+            ...search,
+            drawingType: cellDrawing.drawingType,
+            locks: { ...before.locks, noChangeAspect: true },
+        },
+    ]);
+    await Promise.resolve();
+
+    for (const [id, params] of executeSpy.mock.calls) {
+        if (id === SetSheetDrawingCommand.id) {
+            executedUnits.push((params as { unitId: string }).unitId);
+        }
+    }
+    expect(executedUnits).toEqual([cellDrawing.unitId]);
+
+    const after = bed.drawings.getDrawingByParam(search)!;
+    expect(after.locks).toEqual({ noMove: true, noChangeAspect: true });
+    expect(after.transform).toEqual(before.transform);
+    expect(after.sheetTransform).toEqual(before.sheetTransform);
+    expect(after.axisAlignSheetTransform).toEqual(before.axisAlignSheetTransform);
+    expect(bed.manager.getFloatDomInfo(search.drawingId)!.rect.transformerConfig.keepRatio).toBe(true);
+
+    expect(await bed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+    const undone = bed.drawings.getDrawingByParam(search)!;
+    expect(undone.locks).toEqual({ noMove: true });
+    expect('noChangeAspect' in (undone.locks ?? {})).toBe(false);
+    expect(bed.manager.getFloatDomInfo(search.drawingId)!.rect.transformerConfig.keepRatio).toBe(false);
+
+    expect(await bed.commandService.executeCommand(RedoCommand.id)).toBe(true);
+    expect(bed.drawings.getDrawingByParam(search)!.locks).toEqual({ noMove: true, noChangeAspect: true });
+    expect(bed.manager.getFloatDomInfo(search.drawingId)!.rect.transformerConfig.keepRatio).toBe(true);
 });
 
 describe('target-bound image insertion', () => {

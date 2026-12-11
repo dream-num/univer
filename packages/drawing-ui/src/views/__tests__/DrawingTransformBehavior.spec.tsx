@@ -24,7 +24,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { syncDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
+import { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
 import { DrawingTransform } from '../panel/DrawingTransform';
 import { MobileDrawingTransform } from '../panel/MobileDrawingControls';
 
@@ -497,9 +497,10 @@ describe('DrawingTransform behavior', () => {
         expect(updates[0][0].transform).toEqual({ width: 300 });
 
         // Lock then undo: even if update$ fires before syncDrawingKeepRatio restores sceneObject,
-        // getDrawingKeepRatio still recovers ownerKeepRatio (false).
+        // getDrawingKeepRatio still recovers the explicit host default (false).
         const lockedChart = { ...chart, locks: { noChangeAspect: true } };
-        syncDrawingKeepRatio(sceneObject as never, lockedChart, { ownerKeepRatio: false });
+        setDrawingDefaultKeepRatio(sceneObject as never, false);
+        syncDrawingKeepRatio(sceneObject as never, lockedChart);
         drawingManagerService.registerDrawingData(unitId, {
             [subUnitId]: { data: { [chart.drawingId]: lockedChart }, order: [chart.drawingId] },
         });

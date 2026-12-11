@@ -56,7 +56,7 @@ export function isEmptyHeaderFooterCreation(snapshot: IDocumentData, segmentId: 
             if (!Tools.diffValue(expected, incoming)) return;
             parts.set(id, root);
         } else {
-            const key = path.at(-1) as SectionHeaderFooterReferenceKey;
+            const key = path[path.length - 1] as SectionHeaderFooterReferenceKey;
             const value = component.i;
             if (!referenceKeys.includes(key) || !validId(value) || references.has(value)) return;
             if (root === 'documentStyle' && path.length === 2) {
@@ -88,7 +88,7 @@ export function getHeaderFooterFormatEdit(snapshot: IDocumentData, segmentId: st
         if (!valid) return;
         valid = false;
         const path = cursor.getPath();
-        const key = path.at(-1);
+        const key = path[path.length - 1];
         if (key !== 'marginHeader' && key !== 'marginFooter' && key !== 'useFirstPageHeaderFooter') return;
         if (Object.keys(component).some((k) => k !== 'r' && k !== 'i')) return;
         let targets: ISectionBreak[];
@@ -139,7 +139,7 @@ export function buildHeaderFooterOptionEdit(snapshot: IDocumentData, segmentId: 
     cursor.traverse(null, (component) => {
         if (!valid) return;
         const path = cursor.getPath();
-        const key = path.at(-1);
+        const key = path[path.length - 1];
         if (path.length === 1 && path[0] === 'body' && component.et === TextX.id && Array.isArray(component.e)) {
             if (component.e.some((a: TextXAction) => a.t !== TextXActionType.RETAIN || a.len !== 0 || a.body)) valid = false;
             return;

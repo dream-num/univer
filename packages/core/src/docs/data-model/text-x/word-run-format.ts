@@ -75,7 +75,7 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
     let overlapsOtherAuthor = false;
     function append(start: number, end: number, properties: Properties): void {
         if (start >= end || !properties.length) return;
-        const last = pieces.at(-1);
+        const last = pieces[pieces.length - 1];
         if (last?.end === start && Tools.diffValue(last.properties, properties)) last.end = end;
         else pieces.push({ start, end, properties });
     }

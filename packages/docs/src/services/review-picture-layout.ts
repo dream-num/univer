@@ -73,7 +73,7 @@ export function getReviewDrawingLayout(document: DocumentDataModel, segmentId: s
             if (!supported) return;
             requiresDrawingLayout = true;
         }
-        const key = path.at(-1);
+        const key = path[path.length - 1];
         if (typeof key !== 'string' || !geometry(key, component.i)) return;
         const transform = key === 'size' || key === 'positionH' || key === 'positionV';
         const source = transform ? drawing.docTransform : drawing;

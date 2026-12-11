@@ -78,6 +78,7 @@ export const IKON_BAGIAN: Readonly<Record<KunciBagian, string>> = {
     saklarFitur: IKON.sakelar,
     ujiAlur: IKON.sah,
     formulir: IKON.dataset,
+    rumus: IKON.fungsi,
     workbookAlat: IKON.grid,
     lembarHitung: IKON.fungsi,
     pengesahan: IKON.sah,

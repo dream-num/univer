@@ -29,14 +29,16 @@ import {
     AWALAN_FIELD_AKUI,
     bolehAktifkan,
     catatanSumber,
+    denganBatas,
     jumlahAntrean,
+    muatAntreanAcuan,
     labelButirDiakui,
     labelStatusAcuan,
     labelStatusSimulasi,
     parameterMenunggu,
     periksaAlasanAlur,
     periksaFormAktifkan,
-    petakanBerbatas,
+    satuPenerbangan,
     sesiTerdampak,
     STATUS_ACUAN_DIAJUKAN,
     teksDampakSimulasi,
@@ -62,6 +64,7 @@ export const PENGANTAR_PENGESAHAN = 'Satu antrean untuk semua yang menunggu oran
 export const CATATAN_ACUAN = 'Versi yang diajukan disimulasikan dulu, lalu diaktifkan atau ditolak di sini. Draf diubah dan diajukan di menu Standar & acuan per alat (tab Koreksi). Akun yang membuat, menyunting, atau mengajukan sebuah versi tidak boleh mengaktifkannya: server menolak dan pesannya ditampilkan apa adanya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const MAKS_SESI_TAMPIL = 100;
+const BATAS_MUAT_MS = 30_000;
 
 /** The "Pengesahan" screen (stage S3): waiting parameter decisions (approve, withdraw) and Data Acuan versions waiting for activation. */
 export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
@@ -91,7 +94,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     const panel = createPanelPenetapan({
         client: opsi.client,
         tanganiKedaluwarsa: opsi.tanganiKedaluwarsa,
-        muatUlang: () => muat(),
+        muatUlang: () => muat(true),
         lapor: () => undefined,
     });
     bagianPenetapan.append(judulPenetapan, galatPenetapan, kosongPenetapan, panel.el);
@@ -226,7 +229,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
 
     function selesaiAksi(teks: string): void {
         // `muat` clears the banner as it starts, so the sentence is set after it.
-        void muat();
+        void muat(true);
         setSpanduk(teks, 'ok');
     }
 
@@ -402,7 +405,13 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         }
     }
 
-    async function muat(): Promise<void> {
+    // One load at a time: open, focus, poll and the button join a running load instead of starting 27 more requests.
+    const muatSatu = satuPenerbangan(() => muatSungguh());
+    function muat(paksa = false): Promise<void> {
+        return muatSatu(paksa);
+    }
+
+    async function muatSungguh(): Promise<void> {
         if (disposed) {
             return;
         }
@@ -416,52 +425,46 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
 
         const bacaPenetapan = async (): Promise<void> => {
             try {
-                parameter = await opsi.client.parameterMetode();
+                parameter = await denganBatas(opsi.client.parameterMetode(), BATAS_MUAT_MS, 'Server tidak menjawab.');
             } catch (error) {
                 if (opsi.tanganiKedaluwarsa(error)) {
                     return;
                 }
-                galatPenetapan.textContent = `Penetapan gagal dimuat. ${pesanGalatAkun(error)}`;
+                galatPenetapan.textContent = `Penetapan gagal dimuat. ${pesanGalatAkun(error)} Tekan Muat ulang untuk mencoba lagi.`;
                 galatPenetapan.hidden = false;
             }
         };
         const bacaAcuan = async (): Promise<void> => {
             try {
-                const semua = await opsi.client.paketAcuan();
-                const hasilAlur = await petakanBerbatas(semua, 4, (p) => opsi.client.alurPaketAcuan(p.kode));
-                const hasil: Record<string, IVersiAlurAcuan[]> = {};
-                let gagal = 0;
-                for (const [i, h] of hasilAlur.entries()) {
-                    if ('nilai' in h) {
-                        hasil[semua[i].kode] = h.nilai;
-                    } else if (opsi.tanganiKedaluwarsa(h.galat)) {
-                        return;
-                    } else {
-                        gagal += 1;
-                    }
+                const hasil = await muatAntreanAcuan(opsi.client);
+                if (hasil.galat.some((g) => opsi.tanganiKedaluwarsa(g))) {
+                    return;
                 }
-                paket = semua;
-                alur = hasil;
+                paket = hasil.paket;
+                alur = hasil.alur;
                 laporan.clear();
-                if (gagal > 0) {
-                    galatAcuan.textContent = `Alur ${gagal} paket Data Acuan gagal dimuat; antrean di bawah mungkin belum lengkap.`;
+                if (hasil.gagal > 0) {
+                    galatAcuan.textContent = `${hasil.habisWaktu ? 'Server lambat: ' : ''}Alur ${hasil.gagal} paket Data Acuan gagal dimuat; antrean di bawah mungkin belum lengkap. Tekan Muat ulang untuk mencoba lagi.`;
                     galatAcuan.hidden = false;
                 }
             } catch (error) {
                 if (opsi.tanganiKedaluwarsa(error)) {
                     return;
                 }
-                galatAcuan.textContent = `Antrean Data Acuan gagal dimuat. ${pesanGalatAkun(error)}`;
+                galatAcuan.textContent = `Antrean Data Acuan gagal dimuat. ${pesanGalatAkun(error)} Tekan Muat ulang untuk mencoba lagi.`;
                 galatAcuan.hidden = false;
             }
         };
-        await Promise.all([bacaPenetapan(), bacaAcuan()]);
-        if (saya !== urutan || disposed) {
-            return;
+        try {
+            await Promise.all([bacaPenetapan(), bacaAcuan()]);
+        } finally {
+            // Whatever happened, the screen leaves "Memuat dari server..." with data or a visible message.
+            if (saya === urutan && !disposed) {
+                sudahMuat = true;
+                sibuk = false;
+                gambar();
+            }
         }
-        sudahMuat = true;
-        sibuk = false;
-        gambar();
     }
 
     muatUlang.addEventListener('click', () => void muat());

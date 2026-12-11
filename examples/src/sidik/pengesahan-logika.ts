@@ -166,6 +166,101 @@ export async function petakanBerbatas<T, R>(butir: readonly T[], batas: number, 
     return hasil;
 }
 
+/** Rejects when `janji` takes longer than `ms`, so a screen never waits forever on one request. */
+export function denganBatas<T>(janji: Promise<T>, ms: number, pesan: string): Promise<T> {
+    return new Promise<T>((selesai, tolak) => {
+        const timer = setTimeout(() => tolak(new Error(pesan)), ms);
+        janji.then(
+            (nilai) => {
+                clearTimeout(timer);
+                selesai(nilai);
+            },
+            (galat) => {
+                clearTimeout(timer);
+                tolak(galat);
+            }
+        );
+    });
+}
+
+/**
+ * Single flight: while a run is in progress, a plain call (open, focus, poll) joins it instead of starting
+ * another one. `paksa = true` (after a write) starts a fresh run whose answer is newer than the running one.
+ */
+export function satuPenerbangan(kerja: () => Promise<void>): (paksa?: boolean) => Promise<void> {
+    let jalan: Promise<void> | undefined;
+    return (paksa = false) => {
+        if (jalan !== undefined && !paksa) {
+            return jalan;
+        }
+        const saya: Promise<void> = kerja().finally(() => {
+            if (jalan === saya) {
+                jalan = undefined;
+            }
+        });
+        jalan = saya;
+        return saya;
+    };
+}
+
+export interface IHasilAntreanAcuan {
+    paket: IPaketAcuan[];
+    alur: Record<string, IVersiAlurAcuan[]>;
+    /** Packages whose flow did not arrive (failed or out of time). */
+    gagal: number;
+    /** The errors of the failed flow requests, for the caller's expired-session check. */
+    galat: unknown[];
+    habisWaktu: boolean;
+}
+
+export interface IOpsiAntreanAcuan {
+    /** Parallel flow requests (default 6). */
+    serentak?: number;
+    /** One request's limit (default 30 s). */
+    batasSatuMs?: number;
+    /** The whole load's limit (default 45 s); what has arrived by then is kept. */
+    batasTotalMs?: number;
+}
+
+/**
+ * Reads the package list once, then the flow of each DISTINCT package once, a few at a time, within time limits.
+ * The server has no combined endpoint (`jumlah_diajukan` is only in the answer of one package).
+ */
+export async function muatAntreanAcuan(
+    client: { paketAcuan: () => Promise<IPaketAcuan[]>; alurPaketAcuan: (kode: string) => Promise<IVersiAlurAcuan[]> },
+    opsi: IOpsiAntreanAcuan = {}
+): Promise<IHasilAntreanAcuan> {
+    const perMs = opsi.batasSatuMs ?? 30_000;
+    const totalMs = opsi.batasTotalMs ?? 45_000;
+    const semua = await denganBatas(client.paketAcuan(), perMs, 'Server tidak menjawab daftar paket.');
+    const unik = [...new Map(semua.map((p) => [p.kode, p])).values()];
+    const alur: Record<string, IVersiAlurAcuan[]> = {};
+    const galat: unknown[] = [];
+    let berikut = 0;
+    let lewat = false;
+    const pekerja = async (): Promise<void> => {
+        while (!lewat && berikut < unik.length) {
+            const p = unik[berikut];
+            berikut += 1;
+            try {
+                alur[p.kode] = await denganBatas(client.alurPaketAcuan(p.kode), perMs, `Server tidak menjawab alur ${p.kode}.`);
+            } catch (e) {
+                galat.push(e);
+            }
+        }
+    };
+    const semuaSelesai = Promise.all(Array.from({ length: Math.min(opsi.serentak ?? 6, unik.length) }, pekerja)).then(() => false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tenggat = new Promise<boolean>((r) => {
+        timer = setTimeout(() => r(true), totalMs);
+    });
+    const habisWaktu = await Promise.race([semuaSelesai, tenggat]);
+    clearTimeout(timer);
+    lewat = true;
+    const hasil = { ...alur };
+    return { paket: semua, alur: hasil, gagal: unik.filter((p) => !(p.kode in hasil)).length, galat: [...galat], habisWaktu };
+}
+
 /** A counter of the simulation summary, 0 when absent or not a finite number. */
 export function angkaRingkasan(ringkasan: Readonly<Record<string, unknown>> | null, kunci: string): number {
     const nilai = ringkasan?.[kunci];

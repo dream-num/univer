@@ -59,6 +59,7 @@ import { createAcuan } from './ui/acuan';
 import { cobaKirim } from './ui/aksi-akun';
 import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createBeranda } from './ui/beranda';
+import { mulaiPantauFokus } from './pantau-fokus';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { bukaDialogIsian } from './ui/dialog-isian';
@@ -348,6 +349,30 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onBukaProteksi: () => jalankanDiam(() => bukaProteksiAktif()),
     });
     const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, rumus, pengesahan, lembarHitung, pengaturan];
+
+    // Another device may have changed the data while this tab was in the background: refetch the read-mostly screens
+    // when the tab regains focus, and poll the data-heavy ones. Grids and edit forms are left alone (a refetch would
+    // throw away what is being typed).
+    const SEGAR_SAAT_FOKUS: readonly KunciBagian[] = ['beranda', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'sesiSertifikat', 'pengesahan', 'workbookAlat'];
+    const SEGAR_POLL: readonly KunciBagian[] = ['pengesahan', 'sesiSertifikat', 'workbookAlat'];
+    function halamanTampil(): boolean {
+        return !disposed && !cangkang.halaman.hidden;
+    }
+    const lepasFokus = mulaiPantauFokus({
+        bolehSegarkan: () => halamanTampil() && SEGAR_SAAT_FOKUS.includes(bagianAktif),
+        bolehPoll: () => halamanTampil() && SEGAR_POLL.includes(bagianAktif),
+        segarkan: () => {
+            switch (bagianAktif) {
+                case 'kelolaPengguna': pengguna.aktif(); break;
+                case 'akunMenunggu': akunMenunggu.aktif(); break;
+                case 'pengajuanAkun': pengajuanAkun.aktif(); break;
+                case 'sesiSertifikat': sesiSertifikat.aktif(); break;
+                case 'pengesahan': pengesahan.aktif(); break;
+                case 'workbookAlat': void controller.muatUlang(); break;
+                default: beranda.aktif();
+            }
+        },
+    });
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -1003,6 +1028,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             }
             disposed = true;
             lepasPenjaga();
+            lepasFokus.dispose();
             if (timerPesan !== undefined) {
                 clearTimeout(timerPesan);
             }

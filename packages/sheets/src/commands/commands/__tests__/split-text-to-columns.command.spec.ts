@@ -18,6 +18,7 @@ import type { ICellData, IObjectMatrixPrimitiveType } from '@univerjs/core';
 import {
     BooleanNumber,
     CellValueType,
+    CustomCommandExecutionError,
     ICommandService,
     IUndoRedoService,
     LocaleService,
@@ -65,6 +66,36 @@ function createSheet(columnCount: number, cellData: IObjectMatrixPrimitiveType<I
 }
 
 describe('SplitTextToColumnsCommand', () => {
+    it.each([
+        { reason: 'a multi-column source', unitId: 'test', endColumn: 1 },
+        { reason: 'a missing workbook', unitId: 'missing', endColumn: 0 },
+    ])('rejects $reason without changing the active sheet or undo history', ({ unitId, endColumn }) => {
+        const { bed, commands, worksheet } = createSheet(3, { 0: { 0: { v: 'A,B' } } });
+
+        expect(commands.syncExecuteCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId: 'sheet',
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn },
+        })).toBe(false);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe('A,B');
+        expect(bed.get(IUndoRedoService).pitchTopUndoElement()).toBeNull();
+    });
+
+    it('preserves the source and undo history when the output write is rejected', () => {
+        const { bed, commands, split, worksheet } = createSheet(3, { 0: { 0: { v: 'A,B' }, 1: { v: 'keep' } } });
+        const listener = commands.beforeCommandExecuted(({ id }) => {
+            if (id === SetRangeValuesMutation.id) {
+                throw new CustomCommandExecutionError('Output write rejected');
+            }
+        });
+        onTestFinished(() => listener.dispose());
+
+        expect(split(0, 0, 0)).toBe(false);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe('A,B');
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('keep');
+        expect(bed.get(IUndoRedoService).pitchTopUndoElement()).toBeNull();
+    });
+
     it('writes the exact output columns on a nonfirst row and skips rows without text', () => {
         const { split, worksheet } = createSheet(6, {
             4: { 1: { v: 'North,West,East' }, 4: { v: 'stay' } },

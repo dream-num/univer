@@ -49,7 +49,6 @@ import { InsertDefinedNameCommand } from '../insert-defined-name.command';
 import { RefillCommand } from '../refill.command';
 import { ReorderRangeCommand } from '../reorder-range.command';
 import { SetRangeValuesCommand } from '../set-range-values.command';
-import { SplitTextToColumnsCommand } from '../split-text-to-columns.command';
 import { TextToNumberCommand } from '../text-to-number.command';
 import { ToggleCellCheckboxCommand } from '../toggle-checkbox.command';
 
@@ -611,37 +610,6 @@ describe('ToggleCellCheckboxCommand', () => {
             })],
         ]));
         expect(ToggleCellCheckboxCommand.handler(invalidParagraphAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', row: 4, col: 3, paragraphIndex: 999 })).toBe(false);
-    });
-});
-
-describe('SplitTextToColumnsCommand', () => {
-    it('returns false for multi-column source ranges, missing targets, or failed mutation sequence', () => {
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getColumnCount: () => 5,
-            getRowCount: () => 10,
-            getMaxColumns: () => 5,
-            getMaxRows: () => 10,
-            getCell: () => ({ v: 'A,B', t: CellValueType.STRING }),
-            getCellWithFilteredInterceptors: () => ({ v: 'A,B', t: CellValueType.STRING }),
-            getCellMatrix: () => new ObjectMatrix(),
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: () => true }],
-            [IUndoRedoService, { pushUndoRedo: () => undefined }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-        ]));
-        expect(SplitTextToColumnsCommand.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 } })).toBe(false);
-
-        const noTargetAccessor = createAccessor(new Map<unknown, unknown>([[IUniverInstanceService, { getUnit: () => null }]]));
-        expect(SplitTextToColumnsCommand.handler(noTargetAccessor, { unitId: 'missing', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
-
-        const failedAccessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: () => false }],
-            [IUndoRedoService, { pushUndoRedo: () => undefined }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-        ]));
-        expect(SplitTextToColumnsCommand.handler(failedAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
     });
 });
 

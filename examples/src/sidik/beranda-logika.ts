@@ -97,3 +97,32 @@ export function barisData(r: IRingkasanBeranda): IBarisBeranda[] {
         baris('kemampuan', 'Kemampuan (CMC)', 'kelolaKemampuan'),
     ];
 }
+
+export interface IRingkasanSertifikat {
+    /** Sessions approved (certificate done). */
+    selesai: number | null;
+    /** Sessions waiting for approval. */
+    menunggu: number | null;
+}
+
+export type KlienSertifikatBeranda = Pick<IStudioClient, 'sesi'>;
+
+/** Reads the two totals of the dashboard chart. A failed call gives `null` for that count only. */
+export async function bacaSertifikatBeranda(client: KlienSertifikatBeranda, tangani?: (error: unknown) => boolean): Promise<IRingkasanSertifikat> {
+    const [selesai, menunggu] = await Promise.all([
+        bacaTotalLencana(() => client.sesi({ status: 'disetujui', per_page: 1 }), tangani),
+        bacaTotalLencana(() => client.sesi({ status: 'menunggu_approval', per_page: 1 }), tangani),
+    ]);
+    return { selesai, menunggu };
+}
+
+/** Share of each part of the bar, in percent (0 to 100). Both zero or unknown: no bar. */
+export function bagiBatang(r: IRingkasanSertifikat): { selesai: number; menunggu: number } | null {
+    const a = r.selesai ?? 0;
+    const b = r.menunggu ?? 0;
+    if (a + b === 0) {
+        return null;
+    }
+    const selesai = Math.round((a / (a + b)) * 100);
+    return { selesai, menunggu: 100 - selesai };
+}

@@ -116,12 +116,12 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
 
     const isiStandar = el('div', 'sidik-standar-isi');
     const alat = el('div', 'sidik-standar-alat-baris');
-    const tombolTautkan = button('Tautkan standar', 'sidik-tombol-garis sidik-kecil-tombol');
+    const tombolTautkan = button('Tambah standar', 'sidik-tombol-garis sidik-kecil-tombol');
     const tombolNaik = button('Naik', 'sidik-tombol-garis sidik-kecil-tombol');
     const tombolTurun = button('Turun', 'sidik-tombol-garis sidik-kecil-tombol');
-    const tombolLepas = button('Lepas dari alat', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
+    const tombolLepas = button('Hapus dari alat', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
     const tombolGanti = button('Ganti standar', 'sidik-tombol-garis sidik-kecil-tombol');
-    const teksBaris = el('span', 'sidik-kecil sidik-teks2', 'Pilih satu baris di lembar, lalu geser atau lepas.');
+    const teksBaris = el('span', 'sidik-kecil sidik-teks2', 'Pilih satu baris di lembar, lalu geser atau hapus.');
     alat.append(tombolTautkan, tombolNaik, tombolTurun, tombolLepas, tombolGanti, teksBaris);
     const infoLembar = el('div', 'sidik-acuan-lembar-info sidik-kecil');
     infoLembar.setAttribute('aria-live', 'polite');
@@ -429,14 +429,14 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
             panel.replaceChildren(kosongPanel);
             return;
         }
-        const paketInfo = detail.paket_acuan === null ? 'tanpa paket koreksi' : `paket ${detail.kode_paket_acuan ?? ''}${detail.paket_acuan.nomor_versi_aktif === null ? '' : ` v${detail.paket_acuan.nomor_versi_aktif}`}`;
+        const paketInfo = detail.paket_acuan === null ? 'tanpa paket koreksi' : `paket ${detail.kode_paket_acuan ?? ''}${detail.paket_acuan.nomor_versi_aktif === null ? '' : ` · versi aktif: v${detail.paket_acuan.nomor_versi_aktif}`}`;
         judulAlat.textContent = `${detail.nama} (${detail.kode}) · ${paketInfo}`;
         panel.replaceChildren(judulAlat, barTab, isiStandar, isiKoreksi);
         gambarTab();
         kosongStandar.replaceChildren();
         if (kini.length === 0) {
             kosongStandar.hidden = false;
-            kosongStandar.append(icon(IKON.dataset, 36), el('p', 'sidik-judul-besar', 'Belum ada standar tertaut. Tekan Tautkan standar.'));
+            kosongStandar.append(icon(IKON.dataset, 36), el('p', 'sidik-judul-besar', 'Belum ada standar tertaut. Tekan Tambah standar.'));
         } else {
             kosongStandar.hidden = true;
         }
@@ -559,9 +559,9 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
             return;
         }
         const ok = await dialog.isian(akar, {
-            judul: 'Tautkan standar',
+            judul: 'Tambah standar',
             pengantar: 'Pilih dari daftar standar PT Sidik. Standar baru dibuat di Kelola Data. Tautan baru berlaku setelah Simpan.',
-            labelKirim: 'Tautkan',
+            labelKirim: 'Tambah',
             fields: [{ nama: 'standar', label: 'Standar', jenis: 'pilih', wajib: true, pilihan: bisa.map((s) => ({ nilai: String(s.id), label: labelPilihanStandar(s) })) }],
             kirim: async (nilai) => {
                 const dipilih = bisa.find((s) => String(s.id) === nilai.standar);
@@ -603,9 +603,9 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         }
         const nama = kini[r].nama;
         const ya = await dialog.tanya(akar, {
-            judul: 'Lepas standar dari alat ini?',
+            judul: 'Hapus standar dari alat ini?',
             teks: `${nama} tidak lagi muncul di lembar kerja alat ini setelah Simpan. Standarnya sendiri tidak dihapus.`,
-            labelYa: 'Lepas',
+            labelYa: 'Hapus',
             labelBatal: 'Batal',
             bahaya: true,
         });

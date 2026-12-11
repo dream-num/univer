@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { bacaRingkasanBeranda, barisData, barisPerhatian, teksJumlah } from '../sidik/beranda-logika';
+import { bacaRingkasanBeranda, bacaSertifikatBeranda, bagiBatang, barisData, barisPerhatian, teksJumlah } from '../sidik/beranda-logika';
 
 const halaman = (total: number | null) => ({ data: [], halaman: 1, terakhir: 1, total, perHalaman: 1, adaBerikut: false });
 
@@ -75,5 +75,21 @@ describe('Beranda rows', () => {
         expect(teksJumlah(0)).toBe('Tidak ada');
         expect(teksJumlah(null)).toBe('Gagal dimuat');
         expect(teksJumlah(7)).toBe('7');
+    });
+});
+
+describe('Beranda certificate chart', () => {
+    it('reads approved and waiting sessions and shares the bar', async () => {
+        const sesi = vi.fn(async (q?: { status?: string }) => halaman(q?.status === 'disetujui' ? 30 : 10));
+        const r = await bacaSertifikatBeranda({ sesi } as unknown as Parameters<typeof bacaSertifikatBeranda>[0]);
+        expect(r).toEqual({ selesai: 30, menunggu: 10 });
+        expect(bagiBatang(r)).toEqual({ selesai: 75, menunggu: 25 });
+    });
+
+    it('gives null for a failed call and no bar when there is nothing', async () => {
+        const sesi = vi.fn(async () => { throw new Error('putus'); });
+        const r = await bacaSertifikatBeranda({ sesi } as unknown as Parameters<typeof bacaSertifikatBeranda>[0]);
+        expect(r).toEqual({ selesai: null, menunggu: null });
+        expect(bagiBatang(r)).toBeNull();
     });
 });

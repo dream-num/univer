@@ -16,11 +16,11 @@
 
 import type { IStudioClient } from '../api/client';
 import type { KunciBagian } from '../bagian';
-import type { IBarisBeranda, IRingkasanBeranda, KlienBeranda } from '../beranda-logika';
+import type { IBarisBeranda, IRingkasanBeranda, IRingkasanSertifikat, KlienBeranda } from '../beranda-logika';
 import type { IHalaman, StateMasuk } from './tipe';
 import { bolehKelolaAkun } from '../akun-logika';
 import { bolehBagian, cariBagian, labelPeran } from '../bagian';
-import { bacaRingkasanBeranda, barisData, barisPerhatian, teksJumlah } from '../beranda-logika';
+import { bacaRingkasanBeranda, bacaSertifikatBeranda, bagiBatang, barisData, barisPerhatian, teksJumlah } from '../beranda-logika';
 import { badge, button, el, icon } from '../dom';
 import { ringkasanBeranda } from '../workbook-daftar';
 import { IKON } from './ikon';
@@ -31,7 +31,7 @@ export interface IBerandaOpsi {
     /** Loads the list again after a failure. */
     onCobaLagi: () => void;
     /** Reads the counts of the cards below. */
-    client: KlienBeranda & Pick<IStudioClient, 'parameterMetode'>;
+    client: KlienBeranda & Pick<IStudioClient, 'parameterMetode' | 'sesi'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /** Opens another section from a card row. */
     onBukaBagian: (kunci: KunciBagian) => void;
@@ -75,12 +75,15 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
     );
     const kartuPerhatian = el('section', 'sidik-kartu');
     const kartuData = el('section', 'sidik-kartu');
+    const kartuSertifikat = el('section', 'sidik-kartu');
     kartuPerhatian.hidden = true;
     kartuData.hidden = true;
-    akar.append(sapa, kartuPerhatian, kartuData, kartuWorkbook, kosong);
+    kartuSertifikat.hidden = true;
+    akar.append(sapa, kartuSertifikat, kartuPerhatian, kartuData, kartuWorkbook, kosong);
 
     let state: StateMasuk | undefined;
     let ringkasan: IRingkasanBeranda | undefined;
+    let sertifikat: IRingkasanSertifikat | undefined;
     let memuatRingkasan = false;
     let perluMuat = false;
     let urutan = 0;
@@ -96,10 +99,43 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
         return tombol;
     }
 
+    /** Cards and one stacked bar: certificates done (green) against waiting. */
+    function gambarKartuSertifikat(kepala: HTMLElement): void {
+        const isi = el('div', 'sidik-kartu-isi');
+        if (sertifikat === undefined) {
+            isi.append(kerangka('52%'));
+            kartuSertifikat.replaceChildren(kepala, isi);
+            return;
+        }
+        const kotak = (judul: string, jumlah: number | null, id: string): HTMLElement => {
+            const k = el('div', 'sidik-beranda-angka');
+            k.dataset.id = id;
+            k.append(el('div', 'sidik-judul-besar', jumlah === null ? '-' : String(jumlah)), el('div', 'sidik-kecil sidik-teks2', judul));
+            return k;
+        };
+        const baris = el('div', 'sidik-beranda-angka-baris');
+        baris.append(kotak('Sertifikat selesai', sertifikat.selesai, 'selesai'), kotak('Menunggu persetujuan', sertifikat.menunggu, 'menunggu'));
+        isi.append(baris);
+        const bagi = bagiBatang(sertifikat);
+        if (bagi !== null) {
+            const batang = el('div', 'sidik-beranda-batang');
+            batang.setAttribute('role', 'img');
+            batang.setAttribute('aria-label', `${bagi.selesai}% selesai, ${bagi.menunggu}% menunggu`);
+            const hijau = el('span', 'sidik-beranda-batang-selesai');
+            hijau.style.width = `${bagi.selesai}%`;
+            const abu = el('span', 'sidik-beranda-batang-menunggu');
+            abu.style.width = `${bagi.menunggu}%`;
+            batang.append(hijau, abu);
+            isi.append(batang);
+        }
+        kartuSertifikat.replaceChildren(kepala, isi);
+    }
+
     function gambarKartuRingkasan(): void {
         const izin = state !== undefined && bolehKelolaAkun(state.izin);
         kartuPerhatian.hidden = !izin;
         kartuData.hidden = !izin;
+        kartuSertifikat.hidden = !izin;
         if (!izin) {
             return;
         }
@@ -124,6 +160,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             })());
             return;
         }
+        gambarKartuSertifikat(kepalaKartu('Sertifikat', IKON.info));
         kartuPerhatian.replaceChildren(kepalaPerhatian, ...barisPerhatian(ringkasan).map(barisTombol));
         kartuData.replaceChildren(kepalaKartu('Data lab', IKON.dataset), ...barisData(ringkasan).map(barisTombol));
     }
@@ -137,11 +174,15 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
         const saya = urutan;
         memuatRingkasan = true;
         gambarKartuRingkasan();
-        const hasil = await bacaRingkasanBeranda(opsi.client, opsi.tanganiKedaluwarsa);
+        const [hasil, hasilSertifikat] = await Promise.all([
+            bacaRingkasanBeranda(opsi.client, opsi.tanganiKedaluwarsa),
+            bacaSertifikatBeranda(opsi.client, opsi.tanganiKedaluwarsa),
+        ]);
         if (disposed || saya !== urutan) {
             return;
         }
         ringkasan = hasil;
+        sertifikat = hasilSertifikat;
         memuatRingkasan = false;
         gambarKartuRingkasan();
     }

@@ -2866,3 +2866,8 @@ button.sidik-baris:disabled {
 .sidik-payload-baris { display: grid; gap: 4px; }
 .sidik-payload input.sidik-sel-berubah, .sidik-payload select.sidik-sel-berubah { background: #fff4d6; border-color: #d99a00; }
 .sidik-payload table input { min-width: 84px; }
+
+.sidik-beranda-angka-baris { display: flex; gap: 24px; }
+.sidik-beranda-batang { display: flex; height: 10px; margin-top: 12px; border-radius: 5px; overflow: hidden; background: rgba(128, 128, 128, 0.2); }
+.sidik-beranda-batang-selesai { background: #34c759; }
+.sidik-beranda-batang-menunggu { background: #ff9500; }

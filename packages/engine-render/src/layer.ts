@@ -107,6 +107,7 @@ function clearCanvasBounds(ctx: UniverRenderingContext, pixelRatio: number, dirt
 
 export class Layer extends Disposable {
     private _objects: BaseObject[] = [];
+    private _objectsVersion = 0;
 
     private _cacheCanvas: Nullable<Canvas>;
     private _cacheValid = false;
@@ -186,6 +187,14 @@ export class Layer extends Disposable {
         return objects;
     }
 
+    /**
+     * Changes when layer APIs add, remove, or clear objects.
+     * @internal
+     */
+    get objectsVersion(): number {
+        return this._objectsVersion;
+    }
+
     getObjects(): BaseObject[] {
         return this._objects;
     }
@@ -203,11 +212,13 @@ export class Layer extends Disposable {
                     continue;
                 }
                 this._objects.push(object);
+                this._objectsVersion++;
                 this.scene.setObjectBehavior(object);
                 this._layerBehavior(object);
             }
         }
         this._objects.push(o);
+        this._objectsVersion++;
         this.scene.setObjectBehavior(o);
         this._layerBehavior(o);
         this.makeDirty(true);
@@ -225,6 +236,7 @@ export class Layer extends Disposable {
 
                 if (o === object) {
                     objects.splice(i, 1);
+                    this._objectsVersion++;
                     return;
                 }
             }
@@ -233,6 +245,7 @@ export class Layer extends Disposable {
                 const o = objects[i];
                 if (o.oKey === object) {
                     objects.splice(i, 1);
+                    this._objectsVersion++;
                     return;
                 }
             }
@@ -267,6 +280,7 @@ export class Layer extends Disposable {
                 o = object instanceof BaseObject ? o : (o as BaseObject).oKey;
                 if (o === object) {
                     allObjects.splice(i, 1);
+                    this._objectsVersion++;
                     // objects.splice(j, 1);
                     break;
                 }
@@ -458,6 +472,7 @@ export class Layer extends Disposable {
     clear() {
         this.makeDirty(true);
         this._objects = [];
+        this._objectsVersion++;
     }
 
     override dispose() {

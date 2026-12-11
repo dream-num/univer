@@ -90,7 +90,7 @@ import { getCoordByCell, getSheetObject, ScrollToCellCommand, SheetSkeletonManag
 import { debounceTime, filter, merge, skip, Subject, throttleTime } from 'rxjs';
 import type { ISheetReplaceCommandParams, ISheetReplacement } from '../commands/commands/sheet-replace.command';
 import type { ISheetFindReplaceHighlightShapeProps } from '../views/shapes/find-replace-highlight.shape';
-import type { ICellReplacementOptions, IEditSegment, IReplaceableCellEdit } from './utils/cell-replacement';
+import type { ICellReplacementOptions } from './utils/cell-replacement';
 import { SheetReplaceCommand } from '../commands/commands/sheet-replace.command';
 import { SheetFindReplaceHighlightShape } from '../views/shapes/find-replace-highlight.shape';
 import {
@@ -103,12 +103,12 @@ import {
 } from './utils';
 import {
     buildReplacedCellData,
+    canReplaceNumericCell,
     extractPureValue,
-    getEditableNumericMatchTarget,
-    getEffectiveNumberFormat,
     getNumericCellValue,
-    serializeCellForReplace,
+    replaceCellValue,
 } from './utils/cell-replacement';
+import { getEffectiveNumberFormat } from './utils/effective-format';
 
 export interface IHitCellOptions extends ICellReplacementOptions {
     getNumberFormat: (
@@ -1046,7 +1046,17 @@ export class SheetFindModel extends FindModel {
                 return { f: text, v: null };
             }
             const pattern = options.getNumberFormat(worksheet, startRow, startColumn, currentContent);
-            return { ...buildReplacedCellData(text, currentContent, pattern, { text: formula }, options), f: null, si: null };
+            return {
+                ...buildReplacedCellData(
+                    text,
+                    currentContent,
+                    pattern,
+                    { text: formula, flags: 0, dateOrder: 0, hiddenPrefixCount: 0 },
+                    options
+                ),
+                f: null,
+                si: null,
+            };
         }
         if (currentContent.f || currentContent.si) {
             return null;
@@ -1069,12 +1079,17 @@ export class SheetFindModel extends FindModel {
         }
 
         const pattern = options.getNumberFormat(worksheet, startRow, startColumn, currentContent, displayedContent);
-        const edit = serializeCellForReplace(currentContent, pattern, options);
-        if (!edit) {
-            return null;
-        }
-        const text = replaceEditText(edit, replacement);
-        return text === null ? null : buildReplacedCellData(text, currentContent, pattern, edit, options);
+        return replaceCellValue(
+            currentContent,
+            pattern,
+            query.findString,
+            replaceString,
+            replacement.expression,
+            query.caseSensitive,
+            query.matchesTheWholeCell,
+            query.findBy === FindBy.FORMULA,
+            options
+        );
     }
 }
 
@@ -1192,8 +1207,15 @@ export function hitCell(
             const serial = getNumericCellValue(rawData);
             if (serial !== undefined) {
                 const pattern = options.getNumberFormat(worksheet, row, col, rawData, cellData);
-                const target = getEditableNumericMatchTarget(rawData, serial, pattern, options);
-                const hit = matchText(target?.text, query);
+                const hit = canReplaceNumericCell(
+                    rawData,
+                    pattern,
+                    query.findString,
+                    query.caseSensitive,
+                    query.matchesTheWholeCell,
+                    true,
+                    options
+                );
                 VALUE_PASSING_OBJECT.hit = hit;
                 VALUE_PASSING_OBJECT.replaceable = hit;
                 return VALUE_PASSING_OBJECT;
@@ -1207,27 +1229,21 @@ export function hitCell(
         const serial = getNumericCellValue(rawData);
         if (serial !== undefined) {
             const pattern = options.getNumberFormat(worksheet, row, col, rawData, cellData);
-            const target = getEditableNumericMatchTarget(rawData, serial, pattern, options);
-            replaceable = matchEditableTarget(target, query);
+            replaceable = canReplaceNumericCell(
+                rawData,
+                pattern,
+                query.findString,
+                query.caseSensitive,
+                query.matchesTheWholeCell,
+                false,
+                options
+            );
         }
     }
 
     VALUE_PASSING_OBJECT.hit = hit;
     VALUE_PASSING_OBJECT.replaceable = replaceable;
     return VALUE_PASSING_OBJECT;
-}
-
-function matchEditableTarget(
-    target: Nullable<{ text: string; segments?: readonly IEditSegment[] }>,
-    query: IFindQuery
-): boolean {
-    if (!target) {
-        return false;
-    }
-    if (query.matchesTheWholeCell || !target.segments) {
-        return matchText(target.text, query);
-    }
-    return target.segments.some((segment) => segment.visible && matchText(segment.text, query));
 }
 
 function matchText(value: Nullable<string>, query: IFindQuery): boolean {
@@ -1238,23 +1254,6 @@ function matchText(value: Nullable<string>, query: IFindQuery): boolean {
     const needle = query.caseSensitive ? query.findString : query.findString.toLowerCase();
     const text = query.caseSensitive ? value : value.toLowerCase();
     return query.matchesTheWholeCell ? text === needle : text.includes(needle);
-}
-
-function replaceEditText(edit: IReplaceableCellEdit, replacement: ICellReplacement): string | null {
-    const { query, replaceString, expression } = replacement;
-    if (query.matchesTheWholeCell || query.findBy === FindBy.FORMULA || !edit.segments) {
-        return replaceMatchedText(edit.text, replacement);
-    }
-
-    let matched = false;
-    const text = edit.segments.map((segment) => {
-        if (!segment.visible || !matchText(segment.text, query)) {
-            return segment.text;
-        }
-        matched = true;
-        return segment.text.replace(expression, () => replaceString);
-    }).join('');
-    return matched && text !== edit.text ? text : null;
 }
 
 function replaceMatchedText(source: string, { query, replaceString, expression }: ICellReplacement): string | null {

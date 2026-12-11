@@ -54,7 +54,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IHitCellOptions, ISheetCellMatch } from '../sheet-find-replace.controller';
 import { SheetReplaceCommand } from '../../commands/commands/sheet-replace.command';
 import { hitCell, SheetFindModel, SheetsFindReplaceController } from '../sheet-find-replace.controller';
-import { getEffectiveNumberFormat } from '../utils/cell-replacement';
+import { getEffectiveNumberFormat } from '../utils/effective-format';
 
 vi.mock('@univerjs/sheets-ui', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@univerjs/sheets-ui')>();
@@ -977,6 +977,56 @@ describe('SheetFindModel workbook replacement', () => {
         expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
         await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
         expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
+    });
+
+    it('preserves 15-digit edits, yy century, hidden milliseconds, elapsed [m]/[s], and post-format interceptor matches', async () => {
+        const { model, worksheet, interceptor, commandService } = createWorkbookModel({
+            0: { v: 1.23456789012345, t: CellValueType.NUMBER, s: { n: { pattern: '0.00' } } },
+            1: { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yy' } } },
+            2: { v: (3600 + 12.121) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: 'hh:mm:ss.0' } } },
+            3: { v: (3600 + 11 * 60 + 11.11) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm:ss' } } },
+            4: { v: 75 / 1440, t: CellValueType.NUMBER, s: { n: { pattern: '[m]' } } },
+            5: { v: 75 / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[s]' } } },
+            6: { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy' } } },
+        });
+        // Post-format style interceptor replaces cell.s on col 6 after NUMFMT has already formatted "2024".
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT - 1,
+            handler: (cell, location, next) => (
+                location.col === 6 ? next({ ...cell, s: { bg: { rgb: '#eeeeee' } } }) : next(cell)
+            ),
+        });
+
+        model.start({ ...baseQuery, findString: '1.' });
+        await expect(model.replaceAll('2.')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 2.23456789012345, t: CellValueType.NUMBER });
+
+        model.start({ ...baseQuery, findString: '24' });
+        await expect(model.replaceAll('34')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 49134.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(0, 6)).toMatchObject({ v: 49134.5, t: CellValueType.NUMBER });
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 45482.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(0, 6)).toMatchObject({ v: 45482.5, t: CellValueType.NUMBER });
+
+        model.start({ ...baseQuery, findString: '2024' });
+        await expect(model.replaceAll('2025')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 6)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
+
+        model.start({ ...baseQuery, findString: '12' });
+        await expect(model.replaceAll('13')).resolves.toEqual({ success: 1, failure: 0 });
+        expect((worksheet.getCellRaw(0, 2)!.v as number) * 86400).toBeCloseTo(3613.121, 6);
+
+        model.start({ ...baseQuery, findString: '11' });
+        await expect(model.replaceAll('12')).resolves.toEqual({ success: 1, failure: 0 });
+        expect((worksheet.getCellRaw(0, 3)!.v as number) * 86400).toBeCloseTo(3600 + 12 * 60 + 12.11, 6);
+
+        model.start({ ...baseQuery, findString: '75' });
+        await expect(model.replaceAll('76')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 4)?.t).toBe(CellValueType.NUMBER);
+        expect(worksheet.getCellRaw(0, 4)!.v as number).toBeCloseTo(76 / 1440, 12);
+        expect(worksheet.getCellRaw(0, 5)?.t).toBe(CellValueType.NUMBER);
+        expect(worksheet.getCellRaw(0, 5)!.v as number).toBeCloseTo(76 / 86400, 12);
     });
 
     it('inherits text number format from row, column, and default styles while honoring explicit null clears', async () => {

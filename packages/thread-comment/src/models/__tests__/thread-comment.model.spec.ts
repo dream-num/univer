@@ -15,8 +15,6 @@
  */
 
 import type { IDocumentBody, Injector, IWorkbookData } from '@univerjs/core';
-import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
-import type { CommentUpdate } from '../thread-comment.model';
 import {
     awaitTime,
     IUniverInstanceService,
@@ -27,6 +25,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
+import type { CommentUpdate } from '../thread-comment.model';
 import { UniverThreadCommentPlugin } from '../../plugin';
 import { IThreadCommentDataSourceService } from '../../services/tc-datasource.service';
 import { serializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../../types/comment-anchor';
@@ -77,6 +77,7 @@ function createComment(overrides: Partial<IThreadComment> = {}): IThreadComment 
         children: overrides.children,
         mentions: overrides.mentions,
         parentId: overrides.parentId,
+        createTimestamp: overrides.createTimestamp,
         resolved: overrides.resolved,
         updateT: overrides.updateT,
         updated: overrides.updated,
@@ -107,6 +108,33 @@ describe('ThreadCommentModel', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it('keeps late deliveries and refreshed replies chronological while preserving ties in legacy data', async () => {
+        const root = createComment({ id: 'root' });
+        const legacy = '2026-01-01T12:25:00.000Z';
+        const time = Date.parse(legacy);
+        const replies = [
+            { id: 'last', createTimestamp: time + 2 },
+            { id: 'old-z', dT: legacy },
+            { id: 'same-z', createTimestamp: time },
+            { id: 'undated', dT: 'unknown' },
+            { id: 'next', createTimestamp: time + 1 },
+            { id: 'same-a', createTimestamp: time },
+            { id: 'old-a', dT: legacy },
+        ].map((reply) => createComment({ ...reply, parentId: root.id }));
+        for (const comment of [root, ...replies]) {
+            threadCommentModel.addComment(root.unitId, root.subUnitId, comment);
+        }
+        const ordered = ['old-z', 'old-a', 'same-a', 'same-z', 'next', 'last', 'undated'];
+        expect(threadCommentModel.getCommentWithChildren(root.unitId, root.subUnitId, root.id)?.children.map(({ id }) => id)).toEqual(ordered);
+        expect(threadCommentModel.query({})[0].children.map(({ id }) => id)).toEqual(ordered);
+
+        lifecycleService.stage = LifecycleStages.Rendered;
+        const list = vi.spyOn(dataSourceService, 'listThreadComments').mockResolvedValue([{ ...root, children: replies }]);
+        await threadCommentModel.syncThreadComments(root.unitId, root.subUnitId, [root.id]);
+        expect(list).toHaveBeenCalledWith(root.unitId, root.subUnitId, [root.id]);
+        expect(threadCommentModel.getThread(root.unitId, root.subUnitId, root.id)?.children.map(({ id }) => id)).toEqual(ordered);
     });
 
     it('queues sync requests before rendered and applies merged updates after lifecycle is rendered', async () => {

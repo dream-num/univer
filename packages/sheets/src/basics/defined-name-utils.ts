@@ -17,10 +17,8 @@
 import type { IUniverInstanceService, Workbook } from '@univerjs/core';
 import type { IDefinedNamesService, IFunctionService, ISuperTableService } from '@univerjs/engine-formula';
 import { Tools, UniverInstanceType } from '@univerjs/core';
-import { isReferenceStringWithEffectiveColumn } from '@univerjs/engine-formula';
+import { hasDefinedNameConflict, isReferenceStringWithEffectiveColumn } from '@univerjs/engine-formula';
 import { cjk } from '@univerjs/engine-render';
-
-export const SCOPE_WORKBOOK_VALUE_DEFINED_NAME = 'AllDefaultWorkbook';
 
 interface IValidateDefinedNameOptions {
     unitId: string;
@@ -31,38 +29,6 @@ interface IValidateDefinedNameOptions {
     functionService: IFunctionService;
     id?: string;
     localSheetId?: string;
-}
-
-export function hasDefinedNameConflict(
-    definedNamesService: IDefinedNamesService,
-    name: string,
-    { unitId, localSheetId, id }: Pick<IValidateDefinedNameOptions, 'unitId' | 'localSheetId' | 'id'>
-): boolean {
-    const scope = localSheetId ?? SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
-    const sheetId = scope === SCOPE_WORKBOOK_VALUE_DEFINED_NAME ? undefined : scope;
-    const match = definedNamesService.getValueByName(unitId, name, sheetId);
-    if (!match) {
-        return false;
-    }
-
-    if ((match.localSheetId ?? SCOPE_WORKBOOK_VALUE_DEFINED_NAME) === scope && match.id !== id) {
-        return true;
-    }
-
-    // A lookup can fall back to another scope or return the record being edited.
-    const names = definedNamesService.getDefinedNameMap(unitId);
-    const normalizedName = name.toLowerCase();
-    for (const key in names) {
-        const item = names[key];
-        if (
-            item.id !== id &&
-            (item.localSheetId ?? SCOPE_WORKBOOK_VALUE_DEFINED_NAME) === scope &&
-            item.name.toLowerCase() === normalizedName
-        ) {
-            return true;
-        }
-    }
-    return false;
 }
 
 export function validateDefinedName(name: string, options: IValidateDefinedNameOptions): true | string {

@@ -738,21 +738,24 @@ describe('UpdateFormulaController', () => {
         expect(getCellFormula()).toBe('=SUM(RANGE_NAME)');
     });
 
-    it('preserves references to a shadowing worksheet name when the workbook name changes', async () => {
+    it.each([
+        { commandId: SetDefinedNameCommand.id, name: 'RENAMED_RANGE', expected: '=RENAMED_RANGE' },
+        { commandId: RemoveDefinedNameCommand.id, name: 'RANGE_NAME', expected: '=#REF!' },
+    ])('preserves a shadowing worksheet reference on $commandId', async ({ commandId, name, expected }) => {
         definedNamesService.registerDefinedName('test', {
             id: 'sheet2-range',
             name: 'RANGE_NAME',
             localSheetId: 'sheet2',
             formulaOrRefString: 'Sheet2!$B$2',
         });
-        expect(await commandService.executeCommand(SetDefinedNameCommand.id, {
+        expect(await commandService.executeCommand(commandId, {
             unitId: 'test',
             id: 'range-name',
-            name: 'RENAMED_RANGE',
+            name,
             formulaOrRefString: 'Sheet1!$A$1:$B$2',
             localSheetId: 'AllDefaultWorkbook',
         })).toBe(true);
-        expect(formulaDataModel.getFormulaData().test?.sheet1?.[6]?.[1]?.f).toBe('=RENAMED_RANGE');
+        expect(formulaDataModel.getFormulaData().test?.sheet1?.[6]?.[1]?.f).toBe(expected);
         expect(formulaDataModel.getFormulaData().test?.sheet2?.[1]?.[0]?.f).toBe('=RANGE_NAME');
     });
 

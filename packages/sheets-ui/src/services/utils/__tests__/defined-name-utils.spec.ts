@@ -16,6 +16,7 @@
 
 import type { IUniverInstanceService, Workbook } from '@univerjs/core';
 import type {
+    IDefinedNamesService,
     IDefinedNamesServiceParam,
     IFunctionService,
     ISuperTableService,
@@ -23,15 +24,13 @@ import type {
 } from '@univerjs/engine-formula';
 import type { ISelectionWithStyle } from '@univerjs/sheets';
 import { AbsoluteRefType } from '@univerjs/core';
-import { DefinedNamesService, IDefinedNamesService } from '@univerjs/engine-formula';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createFacadeTestBed } from '../../../facade/__tests__/create-test-bed';
+import { validateDefinedName } from '@univerjs/sheets';
+import { describe, expect, it, vi } from 'vitest';
 import { getAbsoluteRefStringFromSelection, resolveDefinedNameBoxAction } from '../defined-name-utils';
 
 function createWorkbookMock(sheetNames = ['Sheet1']) {
     const sheets = new Map(sheetNames.map((name, index) => [`sheet-${index}`, {
         getName: () => name,
-        getSheetId: () => `sheet-${index}`,
         getRowCount: () => 1000,
         getColumnCount: () => 20,
     }]));
@@ -48,17 +47,13 @@ function createValidationDeps(overrides: {
     hasTable?: boolean;
     hasFunction?: boolean;
 } = {}) {
-    const bed = createFacadeTestBed(undefined, [[IDefinedNamesService, { useClass: DefinedNamesService }]]);
-    onTestFinished(() => bed.univer.dispose());
-    const definedNamesService = bed.get(IDefinedNamesService);
-    if (overrides.definedName) {
-        definedNamesService.registerDefinedName('unit-1', overrides.definedName);
-    }
     return {
         unitId: 'unit-1',
         name: 'SalesTotal',
         workbook: createWorkbookMock(),
-        definedNamesService,
+        definedNamesService: {
+            getValueByName: vi.fn(() => overrides.definedName ?? null),
+        } as unknown as IDefinedNamesService,
         superTableService: {
             hasTable: vi.fn(() => overrides.hasTable ?? false),
         } as unknown as ISuperTableService,
@@ -72,11 +67,39 @@ function createValidationDeps(overrides: {
 }
 
 describe('defined-name.utils', () => {
-    it('should focus the active worksheet name when a workbook name has the same spelling', () => {
+    it('should reject duplicate defined names during validation', () => {
+        const name = 'SalesTotal';
+        const formulaOrRefString = 'Sheet1!$A$1';
+        const {
+            unitId,
+            definedNamesService,
+            superTableService,
+            functionService,
+            univerInstanceService,
+        } = createValidationDeps({
+            definedName: {
+                id: 'defined-name-1',
+                name,
+                formulaOrRefString,
+            },
+        });
+
+        const error = validateDefinedName(name, {
+            unitId,
+            formulaOrRefString,
+            univerInstanceService,
+            definedNamesService,
+            superTableService,
+            functionService,
+        });
+
+        expect(error).toBe('sheets.definedName.nameDuplicate');
+    });
+
+    it('should resolve Enter on an existing defined name to focus the name', () => {
         const existingDefinedName = {
             id: 'defined-name-1',
             name: 'SalesTotal',
-            localSheetId: 'sheet-0',
             formulaOrRefString: 'Sheet1!$A$1',
         };
 
@@ -89,8 +112,6 @@ describe('defined-name.utils', () => {
         } = createValidationDeps({
             definedName: existingDefinedName,
         });
-
-        definedNamesService.registerDefinedName(unitId, { ...existingDefinedName, id: 'workbook-name', localSheetId: undefined });
 
         const action = resolveDefinedNameBoxAction({
             inputValue: 'salestotal',

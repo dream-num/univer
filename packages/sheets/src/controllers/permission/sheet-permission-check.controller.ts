@@ -124,7 +124,6 @@ import type { ISetWorksheetColumnCountMutationParams } from '../../commands/muta
 import type { ISetWorksheetDefaultStyleMutationParams } from '../../commands/mutations/set-worksheet-default-style.mutation';
 import type { ISetWorksheetRowCountMutationParams } from '../../commands/mutations/set-worksheet-row-count.mutation';
 import type { LocaleKey } from '../../locale/types';
-import { SCOPE_WORKBOOK_VALUE_DEFINED_NAME } from '../../basics/defined-name-utils';
 import { splitRangeText } from '../../basics/split-range-text';
 import { AddRangeProtectionCommand } from '../../commands/commands/add-range-protection.command';
 import { AddWorksheetMergeCommand } from '../../commands/commands/add-worksheet-merge.command';
@@ -229,6 +228,7 @@ import {
     WorksheetProtectionRuleModel,
 } from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
+import { SCOPE_WORKBOOK_VALUE_DEFINED_NAME } from '../defined-name-data.controller';
 
 /* eslint-disable complexity */
 /* eslint-disable max-lines-per-function */

@@ -18,12 +18,12 @@ import type { IAccessor, ICommand } from '@univerjs/core';
 import type { ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
 import { CommandType, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
 import {
+    hasDefinedNameConflict,
     IDefinedNamesService,
     RemoveDefinedNameMutation,
     SetDefinedNameMutation,
     SetDefinedNameMutationFactory,
 } from '@univerjs/engine-formula';
-import { hasDefinedNameConflict } from '../../basics/defined-name-utils';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 
 /**

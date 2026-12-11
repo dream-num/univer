@@ -21,8 +21,12 @@ import {
     ICommandService,
     IUndoRedoService,
 } from '@univerjs/core';
-import { IDefinedNamesService, RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
-import { hasDefinedNameConflict } from '../../basics/defined-name-utils';
+import {
+    hasDefinedNameConflict,
+    IDefinedNamesService,
+    RemoveDefinedNameMutation,
+    SetDefinedNameMutation,
+} from '@univerjs/engine-formula';
 
 /**
  * The command to insert new defined name

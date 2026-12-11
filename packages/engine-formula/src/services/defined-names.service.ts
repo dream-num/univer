@@ -21,6 +21,8 @@ import { Subject } from 'rxjs';
 import { operatorToken } from '../basics/token';
 import { getReferenceAreas, serializeRange } from '../engine/utils/reference';
 
+const WORKBOOK_SCOPE = 'AllDefaultWorkbook';
+
 export interface IDefinedNamesServiceParam {
     id: string;
     name: string;
@@ -87,6 +89,38 @@ export interface IDefinedNamesService {
     getAllDefinedNamesIsEmpty(): boolean;
 
     getDefinedNameByRefString(unitId: string, formulaOrRefString: string): Nullable<IDefinedNamesServiceParam>;
+}
+
+export function hasDefinedNameConflict(
+    definedNamesService: IDefinedNamesService,
+    name: string,
+    { unitId, localSheetId, id }: { unitId: string; localSheetId?: string; id?: string }
+): boolean {
+    const scope = localSheetId ?? WORKBOOK_SCOPE;
+    const sheetId = scope === WORKBOOK_SCOPE ? undefined : scope;
+    const match = definedNamesService.getValueByName(unitId, name, sheetId);
+    if (!match) {
+        return false;
+    }
+
+    if ((match.localSheetId ?? WORKBOOK_SCOPE) === scope && match.id !== id) {
+        return true;
+    }
+
+    // A lookup can fall back to another scope or return the record being edited.
+    const names = definedNamesService.getDefinedNameMap(unitId);
+    const normalizedName = name.toLowerCase();
+    for (const key in names) {
+        const item = names[key];
+        if (
+            item.id !== id &&
+            (item.localSheetId ?? WORKBOOK_SCOPE) === scope &&
+            item.name.toLowerCase() === normalizedName
+        ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 export class DefinedNamesService extends Disposable implements IDefinedNamesService {
@@ -256,7 +290,7 @@ export class DefinedNamesService extends Disposable implements IDefinedNamesServ
                 if (item.localSheetId === sheetId) {
                     return item;
                 }
-                if (item.localSheetId === 'AllDefaultWorkbook' || item.localSheetId == null) {
+                if (item.localSheetId === WORKBOOK_SCOPE || item.localSheetId == null) {
                     if (workbookScope == null) {
                         workbookScope = item;
                     }
@@ -278,7 +312,7 @@ export class DefinedNamesService extends Disposable implements IDefinedNamesServ
         for (const item of Object.values(nameMap)) {
             if (
                 item.name.toLowerCase() === normalizedName &&
-                (item.localSheetId === 'AllDefaultWorkbook' || item.localSheetId == null)
+                (item.localSheetId === WORKBOOK_SCOPE || item.localSheetId == null)
             ) {
                 result = item;
                 break;
@@ -348,7 +382,7 @@ export class DefinedNamesService extends Disposable implements IDefinedNamesServ
         // Cache all name mappings for this unitId
         for (const item of Object.values(nameMap)) {
             const normalizedName = item.name.toLowerCase();
-            if (item.localSheetId === 'AllDefaultWorkbook' || item.localSheetId == null || this._nameCacheMap[unitId][normalizedName] == null) {
+            if (item.localSheetId === WORKBOOK_SCOPE || item.localSheetId == null || this._nameCacheMap[unitId][normalizedName] == null) {
                 this._nameCacheMap[unitId][normalizedName] = item;
             }
         }

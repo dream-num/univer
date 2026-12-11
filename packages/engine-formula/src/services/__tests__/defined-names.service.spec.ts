@@ -16,7 +16,7 @@
 
 import { ContextService, DesktopLogService, IContextService, ILogService, Injector, IUniverInstanceService, UniverInstanceService } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { DefinedNamesService, IDefinedNamesService } from '../defined-names.service';
+import { DefinedNamesService, hasDefinedNameConflict, IDefinedNamesService } from '../defined-names.service';
 
 const worksheet = { id: 'sheet-a' };
 
@@ -28,10 +28,10 @@ class TestUniverInstanceService {
     }
 }
 
-function createDefinedNamesService() {
+function createDefinedNamesService(provider = DefinedNamesService) {
     const injector = new Injector();
     injector.add([IUniverInstanceService, { useClass: TestUniverInstanceService as never }]);
-    injector.add([IDefinedNamesService, { useClass: DefinedNamesService }]);
+    injector.add([IDefinedNamesService, { useClass: provider }]);
     const service = injector.get(IDefinedNamesService);
     return {
         service,
@@ -102,6 +102,20 @@ describe('DefinedNamesService', () => {
 
         service.removeUnitDefinedName('unit-2');
         expect(service.getDefinedNameMap('unit-2')).toBeUndefined();
+    });
+
+    it('checks the target scope with a provider that only returns workbook names for unqualified lookups', () => {
+        class WorkbookOnlyLookup extends DefinedNamesService {
+            override getValueByName(unitId: string, name: string, sheetId?: string) {
+                const match = super.getValueByName(unitId, name, sheetId);
+                return !sheetId && match?.localSheetId ? null : match;
+            }
+        }
+        const { service } = createDefinedNamesService(WorkbookOnlyLookup);
+        const unitId = 'regions';
+        service.registerDefinedName(unitId, { id: 'local', name: 'Revenue', localSheetId: 'sheet1', formulaOrRefString: 'A1' });
+        expect(hasDefinedNameConflict(service, 'revenue', { unitId, localSheetId: 'sheet1' })).toBe(true);
+        expect(hasDefinedNameConflict(service, 'revenue', { unitId })).toBe(false);
     });
 
     it('should prefer sheet-local defined names over workbook-scope names', () => {

@@ -1,5 +1,6 @@
-The ERF coefficients in src/basics/engineering.ts are from DNA Calc.
+The ERF and ERFC coefficients in src/basics/engineering.ts are from DNA Calc.
 https://github.com/DnaCalc/DnaCalc/blob/82ef174dad91bb992936ce151630eb5963a6ac52/crates/calc-func/src/ported/normal_dist_common.rs#L29-L53
+https://github.com/DnaCalc/DnaCalc/blob/82ef174dad91bb992936ce151630eb5963a6ac52/crates/calc-func/src/ported/normal_dist_common.rs#L136-L160
 
 MIT License
 

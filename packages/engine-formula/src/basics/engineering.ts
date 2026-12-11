@@ -454,7 +454,42 @@ export function erf(x: number): number {
     return x < 0 ? complement - 1 : 1 - complement;
 }
 
+// DNA Calc's measured coefficients for exp(x²) * erfc(x) above 4 (see LICENSE.erf).
+const ERFC_TAIL_NUMERATOR = [
+    0.0025465291507224333,
+    0.022255175677805633,
+    0.12576669612334676,
+    0.46212370807529407,
+    1.224350916430729,
+    2.302857616690908,
+    3.007665078662864,
+    2.4815186024709144,
+    1.0001666513688918,
+];
+const ERFC_TAIL_DENOMINATOR = [
+    0.004513605399641127,
+    0.03944627183270594,
+    0.22517246755925643,
+    0.8388160818923082,
+    2.279306526289092,
+    4.471532191673218,
+    6.310184387183285,
+    6.07899452238681,
+    3.6109180444465654,
+    1,
+];
+
 function erfComplement(x: number): number {
+    if (x > 4) {
+        const exponential = Math.exp(-x * x);
+        if (exponential === 0) {
+            return 0;
+        }
+        // Excel rounds the scaled tail and the exponential separately before multiplying.
+        const scaled = _horner(ERFC_TAIL_NUMERATOR, x) / _horner(ERFC_TAIL_DENOMINATOR, x);
+        return exponential * scaled;
+    }
+
     const cof = [
         -1.3026537197817094,
         // eslint-disable-next-line no-loss-of-precision

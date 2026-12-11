@@ -61,6 +61,26 @@ describe('Test set worksheet name commands', () => {
                 expect(workbook.getSheetsName()).toEqual(['SHEET1', 'Report']);
             });
 
+            it.each([
+                ['Σ', 'ς', false],
+                ['Straße', 'STRASSE', false],
+                ['ガ', 'ｶﾞ', false],
+                ['Café', 'Cafe\u0301', false],
+                ['Café', 'Cafe', true],
+                ['I', 'ı', true],
+                ['S', 'ſ', true],
+            ] as const)('renames with %s present and %s requested', (existing, requested, allowed) => {
+                const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+                workbook.addWorksheet('other', 1, { name: existing });
+
+                expect(commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    name: requested,
+                })).toBe(allowed);
+                expect(workbook.getSheetsName()).toEqual([allowed ? requested : 'sheet1', existing]);
+            });
+
             it('carries the previous name through rename and undo/redo', async () => {
                 const mutations: ICommandInfo[] = [];
                 const listener = commandService.onMutationExecutedForCollab((mutation) => {

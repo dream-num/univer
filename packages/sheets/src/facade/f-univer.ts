@@ -24,6 +24,7 @@ import type {
     ISetWorksheetActiveOperationParams,
     ISetWorksheetHideMutationParams,
     ISetWorksheetNameCommandParams,
+    ISetWorksheetNameMutationParams,
     ISetWorksheetOrderMutationParams,
     IToggleGridlinesCommandParams,
 } from '@univerjs/sheets';
@@ -32,7 +33,6 @@ import { FUniver } from '@univerjs/core/facade';
 import {
     COMMAND_LISTENER_VALUE_CHANGE,
     getValueChangedEffectedRange,
-    getWorksheetRenameError,
     InsertSheetCommand,
     RemoveSheetCommand,
     SetGridlinesColorCommand,
@@ -40,6 +40,7 @@ import {
     SetWorksheetActiveOperation,
     SetWorksheetHideMutation,
     SetWorksheetNameCommand,
+    SetWorksheetNameMutation,
     SetWorksheetOrderMutation,
     SheetsFreezeSyncController,
     ToggleGridlinesCommand,
@@ -606,20 +607,13 @@ export class FUniverSheetsMixin extends FUniver implements IFUniverSheetsMixin {
             this.registerEventHandler(
                 this.Event.SheetNameChanged,
                 () => commandService.onCommandExecuted((commandInfo) => {
-                    if (commandInfo.id === SetWorksheetNameCommand.id) {
-                        const params = commandInfo.params as ISetWorksheetNameCommandParams;
+                    if (commandInfo.id === SetWorksheetNameMutation.id) {
+                        const params = commandInfo.params as ISetWorksheetNameMutationParams;
                         const target = this.getSheetCommandTarget(params);
                         if (!target) return;
 
                         const { workbook, worksheet } = target;
                         const { name: newName } = params;
-
-                        if (
-                            worksheet.getSheetName() !== newName ||
-                            getWorksheetRenameError(workbook.getWorkbook(), target.subUnitId, newName)
-                        ) {
-                            return;
-                        }
 
                         const eventParams: ISheetNameChangedEventParams = {
                             workbook,

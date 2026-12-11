@@ -29,6 +29,7 @@ import {
 } from '@univerjs/design';
 import { IncreaseIcon, MoreDownIcon } from '@univerjs/icons';
 import {
+    getWorksheetRenameError,
     InsertSheetCommand,
     InsertSheetMutation,
     RemoveSheetMutation,
@@ -209,17 +210,16 @@ function MobileSheetBarImpl(props: { workbook: Workbook }) {
             setRenameError(localeService.t<LocaleKey>('sheets-ui.sheetConfig.sheetNameSpecCharError'));
             return;
         }
-        if (workbook.getSheets().some((sheet) => sheet.getSheetId() !== renameSheetId && sheet.getName() === name)) {
-            setRenameError(localeService.t<LocaleKey>('sheets-ui.sheetConfig.sheetNameAlreadyExistsError'));
-            return;
-        }
-
-        commandService.executeCommand(SetWorksheetNameCommand.id, {
+        const renamed = commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
             unitId: workbook.getUnitId(),
             subUnitId: renameSheetId,
             name,
         });
-        setRenameSheetId(null);
+        if (renamed) {
+            setRenameSheetId(null);
+        } else if (getWorksheetRenameError(workbook, renameSheetId, name)) {
+            setRenameError(localeService.t<LocaleKey>('sheets-ui.sheetConfig.sheetNameAlreadyExistsError'));
+        }
     }, [commandService, localeService, renameDisabled, renameSheetId, renameValue, workbook]);
 
     useEffect(() => {
@@ -371,6 +371,7 @@ function MobileSheetBarImpl(props: { workbook: Workbook }) {
                     />
                     {renameError && (
                         <div
+                            role="alert"
                             className="
                               univer-text-sm univer-text-red-600
                               dark:!univer-text-red-400

@@ -737,15 +737,32 @@ describe('Test FWorksheet', () => {
         expect(activeSheet.getIndex()).toBe(0);
     });
 
-    it('allows a workbook saved with duplicate names to be repaired by sheet ID', () => {
+    it('publishes every committed rename when asynchronous commands overlap', async () => {
+        const renamed: string[] = [];
+        univerAPI.addEvent(univerAPI.Event.SheetNameChanged, ({ newName }) => renamed.push(newName));
+
+        const results = await Promise.all(['Budget', 'Forecast'].map((name) =>
+            commandService.executeCommand(SetWorksheetNameCommand.id, { unitId: 'test', subUnitId: 'sheet1', name })
+        ));
+        expect(results).toEqual([true, true]);
+        expect(renamed).toEqual(['Budget', 'Forecast']);
+    });
+
+    it('repairs a duplicate introduced by mutation replay by sheet ID', () => {
         const workbook = univerAPI.createWorkbook({
             id: 'duplicate-names',
             sheetOrder: ['first', 'second'],
             sheets: {
                 first: { id: 'first', name: 'Report' },
-                second: { id: 'second', name: 'Report' },
+                second: { id: 'second', name: 'Data' },
             },
         });
+        commandService.syncExecuteCommand(SetWorksheetNameMutation.id, {
+            unitId: 'duplicate-names',
+            subUnitId: 'second',
+            name: 'Report',
+        }, { fromCollab: true });
+        expect(workbook.getSheets().map((sheet) => sheet.getSheetName())).toEqual(['Report', 'Report']);
         const sheet = workbook.getSheetBySheetId('second')!;
         const renamed: string[] = [];
         univerAPI.addEvent(univerAPI.Event.SheetNameChanged, (event) => {

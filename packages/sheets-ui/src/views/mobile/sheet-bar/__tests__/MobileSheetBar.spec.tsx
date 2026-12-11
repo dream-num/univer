@@ -28,6 +28,9 @@ import {
 import {
     InsertSheetCommand,
     InsertSheetMutation,
+    SetWorksheetNameCommand,
+    SetWorksheetNameMutation,
+    SheetInterceptorService,
     WorkbookCreateSheetPermission,
     WorkbookEditablePermission,
     WorkbookHideSheetPermission,
@@ -49,6 +52,7 @@ const disposals: Array<() => void> = [];
 function renderSheetBar(show = true) {
     const univer = new Univer();
     const injector = univer.__getInjector();
+    injector.add([SheetInterceptorService]);
     injector.add([ISheetBarService, { useClass: SheetBarService }]);
     injector.add([IContextMenuService, { useClass: ContextMenuService }]);
     injector.get(IConfigService).setConfig(SHEETS_UI_PLUGIN_CONFIG_KEY, { footer: { addSheetButtonConfig: { show } } });
@@ -70,6 +74,8 @@ function renderSheetBar(show = true) {
     const commandService = injector.get(ICommandService);
     commandService.registerCommand(InsertSheetCommand);
     commandService.registerCommand(InsertSheetMutation);
+    commandService.registerCommand(SetWorksheetNameCommand);
+    commandService.registerCommand(SetWorksheetNameMutation);
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -79,12 +85,36 @@ function renderSheetBar(show = true) {
         container.remove();
         univer.dispose();
     });
-    return { container, workbook, permissions };
+    return { container, injector, workbook, permissions };
 }
 
 afterEach(() => disposals.splice(0).forEach((dispose) => dispose()));
 
-describe('MobileSheetBar permissions', () => {
+describe('MobileSheetBar', () => {
+    it('keeps a conflicting rename open so the user can correct it', async () => {
+        const { injector, workbook } = renderSheetBar();
+        const sheet = workbook.getActiveSheet()!;
+        workbook.addWorksheet('other', 1, { name: 'Report' });
+        await act(async () => injector.get(ISheetBarService).setRenameId(sheet.getSheetId()));
+        const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+        const enterName = async (name: string) => {
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, name);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+        };
+
+        const previousName = sheet.getName();
+        await enterName('REPORT');
+        expect(sheet.getName()).toBe(previousName);
+        expect(input.value).toBe('REPORT');
+        expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('The sheet name already exists');
+        await enterName('Budget');
+        expect(sheet.getName()).toBe('Budget');
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
     it.each([
         { label: 'workbook editing', Permission: WorkbookEditablePermission },
         { label: 'sheet creation', Permission: WorkbookCreateSheetPermission },

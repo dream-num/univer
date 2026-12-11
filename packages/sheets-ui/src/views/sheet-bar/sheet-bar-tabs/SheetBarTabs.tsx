@@ -35,6 +35,7 @@ import {
     SlidesMultiIcon,
 } from '@univerjs/icons';
 import {
+    getWorksheetRenameError,
     InsertSheetMutation,
     RangeProtectionRuleModel,
     RemoveSheetMutation,
@@ -189,15 +190,8 @@ export function SheetBarTabs() {
     }, [localeService, openSheetNameErrorDialog]);
 
     const nameRepeatCheck = useCallback((name: string, subUnitId?: string) => {
-        const currentSheetName = subUnitId
-            ? workbook.getSheetBySheetId(subUnitId)?.getName()
-            : workbook.getActiveSheet()?.getName();
-        if (currentSheetName === name) {
-            return false;
-        }
-
-        const checked = workbook.checkSheetName(name);
-        if (!checked) {
+        const sheetId = subUnitId ?? workbook.getActiveSheet()?.getSheetId();
+        if (!sheetId || !getWorksheetRenameError(workbook, sheetId, name)) {
             return false;
         }
 

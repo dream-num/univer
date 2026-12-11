@@ -22,6 +22,7 @@ import {
     IUniverInstanceService,
     sequenceExecute,
 } from '@univerjs/core';
+import { normalizeTextForComparison } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../../locale/types';
 import type { ISetWorksheetNameMutationParams } from '../mutations/set-worksheet-name.mutation';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
@@ -37,10 +38,17 @@ export interface ISetWorksheetNameCommandParams {
     unitId?: string;
 }
 
+/** Comparison key for worksheet renames, including conflicts resolved during collaboration. */
+export function getWorksheetNameKey(name: string): string {
+    // Fold width variants without equating unrelated compatibility characters.
+    const widthNormalized = name.replace(/[\uFF01-\uFFEF]+/g, (run) => run.normalize('NFKC'));
+    return normalizeTextForComparison(widthNormalized).replace(/ς/g, 'σ');
+}
+
 export function getWorksheetRenameError(workbook: Workbook, subUnitId: string, name: string): LocaleKey | undefined {
-    const lowerName = name.toLowerCase();
+    const nameKey = getWorksheetNameKey(name);
     const taken = workbook.getSheets().some((sheet) =>
-        sheet.getSheetId() !== subUnitId && sheet.getName().toLowerCase() === lowerName
+        sheet.getSheetId() !== subUnitId && getWorksheetNameKey(sheet.getName()) === nameKey
     );
     if (taken) {
         return 'sheets.info.sheetNameAlreadyExists';

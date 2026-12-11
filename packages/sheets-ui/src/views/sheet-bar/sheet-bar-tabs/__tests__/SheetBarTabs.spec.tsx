@@ -112,7 +112,7 @@ afterEach(() => {
 });
 
 describe('SheetBarTabs name validation', () => {
-    it.each(['', '   ', 'Sheet2', 'invalid/name'])(
+    it.each(['', '   ', 'SHEET2', 'invalid/name'])(
         'keeps the original sheet active until the invalid name %j is corrected',
         async (name) => {
             vi.useFakeTimers();
@@ -141,12 +141,12 @@ describe('SheetBarTabs name validation', () => {
             expect(editor.contains(window.getSelection()?.anchorNode ?? null)).toBe(true);
             expect(editor.getAttribute('contenteditable')).toBe('true');
 
-            editor.textContent = 'Renamed';
+            editor.textContent = 'SHEET1';
             await act(async () => editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
             await act(async () => secondTab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
             expect(workbook.getActiveSheet()?.getSheetId()).toBe('second');
-            expect(workbook.getSheetBySheetId('first')?.getName()).toBe('Renamed');
-            expect(firstTab.textContent).toBe('Renamed');
+            expect(workbook.getSheetBySheetId('first')?.getName()).toBe('SHEET1');
+            expect(firstTab.textContent).toBe('SHEET1');
         }
     );
 });

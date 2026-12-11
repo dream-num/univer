@@ -98,7 +98,8 @@ export function hasDefinedNameConflict(
 ): boolean {
     const scope = localSheetId ?? WORKBOOK_SCOPE;
     const sheetId = scope === WORKBOOK_SCOPE ? undefined : scope;
-    const match = definedNamesService.getValueByName(unitId, name, sheetId);
+    const trimmedName = name.trim();
+    const match = definedNamesService.getValueByName(unitId, trimmedName, sheetId);
     if (!match) {
         return false;
     }
@@ -109,7 +110,7 @@ export function hasDefinedNameConflict(
 
     // A lookup can fall back to another scope or return the record being edited.
     const names = definedNamesService.getDefinedNameMap(unitId);
-    const normalizedName = name.toLowerCase();
+    const normalizedName = trimmedName.toLowerCase();
     for (const key in names) {
         const item = names[key];
         if (

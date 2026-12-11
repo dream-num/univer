@@ -739,7 +739,7 @@ describe('UpdateFormulaController', () => {
     });
 
     it.each([
-        { commandId: SetDefinedNameCommand.id, name: 'RENAMED_RANGE', expected: '=RENAMED_RANGE' },
+        { commandId: SetDefinedNameCommand.id, name: ' RENAMED_RANGE ', expected: '=RENAMED_RANGE' },
         { commandId: RemoveDefinedNameCommand.id, name: 'RANGE_NAME', expected: '=#REF!' },
     ])('preserves a shadowing worksheet reference on $commandId', async ({ commandId, name, expected }) => {
         definedNamesService.registerDefinedName('test', {

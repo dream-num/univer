@@ -93,13 +93,13 @@ describe('Test FDefinedName', () => {
         workbook.insertDefinedNameBuilder({ ...pending, localSheetId: undefined, id: 'legacy-global' });
 
         expect(workbook.getDefinedNames()).toHaveLength(3);
-        local.setName('revenue');
+        local.setName(' revenue ');
         expect(() => local.setScopeToWorksheet(shanghai)).toThrow(duplicateError);
         expect(() => local.setScopeToWorkbook()).toThrow(duplicateError);
-        expect(() => workbook.updateDefinedNameBuilder(pending)).toThrow(duplicateError);
+        expect(() => workbook.updateDefinedNameBuilder({ ...pending, name: ' REVENUE ' })).toThrow(duplicateError);
         expect(() => beijing.insertDefinedName('REVENUE', 'B2')).toThrow(duplicateError);
         beijing.insertDefinedName('Profit', 'B2');
-        expect(() => local.setName('PROFIT')).toThrow(duplicateError);
+        expect(() => local.setName(' PROFIT ')).toThrow(duplicateError);
         expect(local.getLocalSheetId()).toBe(beijing.getSheetId());
         expect(local.getName()).toBe('revenue');
         expect(beijing.getDefinedNames().map((item) => item.getName()).sort()).toEqual(['Profit', 'revenue']);

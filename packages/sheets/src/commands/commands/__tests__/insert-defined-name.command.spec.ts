@@ -41,7 +41,7 @@ describe('InsertDefinedNameCommand', () => {
     it('keeps only the successful insertion in the undo history', async () => {
         const { commands, names } = createDefinedNameTestBed();
         expect(commands.syncExecuteCommand(InsertDefinedNameCommand.id, revenue)).toBe(true);
-        expect(commands.syncExecuteCommand(InsertDefinedNameCommand.id, { ...revenue, id: 'duplicate', name: 'REVENUE' })).toBe(false);
+        expect(commands.syncExecuteCommand(InsertDefinedNameCommand.id, { ...revenue, id: 'duplicate', name: ' REVENUE ' })).toBe(false);
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         expect(names.hasDefinedName(revenue.unitId)).toBe(false);
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);

@@ -345,9 +345,9 @@ export class FDefinedName extends FBase {
 
     private _apply(changes: Partial<ISetDefinedNameMutationParam>): void {
         const param = { ...this._definedNameParam, ...changes };
-        if (param.name === '') {
-            param.name = getDefinedNameFieldName(param.unitId, this._localeService, this._definedNamesService);
-        }
+        param.name = param.name === ''
+            ? getDefinedNameFieldName(param.unitId, this._localeService, this._definedNamesService)
+            : param.name.trim();
         if (applyDefinedName(this._injector, param)) {
             this._definedNameParam = param;
         }

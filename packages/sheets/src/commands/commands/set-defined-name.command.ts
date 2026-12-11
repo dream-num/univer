@@ -45,10 +45,14 @@ export const SetDefinedNameCommand: ICommand = {
 
         const newDefinedNameMutationParams: ISetDefinedNameMutationParam = {
             ...params,
+            name: params.name.trim(),
         };
         const oldDefinedNameMutationParams: ISetDefinedNameMutationParam | null = SetDefinedNameMutationFactory(accessor, params);
 
-        const interceptorCommands = sheetInterceptorService.onCommandExecute({ id: SetDefinedNameCommand.id, params });
+        const interceptorCommands = sheetInterceptorService.onCommandExecute({
+            id: SetDefinedNameCommand.id,
+            params: { ...newDefinedNameMutationParams },
+        });
 
         const redos = [
             ...(interceptorCommands.preRedos ?? []),

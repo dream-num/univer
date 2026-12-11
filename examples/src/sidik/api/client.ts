@@ -58,6 +58,7 @@ import type {
     IIsiGantiSandi,
     IIsiKemampuan,
     IIsiOrganisasi,
+    IBarisData,
     IIsiPelanggan,
     IIsiPengguna,
     IIsiRevisiBaruFormulir,
@@ -238,6 +239,13 @@ export interface IStudioClient {
     setujuiPengajuanAkun: (id: number, isi: IIsiSetujuiPengajuan) => Promise<string>;
     /** `POST /studio/admin/pengajuan-akun/{id}/tolak`: the reason is required. Returns the server sentence. */
     tolakPengajuanAkun: (id: number, alasan: string) => Promise<string>;
+    /** `GET /studio/data/{tabel}`: one page of a table of the generic data editor. */
+    dataTabel: (tabel: string, query?: { page?: number; per_page?: number }) => Promise<IHalamanServer<IBarisData>>;
+    /** `POST /studio/data/{tabel}`: the server needs a reason; the client sends it. */
+    tambahData: (tabel: string, isi: Record<string, unknown>, alasan: string) => Promise<IBarisData>;
+    ubahData: (tabel: string, id: number, isi: Record<string, unknown>, alasan: string) => Promise<IBarisData>;
+    /** `DELETE /studio/data/{tabel}/{id}`: a soft delete. */
+    hapusData: (tabel: string, id: number, alasan: string) => Promise<string>;
     /** `GET /studio/customers`: one page of customer companies. */
     pelanggan: (query?: IQueryPelanggan) => Promise<IHalamanServer<IPelanggan>>;
     tambahPelanggan: (isi: IIsiPelanggan) => Promise<IPelanggan>;
@@ -920,6 +928,15 @@ export function parsePengajuanAkun(raw: unknown, ctx: string): IPengajuanAkun {
         keputusan,
         saran_pelanggan: (saran ?? []).map((x, i) => parseSaranPelanggan(x, `${ctx}.saran_pelanggan[${i}]`)),
     };
+}
+
+/** A row of the generic data editor: `id` plus every other key as the column value. */
+export function parseBarisData(raw: unknown, ctx: string): IBarisData {
+    if (!isRec(raw) || typeof raw.id !== 'number') {
+        throw kontrakGalat(`${ctx} bukan baris data`);
+    }
+    const { id, diubah_pada: _diubah, ...nilai } = raw;
+    return { id, nilai };
 }
 
 export function parsePelanggan(raw: unknown, ctx: string): IPelanggan {
@@ -2001,6 +2018,23 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async tolakPengajuanAkun(id, alasan) {
             return pesanJawaban(await kirimJson('POST', JALUR_AKUN.pengajuanAkunAksi(id, 'tolak'), { json: { alasan: alasan.trim() } }));
+        },
+
+        async dataTabel(tabel, query = {}) {
+            const body = await kirimJson('GET', JALUR_AKUN.dataTabel(tabel), { query: { page: query.page, per_halaman: query.per_page } });
+            return parseHalamanServer(body, query.page ?? 1, parseBarisData);
+        },
+
+        async tambahData(tabel, isi, alasan) {
+            return parseBarisData(unwrapData(await kirimJson('POST', JALUR_AKUN.dataTabel(tabel), { json: { ...isi, alasan } })), 'data');
+        },
+
+        async ubahData(tabel, id, isi, alasan) {
+            return parseBarisData(unwrapData(await kirimJson('PATCH', JALUR_AKUN.dataBaris(tabel, id), { json: { ...isi, alasan } })), 'data');
+        },
+
+        async hapusData(tabel, id, alasan) {
+            return pesanJawaban(await kirimJson('DELETE', JALUR_AKUN.dataBaris(tabel, id), { json: { alasan } }));
         },
 
         async pelanggan(query = {}) {

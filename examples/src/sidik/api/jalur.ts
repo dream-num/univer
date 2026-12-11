@@ -48,6 +48,9 @@ export const JALUR_AKUN = {
     pengajuanAkun: '/studio/admin/pengajuan-akun',
     pengajuanAkunAksi: (id: number, aksi: 'setujui' | 'tolak'): string => `/studio/admin/pengajuan-akun/${id}/${aksi}`,
     pelanggan: '/studio/customers',
+    /** Generic data editor (`config/studio_data.php` on the server): one path per whitelisted table. */
+    dataTabel: (tabel: string): string => `/studio/data/${tabel}`,
+    dataBaris: (tabel: string, id: number): string => `/studio/data/${tabel}/${id}`,
     pelangganSatu: (id: number): string => `/studio/customers/${id}`,
     pelangganPulihkan: (id: number): string => `/studio/customers/${id}/pulihkan`,
     standar: '/studio/standards',

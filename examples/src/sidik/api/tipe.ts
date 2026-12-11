@@ -1104,3 +1104,9 @@ export interface IIsiAktifkanFormulir {
     alasan: string;
     pengakuan?: Record<string, string>;
 }
+
+/** One row of a table of the generic data editor (`/studio/data/{tabel}`): the id and the columns the server lists. */
+export interface IBarisData {
+    id: number;
+    nilai: Record<string, unknown>;
+}

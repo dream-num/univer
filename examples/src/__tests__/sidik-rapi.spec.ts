@@ -163,6 +163,6 @@ describe('one menu, one list', () => {
         expect(tabUntukLingkup('super_admin', 'pengguna')).toEqual([]);
         expect(tabUntukLingkup('studio', 'standar')).toEqual([]);
         expect(tabUntukLingkup('studio', 'parameter').map((t) => t.kunci)).toEqual(['parameter']);
-        expect(SEMUA_TAB.map((t) => t.kunci)).toEqual(['parameter', 'standar', 'alat', 'pelanggan', 'kemampuan']);
+        expect(SEMUA_TAB.map((t) => t.kunci)).toEqual(['parameter', 'standar', 'alat', 'pelanggan', 'kemampuan', 'kategori', 'ruangan', 'metode']);
     });
 });

@@ -34,7 +34,8 @@ import { isApiError } from './api/galat';
 import { hentikan, mungkinTersimpan, TEKS_BELUM_PASTI } from './data-grid';
 import { pesanGalat } from './server-controller';
 
-export type KunciTab = 'parameter' | 'standar' | 'alat' | 'pelanggan' | 'kemampuan';
+/** `data` is the menu scope that shows the three generic tabs (`kategori`, `ruangan`, `metode`) together. */
+export type KunciTab = 'parameter' | 'standar' | 'alat' | 'pelanggan' | 'kemampuan' | 'kategori' | 'ruangan' | 'metode' | 'data';
 
 /** id: the key of the row (locked). server: computed by the server (locked, grey). masukan: the user types. */
 export type PeranKolom = 'id' | 'server' | 'masukan';

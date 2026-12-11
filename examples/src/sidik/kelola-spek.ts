@@ -24,6 +24,7 @@
  *   Alat              GET, POST, PATCH, DELETE /studio/equipments
  *   Pelanggan         GET, POST, PUT, DELETE /studio/customers
  *   Kemampuan (CMC)   GET, PUT, DELETE /studio/kemampuan (no POST: a new capability is not made from Studio)
+ *   Kategori, Ruangan, Metode   GET, POST, PATCH, DELETE /studio/data/{tabel} (generic editor, soft delete, reason sent by Studio)
  *
  * Categories have no Studio route at all, and Data Acuan keeps its own screen (versions, drafts and the approval flow).
  * Accounts (Pengguna) are not a tab: they have their own menu, and a function lives in one menu only.
@@ -31,6 +32,7 @@
 
 import type {
     IAlat,
+    IBarisData,
     IIsiAlat,
     IIsiKemampuan,
     IIsiPelanggan,
@@ -41,7 +43,7 @@ import type {
     IPelanggan,
     IStandar,
 } from './api/tipe';
-import type { IBaris, IKolom, ISpekTab, Rencana } from './kelola-inti';
+import type { IBaris, IKolom, ISpekTab, KunciTab, Rencana } from './kelola-inti';
 import { angkaDariTeks, teksKonfirmasiHapusKemampuan, teksKonfirmasiLampiran } from './akun-logika';
 import { labelCakupan, labelStatusPenetapan, penetapanTerakhir } from './data-grid';
 import { bacaSemuaHalaman, nilaiKirim, tanggalHari, teksServer } from './kelola-inti';
@@ -463,8 +465,82 @@ export function pertanyaanHapusKemampuan(k: IKemampuan): string {
     return k.dari_akreditasi ? `${dasar} ${teksKonfirmasiLampiran(k.nama_alat)}` : dasar;
 }
 
+// ---------- Generic data editor (`/studio/data/{tabel}`) ----------
+
+export const ALASAN_DATA = 'Sunting dari lembar Data lain Studio';
+
+const PILIHAN_BOOLEAN = ['true', 'false'] as const;
+
+function teksNilai(v: unknown): string {
+    return v === null || v === undefined ? '' : String(v);
+}
+
+/** The body of the API from the cells: `aktif` is typed as true/false text, the server wants a boolean (and no null). */
+function isiData(isi: Record<string, unknown>): Record<string, unknown> {
+    const hasil: Record<string, unknown> = { ...isi };
+    if ('aktif' in hasil) {
+        if (hasil.aktif === null) {
+            delete hasil.aktif;
+        } else {
+            hasil.aktif = hasil.aktif === 'true';
+        }
+    }
+    return hasil;
+}
+
+function spekData(tabel: string, kunci: KunciTab, judul: string, kolom: readonly IKolom[]): ISpekTab {
+    const medan = kolom.filter((k) => k.field !== undefined).map((k) => k.field as string);
+    const baris = (b: IBarisData): IBaris => ({
+        id: String(b.id),
+        ref: b,
+        sel: [String(b.id), ...medan.map((f) => teksNilai(b.nilai[f]))],
+    });
+    return {
+        kunci,
+        judul,
+        perluSuperAdmin: true,
+        kolom: [{ kunci: 'id', judul: 'ID', lebar: 60, peran: 'id', tipe: 'bulat' }, ...kolom],
+        muat: async (c) => {
+            const { data } = await bacaSemuaHalaman((halaman) => c.dataTabel(tabel, { page: halaman, per_page: 200 }));
+            return data.map(baris);
+        },
+        tambah: async (c, isi) => baris(await c.tambahData(tabel, isiData(isi), `${ALASAN_DATA}: baris baru`)),
+        ubah: async (c, b, isi) => baris(await c.ubahData(tabel, Number(b.id), isiData(isi), `${ALASAN_DATA}: ${Object.keys(isi).join(', ')}`)),
+        hapus: (c, b) => c.hapusData(tabel, Number(b.id), `${ALASAN_DATA}: hapus baris`),
+    };
+}
+
+export const SPEK_KATEGORI: ISpekTab = spekData('equipment_categories', 'kategori', 'Kategori alat', [
+    { kunci: 'kode', judul: 'Kode', lebar: 160, peran: 'masukan', field: 'kode', wajib: true },
+    { kunci: 'nama', judul: 'Nama', lebar: 260, peran: 'masukan', field: 'nama', wajib: true },
+]);
+
+export const SPEK_RUANGAN: ISpekTab = spekData('rooms', 'ruangan', 'Ruangan lab', [
+    { kunci: 'kode', judul: 'Kode', lebar: 110, peran: 'masukan', field: 'kode', wajib: true },
+    { kunci: 'nama', judul: 'Nama', lebar: 220, peran: 'masukan', field: 'nama', wajib: true },
+    { kunci: 'lokasi', judul: 'Lokasi', lebar: 180, peran: 'masukan', field: 'lokasi' },
+    { kunci: 'suhuMin', judul: 'Suhu min', lebar: 90, peran: 'masukan', field: 'suhu_min', tipe: 'angka' },
+    { kunci: 'suhuMaks', judul: 'Suhu maks', lebar: 90, peran: 'masukan', field: 'suhu_max', tipe: 'angka' },
+    { kunci: 'rhMin', judul: 'RH min', lebar: 80, peran: 'masukan', field: 'kelembaban_min', tipe: 'angka' },
+    { kunci: 'rhMaks', judul: 'RH maks', lebar: 80, peran: 'masukan', field: 'kelembaban_max', tipe: 'angka' },
+    { kunci: 'keterangan', judul: 'Keterangan', lebar: 220, peran: 'masukan', field: 'keterangan' },
+    { kunci: 'aktif', judul: 'Aktif', lebar: 80, peran: 'masukan', field: 'aktif', tidakKosong: true, pilihan: PILIHAN_BOOLEAN },
+]);
+
+export const SPEK_METODE: ISpekTab = spekData('calibration_methods', 'metode', 'Metode kalibrasi', [
+    { kunci: 'kode', judul: 'Kode', lebar: 180, peran: 'masukan', field: 'kode', wajib: true },
+    { kunci: 'revisi', judul: 'Revisi', lebar: 80, peran: 'masukan', field: 'revisi' },
+    { kunci: 'nama', judul: 'Nama', lebar: 280, peran: 'masukan', field: 'nama' },
+    { kunci: 'mulai', judul: 'Berlaku mulai', lebar: 120, peran: 'masukan', field: 'berlaku_mulai', tipe: 'tanggal' },
+    { kunci: 'aktif', judul: 'Aktif', lebar: 80, peran: 'masukan', field: 'aktif', tidakKosong: true, pilihan: PILIHAN_BOOLEAN },
+    { kunci: 'keterangan', judul: 'Keterangan', lebar: 240, peran: 'masukan', field: 'keterangan' },
+]);
+
+/** The tabs that the "Data lain" menu item shows together. */
+export const TAB_DATA_LAIN: readonly ISpekTab[] = [SPEK_KATEGORI, SPEK_RUANGAN, SPEK_METODE];
+
 /** Every tab, in the order of the sheet bar. */
-export const SEMUA_TAB: readonly ISpekTab[] = [SPEK_PARAMETER, SPEK_STANDAR, SPEK_ALAT, SPEK_PELANGGAN, SPEK_KEMAMPUAN];
+export const SEMUA_TAB: readonly ISpekTab[] = [SPEK_PARAMETER, SPEK_STANDAR, SPEK_ALAT, SPEK_PELANGGAN, SPEK_KEMAMPUAN, ...TAB_DATA_LAIN];
 
 export function cariTab(kunci: string): ISpekTab | undefined {
     return SEMUA_TAB.find((t) => t.kunci === kunci);
@@ -480,6 +556,9 @@ export function bolehUbahTab(spek: ISpekTab, peran: string | null | undefined): 
 
 /** The one tab a menu item opens. Empty for an account that may not see it. */
 export function tabUntukLingkup(peran: string | null | undefined, kunci: string): ISpekTab[] {
+    if (kunci === 'data') {
+        return tabUntukPeran(peran).filter((t) => TAB_DATA_LAIN.includes(t));
+    }
     return tabUntukPeran(peran).filter((t) => t.kunci === kunci);
 }
 

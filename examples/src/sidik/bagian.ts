@@ -29,6 +29,7 @@ export type KunciBagian =
     | 'pengajuanAkun'
     | 'kelolaPelanggan'
     | 'kelolaKemampuan'
+    | 'kelolaDataLain'
     | 'standarAlat'
     | 'saklarFitur'
     | 'ujiAlur'
@@ -61,6 +62,7 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'pengajuanAkun', label: 'Pengajuan akun', siap: true, peran: 'super_admin' },
     { kunci: 'kelolaPelanggan', label: 'Pelanggan', siap: true, peran: 'super_admin' },
     { kunci: 'kelolaKemampuan', label: 'Kemampuan (CMC)', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaDataLain', label: 'Data lain', siap: true, peran: 'super_admin' },
     { kunci: 'standarAlat', label: 'Standar & acuan per alat', siap: true, peran: 'super_admin' },
     { kunci: 'saklarFitur', label: 'Saklar fitur', siap: true, peran: 'super_admin' },
     { kunci: 'ujiAlur', label: 'Uji alur', siap: true, peran: 'super_admin' },

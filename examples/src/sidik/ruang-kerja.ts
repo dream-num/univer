@@ -169,6 +169,7 @@ const TAB_BAGIAN: Readonly<Partial<Record<KunciBagian, KunciTab>>> = {
     kelolaAlat: 'alat',
     kelolaPelanggan: 'pelanggan',
     kelolaKemampuan: 'kemampuan',
+    kelolaDataLain: 'data',
 };
 
 let hitungEntri = 0;
@@ -377,6 +378,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'kelolaAlat':
             case 'kelolaPelanggan':
             case 'kelolaKemampuan':
+            case 'kelolaDataLain':
                 // One grid screen for all of them; the menu item picks the one list it shows. The grid needs its place
                 // on screen before Univer is made, so it loads after the page is shown.
                 tampilkanHalaman(kelola, cariBagian(kunci).label);

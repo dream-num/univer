@@ -59,7 +59,7 @@ export interface IPengesahan extends IHalaman {
 
 export const JUDUL_LAYAR_PENGESAHAN = 'Pengesahan';
 export const PENGANTAR_PENGESAHAN = 'Satu antrean untuk semua yang menunggu orang kedua: penetapan metode hitung (TM) dan versi Data Acuan. Server yang memutuskan; pesan penolakannya ditampilkan apa adanya.';
-export const CATATAN_ACUAN = 'Versi yang diajukan disimulasikan dulu, lalu diaktifkan atau ditolak di sini. Draf diubah dan diajukan di menu Data Acuan. Akun yang membuat, menyunting, atau mengajukan sebuah versi tidak boleh mengaktifkannya: server menolak dan pesannya ditampilkan apa adanya.';
+export const CATATAN_ACUAN = 'Versi yang diajukan disimulasikan dulu, lalu diaktifkan atau ditolak di sini. Draf diubah dan diajukan di menu Standar & acuan per alat (tab Koreksi). Akun yang membuat, menyunting, atau mengajukan sebuah versi tidak boleh mengaktifkannya: server menolak dan pesannya ditampilkan apa adanya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const MAKS_SESI_TAMPIL = 100;
 

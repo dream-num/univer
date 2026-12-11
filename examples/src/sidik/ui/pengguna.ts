@@ -30,7 +30,7 @@ import {
     teksKonfirmasiNonaktif,
     teksKonfirmasiTolakPengguna,
 } from '../akun-logika';
-import { PERAN_PENGGUNA, STATUS_PENGGUNA } from '../api/jalur';
+import { PERAN_AKUN_BARU, PERAN_PENGGUNA, STATUS_PENGGUNA } from '../api/jalur';
 import { labelPeran } from '../bagian';
 import { badge } from '../dom';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
@@ -49,6 +49,8 @@ export const PENGANTAR_LAYAR_PENGGUNA
 const FIELD_FORM = ['nama', 'email', 'employee_id', 'department', 'role', 'password'];
 
 const PILIHAN_PERAN = PERAN_PENGGUNA.map((nilai) => ({ nilai, label: labelPeran(nilai) }));
+/** A NEW account is never a viewer (owner decision 20 Oct 2026). */
+const PILIHAN_PERAN_BARU = PERAN_AKUN_BARU.map((nilai) => ({ nilai, label: labelPeran(nilai) }));
 
 /** The "Pengguna" screen: the lab accounts and what a Super Admin may do to each. */
 export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
@@ -75,7 +77,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
                 { nama: 'email', label: 'Email', jenis: 'email', wajib: true },
                 { nama: 'employee_id', label: 'ID pegawai', jenis: 'teks', wajib: true },
                 { nama: 'department', label: 'Departemen', jenis: 'teks' },
-                { nama: 'role', label: 'Peran', jenis: 'pilih', pilihan: PILIHAN_PERAN, nilai: 'teknisi', wajib: true },
+                { nama: 'role', label: 'Peran', jenis: 'pilih', pilihan: PILIHAN_PERAN_BARU, nilai: 'teknisi', wajib: true },
                 { nama: 'password', label: 'Sandi awal', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali dan tidak disimpan di Studio.' },
             ],
             kirim: async (nilai) => {

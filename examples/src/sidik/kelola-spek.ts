@@ -356,8 +356,8 @@ export function cmcTidakDibaca(k: Pick<IKemampuan, 'sumber_cmc'>): boolean {
     return k.sumber_cmc === 'acuan' || k.sumber_cmc === 'tidak_ada';
 }
 
-export const TEKS_CMC_DARI_ACUAN = 'Baris yang bersumber Data Acuan tidak memakai angka di sini. Ubah CMC-nya di Data Acuan agar berlaku.';
-export const TEKS_BUKA_DATA_ACUAN = 'Buka Data Acuan';
+export const TEKS_CMC_DARI_ACUAN = 'Baris yang bersumber Data Acuan tidak memakai angka di sini. Ubah CMC-nya di menu Standar & acuan per alat (tab Koreksi) agar berlaku.';
+export const TEKS_BUKA_DATA_ACUAN = 'Buka Standar & acuan per alat';
 
 /** Show the Data Acuan notice and button: at least one row takes its floor from Data Acuan. */
 export function perluCatatanAcuan(baris: readonly IBaris[]): boolean {

@@ -72,6 +72,8 @@ export interface IFDocumentParagraphQuery {
 /** One pending revision as it appeared when this handle was obtained. */
 export type FDocumentTrackedChange = IDocumentRevision & {
     revisionId: string;
+    /** Main body ('') or the ID of the header, footer, note or drawing text containing this revision. */
+    readonly segmentId: string;
     /** Source revisions that can be reviewed together as one change. */
     readonly groupRevisionIds?: readonly string[];
     accept(): boolean;
@@ -220,17 +222,31 @@ export class FDocument extends FBaseInitialable {
 
     /** List pending review cards in document order, including cards intersecting the range. */
     getTrackedChanges(segmentId = '', range?: { startOffset: number; endOffset: number }): FDocumentTrackedChanges {
-        const body = this.getBody(segmentId);
+        return this._collectTrackedChanges([segmentId], range);
+    }
+
+    /** Capture pending review cards across the entire document, independently of the viewer's display filter. */
+    getAllTrackedChanges(): FDocumentTrackedChanges {
+        const locations = this._injector.get(DocReviewService).getChangeLocations(this._documentDataModel);
+        const segments = new Set<string>();
+        for (const location of locations.values()) segments.add(location.segmentId);
+        return this._collectTrackedChanges(segments);
+    }
+
+    private _collectTrackedChanges(segmentIds: Iterable<string>, range?: { startOffset: number; endOffset: number }): FDocumentTrackedChanges {
         const seenRevision = this._documentDataModel.getRev();
-        const nested = getDocumentNestedInsertionContent(body);
-        const selected = range && new Set(getDocumentTrackedChangeIds(body, range.startOffset, range.endOffset));
         const targets: Array<Parameters<typeof decideDocumentRevisionCollection>[2][number]> = [];
         const changes: FDocumentTrackedChange[] = [];
-        for (const [revisionId, members] of getDocumentReviewCardGroups(body)) {
-            if (selected && !members.some((id) => selected.has(id))) continue;
-            const content = getDocumentReviewCardContent(body, members, nested);
-            targets.push({ revisionId, segmentId, content, ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}) });
-            changes.push(this._trackedChangeHandle(body, segmentId, members, content, seenRevision));
+        for (const segmentId of segmentIds) {
+            const body = this.getBody(segmentId);
+            const nested = getDocumentNestedInsertionContent(body);
+            const selected = range && new Set(getDocumentTrackedChangeIds(body, range.startOffset, range.endOffset));
+            for (const [revisionId, members] of getDocumentReviewCardGroups(body)) {
+                if (selected && !members.some((id) => selected.has(id))) continue;
+                const content = getDocumentReviewCardContent(body, members, nested);
+                targets.push({ revisionId, segmentId, content, ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}) });
+                changes.push(this._trackedChangeHandle(body, segmentId, members, content, seenRevision));
+            }
         }
         const decideAll = (decision: 'accept' | 'reject'): IFDocumentReviewResult[] =>
             decideDocumentRevisionCollection(this._documentDataModel, this._commandService, targets, decision, seenRevision);
@@ -295,6 +311,7 @@ export class FDocument extends FBaseInitialable {
         return {
             ...displayed,
             revisionId,
+            segmentId,
             ...(members.length > 1 ? { groupRevisionIds: Object.freeze([...members]) } : {}),
             accept: () => decide('accept'),
             reject: () => decide('reject'),

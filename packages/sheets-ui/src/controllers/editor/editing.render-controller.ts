@@ -1119,7 +1119,6 @@ export function getCellDataByInput(
             cellData.p = snapshot;
         }
 
-        // If the style length in textRun.ts is equal to the content length, it should be set as the cell style
         const style = getCellStyleBySnapshot(snapshot);
         if (style) {
             cellData.s = style;
@@ -1159,7 +1158,6 @@ export function getCellDataByInput(
         cellData.f = null;
         cellData.si = null;
         cellData.p = null;
-        // If the style length in textRun.ts is equal to the content length, it should be set as the cell style
         const style = getCellStyleBySnapshot(snapshot);
         if (style) {
             cellData.s = style;
@@ -1216,14 +1214,17 @@ export function shouldSubmitCellEdit({
 
 export function getCellStyleBySnapshot(snapshot: IDocumentData): Nullable<IStyleData> {
     const { body } = snapshot;
-    if (!body) return null;
+    if (!body || body.dataStream === DEFAULT_EMPTY_DOCUMENT_VALUE) {
+        return null;
+    }
     const { textRuns = [] } = body;
 
     let style = {};
+    // A trailing paragraph mark may carry its own font after a deletion.
     const bodyNoLineBreak = body.dataStream.replace('\r\n', '');
     textRuns.forEach((textRun) => {
         const { st, ed, ts } = textRun;
-        if (ed - st >= bodyNoLineBreak.length) {
+        if (st === 0 && ed >= bodyNoLineBreak.length) {
             style = { ...style, ...ts };
         }
     });

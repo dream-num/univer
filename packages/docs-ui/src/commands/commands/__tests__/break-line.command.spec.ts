@@ -42,10 +42,37 @@ import {
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
     RenderManagerService,
 } from '@univerjs/engine-render';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
+import { registerEditorRuntimeConfig } from '../../../services/editor/editor-runtime-config';
 import { BreakLineCommand, BreakLineInsertionMode } from '../break-line.command';
 import { createCommandTestBed } from './create-command-test-bed';
+
+it('uses the cell font for a line break inserted after clearing the editor', async () => {
+    const unitId = 'empty-cell-editor';
+    const { doc, get, univer } = createCommandTestBed({
+        id: unitId,
+        documentStyle: {},
+        body: { dataStream: '\r\n', paragraphs: [{ startIndex: 0, paragraphId: 'empty' }] },
+    });
+    const cellFont = { fs: 18, it: 1 as const, cl: { rgb: '#008800' } };
+    const config = registerEditorRuntimeConfig(doc, { getEmptyTextStyle: () => cellFont });
+    onTestFinished(() => {
+        config.dispose();
+        univer.dispose();
+    });
+    const commands = get(ICommandService);
+    commands.registerCommand(BreakLineCommand);
+    commands.registerCommand(RichTextEditingMutation);
+    const selections = get(DocSelectionManagerService);
+    selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+    selections.__TEST_ONLY_add([{ startOffset: 0, endOffset: 0, collapsed: true, isActive: true }]);
+
+    await commands.executeCommand(BreakLineCommand.id);
+
+    expect(doc.getBody()?.dataStream).toBe('\r\r\n');
+    expect(doc.getBody()?.textRuns?.find((run) => run.st === 0 && run.ed > 0)?.ts).toEqual(cellFont);
+});
 
 it('keeps typing in the footnote after inserting a paragraph', async () => {
     const univer = new Univer();

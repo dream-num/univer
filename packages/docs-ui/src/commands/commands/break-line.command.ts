@@ -48,6 +48,7 @@ import {
 import { DocumentViewModel } from '@univerjs/engine-render';
 import { getTextRunAtPosition, isTopLevelStructuralGap } from '../../basics/paragraph';
 import { DocMenuStyleService } from '../../services/doc-menu-style.service';
+import { getEditorRuntimeConfig } from '../../services/editor/editor-runtime-config';
 
 export { generateParagraphs };
 
@@ -148,7 +149,14 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         const prevParagraphIndex = prevParagraph?.startIndex;
         const defaultTextStyle = docMenuStyleService.getDefaultStyle();
         const styleCache = docMenuStyleService.getStyleCache();
-        const curTextRun = getTextRunAtPosition(originBody, endOffset, defaultTextStyle, styleCache);
+        const curTextRun = getTextRunAtPosition(
+            originBody,
+            endOffset,
+            defaultTextStyle,
+            styleCache,
+            false,
+            getEditorRuntimeConfig(docDataModel)
+        );
         const insertBody: IDocumentBody = {
             dataStream: DataStreamTreeTokenType.PARAGRAPH,
             paragraphs: generateParagraphs(

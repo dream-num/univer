@@ -49,7 +49,8 @@ export function getTextRunAtPosition(
     position: number,
     defaultStyle: ITextStyle,
     cacheStyle: Nullable<ITextStyle>,
-    isCellEditor?: boolean
+    isCellEditor?: boolean,
+    config?: IEditorRuntimeConfig
 ): ITextRun {
     const { textRuns = [], dataStream } = body;
     const isFormula = isCellEditor && dataStream.startsWith('=');
@@ -58,6 +59,12 @@ export function getTextRunAtPosition(
         ed: 0,
         ts: !defaultStyle.cl ? {} : { cl: { ...defaultStyle.cl } },
     };
+
+    if (dataStream === DEFAULT_EMPTY_DOCUMENT_VALUE && config?.getEmptyTextStyle) {
+        // A styled paragraph mark can survive the last Backspace. Only explicit typing overrides apply here.
+        retTextRun.ts = { ...retTextRun.ts, ...config.getEmptyTextStyle(), ...cacheStyle };
+        return retTextRun;
+    }
 
     if (isFormula) {
         return retTextRun;
@@ -110,15 +117,10 @@ export function getTextRunAtInputPosition(
     isCellEditor?: boolean,
     config?: IEditorRuntimeConfig
 ): ITextRun {
-    if (body.dataStream === DEFAULT_EMPTY_DOCUMENT_VALUE && config?.getEmptyTextStyle) {
-        const emptyStyle = config.getEmptyTextStyle();
-        const run = getTextRunAtPosition(body, position, { ...defaultStyle, ...emptyStyle }, cacheStyle, isCellEditor);
-        return { ...run, ts: { ...emptyStyle, ...run.ts } };
-    }
+    const inheritedTextRun = getTextRunAtPosition(body, position, defaultStyle, cacheStyle, isCellEditor, config);
     if (!config?.inheritParagraphStartStyle) {
-        return getTextRunAtPosition(body, position, defaultStyle, cacheStyle, isCellEditor);
+        return inheritedTextRun;
     }
-    const inheritedTextRun = getTextRunAtPosition(body, position, defaultStyle, cacheStyle, isCellEditor);
     const previousToken = body.dataStream[position - 1];
     const startsParagraph = previousToken === DataStreamTreeTokenType.PARAGRAPH ||
         previousToken === DataStreamTreeTokenType.COLUMN_START;

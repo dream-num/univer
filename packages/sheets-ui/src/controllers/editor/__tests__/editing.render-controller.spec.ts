@@ -111,7 +111,11 @@ describe('clearing cell editor content', () => {
         {
             name: 'rich text',
             cell: { p: { id: 'rich-text', body: { dataStream: 'rich text\r\n', textRuns: [{ st: 0, ed: 4, ts: { bl: 1 } }] }, documentStyle: {} } },
-            body: { dataStream: '\r\n', paragraphs: [{ startIndex: 0, paragraphId: 'first' }, { startIndex: 1, paragraphId: 'last' }] },
+            body: {
+                dataStream: '\r\n',
+                paragraphs: [{ startIndex: 0, paragraphId: 'first' }, { startIndex: 1, paragraphId: 'last' }],
+                textRuns: [{ st: 0, ed: 1, ts: { fs: 12 } }],
+            },
         },
     ];
 
@@ -144,6 +148,35 @@ describe('clearing cell editor content', () => {
             expect(stored?.v).toBeUndefined();
             expect(stored?.t).toBeUndefined();
             expect(testBed.sheet.getStyles().getStyleByCell(stored)).toEqual(previous.s);
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it('saves a single replacement character with its own font when the paragraph mark has a different font', () => {
+        const testBed = createTestBed();
+        try {
+            const font = { fs: 18, cl: { rgb: '#008800' } };
+            const incoming = getCellDataByInput(
+                { v: 'AB' },
+                {
+                    id: 'editor',
+                    documentStyle: {},
+                    body: {
+                        dataStream: 'N\r\n',
+                        textRuns: [
+                            { st: 0, ed: 1, ts: font },
+                            { st: 1, ed: 2, ts: { fs: 12, bl: 1 } },
+                        ],
+                    },
+                },
+                testBed.get(LexerTreeBuilder),
+                testBed.get(LocaleService),
+                testBed.get(IFunctionService),
+                testBed.sheet.getStyles()
+            );
+            expect(incoming?.v).toBe('N');
+            expect(incoming?.s).toEqual(font);
         } finally {
             testBed.univer.dispose();
         }

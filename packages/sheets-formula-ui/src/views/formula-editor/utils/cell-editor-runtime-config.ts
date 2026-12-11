@@ -32,7 +32,9 @@ export function getCellEditorRuntimeConfig(editorId: string, injector: Injector)
             }
             const { unitId, sheetId, row, column } = location;
             const workbook = injector.get(IUniverInstanceService).getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-            return getFontFormat(workbook?.getSheetBySheetId(sheetId)?.getComposedCellStyle(row, column));
+            const worksheet = workbook?.getSheetBySheetId(sheetId);
+            // Display-only formats such as [Red] on a negative number must never become the font of new text.
+            return getFontFormat(worksheet?.getComposedCellStyleByCellData(row, column, worksheet.getCellRaw(row, column)));
         },
     };
 }

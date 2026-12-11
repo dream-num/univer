@@ -86,7 +86,7 @@ describe('empty editor deletion', () => {
                 textRuns: formatting === 'mixed'
                     ? [
                         { st: 0, ed: 1, ts: { fs: 24, cl: { rgb: '#ff0000' }, bl: 1 } },
-                        { st: 1, ed: 2, ts: { fs: 12 } },
+                        { st: 1, ed: 3, ts: { fs: 12, bl: 1, cl: { rgb: '#0000ff' } } },
                     ]
                     : [{ st: 0, ed: 2, ts: cellStyle }],
             },
@@ -126,8 +126,8 @@ describe('empty editor deletion', () => {
             body: { dataStream: 'NEW', textRuns: [{ ...run, st: 0, ed: 3 }] },
         });
         expect(model.getBody()?.dataStream).toBe('NEW\r\n');
-        expect(model.getBody()?.textRuns?.[0]).toMatchObject({ st: 0, ed: 3 });
-        expect(model.getBody()?.textRuns?.[0].ts).toEqual(cellStyle);
+        const replacementRun = model.getBody()?.textRuns?.find((run) => run.st === 0 && run.ed >= 'NEW'.length);
+        expect(replacementRun?.ts).toEqual(cellStyle);
     });
 
     it.each([DeleteLeftCommand, DeleteRightCommand])('keeps registered embedded editor formatting for $id', async (command) => {

@@ -31,6 +31,7 @@ import type {
     IEditSel,
     IFilterDaftar,
     IFiturSaklar,
+    IFormEditSertifikat,
     IFormulirRingkas,
     IGambarLembar,
     IHalamanAlat,
@@ -126,6 +127,7 @@ import type {
     IVersiFormulirRingkas,
     IWorkbookDetail,
     IWorkbookRingkas,
+    IsianEditSertifikat,
     NilaiAngka,
 } from './tipe';
 import { keNilaiSel, keTeksJson, kePolos, parseJsonAngkaTeks } from './angka-teks';
@@ -360,6 +362,10 @@ export interface IStudioClient {
     ubahNomorSertifikat: (id: number, nomor: string, alasan: string) => Promise<string>;
     /** `POST /studio/sertifikat/{id}/cetak-ulang`: renders the PDF again from the frozen snapshot. */
     cetakUlangSertifikat: (id: number, alasan: string) => Promise<string>;
+    /** `GET /studio/sertifikat/{id}/edit`: values now printed on the certificate. */
+    formEditSertifikat: (id: number) => Promise<IFormEditSertifikat>;
+    /** `POST /studio/sertifikat/{id}/edit`: one-click save of a typo fix. Under the hood the server issues a revision (-R) with the audit trail. */
+    suntingSertifikat: (id: number, isian: IsianEditSertifikat) => Promise<string>;
     /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
     paketAcuan: () => Promise<IPaketAcuan[]>;
     /** `GET /data-acuan/paket/{kode}`: one package with its schema, active version and counts. */
@@ -2555,6 +2561,22 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async ubahNomorSertifikat(id, nomor, alasan) {
             return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'nomor'), { json: { nomor, alasan } }));
+        },
+
+        async formEditSertifikat(id) {
+            const d = unwrapData(await kirimJson('GET', JALUR_SESI.sertifikatAksi(id, 'edit')));
+            if (!isRec(d) || typeof d.nomor !== 'string' || !isRec(d.tercetak)) {
+                throw kontrakGalat('form edit sertifikat tidak lengkap');
+            }
+            const tercetak: Record<string, string | null> = {};
+            for (const [k, v] of Object.entries(d.tercetak)) {
+                tercetak[k] = typeof v === 'string' ? v : null;
+            }
+            return { nomor: d.nomor, bisa_diedit: d.bisa_diedit === true, tercetak, catatan: typeof d.catatan === 'string' ? d.catatan : null };
+        },
+
+        async suntingSertifikat(id, isian) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'edit'), { json: isian }));
         },
 
         async cetakUlangSertifikat(id, alasan) {

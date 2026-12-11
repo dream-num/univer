@@ -945,15 +945,46 @@ export class SheetPermissionCheckController extends Disposable {
                         break;
                     }
                     const { worksheet } = target;
-                    const { lastRow, maxLength } = splitRangeText(
+                    const { startRow, startColumn, endColumn } = Range.transformRange(params.range, worksheet);
+                    if (startColumn !== endColumn) {
+                        // Let the command reject the invalid range before parsing.
+                        return;
+                    }
+                    const { rs, maxLength } = splitRangeText(
                         worksheet,
                         params.range,
                         params.delimiter,
                         params.customDelimiter,
                         params.treatMultipleDelimitersAsOne
                     );
-                    const { startColumn } = Range.transformRange(params.range, worksheet);
-                    const insertColCount = startColumn + maxLength + 1 - worksheet.getColumnCount();
+                    if (maxLength <= 1) {
+                        return;
+                    }
+
+                    const outputEndColumn = startColumn + maxLength - 1;
+                    const writtenRanges: IRange[] = [];
+                    for (let i = 0; i < rs.length; i++) {
+                        const values = rs[i];
+                        if (values === undefined) {
+                            continue;
+                        }
+                        const row = startRow + i;
+                        // Single-field rows skip writing the source cell and only clear destination columns.
+                        const rowStartColumn = values.length === 1 ? startColumn + 1 : startColumn;
+                        const previous = writtenRanges[writtenRanges.length - 1];
+                        if (previous && previous.endRow === row - 1 && previous.startColumn === rowStartColumn) {
+                            previous.endRow = row;
+                        } else {
+                            writtenRanges.push({
+                                startRow: row,
+                                endRow: row,
+                                startColumn: rowStartColumn,
+                                endColumn: outputEndColumn,
+                            });
+                        }
+                    }
+
+                    const insertColCount = outputEndColumn + 1 - worksheet.getColumnCount();
                     const workbookTypes: IPermissionTypes['workbookTypes'] = [WorkbookEditablePermission];
                     if (insertColCount > 0) {
                         workbookTypes.push(WorkbookInsertColumnPermission);
@@ -962,20 +993,13 @@ export class SheetPermissionCheckController extends Disposable {
                     if (insertColCount > 0) {
                         worksheetTypes.push(WorksheetInsertColumnPermission);
                     }
-                    // The command writes from the original range through the split columns, so
-                    // check the actual destination rather than only the original selection.
                     permission = this.permissionCheckWithRanges(
                         {
                             workbookTypes,
                             worksheetTypes,
                             rangeTypes: [RangeProtectionPermissionEditPoint],
                         },
-                        [{
-                            startRow: params.range.startRow,
-                            endRow: lastRow,
-                            startColumn,
-                            endColumn: startColumn + maxLength,
-                        }],
+                        writtenRanges,
                         params.unitId,
                         params.subUnitId
                     );

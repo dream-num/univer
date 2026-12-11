@@ -90,7 +90,14 @@ export function placeRibbonGridItems(items: IMenuSchema[]): IRibbonGridPlacement
         });
     }
 
-    return items.map((item) => placements.get(item)!).sort((a, b) => a.row - b.row || a.column - b.column);
+    const ordered = items.map((item) => placements.get(item)!).sort((a, b) => a.row - b.row || a.column - b.column);
+    // Optional or hidden commands can leave the entire first row of a group empty.
+    if (ordered.every((placement) => placement.row === 2)) {
+        for (const placement of ordered) {
+            placement.row = 1;
+        }
+    }
+    return ordered;
 }
 
 function isValidGridGeometry(layout: NonNullable<IMenuSchema['gridLayout']>, rowSpan: number, cells: string[]) {

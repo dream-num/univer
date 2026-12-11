@@ -43,9 +43,13 @@ import {
     SetNumfmtMutation,
     SetRangeValuesMutation,
     SheetInterceptorService,
+    SplitDelimiterEnum,
+    SplitTextToColumnsCommand,
+    UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SHEETS_NUMFMT_PLUGIN_CONFIG_KEY } from '../../config/config';
+import { UniverSheetsNumfmtPlugin } from '../../plugin';
 import { SheetsNumfmtCellContentController } from '../numfmt-cell-content.controller';
 
 function createWorkbookData(
@@ -511,5 +515,56 @@ describe('SheetsNumfmtCellContentController', () => {
         controller.setNumfmtLocal('fr');
         expect(getInterceptedCell(sheet1, workbook, 1, 1, get)).toMatchObject({ v: '1234,50' });
         expect(getInterceptedCell(sheet2, workbook, 1, 1, get)).toMatchObject({ v: '9,9' });
+    });
+
+    it('preserves a thousands-formatted formula cell and neighbor during SplitTextToColumnsCommand', () => {
+        const instance = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
+        onTestFinished(() => instance.dispose());
+        instance.registerPlugin(UniverSheetsPlugin);
+        instance.registerPlugin(UniverSheetsNumfmtPlugin);
+        instance.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: 'numfmt-split',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {
+                thousands: { n: { pattern: '#,##0' } },
+            },
+            sheetOrder: ['sheet1'],
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 10,
+                    columnCount: 6,
+                    cellData: {
+                        4: {
+                            1: { f: '=1200+34', v: 1234, t: CellValueType.NUMBER, s: 'thousands' },
+                            2: { v: 'KEEP', t: CellValueType.STRING },
+                        },
+                        5: {
+                            1: { v: 'East,West', t: CellValueType.STRING },
+                        },
+                    },
+                },
+            },
+        });
+        const injector = instance.__getInjector();
+        const commands = injector.get(ICommandService);
+        const unit = injector.get(IUniverInstanceService).getUnit<Workbook>('numfmt-split', UniverInstanceType.UNIVER_SHEET)!;
+        const worksheet = unit.getSheetBySheetId('sheet1')!;
+
+        expect(worksheet.getCell(4, 1)?.v).toBe('1,234');
+        expect(commands.syncExecuteCommand(SplitTextToColumnsCommand.id, {
+            unitId: 'numfmt-split',
+            subUnitId: 'sheet1',
+            range: { startRow: 4, endRow: 5, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).toBe(true);
+
+        expect(worksheet.getCellRaw(4, 1)).toEqual({ f: '=1200+34', v: 1234, t: CellValueType.NUMBER, s: 'thousands' });
+        expect(worksheet.getCellRaw(4, 2)?.v).toBe('KEEP');
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe('East');
+        expect(worksheet.getCellRaw(5, 2)?.v).toBe('West');
     });
 });

@@ -21,6 +21,10 @@ import { ErrorType } from '../../../../basics/error-type';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
+    { label: 'Decimal powers round once before use in downstream arithmetic', args: [10, 100], expected: 1e100 },
+    { label: 'Decimal powers round through the extended significand', args: [10, 126], expected: 1.0000000000000001e126 },
+    { label: 'Negative exponents invert the stored positive decimal power', args: [10, -45], expected: 1.0000000000000001e-45 },
+    { label: 'A negative base uses integer exponentiation', args: [-10, 100], expected: 1.0000000000000002e100 },
     { label: 'Number is 0', args: [0, 2], expected: 0 },
     { label: 'Number is 0', args: [0, 0], expected: { error: ErrorType.NUM } },
     { label: 'Number is 0', args: [0, -1], expected: { error: ErrorType.DIV_BY_ZERO } },

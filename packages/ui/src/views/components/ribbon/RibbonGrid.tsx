@@ -19,6 +19,8 @@ import { LocaleService } from '@univerjs/core';
 import { borderBottomClassName, borderRightClassName, clsx } from '@univerjs/design';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { IMenuSchema } from '../../../services/menu/menu-manager.service';
+import type { IRibbonGridPlacement } from './ribbon-grid-layout';
+import { MenuItemType } from '../../../services/menu/menu';
 import { useDependency } from '../../../utils/di';
 import { placeRibbonGridItems } from './ribbon-grid-layout';
 import { RibbonOverflow } from './RibbonOverflow';
@@ -29,6 +31,52 @@ interface IRibbonGridProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'>
     groups: IMenuSchema[];
     title: string;
     alignStart?: boolean;
+}
+
+interface IRibbonGridItemProps {
+    placement: IRibbonGridPlacement;
+    alignStart?: boolean;
+    inFlexRow: boolean;
+}
+
+function RibbonGridItem({ placement, alignStart, inFlexRow }: IRibbonGridItemProps) {
+    const item = placement.item.item;
+    if (!item) return null;
+
+    const stretch = placement.rowSpan > 1 || placement.width !== undefined || item.label;
+    const start = alignStart || placement.showLabel || (item.type !== MenuItemType.BUTTON && item.title);
+
+    return (
+        <div
+            className={clsx(`
+              univer-flex univer-shrink-0 univer-items-stretch
+              [&>span>button]:univer-h-full
+              [&>span>span]:univer-h-full [&>span>span]:univer-w-full
+              [&>span]:univer-h-full [&>span]:univer-w-full
+              [&_[data-u-command]]:univer-w-full [&_[data-u-command]]:univer-animate-none
+            `, !inFlexRow && stretch && 'univer-min-w-full', start
+                ? 'univer-justify-self-start'
+                : 'univer-justify-self-center')}
+            style={{
+                gridRow: `${placement.row} / span ${placement.rowSpan}`,
+                gridColumn: `${placement.column} / span ${placement.columnSpan}`,
+                flexGrow: inFlexRow && placement.row === 1 && placement.columnSpan > 1 ? placement.columnSpan : undefined,
+                width: placement.minWidth === undefined
+                    ? placement.width
+                    : `calc(${placement.width}px - ${placement.width! - placement.minWidth}px * var(--ribbon-grid-density, 0))`,
+            }}
+        >
+            <ToolbarItem
+                {...item}
+                grid
+                large={placement.rowSpan > 1}
+                alignStart={alignStart}
+                showLabel={placement.showLabel}
+                iconSize={placement.iconSize}
+                fullWidth={placement.width !== undefined}
+            />
+        </div>
+    );
 }
 
 export function RibbonGrid({ groups, title, alignStart, className, ...props }: IRibbonGridProps) {
@@ -98,6 +146,13 @@ export function RibbonGrid({ groups, title, alignStart, className, ...props }: I
                 <div className="univer-flex univer-min-w-0 univer-overflow-hidden">
                     {groups.map((group, index) => {
                         const placements = placeRibbonGridItems(group.children ?? []);
+                        // A spanning field and the icon buttons below it share edges, but need independent spacing.
+                        const distributeRows = placements.some((item) => item.row === 1 && item.columnSpan > 1 && item.width !== undefined)
+                            && placements.some((item) => item.row === 2)
+                            && placements.every((item) => item.rowSpan === 1 && (item.row === 1 || (item.columnSpan === 1 && !item.showLabel)));
+                        const rows = distributeRows
+                            ? [placements.filter((item) => item.row === 1), placements.filter((item) => item.row === 2)]
+                            : [placements];
                         return (
                             <div
                                 key={group.key}
@@ -119,40 +174,31 @@ export function RibbonGrid({ groups, title, alignStart, className, ...props }: I
                                     className="
                                       univer-grid univer-min-h-0 univer-flex-1 univer-grid-flow-col
                                       univer-grid-rows-[repeat(2,1.5rem)] univer-content-center univer-gap-1 univer-p-2
-                                      [&>div>span>span]:univer-h-full
                                     "
                                 >
                                     {/* Fading individual controls can shift their icons at fractional positions in Chrome. */}
-                                    {placements.map((placement) => placement.item.item && (
-                                        <div
-                                            key={placement.item.key}
-                                            className="
-                                              univer-flex univer-min-w-full univer-items-stretch
-                                              [&>span>button]:univer-h-full
-                                              [&>span>span]:univer-w-full
-                                              [&>span]:univer-h-full [&>span]:univer-w-full
-                                              [&_[data-u-command]]:univer-w-full
-                                              [&_[data-u-command]]:univer-animate-none
-                                            "
-                                            style={{
-                                                gridRow: `${placement.row} / span ${placement.rowSpan}`,
-                                                gridColumn: `${placement.column} / span ${placement.columnSpan}`,
-                                                width: placement.minWidth === undefined
-                                                    ? placement.width
-                                                    : `calc(${placement.width}px - ${placement.width! - placement.minWidth}px * var(--ribbon-grid-density, 0))`,
-                                            }}
-                                        >
-                                            <ToolbarItem
-                                                {...placement.item.item}
-                                                grid
-                                                large={placement.rowSpan > 1}
-                                                alignStart={alignStart && placement.rowSpan === 1}
-                                                showLabel={placement.showLabel}
-                                                iconSize={placement.iconSize}
-                                                fullWidth={placement.width !== undefined}
+                                    {rows.map((row) => {
+                                        if (!row.length) return null;
+                                        const items = row.map((placement) => (
+                                            <RibbonGridItem
+                                                key={placement.item.key}
+                                                placement={placement}
+                                                alignStart={alignStart}
+                                                inFlexRow={distributeRows}
                                             />
-                                        </div>
-                                    ))}
+                                        ));
+                                        return distributeRows
+                                            ? (
+                                                <div
+                                                    key={row[0].row}
+                                                    className="univer-flex univer-justify-between univer-gap-1"
+                                                    style={{ gridRow: row[0].row }}
+                                                >
+                                                    {items}
+                                                </div>
+                                            )
+                                            : items;
+                                    })}
                                 </div>
                                 <span
                                     data-testid="ribbon-grid-group-divider"

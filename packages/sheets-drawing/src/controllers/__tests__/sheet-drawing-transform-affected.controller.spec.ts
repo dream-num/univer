@@ -439,13 +439,10 @@ describe('sheet drawing transforms without UI plugins', () => {
         await insertDrawing(anchorType, 'outside-columns', 4);
         await insertDrawing(anchorType, 'touches-column-edge', 2);
         await insertDrawing(anchorType, 'crosses-column-edge', 3);
-        await insertDrawing(anchorType, 'touches-row-edge', 1, 5);
-        await insertDrawing(anchorType, 'crosses-row-edge', 1, 6);
         const before = Tools.deepClone(getDrawing(service));
         const absolute = Tools.deepClone(getDrawing(service, 'absolute'));
         const outside = Tools.deepClone(getDrawing(service, 'outside-columns'));
         const crossesColumnEdge = Tools.deepClone(getDrawing(service, 'crosses-column-edge'));
-        const crossesRowEdge = Tools.deepClone(getDrawing(service, 'crosses-row-edge'));
 
         expect(await commandService.executeCommand(ReorderRangeCommand.id, {
             unitId: 'test',
@@ -461,17 +458,115 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(getDrawing(service, 'outside-columns')).toEqual(outside);
         expect(getDrawing(service, 'touches-column-edge').axisAlignSheetTransform.from.row).toBe(2);
         expect(getDrawing(service, 'crosses-column-edge')).toEqual(crossesColumnEdge);
-        expect(getDrawing(service, 'touches-row-edge').axisAlignSheetTransform.from.row).toBe(2);
-        expect(getDrawing(service, 'crosses-row-edge')).toEqual(crossesRowEdge);
         expect(after.transform?.width).toBe(before.transform?.width);
-        expect(after.transform?.height).toBe(before.transform?.height);
+        if (anchorType === SheetDrawingAnchorType.Position) {
+            expect(after.transform?.height).toBe(before.transform?.height);
+        } else {
+            expect(after.axisAlignSheetTransform.to.row).toBe(before.axisAlignSheetTransform.to.row + 1);
+            expect(after.transform?.height).toBe((before.transform?.height ?? 0) + 20);
+        }
         expect(await commandService.executeCommand(UndoCommandId)).toBe(true);
         expect(getDrawing(service)).toEqual(before);
         expect(await commandService.executeCommand(RedoCommandId)).toBe(true);
         expect(getDrawing(service)).toEqual(after);
     });
 
-    it('preserves hidden-column and spanning-hidden-column Both drawings during reorder', async () => {
+    it.each([
+        { anchorType: SheetDrawingAnchorType.Position, description: 'position-anchored' },
+        { anchorType: SheetDrawingAnchorType.Both, description: 'both-anchored' },
+    ])('keeps a taller-than-row $description photo with its record when reversing a sort', async ({ anchorType }) => {
+        const { commandService, workbook } = testBed;
+        const sheet = workbook.getSheetBySheetId('sheet1')!;
+        expect(commandService.syncExecuteCommand(SetRowHeightCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            value: 48,
+            ranges: [{ startRow: 1, endRow: 6, startColumn: 0, endColumn: 19 }],
+        })).toBe(true);
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: {
+                1: { 0: { v: 1 }, 1: { v: 'apple' } },
+                2: { 0: { v: 2 }, 1: { v: 'banana' } },
+                3: { 0: { v: 3 }, 1: { v: 'cherry' } },
+                4: { 0: { v: 4 }, 1: { v: 'date' } },
+                5: { 0: { v: 5 }, 1: { v: 'kiwi' } },
+            },
+        })).toBe(true);
+
+        const skeleton = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1')!;
+        const applePhotoPos = {
+            from: { row: 1, column: 2, rowOffset: 0, columnOffset: 0 },
+            to: { row: 2, column: 2, rowOffset: 4, columnOffset: 40 },
+        };
+        const crossesColPos = {
+            from: { row: 1, column: 2, rowOffset: 0, columnOffset: 50 },
+            to: { row: 1, column: 3, rowOffset: 40, columnOffset: 20 },
+        };
+        expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
+            unitId: 'test',
+            drawings: [
+                {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    drawingId: 'apple-photo',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    imageSourceType: ImageSourceType.URL,
+                    source: 'https://example.com/apple.png',
+                    anchorType,
+                    sheetTransform: applePhotoPos,
+                    axisAlignSheetTransform: applePhotoPos,
+                    transform: drawingPositionToTransform(applePhotoPos, skeleton)!,
+                },
+                {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    drawingId: 'crosses-unsorted-col',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    imageSourceType: ImageSourceType.URL,
+                    source: 'https://example.com/outside.png',
+                    anchorType,
+                    sheetTransform: crossesColPos,
+                    axisAlignSheetTransform: crossesColPos,
+                    transform: drawingPositionToTransform(crossesColPos, skeleton)!,
+                },
+            ],
+        })).toBe(true);
+
+        const service = testBed.get(ISheetDrawingService);
+        const crossesBefore = Tools.deepClone(getDrawing(service, 'crosses-unsorted-col'));
+        const sortRange = { startRow: 1, endRow: 5, startColumn: 0, endColumn: 2 };
+        const reverseOrder = { 1: 5, 2: 4, 3: 3, 4: 2, 5: 1 };
+
+        // First sort: descending moves apple and its 52px photo to row 5 (extending 4px below row 5).
+        expect(await commandService.executeCommand(ReorderRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: sortRange,
+            order: reverseOrder,
+        })).toBe(true);
+        const photoAfterFirst = getDrawing(service, 'apple-photo');
+        expect(photoAfterFirst.axisAlignSheetTransform.from.row).toBe(5);
+        expect(sheet.getCellRaw(photoAfterFirst.axisAlignSheetTransform.from.row, 1)?.v).toBe('apple');
+        expect(photoAfterFirst.transform?.height).toBeCloseTo(52, 4);
+        expect(getDrawing(service, 'crosses-unsorted-col')).toEqual(crossesBefore);
+
+        // Second sort: ascending returns apple and its photo together to row 1.
+        expect(await commandService.executeCommand(ReorderRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: sortRange,
+            order: reverseOrder,
+        })).toBe(true);
+        const photoAfterSecond = getDrawing(service, 'apple-photo');
+        expect(photoAfterSecond.axisAlignSheetTransform.from.row).toBe(1);
+        expect(sheet.getCellRaw(photoAfterSecond.axisAlignSheetTransform.from.row, 1)?.v).toBe('apple');
+        expect(photoAfterSecond.transform?.height).toBeCloseTo(52, 4);
+        expect(getDrawing(service, 'crosses-unsorted-col')).toEqual(crossesBefore);
+    });
+
+    it('preserves hidden-column drawings and keeps drawings extending into hidden unsorted columns in place', async () => {
         const { commandService } = testBed;
         const skeleton = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1')!;
         const service = testBed.get(ISheetDrawingService);
@@ -488,14 +583,22 @@ describe('sheet drawing transforms without UI plugins', () => {
             from: { row: 1, column: 4, rowOffset: 0, columnOffset: 0 },
             to: { row: 1, column: 4, rowOffset: 15, columnOffset: 40 },
         };
-        const mkImage = (drawingId: string, pos: typeof hiddenColPos): ISheetDrawing => ({
+        const extendsIntoHiddenUnsortedPos = {
+            from: { row: 1, column: 3, rowOffset: 0, columnOffset: 50 },
+            to: { row: 1, column: 4, rowOffset: 15, columnOffset: 21 },
+        };
+        const mkImage = (
+            drawingId: string,
+            pos: typeof hiddenColPos,
+            anchorType: SheetDrawingAnchorType = SheetDrawingAnchorType.Both
+        ): ISheetDrawing => ({
             unitId: 'test',
             subUnitId: 'sheet1',
             drawingId,
             drawingType: DrawingTypeEnum.DRAWING_IMAGE,
             imageSourceType: ImageSourceType.URL,
             source: 'https://example.com/drawing.png',
-            anchorType: SheetDrawingAnchorType.Both,
+            anchorType,
             sheetTransform: pos,
             axisAlignSheetTransform: pos,
             transform: drawingPositionToTransform(pos, skeleton)!,
@@ -507,9 +610,12 @@ describe('sheet drawing transforms without UI plugins', () => {
                 mkImage('in-hidden', hiddenColPos),
                 mkImage('spans-hidden', spanningHiddenPos),
                 mkImage('adjacent-hidden', adjacentHiddenPos),
+                mkImage('extends-hidden-both', extendsIntoHiddenUnsortedPos, SheetDrawingAnchorType.Both),
+                mkImage('extends-hidden-position', extendsIntoHiddenUnsortedPos, SheetDrawingAnchorType.Position),
             ],
         })).toBe(true);
         const spanningWidthBefore = getDrawing(service, 'spans-hidden').transform!.width!;
+        const extendsWidthBefore = getDrawing(service, 'extends-hidden-both').transform!.width!;
 
         expect(await commandService.executeCommand(SetColHiddenCommand.id, {
             unitId: 'test',
@@ -530,47 +636,74 @@ describe('sheet drawing transforms without UI plugins', () => {
         expect(getDrawing(service, 'spans-hidden').axisAlignSheetTransform.from.row).toBe(2);
         expect(getDrawing(service, 'spans-hidden').axisAlignSheetTransform.to).toMatchObject({ column: 2, columnOffset: 50 });
         expect(getDrawing(service, 'adjacent-hidden').axisAlignSheetTransform.from.row).toBe(1);
+        expect(getDrawing(service, 'extends-hidden-both').axisAlignSheetTransform.from.row).toBe(1);
+        expect(getDrawing(service, 'extends-hidden-position').axisAlignSheetTransform.from.row).toBe(1);
 
         expect(await commandService.executeCommand(SetSpecificColsVisibleCommand.id, {
             unitId: 'test',
             subUnitId: 'sheet1',
-            ranges: [{ startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 }],
+            ranges: [
+                { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+                { startRow: 0, endRow: 19, startColumn: 4, endColumn: 4 },
+            ],
         })).toBe(true);
         expect(getDrawing(service, 'in-hidden').transform?.width).toBe(50);
         expect(getDrawing(service, 'spans-hidden').transform?.width).toBe(spanningWidthBefore);
+        expect(getDrawing(service, 'extends-hidden-both').transform?.width).toBe(extendsWidthBefore);
     });
 
-    it('preserves single-row Both drawing height when auto-height rows swap during reorder', async () => {
+    it('preserves height for single-row Both drawings including exact row-boundary endpoints on auto-height rows', async () => {
         const { commandService } = testBed;
         expect(commandService.syncExecuteCommand(SetWorksheetRowAutoHeightMutation.id, {
             unitId: 'test',
             subUnitId: 'sheet1',
-            rowsAutoHeightInfo: [{ row: 1, autoHeight: 60 }, { row: 2, autoHeight: 20 }],
+            rowsAutoHeightInfo: [{ row: 1, autoHeight: 114 }, { row: 2, autoHeight: 20 }],
         })).toBe(true);
 
         const skeleton = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1')!;
-        const pos = {
+        const interiorPos = {
             from: { row: 1, column: 1, rowOffset: 0, columnOffset: 0 },
             to: { row: 1, column: 2, rowOffset: 40, columnOffset: 0 },
         };
+        const exactRowBottomPos = {
+            from: { row: 1, column: 2, rowOffset: 0, columnOffset: 0 },
+            to: { row: 2, column: 3, rowOffset: 0, columnOffset: 0 },
+        };
         expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
             unitId: 'test',
-            drawings: [{
-                unitId: 'test',
-                subUnitId: 'sheet1',
-                drawingId: 'auto-height-img',
-                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
-                imageSourceType: ImageSourceType.URL,
-                source: 'https://example.com/drawing.png',
-                anchorType: SheetDrawingAnchorType.Both,
-                sheetTransform: pos,
-                axisAlignSheetTransform: pos,
-                transform: drawingPositionToTransform(pos, skeleton)!,
-            }],
+            drawings: [
+                {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    drawingId: 'auto-height-interior',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    imageSourceType: ImageSourceType.URL,
+                    source: 'https://example.com/drawing.png',
+                    anchorType: SheetDrawingAnchorType.Both,
+                    sheetTransform: interiorPos,
+                    axisAlignSheetTransform: interiorPos,
+                    transform: drawingPositionToTransform(interiorPos, skeleton)!,
+                },
+                {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    drawingId: 'auto-height-exact-row',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    imageSourceType: ImageSourceType.URL,
+                    source: 'https://example.com/drawing.png',
+                    anchorType: SheetDrawingAnchorType.Both,
+                    sheetTransform: exactRowBottomPos,
+                    axisAlignSheetTransform: exactRowBottomPos,
+                    transform: drawingPositionToTransform(exactRowBottomPos, skeleton)!,
+                },
+            ],
         })).toBe(true);
 
         const service = testBed.get(ISheetDrawingService);
-        const before = Tools.deepClone(getDrawing(service, 'auto-height-img'));
+        const beforeInterior = Tools.deepClone(getDrawing(service, 'auto-height-interior'));
+        const beforeExact = Tools.deepClone(getDrawing(service, 'auto-height-exact-row'));
+        expect(beforeExact.transform?.height).toBe(114);
+
         const autoHeightInterceptor = testBed.get(SheetInterceptorService).interceptAutoHeight({
             getMutations: () => ({
                 redos: [{
@@ -578,7 +711,7 @@ describe('sheet drawing transforms without UI plugins', () => {
                     params: {
                         unitId: 'test',
                         subUnitId: 'sheet1',
-                        rowsAutoHeightInfo: [{ row: 1, autoHeight: 20 }, { row: 2, autoHeight: 60 }],
+                        rowsAutoHeightInfo: [{ row: 1, autoHeight: 20 }, { row: 2, autoHeight: 114 }],
                     },
                 }],
                 undos: [{
@@ -586,7 +719,7 @@ describe('sheet drawing transforms without UI plugins', () => {
                     params: {
                         unitId: 'test',
                         subUnitId: 'sheet1',
-                        rowsAutoHeightInfo: [{ row: 1, autoHeight: 60 }, { row: 2, autoHeight: 20 }],
+                        rowsAutoHeightInfo: [{ row: 1, autoHeight: 114 }, { row: 2, autoHeight: 20 }],
                     },
                 }],
             }),
@@ -599,41 +732,51 @@ describe('sheet drawing transforms without UI plugins', () => {
                 order: { 1: 2, 2: 1, 3: 3, 4: 4 },
             })).toBe(true);
 
-            const after = Tools.deepClone(getDrawing(service, 'auto-height-img'));
-            expect(after.axisAlignSheetTransform.from.row).toBe(2);
-            expect(after.axisAlignSheetTransform.to.row).toBe(2);
-            expect(after.transform?.height).toBe(40);
+            const afterInterior = Tools.deepClone(getDrawing(service, 'auto-height-interior'));
+            expect(afterInterior.axisAlignSheetTransform.from.row).toBe(2);
+            expect(afterInterior.axisAlignSheetTransform.to.row).toBe(2);
+            expect(afterInterior.transform?.height).toBe(40);
+
+            const afterExact = Tools.deepClone(getDrawing(service, 'auto-height-exact-row'));
+            expect(afterExact.axisAlignSheetTransform.from.row).toBe(2);
+            expect(afterExact.axisAlignSheetTransform.to).toMatchObject({ row: 3, rowOffset: 0 });
+            expect(afterExact.transform?.height).toBe(114);
 
             expect(await commandService.executeCommand(UndoCommandId)).toBe(true);
-            expect(getDrawing(service, 'auto-height-img')).toEqual(before);
+            expect(getDrawing(service, 'auto-height-interior')).toEqual(beforeInterior);
+            expect(getDrawing(service, 'auto-height-exact-row')).toEqual(beforeExact);
             expect(await commandService.executeCommand(RedoCommandId)).toBe(true);
-            expect(getDrawing(service, 'auto-height-img')).toEqual(after);
+            expect(getDrawing(service, 'auto-height-interior')).toEqual(afterInterior);
+            expect(getDrawing(service, 'auto-height-exact-row')).toEqual(afterExact);
         } finally {
             autoHeightInterceptor.dispose();
         }
     });
 
-    it('moves a 45-degree rotated drawing strictly inside the sort range by its visual row delta', async () => {
+    it.each([30, 45])('moves a %i-degree rotated drawing consistently by its anchor row through undo and redo', async (angle) => {
         const { commandService } = testBed;
         const skeletonParam = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1')!;
         const sortRange = { startRow: 2, endRow: 7, startColumn: 0, endColumn: 5 };
         const sortCoord = attachRangeWithCoord(skeletonParam.skeleton, sortRange);
         const transform = {
             left: sortCoord.startX + 100,
-            top: sortCoord.startY + 35,
-            width: 100,
+            top: sortCoord.startY + 55,
+            width: 80,
             height: 20,
-            angle: 45,
+            angle,
         };
         const axisPos = transformToAxisAlignPosition(transform, skeletonParam.skeleton);
-        expect(axisPos.from.row).toBe(1);
+        const sourceRow = axisPos.from.row;
+        expect(sourceRow).toBeGreaterThanOrEqual(sortRange.startRow);
+        expect(sourceRow).toBeLessThanOrEqual(sortRange.endRow);
+        const destRow = sourceRow + 1;
 
         expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
             unitId: 'test',
             drawings: [{
                 unitId: 'test',
                 subUnitId: 'sheet1',
-                drawingId: 'rotated-45',
+                drawingId: `rotated-${angle}`,
                 drawingType: DrawingTypeEnum.DRAWING_IMAGE,
                 imageSourceType: ImageSourceType.URL,
                 source: 'https://example.com/drawing.png',
@@ -645,25 +788,73 @@ describe('sheet drawing transforms without UI plugins', () => {
         })).toBe(true);
 
         const service = testBed.get(ISheetDrawingService);
-        const before = Tools.deepClone(getDrawing(service, 'rotated-45'));
-        const row2Top = attachRangeWithCoord(skeletonParam.skeleton, { startRow: 2, endRow: 2, startColumn: 0, endColumn: 0 }).startY;
-        const row3Top = attachRangeWithCoord(skeletonParam.skeleton, { startRow: 3, endRow: 3, startColumn: 0, endColumn: 0 }).startY;
+        const before = Tools.deepClone(getDrawing(service, `rotated-${angle}`));
+        const sourceTop = attachRangeWithCoord(skeletonParam.skeleton, { startRow: sourceRow, endRow: sourceRow, startColumn: 0, endColumn: 0 }).startY;
+        const destTop = attachRangeWithCoord(skeletonParam.skeleton, { startRow: destRow, endRow: destRow, startColumn: 0, endColumn: 0 }).startY;
+        const order: Record<number, number> = { 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7 };
+        order[sourceRow] = destRow;
+        order[destRow] = sourceRow;
 
         expect(await commandService.executeCommand(ReorderRangeCommand.id, {
             unitId: 'test',
             subUnitId: 'sheet1',
             range: sortRange,
-            order: { 2: 3, 3: 2, 4: 4, 5: 5, 6: 6, 7: 7 },
+            order,
         })).toBe(true);
 
-        const after = Tools.deepClone(getDrawing(service, 'rotated-45'));
-        expect(after.transform?.top).toBeCloseTo(before.transform!.top! + (row3Top - row2Top), 1);
-        expect(after.transform?.angle).toBe(45);
+        const after = Tools.deepClone(getDrawing(service, `rotated-${angle}`));
+        expect(after.axisAlignSheetTransform.from.row).toBe(destRow);
+        expect(after.transform?.top).toBeCloseTo(before.transform!.top! + (destTop - sourceTop), 1);
+        expect(after.transform?.angle).toBe(angle);
 
         expect(await commandService.executeCommand(UndoCommandId)).toBe(true);
-        expect(getDrawing(service, 'rotated-45')).toEqual(before);
+        expect(getDrawing(service, `rotated-${angle}`)).toEqual(before);
         expect(await commandService.executeCommand(RedoCommandId)).toBe(true);
-        expect(getDrawing(service, 'rotated-45')).toEqual(after);
+        expect(getDrawing(service, `rotated-${angle}`)).toEqual(after);
+    });
+
+    it('clamps Both drawing end row at the worksheet bottom when reordered onto the last row', async () => {
+        const { commandService, workbook } = testBed;
+        const skeleton = testBed.get(SheetSkeletonService).getSkeletonParam('test', 'sheet1')!;
+        const lastRow = workbook.getSheetBySheetId('sheet1')!.getRowCount() - 1;
+        const lastRowHeight = workbook.getSheetBySheetId('sheet1')!.getRowHeight(lastRow);
+        const pos = {
+            from: { row: 1, column: 1, rowOffset: 0, columnOffset: 0 },
+            to: { row: 2, column: 2, rowOffset: 0, columnOffset: 0 },
+        };
+        expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
+            unitId: 'test',
+            drawings: [{
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                drawingId: 'bottom-row-both',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                imageSourceType: ImageSourceType.URL,
+                source: 'https://example.com/drawing.png',
+                anchorType: SheetDrawingAnchorType.Both,
+                sheetTransform: pos,
+                axisAlignSheetTransform: pos,
+                transform: drawingPositionToTransform(pos, skeleton)!,
+            }],
+        })).toBe(true);
+
+        const service = testBed.get(ISheetDrawingService);
+        const before = Tools.deepClone(getDrawing(service, 'bottom-row-both'));
+        expect(await commandService.executeCommand(ReorderRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: lastRow, startColumn: 0, endColumn: 3 },
+            order: { 1: lastRow, [lastRow]: 1 },
+        })).toBe(true);
+
+        const after = Tools.deepClone(getDrawing(service, 'bottom-row-both'));
+        expect(after.axisAlignSheetTransform.from.row).toBe(lastRow);
+        expect(after.axisAlignSheetTransform.to).toMatchObject({ row: lastRow, rowOffset: lastRowHeight });
+
+        expect(await commandService.executeCommand(UndoCommandId)).toBe(true);
+        expect(getDrawing(service, 'bottom-row-both')).toEqual(before);
+        expect(await commandService.executeCommand(RedoCommandId)).toBe(true);
+        expect(getDrawing(service, 'bottom-row-both')).toEqual(after);
     });
 
     it.each([true, false])('preserves fixed image dimensions after repeated deletion with rows=%s', async (rows) => {

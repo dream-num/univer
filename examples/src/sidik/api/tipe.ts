@@ -1123,3 +1123,72 @@ export interface IBarisData {
     id: number;
     nilai: Record<string, unknown>;
 }
+
+// ---------- sessions and certificates (API PR 419) ----------
+
+/** One row of `GET /studio/sesi`. */
+export interface ISesiRingkas {
+    id: number;
+    nomor_sesi: string;
+    nomor_order: string | null;
+    status: string;
+    tanggal_kalibrasi: string | null;
+    alat: string | null;
+    pelanggan: string | null;
+    teknisi: string | null;
+    certificate_id: number | null;
+}
+
+/** One stored reading (`pembacaan_mentah`). The edit sends the numbers back; the other columns only say which row it is. */
+export interface IPembacaanMentah {
+    id: number;
+    titik_ke: number;
+    pembacaan_ke: number;
+    titik_ukur: number | null;
+    pembacaan: number | null;
+    satuan: string | null;
+    tahap: string | null;
+    sensor_ke: number | null;
+    peran_sensor: string | null;
+}
+
+export interface ISesiDetail extends ISesiRingkas {
+    equipment_id: number | null;
+    standard_id: number | null;
+    pembacaan: IPembacaanMentah[];
+}
+
+/** The certificate of a session or one row of the certificate list. */
+export interface ISertifikatStudio {
+    id: number;
+    calibration_session_id: number | null;
+    nomor: string;
+    status: string;
+    berlaku_sampai: string | null;
+    diterbitkan_pada: string | null;
+}
+
+export interface IQuerySesi {
+    q?: string;
+    status?: string;
+    equipment_id?: number;
+    customer_id?: number;
+    page?: number;
+    per_page?: number;
+}
+
+/** Body of `PUT /studio/sesi/{id}` for a plain worksheet: one entry per point, the readings of that point in order. */
+export interface IIsiKoreksiSesi {
+    equipment_id: number;
+    standard_id?: number | null;
+    tanggal_kalibrasi: string;
+    measurements: Array<{ titik_ukur: number; satuan?: string | null; pembacaan: Array<number | null> }>;
+    alasan_koreksi: string;
+}
+
+/** Body of `POST /studio/sesi/{id}/approve`. */
+export interface IIsiSetujuiSesi {
+    nomor_sertifikat: string;
+    berlaku_sampai?: string;
+    abaikan_peringatan?: boolean;
+}

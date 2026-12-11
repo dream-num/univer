@@ -74,6 +74,7 @@ import { createPengaturan } from './ui/pengaturan';
 import { createPengesahan } from './ui/pengesahan';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
+import { createSesiSertifikat } from './ui/sesi-sertifikat';
 import { createStandarAlat } from './ui/standar-alat';
 import { pasangTelusurSel } from './ui/telusur-sel';
 import { bacaTema, simpanTema, terapkanTema } from './ui/tema';
@@ -306,6 +307,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const sesiSertifikat = createSesiSertifikat({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const pengesahan = createPengesahan({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
@@ -336,7 +341,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onSimpan: () => simpanVersiBaru(),
         onBukaProteksi: () => jalankanDiam(() => bukaProteksiAktif()),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, formulir, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, pengesahan, lembarHitung, pengaturan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -419,6 +424,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'ujiAlur':
                 tampilkanHalaman(ujiAlur, cariBagian(kunci).label);
                 ujiAlur.aktif();
+                break;
+            case 'sesiSertifikat':
+                tampilkanHalaman(sesiSertifikat, cariBagian(kunci).label);
+                sesiSertifikat.aktif();
                 break;
             case 'formulir':
                 tampilkanHalaman(formulir, cariBagian(kunci).label);

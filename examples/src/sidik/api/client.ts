@@ -58,12 +58,14 @@ import type {
     IIsiFormulir,
     IIsiGantiSandi,
     IIsiKemampuan,
+    IIsiKoreksiSesi,
     IIsiOrganisasi,
     IIsiPelanggan,
     IIsiPengguna,
     IIsiRevisiBaruFormulir,
     IIsiSetujuiAkun,
     IIsiSetujuiPengajuan,
+    IIsiSetujuiSesi,
     IIsiSimpanLangsung,
     IIsiStandar,
     IIsiSuntingJalurFormulir,
@@ -83,6 +85,7 @@ import type {
     IParameterMetode,
     IPelanggan,
     IPelangganAlat,
+    IPembacaanMentah,
     IPenetapanParameter,
     IPengajuanAkun,
     IPengguna,
@@ -94,6 +97,7 @@ import type {
     IQueryPelanggan,
     IQueryPengajuanAkun,
     IQueryPengguna,
+    IQuerySesi,
     IRingkasanImpor,
     IRingkasanSimulasiAcuan,
     IRingkasanUjiAlur,
@@ -102,6 +106,9 @@ import type {
     IRiwayatWorkbook,
     ISaranPelanggan,
     ISelKanonik,
+    ISertifikatStudio,
+    ISesiDetail,
+    ISesiRingkas,
     ISesiSimulasiAcuan,
     ISesiStudio,
     ISetujuiPenetapan,
@@ -122,7 +129,7 @@ import type {
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SESI, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -302,6 +309,28 @@ export interface IStudioClient {
     tarikFormulir: (id: number, alasan: string) => Promise<IVersiFormulir>;
     riwayatFormulir: (id: number) => Promise<IRiwayatFormulir>;
     unduhSertifikat: (id: number) => Promise<Blob>;
+    /** `GET /studio/sesi`: one page of sessions; `q` searches number, order, serial, tool and customer. */
+    sesi: (query?: IQuerySesi) => Promise<IHalamanServer<ISesiRingkas>>;
+    /** `GET /studio/sesi/{id}`: one session with its stored readings. */
+    detailSesi: (id: number) => Promise<ISesiDetail>;
+    /** `PUT /studio/sesi/{id}`: corrects readings. `alasan_koreksi` is required by the server; old and new values go to the audit trail. */
+    koreksiSesi: (id: number, isi: IIsiKoreksiSesi) => Promise<ISesiDetail>;
+    /** `POST /studio/sesi/{id}/approve`: the lab rules (certificate number, order number, separation of duties) apply. Returns the server sentence. */
+    setujuiSesi: (id: number, isi: IIsiSetujuiSesi) => Promise<string>;
+    /** `GET /studio/sertifikat/{id}`. */
+    detailSertifikat: (id: number) => Promise<ISertifikatStudio>;
+    /** `POST /studio/sertifikat/{id}/tarik`: back to the worksheet (session returns to waiting for approval). Reason and own password. */
+    tarikSertifikat: (id: number, alasan: string, sandi: string) => Promise<string>;
+    /** `POST /studio/sertifikat/{id}/batalkan`: final. */
+    batalkanSertifikat: (id: number, alasan: string) => Promise<string>;
+    /** `POST /studio/sertifikat/{id}/revisi`: administrative fields only; numbers are copied. */
+    revisiSertifikat: (id: number, perubahan: Record<string, string>, alasan: string) => Promise<string>;
+    /** `POST /studio/sertifikat/{id}/retry`: issue again a certificate whose issuing failed. */
+    terbitUlangSertifikat: (id: number) => Promise<string>;
+    /** `POST /studio/sertifikat/{id}/nomor`: only while the certificate is not issued yet. */
+    ubahNomorSertifikat: (id: number, nomor: string, alasan: string) => Promise<string>;
+    /** `POST /studio/sertifikat/{id}/cetak-ulang`: renders the PDF again from the frozen snapshot. */
+    cetakUlangSertifikat: (id: number, alasan: string) => Promise<string>;
     /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
     paketAcuan: () => Promise<IPaketAcuan[]>;
     /** `GET /data-acuan/paket/{kode}`: one package with its schema, active version and counts. */
@@ -849,6 +878,77 @@ export function parseHalamanServer<T>(body: unknown, halamanDiminta: number, par
         total: angka('total'),
         perHalaman: angka('per_page'),
         adaBerikut,
+    };
+}
+
+function nullableNum(v: unknown): number | null {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+        return v;
+    }
+    return typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
+}
+
+function namaDari(v: unknown, key: string): string | null {
+    return isRec(v) && typeof v[key] === 'string' ? (v[key] as string) : null;
+}
+
+export function parseSesiRingkas(raw: unknown, ctx: string): ISesiRingkas {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nomor_sesi: reqStr(raw, 'nomor_sesi', ctx),
+        nomor_order: optStr(raw, 'nomor_order', ctx),
+        status: reqStr(raw, 'status', ctx),
+        tanggal_kalibrasi: optStr(raw, 'tanggal_kalibrasi', ctx),
+        alat: namaDari(raw.equipment, 'nama_alat'),
+        pelanggan: namaDari(raw.pelanggan, 'nama'),
+        teknisi: namaDari(raw.teknisi, 'nama'),
+        certificate_id: nullableNum(raw.certificate_id),
+    };
+}
+
+function parsePembacaanMentah(raw: unknown, ctx: string): IPembacaanMentah {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        titik_ke: reqNum(raw, 'titik_ke', ctx),
+        pembacaan_ke: reqNum(raw, 'pembacaan_ke', ctx),
+        titik_ukur: nullableNum(raw.titik_ukur),
+        pembacaan: nullableNum(raw.pembacaan),
+        satuan: optStr(raw, 'satuan', ctx),
+        tahap: optStr(raw, 'tahap', ctx),
+        sensor_ke: nullableNum(raw.sensor_ke),
+        peran_sensor: optStr(raw, 'peran_sensor', ctx),
+    };
+}
+
+export function parseSesiDetail(raw: unknown, ctx: string): ISesiDetail {
+    const ringkas = parseSesiRingkas(raw, ctx);
+    const rec = raw as Rec;
+    const baris = Array.isArray(rec.pembacaan_mentah) ? rec.pembacaan_mentah : [];
+    return {
+        ...ringkas,
+        equipment_id: isRec(rec.equipment) ? nullableNum(rec.equipment.id) : null,
+        standard_id: isRec(rec.standar_acuan) ? nullableNum(rec.standar_acuan.id) : null,
+        pembacaan: baris.map((b, i) => parsePembacaanMentah(b, `${ctx}.pembacaan_mentah[${i}]`)),
+    };
+}
+
+export function parseSertifikatStudio(raw: unknown, ctx: string): ISertifikatStudio {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        calibration_session_id: nullableNum(raw.calibration_session_id),
+        nomor: reqStr(raw, 'nomor', ctx),
+        status: reqStr(raw, 'status', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        diterbitkan_pada: optStr(raw, 'diterbitkan_pada', ctx),
     };
 }
 
@@ -2217,6 +2317,54 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
         async unduhSertifikat(id) {
             const res = await kirim('GET', JALUR_SERTIFIKAT_UNDUH(id), { biner: true });
             return new Blob([await res.arrayBuffer()], { type: 'application/pdf' });
+        },
+
+        async sesi(query = {}) {
+            const body = await kirimJson('GET', JALUR_SESI.daftar, {
+                query: { q: query.q?.trim(), status: query.status, equipment_id: query.equipment_id, customer_id: query.customer_id, ringkas: 1, page: query.page, per_page: query.per_page },
+            });
+            return parseHalamanServer(body, query.page ?? 1, parseSesiRingkas);
+        },
+
+        async detailSesi(id) {
+            return parseSesiDetail(unwrapData(await kirimJson('GET', JALUR_SESI.satu(id))), 'data');
+        },
+
+        async koreksiSesi(id, isi) {
+            return parseSesiDetail(unwrapData(await kirimJson('PUT', JALUR_SESI.satu(id), { json: isi })), 'data');
+        },
+
+        async setujuiSesi(id, isi) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.aksi(id, 'approve'), { json: isi }));
+        },
+
+        async detailSertifikat(id) {
+            return parseSertifikatStudio(unwrapData(await kirimJson('GET', JALUR_SESI.sertifikat(id))), 'data');
+        },
+
+        async tarikSertifikat(id, alasan, sandi) {
+            // The password is sent once and not kept; the answer is read for its sentence only.
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'tarik'), { json: { alasan, password: sandi } }));
+        },
+
+        async batalkanSertifikat(id, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'batalkan'), { json: { alasan } }));
+        },
+
+        async revisiSertifikat(id, perubahan, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'revisi'), { json: { perubahan, alasan } }));
+        },
+
+        async terbitUlangSertifikat(id) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'retry')));
+        },
+
+        async ubahNomorSertifikat(id, nomor, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'nomor'), { json: { nomor, alasan } }));
+        },
+
+        async cetakUlangSertifikat(id, alasan) {
+            return pesanJawaban(await kirimJson('POST', JALUR_SESI.sertifikatAksi(id, 'cetak-ulang'), { json: { alasan } }));
         },
 
         async paketAcuan() {

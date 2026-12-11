@@ -26,14 +26,9 @@ import {
     LocaleService,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
+import { IDefinedNamesService, IFunctionService, ISuperTableService, serializeRange } from '@univerjs/engine-formula';
 import {
     hasDefinedNameConflict,
-    IDefinedNamesService,
-    IFunctionService,
-    ISuperTableService,
-    serializeRange,
-} from '@univerjs/engine-formula';
-import {
     RangeProtectionRuleModel,
     RemoveDefinedNameCommand,
     SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
@@ -46,7 +41,7 @@ import type { FWorksheet } from './f-worksheet';
 
 export function applyDefinedName(injector: Injector, param: ISetDefinedNameMutationParam): boolean {
     const success = injector.get(ICommandService).syncExecuteCommand(SetDefinedNameCommand.id, param);
-    if (!success && hasDefinedNameConflict(injector.get(IDefinedNamesService), param.name, param)) {
+    if (!success && hasDefinedNameConflict(injector.get(IDefinedNamesService), param)) {
         throw new TypeError(injector.get(LocaleService).t('sheets.definedName.nameDuplicate'));
     }
     return success;

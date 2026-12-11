@@ -374,7 +374,7 @@ export { DEFAULT_INTERVAL_COUNT } from './services/calculate-formula.service';
 export { CalculateFormulaService } from './services/calculate-formula.service';
 export { FormulaCurrentConfigService, IFormulaCurrentConfigService } from './services/current-data.service';
 export type { IFormulaDirtyData } from './services/current-data.service';
-export { DefinedNamesService, hasDefinedNameConflict, IDefinedNamesService } from './services/defined-names.service';
+export { DefinedNamesService, IDefinedNamesService } from './services/defined-names.service';
 export type {
     IDefinedNameMapItem,
     IDefinedNamesServiceParam,

@@ -131,7 +131,7 @@ export function captureFormatChanges(body: IDocumentBody, action: IRetainAction,
     function compare(target: FormatTarget, start: number, end: number, left: PropertyBag, right: PropertyBag): void {
         const properties = diffProperties(target, left, right);
         if (!properties.length) return;
-        const last = changes.at(-1);
+        const last = changes[changes.length - 1];
         if (target === 'textRun' && last?.target === target && last.spans[0].end === result + start &&
             Tools.diffValue(last.properties, properties)) {
             last.spans[0].end = result + end;

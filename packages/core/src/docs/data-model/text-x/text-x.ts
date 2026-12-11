@@ -525,7 +525,13 @@ export class TextX {
                 if (update.decisionDependencies) update.decisionDependencies = moveRevisionUpdates(update.decisionDependencies, second);
             }
             rebaseCoveredInsertions(moved, peers);
-            const old = moveRevisionUpdates(getRevisionUpdates(thisActions, true), second);
+            // An undo restores the deleted characters. Its captured ranges describe the restored
+            // document, while the old revision anchor still belongs to the document before undo.
+            const previous = getRevisionUpdates(thisActions, true).map((item) => {
+                if (!item.captured?.length || !own.some((change) => change.revisionId === item.revisionId && change.revision === null)) return item;
+                return rebaseCapturedDeletion(item, peerAfterOwn, priority === 'left').update;
+            });
+            const old = moveRevisionUpdates(previous, second);
             const peerDecisionsOnly = peers.filter((peer) => peer.decision);
             const restored = old.flatMap((update) => update.coveredInsertions?.map((source) => ({ source, order: update.coveredInsertionOrder })) ?? []);
             rebaseCoveredInsertions(old, peerDecisionsOnly);

@@ -254,6 +254,33 @@ describe('FDocument in Node', () => {
         expect(document.getReviewView()).toBe('current');
     });
 
+    it('replays a footnote decision after its last reference is removed', async () => {
+        const author = { name: 'Reviewer' };
+        const data = createDocumentData('archived-note', {
+            dataStream: 'A\r\n',
+            revisions: { reference: { kind: 'delete', author, at: { offset: 0, bias: 'left' }, fragment: {
+                dataStream: '\b',
+                customBlocks: [{ startIndex: 0, blockId: 'marker', noteType: 'footnote', noteId: '1' }],
+            } } },
+        });
+        data.notes = { 'footnote-1': { type: 'footnote', noteId: 'footnote-1', body: {
+            dataStream: 'N\r\n',
+            revisions: { child: { kind: 'insert', author, spans: [{ start: 0, end: 1 }] } },
+        } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const document = bed.univerAPI.getActiveDocument()!;
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const child = document.getTrackedChangeById('child')!;
+        expect(child.accept()).toBe(true);
+        expect(document.getTrackedChangeById('reference')!.accept()).toBe(true);
+        const saved = document.save();
+        expect(saved.notes?.['footnote-1']).toBeUndefined();
+        expect(child.accept()).toBe(true);
+        expect(() => child.reject()).toThrow('Conflicting revision decision');
+        expect(document.save()).toEqual(saved);
+    });
+
     it('replies to an archived decision after its note story has been removed', () => {
         const data = createDocumentData('removed-note', { dataStream: 'A\r\n' });
         data.review = { decisions: { r: { segmentId: 'gone', result: 'accepted', date: '2026-01-01', author: { name: 'A' } } } };

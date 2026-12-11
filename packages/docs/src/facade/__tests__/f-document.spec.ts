@@ -356,6 +356,82 @@ describe('FDocument', () => {
         expect(document.save().drawingsOrder).toEqual([]);
     });
 
+    it.each(['live', 'pending'])('retains a shared image while a text box has a %s reference', async (reference) => {
+        univer.dispose();
+        const marker = { startIndex: 0, blockType: BlockType.DRAWING, blockId: 'picture' };
+        const deletion = {
+            kind: 'delete' as const,
+            author: { name: 'Reviewer' },
+            at: { offset: 0, bias: 'left' as const },
+            fragment: { dataStream: '\b', customBlocks: [marker] },
+        };
+        const data = createDocumentData('textbox-picture', {
+            dataStream: '\b\r\n',
+            customBlocks: [{ ...marker, blockId: 'box' }],
+            revisions: { main: deletion },
+        });
+        data.drawings = {
+            picture: { ...createDrawingData(data.id, 'picture'), drawingType: DrawingTypeEnum.DRAWING_IMAGE },
+            box: {
+                ...createDrawingData(data.id, 'box'),
+                textBox: {
+                    body: reference === 'live'
+                        ? { dataStream: '\b\r\n', customBlocks: [marker] }
+                        : { dataStream: '\r\n', revisions: { nested: deletion } },
+                },
+            },
+        };
+        data.drawingsOrder = ['picture', 'box'];
+        createDocumentFacade(data);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(document.getTrackedChangeById('main')!.accept()).toBe(true);
+        const saved = document.save();
+        expect(saved.drawings?.picture).toBeDefined();
+
+        univer.dispose();
+        createDocumentFacade(saved);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        if (reference === 'live') {
+            await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+            document.setWriteMode('suggest');
+            expect(document.deleteRange({ startOffset: 0, endOffset: 1, segmentId: 'textBox/box' })).toBe(true);
+        }
+        const [last] = document.getTrackedChanges('textBox/box');
+        expect(last.accept()).toBe(true);
+        expect(document.save().drawingsOrder).toEqual(['box']);
+        expect(document.save().drawings?.picture).toBeUndefined();
+    });
+
+    it('removes the shared contents of two text boxes only after the last box is removed', async () => {
+        univer.dispose();
+        const data = createDocumentData('copied-textboxes', {
+            dataStream: '\b\b\r\n',
+            customBlocks: ['left', 'right'].map((blockId, startIndex) => ({ blockId, startIndex, blockType: BlockType.DRAWING })),
+        });
+        const box = (id: string) => ({
+            ...createDrawingData(data.id, id),
+            textBox: { body: { dataStream: '\b\r\n', customBlocks: [{ blockId: 'picture', blockType: BlockType.DRAWING, startIndex: 0 }] } },
+        });
+        data.drawings = {
+            left: box('left'),
+            right: box('right'),
+            picture: { ...createDrawingData(data.id, 'picture'), drawingType: DrawingTypeEnum.DRAWING_IMAGE },
+        };
+        data.drawingsOrder = ['left', 'right', 'picture'];
+        createDocumentFacade(data);
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.save().drawingsOrder).toEqual(['right', 'picture']);
+        expect(document.save().drawings?.picture).toBeDefined();
+
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.save().drawings).toEqual({});
+        expect(document.save().drawingsOrder).toEqual([]);
+    });
+
     it('deletes header drawing references in the header segment history', () => {
         univer.dispose();
         const data = createDocumentData('header-drawing-delete-doc', {

@@ -38,7 +38,11 @@ export function updateDocumentBlockConfig<T extends object>(accessor: IAccessor,
     const { document, block, key, current, patch } = edit;
     const unitId = document.getUnitId();
     const suggesting = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(document) === 'suggest';
-    const anchored = suggesting || document.getBody()?.blockSettings?.some((entry) => entry.startIndex === block.startIndex && entry.key === key);
+    const body = document.getBody();
+    // A suggestion that restores the plugin default removes the override but still owns this anchor.
+    const anchored = suggesting || body?.blockSettings?.some((entry) => entry.startIndex === block.startIndex && entry.key === key) ||
+        Object.values(body?.revisions ?? {}).some((revision) => revision.kind === 'format' && revision.target === 'blockSetting' &&
+            revision.spans[0]?.start === block.startIndex && revision.properties[0]?.key === key);
     const fields = Object.keys(patch) as Array<keyof T>;
     const changed = fields.filter((field) => patch[field] !== current[field]);
     const resourceFields = anchored ? changed.filter((field) => field !== key) : fields;

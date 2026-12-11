@@ -402,7 +402,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                         const deletions = text && getRevisionUpdates(text).flatMap(({ revisionId, revision }) =>
                             created.has(revisionId) && revision && 'at' in revision ? [{ revisionId, revision }] : []);
                         const left = caret.direction === DeleteDirection.LEFT;
-                        const target = left ? deletions?.[0] : deletions?.at(-1);
+                        const target = deletions?.[left ? 0 : deletions.length - 1];
                         if (target) {
                             textRanges[0].startNodePosition = { ...caret.position, isBack: left, fragmentPosition: {
                                 revisionId: target.revisionId,

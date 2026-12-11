@@ -1147,7 +1147,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        this._recalculateSizeBySkeleton(skeleton, progress);
+        const sizeChange = this._recalculateSizeBySkeleton(skeleton, progress);
+        const shouldRedraw = applyResult?.didAffectVisibleGeometry !== false || sizeChange.widthChanged || sizeChange.heightChanged;
         if (progress.complete) {
             this._completeLayoutPresentation(
                 unitId,
@@ -1158,7 +1159,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 applyResult?.didReplaceProtectedPages === true
             );
         } else if (isInitialLayout) {
-            this._refreshPagePosition();
+            if (shouldRedraw) {
+                this._refreshPagePosition();
+            }
         } else if ((progress.didPublishAnchor && (
             refreshIncompleteAnchorSelection || this._docSelectionRenderService.hasPendingSelection
         )) || (publication != null &&
@@ -1174,7 +1177,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
 
         // Size, translation and content belong to one visual publication.
-        this._markDocumentRenderDirty();
+        if (shouldRedraw) {
+            this._markDocumentRenderDirty();
+        }
     }
 
     private _applyLayoutPublication(
@@ -2233,7 +2238,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const docBackground = components.get(DOCS_VIEW_KEY.BACKGROUND) as DocBackground;
         const pages = skeleton.getSkeletonData()?.pages;
         if (pages == null) {
-            return;
+            return { widthChanged: false, heightChanged: false };
         }
 
         const documentFlavor = this._context.unit.getSnapshot().documentStyle.documentFlavor;
@@ -2247,16 +2252,20 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             documentFlavor,
             layoutProgress
         );
-        // Page placement can make the scene wider than the document. Keep that
-        // placement when another continuous publication has the same content extent.
-        if (documentFlavor === DocumentFlavor.MODERN && docsComponent.width === width && docsComponent.height === height &&
-            docBackground.width === width && docBackground.height === height) {
-            return;
+        // Page placement can make the scene wider than the document.
+        const widthChanged = docsComponent.width !== width || docBackground.width !== width;
+        const heightChanged = docsComponent.height !== height || docBackground.height !== height;
+        if (!widthChanged && !heightChanged) {
+            return { widthChanged, heightChanged };
         }
         const sceneHeight = this._docPageLayoutService.resolveSceneHeight(height);
 
-        docsComponent.resize(width, height);
-        docBackground.resize(width, height);
+        if (docsComponent.width !== width || docsComponent.height !== height) {
+            docsComponent.resize(width, height);
+        }
+        if (docBackground.width !== width || docBackground.height !== height) {
+            docBackground.resize(width, height);
+        }
 
         const editorRenderConfig = this._editorService.getEditorRenderConfig(unitId);
         if (
@@ -2265,6 +2274,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         ) {
             scene.transformByState({ width, height: sceneHeight });
         }
+        return { widthChanged, heightChanged };
     }
 
     private _measureDocumentExtent(

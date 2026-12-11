@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocLayoutPerformanceMetrics } from '../services/doc-layout-executor.service';
+import type { IDocLayoutPerformanceMetrics } from './protocol';
 
 const PERFORMANCE_SAMPLE_LIMIT = 2048;
 

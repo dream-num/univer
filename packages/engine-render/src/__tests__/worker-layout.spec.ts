@@ -3050,6 +3050,63 @@ describe('worker document layout session', () => {
         localeService.dispose();
     });
 
+    it('caps materialized and offscreen pages independently and drains the remaining stable pages in order', () => {
+        mockWorkerCanvas();
+        const model = createDocumentModelWithStyle('Text on another page.\r'.repeat(240), {});
+        model.updateDocumentStyle({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            marginTop: 8,
+            marginBottom: 8,
+        });
+        model.updateDocumentDataPageSize(240, 55);
+        const localeService = new LocaleService();
+        const session = new DocumentLayoutSession(model, localeService);
+        try {
+            const generation = session.start({ reason: 'initial' });
+            let computed = session.advance(generation, Number.POSITIVE_INFINITY);
+            expect(computed.pageCount).toBeGreaterThan(80);
+            for (let slice = 0; slice < computed.pageCount && !computed.complete; slice++) {
+                computed = session.advance(generation, Number.POSITIVE_INFINITY);
+            }
+            expect(computed.complete).toBe(true);
+            expect(session.getPage(0)).toBeNull();
+
+            const viewport = { startPageIndex: 10, endPageIndex: 14 };
+            const limits = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
+            const first = session.collectPublication(computed, viewport, limits);
+            if (first.publication?.kind !== 'page') {
+                throw new Error('Expected a contiguous paginated publication.');
+            }
+            expect(first.publication.pages.map(({ pageIndex }) => pageIndex)).toEqual(Array.from({ length: 14 }, (_, i) => i));
+            expect(first.publication.pages.filter(({ page }) => !page.isMaterializationPlaceholder)
+                .map(({ pageIndex }) => pageIndex)).toEqual([10, 11, 12, 13]);
+            expect(session.getPage(13)?.pageIndex).toBe(13);
+            expect(session.getPage(14)).toBeNull();
+
+            const offscreen = { startPageIndex: 0, endPageIndex: 4 };
+            let count = first.progress.publishedPageCount;
+            let progress = first.progress;
+            while (!progress.complete) {
+                const result = session.publishBacklog(generation, offscreen, limits);
+                if (result.publication?.kind !== 'page') {
+                    throw new Error('Expected the computed backlog to continue publishing.');
+                }
+                const expectedSize = Math.min(64, computed.pageCount - count);
+                expect(result.publication.pages.map(({ pageIndex }) => pageIndex))
+                    .toEqual(Array.from({ length: expectedSize }, (_, index) => count + index));
+                expect(result.publication.pages.every(({ page }) => page.isMaterializationPlaceholder)).toBe(true);
+                progress = result.progress;
+                count += expectedSize;
+            }
+            expect(count).toBe(computed.pageCount);
+            expect(session.getPage(count - 1)?.pageIndex).toBe(count - 1);
+        } finally {
+            session.dispose();
+            model.dispose();
+            localeService.dispose();
+        }
+    });
+
     it('keeps only the requested page window materialized on Main and fetches distant pages from Worker', () => {
         vi.stubGlobal('document', undefined);
         vi.stubGlobal('OffscreenCanvas', class {
@@ -3090,6 +3147,9 @@ describe('worker document layout session', () => {
         const initialWindow = { startPageIndex: 0, endPageIndex: 4 };
         const generation = session.start({ reason: 'initial' });
         let result = session.step(generation, 0, undefined, initialWindow);
+        let offscreenPublicationCount = 0;
+        let dirtyCount = 0;
+        const dirty = mainSkeleton.dirty$.subscribe(() => dirtyCount++);
         for (let step = 0; step < 4_000; step++) {
             if (result.publication != null) {
                 if (result.publication.kind === 'page') {
@@ -3101,11 +3161,20 @@ describe('worker document layout session', () => {
                         }
                     }
                 }
-                mainSkeleton.applyLayoutPublication(
+                const dirtyBefore = dirtyCount;
+                const applied = mainSkeleton.applyLayoutPublication(
                     structuredClone(result.publication),
                     result.progress,
                     initialWindow
                 );
+                if (!result.progress.complete && result.publication.kind === 'page' &&
+                    result.publication.pages.length > 0 && result.publication.pages.every(({ pageIndex }) => pageIndex > initialWindow.endPageIndex)) {
+                    expect(applied.didAffectVisibleGeometry).toBe(false);
+                    expect(dirtyCount).toBe(dirtyBefore + 1);
+                    offscreenPublicationCount++;
+                } else {
+                    expect(applied.didAffectVisibleGeometry).toBe(true);
+                }
                 expect(mainSkeleton.getSkeletonData()?.pages.filter((page) =>
                     !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder
                 ).length).toBeLessThanOrEqual(5);
@@ -3116,6 +3185,8 @@ describe('worker document layout session', () => {
             result = session.step(generation, 0, undefined, initialWindow);
         }
 
+        dirty.unsubscribe();
+        expect(offscreenPublicationCount).toBeGreaterThan(0);
         const pages = mainSkeleton.getSkeletonData()?.pages;
         expect(result.progress.complete).toBe(true);
         expect(pages?.length).toBeGreaterThan(12);

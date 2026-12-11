@@ -15,7 +15,6 @@
  */
 
 import type {
-    DocLayoutExecutorService,
     IDocLayoutMountIdentity,
     IDocLayoutPageResult,
     IDocLayoutStartOptions,
@@ -29,11 +28,9 @@ import type {
     IDocumentLayoutProtectedRange,
 } from '@univerjs/engine-render';
 import { Disposable } from '@univerjs/core';
-import { DocLayoutSessionStatus } from '@univerjs/docs';
+import { DocLayoutExecutorService, DocLayoutSessionStatus } from '@univerjs/docs';
 
 const FOREGROUND_BUDGET_MS = 8;
-const WORKER_FOREGROUND_BUDGET_MS = 32;
-const WORKER_BACKGROUND_BUDGET_MS = 128;
 const BACKGROUND_BUDGET_MS = 12;
 const BACKGROUND_YIELD_MS = 4;
 const BACKGROUND_RESUME_DELAY_MS = 4;
@@ -358,7 +355,7 @@ export class DocLayoutCoordinatorService extends Disposable {
         // Posting a Worker request is non-blocking, so start the synchronized
         // mutation + anchor-page transaction in the current command turn. Only
         // additional foreground slices cross task boundaries.
-        this._runSlice(WORKER_FOREGROUND_BUDGET_MS, false);
+        this._runSlice(DocLayoutExecutorService.workerForegroundBudgetMs, false);
     }
 
     async getWorkerPage(pageIndex: number): Promise<IDocLayoutPageResult | null> {
@@ -477,7 +474,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             // single visual frame.
             this._fallbackTimerId = setTimeout(() => {
                 this._fallbackTimerId = null;
-                this._runSlice(WORKER_FOREGROUND_BUDGET_MS, false);
+                this._runSlice(DocLayoutExecutorService.workerForegroundBudgetMs, false);
             }, 0);
             return;
         }
@@ -544,7 +541,7 @@ export class DocLayoutCoordinatorService extends Disposable {
                     this._scheduleBackground();
                     return;
                 }
-                this._runSlice(WORKER_BACKGROUND_BUDGET_MS, true);
+                this._runSlice(DocLayoutExecutorService.workerBackgroundBudgetMs, true);
                 return;
             }
 
@@ -775,6 +772,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             ...this._getWorkerIdentity(scheduledLayout),
             generation: this._getWorkerGeneration(scheduledLayout),
             ...this._getWorkerPageRange(scheduledLayout),
+            ...(publishOneBacklogPage ? { publicationLimits: DocLayoutExecutorService.workerBackgroundPublicationLimits } : {}),
             budgetMs,
         });
         this._assertWorkerResultIdentity(scheduledLayout, result);
@@ -867,6 +865,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             ...this._getWorkerIdentity(scheduledLayout),
             generation: this._getWorkerGeneration(scheduledLayout),
             ...this._getWorkerPageRange(scheduledLayout),
+            publicationLimits: DocLayoutExecutorService.workerBackgroundPublicationLimits,
         });
         this._assertWorkerResultIdentity(scheduledLayout, backlogResult);
         this._assertWorkerResultRevisions(scheduledLayout, backlogResult, 'backlog');

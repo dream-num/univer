@@ -53,6 +53,7 @@ export interface IDocumentLayoutApplyResult {
     requiresPageMaterialization?: boolean;
     didReplaceProtectedPages: boolean;
     requiresFullPublication?: true;
+    didAffectVisibleGeometry?: boolean;
 }
 
 export interface IDocumentLayoutProgress {

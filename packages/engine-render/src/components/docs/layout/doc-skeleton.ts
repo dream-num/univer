@@ -5069,6 +5069,18 @@ export class DocumentSkeleton extends Skeleton {
                 this._lastCompleteSkeletonData = null;
             }
         }
+        const resources = publication.resources;
+        const didAffectVisibleGeometry = publication.kind === 'block' ||
+            skeletonData.left !== publication.left || skeletonData.top !== publication.top ||
+            progress.complete || progress.didPublishAnchor || (progress.paginationRevision ?? 0) > 0 ||
+            !!(resources?.reset || resources?.skeHeaders.length || resources?.skeFooters.length ||
+                resources?.skeListLevel?.length || resources?.drawingAnchor?.length) ||
+            publication.referenceLayout !== undefined || !!publication.pageReferences?.length ||
+            materializedPageRange == null || pageUpdates!.some(({ pageIndex, page }) => {
+            const previousPage = skeletonData.pages[pageIndex];
+            return !page.isMaterializationPlaceholder || pageIndex <= materializedPageRange.endPageIndex ||
+                    (previousPage != null && !previousPage.isLayoutPlaceholder && !previousPage.isMaterializationPlaceholder);
+        });
         updateExternalLayoutExtent(skeletonData, publication);
         if (publication.kind === 'block') {
             if (stagedWorkerLayout == null) {
@@ -5101,7 +5113,11 @@ export class DocumentSkeleton extends Skeleton {
         const requiresPageMaterialization = publication.kind === 'page' && materializedPageRange != null &&
             skeletonData.pages.slice(materializedPageRange.startPageIndex, materializedPageRange.endPageIndex + 1)
                 .some((page) => page?.isMaterializationPlaceholder);
-        return { didReplaceProtectedPages, requiresPageMaterialization };
+        return {
+            didReplaceProtectedPages,
+            requiresPageMaterialization,
+            didAffectVisibleGeometry: didAffectVisibleGeometry || didReplaceProtectedPages || requiresPageMaterialization,
+        };
     }
 
     private _recordOpeningGeometry(visible: IDocumentSkeletonCached, progress: IDocumentLayoutProgress): void {

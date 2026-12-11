@@ -15,7 +15,7 @@
  */
 
 import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
-import type { IDocsCustomBlockRenderViewport, IDocumentLayoutPageRange } from '@univerjs/engine-render';
+import type { IDocsCustomBlockRenderViewport, IDocumentLayoutPageRange, IDocumentLayoutPublicationLimits } from '@univerjs/engine-render';
 import type { IMessageProtocol } from '@univerjs/rpc';
 import { DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
 import {
@@ -26,6 +26,8 @@ import {
 } from '@univerjs/engine-render/worker';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
+import type { IDocsWorkerReferenceLayout } from '../worker';
+import type { IDocsLayoutFontFace } from './config/config';
 import type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
@@ -40,19 +42,22 @@ import type {
     IDocLayoutStartResult,
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
-} from '../services/doc-layout-executor.service';
-import type { IDocsWorkerReferenceLayout } from '../worker';
-import type { IDocsLayoutFontFace } from './config/config';
-import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
-import { DocLayoutExecutorType, DocLayoutSessionStatus } from '../services/doc-layout-executor.service';
+    IDocsLayoutWorkerCapabilities,
+    IDocsLayoutWorkerRuntime,
+} from './protocol';
 import { DocsLayoutFontLoader } from './font-loader';
 import { DocsLayoutWorkerPerformanceTracker } from './performance-tracker';
-import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from './protocol';
+import {
+    DocLayoutExecutorType,
+    DocLayoutSessionStatus,
+    DOCS_LAYOUT_WORKER_CHANNEL,
+    DOCS_LAYOUT_WORKER_PROTOCOL_VERSION,
+    DOCS_LAYOUT_WORKER_SLICE_MS,
+} from './protocol';
 
 const FONT_PROBE_CONTENT = 'Univer 文档 Worker 0123456789';
 const FONT_PROBE_STYLE = '16px Arial';
 const WORKER_LAYOUT_INTERRUPT_INTERVAL = 8;
-const WORKER_LAYOUT_SLICE_MS = 16;
 
 function yieldForWorkerMessage(): Promise<void> {
     return new Promise((resolve) => {
@@ -269,7 +274,10 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
         mount.cancelledGeneration = null;
         return {
             status: DocLayoutSessionStatus.ACCEPTED,
-            step: await this._runLayoutStep(session, mount, generation, request.budgetMs, request.materializedPageRange),
+            step: await this._runLayoutStep(session, mount, {
+                ...request,
+                generation,
+            }, false),
         };
     }
 
@@ -380,14 +388,14 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     async stepLayout(request: IDocLayoutStepRequest): Promise<IDocLayoutStepResult> {
         const session = this._getSession(request.unitId);
         const mount = this._getLayoutMount(session, request);
-        return await this._runLayoutStep(session, mount, request.generation, request.budgetMs, request.materializedPageRange);
+        return await this._runLayoutStep(session, mount, request, true);
     }
 
     async publishBacklog(request: Omit<IDocLayoutStepRequest, 'budgetMs'>): Promise<IDocLayoutStepResult> {
         const session = this._getSession(request.unitId);
         const mount = this._getLayoutMount(session, request);
         return this._runWithCustomBlockViewports(session, mount, () => ({
-            ...mount.layoutSession.publishBacklog(request.generation, request.materializedPageRange),
+            ...mount.layoutSession.publishBacklog(request.generation, request.materializedPageRange, request.publicationLimits),
             unitId: request.unitId,
             mountId: request.mountId,
             mountEpoch: mount.mountEpoch,
@@ -493,42 +501,90 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     private async _runLayoutStep(
         session: IDocsLayoutWorkerSession,
         mount: IDocsLayoutWorkerMount,
-        generation: number,
-        budgetMs: number,
-        materializedPageRange?: IDocumentLayoutPageRange
+        request: IDocLayoutStepRequest,
+        allowBatching: boolean
     ): Promise<IDocLayoutStepResult> {
-        const deadline = Tools.now() + budgetMs;
-        const step = (remaining: number, maxWorkUnits: number) =>
-            this._runWithCustomBlockViewports(session, mount, () => ({
-                ...mount.layoutSession.step(generation, remaining, maxWorkUnits, materializedPageRange),
-                unitId: session.dataModel.getUnitId(),
-                mountId: mount.mountId,
-                mountEpoch: mount.mountEpoch,
-                viewportEpoch: mount.viewportEpoch,
-                modelRevision: session.modelRevision,
-                metricsRevision: mount.metricsRevision,
-            }));
+        const { generation, budgetMs, materializedPageRange, publicationLimits } = request;
+        const identity = {
+            unitId: request.unitId,
+            mountId: request.mountId,
+            mountEpoch: mount.mountEpoch,
+            viewportEpoch: mount.viewportEpoch,
+            modelRevision: session.modelRevision,
+            metricsRevision: mount.metricsRevision,
+        };
+        const isCurrent = () => mount.activeGeneration === generation &&
+            mount.cancelledGeneration !== generation &&
+            session.layoutSessions.get(mount.mountId) === mount &&
+            this._sessions.get(identity.unitId) === session;
+        const layout = mount.layoutSession;
+        const progress = layout.getProgress();
+        const hasReferences = !!(session.referenceBody || session.referenceHeaderFooter);
+        if (
+            allowBatching && isCurrent() && materializedPageRange != null && publicationLimits != null &&
+            progress?.mode === 'paginated' && progress.anchorReady && !hasReferences
+        ) {
+            return {
+                ...identity,
+                ...await this._runPaginatedBatch(session, mount, request, materializedPageRange, publicationLimits, isCurrent),
+            };
+        }
 
-        const progress = mount.layoutSession.getProgress();
         const initialPagination = progress?.reason === 'initial' && progress.mode === 'paginated' && progress.anchorReady;
         const continuousBackground = progress?.mode === 'continuous' && progress.anchorReady;
+        const deadline = Tools.now() + budgetMs;
         let remaining = budgetMs;
         while (true) {
-            // After the first visible page, let cheap paragraphs share a time slice.
-            // Transport still bounds each publication and yields for edits between slices.
-            const result = initialPagination
-                ? step(Math.min(remaining, WORKER_LAYOUT_SLICE_MS), Number.POSITIVE_INFINITY)
-                : step(continuousBackground ? Math.min(remaining, WORKER_LAYOUT_SLICE_MS) : remaining, WORKER_LAYOUT_INTERRUPT_INTERVAL);
+            const result = this._runWithCustomBlockViewports(session, mount, () => initialPagination
+                ? layout.step(generation, Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS), Number.POSITIVE_INFINITY, materializedPageRange, publicationLimits)
+                : layout.step(
+                    generation,
+                    continuousBackground ? Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS) : remaining,
+                    WORKER_LAYOUT_INTERRUPT_INTERVAL,
+                    materializedPageRange,
+                    publicationLimits
+                ));
             await yieldForWorkerMessage();
-            if (mount.activeGeneration !== generation || mount.cancelledGeneration === generation) {
-                return step(0, 1);
+            if (!isCurrent()) {
+                return { ...identity, publication: null, progress: { ...result.progress, didPublish: false, cancelled: true } };
             }
             remaining = deadline - Tools.now();
-            // Continuous batches and reference passes can span several interrupt
-            // intervals. Return the next publication while listening for edits between intervals.
-            if ((!continuousBackground && !session.referenceBody && !session.referenceHeaderFooter) || result.publication ||
+            if (!allowBatching || (!continuousBackground && !hasReferences) || result.publication ||
                 result.progress.complete || result.progress.cancelled || remaining <= 0) {
-                return result;
+                return { ...identity, ...result };
+            }
+        }
+    }
+
+    private async _runPaginatedBatch(
+        session: IDocsLayoutWorkerSession,
+        mount: IDocsLayoutWorkerMount,
+        request: IDocLayoutStepRequest,
+        range: IDocumentLayoutPageRange,
+        limits: IDocumentLayoutPublicationLimits,
+        isCurrent: () => boolean
+    ) {
+        const { generation, budgetMs } = request;
+        const layout = mount.layoutSession;
+        const deadline = Tools.now() + budgetMs;
+        const paginationRevision = layout.getProgress()?.paginationRevision;
+        let remaining = budgetMs;
+        let didPublish = false;
+        while (true) {
+            const progress = this._runWithCustomBlockViewports(session, mount, () =>
+                layout.advance(generation, Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS)));
+            const restartedPagination = progress.paginationRevision !== paginationRevision;
+            didPublish = progress.didPublish || (!restartedPagination && didPublish);
+            const shouldPublish = progress.complete || progress.cancelled || progress.didPublishAnchor ||
+                restartedPagination || layout.shouldPublishPaginatedBatch(progress, range, limits);
+            await yieldForWorkerMessage();
+            if (!isCurrent()) {
+                return { publication: null, progress: { ...progress, didPublish: false, cancelled: true } };
+            }
+            remaining = deadline - Tools.now();
+            if (shouldPublish || remaining <= 0) {
+                return this._runWithCustomBlockViewports(session, mount, () =>
+                    layout.collectPublication({ ...progress, didPublish }, range, limits));
             }
         }
     }

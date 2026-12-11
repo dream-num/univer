@@ -167,6 +167,13 @@ describe('Test math kit', () => {
         expect(ceil(9.9999, 1)).toBe(10.0);
         expect(ceil(0.0001, 1)).toBe(0.1);
         expect(ceil(-0.9999, 1)).toBe(-0.9);
+        // Tiny values must not be swallowed by the rounding tolerance (#8576).
+        expect(ceil(1e-16, 0)).toBe(1);
+        expect(ceil(2e-16, 0)).toBe(1);
+        expect(ceil(1e-18, 2)).toBe(0.01);
+        expect(ceil(1e-20, 0)).toBe(1);
+        expect(ceil(0.1 * 3, 1)).toBe(0.3);
+        expect(ceil(0, 0)).toBe(0);
     });
 
     // test mod

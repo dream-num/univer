@@ -614,6 +614,15 @@ export interface IIsiStandar {
     drift?: number | null;
 }
 
+/** Answer of `POST /studio/standards/{id}/ganti`. */
+export interface IHasilGantiStandar {
+    baru: IStandar;
+    lama_id: number;
+    lama_dipensiunkan: boolean;
+    /** Codes of the instruments whose standard list moved from the old standard to the new one. */
+    profil_dipindah: string[];
+}
+
 // ---------- Data Acuan (reference data: packages, versions, cells) ----------
 
 /** The short form of a version the server puts in lists and histories. */

@@ -39,6 +39,7 @@ import type {
     IHasilBersihUjiAlur,
     IHasilBuatDraf,
     IHasilCatatPenetapan,
+    IHasilGantiStandar,
     IHasilHitung,
     IHasilLogin,
     IHasilSimpanFitur,
@@ -252,6 +253,12 @@ export interface IStudioClient {
     /** `DELETE /studio/standards/{id}`: soft delete; old sessions keep pointing at the standard. */
     hapusStandar: (id: number) => Promise<string>;
     pulihkanStandar: (id: number) => Promise<string>;
+    /**
+     * `POST /studio/standards/{id}/ganti`: a NEW standard from the typed fields (the rest is copied from the old one),
+     * every instrument that linked the old one moves to the new one, the old one is retired (soft delete, restorable).
+     * Old sessions and certificates keep the old standard. Effective at once for new worksheets on every device.
+     */
+    gantiStandar: (id: number, isi: IIsiStandar, alasan: string) => Promise<IHasilGantiStandar>;
     /** `GET /studio/kemampuan`: one page of calibration capabilities (CMC), searchable by name and category. */
     kemampuan: (query?: IQueryKemampuan) => Promise<IHalamanServer<IKemampuan>>;
     /** `PUT /studio/kemampuan/{id}`: edits CMC columns with a reason. Issued certificates do not change. */
@@ -2035,6 +2042,19 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async pulihkanStandar(id) {
             return pesanJawaban(await kirimJson('POST', JALUR_AKUN.standarPulihkan(id)));
+        },
+
+        async gantiStandar(id, isi, alasan) {
+            const body = unwrapData(await kirimJson('POST', JALUR_AKUN.standarGanti(id), { json: { ...isi, alasan: alasan.trim() } }));
+            if (!isRec(body)) {
+                throw kontrakGalat('data bukan objek');
+            }
+            return {
+                baru: parseStandar(body.baru, 'data.baru'),
+                lama_id: reqNum(body, 'lama_id', 'data'),
+                lama_dipensiunkan: body.lama_dipensiunkan === true,
+                profil_dipindah: Array.isArray(body.profil_dipindah) ? body.profil_dipindah.filter((k): k is string => typeof k === 'string') : [],
+            };
         },
 
         async kemampuan(query = {}) {

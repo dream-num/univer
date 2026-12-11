@@ -31,6 +31,7 @@ import type { IUniverData } from './univer-host';
 import { perintahDitolak } from '../acuan-lembar';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { button, el, icon } from '../dom';
+import { tanggalSah } from '../pengesahan-logika';
 import { bangunBukuStandar, ID_LEMBAR_STANDAR, selStandarBisaDiedit } from '../standar-alat-lembar';
 import {
     barisDariMatriks,
@@ -50,13 +51,13 @@ import {
     teksBarisTakTerdaftar,
     teksSumberStandar,
 } from '../standar-alat-logika';
-import { createPenampungDialog } from './aksi-akun';
+import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
 
 export const JUDUL_STANDAR_ALAT = 'Standar & acuan per alat';
 
 export interface IStandarAlatOpsi {
-    client: Pick<IStudioClient, 'daftarAlatStandar' | 'detailAlatStandar' | 'aturStandarAlat' | 'standar' | 'ubahStandar'>;
+    client: Pick<IStudioClient, 'daftarAlatStandar' | 'detailAlatStandar' | 'aturStandarAlat' | 'standar' | 'ubahStandar' | 'gantiStandar'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /** Makes a Univer instance inside this element (the one the Data Acuan screen uses). */
     buatUniver: (host: HTMLElement) => IUniverData;
@@ -119,8 +120,9 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
     const tombolNaik = button('Naik', 'sidik-tombol-garis sidik-kecil-tombol');
     const tombolTurun = button('Turun', 'sidik-tombol-garis sidik-kecil-tombol');
     const tombolLepas = button('Lepas dari alat', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
+    const tombolGanti = button('Ganti standar', 'sidik-tombol-garis sidik-kecil-tombol');
     const teksBaris = el('span', 'sidik-kecil sidik-teks2', 'Pilih satu baris di lembar, lalu geser atau lepas.');
-    alat.append(tombolTautkan, tombolNaik, tombolTurun, tombolLepas, teksBaris);
+    alat.append(tombolTautkan, tombolNaik, tombolTurun, tombolLepas, tombolGanti, teksBaris);
     const infoLembar = el('div', 'sidik-acuan-lembar-info sidik-kecil');
     infoLembar.setAttribute('aria-live', 'polite');
     const lembarHost = el('div', 'sidik-standar-lembar-host');
@@ -381,7 +383,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         tombolSimpan.disabled = sibuk || !ada;
         tombolBuang.disabled = sibuk || !ada;
         inputAlasan.disabled = sibuk;
-        for (const t of [tombolTautkan, tombolNaik, tombolTurun, tombolLepas]) {
+        for (const t of [tombolTautkan, tombolNaik, tombolTurun, tombolLepas, tombolGanti]) {
             t.disabled = sibuk;
         }
     }
@@ -615,6 +617,69 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         await pasangLembar();
     }
 
+    /**
+     * Replaces the selected standard everywhere at once: the server makes a new standard from the typed fields, moves
+     * every instrument that linked the old one, and retires the old one. Old sessions and certificates keep the old.
+     */
+    async function ganti(): Promise<void> {
+        if (detail === undefined || kodeAktif === undefined) {
+            return;
+        }
+        sinkron();
+        const r = barisDipilih();
+        if (r === undefined) {
+            catatInfo('Pilih satu baris standar di lembar dulu.');
+            return;
+        }
+        if (adaUbah()) {
+            setSpanduk('Simpan atau buang perubahan yang belum tersimpan dulu, baru ganti standar.');
+            return;
+        }
+        const lama = kini[r];
+        const kode = kodeAktif;
+        const ok = await dialog.isian(akar, {
+            judul: `Ganti standar ${lama.nama}`,
+            pengantar: 'Standar baru dibuat dari isian ini (kolom lain disalin dari yang lama). Semua alat yang memakai standar lama pindah ke yang baru dan yang lama dipensiunkan. Sesi dan sertifikat lama tidak berubah. Berlaku sekarang juga di semua perangkat.',
+            labelKirim: 'Ganti sekarang',
+            fields: [
+                { nama: 'nama', label: 'Nama', jenis: 'teks', nilai: lama.nama, wajib: true },
+                { nama: 'no_sertifikat', label: 'No. sertifikat', jenis: 'teks', nilai: lama.no_sertifikat },
+                { nama: 'berlaku_sampai', label: 'Berlaku sampai', jenis: 'teks', nilai: lama.berlaku_sampai, bantuan: 'Format 2027-12-31. Kosong = tanpa tanggal.' },
+                { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Minimal 10 huruf, masuk catatan audit.' },
+            ],
+            kirim: async (nilai) => {
+                const alasan = (nilai.alasan ?? '').trim();
+                const salah = periksaAlasanStandar(alasan);
+                if (salah !== null) {
+                    return { galat: { alasan: salah } };
+                }
+                const nama = (nilai.nama ?? '').trim();
+                if (nama === '') {
+                    return { galat: { nama: 'Nama wajib diisi.' } };
+                }
+                const tanggal = (nilai.berlaku_sampai ?? '').trim();
+                if (tanggal !== '' && !tanggalSah(tanggal)) {
+                    return { galat: { berlaku_sampai: 'Tanggal harus berbentuk 2027-12-31.' } };
+                }
+                const sertifikat = (nilai.no_sertifikat ?? '').trim();
+                return cobaKirim(
+                    async () => {
+                        await opsi.client.gantiStandar(lama.standard_id, { nama, no_sertifikat: sertifikat === '' ? null : sertifikat, berlaku_sampai: tanggal === '' ? null : tanggal }, alasan);
+                    },
+                    opsi.tanganiKedaluwarsa,
+                    ['nama', 'no_sertifikat', 'berlaku_sampai', 'alasan']
+                );
+            },
+        });
+        if (!ok || disposed || kode !== kodeAktif) {
+            return;
+        }
+        semuaStandar = undefined;
+        setSpanduk('Standar diganti dan berlaku sekarang di semua perangkat.', 'ok');
+        await muatDetail(kode);
+        void muatDaftar(true);
+    }
+
     async function buangUbah(): Promise<void> {
         if (detail === undefined) {
             return;
@@ -741,6 +806,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
     tombolNaik.addEventListener('click', () => void geser(-1));
     tombolTurun.addEventListener('click', () => void geser(1));
     tombolLepas.addEventListener('click', () => void lepas());
+    tombolGanti.addEventListener('click', () => void ganti());
     tombolSimpan.addEventListener('click', () => void simpan());
     tombolBuang.addEventListener('click', () => void buangUbah());
     inputAlasan.addEventListener('input', () => {

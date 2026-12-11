@@ -142,6 +142,39 @@ describe('sidik standard client', () => {
     });
 });
 
+describe('sidik replace standard', () => {
+    it('posts the new fields with the reason to /studio/standards/{id}/ganti and reads the moved instruments', async () => {
+        const panggilan: Array<{ metode: string; path: string; isi: unknown }> = [];
+        const simpan = new Map<string, string>();
+        const tokenStore = createTokenStore({
+            getItem: (k: string) => simpan.get(k) ?? null,
+            setItem: (k: string, v: string) => void simpan.set(k, v),
+            removeItem: (k: string) => void simpan.delete(k),
+        } as Storage);
+        tokenStore.set('token-uji');
+        const client = createStudioClient({
+            baseUrl: 'http://localhost:8000',
+            tokenStore,
+            fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+                panggilan.push({ metode: init?.method ?? 'GET', path: new URL(String(input)).pathname, isi: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+                return new Response(JSON.stringify({ data: { baru: { id: 9, nama: 'Gauge Block Set', no_sertifikat: 'BARU/1' }, lama_id: 3, lama_dipensiunkan: true, profil_dipindah: ['micrometer', 'dial_gauge'] } }), {
+                    status: 201,
+                    headers: { 'content-type': 'application/json' },
+                });
+            }) as typeof fetch,
+        });
+
+        const hasil = await client.gantiStandar(3, { nama: 'Gauge Block Set', no_sertifikat: 'BARU/1' }, '  kalibrasi ulang 2026  ');
+
+        expect(panggilan.map((p) => `${p.metode} ${p.path}`)).toEqual(['POST /api/studio/standards/3/ganti']);
+        expect(panggilan[0].isi).toEqual({ nama: 'Gauge Block Set', no_sertifikat: 'BARU/1', alasan: 'kalibrasi ulang 2026' });
+        expect(hasil.baru.id).toBe(9);
+        expect(hasil.lama_id).toBe(3);
+        expect(hasil.lama_dipensiunkan).toBe(true);
+        expect(hasil.profil_dipindah).toEqual(['micrometer', 'dial_gauge']);
+    });
+});
+
 describe('sidik standard number precision', () => {
     it('refuses digits a double cannot hold, so nothing is rounded away', () => {
         const s = standar();

@@ -1356,6 +1356,38 @@ describe('SheetFindModel workbook replacement', () => {
         expect(worksheet.getCellRaw(0, 0)?.v).toBe('alpha');
         expect(worksheet.getCellRaw(0, 1)?.v).toBe('omega');
     });
+
+    it('preserves time across midnight carry, unrounded Formulas duration, and sub-ms duration matching', async () => {
+        // 1. Year-only edit on 2024-07-09 23:59:59.750 formatted as yyyy-mm-dd hh:mm:ss preserves the time fraction.
+        const midnightOrig = 45482 + 86399.75 / 86400;
+        const { model: dtModel, worksheet: dtSheet } = createWorkbookModel({
+            0: { v: midnightOrig, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy-mm-dd hh:mm:ss' } } },
+        });
+        expect(dtSheet.getCell(0, 0)?.v).toBe('2024-07-09 00:00:00');
+        dtModel.start({ ...baseQuery, findString: '2024' });
+        await expect(dtModel.replaceAll('2025')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(dtSheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
+        expect(dtSheet.getCellRaw(0, 0)?.v as number).toBeCloseTo(45847 + 86399.75 / 86400, 9);
+
+        // 2. Formulas-mode hour edit on 01:00:12.750 formatted as [h]:mm:ss keeps exact seconds without adding 1s.
+        const { model: formulaDurModel, worksheet: formulaDurSheet } = createWorkbookModel({
+            0: { v: (3600 + 12.75) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm:ss' } } },
+        });
+        formulaDurModel.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: '1:' });
+        await expect(formulaDurModel.replaceAll('2:')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(formulaDurSheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
+        expect((formulaDurSheet.getCellRaw(0, 0)?.v as number) * 86400).toBeCloseTo(7212.75, 6);
+
+        // 3. Values-mode replacement on 7215.9499 / 86400 formatted as [h]:mm:ss.0 matches 15.9 and writes 1 cell.
+        const { model: valDurModel, worksheet: valDurSheet } = createWorkbookModel({
+            0: { v: 7215.9499 / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm:ss.0' } } },
+        });
+        expect(valDurSheet.getCell(0, 0)?.v).toBe('2:00:15.9');
+        valDurModel.start({ ...baseQuery, findString: '15.9' });
+        await expect(valDurModel.replaceAll('17.9')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(valDurSheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
+        expect((valDurSheet.getCellRaw(0, 0)?.v as number) * 86400).toBeCloseTo(7217.9, 6);
+    });
 });
 
 describe('SheetFindModel navigation', () => {

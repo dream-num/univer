@@ -46,25 +46,18 @@ import {
 } from './visible-spans';
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
-const MS_PER_SECOND = 1000;
-const POW10 = [1, 10, 100, 1000] as const;
+const TIME_FIELD_BITS =
+    EditFieldBits.Hour |
+    EditFieldBits.Minute |
+    EditFieldBits.Second |
+    EditFieldBits.Fraction |
+    EditFieldBits.Meridiem;
 
 export interface ITemporalFormatContext {
     readonly locale: INumfmtLocaleTag;
     readonly dateSystem: DateSystem;
     readonly region: string;
     lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean };
-}
-
-export interface ITemporalEditInfo {
-    readonly text: string;
-    readonly kind: 'date' | 'time' | 'datetime';
-    readonly editPattern: string;
-    readonly dateOrder: number;
-    readonly flags: number;
-    readonly serial: number;
-    /** Bitmask of edit-string positions where a synthetic leading '0' precedes a single-digit visible field. */
-    readonly syntheticZeroCount: number;
 }
 
 // Synchronous scratch buffer storing up to 4 hidden prefix entries `[start, length, expandDigits]`:
@@ -179,10 +172,6 @@ function scanNonSpaceColon(text: string, pos: number): number {
         end++;
     }
     return end;
-}
-
-function isFieldVisibleMode(mode: number): boolean {
-    return mode === FIELD_NUMERIC || mode === FIELD_PADDED;
 }
 
 function getTemporalDisplayPattern(editPattern: string, fracDigits: number): string {
@@ -539,20 +528,24 @@ export function normalizeTemporalInput(
 /**
  * Restore unedited sub-unit fractional seconds after replacing displayed temporal/duration fields.
  *
- * Driven directly by `touchedFields` rather than guessing edits from post-parse numeric diffs:
+ * Driven directly by `touchedFields` and the exact `displayedOriginalSeconds` parsed from the
+ * formatter-produced `edit.text` (zero mirrored `numfmt` rounding thresholds):
  * - If `FRACTION` was touched (e.g. `.1 -> .5`, `12.1 -> 13.1`, or whole-cell `01:00:12.1 -> 02:00:13.1`),
  *   drop the old hidden tail and commit the parsed value directly (Option A).
- * - For `fracDigits > 0`: preserve the hidden sub-unit delta (`origAbsSec - round(origAbsSec * 10^d) / 10^d`).
- * - For `fracDigits === 0`: preserve hidden milliseconds unless the replacement explicitly introduced
- *   a decimal fraction or edited a second digit that had rounded up from `>= 500ms`.
+ * - For Formulas-mode exact duration text (`hasExactOriginalText === true`), preserve only the
+ *   sub-millisecond residual when neither seconds nor fraction were touched.
+ * - For Values/display-rounded text, preserve the exact float delta (`origAbsSec - origDispAbsSec`),
+ *   dropping negative carry when `fracDigits === 0` and the rounded-up second itself was edited.
  */
 // eslint-disable-next-line complexity -- unified subsecond delta restoration for both temporal and duration values.
 export function restoreHiddenSubseconds(
     parsedTotalSeconds: number,
     originalTotalSeconds: number,
+    displayedOriginalSeconds: number,
     fracDigits: number,
     touchedFields: number | undefined,
     hasExplicitFraction: boolean,
+    hasExactOriginalText: boolean,
     maxSeconds?: number
 ): number {
     if (touchedFields !== undefined && editFieldBitsUtils.has(touchedFields, EditFieldBits.Fraction)) {
@@ -567,44 +560,40 @@ export function restoreHiddenSubseconds(
 
     const origAbsSec = Math.abs(originalTotalSeconds);
     const parsedAbsSec = Math.abs(parsedTotalSeconds);
+    let origDispAbsSec = Math.abs(displayedOriginalSeconds);
+    if (
+        maxSeconds !== undefined &&
+        origAbsSec >= maxSeconds - 1 &&
+        (origDispAbsSec === 0 || origDispAbsSec === maxSeconds / 2)
+    ) {
+        // Clock times rounded across midnight wrap to 00:00:00 (24h) or 12:00:00 PM (12h, hour=24 >= 12).
+        origDispAbsSec = maxSeconds;
+    }
 
-    if (fracDigits === 0) {
-        if (hasExplicitFraction) {
+    const subsecDelta = origAbsSec - origDispAbsSec;
+    if (Math.abs(subsecDelta) < 1e-9 || Math.abs(subsecDelta) >= 1) {
+        return parsedTotalSeconds;
+    }
+
+    if (hasExactOriginalText) {
+        const editedLowUnit = touchedFields !== undefined
+            ? editFieldBitsUtils.hasAny(touchedFields, EditFieldBits.Second | EditFieldBits.Fraction)
+            : Math.abs((parsedAbsSec % 1) - (origDispAbsSec % 1)) > 1e-6;
+        if (editedLowUnit) {
             return parsedTotalSeconds;
         }
-        const origMs = Math.round(origAbsSec * MS_PER_SECOND);
-        const origSubMs = origMs % MS_PER_SECOND;
-        if (origSubMs === 0) {
-            return parsedTotalSeconds;
-        }
-        const origDisplayedSec = origSubMs >= 500
-            ? Math.floor(origMs / MS_PER_SECOND) + 1
-            : Math.floor(origMs / MS_PER_SECOND);
+    } else if (fracDigits === 0) {
         const secondEdited = touchedFields !== undefined
             ? editFieldBitsUtils.has(touchedFields, EditFieldBits.Second)
-            : (Math.round(parsedAbsSec) % 60) !== (origDisplayedSec % 60);
-        if (origSubMs >= 500 && secondEdited) {
+            : (Math.round(parsedAbsSec) % 60) !== (Math.round(origDispAbsSec) % 60);
+        if (hasExplicitFraction || (subsecDelta < 0 && secondEdited)) {
             return parsedTotalSeconds;
         }
-        const subsecDelta = (origMs - origDisplayedSec * MS_PER_SECOND) / MS_PER_SECOND;
-        const adjusted = parsedAbsSec + subsecDelta;
-        if (adjusted < 0 || (maxSeconds !== undefined && adjusted >= maxSeconds)) {
-            return parsedTotalSeconds;
-        }
-        return sign * adjusted;
+    } else if (touchedFields === undefined && Math.abs((parsedAbsSec % 1) - (origDispAbsSec % 1)) > 1e-6) {
+        return parsedTotalSeconds;
     }
 
-    const scale = POW10[fracDigits] ?? 1000;
-    const origScaled = Math.round(origAbsSec * scale);
-    const subUnitDelta = origAbsSec - (origScaled / scale);
-    if (Math.abs(subUnitDelta) < 1e-9) {
-        return parsedTotalSeconds;
-    }
-    const parsedScaled = Math.round(parsedAbsSec * scale);
-    if (touchedFields === undefined && (parsedScaled % scale) !== (origScaled % scale)) {
-        return parsedTotalSeconds;
-    }
-    const adjusted = (parsedScaled / scale) + subUnitDelta;
+    const adjusted = parsedAbsSec + subsecDelta;
     if (adjusted < 0 || (maxSeconds !== undefined && adjusted >= maxSeconds)) {
         return parsedTotalSeconds;
     }
@@ -616,9 +605,29 @@ function hasTwoColons(text: string): boolean {
     return first !== -1 && text.indexOf(':', first + 1) !== -1;
 }
 
+function parseDisplayedTemporalTime(
+    originalEditText: string,
+    kind: 'time' | 'datetime',
+    dateOrder: number,
+    flags: number,
+    decimal: string,
+    context: ITemporalFormatContext
+): number | undefined {
+    const normalized = normalizeTemporalInput(originalEditText, dateOrder, flags, decimal, context.locale);
+    if (kind === 'time') {
+        return numfmt.parseTime(normalized, context)?.v;
+    }
+    const spaceIdx = normalized.indexOf(' ');
+    if (spaceIdx < 0) {
+        return undefined;
+    }
+    return numfmt.parseTime(normalized.slice(spaceIdx + 1), context)?.v;
+}
+
 function restoreTemporalTimeSubseconds(
     parsedTime: number,
     originalTime: number,
+    displayedOriginalTime: number,
     text: string,
     fracDigits: number,
     touchedFields: number | undefined
@@ -630,33 +639,82 @@ function restoreTemporalTimeSubseconds(
     const restoredSeconds = restoreHiddenSubseconds(
         parsedTime * SECONDS_PER_DAY,
         originalTime * SECONDS_PER_DAY,
+        displayedOriginalTime * SECONDS_PER_DAY,
         fracDigits,
         touchedFields,
         hasExplicitFraction,
+        false,
         SECONDS_PER_DAY
     );
     return restoredSeconds / SECONDS_PER_DAY;
+}
+
+function combineDateTimeSerial(
+    parsedDate: number,
+    originalTime: number,
+    normalizedText: string,
+    dateOrder: number,
+    flags: number,
+    decimal: string,
+    originalEditText: string,
+    context: ITemporalFormatContext,
+    touchedFields?: number
+): number {
+    const parsedDay = Math.floor(parsedDate);
+    const parsedTime = parsedDate - parsedDay;
+    if (touchedFields !== undefined && !editFieldBitsUtils.hasAny(touchedFields, TIME_FIELD_BITS)) {
+        return parsedDay + originalTime;
+    }
+
+    const displayedOriginalTime = parseDisplayedTemporalTime(originalEditText, 'datetime', dateOrder, flags, decimal, context);
+    if (
+        touchedFields === undefined &&
+        displayedOriginalTime !== undefined &&
+        Math.abs(parsedTime - displayedOriginalTime) < 1e-9
+    ) {
+        return parsedDay + originalTime;
+    }
+
+    const adjustedTime = restoreTemporalTimeSubseconds(
+        parsedTime,
+        originalTime,
+        displayedOriginalTime ?? parsedTime,
+        normalizedText,
+        getFormatFracDigits(flags),
+        touchedFields
+    );
+    return parsedDay + adjustedTime;
 }
 
 export function parseTemporalReplacement(
     normalizedText: string,
     serial: number,
     kind: 'date' | 'time' | 'datetime',
+    dateOrder: number,
     flags: number,
+    decimal: string,
+    originalEditText: string,
     context: ITemporalFormatContext,
     touchedFields?: number
 ): number | undefined {
     const originalDay = Math.floor(serial);
     const originalTime = serial - originalDay;
-    const fracDigits = getFormatFracDigits(flags);
 
     if (kind === 'time') {
         const time = numfmt.parseTime(normalizedText, context)?.v;
         if (time === undefined) {
             return undefined;
         }
+        const displayedOriginalTime = parseDisplayedTemporalTime(originalEditText, 'time', dateOrder, flags, decimal, context);
         // Keep integer serialDay intact so Excel's fictitious 1900-02-29 (serial 60) is never normalized.
-        const adjustedTime = restoreTemporalTimeSubseconds(time, originalTime, normalizedText, fracDigits, touchedFields);
+        const adjustedTime = restoreTemporalTimeSubseconds(
+            time,
+            originalTime,
+            displayedOriginalTime ?? time,
+            normalizedText,
+            getFormatFracDigits(flags),
+            touchedFields
+        );
         return originalDay + adjustedTime;
     }
 
@@ -679,23 +737,17 @@ export function parseTemporalReplacement(
         return parsedDate + originalTime;
     }
     if (kind === 'datetime' && includesTime) {
-        const parsedDay = Math.floor(parsedDate);
-        const parsedTime = parsedDate - parsedDay;
-        const adjustedTime = restoreTemporalTimeSubseconds(parsedTime, originalTime, normalizedText, fracDigits, touchedFields);
-        return parsedDay + adjustedTime;
+        return combineDateTimeSerial(
+            parsedDate,
+            originalTime,
+            normalizedText,
+            dateOrder,
+            flags,
+            decimal,
+            originalEditText,
+            context,
+            touchedFields
+        );
     }
     return parsedDate;
-}
-
-export function hasVisibleDateOrTimeField(flags: number): boolean {
-    return (
-        isFieldVisibleMode(getFormatField(flags, FMT_YEAR_SHIFT)) ||
-        isFieldVisibleMode(getFormatField(flags, FMT_MONTH_SHIFT)) ||
-        isFieldVisibleMode(getFormatField(flags, FMT_DAY_SHIFT)) ||
-        isFieldVisibleMode(getFormatField(flags, FMT_HOUR_SHIFT)) ||
-        isFieldVisibleMode(getFormatField(flags, FMT_MINUTE_SHIFT)) ||
-        isFieldVisibleMode(getFormatField(flags, FMT_SECOND_SHIFT)) ||
-        getFormatFracDigits(flags) > 0 ||
-        getFormatMeridiemMode(flags) !== MERIDIEM_NONE
-    );
 }

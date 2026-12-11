@@ -79,6 +79,7 @@ export interface IPreparedCellEdit {
     flags: number;
     dateOrder: number;
     hiddenPrefixCount: number;
+    hasExactDurationText?: boolean;
 }
 
 export function extractPureValue(cell: ICellData): string | null {
@@ -181,7 +182,14 @@ export function prepareCellEdit(
     }
 
     if (section && sectionKind === FMT_KIND_DURATION) {
-        const text = serializeDurationForEdit(serial, section.flags, decimal, spanBuffer, findByFormula);
+        const { text, hasExactDurationText } = serializeDurationForEdit(
+            serial,
+            section.flags,
+            decimal,
+            options,
+            spanBuffer,
+            findByFormula
+        );
         if (findByFormula) {
             spanBuffer.count = ALL_VISIBLE_SPANS;
         }
@@ -192,6 +200,7 @@ export function prepareCellEdit(
             flags: section.flags,
             dateOrder: 0,
             hiddenPrefixCount: 0,
+            hasExactDurationText,
         };
     }
 
@@ -338,7 +347,15 @@ export function buildReplacedCellData(
     const decimal = decimalForLocale(options);
 
     if (edit.serial !== undefined && edit.kind === 'duration') {
-        const durationSerial = parseDurationReplacement(text, edit.serial, edit.flags, decimal, touchedFields);
+        const durationSerial = parseDurationReplacement(
+            text,
+            edit.serial,
+            edit.flags,
+            decimal,
+            edit.text,
+            Boolean(edit.hasExactDurationText),
+            touchedFields
+        );
         if (durationSerial !== undefined) {
             return { v: durationSerial, t: CellValueType.NUMBER };
         }
@@ -348,7 +365,10 @@ export function buildReplacedCellData(
             normalized,
             edit.serial,
             edit.kind,
+            edit.dateOrder,
             edit.flags,
+            decimal,
+            edit.text,
             options,
             touchedFields
         );

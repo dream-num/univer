@@ -85,12 +85,24 @@ describe('visible span buffer', () => {
         );
     });
 
-    it('merges contiguous visible spans into ALL_VISIBLE_SPANS fast-path', () => {
+    it('merges contiguous visible spans so a match crossing the join replaces cleanly', () => {
         const buffer = createVisibleSpanBuffer();
         pushVisibleSpan(buffer, 0, 4);
         pushVisibleSpan(buffer, 4, 10);
-        expect(finalizeVisibleSpans(buffer, 10)).toBe(ALL_VISIBLE_SPANS);
-        expect(buffer.count).toBe(ALL_VISIBLE_SPANS);
+        finalizeVisibleSpans(buffer, 10);
+
+        expect(matchVisibleSpans('2024/07/09', '4/07', false, false, false, buffer)).toBe(true);
+        const replaced = replaceVisibleSpans(
+            '2024/07/09',
+            '4/07',
+            '5/08',
+            regexp.createLiteralRegExp('4/07', 'gi'),
+            false,
+            false,
+            false,
+            buffer
+        );
+        expect(replaced).toEqual({ text: '2025/08/09', touchedFields: EditFieldBits.None });
     });
 
     it('preserves literal $ sequences in replacement strings across visible spans', () => {

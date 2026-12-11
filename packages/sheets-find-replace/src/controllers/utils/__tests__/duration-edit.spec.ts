@@ -17,7 +17,8 @@
 import { CellValueType, DateSystem, numfmt, regexp } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { ICellReplacementOptions } from '../cell-replacement';
-import { canReplaceNumericCell, replaceCellValue } from '../cell-replacement';
+import { canReplaceNumericCell, prepareCellEdit, replaceCellValue } from '../cell-replacement';
+import { ALL_VISIBLE_SPANS, createVisibleSpanBuffer } from '../visible-spans';
 
 function createOptions(locale: ICellReplacementOptions['locale'] = 'en'): ICellReplacementOptions {
     return { locale, dateSystem: DateSystem.Date1900, region: locale, sections: new Map() };
@@ -178,5 +179,112 @@ describe('duration replacement adversarial matrix', () => {
         const crossFieldEdit = replaceDurationInValuesMode(serial, '[s].0', '75,1', '76,1', fr);
         expect(crossFieldEdit.canReplace).toBe(true);
         expect((crossFieldEdit.result!.v as number) * 86400).toBeCloseTo(76.1, 6);
+    });
+
+    it('uses exact unrounded seconds in Formulas mode across elapsed hours, minutes, and seconds', () => {
+        const hourSerial = (3600 + 12.75) / 86400;
+        for (const pattern of ['[h]:mm:ss', '[h]:mm', '[h]', '[h]:mm:ss.0']) {
+            const cell = { v: hourSerial, t: CellValueType.NUMBER };
+            const expr = regexp.createLiteralRegExp('1:', 'gi');
+            const replaced = replaceCellValue(cell, pattern, '1:', '2:', expr, false, false, true, createOptions());
+            expect(replaced?.t).toBe(CellValueType.NUMBER);
+            expect((replaced!.v as number) * 86400).toBeCloseTo(7212.75, 6);
+        }
+
+        const minSerial = (75 * 60 + 12.75) / 86400;
+        for (const pattern of ['[m]:ss', '[m]', '[m]:ss.0']) {
+            const cell = { v: minSerial, t: CellValueType.NUMBER };
+            const expr = regexp.createLiteralRegExp('75:', 'gi');
+            const replaced = replaceCellValue(cell, pattern, '75:', '76:', expr, false, false, true, createOptions());
+            expect(replaced?.t).toBe(CellValueType.NUMBER);
+            expect((replaced!.v as number) * 86400).toBeCloseTo(76 * 60 + 12.75, 6);
+        }
+
+        const secSerial = 74.75 / 86400;
+        const secCell = { v: secSerial, t: CellValueType.NUMBER };
+        expect(prepareCellEdit(secCell, '[s]', createOptions(), true)?.text).toBe('74.75');
+        const secReplaced = replaceCellValue(secCell, '[s]', '74', '76', regexp.createLiteralRegExp('74', 'gi'), false, false, true, createOptions());
+        expect((secReplaced!.v as number) * 86400).toBeCloseTo(76.75, 6);
+
+        // Negative duration in Formulas mode also stays unrounded.
+        const negCell = { v: -(3600 + 12.75) / 86400, t: CellValueType.NUMBER };
+        const negReplaced = replaceCellValue(negCell, '[h]:mm:ss', '1:', '2:', regexp.createLiteralRegExp('1:', 'gi'), false, false, true, createOptions());
+        expect((negReplaced!.v as number) * 86400).toBeCloseTo(-(7200 + 12.75), 6);
+    });
+
+    it('matches numfmt display rounding exactly across sub-millisecond carry thresholds in Values mode', () => {
+        // Reported regression: 7215.9499 / 86400 displays "2:00:15.9" under [h]:mm:ss.0.
+        const belowTenthsCarry = 7215.9499 / 86400;
+        const secEdit = replaceDurationInValuesMode(belowTenthsCarry, '[h]:mm:ss.0', '15.9', '17.9');
+        expect(secEdit.canReplace).toBe(true);
+        expect(secEdit.result?.t).toBe(CellValueType.NUMBER);
+        expect((secEdit.result!.v as number) * 86400).toBeCloseTo(7217.9, 6);
+
+        // Hour-only edit on sub-millisecond values preserves exact hidden tail without 0.1s/0.01s drift.
+        for (const [pattern, sub] of [
+            ['[h]:mm:ss', 0.4999],
+            ['[h]:mm:ss', 0.5],
+            ['[h]:mm:ss.0', 0.9499],
+            ['[h]:mm:ss.0', 0.9501],
+            ['[h]:mm:ss.00', 0.9949],
+            ['[h]:mm:ss.00', 0.9951],
+        ] as const) {
+            const serial = (3612 + sub) / 86400;
+            const hourEdit = replaceDurationInValuesMode(serial, pattern, '1:', '2:');
+            expect(hourEdit.canReplace).toBe(true);
+            expect((hourEdit.result!.v as number) * 86400).toBeCloseTo(7212 + sub, 5);
+        }
+
+        // Direct symmetry oracle against numfmt.format across carry boundaries and locales.
+        const thresholds = [0.4995, 0.4999, 0.5, 0.9495, 0.9499, 0.9501, 0.9949, 0.9951, 0.9994, 0.9996, 0.99991];
+        const patterns = ['[h]', '[h]:mm', '[h]:mm:ss', '[h]:mm:ss.0', '[h]:mm:ss.00', '[h]:mm:ss.000', '[m]:ss.0', '[s].0'];
+        const buf = createVisibleSpanBuffer();
+
+        for (const locale of ['en', 'fr'] as const) {
+            const options = createOptions(locale);
+            for (const pattern of patterns) {
+                for (const base of [59, 3599, 7215]) {
+                    for (const sub of thresholds) {
+                        const serial = (base + sub) / 86400;
+                        const displayed = numfmt.format(pattern, serial, options);
+                        const edit = prepareCellEdit({ v: serial, t: CellValueType.NUMBER }, pattern, options, false, buf)!;
+                        let visible = edit.text;
+                        if (buf.count !== ALL_VISIBLE_SPANS) {
+                            visible = '';
+                            for (let i = 0; i < buf.count; i++) {
+                                visible += edit.text.slice(buf.offsets[i * 2], buf.offsets[i * 2 + 1]);
+                            }
+                        }
+                        expect(visible).toBe(displayed);
+                    }
+                }
+            }
+        }
+    });
+
+    it('matches and replaces negative and large-serial elapsed-only durations in Values mode', () => {
+        const negSec = replaceDurationInValuesMode(-(3600 + 12.75) / 86400, '[s]', '3613', '3615');
+        expect(negSec.canReplace).toBe(true);
+        expect((negSec.result!.v as number) * 86400).toBeCloseTo(-3615, 5);
+
+        const negMin = replaceDurationInValuesMode(-59.6 / 86400, '[m]', '-1', '-2');
+        expect(negMin.canReplace).toBe(true);
+        expect((negMin.result!.v as number) * 86400).toBeCloseTo(-119.6, 5);
+
+        const negHour = replaceDurationInValuesMode(-3599.6 / 86400, '[h]', '-1', '-2');
+        expect(negHour.canReplace).toBe(true);
+        expect((negHour.result!.v as number) * 86400).toBeCloseTo(-7199.6, 5);
+
+        const negTwoSec = replaceDurationInValuesMode(-75.6 / 86400, '[s];[s]', '76', '80');
+        expect(negTwoSec.canReplace).toBe(true);
+        expect((negTwoSec.result!.v as number) * 86400).toBeCloseTo(-80, 5);
+
+        const largeHour = replaceDurationInValuesMode(2958466 + 3599.6 / 86400, '[h]', '71003185', '71003186');
+        expect(largeHour.canReplace).toBe(true);
+        expect((largeHour.result!.v as number) * 86400).toBeCloseTo((2958466 * 86400) + 7199.6, 3);
+
+        const largeMin = replaceDurationInValuesMode(2958466 + 59.6 / 86400, '[m]', '4260191041', '4260191042');
+        expect(largeMin.canReplace).toBe(true);
+        expect((largeMin.result!.v as number) * 86400).toBeCloseTo((2958466 * 86400) + 119.6, 3);
     });
 });

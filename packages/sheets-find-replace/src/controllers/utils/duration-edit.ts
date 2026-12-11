@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { numfmt } from '@univerjs/core';
+import type { ITemporalFormatContext } from './temporal-edit';
 import type { IVisibleSpanBuffer } from './visible-spans';
 import {
     ELAPSED_HOURS,
@@ -40,227 +42,230 @@ import {
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MS_PER_SECOND = 1000;
-const POW10 = [1, 10, 100, 1000] as const;
+
+export interface ISerializedDurationEdit {
+    readonly text: string;
+    readonly hasExactDurationText: boolean;
+}
 
 function pad2(value: number): string {
     return value < 10 ? `0${value}` : String(value);
 }
 
-function formatFractionDigits(ms: number, fracDigits: number, decimal: string): string {
-    if (fracDigits <= 0) {
-        return '';
-    }
-    const scale = POW10[fracDigits];
-    const scaled = Math.round((ms * scale) / MS_PER_SECOND) % scale;
-    return decimal + String(scaled).padStart(fracDigits, '0');
+function formatExactFraction(ms: number, decimal: string): string {
+    return ms === 0 ? '' : decimal + String(ms).padStart(3, '0').replace(/0+$/, '');
 }
 
-function formatExactFraction(ms: number, decimal: string): string {
-    if (ms === 0) {
-        return '';
+function buildDurationDisplayPattern(
+    elapsedUnit: number,
+    hourMode: number,
+    minuteMode: number,
+    secondMode: number,
+    fracDigits: number
+): string {
+    const fracSuffix = fracDigits === 1 ? '.0' : fracDigits === 2 ? '.00' : fracDigits === 3 ? '.000' : '';
+    if (elapsedUnit === ELAPSED_SECONDS) {
+        return `${secondMode === FIELD_PADDED ? '[ss]' : '[s]'}${fracSuffix}`;
     }
-    return decimal + String(ms).padStart(3, '0').replace(/0+$/, '');
+    const secToken = secondMode === FIELD_PADDED || secondMode === FIELD_NONE ? 'ss' : 's';
+    if (elapsedUnit === ELAPSED_MINUTES) {
+        return `${minuteMode === FIELD_PADDED ? '[mm]' : '[m]'}:${secToken}${fracSuffix}`;
+    }
+    const minToken = minuteMode === FIELD_PADDED || minuteMode === FIELD_NONE ? 'mm' : 'm';
+    return `${hourMode === FIELD_PADDED ? '[hh]' : '[h]'}:${minToken}:${secToken}${fracSuffix}`;
+}
+
+function splitSecondsAndFraction(secWithFrac: string, decimal: string): [string, string] {
+    const decIdx = secWithFrac.indexOf(decimal);
+    return decIdx < 0 ? [secWithFrac, ''] : [secWithFrac.slice(0, decIdx), secWithFrac.slice(decIdx)];
+}
+
+function formatDurationDisplayParts(
+    serial: number,
+    elapsedUnit: number,
+    hourMode: number,
+    minuteMode: number,
+    secondMode: number,
+    fracDigits: number,
+    decimal: string,
+    context: ITemporalFormatContext
+): { parts: string[]; fracText: string } | undefined {
+    const candidate = numfmt.format(
+        buildDurationDisplayPattern(elapsedUnit, hourMode, minuteMode, secondMode, fracDigits),
+        serial,
+        context
+    );
+    if (!candidate.startsWith('#')) {
+        const parts = candidate.split(':');
+        const [secInt, fracText] = splitSecondsAndFraction(parts[parts.length - 1], decimal);
+        parts[parts.length - 1] = secInt;
+        return { parts, fracText };
+    }
+
+    // Pure elapsed `[m]` / `[h]` avoids `numfmt` date_eval overflow on negative or large serials.
+    const isPureMinutes = elapsedUnit === ELAPSED_MINUTES && secondMode === FIELD_NONE && fracDigits === 0;
+    const isPureHours = elapsedUnit === ELAPSED_HOURS && minuteMode === FIELD_NONE && secondMode === FIELD_NONE && fracDigits === 0;
+    if (!isPureMinutes && !isPureHours) {
+        return undefined;
+    }
+
+    const elapsedPattern = isPureMinutes
+        ? (minuteMode === FIELD_PADDED ? '[mm]' : '[m]')
+        : (hourMode === FIELD_PADDED ? '[hh]' : '[h]');
+    const head = numfmt.format(elapsedPattern, serial, context);
+    if (head.startsWith('#')) {
+        return undefined;
+    }
+
+    const unitSec = isPureMinutes ? 60 : 3600;
+    const absTotalSec = Math.abs(serial) * SECONDS_PER_DAY;
+    const absHeadSec = Math.abs(Number(head)) * unitSec;
+    const remSec = absTotalSec > absHeadSec ? Math.min(unitSec - 1, Math.floor(absTotalSec - absHeadSec)) : 0;
+    const parts = isPureMinutes
+        ? [head, pad2(remSec)]
+        : [head, pad2(Math.floor(remSec / 60)), pad2(remSec % 60)];
+    return { parts, fracText: '' };
+}
+
+function formatDurationExactParts(
+    serial: number,
+    elapsedUnit: number,
+    hourMode: number,
+    minuteMode: number,
+    secondMode: number,
+    decimal: string
+): { parts: string[]; fracText: string } {
+    const sign = serial < 0 ? '-' : '';
+    const exactTotalMs = Math.round(Math.abs(serial) * SECONDS_PER_DAY * MS_PER_SECOND);
+    const wholeSec = Math.floor(exactTotalMs / MS_PER_SECOND);
+    const fracText = formatExactFraction(exactTotalMs % MS_PER_SECOND, decimal);
+    const fmt = (value: number, mode: number) => (mode === FIELD_PADDED || mode === FIELD_NONE ? pad2(value) : String(value));
+
+    if (elapsedUnit === ELAPSED_SECONDS) {
+        return { parts: [`${sign}${secondMode === FIELD_PADDED ? pad2(wholeSec) : wholeSec}`], fracText };
+    }
+    if (elapsedUnit === ELAPSED_MINUTES) {
+        const min = Math.floor(wholeSec / 60);
+        return {
+            parts: [`${sign}${minuteMode === FIELD_PADDED ? pad2(min) : min}`, fmt(wholeSec % 60, secondMode)],
+            fracText,
+        };
+    }
+    const hours = Math.floor(wholeSec / 3600);
+    return {
+        parts: [
+            `${sign}${hourMode === FIELD_PADDED ? pad2(hours) : hours}`,
+            fmt(Math.floor(wholeSec / 60) % 60, minuteMode),
+            fmt(wholeSec % 60, secondMode),
+        ],
+        fracText,
+    };
 }
 
 /**
  * Serialize a duration serial into its editable text while populating `spanBuffer`
  * with the exact visible character offsets for `Values` mode.
  *
- * - Preserves cumulative elapsed units (`[h]`, `[m]`, `[s]`) without modulo-60 loss.
- * - Matches `numfmt` subsecond rounding for displayed digits so visible edits always hit.
- * - Keeps hidden milliseconds and unshown lower units out of visible spans so partial
- *   replacements never corrupt hidden digits.
+ * - Values mode delegates to `numfmt.format` so rounding matches the formatter everywhere.
+ * - Formulas mode serializes exact unrounded seconds + milliseconds.
  */
-// eslint-disable-next-line max-lines-per-function, complexity
+// eslint-disable-next-line complexity -- cohesive duration serializer and span builder across [h], [m], and [s] units.
 export function serializeDurationForEdit(
     serial: number,
     flags: number,
     decimal: string,
+    context: ITemporalFormatContext,
     spanBuffer: IVisibleSpanBuffer,
     includeHiddenFractionForFormula: boolean
-): string {
+): ISerializedDurationEdit {
     resetVisibleSpans(spanBuffer);
     const elapsedUnit = getFormatElapsedUnit(flags) || ELAPSED_HOURS;
     const fracDigits = getFormatFracDigits(flags);
     const hourMode = getFormatField(flags, FMT_HOUR_SHIFT);
     const minuteMode = getFormatField(flags, FMT_MINUTE_SHIFT);
     const secondMode = getFormatField(flags, FMT_SECOND_SHIFT);
-    const showHours = hourMode !== FIELD_NONE;
-    const showMinutes = minuteMode !== FIELD_NONE;
-    const showSeconds = secondMode !== FIELD_NONE;
 
-    const sign = serial < 0 ? '-' : '';
-    const absSeconds = Math.abs(serial) * SECONDS_PER_DAY;
-    const exactTotalMs = Math.round(absSeconds * MS_PER_SECOND);
+    const display = includeHiddenFractionForFormula
+        ? undefined
+        : formatDurationDisplayParts(serial, elapsedUnit, hourMode, minuteMode, secondMode, fracDigits, decimal, context);
+    const hasExactDurationText = display === undefined;
+    const { parts, fracText } = display ?? formatDurationExactParts(serial, elapsedUnit, hourMode, minuteMode, secondMode, decimal);
 
-    // Match numfmt's subsecond carry: round up whole seconds only when subseconds cross the
-    // display threshold for the section's fractional-second precision.
-    const wholeSec = Math.floor(exactTotalMs / MS_PER_SECOND);
-    const remMs = exactTotalMs % MS_PER_SECOND;
-    let displaySec = wholeSec;
-    let displayMs = remMs;
-    if (
-        (fracDigits === 0 && remMs >= 500) ||
-        (fracDigits === 1 && remMs >= 950) ||
-        (fracDigits === 2 && remMs >= 995)
-    ) {
-        displaySec = wholeSec + 1;
-        displayMs = 0;
-    }
+    const fieldBits = elapsedUnit === ELAPSED_SECONDS
+        ? [EditFieldBits.Second]
+        : elapsedUnit === ELAPSED_MINUTES
+            ? [EditFieldBits.Minute, EditFieldBits.Second]
+            : [EditFieldBits.Hour, EditFieldBits.Minute, EditFieldBits.Second];
+    const shown = elapsedUnit === ELAPSED_SECONDS
+        ? [secondMode !== FIELD_NONE]
+        : elapsedUnit === ELAPSED_MINUTES
+            ? [minuteMode !== FIELD_NONE, secondMode !== FIELD_NONE]
+            : [hourMode !== FIELD_NONE, minuteMode !== FIELD_NONE, secondMode !== FIELD_NONE];
 
-    if (elapsedUnit === ELAPSED_SECONDS) {
-        const secText = `${sign}${secondMode === FIELD_PADDED ? pad2(displaySec) : displaySec}`;
-        const fracText = fracDigits > 0
-            ? formatFractionDigits(displayMs, fracDigits, decimal)
-            : includeHiddenFractionForFormula
-                ? formatExactFraction(remMs, decimal)
-                : '';
-        const text = `${secText}${fracText}`;
-        pushFieldBound(spanBuffer, 0, secText.length, EditFieldBits.Second);
-        if (fracText.length > 0) {
-            pushFieldBound(spanBuffer, secText.length + decimal.length, text.length, EditFieldBits.Fraction);
-        }
-        if (showSeconds) {
-            pushVisibleSpan(spanBuffer, 0, fracDigits > 0 ? text.length : secText.length);
-        } else if (fracDigits > 0 && fracText.length > 0) {
-            pushVisibleSpan(spanBuffer, secText.length, text.length);
-        }
-        finalizeVisibleSpans(spanBuffer, text.length);
-        return text;
-    }
-
-    if (elapsedUnit === ELAPSED_MINUTES) {
-        const totalMinutes = Math.floor(displaySec / 60);
-        const seconds = displaySec % 60;
-        const minutesText = `${sign}${minuteMode === FIELD_PADDED ? pad2(totalMinutes) : totalMinutes}`;
-        const hasHiddenTail = seconds !== 0 || remMs !== 0;
-
-        if (!showSeconds && !hasHiddenTail && fracDigits === 0) {
-            pushFieldBound(spanBuffer, 0, minutesText.length, EditFieldBits.Minute);
-            if (showMinutes) {
+    // Collapse pure `[m]` / `[h]` with no hidden tail so whole-cell replacement matches the bare integer.
+    if (parts.length > 1 && fracDigits === 0 && !shown.slice(1).some(Boolean)) {
+        const unitSec = elapsedUnit === ELAPSED_MINUTES ? 60 : 3600;
+        const hasHiddenTail =
+            fracText.length > 0 ||
+            parts.slice(1).some((part) => part !== '00') ||
+            Math.abs(Math.abs(serial) * SECONDS_PER_DAY - Math.abs(Number(parts[0])) * unitSec) > 1e-6;
+        if (!hasHiddenTail) {
+            pushFieldBound(spanBuffer, 0, parts[0].length, fieldBits[0]);
+            if (shown[0]) {
                 spanBuffer.count = ALL_VISIBLE_SPANS;
             }
-            return minutesText;
+            return { text: parts[0], hasExactDurationText };
         }
-
-        const secondsIntText = secondMode === FIELD_PADDED || !showSeconds ? pad2(seconds) : String(seconds);
-        const fracText = fracDigits > 0
-            ? formatFractionDigits(displayMs, fracDigits, decimal)
-            : includeHiddenFractionForFormula
-                ? formatExactFraction(remMs, decimal)
-                : '';
-        const text = `${minutesText}:${secondsIntText}${fracText}`;
-
-        const minEnd = minutesText.length;
-        const secStart = minEnd + 1;
-        const secIntEnd = secStart + secondsIntText.length;
-
-        pushFieldBound(spanBuffer, 0, minEnd, EditFieldBits.Minute);
-        pushFieldBound(spanBuffer, secStart, secIntEnd, EditFieldBits.Second);
-        if (fracText.length > 0) {
-            pushFieldBound(spanBuffer, secIntEnd + decimal.length, text.length, EditFieldBits.Fraction);
-        }
-
-        if (showMinutes) {
-            pushVisibleSpan(spanBuffer, 0, minEnd);
-        }
-        if (showMinutes && showSeconds) {
-            pushVisibleSpan(spanBuffer, minEnd, secStart);
-        }
-        if (showSeconds) {
-            pushVisibleSpan(spanBuffer, secStart, fracDigits > 0 ? text.length : secIntEnd);
-        } else if (fracDigits > 0 && fracText.length > 0) {
-            pushVisibleSpan(spanBuffer, secIntEnd, text.length);
-        }
-        finalizeVisibleSpans(spanBuffer, text.length);
-        return text;
     }
 
-    // Default: ELAPSED_HOURS (`[h]`, `[hh]`, `[h]:mm`, `[h]:mm:ss`, `[h]:mm:ss.000`)
-    const hours = Math.floor(displaySec / 3600);
-    const minutes = Math.floor(displaySec / 60) % 60;
-    const seconds = displaySec % 60;
-    const hoursText = `${sign}${hourMode === FIELD_PADDED ? pad2(hours) : hours}`;
-    const hasHiddenHourTail = minutes !== 0 || seconds !== 0 || remMs !== 0;
-
-    if (!showMinutes && !showSeconds && !hasHiddenHourTail && fracDigits === 0) {
-        pushFieldBound(spanBuffer, 0, hoursText.length, EditFieldBits.Hour);
-        if (showHours) {
-            spanBuffer.count = ALL_VISIBLE_SPANS;
+    const text = `${parts.join(':')}${fracText}`;
+    let cursor = 0;
+    for (let i = 0; i < parts.length; i++) {
+        if (i > 0) {
+            if (shown[i - 1] && shown[i]) {
+                pushVisibleSpan(spanBuffer, cursor, cursor + 1);
+            }
+            cursor += 1;
         }
-        return hoursText;
+        const end = cursor + parts[i].length;
+        pushFieldBound(spanBuffer, cursor, end, fieldBits[i]);
+        const isLast = i === parts.length - 1;
+        if (shown[i]) {
+            pushVisibleSpan(spanBuffer, cursor, isLast && fracDigits > 0 ? text.length : end);
+        } else if (isLast && fracDigits > 0 && fracText.length > 0) {
+            pushVisibleSpan(spanBuffer, end, text.length);
+        }
+        cursor = end;
     }
 
-    const minutesText = minuteMode === FIELD_PADDED || !showMinutes ? pad2(minutes) : String(minutes);
-    const secondsIntText = secondMode === FIELD_PADDED || !showSeconds ? pad2(seconds) : String(seconds);
-    const fracText = fracDigits > 0
-        ? formatFractionDigits(displayMs, fracDigits, decimal)
-        : includeHiddenFractionForFormula
-            ? formatExactFraction(remMs, decimal)
-            : '';
-    const text = `${hoursText}:${minutesText}:${secondsIntText}${fracText}`;
-
-    const hourEnd = hoursText.length;
-    const minStart = hourEnd + 1;
-    const minEnd = minStart + minutesText.length;
-    const secStart = minEnd + 1;
-    const secIntEnd = secStart + secondsIntText.length;
-
-    pushFieldBound(spanBuffer, 0, hourEnd, EditFieldBits.Hour);
-    pushFieldBound(spanBuffer, minStart, minEnd, EditFieldBits.Minute);
-    pushFieldBound(spanBuffer, secStart, secIntEnd, EditFieldBits.Second);
     if (fracText.length > 0) {
-        pushFieldBound(spanBuffer, secIntEnd + decimal.length, text.length, EditFieldBits.Fraction);
-    }
-
-    if (showHours) {
-        pushVisibleSpan(spanBuffer, 0, hourEnd);
-    }
-    if (showHours && showMinutes) {
-        pushVisibleSpan(spanBuffer, hourEnd, minStart);
-    }
-    if (showMinutes) {
-        pushVisibleSpan(spanBuffer, minStart, minEnd);
-    }
-    if (showMinutes && showSeconds) {
-        pushVisibleSpan(spanBuffer, minEnd, secStart);
-    }
-    if (showSeconds) {
-        pushVisibleSpan(spanBuffer, secStart, fracDigits > 0 ? text.length : secIntEnd);
-    } else if (fracDigits > 0 && fracText.length > 0) {
-        pushVisibleSpan(spanBuffer, secIntEnd, text.length);
+        pushFieldBound(spanBuffer, cursor + decimal.length, text.length, EditFieldBits.Fraction);
     }
     finalizeVisibleSpans(spanBuffer, text.length);
-    return text;
+    return { text, hasExactDurationText };
 }
 
-/**
- * Parse an edited duration string back to a numeric Excel serial, preserving the section's
- * cumulative elapsed unit (`[h]`, `[m]`, `[s]`) and localized decimal separator.
- */
-// eslint-disable-next-line complexity -- cohesive elapsed-unit parser covering [s], [m], [h], and colon-separated duration shapes.
-export function parseDurationReplacement(
+interface IParsedDurationSeconds {
+    readonly totalSeconds: number;
+    readonly hasExplicitFraction: boolean;
+}
+
+function parseDurationSeconds(
     text: string,
-    originalSerial: number,
+    elapsedUnit: number,
     flags: number,
-    decimal: string,
-    touchedFields?: number
-): number | undefined {
+    decimal: string
+): IParsedDurationSeconds | undefined {
     const normalized = decimal === '.' ? text : text.replace(decimal, '.');
-    const elapsedUnit = getFormatElapsedUnit(flags) || ELAPSED_HOURS;
-    const fracDigits = getFormatFracDigits(flags);
-    const originalTotalSeconds = originalSerial * SECONDS_PER_DAY;
-    const restore = (totalSeconds: number, hasExplicitFraction: boolean) => (
-        restoreHiddenSubseconds(totalSeconds, originalTotalSeconds, fracDigits, touchedFields, hasExplicitFraction)
-    );
 
     if (elapsedUnit === ELAPSED_SECONDS) {
         const match = /^\s*([+-])?(\d+)(\.\d{1,10})?\s*$/.exec(normalized);
         if (match) {
             const [, sign, seconds, fraction] = match;
-            const totalSeconds = (sign === '-' ? -1 : 1) * (Number(seconds) + Number(fraction ?? 0));
-            const serial = restore(totalSeconds, Boolean(fraction)) / SECONDS_PER_DAY;
-            return Number.isFinite(serial) ? serial : undefined;
+            return {
+                totalSeconds: (sign === '-' ? -1 : 1) * (Number(seconds) + Number(fraction ?? 0)),
+                hasExplicitFraction: Boolean(fraction),
+            };
         }
     }
 
@@ -268,11 +273,12 @@ export function parseDurationReplacement(
         const match = /^\s*([+-])?(\d+)(?::([0-5]?\d)(\.\d{1,10})?)?\s*$/.exec(normalized);
         if (match) {
             const [, sign, minutes, seconds, fraction] = match;
-            const totalSeconds = (sign === '-' ? -1 : 1) * (
-                Number(minutes) * 60 + Number(seconds ?? 0) + Number(fraction ?? 0)
-            );
-            const serial = restore(totalSeconds, Boolean(fraction)) / SECONDS_PER_DAY;
-            return Number.isFinite(serial) ? serial : undefined;
+            return {
+                totalSeconds: (sign === '-' ? -1 : 1) * (
+                    Number(minutes) * 60 + Number(seconds ?? 0) + Number(fraction ?? 0)
+                ),
+                hasExplicitFraction: Boolean(fraction),
+            };
         }
     }
 
@@ -286,9 +292,10 @@ export function parseDurationReplacement(
         const hourOnlyMatch = /^\s*([+-])?(\d+)\s*$/.exec(normalized);
         if (hourOnlyMatch) {
             const [, sign, hours] = hourOnlyMatch;
-            const totalSeconds = (sign === '-' ? -1 : 1) * Number(hours) * 3600;
-            const serial = restore(totalSeconds, false) / SECONDS_PER_DAY;
-            return Number.isFinite(serial) ? serial : undefined;
+            return {
+                totalSeconds: (sign === '-' ? -1 : 1) * Number(hours) * 3600,
+                hasExplicitFraction: false,
+            };
         }
     }
 
@@ -296,12 +303,47 @@ export function parseDurationReplacement(
     const hmsMatch = /^\s*([+-])?(\d+):([0-5]?\d):([0-5]?\d)(\.\d{1,10})?\s*$/.exec(normalized);
     if (hmsMatch) {
         const [, sign, hours, minutes, seconds, fraction] = hmsMatch;
-        const totalSeconds = (sign === '-' ? -1 : 1) * (
-            Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(fraction ?? 0)
-        );
-        const serial = restore(totalSeconds, Boolean(fraction)) / SECONDS_PER_DAY;
-        return Number.isFinite(serial) ? serial : undefined;
+        return {
+            totalSeconds: (sign === '-' ? -1 : 1) * (
+                Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(fraction ?? 0)
+            ),
+            hasExplicitFraction: Boolean(fraction),
+        };
     }
 
     return undefined;
+}
+
+/**
+ * Parse an edited duration string back to a numeric Excel serial, preserving the section's
+ * cumulative elapsed unit (`[h]`, `[m]`, `[s]`) and localized decimal separator.
+ */
+export function parseDurationReplacement(
+    text: string,
+    originalSerial: number,
+    flags: number,
+    decimal: string,
+    originalEditText: string,
+    hasExactOriginalText: boolean,
+    touchedFields?: number
+): number | undefined {
+    const elapsedUnit = getFormatElapsedUnit(flags) || ELAPSED_HOURS;
+    const parsed = parseDurationSeconds(text, elapsedUnit, flags, decimal);
+    if (!parsed) {
+        return undefined;
+    }
+
+    const displayedOriginal = parseDurationSeconds(originalEditText, elapsedUnit, flags, decimal)?.totalSeconds
+        ?? parsed.totalSeconds;
+    const restored = restoreHiddenSubseconds(
+        parsed.totalSeconds,
+        originalSerial * SECONDS_PER_DAY,
+        displayedOriginal,
+        getFormatFracDigits(flags),
+        touchedFields,
+        parsed.hasExplicitFraction,
+        hasExactOriginalText
+    );
+    const serial = restored / SECONDS_PER_DAY;
+    return Number.isFinite(serial) ? serial : undefined;
 }

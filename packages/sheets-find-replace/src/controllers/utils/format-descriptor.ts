@@ -16,7 +16,7 @@
 
 import { isDefaultFormat, numfmt } from '@univerjs/core';
 
-// 27-bit format section descriptor packed into a single V8 31-bit SMI number.
+// 22-bit format section descriptor packed into a single V8 31-bit SMI number.
 export const FMT_KIND_MASK = 0x3;
 export const FMT_KIND_NUMBER = 0;
 export const FMT_KIND_PERCENT = 1;
@@ -37,10 +37,8 @@ export const FMT_SECOND_SHIFT = 12; // bits 12..13
 export const FMT_FRAC_SHIFT = 14; // bits 14..15 (0..3 displayed fractional second digits)
 export const FMT_ELAPSED_SHIFT = 16; // bits 16..17 (0=none, 1=hours, 2=minutes, 3=seconds)
 export const FMT_MERIDIEM_SHIFT = 18; // bits 18..19 (0=none, 1=suffix, 2=prefix)
-export const FMT_DATE_ORDER_SHIFT = 20; // bits 20..21 (0=YMD, 1=MDY, 2=DMY)
-export const FMT_HAS_TEXT_BIT = 1 << 22;
-export const FMT_IS_12H_BIT = 1 << 23;
-export const FMT_HAS_ALPHA_BIT = 1 << 24;
+export const FMT_HAS_TEXT_BIT = 1 << 20;
+export const FMT_HAS_ALPHA_BIT = 1 << 21;
 
 export const ELAPSED_NONE = 0;
 export const ELAPSED_HOURS = 1;
@@ -110,10 +108,6 @@ export function getFormatMeridiemMode(flags: number): number {
 
 export function hasFormatAlpha(flags: number): boolean {
     return (flags & FMT_HAS_ALPHA_BIT) !== 0;
-}
-
-export function getFormatDateOrder(flags: number): number {
-    return (flags >>> FMT_DATE_ORDER_SHIFT) & 0x3;
 }
 
 export function isSafeNumfmtPattern(pattern: string): boolean {
@@ -387,7 +381,6 @@ function compileFormatSection(tokens: readonly numfmt.FormatToken[]): ICompiledF
         (state.fracDigits << FMT_FRAC_SHIFT) |
         (state.elapsedUnit << FMT_ELAPSED_SHIFT) |
         (state.meridiemMode << FMT_MERIDIEM_SHIFT) |
-        (state.meridiemMode !== MERIDIEM_NONE ? FMT_IS_12H_BIT : 0) |
         (state.hasAlpha ? FMT_HAS_ALPHA_BIT : 0);
 
     return { flags, condOp, condValue };

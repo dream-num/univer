@@ -17,7 +17,7 @@
 import { CellValueType, DateSystem, numfmt, regexp } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { ICellReplacementOptions } from '../cell-replacement';
-import { canReplaceNumericCell, replaceCellValue } from '../cell-replacement';
+import { buildReplacedCellData, canReplaceNumericCell, prepareCellEdit, replaceCellValue } from '../cell-replacement';
 
 function createOptions(
     locale: ICellReplacementOptions['locale'] = 'en',
@@ -210,5 +210,91 @@ describe('temporal replacement adversarial matrix', () => {
             expect(canReplace).toBe(true);
             expect(result?.t).toBe(CellValueType.STRING);
         }
+    });
+
+    it('preserves original time across midnight carry when only calendar fields change', () => {
+        const patterns = [
+            'yyyy-mm-dd hh:mm:ss',
+            'yyyy-mm-dd hh:mm:ss.0',
+            'yyyy-mm-dd hh:mm:ss.00',
+            'yyyy-mm-dd hh:mm:ss.000',
+        ];
+        const midnightTimes = [86399.75, 86399.9501, 86399.9951, 86399.99991];
+
+        for (const dateSystem of [DateSystem.Date1900, DateSystem.Date1904]) {
+            const day2024 = numfmt.parseDate('2024-07-09', { dateSystem })!.v;
+            const day2025 = numfmt.parseDate('2025-07-09', { dateSystem })!.v;
+
+            for (const pattern of patterns) {
+                for (const timeSec of midnightTimes) {
+                    const orig = day2024 + timeSec / 86400;
+                    const expected = day2025 + timeSec / 86400;
+                    const options = createOptions('en', dateSystem);
+
+                    for (const findByFormula of [false, true]) {
+                        const cell = { v: orig, t: CellValueType.NUMBER };
+                        const expr = regexp.createLiteralRegExp('2024', 'gi');
+                        const result = replaceCellValue(cell, pattern, '2024', '2025', expr, false, false, findByFormula, options);
+                        expect(result?.t).toBe(CellValueType.NUMBER);
+                        expect(result!.v as number).toBeCloseTo(expected, 9);
+                    }
+                }
+            }
+
+            // Direct buildReplacedCellData without touchedFields also preserves time on date-only change.
+            const directOptions = createOptions('en', dateSystem);
+            const orig = day2024 + 86399.75 / 86400;
+            const cell = { v: orig, t: CellValueType.NUMBER };
+            const edit = prepareCellEdit(cell, 'yyyy-mm-dd hh:mm:ss', directOptions)!;
+            const direct = buildReplacedCellData(edit.text.replace('2024', '2025'), cell, 'yyyy-mm-dd hh:mm:ss', edit, directOptions);
+            expect(direct.t).toBe(CellValueType.NUMBER);
+            expect(direct.v as number).toBeCloseTo(day2025 + 86399.75 / 86400, 9);
+
+            // Two-digit year datetime also retains midnight-carried time.
+            const yyResult = replaceInValuesMode(orig, 'yy-mm-dd hh:mm:ss', '24', '34', createOptions('en', dateSystem));
+            const day2034 = numfmt.parseDate('2034-07-09', { dateSystem })!.v;
+            expect(yyResult.result?.t).toBe(CellValueType.NUMBER);
+            expect(yyResult.result!.v as number).toBeCloseTo(day2034 + 86399.75 / 86400, 9);
+        }
+    });
+
+    it('preserves subseconds near half-second float boundaries and in localized AM/PM formats', () => {
+        for (const sub of [0.4999, 0.5, 0.75]) {
+            const serial = 45482 + (3612 + sub) / 86400;
+            const expected = 45482 + (7212 + sub) / 86400;
+            for (const findByFormula of [false, true]) {
+                const cell = { v: serial, t: CellValueType.NUMBER };
+                const expr = regexp.createLiteralRegExp('01:', 'gi');
+                const result = replaceCellValue(cell, 'hh:mm:ss', '01:', '02:', expr, false, false, findByFormula, createOptions());
+                expect(result?.t).toBe(CellValueType.NUMBER);
+                expect((result!.v as number) - 45482).toBeCloseTo(expected - 45482, 9);
+            }
+        }
+
+        const zhSerial = 45482 + (13 * 3600 + 12.75) / 86400;
+        const zhEdit = replaceInValuesMode(zhSerial, 'yyyy-mm-dd h:mm:ss AM/PM', '1:', '2:', createOptions('zh-CN'));
+        expect(zhEdit.result?.t).toBe(CellValueType.NUMBER);
+        expect(((zhEdit.result!.v as number) - 45482) * 86400).toBeCloseTo(14 * 3600 + 12.75, 5);
+    });
+
+    it('handles 12-hour AM/PM midnight-carrying timestamps without +12-hour corruption', () => {
+        const midnightCarry = 45482 + 86399.75 / 86400;
+
+        for (const pattern of ['yyyy-mm-dd h:mm:ss AM/PM', 'h:mm:ss AM/PM']) {
+            const meridiemEdit = replaceInValuesMode(midnightCarry, pattern, 'PM', 'AM');
+            expect(meridiemEdit.canReplace).toBe(true);
+            expect(meridiemEdit.result?.t).toBe(CellValueType.NUMBER);
+            expect(meridiemEdit.result!.v as number).toBeCloseTo(45482, 9);
+        }
+
+        const wholeEdit = replaceInValuesMode(midnightCarry, 'h:mm:ss AM/PM', '12:00:00 PM', '1:00:00 AM', createOptions(), true);
+        expect(wholeEdit.canReplace).toBe(true);
+        expect(wholeEdit.result?.t).toBe(CellValueType.NUMBER);
+        expect(((wholeEdit.result!.v as number) - 45482) * 86400).toBeCloseTo(3600, 5);
+
+        const fracMidnight = 45482 + 86399.9501 / 86400;
+        const fracWholeEdit = replaceInValuesMode(fracMidnight, 'h:mm:ss.0 AM/PM', '12:00:00.0 PM', '1:00:00.0 AM', createOptions(), true);
+        expect(fracWholeEdit.canReplace).toBe(true);
+        expect(((fracWholeEdit.result!.v as number) - 45482) * 86400).toBeCloseTo(3600, 5);
     });
 });

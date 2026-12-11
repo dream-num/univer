@@ -122,6 +122,24 @@ describe('synchronous interceptor lifecycle', () => {
         expect(manager.has(first, second)).toBe(false);
     });
 
+    it('queries independently registered interception points outside the constructor map', () => {
+        const host = createInterceptorKey<boolean, null>('host');
+        const ext = createInterceptorKey<number, null>('plugin');
+        const manager = createManager({ host });
+
+        expect(manager.has(ext)).toBe(false);
+        expect(manager.has(host, ext)).toBe(false);
+
+        const release = manager.intercept(ext, { handler: (value) => value });
+        expect(manager.fetchThroughInterceptors(ext)(42, null)).toBe(42);
+        expect(manager.has(ext)).toBe(true);
+        expect(manager.has(host, ext)).toBe(true);
+
+        release();
+        expect(manager.has(ext)).toBe(false);
+        expect(manager.has(host, ext)).toBe(false);
+    });
+
     it('preserves priority, context, filtering and cached chains when unregistering', () => {
         const key = createInterceptorKey<number, number>('chain');
         const manager = createManager({ key });

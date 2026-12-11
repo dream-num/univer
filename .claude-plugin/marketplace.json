@@ -1,0 +1,13 @@
+{
+    "name": "univer",
+    "owner": {
+        "name": "DreamNum"
+    },
+    "plugins": [
+        {
+            "name": "univer",
+            "source": "./plugins/univer",
+            "description": "Agent skills for embedding Univer Sheets and Docs with presets, using the Facade API, enabling collaboration, and writing plugins or extensions."
+        }
+    ]
+}

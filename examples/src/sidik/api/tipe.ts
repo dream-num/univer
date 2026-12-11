@@ -1159,6 +1159,17 @@ export interface ISesiDetail extends ISesiRingkas {
 }
 
 /** The certificate of a session or one row of the certificate list. */
+/** `GET /studio/sertifikat/{id}/edit`: what is printed now, to fill the "Edit sertifikat" form. */
+export interface IFormEditSertifikat {
+    nomor: string;
+    bisa_diedit: boolean;
+    tercetak: Record<string, string | null>;
+    catatan: string | null;
+}
+
+/** `POST /studio/sertifikat/{id}/edit`: only the fields to write; the server compares with what is printed. */
+export type IsianEditSertifikat = Partial<Record<'nomor' | 'pemilik' | 'alamat' | 'merk' | 'tipe' | 'nomor_seri' | 'lokasi_kalibrasi' | 'catatan', string>>;
+
 export interface ISertifikatStudio {
     id: number;
     calibration_session_id: number | null;

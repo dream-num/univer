@@ -15,7 +15,7 @@
  */
 
 import type { IStudioClient } from '../api/client';
-import type { IHalamanServer, ISertifikatStudio, ISesiDetail, ISesiRingkas } from '../api/tipe';
+import type { IHalamanServer, ISertifikatStudio, ISesiDetail, ISesiRingkas, IsianEditSertifikat } from '../api/tipe';
 import type { IField } from './dialog-isian';
 import type { IHalaman, StateMasuk } from './tipe';
 import { bolehKelolaAkun, pesanGalatAkun, ringkasHalamanAkun, TEKS_AKUN_TERTUTUP, teksAtauStrip, teksCariKosong } from '../akun-logika';
@@ -38,7 +38,7 @@ import { buatEditorPayload } from './sesi-payload-editor';
 
 export interface ISesiSertifikatOpsi {
     client: Pick<IStudioClient, 'sesi' | 'detailSesi' | 'koreksiSesi' | 'payloadSesi' | 'simpanPayloadSesi' | 'setujuiSesi' | 'detailSertifikat' | 'tarikSertifikat' | 'batalkanSertifikat'
-        | 'revisiSertifikat' | 'terbitUlangSertifikat' | 'ubahNomorSertifikat' | 'cetakUlangSertifikat' | 'unduhSertifikat' | 'alat' | 'pelanggan'>;
+        | 'revisiSertifikat' | 'terbitUlangSertifikat' | 'ubahNomorSertifikat' | 'formEditSertifikat' | 'suntingSertifikat' | 'cetakUlangSertifikat' | 'unduhSertifikat' | 'alat' | 'pelanggan'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /** Hands a PDF to the browser as a file. Absent: a download link. */
     simpanPdf?: (blob: Blob, nama: string) => void;
@@ -616,6 +616,52 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
             })());
         }
         if (izinAksi.revisi) {
+            // "Edit sertifikat" (12 Des): one click Save for a typo on an issued certificate. The server keeps it a
+            // revision (-R) with the old -> new audit trail, so the screen asks for no reason.
+            tombol('Edit sertifikat', false, () => void (async () => {
+                let form;
+                try {
+                    form = await opsi.client.formEditSertifikat(s.id);
+                } catch (error) {
+                    if (!opsi.tanganiKedaluwarsa(error)) {
+                        tampilGalat(pesanGalatAkun(error));
+                    }
+                    return;
+                }
+                const nilaiAwal = (k: string): string => form.tercetak[k] ?? '';
+                const bidang: ReadonlyArray<[string, string, string]> = [
+                    ['nomor', 'No. Sertifikat', form.nomor.replace(/-R\d+$/i, '')],
+                    ['pemilik', 'Nama pelanggan (pemilik)', nilaiAwal('pemilik')],
+                    ['alamat', 'Alamat', nilaiAwal('alamat')],
+                    ['merk', 'Merk alat', nilaiAwal('merk')],
+                    ['tipe', 'Tipe alat', nilaiAwal('tipe')],
+                    ['nomor_seri', 'Nomor seri', nilaiAwal('nomor_seri')],
+                    ['lokasi_kalibrasi', 'Lokasi kalibrasi', nilaiAwal('lokasi_kalibrasi')],
+                    ['catatan', 'Catatan untuk pelanggan', form.catatan ?? ''],
+                ];
+                const ok = await dialog.isian(detailEl, {
+                    judul: 'Edit sertifikat',
+                    pengantar: 'Perbaiki salah ketik langsung di sini. Simpan membuat PDF baru (nomor berakhiran -R); yang lama tetap tersimpan sebagai riwayat dan perubahannya tercatat. Aplikasi pelanggan langsung menampilkan yang baru.',
+                    labelKirim: 'Simpan',
+                    fields: bidang.map(([nama, label, nilai]): IField => ({ nama, label, jenis: 'teks', nilai })),
+                    kirim: async (nilai) => {
+                        const isian: IsianEditSertifikat = {};
+                        for (const [nama, , awal] of bidang) {
+                            const baru = (nilai[nama] ?? '').trim();
+                            if (baru !== awal.trim()) {
+                                isian[nama as keyof IsianEditSertifikat] = baru;
+                            }
+                        }
+                        if (Object.keys(isian).length === 0) {
+                            return { pesan: 'Belum ada yang diubah.' };
+                        }
+                        return cobaKirim(() => opsi.client.suntingSertifikat(s.id, isian).then(() => undefined), opsi.tanganiKedaluwarsa, bidang.map(([nama]) => nama));
+                    },
+                });
+                if (ok) {
+                    await muatDetail(sesi.id, 'Perubahan disimpan sebagai revisi. PDF-nya sedang dirender.');
+                }
+            })());
             tombol('Revisi data', false, () => void (async () => {
                 const kunci = ['pemilik', 'alamat', 'merk', 'tipe', 'nomor_seri', 'lokasi_kalibrasi'];
                 const ok = await dialogAlasan(

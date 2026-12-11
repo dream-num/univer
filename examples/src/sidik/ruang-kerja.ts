@@ -53,7 +53,7 @@ import { bolehBagian, cariBagian } from './bagian';
 import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
 import { muatMasterSunting } from './master-loader';
 import { daftarkanPenjagaPerubahan } from './pembaruan-versi';
-import { adaProteksi, bacaPetaProteksi, bukaProteksi, pasangProteksi } from './proteksi-lembar';
+import { bacaPetaProteksi, bukaProteksi } from './proteksi-lembar';
 import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
 import { createAcuan } from './ui/acuan';
 import { cobaKirim } from './ui/aksi-akun';
@@ -803,16 +803,19 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         if (entri.proteksi === undefined) {
             entri.proteksi = bacaPetaProteksi(entri.awal ?? result.data);
         }
-        if (Object.keys(entri.proteksi).length > 0) {
+        // Keputusan pemilik 12 Des: di dalam Studio tidak ada yang memblokir edit ("Rentang ini dilindungi"). Bendera
+        // proteksi xlsx tetap tersimpan di berkas asli (unduhan menambal bytes asli), jadi Excel tetap menampilkannya.
+        // Snapshot yang dibuka lagi bisa membawa aturan Univer sendiri; semua dilepas di sini. Gerbang ketat hanya di
+        // pintu masuk Studio (login) dan sandi Workbook alat.
+        if (bisaEdit) {
             try {
-                await pasangProteksi(api, entri.proteksi);
+                await bukaProteksi(api);
             } catch (error) {
-                // Fail closed: a sheet that cannot be protected is not shown as editable.
                 api.disposeUnit(workbook.getId());
                 throw error;
             }
         }
-        panggung.setBisaBukaProteksi(state.izin.role === 'super_admin' && await adaProteksi(api));
+        panggung.setBisaBukaProteksi(false);
         if (bisaEdit) {
             // Trace a cell of a file the user imported: where its value comes from and who reads it.
             telusur = pasangTelusurSel({ univerAPI: api, wadah: panggung.badan, wadahTombol: panggung.bilah, tombolSebelum: panggung.tombolSebelum });

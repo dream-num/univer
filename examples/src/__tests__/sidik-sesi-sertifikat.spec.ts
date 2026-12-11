@@ -171,4 +171,19 @@ describe('sidik sesi dan sertifikat, client', () => {
         expect(JSON.parse((f.mock.calls[0]?.[1] as RequestInit).body as string).alasan_koreksi).toBe('Alasan yang cukup panjang.');
         expect(JSON.parse((f.mock.calls[2]?.[1] as RequestInit).body as string)).toEqual({ alasan: 'Alasan yang cukup panjang.', password: 'rahasia' });
     });
+
+    it('reads the edit form and saves a certificate typo fix with one POST without a reason', async () => {
+        const f = vi.fn()
+            .mockResolvedValueOnce(json({ data: { nomor: 'A/1', bisa_diedit: true, tercetak: { pemilik: 'PT Lama', merk: null }, catatan: null } }))
+            .mockResolvedValueOnce(json({ message: 'Perubahan disimpan sebagai A/1-R1.' }, 202));
+        const c = klien(f);
+        const form = await c.formEditSertifikat(9);
+        expect(form).toEqual({ nomor: 'A/1', bisa_diedit: true, tercetak: { pemilik: 'PT Lama', merk: null }, catatan: null });
+        expect(await c.suntingSertifikat(9, { pemilik: 'PT Benar' })).toBe('Perubahan disimpan sebagai A/1-R1.');
+        expect(f.mock.calls.map((x) => [(x[1] as RequestInit).method, new URL(String(x[0])).pathname])).toEqual([
+            ['GET', '/api/studio/sertifikat/9/edit'],
+            ['POST', '/api/studio/sertifikat/9/edit'],
+        ]);
+        expect(JSON.parse((f.mock.calls[1]?.[1] as RequestInit).body as string)).toEqual({ pemilik: 'PT Benar' });
+    });
 });

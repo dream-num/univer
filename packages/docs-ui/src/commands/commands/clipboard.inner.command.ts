@@ -65,7 +65,6 @@ import {
 } from '../../services/clipboard/doc-paste-mutation-adapter.service';
 import { cloneClipboardNotes, omitClipboardNotes } from '../../services/clipboard/internal-fragment';
 import { IEditorService } from '../../services/editor/editor-manager.service';
-import { getEditorRuntimeConfig } from '../../services/editor/editor-runtime-config';
 import { getCommandSkeleton } from '../util';
 import { getDeleteRowContentActionParams, getDeleteRowsActionsParams, getDeleteTableActionParams } from './table/table';
 
@@ -578,7 +577,7 @@ function isWholeBodySelected(
     return editableEnd > 0;
 }
 
-function createClearedBody(body: IDocumentBody, preserveFormatting: boolean, inheritFirstRun: boolean): IDocumentBody {
+function createClearedBody(body: IDocumentBody, preserveFormatting: boolean): IDocumentBody {
     const emptyBody: IDocumentBody = {
         dataStream: DataStreamTreeTokenType.PARAGRAPH,
         paragraphs: [{
@@ -587,7 +586,7 @@ function createClearedBody(body: IDocumentBody, preserveFormatting: boolean, inh
             startIndex: 0,
         }],
     };
-    if (preserveFormatting && inheritFirstRun) {
+    if (preserveFormatting) {
         const firstRun = body.textRuns?.find((run) => run.st === 0);
         if (firstRun) {
             emptyBody.textRuns = [{ st: 0, ed: 1, ts: Tools.deepClone(firstRun.ts) }];
@@ -607,7 +606,7 @@ function getWholeBodyCutActions(
         return [];
     }
 
-    const emptyBody = createClearedBody(body, preserveFormatting, !getEditorRuntimeConfig(docDataModel)?.getEmptyTextStyle);
+    const emptyBody = createClearedBody(body, preserveFormatting);
     const deleteLength = Math.max(0, body.dataStream.length - 1);
     const textX = new TextX();
     textX.push({ t: TextXActionType.INSERT, len: emptyBody.dataStream.length, body: emptyBody });

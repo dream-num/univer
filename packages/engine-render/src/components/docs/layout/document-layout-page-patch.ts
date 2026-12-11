@@ -271,6 +271,10 @@ function serializePageNotes(
     return patch;
 }
 
+// Keep zero reserved for the empty embedded-page range when comparing paginated geometry.
+export const PAGINATED_OFFSET_NORMALIZATION_ORIGIN = 0x40000000;
+
+// Keep hashDocumentSkeletonPageGeometry in sync with the omitResourceSources path.
 export function serializeDocumentSkeletonPage(
     source: IDocumentSkeletonPage,
     omitResourceSources = false
@@ -295,6 +299,7 @@ export function serializeDocumentSkeletonPage(
     };
 }
 
+// Keep hashDocumentSkeletonPageGeometry in sync with the unconditional shift rules.
 export function shiftPageCharacterOffsets(page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch, delta: number, from = -Infinity): void {
     const shifted = (value: number) => value >= from ? value + delta : value;
     for (const note of page.notes ?? []) {

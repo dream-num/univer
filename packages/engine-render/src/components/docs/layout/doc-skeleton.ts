@@ -8218,7 +8218,10 @@ export class DocumentSkeleton extends Skeleton {
             pageFieldConfigs: hasPageCountDependentFields ? new WeakMap() : undefined,
             headerFooterMinimumMargins: hasPageCountDependentFields || headerFooterReferenceResolver ? new Map() : undefined,
             headerFooterReferenceResolver,
-            glyphStylePool: { fontStyles: new Map(), textStyles: new Map() },
+            glyphStylePool: {
+                fontStyles: { buckets: new Map(), size: 0 },
+                textStyles: { buckets: new Map(), size: 0 },
+            },
             getBaseParagraphStyle: (snapshot, paragraph) => {
                 if (baseParagraphStyle == null || previousDocumentStyle !== snapshot.documentStyle ||
                     previousStyles !== snapshot.styles || previousStyle !== paragraph.paragraphStyle ||

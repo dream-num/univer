@@ -16,19 +16,21 @@
 
 // @vitest-environment jsdom
 
-import type { DocumentDataModel, ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
-import type { IDocLayoutMountIdentity } from '@univerjs/docs';
-import type { DocumentSkeleton, IRenderContext } from '@univerjs/engine-render';
+import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
+import type { IDocumentLayoutStepResult, IRenderContext } from '@univerjs/engine-render';
 import {
+    BooleanNumber,
     CustomDecorationType,
     CustomRangeType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+    DocumentDataModel,
     DocumentFlavor,
     ICommandService,
     ILogService,
     Injector,
     IUniverInstanceService,
     JSONX,
+    LocaleService,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -36,7 +38,8 @@ import {
     ThemeService,
 } from '@univerjs/core';
 import { DocLayoutExecutorService, DocLayoutSessionStatus, DocSelectionManagerService, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentSkeleton, DocumentViewModel, IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import { BehaviorSubject, NEVER, Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DOCS_VIEW_KEY } from '../../basics/docs-view-key';
@@ -101,6 +104,8 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
             return {
                 docsLeft: 0,
                 docsTop: 0,
+                pageMarginLeft: this.pageMarginLeft,
+                pageMarginTop: this.pageMarginTop,
             };
         }
     }
@@ -192,6 +197,7 @@ function createControllerFixture(options?: {
     initialSkeletonDataMissing?: boolean;
     useWorker?: boolean;
     workerCompletes?: boolean;
+    publicationTarget?: DocumentSkeleton;
     workerCompletionPromise?: Promise<void>;
     workerReplacesProtectedPages?: boolean;
     focusedUnitId?: string;
@@ -262,10 +268,16 @@ function createControllerFixture(options?: {
         cancelExternalLayout: vi.fn(),
         getAppliedPaginatedLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
         getAppliedContinuousLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
-        applyLayoutPublication: vi.fn((): ReturnType<DocumentSkeleton['applyLayoutPublication']> => {
+        applyLayoutPublication: vi.fn<DocumentSkeleton['applyLayoutPublication']>((...args) => {
             publicationApplied = true;
+            if (options?.publicationTarget) {
+                return options.publicationTarget.applyLayoutPublication(...args);
+            }
             return { didReplaceProtectedPages: options?.workerReplacesProtectedPages ?? false };
         }),
+        applyLayoutPagePublication: vi.fn<DocumentSkeleton['applyLayoutPagePublication']>((...args) =>
+            options?.publicationTarget?.applyLayoutPagePublication(...args) ?? false
+        ),
         getLayoutProgress: vi.fn(() => null),
         hasCompleteLayout: vi.fn(() => options?.hasCompleteLayout ?? true),
         findNodePositionByCharIndex: vi.fn(() => ({
@@ -277,6 +289,9 @@ function createControllerFixture(options?: {
         getSkeletonData: vi.fn(() => {
             if (options?.initialSkeletonDataMissing && skeletonDataReadCount++ === 0) {
                 return null;
+            }
+            if (options?.publicationTarget) {
+                return options.publicationTarget.getSkeletonData();
             }
             return {
                 pages: options?.pages ?? [{
@@ -419,19 +434,26 @@ function createControllerFixture(options?: {
         recoverExecutor: vi.fn(() => Promise.resolve()),
         completeRecovery: vi.fn(),
         recordHydrationDuration: vi.fn(),
-        startLayout: vi.fn((identity: IDocLayoutMountIdentity, _options: unknown, _budgetMs: number) => {
+        startLayout: vi.fn<DocLayoutExecutorService['startLayout']>((identity) => {
             options?.onWorkerStart?.(layoutInteractionService);
             if (!options?.workerCompletes) {
                 return new Promise(() => {});
             }
 
-            const result = {
+            const result: Awaited<ReturnType<DocLayoutExecutorService['startLayout']>> = {
                 status: DocLayoutSessionStatus.ACCEPTED,
                 step: {
                     ...identity,
                     modelRevision: 1,
                     metricsRevision: 1,
-                    publication: { pages: [] },
+                    publication: {
+                        kind: 'page',
+                        left: 0,
+                        top: 0,
+                        st: 0,
+                        resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                        pages: [],
+                    },
                     progress: {
                         generation: 2,
                         publicationRevision: 1,
@@ -462,6 +484,7 @@ function createControllerFixture(options?: {
         }),
         stepLayout: vi.fn(),
         publishBacklog: vi.fn(),
+        getLayoutPage: vi.fn<DocLayoutExecutorService['getLayoutPage']>(),
         cancelLayout: vi.fn(() => Promise.resolve()),
         disposeLayoutMount: vi.fn(() => Promise.resolve()),
     };
@@ -1806,6 +1829,110 @@ describe('doc render controller', () => {
 
             controller.dispose();
         } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps the last five existing pages materialized when editing the last page', async () => {
+        vi.useFakeTimers();
+        const injector = new Injector([[LocaleService]]);
+        let controller: DocRenderController | undefined;
+        try {
+            const pageCount = 20;
+            const paragraph = 'Page\r';
+            const model = injector.createInstance(DocumentDataModel, {
+                id: 'doc-unit',
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 640, height: 900 },
+                },
+                body: {
+                    dataStream: `${paragraph.repeat(pageCount)}\n`,
+                    paragraphs: Array.from({ length: pageCount }, (_, index) => ({
+                        paragraphId: `p${index}`,
+                        startIndex: paragraph.length * (index + 1) - 1,
+                        paragraphStyle: { pageBreakBefore: index > 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                    sectionBreaks: [{ startIndex: paragraph.length * pageCount, sectionId: 'body' }],
+                },
+            });
+            const locale = injector.get(LocaleService);
+            const viewModel = injector.createInstance(DocumentViewModel, model);
+            const main = DocumentSkeleton.create(viewModel, locale);
+            const worker = injector.createInstance(DocumentLayoutSession, model, locale);
+            onTestFinished(() => {
+                worker.dispose();
+                main.dispose();
+                model.dispose();
+                injector.dispose();
+            });
+            main.calculate();
+            expect(main.getSkeletonData()!.pages).toHaveLength(pageCount);
+
+            const anchor = paragraph.length * (pageCount - 1);
+            const fixture = createControllerFixture({
+                useWorker: true,
+                publicationTarget: main,
+                anchorPage: pageCount - 1,
+                activeRange: { startOffset: anchor, endOffset: anchor, isActive: true },
+                viewBound: { top: 17_600, bottom: 17_800, left: 0, right: 640 },
+                layoutProgress: [{
+                    complete: false,
+                    anchorReady: true,
+                    didPublishAnchor: true,
+                    interactionWindowComplete: true,
+                    elapsedTime: 1,
+                    pageCount,
+                    publishedPageCount: pageCount,
+                    laidOutThrough: paragraph.length * pageCount,
+                }],
+            });
+            controller = fixture.controller;
+            const { commandCallbacks, layoutExecutorService } = fixture;
+            layoutExecutorService.getLayoutPage.mockImplementation(async (request) => ({
+                ...request,
+                modelRevision: 1,
+                metricsRevision: 1,
+                page: worker.getPage(request.pageIndex),
+            }));
+            const layoutVersion = 'last-page-edit';
+            layoutExecutorService.startLayout.mockImplementation(async (identity, options) => {
+                main.beginExternalLayout({ reason: 'edit' });
+                const generation = worker.start({ ...options, layoutVersion });
+                // Coalesce the in-process session's page packets into one transport reply.
+                const pages = [];
+                for (let i = 0; i < pageCount * 2; i++) {
+                    const { publication, progress }: IDocumentLayoutStepResult = worker.step(generation, 100, undefined, options.materializedPageRange);
+                    if (publication?.kind === 'page') {
+                        pages.push(...publication.pages);
+                        if (progress.complete) {
+                            return {
+                                status: DocLayoutSessionStatus.ACCEPTED,
+                                step: { ...identity, modelRevision: 1, metricsRevision: 1, progress, publication: { ...publication, pages } },
+                            };
+                        }
+                    }
+                }
+                throw new Error('Unfinished paginated publication');
+            });
+
+            commandCallbacks[0]({
+                id: RichTextEditingMutation.id,
+                params: {
+                    unitId: 'doc-unit',
+                    textRanges: [{ startOffset: anchor, endOffset: anchor, collapsed: true, isActive: true }],
+                    actions: ['body', { et: 'text-x', e: [{ t: 'r', len: anchor }, { t: 'i', len: 1, body: { dataStream: 'x' } }] }],
+                },
+            } satisfies ICommandInfo);
+            await vi.advanceTimersByTimeAsync(150);
+            await vi.advanceTimersByTimeAsync(32); // Present the Worker reply on the next frame.
+
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe(layoutVersion);
+            expect(layoutExecutorService.getLayoutPage).not.toHaveBeenCalled();
+            expect(main.getSkeletonData()!.pages.slice(-5).every((page) => page.sections.length > 0 && !page.isMaterializationPlaceholder)).toBe(true);
+            expect(layoutExecutorService.startLayout.mock.calls[0]?.[1].materializedPageRange).toEqual({ startPageIndex: 15, endPageIndex: 22 });
+        } finally {
+            controller?.dispose();
             vi.useRealTimers();
         }
     });

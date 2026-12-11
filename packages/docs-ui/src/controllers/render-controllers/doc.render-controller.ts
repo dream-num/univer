@@ -1635,13 +1635,12 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
         pageIndex = Math.max(0, Math.min(pageIndex, availablePageCount - 1));
         const preferredStart = Math.max(0, pageIndex - 1);
-        const endPageIndex = Math.min(
-            includeUnpublished ? Number.POSITIVE_INFINITY : availablePageCount - 1,
-            preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1
-        );
+        const preferredEnd = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
         return {
-            startPageIndex: Math.max(0, endPageIndex - MATERIALIZED_PAGE_WINDOW_SIZE + 1),
-            endPageIndex,
+            // Include the same existing pages in the Worker packet that Main
+            // will need, even when the Worker can also publish new pages ahead.
+            startPageIndex: Math.min(preferredStart, Math.max(0, availablePageCount - MATERIALIZED_PAGE_WINDOW_SIZE)),
+            endPageIndex: includeUnpublished ? preferredEnd : Math.min(preferredEnd, availablePageCount - 1),
         };
     }
 

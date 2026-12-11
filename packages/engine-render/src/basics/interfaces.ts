@@ -179,9 +179,14 @@ export interface IParagraphConfig {
     // sectionBreakConfig: ISectionBreakConfig;
 }
 
+export interface ILayoutStyleCache<T> {
+    buckets: Map<string, T | T[]>;
+    size: number;
+}
+
 export interface ILayoutGlyphStylePool {
-    fontStyles: Map<string, IDocumentSkeletonFontStyle>;
-    textStyles: Map<string, IDocumentLayoutTextStyle>;
+    fontStyles: ILayoutStyleCache<IDocumentSkeletonFontStyle>;
+    textStyles: ILayoutStyleCache<IDocumentLayoutTextStyle>;
 }
 
 export interface IFontCreateConfig {

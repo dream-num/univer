@@ -2101,6 +2101,68 @@ describe('worker document layout session', () => {
         }
     });
 
+    it('publishes both new drawing angles when a paginated edit flips their signs', () => {
+        mockWorkerCanvas();
+        const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+        const ids = ['first-picture', 'second-picture'];
+        const text = `Two floating pictures ${marker} and ${marker}.`;
+        const story = (angles: number[]) => createParagraphLayoutTestBed(text, {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            body: {
+                customBlocks: ids.map((blockId, index) => ({
+                    blockId,
+                    startIndex: index === 0 ? text.indexOf(marker) : text.lastIndexOf(marker),
+                })),
+            },
+            drawings: Object.fromEntries(ids.map((drawingId, index) => [drawingId, {
+                drawingId,
+                drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                docTransform: {
+                    angle: angles[index],
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 40 + 80 * index },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 60 },
+                    size: { width: 32, height: 24 },
+                },
+            }])),
+        });
+        const initial = story([15, 30]);
+        const edited = story([-15, -30]);
+        const locale = initial.injector.get(LocaleService);
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, locale);
+        const main = initial.injector.get(DocumentSkeleton);
+        const apply = (generation: number) => {
+            for (let i = 0; i < 10; i++) {
+                const { publication, progress } = worker.step(generation, 100);
+                if (publication != null) {
+                    expect(main.applyLayoutPublication(structuredClone(publication), progress).requiresFullPublication).toBeFalsy();
+                }
+                if (progress.complete) return;
+            }
+            throw new Error('Unfinished paginated publication');
+        };
+        const anglesOnMain = () => ids.map((id) => main.getSkeletonData()!.pages[0].skeDrawings.get(id)?.angle);
+
+        try {
+            main.beginExternalLayout({ reason: 'initial' });
+            apply(worker.start({ reason: 'initial', layoutVersion: 'initial' }));
+            expect(anglesOnMain()).toEqual([15, 30]);
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('initial');
+
+            worker.resetDataModel(edited.dataModel);
+            main.getViewModel().reset(edited.dataModel);
+            main.beginExternalLayout({ reason: 'edit' });
+            apply(worker.start({ reason: 'edit', anchor: 0, appliedLayoutVersion: 'initial', layoutVersion: 'edit' }));
+
+            expect(anglesOnMain()).toEqual([-15, -30]);
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('edit');
+        } finally {
+            worker.dispose();
+        }
+    });
+
     it.each([[true, false], [false, false], [false, true]])('reuses paginated geometry (legacy Main: %s, scroll during edit: %s)', (legacyMain, scroll) => {
         mockWorkerCanvas();
         const story = (insertion = '') => {

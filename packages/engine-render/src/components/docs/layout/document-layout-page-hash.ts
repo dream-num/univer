@@ -15,6 +15,10 @@
  */
 
 import type { IDocumentSkeletonPage, IDocumentSkeletonTable } from '../../../basics/i-document-skeleton-cached';
+import { PAGINATED_OFFSET_NORMALIZATION_ORIGIN } from './document-layout-page-patch';
+
+// Keep this traversal in sync with serializeDocumentSkeletonPage(page, true) and
+// shiftPageCharacterOffsets. Streaming the fields avoids allocating a page patch.
 
 enum Node {
     Value,
@@ -48,6 +52,13 @@ enum Token {
     End,
 }
 
+function finalizeWord(word: number): string {
+    // MurmurHash3's 32-bit finalizer avalanches the bits before encoding the digest.
+    let mixed = Math.imul(word ^ (word >>> 16), 0x85EBCA6B);
+    mixed = Math.imul(mixed ^ (mixed >>> 13), 0xC2B2AE35);
+    return ((mixed ^ (mixed >>> 16)) >>> 0).toString(16).padStart(8, '0');
+}
+
 class PageGeometryHash {
     private _a = 0x811C9DC5;
     private _b = 0x9E3779B9;
@@ -57,22 +68,36 @@ class PageGeometryHash {
     private readonly _words = new Uint32Array(this._float.buffer);
 
     digest(): string {
-        return [this._a, this._b, this._c, this._d]
-            .map((word) => (word >>> 0).toString(16).padStart(8, '0'))
-            .join('');
+        return finalizeWord(this._a) + finalizeWord(this._b) + finalizeWord(this._c) + finalizeWord(this._d);
     }
 
     private _mix(word: number): void {
-        this._a = Math.imul(this._a ^ word, 0x01000193);
-        this._b = Math.imul(this._b ^ word, 0x85EBCA77);
-        this._c = Math.imul(this._c ^ word, 0xC2B2AE3D);
-        this._d = Math.imul(this._d ^ word, 0x27D4EB2F);
+        // Rotations spread the high bit into lower positions. With XOR and odd
+        // multiplication alone, two flips of a float's sign bit cancel.
+        let a = Math.imul(this._a ^ word, 0x85EBCA77);
+        a = (a << 13) | (a >>> 19);
+        let b = Math.imul(this._b ^ Math.imul(word, 0x9E3779B1), 0xC2B2AE3D);
+        b = (b << 15) | (b >>> 17);
+        let c = Math.imul(this._c ^ a ^ word, 0x27D4EB2F);
+        c = (c << 11) | (c >>> 21);
+        let d = Math.imul(this._d ^ b ^ word, 0x165667B1);
+        d = (d << 17) | (d >>> 15);
+        this._a = (a + d) | 0;
+        this._b = (b + a) | 0;
+        this._c = (c + b) | 0;
+        this._d = (d + c) | 0;
     }
 
     private _string(value: string): void {
         this._mix(Token.String);
         this._mix(value.length);
-        for (let i = 0; i < value.length; i++) {
+        // The length distinguishes an odd trailing code unit from a pair
+        // ending in zero. Pack pairs to limit mixing work for strings and keys.
+        let i = 0;
+        for (; i + 1 < value.length; i += 2) {
+            this._mix(value.charCodeAt(i) | (value.charCodeAt(i + 1) << 16));
+        }
+        if (i < value.length) {
             this._mix(value.charCodeAt(i));
         }
     }
@@ -245,7 +270,6 @@ class PageGeometryHash {
 /** Fingerprints the geometry in serializeDocumentSkeletonPage(page, true), normalized for tail reuse. */
 export function hashDocumentSkeletonPageGeometry(page: IDocumentSkeletonPage): string {
     const hash = new PageGeometryHash();
-    // Keep empty-cell zero distinct from the first character of a nonempty cell.
-    hash.write(page, Node.BodyPage, 0x40000000 - page.st);
+    hash.write(page, Node.BodyPage, PAGINATED_OFFSET_NORMALIZATION_ORIGIN - page.st);
     return hash.digest();
 }

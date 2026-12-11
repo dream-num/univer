@@ -24,7 +24,7 @@ import type {
     IDocumentSkeletonFontStyle,
     IDocumentSkeletonGlyph,
 } from '../../../../basics/i-document-skeleton-cached';
-import type { IFontCreateConfig } from '../../../../basics/interfaces';
+import type { IFontCreateConfig, ILayoutStyleCache } from '../../../../basics/interfaces';
 import type { IDocumentCompatibilityPolicy } from '../../document-compatibility';
 import { cjk } from '../../../../basics/cjk-regexp';
 import { GlyphType } from '../../../../basics/i-document-skeleton-cached';
@@ -435,20 +435,35 @@ const ZERO_WIDTH_TOKENS = new Set<string>([
 ]);
 
 const MAX_LAYOUT_GLYPH_STYLES = 4096;
+const MAX_LAYOUT_GLYPH_STYLE_BUCKET_SIZE = 8;
 
 /** Reuse equal style records within one layout pass. */
-export function internLayoutGlyphStyle<T extends object>(pool: Map<string, T> | undefined, style: T): T {
+export function internLayoutGlyphStyle<T extends object>(pool: ILayoutStyleCache<T> | undefined, style: T): T {
     if (pool == null) return style;
     const key = JSON.stringify(style);
-    const existing = pool.get(key);
-    if (existing != null) {
-        // A JSON key can omit undefined values. Verify the full record before sharing.
-        return Tools.diffValue(existing, style) ? existing : style;
+    const existing = pool.buckets.get(key);
+    const isBucket = Array.isArray(existing);
+
+    // JSON omits undefined properties. Keep distinct records in the same bucket
+    // and verify the full style before sharing.
+    if (isBucket) {
+        for (const candidate of existing) {
+            if (Tools.diffValue(candidate, style)) return candidate;
+        }
+        if (existing.length >= MAX_LAYOUT_GLYPH_STYLE_BUCKET_SIZE) return style;
+    } else if (existing != null && Tools.diffValue(existing, style)) {
+        return existing;
     }
-    if (pool.size < MAX_LAYOUT_GLYPH_STYLES) {
-        pool.set(key, Object.freeze(style));
+    if (pool.size >= MAX_LAYOUT_GLYPH_STYLES) return style;
+
+    const cached = Object.freeze(style);
+    if (isBucket) {
+        existing.push(cached);
+    } else {
+        pool.buckets.set(key, existing == null ? cached : [existing, cached]);
     }
-    return style;
+    pool.size++;
+    return cached;
 }
 
 export function _createSkeletonWordOrLetter(

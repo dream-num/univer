@@ -84,7 +84,12 @@ import { deletedRowRequest, getInsertedTableRows, removeRevisedCell, removeRevis
 
 export const REVIEW_DOCUMENT_REVISION_COMMAND_ID = 'doc.command.review-revision';
 
-export type DocumentWriteMode = 'direct' | 'suggest';
+export const DocumentWriteMode = {
+    DIRECT: 'direct',
+    SUGGEST: 'suggest',
+} as const;
+
+export type DocumentWriteMode = typeof DocumentWriteMode[keyof typeof DocumentWriteMode];
 
 export interface IDeletedFragmentRange {
     revisionId: string;

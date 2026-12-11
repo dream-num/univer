@@ -590,11 +590,13 @@ export class FDocument extends FBaseInitialable {
      * @param {number} index The zero-based insertion offset.
      * @param {string} text The plain text to insert.
      * @param {string} [segmentId] The segment id of the body. Defaults to an empty string for the main body.
+     * @param {DocumentWriteMode} [writeMode] Override the current write mode for this insertion.
      * @returns {boolean} `true` if the edit was applied.
      * @example
      * ```ts
      * const fDocument = univerAPI.getActiveDocument();
      * fDocument.insertText(0, 'Hello ');
+     * fDocument.insertText(0, 'Proposed wording', '', univerAPI.Enum.DocumentWriteMode.SUGGEST);
      *
      * const headerSegmentId = fDocument.ensurePageHeader();
      * fDocument.insertText(0, 'Header text', headerSegmentId);

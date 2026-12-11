@@ -247,8 +247,8 @@ describe('FDocument in Node', () => {
         univer = bed.univer;
         const document = bed.univerAPI.getActiveDocument()!;
         await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
-        document.setReviewView('current');
-        bed.get(DocReviewService).setWriteMode(bed.doc, 'suggest');
+        document.setReviewView(bed.univerAPI.Enum.DocumentReviewView.CURRENT);
+        document.setWriteMode(bed.univerAPI.Enum.DocumentWriteMode.SUGGEST);
         expect(document.insertText(0, 'X')).toBe(true);
         expect(document.getTrackedChanges()).toHaveLength(1);
         expect(document.getReviewView()).toBe('current');
@@ -531,12 +531,13 @@ describe('FDocument in Node', () => {
         const permissions = doc.getPermission();
         await permissions.setPoint(UnitAction.SuggestChanges, true);
         await permissions.setEditable(false);
-        doc.setWriteMode('suggest');
+        const { DocumentWriteMode } = testBed.univerAPI.Enum;
+        doc.setWriteMode(DocumentWriteMode.SUGGEST);
         expect(doc.insertText(1, 'XY')).toBe(true);
         expect(doc.getReviewedText('original')).toBe('甲乙\r\n');
         const [change] = doc.getTrackedChanges();
         await permissions.setEditable(true);
-        expect(doc.insertText(2, '!', '', 'direct')).toBe(true);
+        expect(doc.insertText(2, '!', '', DocumentWriteMode.DIRECT)).toBe(true);
         expect(doc.getTrackedChanges()[0]).toMatchObject({ spans: [{ start: 1, end: 2 }, { start: 3, end: 4 }] });
         await permissions.setPoint(UnitAction.ReviewChanges, true);
         expect(change.reject()).toBe(true);

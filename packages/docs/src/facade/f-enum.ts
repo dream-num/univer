@@ -14,13 +14,18 @@
  * limitations under the License.
  */
 
-import { ColumnSeparatorType, DocumentFlavor, SectionType } from '@univerjs/core';
+import { ColumnSeparatorType, DocumentFlavor, DocumentReviewView, SectionType } from '@univerjs/core';
 import { FEnum } from '@univerjs/core/facade';
+import { DocumentWriteMode } from '@univerjs/docs';
 
 /** @ignore */
 export interface IFDocsEnumMixin {
     /** Document layout flavors. */
     DocumentFlavor: typeof DocumentFlavor;
+    /** How tracked changes appear in the local editor. */
+    DocumentReviewView: typeof DocumentReviewView;
+    /** Whether edits are applied directly or proposed as tracked changes. */
+    DocumentWriteMode: typeof DocumentWriteMode;
     /** OOXML-compatible section start types. */
     SectionType: typeof SectionType;
     /** Section column separator types. */
@@ -30,6 +35,14 @@ export interface IFDocsEnumMixin {
 export class FDocsEnumMixin extends FEnum implements IFDocsEnumMixin {
     override get DocumentFlavor(): typeof DocumentFlavor {
         return DocumentFlavor;
+    }
+
+    override get DocumentReviewView(): typeof DocumentReviewView {
+        return DocumentReviewView;
+    }
+
+    override get DocumentWriteMode(): typeof DocumentWriteMode {
+        return DocumentWriteMode;
     }
 
     override get SectionType(): typeof SectionType {

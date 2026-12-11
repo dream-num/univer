@@ -16,7 +16,7 @@
 
 import type { Injector } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import { ICommandService, LocaleService, LocaleType } from '@univerjs/core';
+import { ICommandService, LocaleService } from '@univerjs/core';
 import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RemoveDefinedNameCommand } from '../../commands/commands/remove-defined-name.command';
@@ -84,9 +84,7 @@ describe('Test FDefinedName', () => {
             sheetOrder: ['shanghai', 'beijing'],
             sheets: { shanghai: { id: 'shanghai', name: 'Shanghai' }, beijing: { id: 'beijing', name: 'Beijing' } },
         });
-        const locale = get(LocaleService);
-        locale.setLocale(LocaleType.EN_US);
-        locale.setDirection('ltr');
+        const duplicateError = get(LocaleService).t('sheets.definedName.nameDuplicate');
         const [shanghai, beijing] = workbook.getSheets();
         shanghai.insertDefinedName('Revenue', 'Shanghai!$A$1');
         beijing.insertDefinedName('Revenue', 'Beijing!$A$1');
@@ -96,12 +94,12 @@ describe('Test FDefinedName', () => {
 
         expect(workbook.getDefinedNames()).toHaveLength(3);
         local.setName('revenue');
-        expect(() => local.setScopeToWorksheet(shanghai)).toThrow('Name already exists');
-        expect(() => local.setScopeToWorkbook()).toThrow('Name already exists');
-        expect(() => workbook.updateDefinedNameBuilder(pending)).toThrow('Name already exists');
-        expect(() => beijing.insertDefinedName('REVENUE', 'B2')).toThrow('Name already exists');
+        expect(() => local.setScopeToWorksheet(shanghai)).toThrow(duplicateError);
+        expect(() => local.setScopeToWorkbook()).toThrow(duplicateError);
+        expect(() => workbook.updateDefinedNameBuilder(pending)).toThrow(duplicateError);
+        expect(() => beijing.insertDefinedName('REVENUE', 'B2')).toThrow(duplicateError);
         beijing.insertDefinedName('Profit', 'B2');
-        expect(() => local.setName('PROFIT')).toThrow('Name already exists');
+        expect(() => local.setName('PROFIT')).toThrow(duplicateError);
         expect(local.getLocalSheetId()).toBe(beijing.getSheetId());
         expect(local.getName()).toBe('revenue');
         expect(beijing.getDefinedNames().map((item) => item.getName()).sort()).toEqual(['Profit', 'revenue']);

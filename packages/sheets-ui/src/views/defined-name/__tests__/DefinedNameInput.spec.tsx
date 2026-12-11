@@ -144,7 +144,6 @@ function createDefinedNameInputTestBed() {
     const localeService = injector.get(LocaleService);
     localeService.load({ [LocaleType.EN_US]: { ...sheetsEnUS, ...sheetsUiEnUS } });
     localeService.setLocale(LocaleType.EN_US);
-    localeService.setDirection('ltr');
     const componentManager = injector.get(ComponentManager);
     componentManager.register(RANGE_SELECTOR_COMPONENT_KEY, TestRangeSelector);
     componentManager.register(EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, TestFormulaEditor);

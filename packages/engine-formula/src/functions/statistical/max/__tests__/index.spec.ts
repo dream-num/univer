@@ -40,9 +40,9 @@ const cases: IRegisteredFunctionCase[] = [
     { label: 'Var1 is number, var2 is boolean', args: [2, true], expected: 2 },
     { label: 'Var1 is number, var2 is boolean', args: [2, false], expected: 2 },
     {
-        label: 'Var1 is number, var2 is error',
-        args: [1, { error: ErrorType.NA }],
-        expected: { error: ErrorType.VALUE },
+        label: 'propagates a scalar error argument',
+        args: [1, { error: ErrorType.DIV_BY_ZERO }],
+        expected: { error: ErrorType.DIV_BY_ZERO },
     },
     { label: 'Var1 is number, var2 is null', args: [1, null], expected: 1 },
     { label: 'Var1 is number, var2 is number', args: [1, 2], expected: 2 },

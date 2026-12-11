@@ -427,6 +427,21 @@ export function erf(x: number): number {
     if (x === 0) {
         return 0;
     }
+    if (Math.abs(x) <= 0.5) {
+        // Expanding exp(x²) * erf(x) / x avoids cancellation and keeps the leading x even when x² underflows.
+        const twiceSquare = 2 * x * x;
+        let term = 1;
+        let sum = 1;
+        for (let denominator = 3; ; denominator += 2) {
+            term *= twiceSquare / denominator;
+            const next = sum + term;
+            if (next === sum) {
+                break;
+            }
+            sum = next;
+        }
+        return x * ((2 / Math.sqrt(Math.PI)) * Math.exp(-x * x) * sum);
+    }
 
     const complement = erfComplement(Math.abs(x));
     return x < 0 ? complement - 1 : 1 - complement;

@@ -18,10 +18,10 @@ import type { ArrayValueObject } from '../../../engine/value-object/array-value-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { ceil } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { ceilToMultiple } from '../ceiling';
 
 export class CeilingMath extends BaseFunction {
     override minParams = 1;
@@ -93,11 +93,9 @@ export class CeilingMath extends BaseFunction {
             const significanceValue = +significanceObject.getValue();
             const modeValue = +modeObject.getValue();
 
-            if (numberValue === 0 || significanceValue === 0) {
-                return NumberValueObject.create(0);
-            }
-
-            return this._getResult(numberValue, significanceValue, modeValue);
+            const magnitude = Math.abs(significanceValue);
+            const multiple = numberValue < 0 && modeValue !== 0 ? -magnitude : magnitude;
+            return ceilToMultiple(numberValue, multiple);
         });
 
         if (maxRowLength === 1 && maxColumnLength === 1) {
@@ -105,17 +103,5 @@ export class CeilingMath extends BaseFunction {
         }
 
         return resultArray;
-    }
-
-    private _getResult(numberValue: number, significanceValue: number, modeValue: number): NumberValueObject {
-        let result: number;
-
-        if (numberValue < 0 && modeValue !== 0) {
-            result = (significanceValue < 0 ? ceil(Math.abs(numberValue) / Math.abs(significanceValue), 0) : -ceil(Math.abs(numberValue) / significanceValue, 0)) * significanceValue;
-        } else {
-            result = (significanceValue < 0 ? -ceil(numberValue / Math.abs(significanceValue), 0) : ceil(numberValue / significanceValue, 0)) * significanceValue;
-        }
-
-        return NumberValueObject.create(result);
     }
 }

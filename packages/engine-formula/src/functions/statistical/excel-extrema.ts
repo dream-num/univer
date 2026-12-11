@@ -38,6 +38,9 @@ export abstract class ExcelExtrema extends BaseFunction {
         for (const argument of args) {
             const reference = argument.isReferenceObject() ? argument as BaseReferenceObject : undefined;
             const value = reference ? reference.toArrayValueObject() : argument as BaseValueObject;
+            if (value.isError()) {
+                return value;
+            }
             if (!value.isArray()) {
                 if (value.isNull() && !(value as NullValueObject).isOmitted()) continue;
                 const converted = value.convertToNumberObjectValue();

@@ -16,7 +16,6 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { ceil } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -51,7 +50,7 @@ export class Even extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        const result = (numberValue < 0 ? -ceil(Math.abs(numberValue) / 2, 0) : ceil(numberValue / 2, 0)) * 2;
+        const result = Math.sign(numberValue) * Math.ceil(Math.abs(numberValue) / 2) * 2;
 
         if (Number.isNaN(result)) {
             return ErrorValueObject.create(ErrorType.VALUE);

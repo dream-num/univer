@@ -16,7 +16,6 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { ceil } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -51,7 +50,7 @@ export class Odd extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        let result = numberValue < 0 ? -ceil(Math.abs(numberValue), 0) : ceil(numberValue, 0);
+        let result = Math.sign(numberValue) * Math.ceil(Math.abs(numberValue));
 
         if (Number.isNaN(result)) {
             return ErrorValueObject.create(ErrorType.VALUE);

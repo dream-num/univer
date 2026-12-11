@@ -1057,3 +1057,107 @@ describe('arrayValueObject test', () => {
         });
     });
 });
+
+describe('array ceiling', () => {
+    const originArrayValueObject = ArrayValueObject.createByArray([
+        [0.1234, 0.9876, 0.5432, 0.6789, 0.4567],
+        [0.2345, 0.8765, 0.321, 0.7654, 0.5432],
+        [0.3456, 0.7654, 0.2109, 0.6543, 0.6789],
+    ]);
+
+    it('pads a smaller precision matrix with errors', () => {
+        const ceilArrayValueObject = ArrayValueObject.createByArray([
+            [2, 3, 4],
+            [1, 4, 2],
+        ]);
+        const result = originArrayValueObject.ceil(ceilArrayValueObject);
+
+        expect(getObjectValue(result)).toStrictEqual([
+            [0.13, 0.988, 0.5432, '#N/A', '#N/A'],
+            [0.3, 0.8765, 0.33, '#N/A', '#N/A'],
+            ['#N/A', '#N/A', '#N/A', '#N/A', '#N/A'],
+        ]);
+    });
+
+    it('broadcasts a row of precisions', () => {
+        const ceilArrayValueObject = ArrayValueObject.createByArray([[2, 2, 2, 3, 3]]);
+        const result = originArrayValueObject.ceil(ceilArrayValueObject);
+
+        expect(getObjectValue(result)).toStrictEqual([
+            [0.13, 0.99, 0.55, 0.679, 0.457],
+            [0.24, 0.88, 0.33, 0.766, 0.544],
+            [0.35, 0.77, 0.22, 0.655, 0.679],
+        ]);
+    });
+
+    it('broadcasts a column of precisions', () => {
+        const ceilArrayValueObject = ArrayValueObject.createByArray([[3], [2], [1]]);
+        const result = originArrayValueObject.ceil(ceilArrayValueObject);
+
+        expect(getObjectValue(result)).toStrictEqual([
+            [0.124, 0.988, 0.544, 0.679, 0.457],
+            [0.24, 0.88, 0.33, 0.77, 0.55],
+            [0.4, 0.8, 0.3, 0.7, 0.7],
+        ]);
+    });
+
+    it('broadcasts a row of values', () => {
+        const originArrayValueObject = ArrayValueObject.createByArray([[0.1234, 0.9876, 0.5432, 0.6789, 0.4567]]);
+        const ceilArrayValueObject = ArrayValueObject.createByArray([
+            [2, 2, 2, 3, 3],
+            [3, 3, 3, 4, 4],
+            [4, 4, 4, 5, 5],
+        ]);
+        const result = originArrayValueObject.ceil(ceilArrayValueObject);
+
+        expect(getObjectValue(result)).toStrictEqual([
+            [0.13, 0.99, 0.55, 0.679, 0.457],
+            [0.124, 0.988, 0.544, 0.6789, 0.4567],
+            [0.1234, 0.9876, 0.5432, 0.6789, 0.4567],
+        ]);
+    });
+
+    it('broadcasts a column of values', () => {
+        const originArrayValueObject = ArrayValueObject.createByArray([[0.1234], [0.2345], [0.3456]]);
+        const ceilArrayValueObject = ArrayValueObject.createByArray([
+            [2, 2, 2, 3, 3],
+            [3, 3, 3, 4, 4],
+            [4, 4, 4, 5, 5],
+        ]);
+        const result = originArrayValueObject.ceil(ceilArrayValueObject);
+
+        expect(getObjectValue(result)).toStrictEqual([
+            [0.13, 0.13, 0.13, 0.124, 0.124],
+            [0.235, 0.235, 0.235, 0.2345, 0.2345],
+            [0.3456, 0.3456, 0.3456, 0.3456, 0.3456],
+        ]);
+    });
+
+    it('coerces array values with scalar precision', () => {
+        const originArrayValueObject = ArrayValueObject.createByArray([
+            [1, ' ', 1.23, true, false],
+            [0, '100', '2.34', 'test', -3],
+        ]);
+        const ceilValueObject = NumberValueObject.create(1);
+        const result = originArrayValueObject.ceil(ceilValueObject);
+
+        expect(getObjectValue(result)).toStrictEqual([
+            [1, '#VALUE!', 1.3, 1, 0],
+            [0, 100, 2.4, '#VALUE!', -3],
+        ]);
+    });
+
+    it('coerces array precisions for a scalar value', () => {
+        const originValueObject = NumberValueObject.create(1);
+        const ceilArrayValueObject = ArrayValueObject.createByArray([
+            [1, ' ', 1.23, true, false],
+            [0, '100', '2.34', 'test', -3],
+        ]);
+        const result = originValueObject.ceil(ceilArrayValueObject);
+
+        expect(getObjectValue(result, true)).toStrictEqual([
+            [1, '#VALUE!', 1, 1, 1],
+            [1, 1, 1, '#VALUE!', 1000],
+        ]);
+    });
+});

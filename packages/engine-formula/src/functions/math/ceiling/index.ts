@@ -23,6 +23,14 @@ import { ErrorValueObject } from '../../../engine/value-object/base-value-object
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
+export function ceilToMultiple(value: number, multiple: number): BaseValueObject {
+    if (value === 0 || multiple === 0) {
+        return NumberValueObject.create(0);
+    }
+    const result = ceil(value / multiple, 0) * multiple;
+    return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
+}
+
 export class Ceiling extends BaseFunction {
     override minParams = 2;
 
@@ -79,13 +87,7 @@ export class Ceiling extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.NUM);
             }
 
-            if (numberValue === 0 || significanceValue === 0) {
-                return NumberValueObject.create(0);
-            }
-
-            const result = ceil(numberValue / significanceValue, 0) * significanceValue;
-
-            return NumberValueObject.create(result);
+            return ceilToMultiple(numberValue, significanceValue);
         });
 
         if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {

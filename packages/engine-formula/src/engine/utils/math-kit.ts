@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+import Decimal from 'decimal.js';
+
+const MIN_NORMAL = 2 ** -1022;
+
 /**
  * Since Excel follows the IEEE 754 specification, it only handles precision issues when displaying cells. For example, =0.1+0.2, the stored value in XML is 0.30000000000000004, and the displayed value is 0.3. The accuracy of the calculation process does not need to be considered. We only focus on the accuracy of the calculation results. Any result is processed within 15 digits.
 
@@ -92,9 +96,28 @@ export function floor(base: number, precision: number): number {
  * @returns The ceiled number.
  */
 export function ceil(base: number, precision: number): number {
-    const factor = 10 ** Math.trunc(precision);
-    const epsilon = baseEpsilon(base, factor);
-    return Math.ceil(multiply(base, factor) - epsilon) / factor;
+    // Excel flushes subnormal intermediate quotients before rounding to a multiple.
+    if (Math.abs(base) < MIN_NORMAL) {
+        return 0;
+    }
+    const places = Math.trunc(precision);
+    const factor = 10 ** Math.abs(places);
+    const scaled = places < 0 ? base / factor : base * factor;
+    // Powers through 10^22 are exact doubles. Compare the lower grid point at Excel's precision.
+    if (Math.abs(places) <= 22 && scaled !== 0 && Math.abs(scaled) < 1e15) {
+        const lower = Math.floor(scaled);
+        const boundary = places < 0 ? lower * factor : lower / factor;
+        const integer = compareFiniteNumbers(base, boundary) === 0 ? lower : Math.ceil(scaled);
+        return places < 0 ? integer * factor : integer / factor;
+    }
+
+    // Keep the decimal scale when the intermediate double would lose precision, overflow, or underflow.
+    const value = numericComparisonKey(base);
+    const decimal = new Decimal(value);
+    if (places >= decimal.decimalPlaces()) {
+        return value;
+    }
+    return decimal.toNearest(Decimal.pow(10, -places), Decimal.ROUND_CEIL).toNumber();
 }
 
 export function baseEpsilon(base: number, factor: number) {
@@ -235,7 +258,6 @@ export function stripErrorMargin(num: number, precision = 12, tolerance = 1e-10)
 }
 
 const comparisonBits = new DataView(new ArrayBuffer(8));
-const MIN_NORMAL = 2 ** -1022;
 
 // Excel rounds the scaled 15-digit significand through a 64-bit binary significand.
 // Only inputs very close to a decimal midpoint need exact rational arithmetic.

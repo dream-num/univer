@@ -18,10 +18,10 @@ import type { ArrayValueObject } from '../../../engine/value-object/array-value-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { ceil } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { ceilToMultiple } from '../ceiling';
 
 export class CeilingPrecise extends BaseFunction {
     override minParams = 1;
@@ -78,13 +78,8 @@ export class CeilingPrecise extends BaseFunction {
             const numberValue = +_numberObject.getValue();
             const significanceValue = +significanceObject.getValue();
 
-            if (numberValue === 0 || significanceValue === 0) {
-                return NumberValueObject.create(0);
-            }
-
-            const result = (significanceValue < 0 ? -ceil(numberValue / Math.abs(significanceValue), 0) : ceil(numberValue / significanceValue, 0)) * significanceValue;
-
-            return NumberValueObject.create(result === 0 ? 0 : result);
+            const result = ceilToMultiple(numberValue, Math.abs(significanceValue));
+            return Object.is(result.getValue(), -0) ? NumberValueObject.create(0) : result;
         });
 
         if (maxRowLength === 1 && maxColumnLength === 1) {

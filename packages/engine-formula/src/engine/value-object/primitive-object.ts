@@ -1443,13 +1443,13 @@ export class NumberValueObject extends BaseValueObject {
         if (typeof value === 'string') {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
-        if (typeof value === 'number') {
-            if (!Number.isFinite(currentValue) || !Number.isFinite(value)) {
+        if (typeof value === 'number' || typeof value === 'boolean') {
+            const precision = Number(value);
+            if (!Number.isFinite(currentValue) || !Number.isFinite(precision)) {
                 return ErrorValueObject.create(ErrorType.NUM);
             }
 
-            // for excel negative special handle
-            const result = currentValue < 0 ? -ceil(Math.abs(currentValue), value) : ceil(currentValue, value);
+            const result = currentValue < 0 ? -ceil(Math.abs(currentValue), precision) : ceil(currentValue, precision);
 
             if (!Number.isFinite(result)) {
                 return ErrorValueObject.create(ErrorType.NUM);
@@ -1457,10 +1457,6 @@ export class NumberValueObject extends BaseValueObject {
 
             return NumberValueObject.create(result);
         }
-        if (typeof value === 'boolean') {
-            return NumberValueObject.create(ceil(currentValue, value ? 1 : 0));
-        }
-
         return this;
     }
 

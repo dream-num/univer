@@ -941,6 +941,43 @@ describe('CalculateFormulaService', () => {
     });
 });
 
+describe('Excel numeric formulas', () => {
+    it('preserves near-zero error function values, decimal rounding boundaries and nested errors', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed();
+        try {
+            const cases = [
+                ['=ERF(1E-300)/1E-300', expect.closeTo(1.1283791670955126, 14)],
+                ['=ERF.PRECISE(-1E-10)/1E-10', expect.closeTo(-1.1283791670955126, 14)],
+                ['=ERF(-1E-6,1E-6)/2E-6', expect.closeTo(1.1283791670951366, 14)],
+                ['=ROUNDUP(-1E-20,0)', -1],
+                ['=ROUNDUP(1E-18,2)', 0.01],
+                ['=ROUNDUP(1E-300,-30)', 1e30],
+                ['=ROUNDUP(1E-300,-9)', 1e9],
+                ['=ROUNDUP(-0.31,TRUE)', -0.4],
+                ['=ROUNDUP(0.1*3,1)', 0.3],
+                ['=CEILING(1E-20,1)', 1],
+                ['=CEILING.MATH(-1E-20,1,1)', -1],
+                ['=CEILING.PRECISE(1+2^-48,1)', 1],
+                ['=CEILING.PRECISE(1+2^-46,1)', 2],
+                ['=CEILING(1E-300,1E8)', 0],
+                ['=CEILING.MATH(1E300,1E-300)', ErrorType.NUM],
+                ['=EVEN(2*(1+2^-52))', 4],
+                ['=ODD(3*(1+2^-52))', 5],
+                ['=IFNA(MAX(NA()),42)', 42],
+                ['=MIN(1/0,NA())', ErrorType.DIV_BY_ZERO],
+            ] as const;
+            const formulas = cases.map(([formula]) => formula);
+            const result = await get(ICalculateFormulaService).executeFormulas({ [unitId]: { [sheetId]: { 0: { 3: formulas } } } });
+            const values = result[unitId]![sheetId]![0][3];
+            for (const [index, [formula, expected]] of cases.entries()) {
+                expect(values[index].value, formula).toEqual(expected);
+            }
+        } finally {
+            univer.dispose();
+        }
+    });
+});
+
 describe('executeFormulas range comparisons', () => {
     it('preserves Excel values and spill shapes through nested formulas and custom functions in the same batch', async () => {
         const data = getWorkbookData();

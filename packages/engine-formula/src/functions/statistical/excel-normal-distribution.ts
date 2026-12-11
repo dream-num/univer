@@ -31,7 +31,7 @@ const MIN_NORMAL = 2 ** -1022;
 
 function normalProbability(z: number): number {
     // Excel rounds the reciprocal before multiplying. A one-ulp shift in the argument changes deep tails.
-    return 0.5 * excelErfc(-z * Math.SQRT1_2);
+    return 0.5 * excelErfc(-z * Math.SQRT1_2, 'normal-tail');
 }
 
 export function normalResult(z: number, scale: number, cumulative: boolean): BaseValueObject {

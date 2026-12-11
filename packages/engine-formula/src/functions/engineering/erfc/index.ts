@@ -46,7 +46,7 @@ class ErfcScalar extends BaseFunction {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        const result = this._erfc(xValue);
+        const result = this._erfc(xValue, 'worksheet');
 
         return NumberValueObject.create(result);
     }

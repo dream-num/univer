@@ -505,8 +505,10 @@ const ERFC_TAIL_DENOMINATOR = [
     1,
 ];
 
-function erfComplement(x: number): number {
-    if (x > 4) {
+type ErfcEvaluation = 'worksheet' | 'normal-tail';
+
+function erfComplement(x: number, evaluation?: ErfcEvaluation): number {
+    if (evaluation && x > 4) {
         const exponential = Math.exp(-x * x);
         if (exponential === 0) {
             return 0;
@@ -561,12 +563,16 @@ function erfComplement(x: number): number {
         dd = tmp;
     }
 
+    // Normal and Student t tails retain the rounding of the exponential before applying the scale.
+    if (evaluation === 'normal-tail') {
+        return Math.exp(-x * x) * (t * Math.exp(0.5 * (cof[0] + ty * d) - dd));
+    }
     return t * Math.exp(-x * x + 0.5 * (cof[0] + ty * d) - dd);
 }
 
-export function excelErfc(x: number): number {
+export function excelErfc(x: number, evaluation?: ErfcEvaluation): number {
     if (x === 0) return 1;
-    const complement = erfComplement(Math.abs(x));
+    const complement = erfComplement(Math.abs(x), evaluation);
     return x < 0 ? 2 - complement : complement;
 }
 

@@ -123,21 +123,19 @@ export function ceil(base: number, precision: number): number {
     if (Number.isFinite(factor) && Math.abs(scaled) >= 1e15) {
         // This grid already holds all 15 significant digits. A short decimal is its own comparison key.
         const text = Math.abs(base).toString();
-        if (text.length <= 15 || (text.length === 16 && text.includes('.'))) {
-            return base;
-        }
-        return numericComparisonKey(base);
+        const shortDecimal = text.length <= 15 || (text.length === 16 && text.includes('.'));
+        return storeRoundedDecimal(shortDecimal ? base : numericComparisonKey(base));
     }
 
     // Keep the decimal scale when the intermediate double would lose precision, overflow, or underflow.
     const value = numericComparisonKey(base);
     const decimal = new Decimal(value);
     if (places >= decimal.decimalPlaces()) {
-        return value;
+        return storeRoundedDecimal(value);
     }
     const unit = Decimal.pow(10, -places);
     const truncated = decimal.toNearest(unit, Decimal.ROUND_FLOOR);
-    if (truncated.eq(decimal)) return value;
+    if (truncated.eq(decimal)) return storeRoundedDecimal(value);
     // A subnormal rounding increment is zero in Excel, even if the truncated value is normal.
     const increment = unit.toNumber();
     return truncated.toNumber() + (increment < MIN_NORMAL ? 0 : increment);
@@ -320,6 +318,50 @@ export function numericComparisonKey(value: number): number {
     // Five guard digits isolate every midpoint affected by extended rounding.
     const roundUp = fraction > 50000 || (fraction >= 49995 && roundsUpAtMidpoint(magnitude, whole, decimalShift));
     return Math.sign(value) * Number(`${whole + Number(roundUp)}e${-decimalShift}`);
+}
+
+function roundQuotientToEven(numerator: bigint, denominator: bigint): bigint {
+    const whole = numerator / denominator;
+    const twiceRemainder = (numerator % denominator) * BigInt(2);
+    const tieToOdd = twiceRemainder === denominator && whole % BigInt(2) !== BigInt(0);
+    return twiceRemainder > denominator || tieToOdd ? whole + BigInt(1) : whole;
+}
+
+// Excel converts a decimal back to a cell value in extended precision. It applies the
+// decimal exponent in units of 1, 16 and 256, storing each product to a 64-bit significand.
+function storeRoundedDecimal(value: number): number {
+    const magnitude = Math.abs(value);
+    if (Number.isSafeInteger(value) || !Number.isFinite(value) || magnitude < MIN_NORMAL) return value;
+    const [mantissa, exponent] = magnitude.toExponential().split('e');
+    const digits = mantissa.replace('.', '');
+    const decimalPower = Number(exponent) - digits.length + 1;
+    let significand = BigInt(digits);
+    // Factor 10^n into 2^n (exact scaling) and 5^n.
+    let binaryPower = decimalPower;
+    let remaining = Math.abs(decimalPower);
+    for (let place = 1; remaining > 0; place *= 16) {
+        const power = (remaining % 16) * place;
+        remaining = Math.floor(remaining / 16);
+        if (power === 0) continue;
+        const fives = BigInt(5) ** BigInt(power);
+        const bits = fives.toString(2).length;
+        let factor: bigint;
+        if (decimalPower < 0) {
+            factor = roundQuotientToEven(BigInt(1) << BigInt(63 + bits), fives);
+            binaryPower -= 63 + bits;
+        } else {
+            const shift = Math.max(0, bits - 64);
+            factor = roundQuotientToEven(fives, BigInt(1) << BigInt(shift));
+            binaryPower += shift;
+        }
+        const product = significand * factor;
+        const shift = Math.max(0, product.toString(2).length - 64);
+        significand = roundQuotientToEven(product, BigInt(1) << BigInt(shift));
+        binaryPower += shift;
+    }
+    // Scale a normalized number so the power of two itself cannot underflow.
+    const bits = significand.toString(2).length - 1;
+    return Math.sign(value) * (Number(significand) / 2 ** bits) * 2 ** (binaryPower + bits);
 }
 
 export function compareFiniteNumbers(left: number, right: number): number {

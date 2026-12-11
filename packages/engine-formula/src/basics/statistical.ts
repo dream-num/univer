@@ -530,12 +530,32 @@ function studentTNormalTail(square: number, degrees: number): number {
     const denominator = degrees + square;
     const x = degrees / denominator;
     if (x === 1) return 0.5;
-    const h = -studentTLogBetaCoordinate(x, square / denominator);
+    const y = square / denominator;
+    const halfDegrees = degrees / 2;
+    // Near the center Excel integrates the lower beta density. Its binomial series
+    // converges rapidly while sqrt(halfDegrees * y) <= 0.7.
+    if (halfDegrees * y <= 0.49) {
+        const logRatio = Math.log1p(0.5 / halfDegrees);
+        const correction = studentTStirlingCorrection(halfDegrees) - studentTStirlingCorrection(halfDegrees + 0.5);
+        const logBeta = 0.5 * Math.log(Math.PI) + correction + 0.5 * logRatio + 0.5 -
+            0.5 * Math.log(halfDegrees + 0.5) - halfDegrees * logRatio;
+        let term = 1;
+        let sum = 0;
+        for (let order = 1; order <= 24; order++) {
+            term *= (order - halfDegrees) * y / order;
+            const increment = term / (2 * order + 1);
+            sum += increment;
+            if (Math.abs(increment) < Number.EPSILON / 2) break;
+        }
+        const centralMass = 2 * Math.exp(0.5 * Math.log(y) - logBeta) * (1 + sum);
+        return 0.5 * (0.5 + (0.5 - centralMass));
+    }
+    const h = -studentTLogBetaCoordinate(x, y);
     // With u = -log(x), the beta density is proportional to
     // exp(-rate*u) / sqrt(u) times the even series above.
     const rate = degrees / 2 - 0.25;
     const z = rate * h;
-    let moment = excelErfc(Math.sqrt(z));
+    let moment = excelErfc(Math.sqrt(z), 'normal-tail');
     let tail = moment;
     let fullMoment = 1;
     let mass = 1;
@@ -708,19 +728,20 @@ export function normalQuantileMagnitude(tail: number): number {
     ], t);
 }
 
+function studentTStirlingCorrection(value: number): number {
+    const reciprocal = 1 / value;
+    const square = reciprocal * reciprocal;
+    return reciprocal * (1 / 12 + square * (-1 / 360 + square * (1 / 1260 - square / 1680)));
+}
+
 function logStudentTBeta(halfDegrees: number): number {
     const halfLogPi = 0.5 * Math.log(Math.PI);
     if (halfDegrees < 16) {
         return halfLogPi + gammaln(halfDegrees) - gammaln(halfDegrees + 0.5);
     }
-    const correction = (value: number) => {
-        const reciprocal = 1 / value;
-        const square = reciprocal * reciprocal;
-        return reciprocal * (1 / 12 + square * (-1 / 360 + square * (1 / 1260 - square / 1680)));
-    };
     // Difference of the two Stirling expansions, without subtracting large log-gamma values.
     return halfLogPi - 0.5 * Math.log(halfDegrees) - halfDegrees * Math.log1p(0.5 / halfDegrees) + 0.5 +
-        correction(halfDegrees) - correction(halfDegrees + 0.5);
+        studentTStirlingCorrection(halfDegrees) - studentTStirlingCorrection(halfDegrees + 0.5);
 }
 
 export function getTwoArrayNumberValues(

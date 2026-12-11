@@ -14,11 +14,81 @@
  * limitations under the License.
  */
 
-import type { IDocumentSkeletonPage, IDocumentSkeletonTable } from '../../../basics/i-document-skeleton-cached';
+import type {
+    IAdjustability,
+    IDocumentSkeletonBoundingBox,
+    IDocumentSkeletonGlyph,
+    IDocumentSkeletonPage,
+    IDocumentSkeletonTable,
+} from '../../../basics/i-document-skeleton-cached';
 import { PAGINATED_OFFSET_NORMALIZATION_ORIGIN } from './document-layout-page-patch';
 
 // Keep this traversal in sync with serializeDocumentSkeletonPage(page, true) and
 // shiftPageCharacterOffsets. Streaming the fields avoids allocating a page patch.
+
+// Compile-time exhaustiveness guards for the typed Glyph / BoundingBox / Adjustability fast paths.
+// Adding a field to any of these interfaces forces updating the corresponding fast-path writer below.
+type ExactKeys<Actual extends PropertyKey, Expected extends PropertyKey> =
+    [Exclude<Actual, Expected>, Exclude<Expected, Actual>] extends [never, never] ? true : never;
+
+type _AssertGlyphKeys = ExactKeys<
+    Exclude<keyof IDocumentSkeletonGlyph, 'parent'>,
+    | 'glyphId'
+    | 'glyphType'
+    | 'streamType'
+    | 'width'
+    | 'bBox'
+    | 'xOffset'
+    | 'autoSpacing'
+    | 'leadingPunctuationCompression'
+    | 'left'
+    | 'count'
+    | 'content'
+    | 'fieldLayoutContent'
+    | 'referenceSourceBoundary'
+    | 'suppressLineExpansion'
+    | 'raw'
+    | 'adjustability'
+    | 'isJustifiable'
+    | 'ts'
+    | 'fontStyle'
+    | 'url'
+    | 'featureId'
+    | 'drawingId'
+    | 'noteId'
+    | 'noteSeparator'
+    | 'fauxBoldStrokeWidth'
+    | 'kerningAdjustment'
+    | 'tabLeader'
+    | 'tabAlignedTextWidth'
+    | 'tabFirstTokenWidth'
+    | 'tabAlignedNumberWidth'
+    | 'textSpacing'
+>;
+type _AssertBoundingBoxKeys = ExactKeys<
+    keyof IDocumentSkeletonBoundingBox,
+    | 'width'
+    | 'ba'
+    | 'bd'
+    | 'fontAscent'
+    | 'fontDescent'
+    | 'normalLineHeight'
+    | 'lineLeading'
+    | 'aba'
+    | 'abd'
+    | 'sp'
+    | 'sbr'
+    | 'sbo'
+    | 'spr'
+    | 'spo'
+>;
+type _AssertAdjustabilityKeys = ExactKeys<
+    keyof IAdjustability,
+    'stretchability' | 'shrinkability'
+>;
+
+type DigestWords = readonly [number, number, number, number];
+type IPageHashFastPathSchemaGuard = [_AssertGlyphKeys, _AssertBoundingBoxKeys, _AssertAdjustabilityKeys];
 
 enum Node {
     Value,
@@ -66,6 +136,20 @@ class PageGeometryHash {
     private _d = 0xC2B2AE35;
     private readonly _float = new Float64Array(1);
     private readonly _words = new Uint32Array(this._float.buffer);
+    private _styleCache: Map<object, DigestWords> | null = null;
+    private _subHash: PageGeometryHash | null = null;
+    declare private readonly _schemaGuard: IPageHashFastPathSchemaGuard | undefined;
+
+    reset(): void {
+        this._a = 0x811C9DC5;
+        this._b = 0x9E3779B9;
+        this._c = 0x85EBCA6B;
+        this._d = 0xC2B2AE35;
+    }
+
+    digestWords(): DigestWords {
+        return [this._a, this._b, this._c, this._d];
+    }
 
     digest(): string {
         return finalizeWord(this._a) + finalizeWord(this._b) + finalizeWord(this._c) + finalizeWord(this._d);
@@ -243,7 +327,14 @@ class PageGeometryHash {
                 if (key === 'bullet') return this.write(value, Node.Bullet, delta);
                 break;
             case Node.Divide:
-                if (key === 'glyphGroup') return this.write(value, Node.Glyph, 0);
+                if (key === 'glyphGroup') {
+                    if (Array.isArray(value)) {
+                        this._writeGlyphArray(value as IDocumentSkeletonGlyph[]);
+                        return;
+                    }
+                    this.write(value, Node.Glyph, 0);
+                    return;
+                }
                 break;
             case Node.Table:
                 if (key === 'rows') return this.write(value, Node.Row, delta);
@@ -264,6 +355,196 @@ class PageGeometryHash {
                 break;
         }
         this.write(value, Node.Value, 0);
+    }
+
+    private _writeCachedStyle(style: object): void {
+        let cache = this._styleCache;
+        if (cache == null) {
+            cache = new Map();
+            this._styleCache = cache;
+        }
+        let words = cache.get(style);
+        if (words === undefined) {
+            let sub = this._subHash;
+            if (sub == null) {
+                sub = new PageGeometryHash();
+                this._subHash = sub;
+            } else {
+                sub.reset();
+            }
+            sub.write(style, Node.Value, 0);
+            words = sub.digestWords();
+            cache.set(style, words);
+        }
+        this._mix(Token.Object);
+        this._mix(words[0]);
+        this._mix(words[1]);
+        this._mix(words[2]);
+        this._mix(words[3]);
+    }
+
+    private _writeNumberValue(value: unknown): void {
+        if (typeof value === 'number') {
+            this._number(value);
+        } else {
+            this.write(value, Node.Value, 0);
+        }
+    }
+
+    private _writeStringValue(value: unknown): void {
+        if (typeof value === 'string') {
+            this._string(value);
+        } else {
+            this.write(value, Node.Value, 0);
+        }
+    }
+
+    private _writeNumberField(tag: number, value: unknown): void {
+        this._mix(tag);
+        this._writeNumberValue(value);
+    }
+
+    private _writeStringField(tag: number, value: unknown): void {
+        this._mix(tag);
+        this._writeStringValue(value);
+    }
+
+    private _writeBooleanField(tag: number, value: unknown): void {
+        this._mix(tag);
+        if (typeof value === 'boolean') {
+            this._mix(value ? Token.True : Token.False);
+        } else {
+            this.write(value, Node.Value, 0);
+        }
+    }
+
+    private _writeBoundingBox(bBox: IDocumentSkeletonBoundingBox): void {
+        this._mix(Token.Object);
+        if (bBox.width !== undefined) this._writeNumberField(101, bBox.width);
+        if (bBox.ba !== undefined) this._writeNumberField(102, bBox.ba);
+        if (bBox.bd !== undefined) this._writeNumberField(103, bBox.bd);
+        if (bBox.aba !== undefined) this._writeNumberField(104, bBox.aba);
+        if (bBox.abd !== undefined) this._writeNumberField(105, bBox.abd);
+        if (bBox.sp !== undefined) this._writeNumberField(106, bBox.sp);
+        if (bBox.sbr !== undefined) this._writeNumberField(107, bBox.sbr);
+        if (bBox.sbo !== undefined) this._writeNumberField(108, bBox.sbo);
+        if (bBox.spr !== undefined) this._writeNumberField(109, bBox.spr);
+        if (bBox.spo !== undefined) this._writeNumberField(110, bBox.spo);
+        if (bBox.fontAscent !== undefined) this._writeNumberField(111, bBox.fontAscent);
+        if (bBox.fontDescent !== undefined) this._writeNumberField(112, bBox.fontDescent);
+        if (bBox.normalLineHeight !== undefined) this._writeNumberField(113, bBox.normalLineHeight);
+        if (bBox.lineLeading !== undefined) this._writeNumberField(114, bBox.lineLeading);
+        this._mix(Token.End);
+    }
+
+    private _writeNumberPair(pair: [number, number]): void {
+        if (Array.isArray(pair) && pair.length === 2) {
+            this._mix(Token.Array);
+            this._mix(2);
+            this._writeNumberValue(pair[0]);
+            this._writeNumberValue(pair[1]);
+        } else {
+            this.write(pair, Node.Value, 0);
+        }
+    }
+
+    private _writeAdjustability(adjustability: IAdjustability): void {
+        this._mix(Token.Object);
+        if (adjustability.stretchability !== undefined) {
+            this._mix(201);
+            this._writeNumberPair(adjustability.stretchability);
+        }
+        if (adjustability.shrinkability !== undefined) {
+            this._mix(202);
+            this._writeNumberPair(adjustability.shrinkability);
+        }
+        this._mix(Token.End);
+    }
+
+    private _writeGlyphArray(glyphs: IDocumentSkeletonGlyph[]): void {
+        this._mix(Token.Array);
+        this._mix(glyphs.length);
+        for (let i = 0; i < glyphs.length; i++) {
+            const glyph = glyphs[i];
+            if (glyph == null) {
+                this._mix(Token.Null);
+            } else {
+                this._writeGlyph(glyph);
+            }
+        }
+    }
+
+    private _writeGlyph(glyph: IDocumentSkeletonGlyph): void {
+        this._mix(Token.Object);
+        if (glyph.glyphType !== undefined) this._writeNumberField(10, glyph.glyphType);
+        if (glyph.streamType !== undefined) this._writeStringField(11, glyph.streamType);
+        if (glyph.width !== undefined) this._writeNumberField(12, glyph.width);
+        if (glyph.xOffset !== undefined) this._writeNumberField(13, glyph.xOffset);
+        if (glyph.left !== undefined) this._writeNumberField(14, glyph.left);
+        if (glyph.count !== undefined) this._writeNumberField(15, glyph.count);
+        if (glyph.content !== undefined) this._writeStringField(16, glyph.content);
+        if (glyph.raw !== undefined) this._writeStringField(17, glyph.raw);
+        if (glyph.isJustifiable !== undefined) this._writeBooleanField(18, glyph.isJustifiable);
+        if (glyph.bBox !== undefined) {
+            this._mix(19);
+            if (glyph.bBox === null) {
+                this._mix(Token.Null);
+            } else {
+                this._writeBoundingBox(glyph.bBox);
+            }
+        }
+        if (glyph.adjustability !== undefined) {
+            this._mix(20);
+            if (glyph.adjustability === null) {
+                this._mix(Token.Null);
+            } else {
+                this._writeAdjustability(glyph.adjustability);
+            }
+        }
+        if (glyph.ts !== undefined) {
+            this._mix(21);
+            if (glyph.ts === null) {
+                this._mix(Token.Null);
+            } else {
+                this._writeCachedStyle(glyph.ts);
+            }
+        }
+        if (glyph.fontStyle !== undefined) {
+            this._mix(22);
+            if (glyph.fontStyle === null) {
+                this._mix(Token.Null);
+            } else {
+                this._writeCachedStyle(glyph.fontStyle);
+            }
+        }
+        if (glyph.kerningAdjustment !== undefined) this._writeNumberField(23, glyph.kerningAdjustment);
+        if (glyph.autoSpacing !== undefined) {
+            this._mix(24);
+            this._writeNumberPair(glyph.autoSpacing);
+        }
+        if (glyph.leadingPunctuationCompression !== undefined) this._writeNumberField(25, glyph.leadingPunctuationCompression);
+        if (glyph.glyphId !== undefined) this._writeStringField(26, glyph.glyphId);
+        if (glyph.fieldLayoutContent !== undefined) this._writeStringField(27, glyph.fieldLayoutContent);
+        if (glyph.referenceSourceBoundary !== undefined) this._writeBooleanField(28, glyph.referenceSourceBoundary);
+        if (glyph.suppressLineExpansion !== undefined) this._writeBooleanField(29, glyph.suppressLineExpansion);
+        if (glyph.url !== undefined) this._writeStringField(30, glyph.url);
+        if (glyph.featureId !== undefined) this._writeStringField(31, glyph.featureId);
+        if (glyph.drawingId !== undefined) this._writeStringField(32, glyph.drawingId);
+        if (glyph.noteId !== undefined) this._writeStringField(33, glyph.noteId);
+        if (glyph.noteSeparator !== undefined) this._writeBooleanField(34, glyph.noteSeparator);
+        if (glyph.fauxBoldStrokeWidth !== undefined) this._writeNumberField(35, glyph.fauxBoldStrokeWidth);
+        if (glyph.tabLeader !== undefined) {
+            this._mix(36);
+            this.write(glyph.tabLeader, Node.Value, 0);
+        }
+        if (glyph.tabAlignedTextWidth !== undefined) this._writeNumberField(37, glyph.tabAlignedTextWidth);
+        if (glyph.tabFirstTokenWidth !== undefined) this._writeNumberField(38, glyph.tabFirstTokenWidth);
+        if (glyph.tabAlignedNumberWidth !== undefined) this._writeNumberField(39, glyph.tabAlignedNumberWidth);
+        if (glyph.textSpacing !== undefined) {
+            this._mix(40);
+            this.write(glyph.textSpacing, Node.Value, 0);
+        }
+        this._mix(Token.End);
     }
 }
 

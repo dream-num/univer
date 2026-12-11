@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import { ColumnLayoutType, ColumnResponsiveType, DrawingTypeEnum, ObjectRelativeFromH, ObjectRelativeFromV, PositionedObjectLayoutType } from '@univerjs/core';
+import {
+    ColumnLayoutType,
+    ColumnResponsiveType,
+    DrawingTypeEnum,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+    TabStopLeader,
+} from '@univerjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { IDocumentSkeletonDrawing, IDocumentSkeletonPage } from '../../../../basics/i-document-skeleton-cached';
 import { DocumentSkeletonPageType } from '../../../../basics/i-document-skeleton-cached';
@@ -234,5 +242,99 @@ describe('paginated geometry fingerprint', () => {
 
         expect(canonicalWireGeometry(edited)).not.toBe(canonicalWireGeometry(page));
         expect(hashDocumentSkeletonPageGeometry(edited)).not.toBe(hashDocumentSkeletonPageGeometry(page));
+    });
+
+    const glyphFastPathEdits: Array<[string, (page: IDocumentSkeletonPage) => void]> = [
+        ['glyph bBox optional fontAscent undefined -> 0', (page) => { firstGlyph(page).bBox.fontAscent = 0; }],
+        ['glyph bBox optional fontDescent undefined -> 0', (page) => { firstGlyph(page).bBox.fontDescent = 0; }],
+        ['glyph bBox normalLineHeight', (page) => { firstGlyph(page).bBox.normalLineHeight = (firstGlyph(page).bBox.normalLineHeight ?? 0) + 1; }],
+        ['glyph bBox lineLeading', (page) => { firstGlyph(page).bBox.lineLeading = (firstGlyph(page).bBox.lineLeading ?? 0) + 0.5; }],
+        ['glyph bBox ba', (page) => { firstGlyph(page).bBox.ba += 1; }],
+        ['glyph bBox bd', (page) => { firstGlyph(page).bBox.bd += 1; }],
+        ['glyph adjustability stretchability', (page) => { firstGlyph(page).adjustability.stretchability[1] += 1; }],
+        ['glyph adjustability shrinkability', (page) => { firstGlyph(page).adjustability.shrinkability[0] += 1; }],
+        ['glyph kerningAdjustment undefined -> 0', (page) => {
+            const glyph = firstGlyph(page);
+            glyph.kerningAdjustment = glyph.kerningAdjustment === undefined ? 0 : glyph.kerningAdjustment + 0.25;
+        }],
+        ['glyph autoSpacing', (page) => { firstGlyph(page).autoSpacing = [1, 2]; }],
+        ['glyph leadingPunctuationCompression', (page) => { firstGlyph(page).leadingPunctuationCompression = 0; }],
+        ['glyph glyphId', (page) => { firstGlyph(page).glyphId = 'custom-1'; }],
+        ['glyph fieldLayoutContent', (page) => { firstGlyph(page).fieldLayoutContent = '99'; }],
+        ['glyph referenceSourceBoundary undefined -> false', (page) => { firstGlyph(page).referenceSourceBoundary = false; }],
+        ['glyph suppressLineExpansion undefined -> false', (page) => { firstGlyph(page).suppressLineExpansion = false; }],
+        ['glyph url', (page) => { firstGlyph(page).url = 'https://example.com'; }],
+        ['glyph featureId', (page) => { firstGlyph(page).featureId = 'feat-1'; }],
+        ['glyph drawingId', (page) => { firstGlyph(page).drawingId = 'draw-1'; }],
+        ['glyph noteId', (page) => { firstGlyph(page).noteId = 'note-1'; }],
+        ['glyph noteSeparator undefined -> false', (page) => { firstGlyph(page).noteSeparator = false; }],
+        ['glyph fauxBoldStrokeWidth', (page) => { firstGlyph(page).fauxBoldStrokeWidth = 0.5; }],
+        ['glyph tabLeader', (page) => { firstGlyph(page).tabLeader = TabStopLeader.DOT; }],
+        ['glyph tabAlignedTextWidth', (page) => { firstGlyph(page).tabAlignedTextWidth = 12; }],
+        ['glyph tabFirstTokenWidth', (page) => { firstGlyph(page).tabFirstTokenWidth = 8; }],
+        ['glyph tabAlignedNumberWidth', (page) => { firstGlyph(page).tabAlignedNumberWidth = 6; }],
+        ['glyph textSpacing', (page) => {
+            firstGlyph(page).textSpacing = { content: 'A', segments: [{ content: 'A', left: 0 }] };
+        }],
+    ];
+
+    it.each(glyphFastPathEdits)('detects glyph fast-path change for %s', (_name, edit) => {
+        const page = createRichPage();
+        const edited = structuredClone(page);
+        edit(edited);
+
+        expect(canonicalWireGeometry(edited)).not.toBe(canonicalWireGeometry(page));
+        expect(hashDocumentSkeletonPageGeometry(edited)).not.toBe(hashDocumentSkeletonPageGeometry(page));
+    });
+
+    it('hashes shared frozen styles identically to cloned styles and detects nested style mutations across calls', () => {
+        const page = createRichPage();
+        const glyphs = firstLine(page).divides[0].glyphGroup;
+        const sharedTs = Object.freeze({ fs: 12, cl: { rgb: '#111111' } });
+        const sharedFont = Object.freeze({ ...glyphs[0].fontStyle! });
+        for (const glyph of glyphs) {
+            glyph.ts = sharedTs;
+            glyph.fontStyle = sharedFont;
+        }
+        const sharedDigest = hashDocumentSkeletonPageGeometry(page);
+
+        const unshared = structuredClone(page);
+        for (const glyph of firstLine(unshared).divides[0].glyphGroup) {
+            glyph.ts = structuredClone(glyph.ts);
+            glyph.fontStyle = structuredClone(glyph.fontStyle);
+        }
+        expect(firstLine(unshared).divides[0].glyphGroup[0].ts).not.toBe(sharedTs);
+        expect(firstLine(unshared).divides[0].glyphGroup[0].ts).not.toBe(firstLine(unshared).divides[0].glyphGroup[1].ts);
+        expect(hashDocumentSkeletonPageGeometry(unshared)).toBe(sharedDigest);
+
+        // Mutating a nested object inside a shallow-frozen ts must invalidate on the next hash call.
+        sharedTs.cl.rgb = '#222222';
+        expect(hashDocumentSkeletonPageGeometry(page)).not.toBe(sharedDigest);
+    });
+
+    it('matches JSON semantics for -0, omitted undefined fields, and defensive null glyph fields', () => {
+        const page = createRichPage();
+        const negativeZero = structuredClone(page);
+        firstGlyph(negativeZero).xOffset = -0;
+        firstGlyph(negativeZero).bBox.aba = -0;
+        expect(canonicalWireGeometry(negativeZero)).toBe(canonicalWireGeometry(page));
+        expect(hashDocumentSkeletonPageGeometry(negativeZero)).toBe(hashDocumentSkeletonPageGeometry(page));
+
+        const withNulls = structuredClone(page);
+        const glyph = firstGlyph(withNulls) as unknown as Record<string, unknown>;
+        glyph.glyphId = null;
+        glyph.url = null;
+        expect(canonicalWireGeometry(withNulls)).not.toBe(canonicalWireGeometry(page));
+        expect(hashDocumentSkeletonPageGeometry(withNulls)).not.toBe(hashDocumentSkeletonPageGeometry(page));
+
+        // Simultaneous sign-bit flips on bBox must not cancel across the fast path.
+        const positiveBBox = structuredClone(page);
+        firstGlyph(positiveBBox).bBox.ba = 12.5;
+        firstGlyph(positiveBBox).bBox.bd = 3.25;
+        const negatedBBox = structuredClone(positiveBBox);
+        firstGlyph(negatedBBox).bBox.ba = -12.5;
+        firstGlyph(negatedBBox).bBox.bd = -3.25;
+        expect(canonicalWireGeometry(negatedBBox)).not.toBe(canonicalWireGeometry(positiveBBox));
+        expect(hashDocumentSkeletonPageGeometry(negatedBBox)).not.toBe(hashDocumentSkeletonPageGeometry(positiveBBox));
     });
 });

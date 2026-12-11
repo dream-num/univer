@@ -61,6 +61,7 @@ import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { bukaDialogIsian } from './ui/dialog-isian';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
+import { createFormulir } from './ui/formulir';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
 import { createLembarHitung } from './ui/lembar-hitung';
@@ -285,6 +286,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const formulir = createFormulir({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const ujiAlur = createUjiAlur({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
@@ -318,7 +323,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onUnduh: () => void unduhAktif(),
         onSimpan: () => simpanVersiBaru(),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, formulir, pengesahan, lembarHitung, pengaturan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -400,6 +405,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'ujiAlur':
                 tampilkanHalaman(ujiAlur, cariBagian(kunci).label);
                 ujiAlur.aktif();
+                break;
+            case 'formulir':
+                tampilkanHalaman(formulir, cariBagian(kunci).label);
+                formulir.aktif();
                 break;
             case 'pengesahan':
                 tampilkanHalaman(pengesahan, cariBagian(kunci).label);

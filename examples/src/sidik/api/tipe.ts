@@ -975,3 +975,123 @@ export interface IHasilBersihUjiAlur {
     dihapus: Record<string, number>;
     dilewati: string[];
 }
+
+// ---------- Formulir (worksheet form revisions) ----------
+
+/** One version of a worksheet form without its content. */
+export interface IVersiFormulirRingkas {
+    id: number;
+    nomor: number;
+    status: string;
+    isi_sha256: string | null;
+    berlaku_mulai: string | null;
+    berlaku_sampai: string | null;
+    alasan: string | null;
+    dasar_versi_id: number | null;
+    disahkan_pada: string | null;
+}
+
+/** A row of `GET /studio/formulir`. */
+export interface IFormulirRingkas {
+    dasar: string;
+    template_id: string | null;
+    kode_dokumen: string | null;
+    revisi: string | null;
+    terverifikasi: boolean;
+    ada_berkas: boolean;
+    /** `db` = served from the active Studio version, `berkas` = the repo file (fallback). */
+    sumber_dibaca: string;
+    versi_berlaku: IVersiFormulirRingkas | null;
+    jumlah_draf: number;
+    jumlah_diajukan: number;
+}
+
+/** `data` of `GET /studio/formulir/{dasar}`. */
+export interface IDetailFormulir {
+    dasar: string;
+    ada_berkas: boolean;
+    sudah_disemai: boolean;
+    versi_berlaku_id: number | null;
+    versi: IVersiFormulirRingkas[];
+}
+
+/** The content of a version: the mapping (`peta`) and the printed boxes (`draf`). */
+export interface IIsiFormulir {
+    peta: Record<string, unknown>;
+    draf: Record<string, unknown>;
+}
+
+export interface ISimulasiFormulirStatus {
+    /** `belum_ada`, `kedaluwarsa` or `terbaru`. */
+    status: string;
+    id: number | null;
+    ringkasan: Record<string, number> | null;
+    wajib_diakui: string[];
+}
+
+/** One version with its content (`GET .../versi/{id}`) or without (after an action). */
+export interface IVersiFormulir extends IVersiFormulirRingkas {
+    dasar: string | null;
+    isi_sha256_sekarang: string;
+    simulasi: ISimulasiFormulirStatus;
+    isi: IIsiFormulir | null;
+    galat_validasi: string[];
+}
+
+/** `data` of `POST .../simulasi`. */
+export interface IHasilSimulasiFormulir {
+    id: number;
+    isi_sha256: string;
+    ringkasan: Record<string, number>;
+    wajib_diakui: string[];
+    selisih: Record<string, string[]>;
+}
+
+export interface IHasilValidasiFormulir {
+    sah: boolean;
+    galat: string[];
+}
+
+export interface ILogFormulir {
+    id: number;
+    aksi: string;
+    dari: string | null;
+    ke: string | null;
+    alasan: string | null;
+    waktu: string | null;
+}
+
+export interface ISuntinganFormulir {
+    id: number;
+    jalur: string;
+    lama: string | null;
+    baru: string | null;
+    alasan: string | null;
+    waktu: string | null;
+}
+
+export interface IRiwayatFormulir {
+    log: ILogFormulir[];
+    suntingan: ISuntinganFormulir[];
+}
+
+export interface IIsiSuntingJalurFormulir {
+    jalur: string;
+    aksi: 'ubah' | 'tambah' | 'hapus';
+    nilai: unknown;
+    alasan: string;
+    base_isi_sha256: string;
+}
+
+export interface IIsiRevisiBaruFormulir {
+    dari: string;
+    kode_dokumen: string;
+    alasan: string;
+}
+
+export interface IIsiAktifkanFormulir {
+    berlaku_mulai: string;
+    simulasi_id: number;
+    alasan: string;
+    pengakuan?: Record<string, string>;
+}

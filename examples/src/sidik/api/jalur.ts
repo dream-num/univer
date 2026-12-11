@@ -155,3 +155,14 @@ export const JALUR_UJI_ALUR = '/studio/uji/alur';
 
 /** The certificate PDF through the Studio gate (the lab route rejects Studio tokens with 403 bukan_aplikasi_ini). */
 export const JALUR_SERTIFIKAT_UNDUH = (id: number): string => `/studio/sertifikat/${encodeURIComponent(String(id))}/unduh`;
+
+/** Worksheet form revisions (contract `docs/perintah-frontend-studio-formulir.md`, 11 Dec 2026). */
+export const JALUR_FORMULIR = {
+    daftar: '/studio/formulir',
+    detail: (dasar: string): string => `/studio/formulir/${encodeURIComponent(dasar)}`,
+    draf: (dasar: string): string => `/studio/formulir/${encodeURIComponent(dasar)}/draf`,
+    revisiBaru: '/studio/formulir/revisi-baru',
+    versi: (id: number): string => `/studio/formulir/versi/${encodeURIComponent(String(id))}`,
+    aksi: (id: number, aksi: 'jalur' | 'isi' | 'validasi' | 'ajukan' | 'simulasi' | 'aktifkan' | 'tolak' | 'tarik' | 'riwayat'): string =>
+        `/studio/formulir/versi/${encodeURIComponent(String(id))}/${aksi}`,
+};

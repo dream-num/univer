@@ -26,9 +26,11 @@ import type {
     ICatatPenetapan,
     IDaftarFitur,
     IDampakKemampuan,
+    IDetailFormulir,
     IEditSel,
     IFilterDaftar,
     IFiturSaklar,
+    IFormulirRingkas,
     IGambarLembar,
     IHalamanAlat,
     IHalamanSel,
@@ -41,22 +43,28 @@ import type {
     IHasilLogin,
     IHasilSimpanFitur,
     IHasilSimpanLangsung,
+    IHasilSimulasiFormulir,
     IHasilSuntingSel,
     IHasilUbahKemampuan,
     IHasilUjiAlur,
+    IHasilValidasiFormulir,
     IIsiAktifkanAcuan,
+    IIsiAktifkanFormulir,
     IIsiAlat,
     IIsiAlatStandar,
     IIsiFitur,
+    IIsiFormulir,
     IIsiGantiSandi,
     IIsiKemampuan,
     IIsiOrganisasi,
     IIsiPelanggan,
     IIsiPengguna,
+    IIsiRevisiBaruFormulir,
     IIsiSetujuiAkun,
     IIsiSetujuiPengajuan,
     IIsiSimpanLangsung,
     IIsiStandar,
+    IIsiSuntingJalurFormulir,
     IIsiSuntingSel,
     IIsiTambahKemampuan,
     IIsiUjiAlur,
@@ -87,6 +95,7 @@ import type {
     IRingkasanImpor,
     IRingkasanSimulasiAcuan,
     IRingkasanUjiAlur,
+    IRiwayatFormulir,
     IRiwayatSelAcuan,
     IRiwayatWorkbook,
     ISaranPelanggan,
@@ -94,6 +103,7 @@ import type {
     ISesiSimulasiAcuan,
     ISesiStudio,
     ISetujuiPenetapan,
+    ISimulasiFormulirStatus,
     ISkemaAcuan,
     IStandar,
     IStandarTertaut,
@@ -102,13 +112,15 @@ import type {
     IVersiAcuan,
     IVersiAcuanRingkas,
     IVersiAlurAcuan,
+    IVersiFormulir,
+    IVersiFormulirRingkas,
     IWorkbookDetail,
     IWorkbookRingkas,
     NilaiAngka,
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -259,6 +271,19 @@ export interface IStudioClient {
     /** `DELETE /studio/uji/alur`: removes the "DATA UJI" data of the lab only. */
     bersihkanUjiAlur: () => Promise<IHasilBersihUjiAlur>;
     /** `GET /studio/sertifikat/{id}/unduh`: the certificate PDF as bytes. */
+    daftarFormulir: () => Promise<IFormulirRingkas[]>;
+    detailFormulir: (dasar: string) => Promise<IDetailFormulir>;
+    versiFormulir: (id: number) => Promise<IVersiFormulir>;
+    buatDrafFormulir: (dasar: string, alasan: string) => Promise<IVersiFormulir>;
+    revisiBaruFormulir: (isi: IIsiRevisiBaruFormulir) => Promise<IVersiFormulir>;
+    suntingJalurFormulir: (id: number, isi: IIsiSuntingJalurFormulir) => Promise<IVersiFormulir>;
+    validasiFormulir: (id: number) => Promise<IHasilValidasiFormulir>;
+    ajukanFormulir: (id: number, alasan: string) => Promise<IVersiFormulir>;
+    simulasiFormulir: (id: number) => Promise<IHasilSimulasiFormulir>;
+    aktifkanFormulir: (id: number, isi: IIsiAktifkanFormulir) => Promise<IVersiFormulir>;
+    tolakFormulir: (id: number, alasan: string) => Promise<IVersiFormulir>;
+    tarikFormulir: (id: number, alasan: string) => Promise<IVersiFormulir>;
+    riwayatFormulir: (id: number) => Promise<IRiwayatFormulir>;
     unduhSertifikat: (id: number) => Promise<Blob>;
     /** `GET /data-acuan/paket`: the reference data packages of the lab (no schema). */
     paketAcuan: () => Promise<IPaketAcuan[]>;
@@ -1497,6 +1522,155 @@ export function parseHasilBersihUjiAlur(raw: unknown): IHasilBersihUjiAlur {
     return { dihapus, dilewati };
 }
 
+// ---------- Formulir ----------
+
+function strList(raw: unknown): string[] {
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function numRec(raw: unknown): Record<string, number> {
+    const out: Record<string, number> = {};
+    if (isRec(raw)) {
+        for (const [k, v] of Object.entries(raw)) {
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                out[k] = v;
+            }
+        }
+    }
+    return out;
+}
+
+export function parseVersiFormulirRingkas(raw: unknown, ctx: string): IVersiFormulirRingkas {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        nomor: reqNum(raw, 'nomor', ctx),
+        status: reqStr(raw, 'status', ctx),
+        isi_sha256: optStr(raw, 'isi_sha256', ctx),
+        berlaku_mulai: optStr(raw, 'berlaku_mulai', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        alasan: optStr(raw, 'alasan', ctx),
+        dasar_versi_id: optNum(raw, 'dasar_versi_id', ctx),
+        disahkan_pada: optStr(raw, 'disahkan_pada', ctx),
+    };
+}
+
+export function parseDaftarFormulir(raw: unknown): IFormulirRingkas[] {
+    if (!Array.isArray(raw)) {
+        throw kontrakGalat('data formulir bukan daftar');
+    }
+    return raw.map((r, i) => {
+        const ctx = `data[${i}]`;
+        if (!isRec(r)) {
+            throw kontrakGalat(`${ctx} bukan objek`);
+        }
+        return {
+            dasar: reqStr(r, 'dasar', ctx),
+            template_id: optStr(r, 'template_id', ctx),
+            kode_dokumen: optStr(r, 'kode_dokumen', ctx),
+            revisi: r.revisi === undefined || r.revisi === null ? null : String(r.revisi),
+            terverifikasi: r.terverifikasi === true,
+            ada_berkas: r.ada_berkas === true,
+            sumber_dibaca: reqStr(r, 'sumber_dibaca', ctx),
+            versi_berlaku: r.versi_berlaku === undefined || r.versi_berlaku === null ? null : parseVersiFormulirRingkas(r.versi_berlaku, `${ctx}.versi_berlaku`),
+            jumlah_draf: reqNum(r, 'jumlah_draf', ctx),
+            jumlah_diajukan: reqNum(r, 'jumlah_diajukan', ctx),
+        };
+    });
+}
+
+export function parseDetailFormulir(raw: unknown): IDetailFormulir {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data formulir bukan objek');
+    }
+    if (!Array.isArray(raw.versi)) {
+        throw kontrakGalat('data.versi bukan daftar');
+    }
+    return {
+        dasar: reqStr(raw, 'dasar', 'data'),
+        ada_berkas: raw.ada_berkas === true,
+        sudah_disemai: raw.sudah_disemai === true,
+        versi_berlaku_id: optNum(raw, 'versi_berlaku_id', 'data'),
+        versi: raw.versi.map((v, i) => parseVersiFormulirRingkas(v, `data.versi[${i}]`)),
+    };
+}
+
+function parseSimulasiStatus(raw: unknown): ISimulasiFormulirStatus {
+    if (!isRec(raw)) {
+        return { status: 'belum_ada', id: null, ringkasan: null, wajib_diakui: [] };
+    }
+    return {
+        status: typeof raw.status === 'string' ? raw.status : 'belum_ada',
+        id: typeof raw.id === 'number' ? raw.id : null,
+        ringkasan: isRec(raw.ringkasan) ? numRec(raw.ringkasan) : null,
+        wajib_diakui: strList(raw.wajib_diakui),
+    };
+}
+
+function parseIsiFormulir(raw: unknown): IIsiFormulir | null {
+    if (!isRec(raw) || !isRec(raw.peta) || !isRec(raw.draf)) {
+        return null;
+    }
+    return { peta: raw.peta, draf: raw.draf };
+}
+
+export function parseVersiFormulir(raw: unknown): IVersiFormulir {
+    const dasar = parseVersiFormulirRingkas(raw, 'data');
+    const r = raw as Rec;
+    return {
+        ...dasar,
+        dasar: optStr(r, 'dasar', 'data'),
+        isi_sha256_sekarang: reqStr(r, 'isi_sha256_sekarang', 'data'),
+        simulasi: parseSimulasiStatus(r.simulasi),
+        isi: parseIsiFormulir(r.isi),
+        galat_validasi: strList(r.galat_validasi),
+    };
+}
+
+export function parseHasilSimulasiFormulir(raw: unknown): IHasilSimulasiFormulir {
+    if (!isRec(raw)) {
+        throw kontrakGalat('data simulasi bukan objek');
+    }
+    const selisih: Record<string, string[]> = {};
+    const laporan = isRec(raw.laporan) && isRec(raw.laporan.selisih) ? raw.laporan.selisih : {};
+    for (const [k, v] of Object.entries(laporan)) {
+        selisih[k] = strList(v);
+    }
+    return {
+        id: reqNum(raw, 'id', 'data'),
+        isi_sha256: reqStr(raw, 'isi_sha256', 'data'),
+        ringkasan: numRec(raw.ringkasan),
+        wajib_diakui: strList(raw.wajib_diakui),
+        selisih,
+    };
+}
+
+export function parseRiwayatFormulir(raw: unknown): IRiwayatFormulir {
+    if (!isRec(raw) || !Array.isArray(raw.log) || !Array.isArray(raw.suntingan)) {
+        throw kontrakGalat('data riwayat formulir tidak lengkap');
+    }
+    return {
+        log: raw.log.filter(isRec).map((l, i) => ({
+            id: reqNum(l, 'id', `data.log[${i}]`),
+            aksi: reqStr(l, 'aksi', `data.log[${i}]`),
+            dari: optStr(l, 'dari', `data.log[${i}]`),
+            ke: optStr(l, 'ke', `data.log[${i}]`),
+            alasan: optStr(l, 'alasan', `data.log[${i}]`),
+            waktu: optStr(l, 'waktu', `data.log[${i}]`),
+        })),
+        suntingan: raw.suntingan.filter(isRec).map((x, i) => ({
+            id: reqNum(x, 'id', `data.suntingan[${i}]`),
+            jalur: reqStr(x, 'jalur', `data.suntingan[${i}]`),
+            lama: optStr(x, 'lama', `data.suntingan[${i}]`),
+            baru: optStr(x, 'baru', `data.suntingan[${i}]`),
+            alasan: optStr(x, 'alasan', `data.suntingan[${i}]`),
+            waktu: optStr(x, 'waktu', `data.suntingan[${i}]`),
+        })),
+    };
+}
+
 // ---------- client ----------
 
 export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
@@ -1908,6 +2082,62 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async bersihkanUjiAlur() {
             return parseHasilBersihUjiAlur(unwrapData(await kirimJson('DELETE', JALUR_UJI_ALUR)));
+        },
+
+        async daftarFormulir() {
+            return parseDaftarFormulir(unwrapData(await kirimJson('GET', JALUR_FORMULIR.daftar)));
+        },
+
+        async detailFormulir(dasar) {
+            return parseDetailFormulir(unwrapData(await kirimJson('GET', JALUR_FORMULIR.detail(dasar))));
+        },
+
+        async versiFormulir(id) {
+            return parseVersiFormulir(unwrapData(await kirimJson('GET', JALUR_FORMULIR.versi(id))));
+        },
+
+        async buatDrafFormulir(dasar, alasan) {
+            return parseVersiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.draf(dasar), { json: { alasan } })));
+        },
+
+        async revisiBaruFormulir(isi) {
+            return parseVersiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.revisiBaru, { json: isi })));
+        },
+
+        async suntingJalurFormulir(id, isi) {
+            return parseVersiFormulir(unwrapData(await kirimJson('PUT', JALUR_FORMULIR.aksi(id, 'jalur'), { json: isi })));
+        },
+
+        async validasiFormulir(id) {
+            const body = await kirimJson('POST', JALUR_FORMULIR.aksi(id, 'validasi'));
+            if (!isRec(body)) {
+                throw kontrakGalat('jawaban validasi bukan objek');
+            }
+            return { sah: body.sah === true, galat: strList(body.galat) };
+        },
+
+        async ajukanFormulir(id, alasan) {
+            return parseVersiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.aksi(id, 'ajukan'), { json: { alasan } })));
+        },
+
+        async simulasiFormulir(id) {
+            return parseHasilSimulasiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.aksi(id, 'simulasi'))));
+        },
+
+        async aktifkanFormulir(id, isi) {
+            return parseVersiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.aksi(id, 'aktifkan'), { json: isi })));
+        },
+
+        async tolakFormulir(id, alasan) {
+            return parseVersiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.aksi(id, 'tolak'), { json: { alasan } })));
+        },
+
+        async tarikFormulir(id, alasan) {
+            return parseVersiFormulir(unwrapData(await kirimJson('POST', JALUR_FORMULIR.aksi(id, 'tarik'), { json: { alasan } })));
+        },
+
+        async riwayatFormulir(id) {
+            return parseRiwayatFormulir(unwrapData(await kirimJson('GET', JALUR_FORMULIR.aksi(id, 'riwayat'))));
         },
 
         async unduhSertifikat(id) {

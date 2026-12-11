@@ -34,6 +34,7 @@ import type {
 } from '../../basics/interfaces/mutation-interface';
 import type { LocaleKey } from '../../locale/types';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
+import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertColMutation, InsertColMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveColMutation } from '../mutations/remove-row-col.mutation';
@@ -105,15 +106,21 @@ export const InsertRangeMoveRightCommand: ICommand = {
         const columnCount = worksheet.getColumnCount();
         const shift = range.endColumn - range.startColumn + 1;
         const shiftBand = { ...range, endColumn: columnCount - 1 };
-        const lastOccupiedColumn = getInsertRangeLastOccupiedIndex(worksheet, range, Dimension.COLUMNS);
-        let lastDestination = lastOccupiedColumn >= 0 ? lastOccupiedColumn + shift : -1;
+        let lastOccupiedColumn = getInsertRangeLastOccupiedIndex(worksheet, range, Dimension.COLUMNS);
         // The outer merge interceptor moves only merges entirely inside the shift band.
         for (const merge of worksheet.getMergeData()) {
             if (Rectangle.contains(shiftBand, merge)) {
-                lastDestination = Math.max(lastDestination, merge.endColumn + shift);
+                lastOccupiedColumn = Math.max(lastOccupiedColumn, merge.endColumn);
             }
         }
+        const getLastOccupiedColumn = sheetInterceptorService.fetchThroughInterceptors(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED);
+        lastOccupiedColumn = Math.min(
+            getLastOccupiedColumn(lastOccupiedColumn, { worksheet, range, shiftDimension: Dimension.COLUMNS }) ?? lastOccupiedColumn,
+            columnCount - 1
+        );
+        const lastDestination = lastOccupiedColumn >= 0 ? lastOccupiedColumn + shift : -1;
         const insertCount = Math.max(lastDestination - columnCount + 1, 0);
+        let removeEdgeColsMutation: IMutationInfo | null = null;
         if (insertCount > 0) {
             const width = worksheet.getColumnWidth(range.startColumn - 1);
             const insertParams: IInsertColMutationParams = {
@@ -129,7 +136,7 @@ export const InsertRangeMoveRightCommand: ICommand = {
             };
             // Appending preserves existing coordinates. The outer command handles the cell shift interceptors.
             redoMutations.push({ id: InsertColMutation.id, params: insertParams });
-            undoMutations.push({ id: RemoveColMutation.id, params: InsertColMutationUndoFactory(accessor, insertParams) });
+            removeEdgeColsMutation = { id: RemoveColMutation.id, params: InsertColMutationUndoFactory(accessor, insertParams) };
         }
 
         const { redo: insertRangeRedo, undo: insertRangeUndo } = buildInsertRangeMutations(
@@ -151,6 +158,10 @@ export const InsertRangeMoveRightCommand: ICommand = {
 
         redoMutations.unshift(...(sheetInterceptor.preRedos ?? []));
         undoMutations.unshift(...sheetInterceptor.undos);
+        if (removeEdgeColsMutation) {
+            // Undo reverses this list, so unshifting last removes appended edge columns after shifted items return.
+            undoMutations.unshift(removeEdgeColsMutation);
+        }
 
         // execute do mutations and add undo mutations to undo stack if completed
         const result = sequenceExecute(redoMutations, commandService);

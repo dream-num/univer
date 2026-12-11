@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Dimension, ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { CommandType, Dimension, ICommandService, IUndoRedoService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IMoveRangeMutationParams } from '../../mutations/move-range.mutation';
 import { MergeCellController } from '../../../controllers/merge-cell.controller';
@@ -372,5 +372,92 @@ describe('InsertRangeMoveDownCommand', () => {
         const move = redo.find(({ id }) => id === MoveRangeMutation.id)?.params as IMoveRangeMutationParams | undefined;
         expect(move?.toRange).toMatchObject({ startRow: 1, endRow: 4 });
         expect(move?.to.value?.[4]?.[0]?.v).toBe('bottom');
+    });
+
+    it('appends rows for INSERT_RANGE_LAST_OCCUPIED interceptors and removes edge rows after undo interceptors', async () => {
+        const bed = createCommandTestBed({
+            id: 'test',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', rowCount: 4, columnCount: 4, cellData: { 2: { 0: { v: 123 } } } } },
+        }, [[RefRangeService]]);
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        const order: string[] = [];
+        const customUndoMutation = {
+            id: 'test.mutation.restore-edge-item',
+            type: CommandType.MUTATION,
+            handler: () => {
+                order.push('restore-edge-item');
+                return true;
+            },
+        };
+        for (const command of [
+            InsertRangeMoveDownCommand,
+            InsertRowMutation,
+            RemoveRowMutation,
+            MoveRangeMutation,
+            SetRangeValuesMutation,
+            SetSelectionsOperation,
+            customUndoMutation,
+        ]) {
+            commands.registerCommand(command);
+        }
+
+        const interceptors = bed.get(SheetInterceptorService);
+        const occupiedDisposable = interceptors.intercept(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED, {
+            handler: (value, { range, shiftDimension }, next) => {
+                if (shiftDimension === Dimension.ROWS && range.startColumn <= 0 && range.endColumn >= 0 && range.startRow <= 3) {
+                    return next(Math.max(value ?? -1, 3));
+                }
+                return next(value);
+            },
+        });
+        onTestFinished(() => occupiedDisposable.dispose());
+
+        const commandDisposable = interceptors.interceptCommand({
+            getMutations: (command) => {
+                if (command.id !== InsertRangeMoveDownCommand.id) {
+                    return { redos: [], undos: [] };
+                }
+                return {
+                    redos: [],
+                    undos: [{ id: customUndoMutation.id, params: {} }],
+                };
+            },
+        });
+        onTestFinished(() => commandDisposable.dispose());
+
+        const removeListener = commands.onCommandExecuted((command) => {
+            if (command.id === RemoveRowMutation.id) {
+                order.push('remove-row');
+            }
+        });
+        onTestFinished(() => removeListener.dispose());
+
+        const worksheet = bed.sheet.getActiveSheet()!;
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(5);
+        expect(worksheet.getCellRaw(3, 0)?.v).toBe(123);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getRowCount()).toBe(4);
+        expect(order).toEqual(['restore-edge-item', 'remove-row']);
+
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getRowCount()).toBe(5);
+
+        // Disposing the interceptor restores cell-only expansion behavior.
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        occupiedDisposable.dispose();
+        expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(4);
     });
 });

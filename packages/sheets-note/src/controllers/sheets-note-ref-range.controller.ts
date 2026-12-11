@@ -16,9 +16,15 @@
 
 import type { IDisposable, IRange, Nullable } from '@univerjs/core';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
+import { Dimension, Disposable, ICommandService, Inject, sequenceExecuteAsync } from '@univerjs/core';
+import {
+    handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests,
+    INTERCEPTOR_POINT,
+    RefRangeService,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import type { ISheetNote } from '../models/sheets-note.model';
-import { Disposable, ICommandService, Inject, sequenceExecuteAsync } from '@univerjs/core';
-import { handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests, RefRangeService, SheetsSelectionsService } from '@univerjs/sheets';
 import { RemoveNoteMutation, UpdateNoteMutation, UpdateNotePositionMutation } from '../commands/mutations/note.mutation';
 import { SheetsNoteModel } from '../models/sheets-note.model';
 
@@ -30,11 +36,53 @@ export class SheetsNoteRefRangeController extends Disposable {
         @Inject(RefRangeService) private readonly _refRangeService: RefRangeService,
         @Inject(SheetsNoteModel) private readonly _sheetsNoteModel: SheetsNoteModel,
         @Inject(SheetsSelectionsService) private readonly _selectionManagerService: SheetsSelectionsService,
+        @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
         @ICommandService private readonly _commandService: ICommandService
     ) {
         super();
         this._initData();
         this._initRefRange();
+        this._initInsertRangeOccupiedInterceptor();
+    }
+
+    private _initInsertRangeOccupiedInterceptor() {
+        this.disposeWithMe(this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED, {
+            handler: (lastOccupied, { worksheet, range, shiftDimension }, next) => {
+                const notes = this._sheetsNoteModel.getSheetNotes(worksheet.getUnitId(), worksheet.getSheetId());
+                if (!notes?.size) {
+                    return next(lastOccupied);
+                }
+
+                let maxOccupied = lastOccupied ?? -1;
+                if (shiftDimension === Dimension.COLUMNS) {
+                    const columnCount = worksheet.getColumnCount();
+                    for (const note of notes.values()) {
+                        if (
+                            note.row >= range.startRow &&
+                            note.row <= range.endRow &&
+                            note.col >= range.startColumn &&
+                            note.col < columnCount
+                        ) {
+                            maxOccupied = Math.max(maxOccupied, note.col);
+                        }
+                    }
+                } else {
+                    const rowCount = worksheet.getRowCount();
+                    for (const note of notes.values()) {
+                        if (
+                            note.col >= range.startColumn &&
+                            note.col <= range.endColumn &&
+                            note.row >= range.startRow &&
+                            note.row < rowCount
+                        ) {
+                            maxOccupied = Math.max(maxOccupied, note.row);
+                        }
+                    }
+                }
+
+                return next(maxOccupied);
+            },
+        }));
     }
 
     private _getIdWithUnitId(unitId: string, subUnitId: string, row: number, col: number) {

@@ -15,11 +15,13 @@
  */
 
 import type { ICellData, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import { Dimension, ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { CommandType, Dimension, ICommandService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IMoveRangeMutationParams } from '../../mutations/move-range.mutation';
 import { MergeCellController } from '../../../controllers/merge-cell.controller';
 import { RefRangeService } from '../../../services/ref-range/ref-range.service';
+import { INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
+import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { AddWorksheetMergeMutation } from '../../mutations/add-worksheet-merge.mutation';
 import { InsertColMutation } from '../../mutations/insert-row-col.mutation';
 import { MoveRangeMutation } from '../../mutations/move-range.mutation';
@@ -243,5 +245,63 @@ describe('InsertRangeMoveRightCommand', () => {
         const move = redo.find(({ id }) => id === MoveRangeMutation.id)?.params as IMoveRangeMutationParams | undefined;
         expect(move?.toRange).toMatchObject({ startColumn: 1, endColumn: 4 });
         expect(move?.to.value?.[0]?.[4]?.v).toBe('right');
+    });
+
+    it('appends columns for INSERT_RANGE_LAST_OCCUPIED interceptors and removes edge columns after undo interceptors', async () => {
+        const { bed, commands, worksheet } = createSheet(4, { 0: { 2: { v: 123 } } });
+        const order: string[] = [];
+        const customUndoMutation = {
+            id: 'test.mutation.restore-edge-col-item',
+            type: CommandType.MUTATION,
+            handler: () => {
+                order.push('restore-edge-item');
+                return true;
+            },
+        };
+        commands.registerCommand(customUndoMutation);
+
+        const interceptors = bed.get(SheetInterceptorService);
+        const occupiedDisposable = interceptors.intercept(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED, {
+            handler: (value, { range, shiftDimension }, next) => {
+                if (shiftDimension === Dimension.COLUMNS && range.startRow <= 0 && range.endRow >= 0 && range.startColumn <= 3) {
+                    return next(Math.max(value ?? -1, 3));
+                }
+                return next(value);
+            },
+        });
+        onTestFinished(() => occupiedDisposable.dispose());
+
+        const commandDisposable = interceptors.interceptCommand({
+            getMutations: (command) => {
+                if (command.id !== InsertRangeMoveRightCommand.id) {
+                    return { redos: [], undos: [] };
+                }
+                return {
+                    redos: [],
+                    undos: [{ id: customUndoMutation.id, params: {} }],
+                };
+            },
+        });
+        onTestFinished(() => commandDisposable.dispose());
+
+        const removeListener = commands.onCommandExecuted((command) => {
+            if (command.id === RemoveColMutation.id) {
+                order.push('remove-col');
+            }
+        });
+        onTestFinished(() => removeListener.dispose());
+
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(5);
+        expect(worksheet.getCellRaw(0, 3)?.v).toBe(123);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(4);
+        expect(order).toEqual(['restore-edge-item', 'remove-col']);
+
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(5);
     });
 });

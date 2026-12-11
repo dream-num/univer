@@ -34,6 +34,7 @@ import type {
 } from '../../basics/interfaces/mutation-interface';
 import type { LocaleKey } from '../../locale/types';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
+import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertRowMutation, InsertRowMutationUndoFactory } from '../mutations/insert-row-col.mutation';
 import { RemoveRowMutation } from '../mutations/remove-row-col.mutation';
@@ -106,15 +107,21 @@ export const InsertRangeMoveDownCommand: ICommand = {
         const rowCount = worksheet.getRowCount();
         const shift = range.endRow - range.startRow + 1;
         const shiftBand = { ...range, endRow: rowCount - 1 };
-        const lastOccupiedRow = getInsertRangeLastOccupiedIndex(worksheet, range, Dimension.ROWS);
-        let lastDestination = lastOccupiedRow >= 0 ? lastOccupiedRow + shift : -1;
+        let lastOccupiedRow = getInsertRangeLastOccupiedIndex(worksheet, range, Dimension.ROWS);
         // The outer merge interceptor moves only merges entirely inside the shift band.
         for (const merge of worksheet.getMergeData()) {
             if (Rectangle.contains(shiftBand, merge)) {
-                lastDestination = Math.max(lastDestination, merge.endRow + shift);
+                lastOccupiedRow = Math.max(lastOccupiedRow, merge.endRow);
             }
         }
+        const getLastOccupiedRow = sheetInterceptorService.fetchThroughInterceptors(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED);
+        lastOccupiedRow = Math.min(
+            getLastOccupiedRow(lastOccupiedRow, { worksheet, range, shiftDimension: Dimension.ROWS }) ?? lastOccupiedRow,
+            rowCount - 1
+        );
+        const lastDestination = lastOccupiedRow >= 0 ? lastOccupiedRow + shift : -1;
         const insertCount = Math.max(lastDestination - rowCount + 1, 0);
+        let removeEdgeRowsMutation: IMutationInfo | null = null;
         if (insertCount > 0) {
             const height = worksheet.getRowManager().getRowHeight(range.startRow - 1);
             const insertParams: IInsertRowMutationParams = {
@@ -130,7 +137,7 @@ export const InsertRangeMoveDownCommand: ICommand = {
             };
             // Appending preserves existing coordinates. The outer command handles the cell shift interceptors.
             redoMutations.push({ id: InsertRowMutation.id, params: insertParams });
-            undoMutations.push({ id: RemoveRowMutation.id, params: InsertRowMutationUndoFactory(accessor, insertParams) });
+            removeEdgeRowsMutation = { id: RemoveRowMutation.id, params: InsertRowMutationUndoFactory(accessor, insertParams) };
         }
 
         const { redo: insertRangeRedo, undo: insertRangeUndo } = buildInsertRangeMutations(
@@ -153,6 +160,10 @@ export const InsertRangeMoveDownCommand: ICommand = {
 
         redoMutations.unshift(...(sheetInterceptor.preRedos ?? []));
         undoMutations.unshift(...sheetInterceptor.undos);
+        if (removeEdgeRowsMutation) {
+            // Undo reverses this list, so unshifting last removes appended edge rows after shifted items return.
+            undoMutations.unshift(removeEdgeRowsMutation);
+        }
 
         // execute do mutations and add undo mutations to undo stack if completed
         const result = sequenceExecute(redoMutations, commandService);

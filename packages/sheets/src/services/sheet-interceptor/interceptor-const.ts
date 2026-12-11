@@ -15,6 +15,7 @@
  */
 
 import type {
+    Dimension,
     ICellData,
     ICellDataForSheetInterceptor,
     ICellInterceptor,
@@ -30,6 +31,12 @@ export interface ICellContentLocation extends ISheetLocation {
     displayValue?: Pick<ICellData, 'v' | 't'> | null;
 }
 
+export interface IInsertRangeOccupiedContext {
+    worksheet: Worksheet;
+    range: IRange;
+    shiftDimension: Dimension;
+}
+
 const CELL_CONTENT = createInterceptorKey<ICellDataForSheetInterceptor, ICellContentLocation>('CELL_CONTENT') as ICellInterceptor<ICellDataForSheetInterceptor, ICellContentLocation>;
 const ROW_FILTERED = createInterceptorKey<boolean, ISheetRowLocation>('ROW_FILTERED');
 
@@ -37,6 +44,7 @@ export const INTERCEPTOR_POINT = {
     CELL_CONTENT,
     ROW_FILTERED,
     MERGE_REQUIRES_CONFIRMATION: createInterceptorKey<boolean, { worksheet: Worksheet; range: IRange }>('MERGE_REQUIRES_CONFIRMATION'),
+    INSERT_RANGE_LAST_OCCUPIED: createInterceptorKey<number, IInsertRangeOccupiedContext>('INSERT_RANGE_LAST_OCCUPIED'),
 };
 
 export enum InterceptCellContentPriority {

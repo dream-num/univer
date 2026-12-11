@@ -16,13 +16,15 @@
 
 import type { Dependency, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
 import type { IInsertColCommandParams, IInsertRowCommandParams, IRemoveColByRangeCommandParams, IRemoveRowByRangeCommandParams } from '@univerjs/sheets';
-import type { ISheetNote } from '../../models/sheets-note.model';
-import { Direction, ICommandService, ILogService, Inject, Injector, IUndoRedoService, IUniverInstanceService, LocaleType, LogLevel, Plugin, touchDependencies, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
+import { Direction, ICommandService, ILogService, Inject, Injector, IUndoRedoService, IUniverInstanceService, LocaleType, LogLevel, Plugin, RedoCommand, touchDependencies, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
 import {
     InsertColByRangeCommand,
     InsertColMutation,
+    InsertRangeMoveDownCommand,
+    InsertRangeMoveRightCommand,
     InsertRowByRangeCommand,
     InsertRowMutation,
+    MoveRangeMutation,
     RefRangeService,
     RemoveColByRangeCommand,
     RemoveColMutation,
@@ -33,7 +35,8 @@ import {
     SheetInterceptorService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import type { ISheetNote } from '../../models/sheets-note.model';
 import { SheetsNoteModel } from '../../models/sheets-note.model';
 import { SheetsNoteRefRangeController } from '../sheets-note-ref-range.controller';
 import { SheetsNoteResourceController } from '../sheets-note-resource.controller';
@@ -65,7 +68,7 @@ const TEST_WORKBOOK_DATA: IWorkbookData = {
     ],
 };
 
-export function createRefRangeTestBed() {
+export function createRefRangeTestBed(workbookData: IWorkbookData = TEST_WORKBOOK_DATA) {
     const univer = new Univer();
     const injector = univer.__getInjector();
     const get = injector.get.bind(injector);
@@ -109,10 +112,10 @@ export function createRefRangeTestBed() {
     }
 
     univer.registerPlugin(TestPlugin);
-    const sheet = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, TEST_WORKBOOK_DATA);
+    const sheet = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, workbookData);
 
     const univerInstanceService = get(IUniverInstanceService);
-    univerInstanceService.focusUnit('test');
+    univerInstanceService.focusUnit(workbookData.id);
 
     const logService = get(ILogService);
     logService.setLogLevel(LogLevel.SILENT);
@@ -252,6 +255,150 @@ describe('test note ref range controller', () => {
             expect(await commandService.executeCommand(UndoCommand.id)).toBeTruthy();
             expect(getNoteByPosition(3, 3)).toStrictEqual(D4CellNote);
             expect(getNoteByPosition(3, 2)).toBeUndefined();
+        });
+    });
+
+    describe('insert range edge expansion for notes', () => {
+        const flushAsyncWatchers = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+        function createEdgeNoteBed(sheets: IWorkbookData['sheets'], sheetOrder: string[] = ['sheet1']) {
+            const bed = createRefRangeTestBed({
+                id: unitId,
+                sheetOrder,
+                name: '',
+                appVersion: '0.15.4',
+                locale: LocaleType.EN_US,
+                styles: {},
+                sheets,
+            });
+            onTestFinished(() => bed.univer.dispose());
+            const commands = bed.get(ICommandService);
+            for (const command of [
+                InsertRangeMoveDownCommand,
+                InsertRangeMoveRightCommand,
+                InsertRowMutation,
+                InsertColMutation,
+                RemoveRowMutation,
+                RemoveColMutation,
+                MoveRangeMutation,
+                SetRangeValuesMutation,
+                SetSelectionsOperation,
+            ]) {
+                commands.registerCommand(command);
+            }
+            return {
+                bed,
+                commands,
+                model: bed.get(SheetsNoteModel),
+                worksheet: bed.sheet.getActiveSheet()!,
+            };
+        }
+
+        it('expands rows for a note on an empty bottom-edge cell on insert-down, undo, and redo', async () => {
+            const { commands, model, worksheet } = createEdgeNoteBed({
+                sheet1: { id: 'sheet1', rowCount: 4, columnCount: 4, cellData: { 2: { 0: { v: 123 } } } },
+            });
+            model.updateNote(unitId, 'sheet1', 3, 0, { id: 'note-a4', width: 160, height: 72, note: 'edge note', show: true });
+
+            expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            })).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(5);
+            expect(worksheet.getCellRaw(3, 0)?.v).toBe(123);
+            expect(model.getNote(unitId, 'sheet1', { row: 3, col: 0 })).toBeUndefined();
+            expect(model.getNote(unitId, 'sheet1', { row: 4, col: 0 })).toMatchObject({ id: 'note-a4', row: 4, col: 0, note: 'edge note', show: true });
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(4);
+            expect(worksheet.getCellRaw(2, 0)?.v).toBe(123);
+            expect(model.getNote(unitId, 'sheet1', { row: 4, col: 0 })).toBeUndefined();
+            expect(model.getNote(unitId, 'sheet1', { row: 3, col: 0 })).toMatchObject({ id: 'note-a4', row: 3, col: 0, note: 'edge note', show: true });
+
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(5);
+            expect(worksheet.getCellRaw(3, 0)?.v).toBe(123);
+            expect(model.getNote(unitId, 'sheet1', { row: 4, col: 0 })).toMatchObject({ id: 'note-a4', row: 4, col: 0, note: 'edge note', show: true });
+        });
+
+        it('expands columns for a note on an empty right-edge cell on insert-right, undo, and redo', async () => {
+            const { commands, model, worksheet } = createEdgeNoteBed({
+                sheet1: { id: 'sheet1', rowCount: 4, columnCount: 4, cellData: { 0: { 2: { v: 123 } } } },
+            });
+            model.updateNote(unitId, 'sheet1', 0, 3, { id: 'note-d1', width: 160, height: 72, note: 'edge col note', show: true });
+
+            expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            })).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getColumnCount()).toBe(5);
+            expect(worksheet.getCellRaw(0, 3)?.v).toBe(123);
+            expect(model.getNote(unitId, 'sheet1', { row: 0, col: 3 })).toBeUndefined();
+            expect(model.getNote(unitId, 'sheet1', { row: 0, col: 4 })).toMatchObject({ id: 'note-d1', row: 0, col: 4, note: 'edge col note', show: true });
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getColumnCount()).toBe(4);
+            expect(worksheet.getCellRaw(0, 2)?.v).toBe(123);
+            expect(model.getNote(unitId, 'sheet1', { row: 0, col: 4 })).toBeUndefined();
+            expect(model.getNote(unitId, 'sheet1', { row: 0, col: 3 })).toMatchObject({ id: 'note-d1', row: 0, col: 3, note: 'edge col note', show: true });
+
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getColumnCount()).toBe(5);
+            expect(worksheet.getCellRaw(0, 3)?.v).toBe(123);
+            expect(model.getNote(unitId, 'sheet1', { row: 0, col: 4 })).toMatchObject({ id: 'note-d1', row: 0, col: 4, note: 'edge col note', show: true });
+        });
+
+        it('keeps grid size unchanged when shifted notes stay inside the grid or sit outside the shift band', async () => {
+            const { commands, model, worksheet } = createEdgeNoteBed({
+                sheet1: { id: 'sheet1', rowCount: 10, columnCount: 10, cellData: { 2: { 0: { v: 123 } } } },
+            });
+            model.updateNote(unitId, 'sheet1', 3, 0, { id: 'note-in-grid', width: 160, height: 72, note: 'in' });
+            model.updateNote(unitId, 'sheet1', 9, 1, { id: 'note-other-col', width: 160, height: 72, note: 'side' });
+
+            expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            })).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(10);
+            expect(model.getNote(unitId, 'sheet1', { row: 4, col: 0 })?.id).toBe('note-in-grid');
+            expect(model.getNote(unitId, 'sheet1', { row: 9, col: 1 })?.id).toBe('note-other-col');
+        });
+
+        it('handles multi-row shifts, empty cell matrices, repeated shifts, and multi-sheet isolation', async () => {
+            const { commands, model, worksheet } = createEdgeNoteBed({
+                sheet1: { id: 'sheet1', rowCount: 4, columnCount: 4, cellData: {} },
+                sheet2: { id: 'sheet2', rowCount: 4, columnCount: 4, cellData: {} },
+            }, ['sheet1', 'sheet2']);
+            // Out-of-bounds corrupted note on sheet1 and edge note on sheet2 must not expand sheet1 on unrelated shift.
+            model.updateNote(unitId, 'sheet1', 10, 0, { id: 'note-oob', width: 160, height: 72, note: 'oob' });
+            model.updateNote(unitId, 'sheet2', 3, 0, { id: 'note-s2', width: 160, height: 72, note: 's2' });
+
+            expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            })).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(4);
+
+            // Add two valid notes in col A of sheet1 and shift by 2 rows, then undo/redo.
+            model.updateNote(unitId, 'sheet1', 2, 0, { id: 'note-a3', width: 160, height: 72, note: 'a3' });
+            model.updateNote(unitId, 'sheet1', 3, 0, { id: 'note-a4', width: 160, height: 72, note: 'a4' });
+            expect(await commands.executeCommand(InsertRangeMoveDownCommand.id, {
+                range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 },
+            })).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(6);
+            expect(model.getNote(unitId, 'sheet1', { row: 4, col: 0 })?.id).toBe('note-a3');
+            expect(model.getNote(unitId, 'sheet1', { row: 5, col: 0 })?.id).toBe('note-a4');
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            await flushAsyncWatchers();
+            expect(worksheet.getRowCount()).toBe(4);
+            expect(model.getNote(unitId, 'sheet1', { row: 2, col: 0 })?.id).toBe('note-a3');
+            expect(model.getNote(unitId, 'sheet1', { row: 3, col: 0 })?.id).toBe('note-a4');
         });
     });
 });

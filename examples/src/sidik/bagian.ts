@@ -35,6 +35,7 @@ export type KunciBagian =
     | 'ujiAlur'
     | 'sesiSertifikat'
     | 'formulir'
+    | 'rumus'
     | 'workbookAlat'
     | 'lembarHitung'
     | 'pengesahan'
@@ -69,6 +70,7 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'ujiAlur', label: 'Uji alur', siap: true, peran: 'super_admin' },
     { kunci: 'sesiSertifikat', label: 'Sesi & sertifikat', siap: true, peran: 'super_admin' },
     { kunci: 'formulir', label: 'Formulir lembar kerja', siap: true, peran: 'super_admin' },
+    { kunci: 'rumus', label: 'Rumus', siap: true, peran: 'super_admin' },
     { kunci: 'workbookAlat', label: 'Workbook alat', siap: true, izin: 'workbook.lihat' },
     { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: true },
     { kunci: 'pengesahan', label: 'Pengesahan', siap: true },

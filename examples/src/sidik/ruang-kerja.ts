@@ -64,6 +64,7 @@ import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { bukaDialogIsian } from './ui/dialog-isian';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
+import { createRumus } from './ui/rumus';
 import { createFormulir } from './ui/formulir';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
@@ -299,6 +300,11 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const rumus = createRumus({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+        onBuka: (kunci) => bukaBagian(kunci),
+    });
     const formulir = createFormulir({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
@@ -341,7 +347,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onSimpan: () => simpanVersiBaru(),
         onBukaProteksi: () => jalankanDiam(() => bukaProteksiAktif()),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, rumus, pengesahan, lembarHitung, pengaturan];
 
     // The stage sits next to the page in the content area; only one of them shows.
     panggung.el.hidden = true;
@@ -420,6 +426,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'saklarFitur':
                 tampilkanHalaman(fitur, cariBagian(kunci).label);
                 fitur.aktif();
+                break;
+            case 'rumus':
+                tampilkanHalaman(rumus, cariBagian(kunci).label);
+                rumus.aktif();
                 break;
             case 'ujiAlur':
                 tampilkanHalaman(ujiAlur, cariBagian(kunci).label);

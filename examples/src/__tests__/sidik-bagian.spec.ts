@@ -30,6 +30,7 @@ describe('Studio sections', () => {
             'Uji alur',
             'Sesi & sertifikat',
             'Formulir lembar kerja',
+            'Rumus',
             'Workbook alat',
             'Lembar Hitung',
             'Pengesahan',
@@ -39,7 +40,7 @@ describe('Studio sections', () => {
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaDataLain', 'standarAlat', 'saklarFitur', 'ujiAlur', 'sesiSertifikat', 'formulir', 'workbookAlat', 'lembarHitung', 'pengesahan', 'impor', 'pengaturan']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaDataLain', 'standarAlat', 'saklarFitur', 'ujiAlur', 'sesiSertifikat', 'formulir', 'rumus', 'workbookAlat', 'lembarHitung', 'pengesahan', 'impor', 'pengaturan']);
     });
 
     it('finds a section by key', () => {

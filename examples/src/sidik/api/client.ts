@@ -129,6 +129,8 @@ import type {
 } from './tipe';
 import { keNilaiSel, kePolos, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
+import type { IBarisGemini, IIsiGemini, IIsiVersiRumus, IRumus, ISetelanStudio, ISimulasiRumus, ITeksNotifikasi, IVersiAplikasi, IVersiRumus } from './setelan';
+import { JALUR_RUMUS, JALUR_SETELAN } from './setelan';
 import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SESI, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
@@ -288,6 +290,28 @@ export interface IStudioClient {
     daftarFitur: () => Promise<IDaftarFitur>;
     /** `PUT /studio/fitur`: replaces the whole list of features that are off; the reason goes to the audit trail. */
     simpanFitur: (isi: IIsiFitur) => Promise<IHasilSimpanFitur>;
+    /** `GET /studio/rumus`: the calibration formulas of the lab with the version in force. */
+    daftarRumus: () => Promise<IRumus[]>;
+    /** `GET /studio/rumus/{id}/versi`: the versions of one formula, newest first. */
+    versiRumus: (id: number) => Promise<IVersiRumus[]>;
+    /** `POST /studio/rumus/{id}/versi`: a new DRAFT version (never active at once). */
+    buatVersiRumus: (id: number, isi: IIsiVersiRumus) => Promise<IVersiRumus>;
+    /** `POST /studio/rumus/versi/{id}/simulasi`: dry run of the activation; writes nothing. */
+    simulasiVersiRumus: (id: number) => Promise<ISimulasiRumus>;
+    /** `POST /studio/rumus/versi/{id}/setujui`: activates a draft and closes the range of the version in force. */
+    setujuiVersiRumus: (id: number, alasan: string) => Promise<IVersiRumus>;
+    /** `POST /studio/rumus/versi/{id}/pulihkan`: rollback = copies an old version as a new draft. */
+    pulihkanVersiRumus: (id: number, berlakuDari: string, alasan: string) => Promise<IVersiRumus>;
+    /** `PATCH /studio/rumus/versi/{id}` with `status: arsip`: cancels a version that was never used. */
+    arsipkanVersiRumus: (id: number, alasan: string) => Promise<IVersiRumus>;
+    /** `GET /studio/setelan`: Gemini quota, minimum app version and notification texts. */
+    setelanStudio: () => Promise<ISetelanStudio>;
+    /** `PUT /studio/setelan/gemini`. */
+    simpanSetelanGemini: (isi: IIsiGemini) => Promise<void>;
+    /** `PUT /studio/setelan/versi`. */
+    simpanSetelanVersi: (aplikasi: 'lab' | 'studio', versiMinimum: string | null, wajibUpdate: boolean, alasan: string) => Promise<void>;
+    /** `PUT /studio/setelan/notifikasi`: an empty text goes back to the built-in text. */
+    simpanTeksNotifikasi: (kategori: string, judul: string | null, isi: string | null, alasan: string) => Promise<void>;
     /** `GET /studio/uji/alur`: the last result per profile with the summary. */
     laporanUjiAlur: () => Promise<ILaporanUjiAlur>;
     /** `POST /studio/uji/alur`: runs one profile (the server does one per call). 409 `uji_alur_sedang_jalan` while another run holds the lock. Safe to repeat, so a cold start is waited out. */
@@ -1195,6 +1219,94 @@ export function parseDaftarFitur(raw: unknown, ctx: string): IDaftarFitur {
         }
     }
     return { fitur, fitur_nonaktif: nonaktif };
+}
+
+function parseVersiRumus(raw: unknown, ctx: string): IVersiRumus {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    const pembuat = isRec(raw.pembuat) ? optStr(raw.pembuat, 'nama', `${ctx}.pembuat`) : null;
+    return {
+        id: reqNum(raw, 'id', ctx),
+        formula_id: reqNum(raw, 'formula_id', ctx),
+        nomor_versi: reqNum(raw, 'nomor_versi', ctx),
+        sumber: reqStr(raw, 'sumber', ctx),
+        status: reqStr(raw, 'status', ctx),
+        berlaku_dari: optStr(raw, 'berlaku_dari', ctx),
+        berlaku_sampai: optStr(raw, 'berlaku_sampai', ctx),
+        catatan: optStr(raw, 'catatan', ctx),
+        parameter: raw.parameter ?? null,
+        pembuat,
+    };
+}
+
+function parseRumus(raw: unknown, ctx: string): IRumus {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return {
+        id: reqNum(raw, 'id', ctx),
+        kode: reqStr(raw, 'kode', ctx),
+        nama: reqStr(raw, 'nama', ctx),
+        besaran: optStr(raw, 'besaran', ctx),
+        jumlah_versi: reqNum(raw, 'jumlah_versi', ctx),
+        versi_berlaku: raw.versi_berlaku === null || raw.versi_berlaku === undefined ? null : parseVersiRumus(raw.versi_berlaku, `${ctx}.versi_berlaku`),
+    };
+}
+
+function parseVersiAplikasi(raw: unknown, ctx: string): IVersiAplikasi {
+    if (!isRec(raw)) {
+        throw kontrakGalat(`${ctx} bukan objek`);
+    }
+    return { versi_minimum: optStr(raw, 'versi_minimum', ctx), wajib_update: raw.wajib_update === true };
+}
+
+function parseSetelanStudio(raw: unknown): ISetelanStudio {
+    if (!isRec(raw) || !isRec(raw.gemini) || !isRec(raw.gemini.setelan) || !isRec(raw.versi) || !Array.isArray(raw.notifikasi)) {
+        throw kontrakGalat('data setelan tanpa gemini, versi, dan notifikasi');
+    }
+    const setelan: Record<string, IBarisGemini> = {};
+    for (const [kunci, b] of Object.entries(raw.gemini.setelan)) {
+        if (!isRec(b)) {
+            throw kontrakGalat(`gemini.setelan.${kunci} bukan objek`);
+        }
+        const nilai = b.nilai;
+        const override = b.override;
+        if ((typeof nilai !== 'number' && typeof nilai !== 'boolean')
+            || (override !== null && typeof override !== 'number' && typeof override !== 'boolean')) {
+            throw kontrakGalat(`gemini.setelan.${kunci} nilai tidak dikenal`);
+        }
+        setelan[kunci] = { env: reqStr(b, 'env', kunci), override, nilai, sumber: reqStr(b, 'sumber', kunci) };
+    }
+    const notifikasi: ITeksNotifikasi[] = raw.notifikasi.map((n, i) => {
+        if (!isRec(n)) {
+            throw kontrakGalat(`notifikasi[${i}] bukan objek`);
+        }
+        return {
+            kategori: reqStr(n, 'kategori', `notifikasi[${i}]`),
+            variabel: parseDaftarTeks(n.variabel),
+            judul: optStr(n, 'judul', `notifikasi[${i}]`),
+            isi: optStr(n, 'isi', `notifikasi[${i}]`),
+        };
+    });
+    return {
+        gemini: { batas_bulanan_maks: reqNum(raw.gemini, 'batas_bulanan_maks', 'gemini'), setelan },
+        versi: { lab: parseVersiAplikasi(raw.versi.lab, 'versi.lab'), studio: parseVersiAplikasi(raw.versi.studio, 'versi.studio') },
+        notifikasi,
+    };
+}
+
+function parseSimulasiRumus(raw: unknown): ISimulasiRumus {
+    if (!isRec(raw) || typeof raw.dapat_disetujui !== 'boolean') {
+        throw kontrakGalat('simulasi rumus tanpa dapat_disetujui');
+    }
+    return {
+        dapat_disetujui: raw.dapat_disetujui,
+        pesan: optStr(raw, 'pesan', 'simulasi'),
+        ditutup_pada: optStr(raw, 'rentang_berlaku_ditutup_pada', 'simulasi'),
+        hasil_hitung_versi_berlaku: optNum(raw, 'hasil_hitung_memakai_versi_berlaku', 'simulasi') ?? 0,
+        catatan: optStr(raw, 'catatan', 'simulasi') ?? '',
+    };
 }
 
 export function parseHasilSimpanFitur(body: unknown): IHasilSimpanFitur {
@@ -2244,6 +2356,58 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async simpanFitur(isi) {
             return parseHasilSimpanFitur(await kirimJson('PUT', JALUR_FITUR, { json: isi }));
+        },
+
+        async daftarRumus() {
+            const raw = unwrapData(await kirimJson('GET', JALUR_RUMUS));
+            if (!Array.isArray(raw)) {
+                throw kontrakGalat('daftar rumus bukan larik');
+            }
+            return raw.map((r, i) => parseRumus(r, `rumus[${i}]`));
+        },
+
+        async versiRumus(id) {
+            const raw = unwrapData(await kirimJson('GET', `${JALUR_RUMUS}/${id}/versi`));
+            if (!Array.isArray(raw)) {
+                throw kontrakGalat('daftar versi rumus bukan larik');
+            }
+            return raw.map((r, i) => parseVersiRumus(r, `versi[${i}]`));
+        },
+
+        async buatVersiRumus(id, isi) {
+            return parseVersiRumus(unwrapData(await kirimJson('POST', `${JALUR_RUMUS}/${id}/versi`, { json: { sumber: 'kode', ...isi } })), 'versi');
+        },
+
+        async simulasiVersiRumus(id) {
+            return parseSimulasiRumus(unwrapData(await kirimJson('POST', `${JALUR_RUMUS}/versi/${id}/simulasi`)));
+        },
+
+        async setujuiVersiRumus(id, alasan) {
+            return parseVersiRumus(unwrapData(await kirimJson('POST', `${JALUR_RUMUS}/versi/${id}/setujui`, { json: { alasan } })), 'versi');
+        },
+
+        async pulihkanVersiRumus(id, berlakuDari, alasan) {
+            return parseVersiRumus(unwrapData(await kirimJson('POST', `${JALUR_RUMUS}/versi/${id}/pulihkan`, { json: { berlaku_dari: berlakuDari, alasan } })), 'versi');
+        },
+
+        async arsipkanVersiRumus(id, alasan) {
+            return parseVersiRumus(unwrapData(await kirimJson('PATCH', `${JALUR_RUMUS}/versi/${id}`, { json: { status: 'arsip', alasan } })), 'versi');
+        },
+
+        async setelanStudio() {
+            return parseSetelanStudio(unwrapData(await kirimJson('GET', JALUR_SETELAN)));
+        },
+
+        async simpanSetelanGemini(isi) {
+            await kirimJson('PUT', `${JALUR_SETELAN}/gemini`, { json: isi });
+        },
+
+        async simpanSetelanVersi(aplikasi, versiMinimum, wajibUpdate, alasan) {
+            await kirimJson('PUT', `${JALUR_SETELAN}/versi`, { json: { aplikasi, versi_minimum: versiMinimum, wajib_update: wajibUpdate, alasan } });
+        },
+
+        async simpanTeksNotifikasi(kategori, judul, isi, alasan) {
+            await kirimJson('PUT', `${JALUR_SETELAN}/notifikasi`, { json: { kategori, judul, isi, alasan } });
         },
 
         async laporanUjiAlur() {

@@ -39,6 +39,7 @@ import {
 } from '../pengaturan-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
+import { createSetelanStudio } from './setelan-studio';
 
 export interface IPengaturanOpsi {
     /** Host of the server, never a URL. */
@@ -50,7 +51,7 @@ export interface IPengaturanOpsi {
     bacaTema: () => ModeTema;
     onTema: (mode: ModeTema) => void;
     onKeluar: () => void;
-    client: Pick<IStudioClient, 'gantiSandi' | 'organisasi' | 'simpanOrganisasi' | 'unggahLogoOrganisasi' | 'hapusLogoOrganisasi'>;
+    client: Pick<IStudioClient, 'gantiSandi' | 'organisasi' | 'simpanOrganisasi' | 'unggahLogoOrganisasi' | 'hapusLogoOrganisasi' | 'setelanStudio' | 'simpanSetelanGemini' | 'simpanSetelanVersi' | 'simpanTeksNotifikasi'>;
     /** A 401 or a 426 moves the whole Studio to another screen. Returns true when it did. */
     tanganiKedaluwarsa: (error: unknown) => boolean;
 }
@@ -131,7 +132,8 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
     const kartuOrganisasi = el('div');
     const kartuLogo = el('div');
     const kartuSettings = el('div');
-    akar.append(kartuAkun, kartuOrganisasi, kartuLogo, kartuSettings, kartuTampilan, kartuServer);
+    const setelanStudio = createSetelanStudio({ client: opsi.client, tanganiKedaluwarsa: opsi.tanganiKedaluwarsa });
+    akar.append(kartuAkun, kartuOrganisasi, kartuLogo, kartuSettings, setelanStudio.el, kartuTampilan, kartuServer);
     const dialog = createPenampungDialog();
     const spanduk = el('p', 'sidik-kecil sidik-kartu-isi');
     spanduk.setAttribute('role', 'status');
@@ -508,6 +510,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         el: akar,
         perbarui(next) {
             state = next;
+            setelanStudio.perbarui(next);
             gambarAkun();
             gambarOrganisasi();
         },
@@ -515,9 +518,11 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             gambarTampilan();
             void muat();
             void muatOrganisasi();
+            setelanStudio.aktif();
         },
         dispose() {
             disposed = true;
+            setelanStudio.dispose?.();
             dialog.batalkanSemua();
         },
     };

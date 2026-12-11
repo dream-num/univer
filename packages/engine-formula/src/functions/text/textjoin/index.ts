@@ -86,12 +86,24 @@ export class Textjoin extends BaseFunction {
         let result = '';
 
         for (let i = 0; i < _textValues.length; i++) {
-            if (_textValues[i] !== null) {
-                result += _textValues[i];
+            const text = _textValues[i];
+
+            if (text !== null) {
+                if (result.length + text.length > 32767) {
+                    return this._createLengthError();
+                }
+
+                result += text;
             }
 
             if (i < _textValues.length - 1) {
-                result += delimiterValues[i % delimiterValues.length];
+                const delimiter = String(delimiterValues[i % delimiterValues.length]);
+
+                if (result.length + delimiter.length > 32767) {
+                    return this._createLengthError();
+                }
+
+                result += delimiter;
             }
         }
 
@@ -109,6 +121,10 @@ export class Textjoin extends BaseFunction {
 
     protected _createResult(value: string): BaseValueObject {
         return StringValueObject.create(value);
+    }
+
+    protected _createLengthError(): ErrorValueObject {
+        return ErrorValueObject.create(ErrorType.VALUE);
     }
 
     private _getDelimiterValues(delimiter: BaseValueObject): string[] | ErrorValueObject {
@@ -182,6 +198,10 @@ export class Textjoin extends BaseFunction {
 }
 
 export class ExcelTextjoin extends Textjoin {
+    protected override _createLengthError(): ErrorValueObject {
+        return ErrorValueObject.create(ErrorType.CALC);
+    }
+
     protected override _formatNumber(value: number): string {
         return formatExcelTextNumber(value);
     }

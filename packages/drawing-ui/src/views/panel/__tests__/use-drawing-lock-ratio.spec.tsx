@@ -277,13 +277,24 @@ describe.each([
         expect(updates[0][0].transform).toEqual({ width: 150 });
         updates.length = 0;
 
-        // 3. Unrelated update$ is ignored; rejected commit keeps checkbox aligned with store state.
+        // 3. Unrelated update$ is ignored; non-persisting hosts (e.g. Docs shape panel) keep toggled local lock so width/height update together.
         act(() => {
             drawingManagerService.updateNotification([{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'chart-1' }]);
         });
         expect(getLockRatioInput(el).checked).toBe(false);
 
         allowCommit = false;
+        act(() => {
+            getLockRatioInput(el).click();
+        });
+        expect(getLockRatioInput(el).checked).toBe(true);
+        updates.length = 0;
+
+        setInputValue(getNumberInput(el, 0), '300');
+        await waitForDebounce();
+        expect(updates[0][0].transform).toEqual({ width: 300, height: 100 });
+        updates.length = 0;
+
         act(() => {
             getLockRatioInput(el).click();
         });

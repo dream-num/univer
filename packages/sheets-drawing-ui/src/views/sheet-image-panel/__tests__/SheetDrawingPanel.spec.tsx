@@ -453,7 +453,7 @@ describe('SheetDrawingPanel', () => {
     it.each([
         { label: 'desktop', createPlugin: (injector: ReturnType<typeof createSheetsDrawingUiTestBed>['injector']) => injector.createInstance(UniverDrawingUIPlugin, {}) },
         { label: 'mobile', createPlugin: (injector: ReturnType<typeof createSheetsDrawingUiTestBed>['injector']) => injector.createInstance(UniverDrawingMobileUIPlugin, {}) },
-    ])('keeps the $label lock aspect ratio checkbox aligned with model and canvas when SetSheetDrawingCommand is rejected by permissions', async ({ createPlugin }) => {
+    ])('protects model and canvas when SetSheetDrawingCommand is rejected and blocks UI toggle when non-editable ($label)', async ({ createPlugin }) => {
         currentTestBed = createSheetsDrawingUiTestBed(undefined, [
             [IRenderManagerService, { useClass: TestRenderManagerService as never }],
             [IconManager],
@@ -500,17 +500,33 @@ describe('SheetDrawingPanel', () => {
             expect(lockInput).not.toBeNull();
             expect(lockInput.checked).toBe(true);
 
-            // Permission denied: command rejected -> model, canvas, and checkbox all stay locked (true).
+            // Non-editable manager blocks checkbox toggle before emitting updates.
+            drawingManagerService.setDrawingEditable(false);
+            await act(async () => {
+                lockInput.click();
+                await Promise.resolve();
+            });
+            expect(lockInput.checked).toBe(true);
+            expect(sheetDrawingService.getDrawingByParam(search)?.locks?.noChangeAspect).toBeUndefined();
+            expect(renderManagerService.scene.image.transformerConfig?.keepRatio).toBeUndefined();
+            drawingManagerService.setDrawingEditable(true);
+
+            // Permission denied: SetSheetDrawingCommand rejects mutation so model and canvas stay untouched.
             await act(async () => {
                 lockInput.click();
                 await Promise.resolve();
             });
             expect(sheetDrawingService.getDrawingByParam(search)?.locks?.noChangeAspect).toBeUndefined();
             expect(renderManagerService.scene.image.transformerConfig?.keepRatio).toBeUndefined();
+
+            // Re-enable permissions and refocus: toggling persists locks.noChangeAspect=false and Undo restores true.
+            blockDisposable.dispose();
+            await act(async () => {
+                drawingManagerService.focusDrawing([search]);
+                await Promise.resolve();
+            });
             expect(lockInput.checked).toBe(true);
 
-            // Re-enable permissions: toggling persists locks.noChangeAspect=false and Undo restores true.
-            blockDisposable.dispose();
             await act(async () => {
                 lockInput.click();
                 await Promise.resolve();

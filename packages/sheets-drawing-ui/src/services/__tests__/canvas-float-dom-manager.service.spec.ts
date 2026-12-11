@@ -16,7 +16,7 @@
 
 import type { IWorkbookData } from '@univerjs/core';
 import type { IDrawingJsonUndo1 } from '@univerjs/drawing';
-import type { IRender, Scene } from '@univerjs/engine-render';
+import type { Group, IRender, Scene } from '@univerjs/engine-render';
 import type { ISheetFloatDom } from '@univerjs/sheets-drawing';
 import type { IFloatDom, IFloatDomLayout } from '@univerjs/ui';
 import {
@@ -29,11 +29,20 @@ import {
     LifecycleStages,
     LocaleType,
     RedoCommand,
+    SheetTypes,
     UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch } from '@univerjs/drawing';
-import { IRenderManagerService, Rect, SHEET_VIEWPORT_KEY, SpreadsheetSkeleton, Vector2 } from '@univerjs/engine-render';
+import {
+    DeviceType,
+    IRenderManagerService,
+    PointerInput,
+    Rect,
+    SHEET_VIEWPORT_KEY,
+    SpreadsheetSkeleton,
+    Vector2,
+} from '@univerjs/engine-render';
 import {
     applySheetDrawingPlacement,
     DrawingApplyType,
@@ -2339,32 +2348,53 @@ it('preserves aspect ratio locks across hide/show, retains chart move/resize fla
     expect(chartRect.transformerConfig.rotateEnabled).toBe(false);
 
     // Real engine-render Transformer corner resize enforces per-object keepRatio without touching shared transformer.keepRatio.
-    const transformer = bed.render.scene.getTransformerByCreate() as unknown as {
-        keepRatio: boolean;
-        _startOffsetX: number;
-        _startOffsetY: number;
-        _startStateMap: Map<string, { left: number; top: number; width: number; height: number }>;
-        _getConfig: (object: unknown) => { keepRatio: boolean };
-        _moveFunc: (object: unknown, type: string, x: number, y: number, keepRatio: boolean) => void;
-    };
+    chartRect.transformerConfig = { ...chartRect.transformerConfig, resizeEnabled: true };
+    const transformer = bed.render.scene.getTransformerByCreate();
     expect(transformer.keepRatio).toBe(true);
-    expect(transformer._getConfig(chartRect).keepRatio).toBe(true);
-    expect(transformer._getConfig(rebuiltEmbedRect).keepRatio).toBe(false);
+
+    const makeAnchorEvent = (type: string, offsetX: number, offsetY: number) => {
+        const evt = Object.assign(new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            clientX: offsetX,
+            clientY: offsetY,
+            pointerId: 1,
+        }), {
+            currentState: null,
+            deviceType: DeviceType.Mouse,
+            inputIndex: PointerInput.LeftClick,
+            previousState: null,
+        });
+        Object.defineProperties(evt, {
+            offsetX: { value: offsetX },
+            offsetY: { value: offsetY },
+        });
+        return evt;
+    };
+
+    const dragRbAnchor = (rect: Rect, dx: number, dy: number) => {
+        const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${rect.oKey}`) as Group;
+        const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+        const startX = rect.left + rect.width;
+        const startY = rect.top + rect.height;
+        rbAnchor.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', startX, startY));
+        bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + dx / 2, startY + dy / 2));
+        bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + dx, startY + dy));
+        bed.render.scene.onPointerUp$.emitEvent(makeAnchorEvent('pointerup', startX + dx, startY + dy));
+    };
 
     const chartW0 = chartRect.width;
     const chartH0 = chartRect.height;
-    transformer._startOffsetX = chartRect.left + chartW0;
-    transformer._startOffsetY = chartRect.top + chartH0;
-    transformer._startStateMap.set(chartRect.oKey, { left: chartRect.left, top: chartRect.top, width: chartW0, height: chartH0 });
-    transformer._moveFunc(chartRect, '__SpreadsheetTransformerResizeRB__', chartRect.left + chartW0 + 100, chartRect.top + chartH0 + 10, true);
+    transformer.clearControls();
+    transformer.setSelectedControl(chartRect);
+    dragRbAnchor(chartRect as Rect, 100, 10);
     expect(chartRect.width / chartRect.height).toBeCloseTo(chartW0 / chartH0, 2);
 
     const embedW0 = rebuiltEmbedRect.width;
     const embedH0 = rebuiltEmbedRect.height;
-    transformer._startOffsetX = rebuiltEmbedRect.left + embedW0;
-    transformer._startOffsetY = rebuiltEmbedRect.top + embedH0;
-    transformer._startStateMap.set(rebuiltEmbedRect.oKey, { left: rebuiltEmbedRect.left, top: rebuiltEmbedRect.top, width: embedW0, height: embedH0 });
-    transformer._moveFunc(rebuiltEmbedRect, '__SpreadsheetTransformerResizeRB__', rebuiltEmbedRect.left + embedW0 + 100, rebuiltEmbedRect.top + embedH0 + 10, false);
+    transformer.clearControls();
+    transformer.setSelectedControl(rebuiltEmbedRect);
+    dragRbAnchor(rebuiltEmbedRect as Rect, 100, 10);
     expect(rebuiltEmbedRect.width / rebuiltEmbedRect.height).not.toBeCloseTo(embedW0 / embedH0, 1);
     expect(transformer.keepRatio).toBe(true);
 
@@ -2566,4 +2596,180 @@ it('applies an owner move constraint before pointerup and commits preview bounds
     expect(bed.drawings.getDrawingByParam(search)).toEqual(original);
     expect(await bed.commandService.executeCommand(RedoCommand.id)).toBe(true);
     expect(bed.drawings.getDrawingByParam(search)).toEqual(changed);
+});
+
+it.each(['unlocked', 'locked'] as const)('persists per-object locked and unlocked dimensions when dragging the %s corner handle in a mixed multi-selection', (grabbed) => {
+    const drawingA: ISheetFloatDom = {
+        ...applySheetDrawingPlacement(createAbsoluteChart('drawing-a', 'grid'), {
+            kind: SheetDrawingAnchorType.None,
+            left: 50,
+            top: 50,
+            width: 200,
+            height: 140,
+        }),
+        locks: { noChangeAspect: true },
+    };
+    const drawingB: ISheetFloatDom = {
+        ...applySheetDrawingPlacement(createAbsoluteChart('drawing-b', 'grid'), {
+            kind: SheetDrawingAnchorType.None,
+            left: 320,
+            top: 50,
+            width: 200,
+            height: 140,
+        }),
+        locks: { noChangeAspect: false },
+    };
+    const bed = createChartDrawingTestBed({
+        id: 'test',
+        name: 'Mixed lock multi-select',
+        appVersion: 'test',
+        locale: LocaleType.EN_US,
+        styles: {},
+        sheetOrder: ['grid'],
+        sheets: {
+            grid: { id: 'grid', name: 'Grid', type: SheetTypes.GRID, rowCount: 50, columnCount: 20, zoomRatio: 1 },
+        },
+    }, drawingA);
+    expect(bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+        unitId: 'test',
+        drawings: [drawingB],
+    })).toBe(true);
+    bed.activate('grid');
+
+    const rectA = bed.manager.getFloatDomInfo('drawing-a')!.rect as Rect;
+    const rectB = bed.manager.getFloatDomInfo('drawing-b')!.rect as Rect;
+    const transformer = bed.render.scene.getTransformerByCreate();
+    transformer.clearControls();
+    transformer.setSelectedControl(rectA);
+    transformer.setSelectedControl(rectB);
+
+    const grabbedRect = grabbed === 'locked' ? rectA : rectB;
+    const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${grabbedRect.oKey}`) as Group;
+    const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+    const makePointerEvent = (type: string, offsetX: number, offsetY: number) => {
+        const evt = Object.assign(new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            clientX: offsetX,
+            clientY: offsetY,
+            pointerId: 1,
+        }), {
+            currentState: null,
+            deviceType: DeviceType.Mouse,
+            inputIndex: PointerInput.LeftClick,
+            previousState: null,
+        });
+        Object.defineProperties(evt, {
+            offsetX: { value: offsetX },
+            offsetY: { value: offsetY },
+        });
+        return evt;
+    };
+
+    const startX = grabbedRect.left + grabbedRect.width;
+    const startY = grabbedRect.top + grabbedRect.height;
+    rbAnchor.onPointerDown$.emitEvent(makePointerEvent('pointerdown', startX, startY));
+    bed.render.scene.onPointerMove$.emitEvent(makePointerEvent('pointermove', startX + 40, startY + 4));
+    bed.render.scene.onPointerMove$.emitEvent(makePointerEvent('pointermove', startX + 80, startY + 8));
+    bed.render.scene.onPointerUp$.emitEvent(makePointerEvent('pointerup', startX + 80, startY + 8));
+
+    const persistedA = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'grid', drawingId: 'drawing-a' })!;
+    const persistedB = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'grid', drawingId: 'drawing-b' })!;
+    expect(persistedA.locks?.noChangeAspect).toBe(true);
+    expect(persistedA.transform!.width).toBeCloseTo(280, 1);
+    expect(persistedA.transform!.height).toBeCloseTo(196, 1);
+    expect(persistedB.locks?.noChangeAspect).toBe(false);
+    expect(persistedB.transform!.width).toBeCloseTo(280, 1);
+    expect(persistedB.transform!.height).toBeCloseTo(148, 1);
+
+    const saved = bed.save();
+    const savedResource = JSON.parse(saved.resources!.find((item) => item.name === 'SHEET_DRAWING_PLUGIN')!.data) as Record<string, { data: Record<string, ISheetFloatDom> }>;
+    expect(savedResource.grid.data['drawing-a'].transform!.width).toBeCloseTo(280, 1);
+    expect(savedResource.grid.data['drawing-a'].transform!.height).toBeCloseTo(196, 1);
+    expect(savedResource.grid.data['drawing-b'].transform!.width).toBeCloseTo(280, 1);
+    expect(savedResource.grid.data['drawing-b'].transform!.height).toBeCloseTo(148, 1);
+});
+
+it('preserves a custom Sheet FloatDOM render object factory keepRatio=false default across drag and lock undo', async () => {
+    const bed = createChartDrawingTestBed({
+        id: 'test',
+        name: 'Custom FloatDOM factory',
+        appVersion: 'test',
+        locale: LocaleType.EN_US,
+        styles: {},
+        sheetOrder: ['grid'],
+        sheets: {
+            grid: { id: 'grid', name: 'Grid', type: SheetTypes.GRID, rowCount: 50, columnCount: 20, zoomRatio: 1 },
+        },
+    });
+    const factoryDisposable = bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_DOM, ({ key, config }) => {
+        const rect = new Rect(key, config);
+        rect.transformerConfig = { ...rect.transformerConfig, keepRatio: false };
+        return rect;
+    });
+    onTestFinished(() => factoryDisposable.dispose());
+
+    const customDom: ISheetFloatDom = {
+        ...applySheetDrawingPlacement(createAbsoluteChart('custom-dom', 'grid'), {
+            kind: SheetDrawingAnchorType.None,
+            left: 50,
+            top: 50,
+            width: 200,
+            height: 140,
+        }),
+        drawingType: DrawingTypeEnum.DRAWING_DOM,
+        data: { kind: 'custom-widget' },
+    };
+    expect(bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+        unitId: 'test',
+        drawings: [customDom],
+    })).toBe(true);
+    bed.activate('grid');
+
+    const rect = bed.manager.getFloatDomInfo('custom-dom')!.rect as Rect;
+    expect(rect.transformerConfig?.keepRatio).toBe(false);
+
+    const transformer = bed.render.scene.getTransformerByCreate();
+    transformer.clearControls();
+    transformer.setSelectedControl(rect);
+    const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${rect.oKey}`) as Group;
+    const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+    const makePointerEvent = (type: string, offsetX: number, offsetY: number) => {
+        const evt = Object.assign(new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            clientX: offsetX,
+            clientY: offsetY,
+            pointerId: 1,
+        }), {
+            currentState: null,
+            deviceType: DeviceType.Mouse,
+            inputIndex: PointerInput.LeftClick,
+            previousState: null,
+        });
+        Object.defineProperties(evt, {
+            offsetX: { value: offsetX },
+            offsetY: { value: offsetY },
+        });
+        return evt;
+    };
+
+    const startX = rect.left + rect.width;
+    const startY = rect.top + rect.height;
+    rbAnchor.onPointerDown$.emitEvent(makePointerEvent('pointerdown', startX, startY));
+    bed.render.scene.onPointerMove$.emitEvent(makePointerEvent('pointermove', startX + 80, startY + 8));
+    bed.render.scene.onPointerUp$.emitEvent(makePointerEvent('pointerup', startX + 80, startY + 8));
+
+    const search = { unitId: 'test', subUnitId: 'grid', drawingId: 'custom-dom' };
+    expect(bed.drawings.getDrawingByParam(search)!.transform!.width).toBeCloseTo(280, 1);
+    expect(bed.drawings.getDrawingByParam(search)!.transform!.height).toBeCloseTo(148, 1);
+
+    expect(bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: 'test',
+        drawings: [{ ...search, locks: { noChangeAspect: true } }],
+    })).toBe(true);
+    expect(rect.transformerConfig?.keepRatio).toBe(true);
+
+    expect(await bed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+    expect(rect.transformerConfig?.keepRatio).toBe(false);
 });

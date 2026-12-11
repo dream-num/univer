@@ -269,6 +269,8 @@ export class Transformer extends Disposable implements ITransformerConfig {
 
     private _startOffsetX: number = -1;
     private _startOffsetY: number = -1;
+    private _anchorOriginOffsetX: number = -1;
+    private _anchorOriginOffsetY: number = -1;
 
     private _startStateMap = new Map<string, IAbsoluteTransform>();
 
@@ -747,6 +749,15 @@ export class Transformer extends Disposable implements ITransformerConfig {
         return false;
     }
 
+    private _isProportionalCornerResize(type: TransformerManagerType, keepRatio: boolean, isGroup: boolean): boolean {
+        return keepRatio
+            && type !== TransformerManagerType.RESIZE_CT
+            && type !== TransformerManagerType.RESIZE_CB
+            && type !== TransformerManagerType.RESIZE_LM
+            && type !== TransformerManagerType.RESIZE_RM
+            && !isGroup;
+    }
+
     private _anchorMoving(
         type: TransformerManagerType,
         moveOffsetX: number,
@@ -765,11 +776,10 @@ export class Transformer extends Disposable implements ITransformerConfig {
             return;
         }
 
-        const isGroup = applyObject instanceof Group;
-
         if (!isCropper) {
             transformObjects.forEach((moveObject) => {
-                this._moveFunc(moveObject, type, x, y, keepRatio, isCropper, isGroup);
+                const { keepRatio: objectKeepRatio } = this._getConfig(moveObject);
+                this._moveFunc(moveObject, type, x, y, objectKeepRatio, false, moveObject instanceof Group);
             });
             this._changing$.next({
                 objects: this._selectedObjectMap,
@@ -779,7 +789,7 @@ export class Transformer extends Disposable implements ITransformerConfig {
             });
         } else {
             // for cropper
-            this._moveFunc(applyObject, type, x, y, keepRatio, isCropper, isGroup);
+            this._moveFunc(applyObject, type, x, y, keepRatio, true, applyObject instanceof Group);
             this._changing$.next({
                 objects: new Map([[applyObject.oKey, applyObject]]) as Map<string, BaseObject>,
                 type: MoveObserverType.MOVING,
@@ -788,10 +798,8 @@ export class Transformer extends Disposable implements ITransformerConfig {
             });
         }
 
-        if (!(keepRatio && type !== TransformerManagerType.RESIZE_CT && type !== TransformerManagerType.RESIZE_CB && type !== TransformerManagerType.RESIZE_LM && type !== TransformerManagerType.RESIZE_RM && !isGroup)) {
-            this._startOffsetX = x;
-            this._startOffsetY = y;
-        }
+        this._startOffsetX = x;
+        this._startOffsetY = y;
     }
 
     private _moveFunc(moveObject: BaseObject, type: TransformerManagerType, x: number, y: number, keepRatio: boolean, isCropper: boolean = false, isGroup: boolean = false) {
@@ -799,9 +807,12 @@ export class Transformer extends Disposable implements ITransformerConfig {
         const originState = this._startStateMap.get(moveObject.oKey) || {};
         let state: ITransformState = {};
 
-        const { moveLeft, moveTop } = this._getMovePoint(x, y, moveObject);
+        const isProportionalCornerResize = this._isProportionalCornerResize(type, keepRatio, isGroup);
+        const { moveLeft, moveTop } = isProportionalCornerResize
+            ? this._getMovePoint(x, y, moveObject, this._anchorOriginOffsetX, this._anchorOriginOffsetY)
+            : this._getMovePoint(x, y, moveObject, this._startOffsetX, this._startOffsetY);
 
-        if (keepRatio && type !== TransformerManagerType.RESIZE_CT && type !== TransformerManagerType.RESIZE_CB && type !== TransformerManagerType.RESIZE_LM && type !== TransformerManagerType.RESIZE_RM && !isGroup) {
+        if (isProportionalCornerResize) {
             switch (type) {
                 case TransformerManagerType.RESIZE_LT:
                     state = this._resizeLeftTop(moveObject, moveLeft, moveTop, originState);
@@ -823,7 +834,13 @@ export class Transformer extends Disposable implements ITransformerConfig {
         moveObject.transformByState(this._applyRotationForResult(state, { left, top, width, height }, angle, isCropper));
     };
 
-    private _getMovePoint(x: number, y: number, moveObject: BaseObject) {
+    private _getMovePoint(
+        x: number,
+        y: number,
+        moveObject: BaseObject,
+        startOffsetX = this._startOffsetX,
+        startOffsetY = this._startOffsetY
+    ) {
         const { ancestorScaleX, ancestorScaleY } = this._scene;
         const { left, top, width, height, angle } = moveObject;
 
@@ -834,7 +851,7 @@ export class Transformer extends Disposable implements ITransformerConfig {
         const xyPoint = new Vector2(x, y);
         xyPoint.rotateByPoint(degToRad(-angle), centerPoint);
 
-        const startPoint = new Vector2(this._startOffsetX, this._startOffsetY);
+        const startPoint = new Vector2(startOffsetX, startOffsetY);
         startPoint.rotateByPoint(degToRad(-angle), centerPoint);
 
         const moveLeft = (xyPoint.x - startPoint.x) / ancestorScaleX;
@@ -1075,6 +1092,8 @@ export class Transformer extends Disposable implements ITransformerConfig {
                     const { offsetX: evtOffsetX, offsetY: evtOffsetY } = evt;
                     this._startOffsetX = evtOffsetX;
                     this._startOffsetY = evtOffsetY;
+                    this._anchorOriginOffsetX = evtOffsetX;
+                    this._anchorOriginOffsetY = evtOffsetY;
                     const topScene = this._getTopScene();
                     const { keepRatio, isCropper } = this._getConfig(applyObject);
                     const transformObjects = this._getTransformObjects('resizeEnabled');
@@ -1129,6 +1148,8 @@ export class Transformer extends Disposable implements ITransformerConfig {
                         topScene.resetCursor();
                         scrollTimer.dispose();
                         this._startStateMap.clear();
+                        this._anchorOriginOffsetX = -1;
+                        this._anchorOriginOffsetY = -1;
                         const { offsetX, offsetY } = event;
 
                         const objects = isCropper ? new Map([[applyObject.oKey, applyObject]]) : this._selectedObjectMap;

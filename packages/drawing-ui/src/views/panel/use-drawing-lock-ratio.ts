@@ -81,6 +81,7 @@ export function useDrawingLockRatio(drawingParam: IDrawingParam) {
             return;
         }
         const current = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId }) ?? drawingParam;
+        setState((prev) => ({ key: prev.key, lockRatio: value }));
         drawingManagerService.featurePluginUpdateNotification([{
             unitId,
             subUnitId,
@@ -91,11 +92,7 @@ export function useDrawingLockRatio(drawingParam: IDrawingParam) {
                 noChangeAspect: value,
             },
         }]);
-
-        const committed = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId });
-        const nextLockRatio = committed ? resolveLockRatio(committed) : value;
-        setState((prev) => ({ key: prev.key, lockRatio: nextLockRatio }));
-    }, [drawingId, drawingManagerService, drawingParam, drawingType, resolveLockRatio, subUnitId, unitId]);
+    }, [drawingId, drawingManagerService, drawingParam, drawingType, subUnitId, unitId]);
 
     return { lockRatio, handleLockRatioChange };
 }

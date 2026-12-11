@@ -345,7 +345,9 @@ function applySheetFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IF
         applySheetChartTransformerConfig(rect);
         defaultKeepRatio = SHEET_CHART_TRANSFORMER_CONFIG.keepRatio;
     }
-    setDrawingDefaultKeepRatio(rect, defaultKeepRatio);
+    if (defaultKeepRatio !== undefined) {
+        setDrawingDefaultKeepRatio(rect, defaultKeepRatio);
+    }
     syncDrawingKeepRatio(rect, floatDomParam);
 }
 

@@ -28,8 +28,11 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
+import { getDrawingShapeKeyByDrawingSearch } from '@univerjs/drawing';
 import {
     CanvasColorService,
+    DEFAULT_TRANSFORMER_CONFIG,
+    DRAWING_OBJECT_LAYER_INDEX,
     ICanvasColorService,
     IRenderManagerService,
     Rect,
@@ -347,6 +350,86 @@ it('preserves geometry and sibling locks on cell-anchored lock updates and targe
     expect(await bed.commandService.executeCommand(RedoCommand.id)).toBe(true);
     expect(bed.drawings.getDrawingByParam(search)!.locks).toEqual({ noMove: true, noChangeAspect: true });
     expect(bed.manager.getFloatDomInfo(search.drawingId)!.rect.transformerConfig.keepRatio).toBe(true);
+});
+
+it('preserves and restores aspect ratio locks for unregistered custom DRAWING_SHAPE renderers across rebuild, undo/redo, and reopen', async () => {
+    const bed = createChartDrawingTestBed();
+    bed.activate('grid');
+    const search = { unitId: 'test', subUnitId: 'grid', drawingId: 'pro-shape-1' };
+    const shapeKey = getDrawingShapeKeyByDrawingSearch(search);
+
+    // Mirror custom shape renderers that create an unregistered DRAWING_SHAPE
+    // with keepRatio=false and refresh transform in a microtask.
+    const mountCustomShape = (targetBed: ReturnType<typeof createChartDrawingTestBed>) => {
+        const param = targetBed.drawingManager.getDrawingByParam(search)!;
+        const shape = new Rect(shapeKey, {
+            left: param.transform?.left ?? 100,
+            top: param.transform?.top ?? 100,
+            width: param.transform?.width ?? 160,
+            height: param.transform?.height ?? 80,
+            transformerConfig: {
+                ...DEFAULT_TRANSFORMER_CONFIG,
+                keepRatio: false,
+                moveBoundaryEnabled: true,
+            },
+        });
+        targetBed.render.scene.addObject(shape, DRAWING_OBJECT_LAYER_INDEX);
+        targetBed.render.scene.attachTransformerTo(shape);
+        queueMicrotask(() => {
+            const latest = targetBed.drawingManager.getDrawingByParam(search);
+            if (latest) {
+                targetBed.drawingManager.refreshTransform([latest]);
+            }
+        });
+        return shape;
+    };
+
+    expect(bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+        unitId: 'test',
+        drawings: [{
+            ...createAbsoluteChart(search.drawingId, search.subUnitId),
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            anchorType: SheetDrawingAnchorType.None,
+        }],
+    })).toBe(true);
+
+    const shape1 = mountCustomShape(bed);
+    await Promise.resolve();
+    expect(shape1.transformerConfig.keepRatio).toBe(false);
+
+    // Lock aspect ratio via featurePluginUpdate$ (as DrawingTransform / MobileDrawingTransform does).
+    bed.drawingManager.featurePluginUpdateNotification([{
+        ...search,
+        drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+        locks: { noChangeAspect: true },
+    }]);
+    await Promise.resolve();
+    expect(shape1.transformerConfig.keepRatio).toBe(true);
+
+    // Simulate sheet switch / shape rebuild without calling setDrawingDefaultKeepRatio.
+    shape1.dispose();
+    const shape2 = mountCustomShape(bed);
+    await Promise.resolve();
+    expect(shape2.transformerConfig.keepRatio).toBe(true);
+
+    // Undo restores unregistered host default (false) on the rebuilt shape; Redo reapplies true.
+    expect(await bed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+    expect(shape2.transformerConfig.keepRatio).toBe(false);
+    expect(await bed.commandService.executeCommand(RedoCommand.id)).toBe(true);
+    expect(shape2.transformerConfig.keepRatio).toBe(true);
+
+    // Save & reopen preserves locks.noChangeAspect=true after refreshTransform and restores false on clear.
+    const reopened = createChartDrawingTestBed(bed.save());
+    reopened.activate('grid');
+    const reopenedShape = mountCustomShape(reopened);
+    await Promise.resolve();
+    expect(reopenedShape.transformerConfig.keepRatio).toBe(true);
+
+    expect(reopened.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+        unitId: 'test',
+        drawings: [{ ...search, locks: undefined }],
+    })).toBe(true);
+    expect(reopenedShape.transformerConfig.keepRatio).toBe(false);
 });
 
 describe('target-bound image insertion', () => {

@@ -117,8 +117,8 @@ export type {
     IDocLayoutStepResult,
 } from './services/doc-layout-executor.service';
 export type { IDocumentWordCommentRoot } from './services/doc-review.service';
-export { buildDocumentReviewActions, buildSuggestedDocumentEdit, checkDirectDocumentReviewEdit, DocReviewService, getDocumentReviewCardContent, getDocumentReviewTextEdit, getDocumentRevisionContent, isDocumentCommentReferenceArchived, matchesDocumentCommentReference, registerDocumentReviewCommentLookup, validateDocumentReviewSubmission } from './services/doc-review.service';
-export type { DocumentWriteMode, IDocumentReviewSubmission } from './services/doc-review.service';
+export { buildDocumentReviewActions, buildSuggestedDocumentEdit, checkDirectDocumentReviewEdit, DocReviewService, DocumentWriteMode, getDocumentReviewCardContent, getDocumentReviewTextEdit, getDocumentRevisionContent, isDocumentCommentReferenceArchived, matchesDocumentCommentReference, registerDocumentReviewCommentLookup, validateDocumentReviewSubmission } from './services/doc-review.service';
+export type { IDocumentReviewSubmission } from './services/doc-review.service';
 export {
     DOC_SELECTION_OPTION_PRESERVE_CARET,
     DocSelectionManagerService,

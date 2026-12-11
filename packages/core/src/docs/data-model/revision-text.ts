@@ -20,7 +20,14 @@ import { getDrawingTextSegmentId } from './drawing-text';
 import { getDeletedCellControlEffect, getTableFormatPositions, getTableResizeGroups } from './text-x/table-format-revision';
 import { DataStreamTreeTokenType } from './types';
 
-export type DocumentReviewView = 'allMarkup' | 'simpleMarkup' | 'current' | 'original';
+export const DocumentReviewView = {
+    ALL_MARKUP: 'allMarkup',
+    SIMPLE_MARKUP: 'simpleMarkup',
+    CURRENT: 'current',
+    ORIGINAL: 'original',
+} as const;
+
+export type DocumentReviewView = typeof DocumentReviewView[keyof typeof DocumentReviewView];
 
 function hasEntries(entries?: object): boolean {
     if (entries) {

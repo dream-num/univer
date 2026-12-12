@@ -53,7 +53,10 @@ export interface IDocumentLayoutApplyResult {
     requiresPageMaterialization?: boolean;
     didReplaceProtectedPages: boolean;
     requiresFullPublication?: true;
+    /** Content or layout changes that require repainting regardless of the draw bounds. */
     didAffectVisibleGeometry?: boolean;
+    /** First page whose geometry may affect the position of the remaining pages. */
+    firstChangedPageIndex?: number;
 }
 
 export interface IDocumentLayoutProgress {

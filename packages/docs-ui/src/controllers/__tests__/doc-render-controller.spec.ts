@@ -1836,10 +1836,13 @@ describe('doc render controller', () => {
     });
 
     it.each([
-        { direction: PageLayoutType.VERTICAL, visible: true },
-        { direction: PageLayoutType.HORIZONTAL, visible: true },
-        { direction: PageLayoutType.VERTICAL, visible: false },
-    ])('repaints changed paper beyond the materialized window only inside the draw bounds ($direction, $visible)', async ({ direction, visible }) => {
+        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'placeholder' },
+        { direction: PageLayoutType.HORIZONTAL, visible: true, delivery: 'placeholder' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'placeholder' },
+        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'reuse' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'reuse' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'full' },
+    ])('repaints paper inside the draw bounds ($direction, visible=$visible, $delivery)', async ({ direction, visible, delivery }) => {
         vi.useFakeTimers();
         const injector = new Injector([[LocaleService]]);
         const paragraph = 'Page\r';
@@ -1895,9 +1898,9 @@ describe('doc render controller', () => {
             vi.useRealTimers();
         });
         const generation = worker.start({ reason: 'initial' });
-        const range = { startPageIndex: 4, endPageIndex: 9 };
-        const packet = (count: number) => {
-            const { publication, progress } = worker.step(generation, Number.POSITIVE_INFINITY, undefined, range, {
+        const range = { startPageIndex: 4, endPageIndex: 8 };
+        const packet = (count: number, requestedRange = range) => {
+            const { publication, progress } = worker.step(generation, Number.POSITIVE_INFINITY, undefined, requestedRange, {
                 maxMaterializedPages: count,
                 maxPlaceholderPages: count,
             });
@@ -1907,9 +1910,21 @@ describe('doc render controller', () => {
             return { publication, progress: { ...progress, estimatedPageCount: 20 } };
         };
         const first = packet(11);
-        const second = packet(3);
+        // A full packet requested before scrolling can arrive outside the current window.
+        const second = packet(3, delivery === 'full' ? { startPageIndex: 11, endPageIndex: 15 } : range);
         main.beginExternalLayout({ reason: 'initial' });
         main.applyLayoutPublication(first.publication, first.progress, range);
+        if (delivery === 'reuse') {
+            // Reuse the first changed page from a previous delivery in this generation.
+            // The explicit pages that follow it are outside the draw bounds.
+            main.applyLayoutPublication({ ...second.publication, pages: second.publication.pages.slice(0, 1) }, {
+                ...second.progress,
+                publishedPageCount: 12,
+            }, range);
+            second.publication.pages = second.publication.pages.slice(1);
+            second.publication.reusedPages = [{ start: 11, end: 12, publicationRevision: second.progress.publicationRevision, offsetDelta: 1 }];
+            second.progress.publicationRevision++;
+        }
         const background = context.components.get(DOCS_VIEW_KEY.BACKGROUND);
         const mainComponent = context.mainComponent as Documents;
         mainComponent.pageLayoutType = direction;
@@ -1917,7 +1932,7 @@ describe('doc render controller', () => {
         const dirty = vi.spyOn(background, 'makeDirty');
         layoutExecutorService.startLayout.mockImplementation(async (identity) => {
             // The viewport moved while the packet was in flight. Only the cache covers page 12 horizontally.
-            viewBound.bottom = visible ? 10_000 : 8_400;
+            viewBound.bottom = visible ? 9_400 : 8_400;
             if (!vertical) {
                 viewBound.right = 6_400;
                 viewport.calcViewportInfo.mockImplementation(() => ({ viewBound, cacheBound: { ...viewBound, right: 7_400 } }));

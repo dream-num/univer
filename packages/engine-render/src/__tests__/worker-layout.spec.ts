@@ -3087,6 +3087,40 @@ describe('worker document layout session', () => {
         }
     });
 
+    it('drains the ordinary prefix without finalizing the last page until the completion step', () => {
+        mockWorkerCanvas();
+        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
+            body: {
+                paragraphs: [
+                    { startIndex: 1, paragraphId: 'a' },
+                    { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, injector.get(LocaleService));
+        try {
+            const generation = session.start({ reason: 'initial', layoutVersion: 'full' });
+            const progress = session.advance(generation, Number.POSITIVE_INFINITY);
+            const lastPage = { startPageIndex: 2, endPageIndex: 2 };
+            const limits = { maxMaterializedPages: 3, maxPlaceholderPages: 3 };
+            expect(progress).toMatchObject({ pageCount: 3, complete: false });
+            expect(session.shouldPublishPaginatedBatch(progress, lastPage, limits)).toBe(false);
+            const prefix = session.collectPublication(progress, lastPage, limits);
+            expect(prefix.progress).toMatchObject({ publishedPageCount: 2, complete: false });
+            expect(prefix.publication).toMatchObject({ kind: 'page', pages: [{ pageIndex: 0 }, { pageIndex: 1 }] });
+            expect(session.getPage(2)).toBeNull();
+
+            const final = session.publishBacklog(generation, lastPage, limits);
+            expect(final.progress).toMatchObject({ publishedPageCount: 3, complete: true });
+            expect(final.publication).toMatchObject({ kind: 'page', pages: [{ pageIndex: 2 }], completedLayoutVersion: 'full' });
+        } finally {
+            session.dispose();
+            injector.dispose();
+        }
+    });
+
     it('caps materialized and offscreen pages independently and drains the remaining stable pages in order', () => {
         mockWorkerCanvas();
         const model = createDocumentModelWithStyle('Text on another page.\r'.repeat(240), {});

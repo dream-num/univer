@@ -220,19 +220,13 @@ export class DocumentLayoutSession extends Disposable {
         return this._skeleton.stepIncrementalLayout(generation, budgetMs, maxWorkUnits);
     }
 
-    private _getBatchPageCount(progress: IDocumentLayoutProgress): number {
-        // Keep the final page for the completion packet unless the engine already published it.
-        const publishable = this._skeleton.getPublishablePageCount(progress.generation);
-        return Math.max(progress.publishedPageCount, Math.min(publishable, progress.pageCount - 1));
-    }
-
     /** Stop collecting slices when the next publication can unblock the viewport or fill a batch. */
     shouldPublishPaginatedBatch(
         progress: IDocumentLayoutProgress,
         range: IDocumentLayoutPageRange,
         limits: IDocumentLayoutPublicationLimits
     ): boolean {
-        const stablePageCount = this._getBatchPageCount(progress);
+        const stablePageCount = this._skeleton.getPaginatedBatchEnd(progress.generation);
         return stablePageCount > this._lastPublishedPageCount && (
             (this._lastPublishedPageCount <= range.endPageIndex && stablePageCount > range.startPageIndex) ||
             stablePageCount - this._lastPublishedPageCount >= (limits.maxPlaceholderPages ?? MAX_PAGES_PER_PUBLICATION)
@@ -365,7 +359,7 @@ export class DocumentLayoutSession extends Disposable {
         if (progress.mode === 'paginated' && !progress.didPublishAnchor && !progress.complete) {
             // A slice advances the engine's publication cursor independently of transport.
             // Drain the stable prefix without recomputing it or losing an earlier slice's pages.
-            const stablePageCount = this._getBatchPageCount(progress);
+            const stablePageCount = this._skeleton.getPaginatedBatchEnd(progress.generation);
             const batchEnd = this._getPageBatchEnd(stablePageCount, materializedPageRange, limits);
             while (progress.publishedPageCount < batchEnd) {
                 const next = this._skeleton.publishIncrementalLayoutBacklog(progress.generation);

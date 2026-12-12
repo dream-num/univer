@@ -1169,7 +1169,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
 
         const sizeChange = this._recalculateSizeBySkeleton(skeleton, progress);
-        const shouldRedraw = applyResult?.didAffectVisibleGeometry !== false || sizeChange.widthChanged || sizeChange.heightChanged;
+        const shouldRedraw = applyResult == null || applyResult.shouldRedraw || sizeChange.widthChanged || sizeChange.heightChanged;
         if (progress.complete) {
             this._completeLayoutPresentation(
                 unitId,
@@ -1208,7 +1208,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         skeleton: DocumentSkeleton,
         publication: Parameters<DocumentSkeleton['applyLayoutPublication']>[0] | null | undefined,
         progress: IDocumentLayoutProgress
-    ): ReturnType<DocumentSkeleton['applyLayoutPublication']> | null {
+    ): { requiresFullPublication?: boolean; didReplaceProtectedPages: boolean; shouldRedraw: boolean } | null {
         if (publication == null) {
             return null;
         }
@@ -1220,17 +1220,14 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 : undefined;
             const materializedPageRange = viewport?.range;
             const result = skeleton.applyLayoutPublication(publication, progress, materializedPageRange);
-            if (result.didAffectVisibleGeometry === false && publication.kind === 'page') {
-                // The first changed page starts at the same position before and after the patch.
-                // Only a change beyond the draw bounds can safely skip repainting the entire suffix.
-                result.didAffectVisibleGeometry = viewport == null ||
-                    publication.pages.some(({ pageIndex }) => pageIndex <= viewport.drawEndPageIndex) ||
-                    !!publication.reusedPages?.some(({ start }) => start <= viewport.drawEndPageIndex);
-            }
             if (result.requiresPageMaterialization && materializedPageRange) {
                 this._queueMaterializedPageRange(materializedPageRange);
             }
-            return result;
+            // The first changed page keeps its starting position. Later pages may shift.
+            const { requiresFullPublication, didReplaceProtectedPages, firstChangedPageIndex } = result;
+            const shouldRedraw = result.didAffectVisibleGeometry === true || viewport == null ||
+                (firstChangedPageIndex != null && firstChangedPageIndex <= viewport.drawEndPageIndex);
+            return { requiresFullPublication, didReplaceProtectedPages, shouldRedraw };
         } finally {
             this._docLayoutExecutorService.recordHydrationDuration(
                 unitId,

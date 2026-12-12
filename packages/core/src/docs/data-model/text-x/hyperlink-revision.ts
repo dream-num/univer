@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import type { ICustomRange, IDocumentBody, IDocumentFormatRevision, IDocumentRevisionSpan } from '../../../types/interfaces/i-document-data';
+import type {
+    ICustomRange,
+    IDocumentBody,
+    IDocumentFormatRevision,
+    IDocumentRevisionSpan,
+} from '../../../types/interfaces/i-document-data';
 import type { IRetainAction, TextXAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';

@@ -15,14 +15,31 @@
  */
 
 import type { DocumentDataModel, IDocumentBody } from '@univerjs/core';
-import { ColorKit, CustomRangeType, DocumentBlockRangeType, DocumentFlavor, SpacingRule, ThemeService } from '@univerjs/core';
+import {
+    ColorKit,
+    CustomRangeType,
+    DocumentBlockRangeType,
+    DocumentFlavor,
+    SpacingRule,
+    ThemeService,
+} from '@univerjs/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
 import { Vector2 } from '../../../../basics/vector2';
 import { CanvasColorService, ICanvasColorService } from '../../../../services/canvas-color.service';
 import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
-import { getDocumentReviewView, getDocumentRevisionLayout, getReviewMarkerInset, getRevisionThemeColors, projectDocumentRevisionBody, projectDocumentRevisionSnapshot, setDocumentReviewFilter, setDocumentReviewView, setDocumentRevisionAppearance } from '../revision-layout-projection';
+import {
+    getDocumentReviewView,
+    getDocumentRevisionLayout,
+    getReviewMarkerInset,
+    getRevisionThemeColors,
+    projectDocumentRevisionBody,
+    projectDocumentRevisionSnapshot,
+    setDocumentReviewFilter,
+    setDocumentReviewView,
+    setDocumentRevisionAppearance,
+} from '../revision-layout-projection';
 
 it('projects a pending callout background to its base in Original and keeps the live setting intact', () => {
     const body: IDocumentBody = {

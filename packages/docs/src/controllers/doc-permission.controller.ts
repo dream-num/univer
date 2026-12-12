@@ -52,7 +52,10 @@ import type {
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
 import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../commands/commands/core-editing.command';
 import { CreateHeaderFooterCommand } from '../commands/commands/create-header-footer.command';
-import { REVIEW_DOCUMENT_REVISION_COLLECTION_ID, ReviewDocumentRevisionCommand } from '../commands/commands/review-document-revision.command';
+import {
+    REVIEW_DOCUMENT_REVISION_COLLECTION_ID,
+    ReviewDocumentRevisionCommand,
+} from '../commands/commands/review-document-revision.command';
 import { SetDocumentPermissionCommand } from '../commands/commands/set-document-permission.command';
 import { SetDocumentPermissionsCommand } from '../commands/commands/set-document-permissions.command';
 import { SetSectionHeaderFooterLinkCommand } from '../commands/commands/set-section-header-footer-link.command';

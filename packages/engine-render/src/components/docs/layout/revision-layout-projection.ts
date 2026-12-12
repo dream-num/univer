@@ -14,9 +14,44 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, DocumentReviewView, IDocumentBody, IDocumentData, IDocumentReviewFilter, IDocumentReviewTextRun, IDocumentRevisionAuthor, ITables, ITextRun, ITextStyle, JSONXActions, ThemeService } from '@univerjs/core';
-import { BooleanNumber, ColorKit, getBodySliceForTextXAction, getDeletedCellControlEffect, getDocumentReviewTextRuns, getTableFormatPositions, getTableFormatRestorations, getTableResizeGroups, hashAlgorithm, JSONX, matchesDocumentReviewFilter, projectRemovedTableCell, restoreFormatActions, TextDecoration, TextX, TextXActionType, Tools } from '@univerjs/core';
-import type { IDocumentSkeletonCached, IDocumentSkeletonGlyph, IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type {
+    DocumentDataModel,
+    DocumentReviewView,
+    IDocumentBody,
+    IDocumentData,
+    IDocumentReviewFilter,
+    IDocumentReviewTextRun,
+    IDocumentRevisionAuthor,
+    ITables,
+    ITextRun,
+    ITextStyle,
+    JSONXActions,
+    ThemeService,
+} from '@univerjs/core';
+import {
+    BooleanNumber,
+    ColorKit,
+    getBodySliceForTextXAction,
+    getDeletedCellControlEffect,
+    getDocumentReviewTextRuns,
+    getTableFormatPositions,
+    getTableFormatRestorations,
+    getTableResizeGroups,
+    hashAlgorithm,
+    JSONX,
+    matchesDocumentReviewFilter,
+    projectRemovedTableCell,
+    restoreFormatActions,
+    TextDecoration,
+    TextX,
+    TextXActionType,
+    Tools,
+} from '@univerjs/core';
+import type {
+    IDocumentSkeletonCached,
+    IDocumentSkeletonGlyph,
+    IDocumentSkeletonPage,
+} from '../../../basics/i-document-skeleton-cached';
 import type { ICanvasColorService } from '../../../services/canvas-color.service';
 
 export interface IDocumentRevisionAppearance {

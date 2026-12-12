@@ -18,6 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'Revízia',
         panel: {
             allItems: 'Všetky komentáre a zmeny',
             empty: 'Žiadne komentáre ani zmeny',

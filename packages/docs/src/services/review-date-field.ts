@@ -15,7 +15,15 @@
  */
 
 import type { ICustomRange, IDocumentBody, TextXAction } from '@univerjs/core';
-import { BooleanNumber, CustomRangeType, DataStreamTreeTokenType, getDocumentTrackedChangeIds, getIntlLocaleTag, getStoredLocaleTag, TextX } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CustomRangeType,
+    DataStreamTreeTokenType,
+    getDocumentTrackedChangeIds,
+    getIntlLocaleTag,
+    getStoredLocaleTag,
+    TextX,
+} from '@univerjs/core';
 
 export function formatShortDateField(locale: string, date: Date, timeZone?: string): string {
     return new Intl.DateTimeFormat(getIntlLocaleTag(locale), {

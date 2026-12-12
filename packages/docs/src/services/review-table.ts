@@ -14,8 +14,30 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentBody, IDocumentFormatRevision, IDocumentRevisionAuthor, IDocumentRevisionUpdate, ITableFormatPositions, JSONXActions, TableFormatTarget } from '@univerjs/core';
-import { getRevisionUpdates, getRichTextEditPath, getTableFormatPositions, getTableFormatRestorations, getTableProperty, getTableResizeGroups, isTableFormatProperty, JSON1, JSONX, TextX, TextXActionType, Tools } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IDocumentBody,
+    IDocumentFormatRevision,
+    IDocumentRevisionAuthor,
+    IDocumentRevisionUpdate,
+    ITableFormatPositions,
+    JSONXActions,
+    TableFormatTarget,
+} from '@univerjs/core';
+import {
+    getRevisionUpdates,
+    getRichTextEditPath,
+    getTableFormatPositions,
+    getTableFormatRestorations,
+    getTableProperty,
+    getTableResizeGroups,
+    isTableFormatProperty,
+    JSON1,
+    JSONX,
+    TextX,
+    TextXActionType,
+    Tools,
+} from '@univerjs/core';
 
 type Path = (string | number)[];
 interface IOwner {

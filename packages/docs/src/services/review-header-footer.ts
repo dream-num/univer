@@ -14,8 +14,28 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, IDocumentRevisionAuthor, IHeaderData, ISectionBreak, JSONXActions, SectionHeaderFooterReferenceKey, TextXAction } from '@univerjs/core';
-import { BooleanNumber, DocumentFlavor, getRevisionUpdates, JSON1, JSONX, resolveSectionHeaderFooterReference, TextX, TextXActionType, Tools, trackDocumentTextActions, UpdateDocsAttributeType } from '@univerjs/core';
+import type {
+    IDocumentData,
+    IDocumentRevisionAuthor,
+    IHeaderData,
+    ISectionBreak,
+    JSONXActions,
+    SectionHeaderFooterReferenceKey,
+    TextXAction,
+} from '@univerjs/core';
+import {
+    BooleanNumber,
+    DocumentFlavor,
+    getRevisionUpdates,
+    JSON1,
+    JSONX,
+    resolveSectionHeaderFooterReference,
+    TextX,
+    TextXActionType,
+    Tools,
+    trackDocumentTextActions,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
 import { getEmptyHeaderFooterBody } from '../utils/header-footer-body';
 import { buildLinkActions, buildUnlinkActions } from '../utils/section-header-footer-link';
 import { getTopLevelSectionBreaks } from '../utils/sections';

@@ -19,7 +19,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vit
 import type { IDocDrawingBase, IDocumentBody, IDocumentData } from '../../../types/interfaces/i-document-data';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
-import { CustomRangeType, DocStyleType, DocumentFlavor, PositionedObjectLayoutType } from '../../../types/interfaces/i-document-data';
+import {
+    CustomRangeType,
+    DocStyleType,
+    DocumentFlavor,
+    PositionedObjectLayoutType,
+} from '../../../types/interfaces/i-document-data';
 import { DrawingTypeEnum } from '../../../types/interfaces/i-drawing';
 import { DocumentDataModel } from '../document-data-model';
 import { getDrawingTextSegmentId } from '../drawing-text';

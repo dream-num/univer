@@ -16,11 +16,24 @@
 
 import { describe, expect, it } from 'vitest';
 import type { IDocumentBody, IDocumentFormatRevision, ITable, ITableCell } from '../../../../types/interfaces';
-import { CustomRangeType, ObjectRelativeFromH, ObjectRelativeFromV, TableAlignmentType, TableRowHeightRule, TableSizeType, TableTextWrapType } from '../../../../types/interfaces';
+import {
+    CustomRangeType,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    TableAlignmentType,
+    TableRowHeightRule,
+    TableSizeType,
+    TableTextWrapType,
+} from '../../../../types/interfaces';
 import { getDocumentReviewCardGroups, getDocumentReviewedText } from '../../revision-text';
 import { DataStreamTreeTokenType as Token } from '../../types';
 import { buildDocumentRevisionDecision } from '../document-revision';
-import { getMergedCellDeletionIds, getTableFormatPositions, getTableFormatRestorations, projectRemovedTableCell } from '../table-format-revision';
+import {
+    getMergedCellDeletionIds,
+    getTableFormatPositions,
+    getTableFormatRestorations,
+    projectRemovedTableCell,
+} from '../table-format-revision';
 import { TextX } from '../text-x';
 
 const author = { id: 'alice', name: 'Alice' };

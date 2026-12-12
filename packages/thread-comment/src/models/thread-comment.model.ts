@@ -17,10 +17,12 @@
 import type { Nullable } from '@univerjs/core';
 import {
     Disposable,
+    ILogService,
     Inject,
     IUniverInstanceService,
     LifecycleService,
     LifecycleStages,
+    Optional,
     UniverInstanceType,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
@@ -158,7 +160,8 @@ export class ThreadCommentModel extends Disposable {
     constructor(
         @Inject(IThreadCommentDataSourceService) private readonly _dataSourceService: IThreadCommentDataSourceService,
         @Inject(LifecycleService) private readonly _lifecycleService: LifecycleService,
-        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService
+        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
+        @Optional(ILogService) private readonly _logService?: ILogService
     ) {
         super();
 
@@ -190,7 +193,7 @@ export class ThreadCommentModel extends Disposable {
                 this._tasks = [];
                 taskMap.forEach((subUnitMap, unitId) => {
                     subUnitMap.forEach((threadIds, subUnitId) => {
-                        this.syncThreadComments(unitId, subUnitId, Array.from(threadIds));
+                        this._syncInBackground(unitId, subUnitId, Array.from(threadIds));
                     });
                 });
             }
@@ -313,6 +316,13 @@ export class ThreadCommentModel extends Disposable {
         }
     }
 
+    private _syncInBackground(unitId: string, subUnitId: string, threadIds: string[]) {
+        this.syncThreadComments(unitId, subUnitId, threadIds).catch(() => {
+            // Data source errors may contain comment text or other private data.
+            this._logService?.warn('[ThreadCommentModel] Background comment sync failed.');
+        });
+    }
+
     async syncThreadComments(unitId: string, subUnitId: string, threadIds: string[]) {
         if (this._lifecycleService.stage < LifecycleStages.Rendered) {
             this._tasks.push({ unitId, subUnitId, threadIds });
@@ -428,7 +438,7 @@ export class ThreadCommentModel extends Disposable {
         }
 
         if (shouldSync) {
-            this.syncThreadComments(unitId, subUnitId, [comment.threadId]);
+            this._syncInBackground(unitId, subUnitId, [comment.threadId]);
         }
         return true;
     }

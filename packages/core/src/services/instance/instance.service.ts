@@ -136,11 +136,14 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
     override dispose(): void {
         super.dispose();
 
+        const unitIds = Array.from(this._unitsByType.values()).flatMap((units) => units.map((unit) => unit.getUnitId()));
+        unitIds.forEach((unitId) => this.disposeUnit(unitId));
+
+        this._unitDisposed$.complete();
         this._focused$.complete();
         this._currentUnits$.complete();
         this._unitAdded$.complete();
 
-        this._currentUnits.forEach((unit) => unit?.dispose());
         this._currentUnits.clear();
         this._unitsByType.clear();
         this._unitCreateOptions.clear();

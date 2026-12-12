@@ -15,7 +15,17 @@
  */
 
 import type { DocumentDataModel, ICommand } from '@univerjs/core';
-import { BuildTextUtils, CommandType, CustomRangeType, getBodySlice, ICommandService, IUniverInstanceService, JSONX, TextX, UniverInstanceType } from '@univerjs/core';
+import {
+    BuildTextUtils,
+    CommandType,
+    CustomRangeType,
+    getBodySlice,
+    ICommandService,
+    IUniverInstanceService,
+    JSONX,
+    TextX,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DocSelectionManagerService, replaceSelectionFactory } from '@univerjs/docs';
 import { DocHyperLinkCommandId } from '@univerjs/docs-hyper-link';
 import { getDocHyperLinkTargetProperties } from '../../utils/hyper-link-target';

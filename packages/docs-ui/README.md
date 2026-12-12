@@ -37,10 +37,6 @@ univer.registerPlugin(UniverDocsUIPlugin);
 ## Integration Notes
 
 - Import `@univerjs/docs-ui/facade` when using this package through Univer Facade APIs.
-- The Review ribbon filters changes by author and insertion or deletion. Accept and Reject move to the next visible change. Their menus also handle a single change or the displayed set. The Reviewing Pane uses the same filters.
-- In the document body, Enter creates a paragraph, Shift+Enter inserts a manual line break, and Ctrl+Enter (Command+Enter on macOS) inserts a manual page break. Tab inserts a tab in ordinary text. Lists and tables keep their contextual Tab behavior.
-- In the Review panel, focus a change and press the Up or Down arrow key to move between visible revisions. The editor selects the text or deletion anchor in its own story, including imported header and footer changes.
-- Expand the DOCX compatibility report in the Review panel to see which source items require review in Word and where they occur in the original file.
 
 ## Resources
 

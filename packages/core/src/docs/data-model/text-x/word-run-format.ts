@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentFormatRevision, IDocumentRevisionAuthor, IDocumentRevisionSpan } from '../../../types/interfaces/i-document-data';
+import type {
+    IDocumentBody,
+    IDocumentFormatRevision,
+    IDocumentRevisionAuthor,
+    IDocumentRevisionSpan,
+} from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';

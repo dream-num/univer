@@ -17,7 +17,22 @@
 // @vitest-environment node
 
 import type { IDocumentBody, IDocumentInsertRevision, Univer } from '@univerjs/core';
-import { BlockType, ColumnSeparatorType, CustomRangeType, DataStreamTreeTokenType, DocumentFlavor, DrawingTypeEnum, IResourceManagerService, ObjectRelativeFromH, ObjectRelativeFromV, PageOrientType, PositionedObjectLayoutType, SectionType, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import {
+    BlockType,
+    ColumnSeparatorType,
+    CustomRangeType,
+    DataStreamTreeTokenType,
+    DocumentFlavor,
+    DrawingTypeEnum,
+    IResourceManagerService,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PageOrientType,
+    PositionedObjectLayoutType,
+    SectionType,
+    UniverInstanceType,
+    UserManagerService,
+} from '@univerjs/core';
 import { UnitAction } from '@univerjs/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DocReviewService, getDocumentRevisionContent } from '../../services/doc-review.service';

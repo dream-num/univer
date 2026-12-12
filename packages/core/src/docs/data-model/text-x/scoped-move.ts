@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentRevision, IDocumentRevisionSpan } from '../../../types/interfaces/i-document-data';
+import type {
+    IDocumentBody,
+    IDocumentRevision,
+    IDocumentRevisionSpan,
+} from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';

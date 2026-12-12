@@ -71,16 +71,34 @@ import {
     trackWordRunFormatting,
     withoutRevisionUpdates,
 } from '@univerjs/core';
-import { getDocumentReviewFilter, getDocumentReviewView, IRenderManagerService, setDocumentReviewFilter, setDocumentReviewView } from '@univerjs/engine-render';
+import {
+    getDocumentReviewFilter,
+    getDocumentReviewView,
+    IRenderManagerService,
+    setDocumentReviewFilter,
+    setDocumentReviewView,
+} from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
 import { DocSkeletonManagerService } from './doc-skeleton-manager.service';
 import { DocTextResolverService } from './doc-text-resolver.service';
 import { refreshAcceptedDateField } from './review-date-field';
-import { buildHeaderFooterOptionEdit, getHeaderFooterFormatEdit, isEmptyHeaderFooterCreation, isReviewHeaderFooterLink } from './review-header-footer';
+import {
+    buildHeaderFooterOptionEdit,
+    getHeaderFooterFormatEdit,
+    isEmptyHeaderFooterCreation,
+    isReviewHeaderFooterLink,
+} from './review-header-footer';
 import { getReviewNoteResources, noteResourceActions, trackedNoteResource } from './review-notes';
 import { getReviewDrawingLayout } from './review-picture-layout';
 import { getTableFormatEdit, rejectTableFormat, reviewCompetingResizes, trackTableFormatEdit } from './review-table';
-import { deletedRowRequest, getInsertedTableRows, removeRevisedCell, removeRevisedRows, trackDeletedRows, trackInsertedRows } from './review-table-rows';
+import {
+    deletedRowRequest,
+    getInsertedTableRows,
+    removeRevisedCell,
+    removeRevisedRows,
+    trackDeletedRows,
+    trackInsertedRows,
+} from './review-table-rows';
 
 export const REVIEW_DOCUMENT_REVISION_COMMAND_ID = 'doc.command.review-revision';
 

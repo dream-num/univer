@@ -16,11 +16,28 @@
 
 import type { DocumentDataModel } from '@univerjs/core';
 import type { IDocReviewCommentsPanelProps, IDocReviewReplyEditorProps } from '@univerjs/docs-ui';
-import { BuildTextUtils, CustomDecorationType, DOCS_COMMENT_EDITOR_UNIT_ID_KEY, ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import {
+    BuildTextUtils,
+    CustomDecorationType,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
+    ICommandService,
+    Injector,
+    IPermissionService,
+    isInternalEditorID,
+    IUniverInstanceService,
+    LocaleService,
+    UniverInstanceType,
+    UserManagerService,
+} from '@univerjs/core';
 import { DocReviewService, DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor, ThreadCommentAnchorKind, ThreadCommentModel } from '@univerjs/thread-comment';
-import { ThreadCommentDraftService, ThreadCommentEditor, ThreadCommentPanel, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
+import {
+    ThreadCommentDraftService,
+    ThreadCommentEditor,
+    ThreadCommentPanel,
+    ThreadCommentPanelService,
+} from '@univerjs/thread-comment-ui';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';

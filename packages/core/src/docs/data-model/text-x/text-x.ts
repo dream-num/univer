@@ -41,8 +41,28 @@ import {
     transformRangeUpdate,
     withoutRangeUpdates,
 } from './custom-range-update';
-import { competingDeletionSplits, DocumentRevisionConflictError, mergeDeletionSplits, rebaseCapturedDeletion, splitDeletionAtInput, splitDeletionHistory } from './rebase-deletion';
-import { appendRevisionAnchors, appendRevisionUpdates, composeRevisionAnchors, expireRevisionDeleteBodies, getRevisionAnchors, getRevisionUpdates, hasRevisionUpdates, moveRevisionUpdates, revisionPositionMap, takeRevisionDeleteBody, transformRevisionAnchors, withoutRevisionUpdates } from './revision-update';
+import {
+    competingDeletionSplits,
+    DocumentRevisionConflictError,
+    mergeDeletionSplits,
+    rebaseCapturedDeletion,
+    splitDeletionAtInput,
+    splitDeletionHistory,
+} from './rebase-deletion';
+import {
+    appendRevisionAnchors,
+    appendRevisionUpdates,
+    composeRevisionAnchors,
+    expireRevisionDeleteBodies,
+    getRevisionAnchors,
+    getRevisionUpdates,
+    hasRevisionUpdates,
+    moveRevisionUpdates,
+    revisionPositionMap,
+    takeRevisionDeleteBody,
+    transformRevisionAnchors,
+    withoutRevisionUpdates,
+} from './revision-update';
 import { transformBody } from './transform-utils';
 import { composeBody, getBodySlice, getBodySliceForTextXAction, isUselessRetainAction } from './utils';
 

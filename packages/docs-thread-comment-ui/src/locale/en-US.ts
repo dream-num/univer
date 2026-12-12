@@ -16,6 +16,7 @@
 
 const locale = {
     'docs-thread-comment-ui': {
+        reviewTab: 'Review',
         panel: {
             allItems: 'All comments and changes',
             empty: 'No comments or changes',

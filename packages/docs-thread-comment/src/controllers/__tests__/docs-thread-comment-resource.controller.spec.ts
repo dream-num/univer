@@ -28,7 +28,11 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
-import { DOCUMENT_UNIT_PERMISSION_ACTIONS, ReviewDocumentRevisionCommand, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    DOCUMENT_UNIT_PERMISSION_ACTIONS,
+    ReviewDocumentRevisionCommand,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
 import {
     AddCommentCommand,
     AddCommentMutation,

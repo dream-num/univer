@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, ISectionBreak, JSONXActions, SectionHeaderFooterKind, SectionHeaderFooterReferenceKey } from '@univerjs/core';
+import type {
+    IDocumentData,
+    ISectionBreak,
+    JSONXActions,
+    SectionHeaderFooterKind,
+    SectionHeaderFooterReferenceKey,
+} from '@univerjs/core';
 import { generateRandomId, JSONX, resolveSectionHeaderFooterReference, Tools } from '@univerjs/core';
 import { getEmptyHeaderFooterBody } from './header-footer-body';
 

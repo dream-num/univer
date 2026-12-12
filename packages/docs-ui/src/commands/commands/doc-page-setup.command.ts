@@ -38,7 +38,13 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocHistoryAction, DocReviewService, getTopLevelSectionBreaks, RichTextEditingMutation, UpdateDocumentSectionCommand } from '@univerjs/docs';
+import {
+    DocHistoryAction,
+    DocReviewService,
+    getTopLevelSectionBreaks,
+    RichTextEditingMutation,
+    UpdateDocumentSectionCommand,
+} from '@univerjs/docs';
 
 export interface IDocPageSetupCommandParams {
     pageSize: ISize;

@@ -17,8 +17,22 @@
 import type { DocumentDataModel } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IThreadComment } from '@univerjs/thread-comment';
-import { Disposable, getRevisionUpdates, ICommandService, Inject, IResourceManagerService, IUniverInstanceService, JSON1, TextX, UniverInstanceType } from '@univerjs/core';
-import { isDocumentCommentReferenceArchived, registerDocumentReviewCommentLookup, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    Disposable,
+    getRevisionUpdates,
+    ICommandService,
+    Inject,
+    IResourceManagerService,
+    IUniverInstanceService,
+    JSON1,
+    TextX,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    isDocumentCommentReferenceArchived,
+    registerDocumentReviewCommentLookup,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
 import {
     createThreadCommentResourceHook,
     IThreadCommentDataSourceService,

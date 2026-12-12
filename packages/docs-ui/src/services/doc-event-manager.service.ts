@@ -30,7 +30,16 @@ import type {
     IRenderContext,
     IRenderModule,
 } from '@univerjs/engine-render';
-import { CustomRangeType, Disposable, DocumentFlavor, fromEventSubject, ICommandService, Inject, PresetListType, resolveDocumentParagraphBullet } from '@univerjs/core';
+import {
+    CustomRangeType,
+    Disposable,
+    DocumentFlavor,
+    fromEventSubject,
+    ICommandService,
+    Inject,
+    PresetListType,
+    resolveDocumentParagraphBullet,
+} from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import {
     CURSOR_TYPE,

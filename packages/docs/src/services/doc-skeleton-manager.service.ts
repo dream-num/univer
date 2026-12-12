@@ -29,7 +29,13 @@ import {
     SHEET_TEXT_LINE_GAP,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation, hasDocumentReviewMarkup, SheetCellDocumentViewModel } from '@univerjs/engine-render';
+import {
+    DocumentSkeleton,
+    DocumentViewModel,
+    getDocumentLayoutPresentation,
+    hasDocumentReviewMarkup,
+    SheetCellDocumentViewModel,
+} from '@univerjs/engine-render';
 import { BehaviorSubject, Subject, takeUntil } from 'rxjs';
 import { DocLayoutExecutorService } from './doc-layout-executor.service';
 /**

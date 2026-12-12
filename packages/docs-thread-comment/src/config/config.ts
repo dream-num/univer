@@ -19,6 +19,8 @@ export const DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY = 'docs-thread-comment.config
 export const configSymbol = Symbol(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY);
 
 export interface IUniverDocsThreadCommentConfig {
+    /** Only enable when the collaboration server derives anchors from authenticated comment ranges. */
+    serverAddsCommentAnchor?: boolean;
 }
 
 export const defaultPluginConfig: IUniverDocsThreadCommentConfig = {};

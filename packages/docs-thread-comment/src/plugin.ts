@@ -58,7 +58,7 @@ export class UniverDocsThreadCommentPlugin extends Plugin {
             defaultPluginConfig,
             this._config
         );
-        this._configService.setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, rest);
+        this._configService.setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, rest, { merge: true });
     }
 
     override onStarting(): void {

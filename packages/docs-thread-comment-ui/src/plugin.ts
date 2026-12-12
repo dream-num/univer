@@ -14,15 +14,15 @@
  * limitations under the License.
  */
 
-import type { IUniverDocsThreadCommentUIConfig } from './config/config';
 import { DependentOn, IConfigService, Inject, Injector, merge, Plugin, UniverInstanceType } from '@univerjs/core';
 import { UniverDocsPlugin } from '@univerjs/docs';
-import { UniverDocsThreadCommentPlugin } from '@univerjs/docs-thread-comment';
+import { DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, UniverDocsThreadCommentPlugin } from '@univerjs/docs-thread-comment';
 import { UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import { UniverDrawingPlugin } from '@univerjs/drawing';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverThreadCommentPlugin } from '@univerjs/thread-comment';
 import { UniverThreadCommentUIPlugin } from '@univerjs/thread-comment-ui';
+import type { IUniverDocsThreadCommentUIConfig } from './config/config';
 import pkg from '../package.json';
 import { PLUGIN_NAME } from './common/const';
 import { defaultPluginConfig, DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY } from './config/config';
@@ -71,6 +71,9 @@ export class UniverDocsThreadCommentUIPlugin extends Plugin {
             this._configService.setConfig('menu', menu, { merge: true });
         }
         this._configService.setConfig(DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY, rest);
+        if (rest.serverAddsCommentAnchor !== undefined) {
+            this._configService.setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: rest.serverAddsCommentAnchor }, { merge: true });
+        }
     }
 
     override onStarting(): void {

@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core';
+import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import {
     ICommandService,
     IConfigService,
+    Injector,
     IPermissionService,
     IUniverInstanceService,
     Univer,
@@ -26,14 +27,14 @@ import {
 } from '@univerjs/core';
 import {
     DocSelectionManagerService,
-    DocStateEmitService,
-    RichTextEditingMutation,
     setDocumentPermissionValue,
+    UniverDocsPlugin,
 } from '@univerjs/docs';
 import {
     AddDocCommentDecorationMutation,
     CreateDocTextRangeCommentCommand,
     DEFAULT_DOC_SUBUNIT_ID,
+    DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY,
 } from '@univerjs/docs-thread-comment';
 import { FDocument } from '@univerjs/docs/facade';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
@@ -48,7 +49,6 @@ import {
 import { SetActiveCommentOperation, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
 import { ContextMenuHostService, DesktopSidebarService, IContextMenuHostService, ISidebarService } from '@univerjs/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY } from '../../../config/config';
 import { AddDocCommentComment } from '../add-doc-comment.command';
 import '@univerjs/docs-thread-comment/facade';
 
@@ -94,7 +94,7 @@ function createComment(id = 'comment-1'): IThreadComment {
 }
 
 describe('AddDocCommentComment', () => {
-    let univer: Univer;
+    let container: Injector;
     let injector: Injector;
     let get: Injector['get'];
     let commandService: ICommandService;
@@ -105,12 +105,12 @@ describe('AddDocCommentComment', () => {
     }
 
     beforeEach(() => {
-        univer = new Univer();
+        container = new Injector([[Univer]]);
+        const univer = container.get(Univer);
+        univer.registerPlugin(UniverDocsPlugin);
         injector = univer.__getInjector();
         get = injector.get.bind(injector);
 
-        injector.add([DocSelectionManagerService]);
-        injector.add([DocStateEmitService]);
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
         injector.add([ThreadCommentModel]);
@@ -128,11 +128,10 @@ describe('AddDocCommentComment', () => {
         commandService.registerCommand(AddDocCommentDecorationMutation);
         commandService.registerCommand(AddCommentMutation);
         commandService.registerCommand(SetActiveCommentOperation);
-        commandService.registerCommand(RichTextEditingMutation);
     });
 
     afterEach(() => {
-        univer.dispose();
+        container.dispose();
     });
 
     it('adds a thread comment to an explicit document range and makes it active', async () => {
@@ -176,8 +175,39 @@ describe('AddDocCommentComment', () => {
         });
     });
 
+    it('requires server opt-in for a commenter and sends only an anchored root through the range facade', async () => {
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
+        const range = injector.createInstance(FDocument, document).getTextRange(0, 5);
+        const add = vi.spyOn(get(IThreadCommentDataSourceService), 'addComment');
+        const outgoing: string[] = [];
+        const listener = get(ICommandService).onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info.id);
+                expect(info.params).toMatchObject({ deriveDocumentCommentAnchor: true });
+            }
+        });
+        try {
+            expect(await range.createCommentAsync('No anchor provider')).toBe(false);
+            expect(add).not.toHaveBeenCalled();
+            expect(get(ThreadCommentModel).getAll()).toEqual([]);
+            get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+            expect(await range.createCommentAsync('', { attachments: ['file'], id: 'file-only' })).toBe(true);
+            expect(range.getComments()).toMatchObject([{ root: { id: 'file-only', attachments: ['file'] } }]);
+            expect(outgoing).toEqual([AddCommentMutation.id]);
+            setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, false);
+            expect(await range.createCommentAsync('Denied')).toBe(false);
+            expect(add).toHaveBeenCalledTimes(1);
+            expect(range.getComments()).toHaveLength(1);
+        } finally {
+            listener.dispose();
+        }
+    });
+
     it('previews a commenter anchor and synchronizes only the range request', async () => {
-        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         const outgoing: Array<{ id: string; params?: object }> = [];

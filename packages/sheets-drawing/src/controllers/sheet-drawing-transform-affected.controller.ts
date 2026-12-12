@@ -139,12 +139,13 @@ function endsWithinSortedColumns(drawing: ISheetDrawing, endColumn: number, skel
 function getReorderedPosition(
     drawing: ISheetDrawing,
     destinationRow: number,
-    height: number,
+    heights: ReadonlyMap<number, number>,
     skeleton: SpreadsheetSkeleton
 ): ISheetDrawingPosition {
     const { from, to } = drawing.axisAlignSheetTransform;
     const { worksheet } = skeleton;
     const lastRow = worksheet.getRowCount() - 1;
+    const height = heights.get(destinationRow) ?? worksheet.getRowHeight(destinationRow);
     const delta = destinationRow - from.row;
     const nextFrom = { ...from, row: destinationRow };
 
@@ -163,13 +164,17 @@ function getReorderedPosition(
     }
 
     const nextTo = { ...to, row: to.row + delta };
-    // The worksheet's final cell stores any overhang in its offset. Expand that
-    // offset back to a cell marker when the picture moves away from the edge.
-    if (nextTo.row > lastRow) {
+    if (endsAtBoundary && nextFrom.rowOffset < from.rowOffset) {
+        // After fitting a bottom-aligned picture into a shorter row, store the
+        // new pixel bottom so sorting back does not stretch it to the taller row.
+        nextTo.row = destinationRow;
+        nextTo.rowOffset = height;
+    } else if (nextTo.row > lastRow) {
+        // The last cell must include the overhang even when the picture starts earlier.
         const sourceEdge = skeleton.getNoMergeCellWithCoordByIndex(lastRow - delta, 0).endY;
         const bottom = skeleton.getNoMergeCellWithCoordByIndex(to.row, 0).startY + to.rowOffset;
         nextTo.row = lastRow;
-        nextTo.rowOffset = (destinationRow === lastRow ? height : worksheet.getRowHeight(lastRow)) + (bottom - sourceEdge);
+        nextTo.rowOffset = (heights.get(lastRow) ?? worksheet.getRowHeight(lastRow)) + (bottom - sourceEdge);
     } else if (from.row === to.row && from.rowOffset > 0 && to.rowOffset <= sourceHeight) {
         // A contained picture may have been shifted flush with the last row's
         // bottom. Keep its height when moving it back to a taller row.
@@ -761,10 +766,9 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const heights = this._getReorderedRowHeights(params, moves, skeleton);
         const updateDrawings: ISheetDrawing[] = [];
         for (const { drawing, destinationRow } of moves) {
-            const height = heights.get(destinationRow) ?? skeleton.worksheet.getRowHeight(destinationRow);
             const result = tryRefreshSheetDrawingPlacement({
                 ...drawing,
-                axisAlignSheetTransform: getReorderedPosition(drawing, destinationRow, height, skeleton),
+                axisAlignSheetTransform: getReorderedPosition(drawing, destinationRow, heights, skeleton),
             }, skeleton);
             if (result.ok) {
                 updateDrawings.push(result.drawing);
@@ -787,23 +791,31 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const { worksheet } = skeleton;
         const lastRow = worksheet.getRowCount() - 1;
         const minimumHeight = worksheet.getConfig().defaultRowHeight;
+        const rowManager = worksheet.getRowManager();
         const rows = new Set<number>();
         for (const { drawing, destinationRow } of moves) {
             const { from, to } = drawing.axisAlignSheetTransform;
-            const needsBottomEdge = destinationRow === lastRow && drawing.anchorType === SheetDrawingAnchorType.Both;
-            const mayOverflow = from.rowOffset > 0 && (from.rowOffset >= minimumHeight
+            if (drawing.anchorType === SheetDrawingAnchorType.Both && lastRow <= range.endRow
+                && to.row + destinationRow - from.row > lastRow) {
+                rows.add(lastRow);
+            }
+            // A default-height row is already the lower bound for automatic sizing.
+            // Only measure rows where the start or a contained bottom can exceed it.
+            const mayOverflow = from.rowOffset >= minimumHeight
                 || (to.row === from.row && to.rowOffset > minimumHeight)
-                || (to.row === from.row + 1 && to.rowOffset === 0));
-            if ((mayOverflow || needsBottomEdge) && worksheet.getRowManager().getRow(destinationRow)?.ia !== BooleanNumber.FALSE) {
+                || (to.row === from.row + 1 && to.rowOffset === 0 && worksheet.getRowHeight(from.row) > minimumHeight);
+            if (from.rowOffset > 0 && mayOverflow) {
                 rows.add(destinationRow);
             }
         }
 
         const heights = new Map<number, number>();
-        if (!rows.size) {
+        const ranges = Array.from(rows)
+            .filter((row) => rowManager.getRow(row)?.ia !== BooleanNumber.FALSE)
+            .map((row) => ({ ...range, startRow: row, endRow: row }));
+        if (!ranges.length) {
             return heights;
         }
-        const ranges = Array.from(rows, (row) => ({ ...range, startRow: row, endRow: row }));
         const { redos } = this._sheetInterceptorService.generateMutationsOfAutoHeight({ unitId, subUnitId, ranges });
         for (const mutation of redos) {
             if (mutation.id !== SetWorksheetRowAutoHeightMutation.id) {

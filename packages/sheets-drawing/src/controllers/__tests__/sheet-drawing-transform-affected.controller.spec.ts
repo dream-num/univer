@@ -649,12 +649,17 @@ describe('sheet drawing transforms without UI plugins', () => {
             drawings: [
                 createImage('auto-height-interior', interiorPos, SheetDrawingAnchorType.Both),
                 createImage('auto-height-exact-row', exactRowBottomPos, SheetDrawingAnchorType.Both),
+                createImage('two-rows', {
+                    from: { row: 2, column: 1, rowOffset: 0, columnOffset: 0 },
+                    to: { row: 4, column: 2, rowOffset: 0, columnOffset: 0 },
+                }, SheetDrawingAnchorType.Both),
             ],
         })).toBe(true);
 
         const service = testBed.get(ISheetDrawingService);
         const beforeInterior = Tools.deepClone(getDrawing(service, 'auto-height-interior'));
         const beforeExact = Tools.deepClone(getDrawing(service, 'auto-height-exact-row'));
+        const beforeTwoRows = Tools.deepClone(getDrawing(service, 'two-rows'));
         expect(beforeExact.transform?.height).toBe(114);
 
         const sheet = testBed.workbook.getSheetBySheetId('sheet1')!;
@@ -688,7 +693,7 @@ describe('sheet drawing transforms without UI plugins', () => {
             unitId: 'test',
             subUnitId: 'sheet1',
             range: { startRow: 1, endRow: target, startColumn: 0, endColumn: 3 },
-            order: { 1: target, [target]: 1 },
+            order: target === 2 ? { 1: 2, 2: 1 } : { 1: target, [target]: 1, 2: target - 1, [target - 1]: 2 },
         };
         try {
             expect(await commandService.executeCommand(ReorderRangeCommand.id, reorder)).toBe(true);
@@ -703,6 +708,9 @@ describe('sheet drawing transforms without UI plugins', () => {
                 ? { row: target, rowOffset: 114 }
                 : { row: target + 1, rowOffset: 0 });
             expect(afterExact.transform?.height).toBe(114);
+            const twoRows = getDrawing(service, 'two-rows');
+            expect(twoRows.axisAlignSheetTransform.from.row).toBe(target - 1);
+            expect(twoRows.transform?.height).toBe(sheet.getRowHeight(target - 1) + sheet.getRowHeight(target));
 
             expect(await commandService.executeCommand(UndoCommandId)).toBe(true);
             expect(getDrawing(service, 'auto-height-interior')).toEqual(beforeInterior);
@@ -713,6 +721,7 @@ describe('sheet drawing transforms without UI plugins', () => {
 
             expect(await commandService.executeCommand(ReorderRangeCommand.id, reorder)).toBe(true);
             expect(getDrawing(service, 'auto-height-exact-row')).toEqual(beforeExact);
+            expect(getDrawing(service, 'two-rows')).toEqual(beforeTwoRows);
         } finally {
             autoHeightInterceptor.dispose();
         }
@@ -808,9 +817,10 @@ describe('sheet drawing transforms without UI plugins', () => {
 
     it.each([
         { anchorType: SheetDrawingAnchorType.Both, description: 'two-cell', auto: false },
+        { anchorType: SheetDrawingAnchorType.Both, description: 'bottom-aligned', auto: false, flush: true },
         { anchorType: SheetDrawingAnchorType.Position, description: 'fixed-size', auto: false },
         { anchorType: SheetDrawingAnchorType.Both, description: 'two-cell', auto: true },
-    ])('keeps a $description photo inside a shorter destination row (auto height = $auto)', async ({ anchorType, auto }) => {
+    ])('keeps a $description photo inside a shorter destination row (auto height = $auto)', async ({ anchorType, auto, flush }) => {
         const { commandService, workbook } = testBed;
         const target = { unitId: 'test', subUnitId: 'sheet1' };
         const destination = auto ? workbook.getSheetBySheetId('sheet1')!.getRowCount() - 1 : 2;
@@ -830,8 +840,8 @@ describe('sheet drawing transforms without UI plugins', () => {
             }
         }
         const photo = createImage('photo', {
-            from: { row: 1, column: 1, rowOffset: 26, columnOffset: 0 },
-            to: { row: 1, column: 1, rowOffset: 44, columnOffset: 50 },
+            from: { row: 1, column: 1, rowOffset: flush ? 30 : 26, columnOffset: 0 },
+            to: { row: flush ? 2 : 1, column: 1, rowOffset: flush ? 0 : 44, columnOffset: 50 },
         }, anchorType);
         expect(await commandService.executeCommand(InsertSheetDrawingCommand.id, {
             unitId: 'test',

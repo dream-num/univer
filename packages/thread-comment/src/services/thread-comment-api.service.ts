@@ -154,6 +154,10 @@ export function isThreadCommentDocumentBody(value: unknown): value is IDocumentB
 }
 
 export function normalizeThreadCommentContent(content: ThreadCommentContent, attachments?: readonly string[]): IDocumentBody {
+    if (attachments !== undefined && (!Array.isArray(attachments) || Array.from(attachments).some((id) => typeof id !== 'string' || !id.trim()))) {
+        throw new TypeError('Invalid thread comment attachments');
+    }
+
     if (typeof content !== 'string') {
         if (!isThreadCommentDocumentBody(content)) {
             throw new TypeError('Invalid thread comment content');
@@ -275,7 +279,9 @@ export class ThreadCommentFacadeService {
     }
 
     updateCommentAsync(options: IUpdateThreadCommentOptions): Promise<boolean> {
-        const attachments = options.attachments ?? this._model.getComment(options.unitId, options.subUnitId, options.commentId)?.attachments;
+        const attachments = options.attachments === undefined
+            ? this._model.getComment(options.unitId, options.subUnitId, options.commentId)?.attachments
+            : options.attachments;
         return this._commandService.executeCommand(UpdateCommentCommand.id, {
             unitId: options.unitId,
             subUnitId: options.subUnitId,

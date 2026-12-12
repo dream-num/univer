@@ -38,7 +38,7 @@ import {
 export const menuSchema = {
     [MenuManagerPosition.RIBBON]: {
         [DOC_REVIEW_RIBBON_TAB]: {
-            title: 'docs-ui.review.panel',
+            title: 'docs-thread-comment-ui.reviewTab',
             'doc.review.comments': {
                 order: 0,
                 title: 'docs-thread-comment-ui.panel.title',

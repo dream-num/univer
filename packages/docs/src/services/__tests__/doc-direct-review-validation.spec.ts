@@ -15,7 +15,14 @@
  */
 
 import type { IDocumentBody, IDocumentData, TextXAction } from '@univerjs/core';
-import { DrawingTypeEnum, getRichTextEditPath, ICommandService, JSONX, PositionedObjectLayoutType, TextXActionType } from '@univerjs/core';
+import {
+    DrawingTypeEnum,
+    getRichTextEditPath,
+    ICommandService,
+    JSONX,
+    PositionedObjectLayoutType,
+    TextXActionType,
+} from '@univerjs/core';
 import { UnitAction } from '@univerjs/protocol';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { ReviewDocumentRevisionCommand } from '../../commands/commands/review-document-revision.command';

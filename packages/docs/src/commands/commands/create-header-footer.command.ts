@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import type { BooleanNumber, DocumentDataModel, ICommand, IHeaderAndFooterBase, IMutationInfo, JSONXActions } from '@univerjs/core';
+import type {
+    BooleanNumber,
+    DocumentDataModel,
+    ICommand,
+    IHeaderAndFooterBase,
+    IMutationInfo,
+    JSONXActions,
+} from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
@@ -28,8 +35,6 @@ import {
 import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { getEmptyHeaderFooterBody } from '../../utils/header-footer-body';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
-
-export { getEmptyHeaderFooterBody } from '../../utils/header-footer-body';
 
 export enum HeaderFooterType {
     FIRST_PAGE_HEADER,

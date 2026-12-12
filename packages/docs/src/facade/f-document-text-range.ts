@@ -15,9 +15,15 @@
  */
 
 import type { Injector, ITextStyle } from '@univerjs/core';
-import { DataStreamTreeTokenType, getDocumentReviewedText, ICommandService, Tools, UpdateDocsAttributeType } from '@univerjs/core';
+import {
+    DataStreamTreeTokenType,
+    getDocumentReviewedText,
+    ICommandService,
+    Tools,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
-import type { FDocument, FDocumentTrackedChanges } from './f-document';
+import type { FDocument, IFDocumentTrackedChanges } from './f-document';
 import type { IFDocumentTextRange } from './utils';
 import { buildPlainTextInsertBody, normalizePlainTextDataStream, replaceBodyRange, retainBodyRange } from './utils';
 
@@ -97,7 +103,7 @@ export class FDocumentTextRange extends FBaseInitialable {
     }
 
     /** List the pending revisions intersecting this range in document order. */
-    getTrackedChanges(): FDocumentTrackedChanges {
+    getTrackedChanges(): IFDocumentTrackedChanges {
         return this._document.getTrackedChanges(this._segmentId, this.getRange());
     }
 

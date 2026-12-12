@@ -18,6 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'Revisió',
         panel: {
             allItems: 'Tots els comentaris i canvis',
             empty: 'No hi ha comentaris ni canvis',

@@ -15,7 +15,17 @@
  */
 
 import type { DocumentDataModel, JSONXActions } from '@univerjs/core';
-import { AlignTypeH, AlignTypeV, BooleanNumber, DrawingTypeEnum, JSON1, ObjectRelativeFromH, ObjectRelativeFromV, PositionedObjectLayoutType, Tools } from '@univerjs/core';
+import {
+    AlignTypeH,
+    AlignTypeV,
+    BooleanNumber,
+    DrawingTypeEnum,
+    JSON1,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+    Tools,
+} from '@univerjs/core';
 import { getDocumentDrawingSegmentId } from './permission/document-permission-resolver';
 
 function enumValue(values: object, value: unknown): boolean {

@@ -14,7 +14,20 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, DocumentReviewView, IDocumentBody, IDocumentData, IDocumentReviewDiagnostic, IDocumentReviewFilter, IDocumentRevision, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType, TextXAction } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    DocumentReviewView,
+    IDocumentBody,
+    IDocumentData,
+    IDocumentReviewDiagnostic,
+    IDocumentReviewFilter,
+    IDocumentRevision,
+    IParagraphBorder,
+    ISectionBreak,
+    SectionHeaderFooterKind,
+    SectionType,
+    TextXAction,
+} from '@univerjs/core';
 import type { DocumentWriteMode, IDocumentReviewDecisionResult, IHeaderFooterProps } from '@univerjs/docs';
 import {
     BooleanNumber,
@@ -82,7 +95,7 @@ export type FDocumentTrackedChange = IDocumentRevision & {
 
 export type IFDocumentReviewResult = IDocumentReviewDecisionResult;
 
-export interface FDocumentTrackedChanges extends ReadonlyArray<FDocumentTrackedChange> {
+export interface IFDocumentTrackedChanges extends ReadonlyArray<FDocumentTrackedChange> {
     acceptAll(): IFDocumentReviewResult[];
     rejectAll(): IFDocumentReviewResult[];
 }
@@ -221,19 +234,19 @@ export class FDocument extends FBaseInitialable {
     }
 
     /** List pending review cards in document order, including cards intersecting the range. */
-    getTrackedChanges(segmentId = '', range?: { startOffset: number; endOffset: number }): FDocumentTrackedChanges {
+    getTrackedChanges(segmentId = '', range?: { startOffset: number; endOffset: number }): IFDocumentTrackedChanges {
         return this._collectTrackedChanges([segmentId], range);
     }
 
     /** Capture pending review cards across the entire document, independently of the viewer's display filter. */
-    getAllTrackedChanges(): FDocumentTrackedChanges {
+    getAllTrackedChanges(): IFDocumentTrackedChanges {
         const locations = this._injector.get(DocReviewService).getChangeLocations(this._documentDataModel);
         const segments = new Set<string>();
         for (const location of locations.values()) segments.add(location.segmentId);
         return this._collectTrackedChanges(segments);
     }
 
-    private _collectTrackedChanges(segmentIds: Iterable<string>, range?: { startOffset: number; endOffset: number }): FDocumentTrackedChanges {
+    private _collectTrackedChanges(segmentIds: Iterable<string>, range?: { startOffset: number; endOffset: number }): IFDocumentTrackedChanges {
         const seenRevision = this._documentDataModel.getRev();
         const targets: Array<Parameters<typeof decideDocumentRevisionCollection>[2][number]> = [];
         const changes: FDocumentTrackedChange[] = [];
@@ -253,7 +266,7 @@ export class FDocument extends FBaseInitialable {
         return Object.freeze(Object.defineProperties(changes, {
             acceptAll: { value: () => decideAll('accept') },
             rejectAll: { value: () => decideAll('reject') },
-        })) as FDocumentTrackedChanges;
+        })) as IFDocumentTrackedChanges;
     }
 
     /** Read and decide one exact source revision, including a marker with no separate review card. */

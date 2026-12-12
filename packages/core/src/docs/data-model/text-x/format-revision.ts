@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentFormatRevision, IParagraph, ISectionBreak, ITextRun } from '../../../types/interfaces/i-document-data';
+import type {
+    IDocumentBody,
+    IDocumentFormatRevision,
+    IParagraph,
+    ISectionBreak,
+    ITextRun,
+} from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, IRetainAction, TextXAction } from './action-types';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';

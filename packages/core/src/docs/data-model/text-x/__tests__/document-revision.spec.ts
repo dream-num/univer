@@ -19,10 +19,19 @@ import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces'
 import type { TextXAction } from '../action-types';
 import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces';
 import { JSONX } from '../../json-x/json-x';
-import { getDocumentReviewedText, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById, hasDocumentReviewData } from '../../revision-text';
+import {
+    getDocumentReviewedText,
+    getDocumentTrackedChangeLocations,
+    getDocumentTrackedChangesById,
+    hasDocumentReviewData,
+} from '../../revision-text';
 import { TextXActionType } from '../action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from '../apply-utils/common';
-import { buildDocumentRevisionDecision, deletesDocumentRevisionText, trackDocumentTextActions } from '../document-revision';
+import {
+    buildDocumentRevisionDecision,
+    deletesDocumentRevisionText,
+    trackDocumentTextActions,
+} from '../document-revision';
 import { captureDocumentRevisionAnchors } from '../revision-update';
 import { TextX } from '../text-x';
 

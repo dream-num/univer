@@ -19,7 +19,12 @@ import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
 import { textXApply } from './apply';
-import { appendRevisionUpdates, getRevisionUpdates, revisionPositionMap, withoutRevisionUpdates } from './revision-update';
+import {
+    appendRevisionUpdates,
+    getRevisionUpdates,
+    revisionPositionMap,
+    withoutRevisionUpdates,
+} from './revision-update';
 import { getBodySliceForTextXAction } from './utils';
 
 type ICaptured = NonNullable<IDocumentRevisionUpdate['captured']>[number];

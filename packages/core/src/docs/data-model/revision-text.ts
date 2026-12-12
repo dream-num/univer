@@ -14,10 +14,23 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentData, IDocumentDeletedTableCellRevision, IDocumentDeletedTableRowRevision, IDocumentDeleteRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionSpan } from '../../types/interfaces/i-document-data';
+import type {
+    IDocumentBody,
+    IDocumentData,
+    IDocumentDeletedTableCellRevision,
+    IDocumentDeletedTableRowRevision,
+    IDocumentDeleteRevision,
+    IDocumentInsertRevision,
+    IDocumentRevision,
+    IDocumentRevisionSpan,
+} from '../../types/interfaces/i-document-data';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextSegmentId } from './drawing-text';
-import { getDeletedCellControlEffect, getTableFormatPositions, getTableResizeGroups } from './text-x/table-format-revision';
+import {
+    getDeletedCellControlEffect,
+    getTableFormatPositions,
+    getTableResizeGroups,
+} from './text-x/table-format-revision';
 import { DataStreamTreeTokenType } from './types';
 
 export const DocumentReviewView = {

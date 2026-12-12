@@ -17,9 +17,13 @@
 import type { JSONXActions } from '@univerjs/core';
 import { DocumentFlavor, JSONX, TextXActionType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { createSimpleDocument, createTestBed } from '../../../facade/__tests__/create-test-bed';
-import { buildDocumentReviewActions, buildSuggestedDocumentEdit, validateDocumentReviewSubmission } from '../../../services/doc-review.service';
-import { createHeaderFooterAction, HeaderFooterType } from '../create-header-footer.command';
+import { createHeaderFooterAction, HeaderFooterType } from '../../commands/commands/create-header-footer.command';
+import { createSimpleDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
+import {
+    buildDocumentReviewActions,
+    buildSuggestedDocumentEdit,
+    validateDocumentReviewSubmission,
+} from '../doc-review.service';
 
 const editor = { id: 'bea', name: 'Bea' };
 

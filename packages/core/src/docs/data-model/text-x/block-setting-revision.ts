@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { DocumentBlockRangeType, IDocumentBody, IDocumentFormatRevision } from '../../../types/interfaces/i-document-data';
+import type {
+    DocumentBlockRangeType,
+    IDocumentBody,
+    IDocumentFormatRevision,
+} from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { DataStreamTreeTokenType } from '../types';
 import { TextXActionType } from './action-types';

@@ -555,7 +555,7 @@ function createControllerFixture(options?: {
             activeViewBound = viewBound;
         },
         triggerScrollAfter: () => {
-            for (const callback of [...mockScrollAfterCallbacks]) {
+            for (const callback of mockScrollAfterCallbacks) {
                 callback();
             }
         },

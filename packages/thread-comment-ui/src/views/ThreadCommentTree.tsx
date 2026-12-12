@@ -48,9 +48,9 @@ import type { IThreadCommentEditorInstance, ThreadCommentEditor } from './Thread
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { transformDocument2TextNodes, transformTextNodes2Document } from './thread-comment-editor/util';
 import { THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT } from './thread-comment-host';
-import { renderCommentLinks } from './thread-comment-link';
 import { getThreadCommentEditorId } from './thread-comment-tree/util';
 import { ThreadCommentEditorSlot } from './ThreadCommentEditor';
+import { renderCommentLinks } from './ThreadCommentLink';
 
 export enum ThreadCommentTreeLocation {
     CELL = 'CELL',
@@ -149,7 +149,7 @@ function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
                                 }}
                                 part="name"
                             />
-                            {target.text.dataStream.trim() && ' · '}
+                            {target.text?.dataStream.trim() && ' · '}
                             {text}
                         </>
                     )
@@ -208,7 +208,6 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const Footer: React.ComponentType<IThreadCommentItemFooterProps> | undefined = components.get(THREAD_COMMENT_ITEM_FOOTER_COMPONENT);
     const Link: React.ComponentType<IThreadCommentLinkProps> | undefined = components.get(THREAD_COMMENT_LINK_COMPONENT);
     const linkContext = { unitId, subUnitId, threadId: item.threadId, commentId: item.id };
-    const [showReply, setShowReply] = useState(false);
     const uiConfig = useConfigValue<IUniverUIConfig>(UI_PLUGIN_CONFIG_KEY);
     const avatarFallback = uiConfig?.avatarFallback;
     const currentRegion = useObservable(regionService.currentRegion$, regionService.getCurrentRegion());
@@ -262,12 +261,10 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     return (
         <div
             className="
-              univer-relative univer-mb-3 univer-pl-[30px]
+              univer-group univer-relative univer-mb-3 univer-pl-[30px]
               rtl:univer-pl-0 rtl:univer-pr-[30px]
             "
             data-comment-id={item.id}
-            onMouseLeave={() => setShowReply(false)}
-            onMouseEnter={() => setShowReply(true)}
         >
             <div
                 className="
@@ -285,30 +282,27 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                             <UserInfo user={userInfo} context={userContext} part="name" />
                         </div>
                         <div>
-                            {(resolved || props.hideReply || !canReply)
-                                ? null
-                                : (
-                                    showReply
-                                        ? (
-                                            <button
-                                                type="button"
-                                                aria-label={localeService.t<LocaleKey>('thread-comment-ui.item.reply')}
-                                                className={`
-                                                  univer-ml-1 univer-inline-flex univer-size-6 univer-cursor-pointer
-                                                  univer-items-center univer-justify-center univer-rounded-sm
-                                                  univer-border-0 univer-bg-transparent univer-p-0 univer-text-base
-                                                  univer-text-inherit
-                                                  hover:univer-bg-gray-50
-                                                  rtl:univer-ml-0 rtl:univer-mr-1
-                                                  dark:hover:!univer-bg-gray-800
-                                                `}
-                                                onClick={() => onReply(user)}
-                                            >
-                                                <ReplyToCommentIcon />
-                                            </button>
-                                        )
-                                        : null
-                                )}
+                            {!resolved && !props.hideReply && canReply && (
+                                <button
+                                    type="button"
+                                    aria-label={localeService.t<LocaleKey>('thread-comment-ui.item.reply')}
+                                    className={`
+                                      univer-ml-1 univer-inline-flex univer-size-6 univer-cursor-pointer
+                                      univer-items-center univer-justify-center univer-rounded-sm univer-border-0
+                                      univer-bg-transparent univer-p-0 univer-text-base univer-text-inherit
+                                      univer-opacity-0
+                                      group-hover:univer-opacity-100
+                                      hover:univer-bg-gray-50
+                                      focus:univer-opacity-100
+                                      rtl:univer-ml-0 rtl:univer-mr-1
+                                      dark:hover:!univer-bg-gray-800
+                                      [@media(hover:none)]:univer-opacity-100
+                                    `}
+                                    onClick={() => onReply(user)}
+                                >
+                                    <ReplyToCommentIcon />
+                                </button>
+                            )}
                             {(canEdit || canDelete) && !resolved
                                 ? (
                                     <DropdownComponent
@@ -566,6 +560,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
     const fallbackEditorId = useMemo(() => generateRandomId(6), []);
     const renderComments = useMemo(() => comments ? [comments.root, ...comments.children] : [], [comments]);
     const commentsById = useMemo(() => new Map(renderComments.map((comment) => [comment.id, comment])), [renderComments]);
+    const composerRef = useRef<HTMLDivElement>(null);
     const scrollerRef = useRef<HTMLDivElement>(null);
     const handleMouseLeave = useEvent(onMouseLeave);
     const handleResolve: React.MouseEventHandler<HTMLButtonElement> = async (e) => {
@@ -808,7 +803,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                 )}
             </div>
             {editorVisible && (
-                <div>
+                <div key={threadCommentEditorId} ref={composerRef}>
                     {selectedReply && (
                         <ReplyPreview
                             id={selectedReply.id}
@@ -829,6 +824,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         subUnitId={subUnitId}
                         editorId={threadCommentEditorId}
                         onSave={async ({ text, attachments }) => {
+                            const composer = composerRef.current;
                             const created = new Date();
                             const comment: IThreadComment = {
                                 text,
@@ -845,15 +841,8 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 threadId: comments?.root.threadId ?? '',
                             };
 
-                            if (await onAddComment?.(comment) === false) {
-                                setSelectedReply(undefined);
-                                if (!comments) {
-                                    onClose?.();
-                                }
-                                return true;
-                            }
-
-                            const success = await commandService.executeCommand(
+                            const handled = await onAddComment?.(comment) === false;
+                            const success = handled || await commandService.executeCommand(
                                 AddCommentCommand.id,
                                 {
                                     unitId,
@@ -861,14 +850,15 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                     comment,
                                 } as IAddCommentCommandParams
                             );
-                            if (success) {
-                                setSelectedReply(undefined);
-                            }
-                            if (success && scrollerRef.current) {
-                                scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight;
-                            }
-                            if (success && !comments) {
-                                onClose?.();
+                            // A different draft may have opened while the host or data source saved this one.
+                            if (success && composer && composer === composerRef.current) {
+                                setSelectedReply((current) => current === selectedReply ? undefined : current);
+                                if (!handled && scrollerRef.current) {
+                                    scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight;
+                                }
+                                if (!comments) {
+                                    onClose?.();
+                                }
                             }
                             return success;
                         }}

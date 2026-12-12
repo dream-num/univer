@@ -232,7 +232,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             if (success === false) {
                 return;
             }
-            if (!mountedRef.current) {
+            if (!mountedRef.current || draft !== activeDraftRef.current) {
                 return;
             }
 

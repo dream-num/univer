@@ -1,0 +1,688 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+    IDocumentBody,
+    IDocumentDeleteRevision,
+    IDocumentFormatRevision,
+    IDocumentRevision,
+    IDocumentRevisionAuthor,
+    IDocumentRevisionSpan,
+} from '../../../types/interfaces/i-document-data';
+import type { IDeleteAction, IDocumentRevisionUpdate, IInsertAction, TextXAction } from './action-types';
+import { binSearchFirstGreaterThanTarget } from '../../../shared/array-search';
+import { UpdateDocsAttributeType } from '../../../shared/command-enum';
+import { Tools } from '../../../shared/tools';
+import { CustomRangeType } from '../../../types/interfaces/i-document-data';
+import { getRemovableInsertionSpans } from '../revision-text';
+import { DataStreamTreeTokenType } from '../types';
+import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
+import {
+    getParagraphSplitByInsert,
+    hasParagraphContainerBoundary,
+    RESTORE_INSERTED_PARAGRAPH_IDS,
+} from './apply-utils/common';
+import { decideCompetingBlockSettings } from './block-setting-revision';
+import { captureReferenceUpdates, rejectFieldCodeEdit, updateReviewedFieldCaches } from './field-code-revision';
+import {
+    captureFormatChanges,
+    continueFormatRevision,
+    rebaseFollowingFormats,
+    restoreFormatActions,
+} from './format-revision';
+import { prepareHyperlinkEdits } from './hyperlink-revision';
+import {
+    appendRevisionUpdates,
+    captureDocumentRevisionAnchors,
+    rememberRevisionDeleteBody,
+    revisionPositionMap,
+} from './revision-update';
+import { getDeletedCellControlEffect } from './table-format-revision';
+import { TextX } from './text-x';
+import { getBodySliceForTextXAction } from './utils';
+
+type ISourceSpan = NonNullable<IDocumentDeleteRevision['sourceSpans']>[number];
+
+function removeIntervals(spans: IDocumentRevisionSpan[]): TextXAction[] {
+    const actions = new TextX();
+    let previous = 0;
+    for (const { start, end } of spans) {
+        actions.retain(start - previous).delete(end - start);
+        previous = end;
+    }
+    return actions.serialize();
+}
+
+function joinSpans(spans: IDocumentRevisionSpan[]): IDocumentRevisionSpan[] {
+    const merged: IDocumentRevisionSpan[] = [];
+    for (const span of spans.sort((a, b) => a.start - b.start)) {
+        const last = merged[merged.length - 1];
+        if (last && last.end === span.start) last.end = span.end;
+        else merged.push({ ...span });
+    }
+    return merged;
+}
+
+function ownershipInRange(body: IDocumentBody, start: number, end: number): ISourceSpan[] {
+    const result: ISourceSpan[] = [];
+    for (const [revisionId, revision] of Object.entries(body.revisions ?? {})) {
+        if (!('spans' in revision) || revision.kind === 'format' || revision.tableRow || revision.tableCell) continue;
+        for (const span of revision.spans) {
+            const from = Math.max(start, span.start);
+            const to = Math.min(end, span.end);
+            if (from < to) result.push({ revisionId, start: from - start, end: to - start });
+        }
+    }
+    return result.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Paragraph marks inside a complete field or block belong to that structure's
+ * decision. Outside it, Word lets reviewers decide each paragraph mark separately.
+ */
+function trackedTextParts(body: IDocumentBody, start: number, text: string): string[] {
+    if (!/[\u0010\u0011\u001E\u001F]/u.test(text)) return text.match(/[^\r]+|\r/gu) ?? [];
+
+    const ends = new Map<number, number>();
+    const closing = new Set<number>();
+    function mark(from: number, to: number, open: string, close: string): void {
+        from -= start;
+        to -= start;
+        if (from < to && text[from] === open && text[to] === close) {
+            ends.set(from, to);
+            closing.add(to);
+        }
+    }
+    for (const range of body.customRanges ?? []) {
+        mark(range.startIndex, range.endIndex, DataStreamTreeTokenType.CUSTOM_RANGE_START, DataStreamTreeTokenType.CUSTOM_RANGE_END);
+    }
+    for (const range of body.blockRanges ?? []) {
+        mark(range.startIndex, range.endIndex, DataStreamTreeTokenType.BLOCK_START, DataStreamTreeTokenType.BLOCK_END);
+    }
+    const parts: string[] = [];
+    let previous = 0;
+    let protectedUntil = -1;
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (char === DataStreamTreeTokenType.BLOCK_START || char === DataStreamTreeTokenType.CUSTOM_RANGE_START) {
+            const end = ends.get(i);
+            if (end === undefined) throw new Error('Unsupported partial tracked range.');
+            protectedUntil = Math.max(protectedUntil, end);
+        } else if (char === DataStreamTreeTokenType.BLOCK_END || char === DataStreamTreeTokenType.CUSTOM_RANGE_END) {
+            if (!closing.has(i)) throw new Error('Unsupported partial tracked range.');
+        } else if (char === '\r' && i > protectedUntil) {
+            if (previous < i) parts.push(text.slice(previous, i));
+            parts.push(char);
+            previous = i + 1;
+        }
+    }
+    if (previous < text.length) parts.push(text.slice(previous));
+    return parts;
+}
+
+/** Direct edits cannot discard somebody's pending inserted content. */
+export function deletesDocumentRevisionText(body: IDocumentBody, actions: TextXAction[]): boolean {
+    if (!body.revisions) return false;
+    let start = 0;
+    for (const action of actions) {
+        if (action.t === TextXActionType.INSERT) continue;
+        if (action.t === TextXActionType.DELETE && Object.values(body.revisions).some((revision) =>
+            'spans' in revision && revision.spans.some((span) => span.start < start + action.len && span.end > start))) {
+            return true;
+        }
+        start += action.len;
+    }
+    return false;
+}
+
+/** Imported orders are run ordinals. Reserve space for the live text between anchors before they coalesce. */
+function getDeletionAnchorOrders(body: IDocumentBody) {
+    const anchors = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) =>
+        'at' in revision ? [{ id, at: revision.at.offset, length: revision.fragment.dataStream.length, order: revision.order ?? revision.source?.order ?? 0 }] : []);
+    anchors.sort((a, b) => a.at - b.at || a.order - b.order || (a.id < b.id ? -1 : 1));
+    let shift = 0;
+    const entries = anchors.map(({ id, at, length, order }) => {
+        const next = Math.max(order, at + shift);
+        shift = next + Math.max(1, length) - at;
+        return { id, at, order, next, shift };
+    });
+    return { entries, offsets: anchors.map(({ at }) => at) };
+}
+
+function getDeletionSlices(body: IDocumentBody, anchors: ReturnType<typeof getDeletionAnchorOrders> | undefined, start: number, end: number, reordered: Map<string, number>) {
+    if (!anchors?.entries.length) return [{ start, end, order: start }];
+    const first = start > anchors.offsets[anchors.offsets.length - 1] ? anchors.offsets.length : binSearchFirstGreaterThanTarget(anchors.offsets, start - 1);
+    const slices = [];
+    let from = start;
+    let order = start + (anchors.entries[first - 1]?.shift ?? 0);
+    for (let i = first; i < anchors.entries.length; i++) {
+        const { id, at, order: previous, next, shift } = anchors.entries[i];
+        if (at > end) break;
+        if (from < at && at < end && !body.customRanges?.some((range) => range.startIndex < at && at <= range.endIndex) &&
+            !body.blockRanges?.some((range) => range.startIndex < at && at <= range.endIndex)) {
+            slices.push({ start: from, end: at, order });
+            from = at;
+        }
+        if (at > start && next !== previous) reordered.set(id, next);
+        if (at <= from) order = from + shift;
+    }
+    slices.push({ start: from, end, order });
+    return slices;
+}
+
+function buildDeletion(body: IDocumentBody, start: number, end: number, offset: number, order: number, author: IDocumentRevisionAuthor, date: string): { revision: IDocumentDeleteRevision; captured: NonNullable<IDocumentRevisionUpdate['captured']> } | undefined {
+    const fragment = getBodySliceForTextXAction(body, start, end, false);
+    // The surviving field keeps its own boundaries when just its display text is deleted.
+    if (fragment.customRanges?.length) {
+        const enclosing = new Set(body.customRanges?.filter((range) =>
+            (range.startIndex < start || range.endIndex >= end) &&
+            body.dataStream[range.startIndex] === DataStreamTreeTokenType.CUSTOM_RANGE_START &&
+            body.dataStream[range.endIndex] === DataStreamTreeTokenType.CUSTOM_RANGE_END).map((range) => range.rangeId));
+        fragment.customRanges = fragment.customRanges.filter((range) => !enclosing.has(range.rangeId));
+    }
+    const owned: ISourceSpan[] = [];
+    const sourceSpans: ISourceSpan[] = [];
+    let removed = 0;
+    for (const span of ownershipInRange(body, start, end)) {
+        const source = body.revisions![span.revisionId];
+        if (author.id && source.author.id === author.id) {
+            owned.push(span);
+            removed += span.end - span.start;
+        } else {
+            sourceSpans.push({ ...span, start: span.start - removed, end: span.end - removed });
+        }
+    }
+    if (owned.length) {
+        TextX.apply(fragment, removeIntervals(owned));
+        trackedTextParts(fragment, 0, fragment.dataStream);
+    }
+    if (!fragment.dataStream.length) return;
+    const deletion: IDocumentDeleteRevision = {
+        kind: fragment.dataStream === '\r' ? 'deleteParagraphMark' : 'delete',
+        at: { offset, bias: 'left' },
+        author,
+        order,
+        date,
+        fragment,
+    };
+    if (sourceSpans.length) deletion.sourceSpans = sourceSpans;
+    const captured = [];
+    let previous = 0;
+    let fragmentStart = 0;
+    for (const span of [...owned, { start: end - start, end: end - start }]) {
+        if (span.start > previous) {
+            captured.push({ start: start + previous, end: start + span.start, fragmentStart });
+            fragmentStart += span.start - previous;
+        }
+        previous = span.end;
+    }
+    for (const [revisionId, revision] of Object.entries(body.revisions ?? {})) {
+        if (revision.kind !== 'format') continue;
+        for (const span of revision.spans) {
+            for (const piece of captured) {
+                const from = Math.max(span.start, piece.start);
+                const to = Math.min(span.end, piece.end);
+                if (from < to) {
+                    (deletion.sourceFormats ??= []).push({
+                        revisionId,
+                        start: piece.fragmentStart + from - piece.start,
+                        end: piece.fragmentStart + to - piece.start,
+                    });
+                }
+            }
+        }
+    }
+    return { revision: deletion, captured };
+}
+
+function getTrackedEditParts(body: IDocumentBody, action: IInsertAction | IDeleteAction, source: number): string[] {
+    const inserting = action.t === TextXActionType.INSERT;
+    const text = inserting ? action.body.dataStream : body.dataStream.slice(source, source + action.len);
+    const sections = inserting ? action.body.sectionBreaks : body.sectionBreaks;
+    const fieldSections = text.includes('\n') && action.valueRangeId && body.customRanges?.some((range) =>
+        range.rangeId === action.valueRangeId && range.properties?.fieldType === 'INDEX' &&
+        range.startIndex < source && source <= range.endIndex) &&
+        [...text.matchAll(/\n/gu)].every(({ index }) => index! > 0 && text[index! - 1] === '\r' &&
+            sections?.some((section) => section.startIndex === index! + (inserting ? 0 : source)));
+    if (text.length !== action.len || /[\u0000-\u0007\u000E-\u000F\u0012-\u001D]/u.test(text) || (text.includes('\n') && !fieldSections)) {
+        throw new Error('Unsupported tracked structure change.');
+    }
+    const parts = fieldSections ? [text] : trackedTextParts(inserting ? action.body : body, inserting ? 0 : source, text);
+    if (text.includes('\b')) {
+        const blocks = inserting ? action.body.customBlocks : body.customBlocks;
+        const indices = new Set(blocks?.filter((block) => block.blockId).map((block) => block.startIndex));
+        for (let at = text.indexOf('\b'); at >= 0; at = text.indexOf('\b', at + 1)) {
+            if (!indices.has(at + (inserting ? 0 : source))) throw new Error('Unsupported tracked inline object.');
+        }
+    }
+    return parts;
+}
+
+function assignMoveId(body: IDocumentBody, actions: TextXAction[], changes: IDocumentRevisionUpdate[]): void {
+    const inserted = actions.filter((a) => a.t === TextXActionType.INSERT);
+    const removed = actions.filter((a) => a.t === TextXActionType.DELETE);
+    let sourceOffset = 0;
+    let deletedText: string | undefined;
+    for (const action of actions) {
+        if (action.t === TextXActionType.DELETE) deletedText = body.dataStream.slice(sourceOffset, sourceOffset + action.len);
+        if (action.t !== TextXActionType.INSERT) sourceOffset += action.len;
+    }
+    if (inserted.length !== 1 || removed.length !== 1 || inserted[0].body.dataStream !== deletedText) {
+        throw new Error('A move must insert the same text it removes.');
+    }
+    if (changes.some((u) => u.revision && 'at' in u.revision) && changes.every((u) => u.revision && u.revision.kind !== 'format')) {
+        const name = `move-${changes[0].revisionId}`;
+        if (Object.values(body.revisions ?? {}).some((r) => r.moveId === name)) throw new Error('Duplicate move range name.');
+        for (const update of changes) update.revision!.moveId = name;
+    }
+}
+
+function captureDeletedFieldCache(
+    body: IDocumentBody,
+    action: IDeleteAction,
+    slice: IDocumentRevisionSpan,
+    revision: IDocumentDeleteRevision
+): void {
+    const field = action.valueRangeId && body.customRanges?.find((r) => r.rangeId === action.valueRangeId &&
+        r.rangeType === CustomRangeType.FIELD && r.startIndex + 1 === slice.start && r.endIndex === slice.end);
+    // An instruction edit marks a previously clean result dirty before its own refresh.
+    if (field && (field.properties?.dirty === 1 || field.properties?.cachedResult === undefined) &&
+        !Object.values(body.revisions ?? {}).some((r) => r.kind === 'format' && r.target === 'fieldCode' &&
+            r.spans[0]?.start === field.startIndex)) {
+        const { dirty, cachedResult } = field.properties ?? {};
+        revision.previousFieldCache = { rangeId: field.rangeId, ...(typeof dirty === 'number' ? { dirty } : {}), ...(typeof cachedResult === 'string' ? { cachedResult } : {}) };
+    }
+}
+
+function rebaseTrackedDeletions(
+    body: IDocumentBody,
+    actions: TextXAction[],
+    updates: Map<string, IDocumentRevisionUpdate>,
+    reordered: Map<string, number>
+): void {
+    if (!body.revisions || !actions.some((action) => action.t === TextXActionType.DELETE)) return;
+    const move = revisionPositionMap(actions);
+    const dependencies = new Set<string>();
+    for (const revision of [...Object.values(body.revisions), ...Array.from(updates.values(), (item) => item.revision)]) {
+        if (revision && 'at' in revision) {
+            for (const spans of [revision.sourceSpans, revision.sourceFormats]) spans?.forEach((span) => dependencies.add(span.revisionId));
+        }
+    }
+    for (const [id, revision] of Object.entries(body.revisions)) {
+        const order = reordered.get(id);
+        if (order !== undefined) {
+            const moved = move(revision);
+            if ('at' in moved) updates.set(id, { revisionId: id, revision: { ...moved, order } });
+        } else if ('spans' in revision && !dependencies.has(id)) {
+            const moved = move(revision);
+            if ('spans' in moved && !moved.spans.length) updates.set(id, { revisionId: id, revision: null });
+        }
+    }
+}
+
+function getInsertedFieldOwner(body: IDocumentBody, action: IInsertAction, authorId: string | undefined, source: number) {
+    const field = action.valueRangeId && body.customRanges?.find((r) => r.rangeId === action.valueRangeId);
+    return field && authorId && Object.entries(body.revisions ?? {}).find(([, revision]) =>
+        revision.kind === 'insert' && !revision.source && revision.author.id === authorId &&
+        revision.spans.some((s) => s.start <= field.startIndex && field.endIndex < s.end) &&
+        field.startIndex < source && source <= field.endIndex);
+}
+
+/** Build once at the writer. Peers replay the submitted identities and authors. */
+export function trackDocumentTextActions(
+    body: IDocumentBody,
+    actions: TextXAction[],
+    author: IDocumentRevisionAuthor,
+    createId: () => string,
+    date = new Date().toISOString(),
+    trackMove = false
+): TextXAction[] {
+    const updates = new Map<string, IDocumentRevisionUpdate>();
+    const expandedFields = new Map<string, IDocumentRevisionSpan[]>();
+    const reordered = new Map<string, number>();
+    const anchors = body.revisions && actions.some((action) => action.t === TextXActionType.DELETE) ? getDeletionAnchorOrders(body) : undefined;
+    function add(revision: IDocumentRevision, captured?: IDocumentRevisionUpdate['captured']): void {
+        const id = createId();
+        if (!id || updates.has(id) || body.revisions?.[id]) throw new Error('Duplicate revision identity.');
+        updates.set(id, { revisionId: id, revision, ...(captured ? { captured } : {}) });
+    }
+
+    let source = 0;
+    let result = 0;
+    let precedingInsert = 0;
+    const formattingOnly = actions.every((action) => action.t === TextXActionType.RETAIN);
+    const links = prepareHyperlinkEdits(body, actions);
+    const edits = links.edits.map((action) => action.t === TextXActionType.DELETE ? { ...action, body: undefined } : action);
+    for (const spans of links.added.values()) {
+        for (const span of spans) add({ kind: 'insert', author, date, spans: [span] });
+    }
+    if (edits.some((action) => action.t === TextXActionType.RETAIN && action.rangeUpdates?.length)) {
+        for (const change of captureReferenceUpdates(body, edits)) add({ kind: 'format', author, date, ...change });
+    }
+    for (const action of edits) {
+        if (!Number.isSafeInteger(action.len) || action.len < 0) throw new Error('Invalid tracked text action length.');
+        if (action.t === TextXActionType.RETAIN) {
+            if (action.revisionUpdates) throw new Error('Unsupported tracked attribute change.');
+            if (action.body) {
+                const hiddenCode = links.codes.get(action);
+                if (hiddenCode) {
+                    for (const change of hiddenCode) add({ kind: 'format', author, date, ...change });
+                }
+                let formatAction = action;
+                if (links.added.has(action) || hiddenCode) {
+                    const { customRanges: _ranges, customDecorations: _decorations, ...format } = action.body;
+                    formatAction = { ...action, body: format };
+                }
+                for (const change of captureFormatChanges(body, formatAction, source, result)) {
+                    const revision: IDocumentFormatRevision = { kind: 'format', author, date, ...change };
+                    const continued = formattingOnly && continueFormatRevision(body, revision);
+                    if (continued) updates.set(continued.revisionId, continued);
+                    else add(revision);
+                }
+            }
+            source += action.len;
+            result += action.len;
+            precedingInsert = 0;
+            continue;
+        }
+        const parts = getTrackedEditParts(body, action, source);
+        let offset = 0;
+        for (const part of parts) {
+            if (action.t === TextXActionType.INSERT) {
+                const span = { start: result + offset, end: result + offset + part.length };
+                const owner = getInsertedFieldOwner(body, action, author.id, source);
+                if (owner) {
+                    const extra = expandedFields.get(owner[0]) ?? [];
+                    extra.push(span);
+                    expandedFields.set(owner[0], extra);
+                } else {
+                    const paragraphMark = part === '\r';
+                    const splitId = paragraphMark && !trackMove && body.paragraphs &&
+                        action.body.paragraphs?.some((p) => p.startIndex === offset) &&
+                        !action.body.paragraphs.some((p) => p.startIndex < offset) &&
+                        !Reflect.get(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS)
+                        ? getParagraphSplitByInsert(body.paragraphs, source, body.dataStream)?.paragraphId
+                        : undefined;
+                    add({ kind: paragraphMark ? 'insertParagraphMark' : 'insert', author, date, spans: [span], ...(splitId ? { splitParagraphId: splitId } : {}) });
+                }
+            } else {
+                for (const slice of getDeletionSlices(body, anchors, source + offset, source + offset + part.length, reordered)) {
+                    const deletion = buildDeletion(body, slice.start, slice.end, result - precedingInsert, slice.order, author, date);
+                    if (!deletion) continue;
+                    captureDeletedFieldCache(body, action, slice, deletion.revision);
+                    add(deletion.revision, deletion.captured);
+                    if (deletion.revision.fragment.dataStream.length === action.len) {
+                        rememberRevisionDeleteBody(action, body, source, deletion.revision.fragment);
+                    }
+                }
+            }
+            offset += part.length;
+        }
+        if (action.t === TextXActionType.INSERT) {
+            result += action.len;
+            precedingInsert += action.len;
+        } else {
+            source += action.len;
+            precedingInsert = 0;
+        }
+    }
+
+    if (expandedFields.size) {
+        const move = revisionPositionMap(edits);
+        for (const [revisionId, extra] of expandedFields) {
+            const moved = move(body.revisions![revisionId]);
+            if (moved.kind === 'insert') updates.set(revisionId, { revisionId, revision: { ...moved, spans: joinSpans([...moved.spans, ...extra]) } });
+        }
+    }
+    if (trackMove) assignMoveId(body, actions, [...updates.values()]);
+    rebaseTrackedDeletions(body, actions, updates, reordered);
+    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(edits, Array.from(updates.values())));
+}
+
+function decideSource(deletion: IDocumentDeleteRevision, revisionId: string, reject: boolean): IDocumentDeleteRevision | null {
+    const pieces = deletion.sourceSpans!;
+    const remaining = pieces.filter((span) => span.revisionId !== revisionId);
+    const fragment = reject ? Tools.deepClone(deletion.fragment) : deletion.fragment;
+    let sourceFormats = deletion.sourceFormats;
+    if (reject) {
+        const cuts = pieces.filter((span) => span.revisionId === revisionId);
+        const removal = removeIntervals(cuts);
+        TextX.apply(fragment, removal);
+        if (sourceFormats?.length) {
+            const map = revisionPositionMap(removal);
+            sourceFormats = sourceFormats.flatMap((part) => {
+                const moved = map({ kind: 'insert', author: deletion.author, spans: [part] });
+                return 'spans' in moved ? moved.spans.map((span) => ({ ...span, revisionId: part.revisionId })) : [];
+            });
+        }
+        if (!fragment.dataStream.length) return null;
+        let removed = 0;
+        let index = 0;
+        for (let i = 0; i < remaining.length; i++) {
+            const span = remaining[i];
+            while (index < cuts.length && cuts[index].end <= span.start) {
+                removed += cuts[index].end - cuts[index].start;
+                index++;
+            }
+            remaining[i] = { ...span, start: span.start - removed, end: span.end - removed };
+        }
+    }
+    const result = { ...deletion, fragment };
+    if (sourceFormats?.length) result.sourceFormats = sourceFormats;
+    else delete result.sourceFormats;
+    if (remaining.length) result.sourceSpans = remaining;
+    else delete result.sourceSpans;
+    return result;
+}
+
+function restoreRejectedDeletion(
+    body: IDocumentBody,
+    revisionId: string,
+    revision: IDocumentDeleteRevision,
+    updates: IDocumentRevisionUpdate[]
+): TextXAction[] {
+    const offset = revision.at.offset;
+    updates[0].restoreOrder = revision.order ?? revision.source?.order ?? 0;
+    const fragment = Tools.deepClone(revision.fragment);
+    if (fragment.paragraphs?.length) {
+        Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
+        Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+    }
+    const actions = new TextX().retain(offset).insert(fragment.dataStream.length, fragment).serialize();
+    const move = revisionPositionMap(actions);
+    const restored = new Map<string, IDocumentRevisionSpan[]>();
+    for (const span of [...revision.sourceSpans ?? [], ...revision.sourceFormats ?? []]) {
+        const spans = restored.get(span.revisionId) ?? [];
+        spans.push({ start: offset + span.start, end: offset + span.end });
+        restored.set(span.revisionId, spans);
+    }
+    for (const [id, spans] of restored) {
+        const origin = body.revisions![id];
+        if (!origin || !('spans' in origin)) throw new Error('Missing insertion revision dependency.');
+        const moved = move(origin);
+        if ('spans' in moved) updates.push({ revisionId: id, revision: { ...origin, spans: joinSpans([...moved.spans, ...spans]) } });
+    }
+    // Fragments at one anchor have a stable reading order. Restoring an earlier
+    // fragment moves later ones past the restored text regardless of cursor bias.
+    // Local delivery order can differ even when all replicas have the same revisions.
+    for (const id of Object.keys(body.revisions!).sort()) {
+        const peer = body.revisions![id];
+        if (id === revisionId || !('at' in peer) || peer.at.offset !== offset) continue;
+        const difference = (peer.order ?? peer.source?.order ?? 0) - (revision.order ?? revision.source?.order ?? 0);
+        const after = difference > 0 || (difference === 0 && id > revisionId);
+        const at = { ...peer.at, offset: offset + (after ? fragment.dataStream.length : 0) };
+        const projected = move(peer);
+        if ('at' in projected) updates.push({ revisionId: id, revision: { ...projected, at } });
+    }
+    // A rejected child deletion at a named range boundary restores text inside that range.
+    for (const [id, owner] of Object.entries(body.revisions!)) {
+        const scope = owner.moveRange;
+        if (!scope || !scope.children.includes(revisionId) || (scope.start !== offset && scope.end !== offset)) continue;
+        const existing = updates.find((u) => u.revisionId === id);
+        const projected = existing?.revision ?? move(owner);
+        const range = move(owner).moveRange!;
+        const moveRange = {
+            ...range,
+            start: scope.start === offset ? offset : range.start,
+            end: scope.end === offset ? offset + fragment.dataStream.length : range.end,
+        };
+        if (existing) existing.revision = { ...projected, moveRange };
+        else updates.push({ revisionId: id, revision: { ...projected, moveRange } });
+    }
+    return actions;
+}
+
+function decideSpannedRevision(
+    body: IDocumentBody,
+    revisionId: string,
+    revision: Exclude<IDocumentRevision, IDocumentFormatRevision | IDocumentDeleteRevision>,
+    reject: boolean,
+    updates: IDocumentRevisionUpdate[]
+): TextXAction[] {
+    let actions: TextXAction[] = [];
+    const remove = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell' ? !reject : reject;
+    const control = revision.kind === 'deleteTableCell' && !reject ? getDeletedCellControlEffect(body, revision) : undefined;
+    const removed = control ? [{ start: control.start, end: control.end }] : remove ? getRemovableInsertionSpans(body, revision) : [];
+    if (control?.replacement) {
+        actions = new TextX().retain(control.start).delete(control.end - control.start).insert(control.replacement.dataStream.length, control.replacement).updateCustomRanges(control.rangeUpdates!).serialize();
+    } else if (removed.length) {
+        actions = removeIntervals(removed);
+    }
+    if (revision.kind === 'insertParagraphMark' && revision.splitParagraphId && removed.length === 1) {
+        const { start, end } = removed[0];
+        const paragraphs = body.paragraphs ?? [];
+        const index = paragraphs.findIndex((p) => p.startIndex === start && p.paragraphId === revision.splitParagraphId);
+        const next = index < 0 ? undefined : paragraphs[index + 1];
+        if (next && end === start + 1 && body.dataStream[start] === '\r' &&
+            !hasParagraphContainerBoundary(body.dataStream, end, next.startIndex)) {
+            const restore: IDocumentBody = { dataStream: '', paragraphs: [{ ...next, startIndex: 0, paragraphId: revision.splitParagraphId }] };
+            Reflect.set(restore, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+            actions = new TextX().retain(start).delete(1).retain(next.startIndex - end).retain(1, restore, UpdateDocsAttributeType.REPLACE).serialize();
+        }
+    }
+    const move = revisionPositionMap(actions);
+    const removedRows = revision.tableRow || revision.tableCell ? removed : [];
+    for (const [id, dependent] of Object.entries(body.revisions!)) {
+        if (removedRows.length && id !== revisionId) {
+            const inside = removedRows.some((removedRow) => 'at' in dependent
+                ? removedRow.start < dependent.at.offset && dependent.at.offset < removedRow.end
+                : dependent.spans.length > 0 && dependent.spans.every((s) => removedRow.start <= s.start && s.end <= removedRow.end));
+            if (inside) {
+                updates.push({ revisionId: id, revision: null });
+                continue;
+            }
+        }
+        if ('at' in dependent && dependent.sourceSpans?.some((span) => span.revisionId === revisionId)) {
+            const next = decideSource(dependent, revisionId, reject);
+            updates.push({ revisionId: id, revision: next && move(next) });
+        }
+    }
+    return actions;
+}
+
+function settleCoveredInsertions(
+    body: IDocumentBody,
+    revisionId: string,
+    sourceSpans: NonNullable<IDocumentDeleteRevision['sourceSpans']>,
+    updates: IDocumentRevisionUpdate[]
+): void {
+    // A fully covered insertion stays pending while any other deletion still owns part of it.
+    const sources = new Set<string>();
+    for (const { revisionId: sourceId } of sourceSpans) {
+        const source = body.revisions![sourceId];
+        if (source && 'spans' in source && !source.spans.length) sources.add(sourceId);
+    }
+    const holders = new Map<string, Set<string>>();
+    if (sources.size) {
+        for (const [id, other] of Object.entries(body.revisions!)) {
+            if (id === revisionId || !('at' in other)) continue;
+            for (const span of other.sourceSpans ?? []) {
+                if (!sources.has(span.revisionId)) continue;
+                const siblings = holders.get(span.revisionId) ?? new Set<string>();
+                siblings.add(id);
+                holders.set(span.revisionId, siblings);
+            }
+        }
+    }
+    for (const id of sources) {
+        const siblings = holders.get(id);
+        const source = body.revisions![id];
+        if (siblings && 'spans' in source && source.kind !== 'format' && source.kind !== 'deleteTableRow' && source.kind !== 'deleteTableCell') {
+            (updates[0].coveredInsertions ??= []).push({ revisionId: id, revision: source, holders: [...siblings].sort() });
+        } else {
+            updates.push({ revisionId: id, revision: null });
+        }
+    }
+    if (updates[0].coveredInsertions) {
+        const order = [...new Set(sourceSpans.map((span) => span.revisionId))];
+        if (order.length > 1) updates[0].coveredInsertionOrder = order;
+    }
+}
+
+/** Resolve only the selected identity, preserving separately owned text and pending discussions. */
+export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: string, decision: 'accept' | 'reject'): TextXAction[] {
+    const revision = body.revisions?.[revisionId];
+    if (!revision) return [];
+    const reject = decision === 'reject';
+    let actions: TextXAction[] = [];
+    const updates: IDocumentRevisionUpdate[] = [{ revisionId, revision: null, decision }];
+    if (revision.kind === 'format' && revision.target === 'fieldCode') {
+        if (reject) actions = rejectFieldCodeEdit(body, revisionId, revision, updates);
+    } else if (revision.kind === 'format') {
+        updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
+        const competing = revision.target === 'blockSetting' && decideCompetingBlockSettings(body, revisionId, revision, reject, updates);
+        if (competing) actions = competing;
+        else if (reject) actions = restoreFormatActions(body, revision);
+        for (const [id, deletion] of Object.entries(body.revisions!)) {
+            if (!('at' in deletion) || !deletion.sourceFormats?.some((part) => part.revisionId === revisionId)) continue;
+            const spans = deletion.sourceFormats.filter((part) => part.revisionId === revisionId);
+            const updated = { ...deletion };
+            const remaining = deletion.sourceFormats.filter((part) => part.revisionId !== revisionId);
+            if (remaining.length) updated.sourceFormats = remaining;
+            else delete updated.sourceFormats;
+            if (reject) {
+                updated.fragment = TextX.apply(Tools.deepClone(deletion.fragment), restoreFormatActions(deletion.fragment, { ...revision, spans }));
+            }
+            updates.push({ revisionId: id, revision: updated });
+        }
+    } else if ('spans' in revision) {
+        actions = decideSpannedRevision(body, revisionId, revision, reject, updates);
+    } else if (reject) {
+        actions = restoreRejectedDeletion(body, revisionId, revision, updates);
+    } else if (revision.sourceSpans?.length) {
+        settleCoveredInsertions(body, revisionId, revision.sourceSpans, updates);
+    }
+    if (!reject && 'sourceFormats' in revision && revision.sourceFormats) {
+        for (const id of new Set(revision.sourceFormats.map((span) => span.revisionId))) {
+            const format = body.revisions![id];
+            if (format?.kind === 'format' && !format.spans.length && !Object.entries(body.revisions!).some(([otherId, other]) =>
+                otherId !== revisionId && 'sourceFormats' in other && other.sourceFormats?.some((span) => span.revisionId === id))) {
+                updates.push({ revisionId: id, revision: null });
+            }
+        }
+    }
+    // Resolving two opposite decisions requires undoing the loser's text in addition
+    // to its changes to dependent revisions. Both decisions remove the main identity.
+    if (updates.length > 1) {
+        updates[0].decisionDependencies = updates.slice(1).map((update) => ({
+            revisionId: update.revisionId,
+            revision: body.revisions![update.revisionId],
+        }));
+    }
+    if (reject && actions.length) actions = updateReviewedFieldCaches(body, actions, 'at' in revision ? revision : undefined);
+    const invertibleText = TextX.makeInvertible(actions, { ...body, revisions: undefined });
+    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(invertibleText, updates));
+}

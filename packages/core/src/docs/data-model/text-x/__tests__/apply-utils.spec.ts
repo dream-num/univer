@@ -215,6 +215,10 @@ describe('test case in apply utils', () => {
     });
 
     describe('test cases in function coverTextRuns', () => {
+        it('clears existing formatting when the incoming text run list is explicitly empty', () => {
+            expect(coverTextRuns([], updateTextRuns, UpdateDocsAttributeType.COVER)).toEqual([]);
+        });
+
         it('it should return the updateTextRuns when the removeTextRuns is empty', async () => {
             const needUpdateTextRuns = coverTextRuns(updateTextRuns, [], UpdateDocsAttributeType.COVER);
             expect(needUpdateTextRuns.length).toBe(1);

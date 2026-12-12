@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, IAccessor, ICommand, IDisposable, IMutationInfo, ITextRangeParam, JSONXActions } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
-import type { IDocDrawing } from '../../services/doc-drawing.service';
 import {
     CommandType,
     DrawingTypeEnum,
@@ -30,7 +29,15 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocHistoryAction, DocSelectionManagerService, getContentInsertRange, normalizeTextRange, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    DocHistoryAction,
+    DocReviewService,
+    DocSelectionManagerService,
+    getContentInsertRange,
+    normalizeTextRange,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
+import type { IDocDrawing } from '../../services/doc-drawing.service';
 import { IDocDrawingAdapterService } from '../../services/doc-drawing-adapter.service';
 import { findDocDrawing } from '../../services/doc-drawing-source';
 
@@ -112,7 +119,9 @@ export const RemoveDocDrawingCommand: ICommand = {
         const resourceUndoMutations: IMutationInfo[] = [];
         const resourceMutationGroups: Array<{ redoMutations: IMutationInfo[]; undoMutations: IMutationInfo[] }> = [];
 
-        for (const blockId of removeIds) {
+        // A pending deletion can still be displayed or rejected. Its chart and shape data must remain readable.
+        const suggesting = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(documentDataModel) === 'suggest';
+        for (const blockId of suggesting ? [] : removeIds) {
             const drawing = drawings[blockId] as IDocDrawing | undefined;
             if (drawing == null) {
                 continue;

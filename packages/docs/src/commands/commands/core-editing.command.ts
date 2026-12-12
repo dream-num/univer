@@ -16,24 +16,30 @@
 
 import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ITextRange, Nullable, UpdateDocsAttributeType } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     BuildTextUtils,
     CommandType,
     DeleteDirection,
+    generateRandomId,
     getRichTextEditPath,
     ICommandService,
+    inheritDocumentHyperlink,
     IUniverInstanceService,
     JSONX,
     TextX,
     TextXActionType,
     UniverInstanceType,
+    UserManagerService,
 } from '@univerjs/core';
+import type { IDeletedFragmentRange, IDocumentReviewSubmission } from '../../services/doc-review.service';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { buildFragmentDeleteEdit, DocReviewService } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
-import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
+import { DOC_DELETE_CARET, RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export interface IInsertTextCommandParams {
     unitId: string;
+    writeMode?: import('../../services/doc-review.service').DocumentWriteMode;
     body: IDocumentBody;
     range: ITextRange;
     segmentId?: string;
@@ -94,6 +100,7 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
             params: {
                 unitId,
                 segmentId: targetSegmentId,
+                ...(params.writeMode ? { writeMode: params.writeMode } : {}),
                 actions: [],
                 textRanges: mutationTextRanges,
                 debounce,
@@ -102,7 +109,8 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
             },
         };
 
-        doMutation.params.actions = buildInsertTextActions(docDataModel, originBody, range, body, targetSegmentId);
+        const suggest = (params.writeMode ?? (accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel))) === 'suggest';
+        doMutation.params.actions = buildInsertTextActions(docDataModel, originBody, range, body, targetSegmentId, suggest);
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
@@ -118,7 +126,8 @@ function buildInsertTextActions(
     originBody: IDocumentBody,
     range: ITextRange,
     insertBody: IDocumentBody,
-    segmentId?: string
+    segmentId: string,
+    suggest: boolean
 ): IRichTextEditingMutationParams['actions'] {
     const { startOffset, endOffset, collapsed } = range;
     const textX = new TextX();
@@ -126,13 +135,13 @@ function buildInsertTextActions(
         if (startOffset > 0) {
             textX.push({ t: TextXActionType.RETAIN, len: startOffset });
         }
-        textX.push({ t: TextXActionType.INSERT, body: insertBody, len: insertBody.dataStream.length });
+        textX.push({ t: TextXActionType.INSERT, body: inheritDocumentHyperlink(originBody, startOffset, insertBody), len: insertBody.dataStream.length });
     } else {
         textX.push(...BuildTextUtils.selection.delete([range], originBody, 0, insertBody));
     }
 
     const textActions = JSONX.getInstance().editOp(textX.serialize(), getRichTextEditPath(documentDataModel, segmentId));
-    return collapsed
+    return collapsed || suggest
         ? textActions
         : appendRemovedDrawingActions(textActions, documentDataModel, originBody, startOffset, endOffset, segmentId);
 }
@@ -157,7 +166,8 @@ function appendRemovedDrawingActions(
 
 export interface IDeleteTextCommandParams {
     unitId: string;
-    range: ITextRange;
+    range: ITextRange & Pick<ITextRangeWithStyle, 'startNodePosition'>;
+    fragmentDelete?: IDeletedFragmentRange;
     direction: DeleteDirection;
     len?: number;
     segmentId?: string;
@@ -180,7 +190,37 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
             return false;
         }
 
-        const { startOffset } = range;
+        const { startOffset, startNodePosition } = range;
+        const suggest = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest';
+        if (params.fragmentDelete) {
+            if (!suggest || !startNodePosition || direction !== DeleteDirection.RIGHT) return false;
+            const { userID, name } = accessor.get(UserManagerService).getCurrentUser();
+            const submission: Extract<IDocumentReviewSubmission, { kind: 'suggest' }> = {
+                kind: 'suggest',
+                fragmentDelete: params.fragmentDelete,
+                author: { id: userID, name },
+                date: new Date().toISOString(),
+                revisionIds: [],
+            };
+            const edit = buildFragmentDeleteEdit(docDataModel, segmentId ?? '', params.fragmentDelete, submission.author, submission.date, () => {
+                const id = generateRandomId();
+                submission.revisionIds.push(id);
+                return id;
+            });
+            if (!edit) return false;
+            return !!commandService.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+                unitId,
+                segmentId,
+                actions: edit.actions,
+                reviewSubmission: submission,
+                debounce: true,
+                textRanges: [{ startOffset, endOffset: startOffset, collapsed: true, startNodePosition: {
+                    ...startNodePosition,
+                    isBack: false,
+                    fragmentPosition: { revisionId: edit.caretId, offset: 0 },
+                } }],
+            });
+        }
         let start = direction === DeleteDirection.LEFT ? startOffset - len : startOffset;
         let end = direction === DeleteDirection.LEFT ? startOffset - 1 : startOffset + len - 1;
 
@@ -197,6 +237,7 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
                 unitId,
                 segmentId,
                 actions: [],
+                ...(suggest && startNodePosition && { [DOC_DELETE_CARET]: { direction, position: startNodePosition } }),
                 textRanges: [{
                     startOffset: start,
                     endOffset: start,
@@ -217,14 +258,17 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
         }], body, 0, null, true, docDataModel.getDocumentStyle().documentFlavor));
 
         const path = getRichTextEditPath(docDataModel, segmentId);
-        doMutation.params.actions = appendRemovedDrawingActions(
-            jsonX.editOp(textX.serialize(), path),
-            docDataModel,
-            body,
-            start,
-            end + 1,
-            segmentId
-        );
+        const textActions = jsonX.editOp(textX.serialize(), path);
+        doMutation.params.actions = suggest
+            ? textActions
+            : appendRemovedDrawingActions(
+                textActions,
+                docDataModel,
+                body,
+                start,
+                end + 1,
+                segmentId
+            );
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,

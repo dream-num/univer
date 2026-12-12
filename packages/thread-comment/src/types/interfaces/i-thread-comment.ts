@@ -43,6 +43,8 @@ export interface IBaseComment {
 
 export interface IThreadComment extends IBaseComment {
     ref: string;
+    /** Original Word reference identity used when reviewing a deletion of the comment marker. */
+    sourceWordAnchor?: { referenceRevisionId?: string; markers?: Array<{ kind: string; scope?: string[] | null }> };
     /** Inclusive start offset for a document text-range comment. */
     startOffset?: number;
     /** Exclusive end offset for a document text-range comment. */

@@ -16,7 +16,11 @@
 
 import type { ICustomRange, IDocumentBody } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
-import type { IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type {
+    IDocumentSkeletonGlyph,
+    IDocumentSkeletonLine,
+    IDocumentSkeletonPage,
+} from '../../../basics/i-document-skeleton-cached';
 import { GlyphType } from '../../../basics/i-document-skeleton-cached';
 
 /** Maps ordinary shaped field text back to the shared editable story, including empty caches. */
@@ -121,7 +125,8 @@ export function remapHeaderFooterReferenceSkeleton(
     projected: IDocumentBody,
     offsets: readonly number[],
     paragraphIndex = createReferenceParagraphMapper(original, projected, offsets),
-    undo?: Array<() => void>
+    undo?: Array<() => void>,
+    mapGlyph?: (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void
 ): void {
     const mapRange = (range: { st: number; ed: number }): void => {
         const start = range.st;
@@ -137,6 +142,7 @@ export function remapHeaderFooterReferenceSkeleton(
                     let index = divide.st;
                     for (const glyph of divide.glyphGroup) {
                         if (glyph.glyphType !== GlyphType.LIST) {
+                            mapGlyph?.(glyph, index, line);
                             const end = index + glyph.count;
                             const count = glyph.count;
                             setReferenceCoordinate(glyph, 'count', offsets[end] - offsets[index], undo);
@@ -157,7 +163,7 @@ export function remapHeaderFooterReferenceSkeleton(
     for (const table of page.skeTables.values()) {
         for (const row of table.rows) {
             for (const cell of row.cells) {
-                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets, paragraphIndex, undo);
+                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets, paragraphIndex, undo, mapGlyph);
             }
             mapRange(row);
         }
@@ -165,7 +171,7 @@ export function remapHeaderFooterReferenceSkeleton(
     }
     for (const group of page.skeColumnGroups?.values() ?? []) {
         for (const column of group.columns) {
-            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets, paragraphIndex, undo);
+            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets, paragraphIndex, undo, mapGlyph);
             mapRange(column);
         }
         mapRange(group);

@@ -858,6 +858,7 @@ describe('ThreadCommentTree', () => {
         expect(thread?.children[0].threadId).toBe('root-thread');
         expect(thread?.children[0].personId).toBe('owner');
         expect(thread?.children[0].text.dataStream).toBe('Reply from tree\r\n');
+        expect(thread?.children[0].authorName).toBe('Owner');
         expect(TestState.addedComments).toHaveLength(1);
         expect(TestState.addedComments[0].parentId).toBe('root-thread');
     });

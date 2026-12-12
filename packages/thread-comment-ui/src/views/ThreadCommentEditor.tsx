@@ -45,6 +45,8 @@ export interface IThreadCommentEditorProps {
     comment?: Pick<IThreadComment, 'attachments' | 'text' | 'mentions'>;
     onSave?: (comment: Pick<IThreadComment, 'attachments' | 'text'>) => boolean | void | Promise<boolean | void>;
     onCancel?: () => void;
+    onTextChange?: (text: string) => void;
+    placeholder?: string;
     autoFocus?: boolean;
     unitId: string;
     subUnitId: string;
@@ -204,9 +206,13 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                     preserveHostFocus
                     autoFocus={autoFocus}
                     keyboardEventConfig={keyboardEventConfig}
-                    placeholder={localeService.t<LocaleKey>(placeholder)}
+                    placeholder={props.placeholder ?? localeService.t<LocaleKey>(placeholder)}
                     initialValue={comment?.text && getSnapshot(comment.text)}
-                    onChange={(data) => setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''))}
+                    onChange={(data) => {
+                        const text = BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? '');
+                        setCanSubmit(text);
+                        props.onTextChange?.(text);
+                    }}
                     onFocusChange={(isFocus) => isFocus && setEditing(isFocus)}
                     isSingle={false}
                     maxHeight={64}

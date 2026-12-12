@@ -15,17 +15,19 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
-import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import {
+    dateKit,
     Disposable,
     Inject,
     IUniverInstanceService,
     LifecycleService,
     LifecycleStages,
+    toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
+import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { IThreadCommentDataSourceService } from '../services/tc-datasource.service';
 import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
 
@@ -91,6 +93,27 @@ export interface IThreadInfo {
 }
 
 export class ThreadCommentModel extends Disposable {
+    private readonly _visibilityFilters = new Set<(unitId: string, subUnitId: string, root: IThreadComment) => boolean>();
+
+    registerVisibilityFilter(filter: (unitId: string, subUnitId: string, root: IThreadComment) => boolean) {
+        this._visibilityFilters.add(filter);
+        return toDisposable(() => this._visibilityFilters.delete(filter));
+    }
+
+    private _visible(unitId: string, subUnitId: string, root: IThreadComment | undefined): boolean {
+        if (root) {
+            for (const filter of this._visibilityFilters) {
+                if (!filter(unitId, subUnitId, root)) return false;
+            }
+        }
+        return true;
+    }
+
+    refreshThreadVisibility(unitId: string, subUnitId: string, id: string): void {
+        const root = this._ensureCommentMap(unitId, subUnitId).get(id);
+        if (root && !root.parentId) this._commentUpdate$.next({ unitId, subUnitId, type: 'syncUpdate', payload: root });
+    }
+
     private _commentsMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _threadMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _syncVersions = new Map<string, number>();
@@ -212,8 +235,15 @@ export class ThreadCommentModel extends Disposable {
             seenChildIds.add(child.id);
             return true;
         });
+        // The comment service formats creation time to the minute; Word retains the original ISO timestamp.
+        const sameImportedRoot = currentComment.sourceWordAnchor && currentComment.threadId === rest.threadId &&
+            (!currentComment.personId || currentComment.personId === rest.personId) && !!currentComment.dT &&
+            (currentComment.dT === rest.dT || dateKit(currentComment.dT).format('YYYY/MM/DD HH:mm') === rest.dT);
         const newComment = {
             ...rest,
+            ...(sameImportedRoot
+                ? { sourceWordAnchor: currentComment.sourceWordAnchor, segmentId: currentComment.segmentId }
+                : {}),
             authorName: rest.authorName ?? (rest.personId === currentComment.personId ? currentComment.authorName : undefined),
             ref: currentComment.ref,
         };
@@ -434,15 +464,18 @@ export class ThreadCommentModel extends Disposable {
 
     getComment(unitId: string, subUnitId: string, commentId: string) {
         const commentMap = this._ensureCommentMap(unitId, subUnitId);
-        return commentMap.get(commentId);
+        const comment = commentMap.get(commentId);
+        return comment && this._visible(unitId, subUnitId, this._ensureThreadMap(unitId, subUnitId).get(comment.threadId)) ? comment : undefined;
     }
 
     getRootComment(unitId: string, subUnitId: string, threadId: string) {
         const threadMap = this._ensureThreadMap(unitId, subUnitId);
-        return threadMap.get(threadId);
+        const root = threadMap.get(threadId);
+        return this._visible(unitId, subUnitId, root) ? root : undefined;
     }
 
     getThread(unitId: string, subUnitId: string, threadId: string): Nullable<IThreadInfo> {
+        if (!this._visible(unitId, subUnitId, this._ensureThreadMap(unitId, subUnitId).get(threadId))) return;
         const commentMap = this._ensureCommentMap(unitId, subUnitId);
         const comments = Array.from(commentMap.values()).filter((comment) => comment.threadId === threadId);
 
@@ -551,7 +584,7 @@ export class ThreadCommentModel extends Disposable {
         });
     }
 
-    getUnit(unitId: string) {
+    getUnit(unitId: string, archived = false) {
         const unitMap = this._commentsMap.get(unitId);
         if (!unitMap) {
             return [];
@@ -581,7 +614,7 @@ export class ThreadCommentModel extends Disposable {
                 thread.relativeUsers.add(comment.personId);
             });
             threadInfos.forEach((thread) => {
-                if (thread.root) {
+                if (thread.root && this._visible(unitId, subUnitId, thread.root) !== archived) {
                     threads.push({ ...thread, root: thread.root });
                 }
             });

@@ -1,0 +1,140 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { IDocumentBody, JSONXActions } from '@univerjs/core';
+import {
+    BuildTextUtils,
+    DrawingTypeEnum,
+    getRichTextEditPath,
+    JSONX,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+    TextXActionType,
+} from '@univerjs/core';
+import { describe, expect, it } from 'vitest';
+import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
+import {
+    buildDocumentReviewActions,
+    buildSuggestedDocumentEdit,
+    validateDocumentReviewSubmission,
+} from '../doc-review.service';
+
+const author = { id: 'ada', name: 'Ada' };
+const reviewer = { id: 'bea', name: 'Bea' };
+
+describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"', (segmentId) => {
+    function fixture(drawingType = DrawingTypeEnum.DRAWING_IMAGE) {
+        const body: IDocumentBody = { dataStream: 'Story\r\n', paragraphs: [{ startIndex: 5, paragraphId: 'story' }] };
+        const source = createDocumentData('review-drawing', { ...body });
+        source.headers = { header: { headerId: 'header', body } };
+        source.footers = { footer: { footerId: 'footer', body } };
+        source.notes = { note: { noteId: 'note', type: 'footnote', body } };
+        const bed = createTestBed(source);
+        const { doc } = bed;
+        const content = () => doc.getSelfOrHeaderFooterModel(segmentId)!.getBody()!;
+        const resources = () => segmentId === 'note' ? doc.getSnapshot().notes!.note : doc.getSnapshot();
+        const makeDrawing = (drawingId: string) => ({
+            drawingId,
+            drawingType,
+            unitId: source.id,
+            subUnitId: source.id,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: { size: { width: 120, height: 80 }, angle: 0, positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 } },
+        });
+        const add = (id: string) => BuildTextUtils.drawing.add({
+            selection: { startOffset: 1, endOffset: 1, collapsed: true, segmentId },
+            documentDataModel: doc,
+            drawings: [makeDrawing(id)],
+        }) || null;
+        function suggest(actions: JSONXActions, writer = author) {
+            const op = buildSuggestedDocumentEdit(doc, segmentId, actions, writer);
+            validateDocumentReviewSubmission(doc, segmentId, JSON.parse(JSON.stringify(op.actions)), op.submission, writer.id);
+            doc.apply(op.actions);
+            return op.submission.revisionIds;
+        }
+        const decide = (revisionId: string, decision: 'accept' | 'reject') => {
+            const vote = { revisionId, decision, kind: 'decision', author: reviewer, date: '2026-11-29T10:00:00Z' } as const;
+            const result = buildDocumentReviewActions(doc, segmentId, vote);
+            validateDocumentReviewSubmission(doc, segmentId, JSON.parse(JSON.stringify(result)), vote, reviewer.id);
+            doc.apply(result);
+        };
+        const remove = () => BuildTextUtils.drawing.remove(doc.getSnapshot(), [{ startOffset: 1, endOffset: 2, collapsed: false }], content(), segmentId)
+            .reduce<JSONXActions>((op, next) => JSONX.compose(op, next), JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 1 },
+                { t: TextXActionType.DELETE, len: 1 },
+            ], getRichTextEditPath(doc, segmentId)));
+        return { bed, content, resources, add, suggest, remove, decide };
+    }
+
+    it.each(['accept', 'reject'] as const)('keeps the picture available until a deletion is resolved with %s', (vote) => {
+        const { bed, content, resources, add, suggest, remove, decide } = fixture();
+        try {
+            const [insertion] = suggest(add('picture'));
+            decide(insertion, 'accept');
+            const [deletion] = suggest(remove(), reviewer);
+            expect(resources().drawings?.picture?.drawingId).toBe('picture');
+            expect(content().revisions?.[deletion]).toMatchObject({ kind: 'delete', fragment: { customBlocks: [{ startIndex: 0, blockId: 'picture' }] } });
+            decide(deletion, vote);
+            expect(content().dataStream).toBe(vote === 'accept' ? 'Story\r\n' : 'S\btory\r\n');
+            expect(resources().drawingsOrder).toEqual(vote === 'accept' ? [] : ['picture']);
+            expect(!!resources().drawings?.picture).toBe(vote === 'reject');
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it.each([
+        [DrawingTypeEnum.DRAWING_IMAGE, 'pictureLayout'],
+        [DrawingTypeEnum.DRAWING_SHAPE, 'drawingLayout'],
+        [DrawingTypeEnum.DRAWING_GROUP, 'drawingLayout'],
+        [DrawingTypeEnum.DRAWING_CHART, 'drawingLayout'],
+        [DrawingTypeEnum.DRAWING_SMART_ART, 'drawingLayout'],
+    ] as const)('resizes an existing drawing of type %s without a Word revision', (type, preparation) => {
+        const { bed, resources, add, suggest, decide } = fixture(type);
+        try {
+            const [insertion] = suggest(add('picture'));
+            decide(insertion, 'accept');
+            const json = JSONX.getInstance();
+            const prefix = segmentId === 'note' ? ['notes', 'note', 'drawings', 'picture'] : ['drawings', 'picture'];
+            const resize = json.replaceOp([...prefix, 'docTransform', 'size'], { width: 120, height: 80 }, { width: 150, height: 100 });
+            const change = buildSuggestedDocumentEdit(bed.doc, segmentId, resize, author);
+            validateDocumentReviewSubmission(bed.doc, segmentId, change.actions, change.submission, author.id);
+            expect(change.submission).toMatchObject({ preparation, revisionIds: [] });
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')), change.submission, author.id)).toThrow();
+            bed.doc.apply(change.actions);
+            expect(resources().drawings?.picture.docTransform.size).toEqual({ width: 150, height: 100 });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('releases a rejected insertion and cancels a writer’s own newly inserted picture', () => {
+        const { bed, content, resources, add, suggest, remove, decide } = fixture();
+        try {
+            const [insertion] = suggest(add('picture'));
+            decide(insertion, 'reject');
+            expect(resources().drawingsOrder).toEqual([]);
+            suggest(add('second'));
+            expect(suggest(remove())).toEqual([]);
+            expect(Object.keys(content().revisions ?? {})).toEqual([]);
+            expect(resources().drawingsOrder).toEqual([]);
+            expect(resources().drawings?.second).toBeUndefined();
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});

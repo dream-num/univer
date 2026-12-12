@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '@univerjs/core';
+import type { IDocumentRevisionPosition, Nullable } from '@univerjs/core';
 import type {
     DataStreamTreeNode,
     Documents,
@@ -136,10 +136,16 @@ export function getTextRangeFromCharIndex(
     segmentId: string,
     segmentPage: number,
     startIsBack = true,
-    endIsBack = true
+    endIsBack = true,
+    fragmentStart?: IDocumentRevisionPosition,
+    fragmentEnd?: IDocumentRevisionPosition
 ): Nullable<TextRange> {
-    const startNodePosition = skeleton.findNodePositionByCharIndex(startOffset, startIsBack, segmentId, segmentPage);
-    const endNodePosition = skeleton.findNodePositionByCharIndex(endOffset, endIsBack, segmentId, segmentPage);
+    const startNodePosition = fragmentStart
+        ? skeleton.findNodePositionByRevision(fragmentStart, true, segmentPage)
+        : skeleton.findNodePositionByCharIndex(startOffset, startIsBack, segmentId, segmentPage);
+    const endNodePosition = fragmentEnd
+        ? skeleton.findNodePositionByRevision(fragmentEnd, false, segmentPage)
+        : skeleton.findNodePositionByCharIndex(endOffset, endIsBack, segmentId, segmentPage);
 
     if (startNodePosition == null || endNodePosition == null) {
         const pages = skeleton.getSkeletonData()?.pages;
@@ -304,19 +310,23 @@ export function getRangeListFromSelection(
         return;
     }
 
-    const direction = anchorOffset <= focusOffset ? RANGE_DIRECTION.FORWARD : RANGE_DIRECTION.BACKWARD;
+    const originRange = compareNodePosition(anchorPosition, focusPosition);
+    const forward = anchorOffset === focusOffset ? originRange.start === anchorPosition : anchorOffset < focusOffset;
+    const direction = forward ? RANGE_DIRECTION.FORWARD : RANGE_DIRECTION.BACKWARD;
 
     const startOffset = Math.min(anchorOffset, focusOffset);
     const endOffset = Math.max(anchorOffset, focusOffset);
-    const originRange = compareNodePosition(anchorPosition, focusPosition);
-
-    const findStartNodePositionByCharIndex = (charIndex: number, isBack: boolean = true) =>
-        skeleton.findNodePositionByCharIndex(charIndex, isBack, segmentId, segmentPage) ??
-        (charIndex === startOffset ? originRange.start : undefined);
-
-    const findEndNodePositionByCharIndex = (charIndex: number, isBack: boolean = true) =>
-        skeleton.findNodePositionByCharIndex(charIndex, isBack, segmentId, segmentPage) ??
-        (charIndex === endOffset ? originRange.end : undefined);
+    const resolvePosition = (index: number, isBack: boolean, hit?: INodePosition) => {
+        if (hit?.fragmentPosition) return hit;
+        const resolved = skeleton.findNodePositionByCharIndex(index, isBack, segmentId, segmentPage);
+        // The first deletion glyph and the following body glyph share a document offset.
+        if (resolved?.fragmentPosition && hit) return hit;
+        return resolved ?? hit;
+    };
+    const findStartNodePositionByCharIndex = (index: number, isBack = true) =>
+        resolvePosition(index, isBack, index === startOffset ? originRange.start : undefined);
+    const findEndNodePositionByCharIndex = (index: number, isBack = true) =>
+        resolvePosition(index, isBack, index === endOffset ? originRange.end : undefined);
 
     const appendTextRange = (rangeStart: number, rangeEnd: number, endIsBack = true) => {
         if (rangeStart > rangeEnd) {
@@ -536,7 +546,7 @@ export function getCanvasOffsetByEngine(engine: Nullable<Engine>) {
     };
 }
 
-export function getParagraphInfoByGlyph(node: IDocumentSkeletonGlyph) {
+export function getParagraphInfoByGlyph(node: IDocumentSkeletonGlyph, dataStream?: string) {
     const line = node.parent?.parent;
     const column = line?.parent;
 
@@ -546,6 +556,17 @@ export function getParagraphInfoByGlyph(node: IDocumentSkeletonGlyph) {
 
     const { paragraphIndex } = line;
     const lines = column.lines.filter((line) => line.paragraphIndex === paragraphIndex);
+    const st = lines[0].st;
+    if (dataStream != null && node.parent?.st != null) {
+        let offset = node.parent.st;
+        for (const glyph of node.parent.glyphGroup) {
+            if (glyph === node) {
+                return { st, ed: paragraphIndex, content: dataStream.slice(st, paragraphIndex + 1), nodeIndex: offset - st };
+            }
+            offset += glyph.count;
+        }
+        return;
+    }
     let nodeIndex = -1;
     let content = '';
     let hasFound = false;

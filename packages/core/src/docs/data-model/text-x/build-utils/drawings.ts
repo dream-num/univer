@@ -19,6 +19,7 @@ import type { IDocumentBody, IDocumentData, IDrawingParam } from '../../../../ty
 import type { DocumentDataModel } from '../../document-data-model';
 import type { JSONXActions } from '../../json-x/json-x';
 import { createParagraphId } from '../../../paragraph-id';
+import { getDrawingTextSegmentId } from '../../drawing-text';
 import { JSONX } from '../../json-x/json-x';
 import { DataStreamTreeTokenType } from '../../types';
 import { TextXActionType } from '../action-types';
@@ -56,7 +57,7 @@ export function getCustomBlockIdsInSelections(body: IDocumentBody, selections: I
 }
 
 export function removeDrawingReferences(
-    documentData: Pick<IDocumentData, 'body' | 'drawings' | 'drawingsOrder' | 'notes'>,
+    documentData: Pick<IDocumentData, 'body' | 'drawings' | 'drawingsOrder' | 'notes' | 'headers' | 'footers'>,
     selections: ITextRange[],
     body: IDocumentBody | undefined = documentData.body,
     segmentId = ''
@@ -64,23 +65,86 @@ export function removeDrawingReferences(
     if (!body) {
         return [];
     }
+    const ids = new Set(getCustomBlockIdsInSelections(body, selections));
+    if (!ids.size) return [];
+    const retained = new Set<string>();
+    const stories = new Map<string, IDocumentBody | undefined>();
+    if (!documentData.notes?.[segmentId]) {
+        stories.set('', documentData.body);
+        for (const group of [documentData.headers, documentData.footers]) {
+            for (const [id, story] of Object.entries(group ?? {})) stories.set(id, story.body);
+        }
+    }
+    stories.set(segmentId, body);
+    for (const [id, story] of stories) {
+        for (const block of story?.customBlocks ?? []) {
+            if (id !== segmentId || !selections.some(({ startOffset, endOffset }) => block.startIndex >= startOffset && block.startIndex < endOffset)) {
+                retained.add(block.blockId);
+            }
+        }
+        for (const revision of Object.values(story?.revisions ?? {})) {
+            if ('fragment' in revision) {
+                for (const block of revision.fragment.customBlocks ?? []) retained.add(block.blockId);
+            }
+        }
+    }
+    return removeDrawingsById(documentData, ids, segmentId, retained);
+}
 
+export function removeDrawingsById(
+    documentData: Pick<IDocumentData, 'drawings' | 'drawingsOrder' | 'notes'>,
+    ids: Iterable<string>,
+    segmentId: string,
+    retained: ReadonlySet<string> = new Set(),
+    onRemove?: (id: string, drawing: NonNullable<IDocumentData['drawings']>[string]) => void
+): JSONXActions[] {
+    const removedIds = new Set(ids);
+    if (!removedIds.size) return [];
     const footnote = documentData.notes?.[segmentId];
     const source = footnote ?? documentData;
     const prefix = footnote ? ['notes', segmentId] : [];
     const drawings = source.drawings ?? {};
     const drawingOrder = source.drawingsOrder ?? [];
-    const removedIds = new Set(getCustomBlockIdsInSelections(body, selections));
-    let previousSize = -1;
-    while (previousSize !== removedIds.size) {
-        previousSize = removedIds.size;
-        for (const drawing of Object.values(drawings)) {
-            if (drawing.groupId && removedIds.has(drawing.groupId)) {
-                removedIds.add(drawing.drawingId);
+    const children = new Map<string, string[]>();
+    const textBoxes: string[] = [];
+    function addChild(owner: string, child: string) {
+        const list = children.get(owner);
+        if (list) list.push(child);
+        else children.set(owner, [child]);
+    }
+    for (const drawing of Object.values(drawings)) {
+        const { drawingId, groupId, textBox } = drawing;
+        if (groupId) addChild(groupId, drawingId);
+        if (!textBox) continue;
+        textBoxes.push(drawingId);
+        // The caller already collected the edited story after the selection or decision.
+        if (getDrawingTextSegmentId(drawingId) === segmentId) continue;
+        const addBlocks = (body: IDocumentBody) => {
+            for (const block of body.customBlocks ?? []) {
+                if (!block.noteType) addChild(drawingId, block.blockId);
             }
+        };
+        addBlocks(textBox.body);
+        for (const revision of Object.values(textBox.body.revisions ?? {})) {
+            if ('fragment' in revision) addBlocks(revision.fragment);
         }
     }
-    const blockIds = [...removedIds].sort((left, right) => drawingOrder.indexOf(right) - drawingOrder.indexOf(left));
+    // Set iteration also visits newly discovered children, including nested text boxes and groups.
+    function expand(ids: Set<string>) {
+        for (const id of ids) {
+            for (const child of children.get(id) ?? []) ids.add(child);
+            const parent = drawings[id]?.groupId;
+            if (parent) ids.add(parent);
+        }
+    }
+    // When the last independently anchored child goes away its group may also be unreferenced.
+    expand(removedIds);
+    const kept = new Set(retained);
+    for (const id of textBoxes) {
+        if (!removedIds.has(id)) kept.add(id);
+    }
+    expand(kept);
+    const blockIds = [...removedIds].filter((id) => !kept.has(id)).sort((left, right) => drawingOrder.indexOf(right) - drawingOrder.indexOf(left));
     const jsonX = JSONX.getInstance();
     const actions: JSONXActions[] = [];
 
@@ -90,6 +154,7 @@ export function removeDrawingReferences(
             const removeDrawingAction = jsonX.removeOp([...prefix, 'drawings', blockId], drawing);
             if (removeDrawingAction) {
                 actions.push(removeDrawingAction);
+                onRemove?.(blockId, drawing);
             }
         }
 
@@ -103,6 +168,29 @@ export function removeDrawingReferences(
     }
 
     return actions;
+}
+
+/** Install the resources for newly anchored drawings in their owning story's z-order. */
+export function insertDrawingResources(
+    snapshot: Pick<IDocumentData, 'drawings' | 'drawingsOrder' | 'notes'>,
+    segmentId: string,
+    drawings: IDrawingParam[],
+    insertAt?: number
+): JSONXActions {
+    if (!drawings.length) return null;
+    const note = snapshot.notes?.[segmentId];
+    const source = note ?? snapshot;
+    const prefix = note ? ['notes', segmentId] : [];
+    const json = JSONX.getInstance();
+    let result: JSONXActions = null;
+    if (!source.drawings) result = json.insertOp([...prefix, 'drawings'], {});
+    if (!source.drawingsOrder) result = JSONX.compose(result, json.insertOp([...prefix, 'drawingsOrder'], []));
+    let index = insertAt ?? source.drawingsOrder?.length ?? 0;
+    for (const drawing of drawings) {
+        result = JSONX.compose(result, json.insertOp([...prefix, 'drawings', drawing.drawingId], drawing));
+        result = JSONX.compose(result, json.insertOp([...prefix, 'drawingsOrder', index++], drawing.drawingId));
+    }
+    return result;
 }
 
 export const addDrawing = (param: IAddDrawingParam) => {
@@ -120,15 +208,8 @@ export const addDrawing = (param: IAddDrawingParam) => {
     const snapshot = documentDataModel.getSnapshot();
     const footnote = snapshot.notes?.[segmentId ?? ''];
     const source = footnote ?? snapshot;
-    const prefix = footnote ? ['notes', segmentId!] : [];
     const drawingOrder = source.drawingsOrder ?? [];
     let insertDrawingIndex = drawingOrder.length;
-    if (source.drawings == null) {
-        rawActions.push(jsonX.insertOp([...prefix, 'drawings'], {})!);
-    }
-    if (source.drawingsOrder == null) {
-        rawActions.push(jsonX.insertOp([...prefix, 'drawingsOrder'], [])!);
-    }
     const insertOffset = collapsed ? normalizeDrawingInsertOffset(body, startOffset ?? 0) : (startOffset ?? 0);
 
     // Step 1: Insert placeholder `\b` in dataStream and add drawing to customBlocks.
@@ -143,9 +224,10 @@ export const addDrawing = (param: IAddDrawingParam) => {
         const dos = deleteSelectionTextX([selection], body, 0, null, false);
         textX.push(...dos);
 
-        const removedIds = new Set(getCustomBlockIdsInSelections(body, [selection]));
-        insertDrawingIndex -= drawingOrder.filter((id) => removedIds.has(id)).length;
-        for (const action of removeDrawingReferences(snapshot, [selection], body, segmentId)) {
+        const removals = removeDrawingReferences(snapshot, [selection], body, segmentId);
+        for (const action of removals) {
+            // A single anchor can own several entries in the drawing order.
+            if (Array.isArray(action) && action[footnote ? 2 : 0] === 'drawingsOrder') insertDrawingIndex--;
             if (action) {
                 rawActions.push(action);
             }
@@ -165,18 +247,10 @@ export const addDrawing = (param: IAddDrawingParam) => {
     rawActions.push(placeHolderAction!);
 
     // Step 2: add drawing to drawings and drawingsOrder fields.
-    for (const drawing of drawings) {
-        const { drawingId } = drawing;
-        const addDrawingAction = jsonX.insertOp([...prefix, 'drawings', drawingId], drawing);
-        const addDrawingOrderAction = jsonX.insertOp([...prefix, 'drawingsOrder', insertDrawingIndex++], drawingId);
-
-        rawActions.push(addDrawingAction!);
-        rawActions.push(addDrawingOrderAction!);
-    }
-
-    return rawActions.reduce((acc, cur) => {
+    const edit = rawActions.reduce((acc, cur) => {
         return JSONX.compose(acc, cur as JSONXActions);
     }, null as JSONXActions);
+    return JSONX.compose(edit, insertDrawingResources(snapshot, segmentId ?? '', drawings, insertDrawingIndex));
 };
 
 function normalizeDrawingInsertOffset(body: IDocumentBody, offset: number): number {

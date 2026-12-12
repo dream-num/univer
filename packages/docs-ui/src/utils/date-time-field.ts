@@ -15,6 +15,7 @@
  */
 
 import { getIntlLocaleTag, normalizeLocaleTag } from '@univerjs/core';
+import { formatShortDateField } from '@univerjs/docs';
 
 export type DateTimeFieldFormat = 'short' | 'long' | 'time';
 
@@ -38,10 +39,14 @@ export function createDateTimeField(format: DateTimeFieldFormat, locale: string,
 }
 
 export function resolveDateTimeField(instruction: string, locale: string, date: Date): string | undefined {
+    let tag: string;
     try {
-        normalizeLocaleTag(locale);
+        tag = getIntlLocaleTag(normalizeLocaleTag(locale));
     } catch {
         return undefined;
+    }
+    if (instruction.trim().toUpperCase() === 'DATE') {
+        return formatShortDateField(tag, date);
     }
     for (const format of ['short', 'long', 'time'] as const) {
         const field = createDateTimeField(format, locale, date);

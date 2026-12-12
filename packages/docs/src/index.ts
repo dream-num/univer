@@ -26,6 +26,8 @@ export type {
     ICreateHeaderFooterCommandParams,
     IHeaderFooterProps,
 } from './commands/commands/create-header-footer.command';
+export type { IDocumentReviewCollectionParams, IDocumentReviewCommandParams, IDocumentReviewDecisionResult } from './commands/commands/review-document-revision.command';
+export { buildDocumentReviewMutation, decideDocumentRevisionCollection, REVIEW_DOCUMENT_REVISION_COLLECTION_ID, ReviewDocumentRevisionCommand } from './commands/commands/review-document-revision.command';
 export { SetDocumentDefaultParagraphStyleCommand } from './commands/commands/set-document-default-paragraph-style.command';
 export type {
     IDocumentDefaultParagraphStylePatch,
@@ -42,8 +44,9 @@ export type { ISetSectionHeaderFooterLinkCommandParams } from './commands/comman
 export { UpdateDocumentParagraphStyleCommand } from './commands/commands/update-document-paragraph-style.command';
 export { DeleteDocumentSectionBreakCommand, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, UpdateDocumentSectionCommand } from './commands/commands/update-document-section.command';
 export type { IDeleteDocumentSectionBreakCommandParams, IDocumentSectionConfig, IDocumentSectionUpdate, IInsertDocumentColumnBreakCommandParams, IInsertDocumentSectionBreakCommandParams, IUpdateDocumentSectionCommandParams } from './commands/commands/update-document-section.command';
-export { DocHistoryAction, RichTextEditingMutation, transformDocumentTextRanges } from './commands/mutations/core-editing.mutation';
+export { DOC_IME_ROLLBACK, DOC_INTERNAL_TEXT_PROJECTION, DocHistoryAction, RichTextEditingMutation, transformDocumentTextRanges } from './commands/mutations/core-editing.mutation';
 export type { IRichTextEditingMutationParams } from './commands/mutations/core-editing.mutation';
+export { DocsRenameMutation } from './commands/mutations/docs-rename.mutation';
 export { SetDocumentPermissionRuleMutation } from './commands/mutations/set-document-permission-rule.mutation';
 export { SetDocumentPermissionRulesMutation } from './commands/mutations/set-document-permission-rules.mutation';
 export { SetTextSelectionsOperation } from './commands/operations/text-selection.operation';
@@ -81,6 +84,7 @@ export type {
 } from './services/doc-block-move-validator.service';
 export { DocContentInsertService } from './services/doc-content-insert.service';
 export type { IDocContentInsertRange } from './services/doc-content-insert.service';
+export { assertDirectDocumentEdit } from './services/doc-direct-review-validation';
 export { DocInterceptorService } from './services/doc-interceptor/doc-interceptor.service';
 export { DOC_INTERCEPTOR_POINT } from './services/doc-interceptor/interceptor-const';
 export {
@@ -112,6 +116,9 @@ export type {
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
 } from './services/doc-layout-executor.service';
+export type { IDocumentWordCommentRoot } from './services/doc-review.service';
+export { buildDocumentReviewActions, buildSuggestedDocumentEdit, checkDirectDocumentReviewEdit, DocReviewService, DocumentWriteMode, getDocumentReviewCardContent, getDocumentReviewTextEdit, getDocumentRevisionContent, isDocumentCommentReferenceArchived, matchesDocumentCommentReference, registerDocumentReviewCommentLookup, validateDocumentReviewSubmission } from './services/doc-review.service';
+export type { IDocumentReviewSubmission } from './services/doc-review.service';
 export {
     DOC_SELECTION_OPTION_PRESERVE_CARET,
     DocSelectionManagerService,
@@ -145,9 +152,14 @@ export type { DocumentUnitPermissionAction } from './services/permission/documen
 export {
     getDocumentDrawingSegmentId,
     getDocumentEditTargetObjectIds,
+    getDocumentEditTargetObjectIdsFromActions,
     getDocumentEntityParentPermissionObjectIds,
     getDocumentParagraphParentPermissionObjectIds,
+    getDocumentRevisionTargetObjectIds,
 } from './services/permission/document-permission-resolver';
+export { DocumentPermissionRuleModel } from './services/permission/document-permission-rule.model';
+export { updateDocumentBlockConfig } from './services/review-block-settings';
+export { formatShortDateField } from './services/review-date-field';
 export {
     addCustomRangeBySelectionFactory,
     addCustomRangeFactory,

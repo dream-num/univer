@@ -236,8 +236,26 @@ export class DocMoveCursorController extends Disposable {
             const preGlyph = skeleton.findNodeByCharIndex(focusOffset - 1, segmentId, segmentPage);
             const curGlyph = skeleton.findNodeByCharIndex(focusOffset, segmentId, segmentPage);
 
-            focusOffset =
-                direction === Direction.RIGHT ? focusOffset + (curGlyph?.count ?? 1) : focusOffset - (preGlyph?.count ?? 1);
+            const right = direction === Direction.RIGHT;
+            const step = (right ? curGlyph : preGlyph)?.count ?? 1;
+            const anchorNode = collapsed || rangeDirection === RANGE_DIRECTION.FORWARD ? startNodePosition : endNodePosition;
+            const focusNode = collapsed || rangeDirection === RANGE_DIRECTION.BACKWARD ? startNodePosition : endNodePosition;
+            const adjacent = body.revisions && skeleton.findAdjacentRevisionCaret(focusOffset, focusNode, right, step, normalizedSegmentId, normalizedSegmentPage);
+            if (adjacent) {
+                const nextOffset = skeleton.findCharIndexByPosition(adjacent);
+                if (nextOffset != null) {
+                    this._textSelectionManagerService.replaceDocRanges([{
+                        startOffset: anchorOffset,
+                        endOffset: nextOffset,
+                        startNodePosition: anchorNode,
+                        endNodePosition: adjacent,
+                        style,
+                    }], undefined, false);
+                    this._scrollToFocusNodePosition(docDataModel.getUnitId(), nextOffset);
+                    return;
+                }
+            }
+            focusOffset += right ? step : -step;
 
             // Section and table delimiters have no caret geometry. Shift+Arrow
             // must skip them in both directions, as ordinary cursor movement does.
@@ -261,6 +279,7 @@ export class DocMoveCursorController extends Disposable {
                 {
                     startOffset: anchorOffset,
                     endOffset: focusOffset,
+                    ...(anchorNode?.fragmentPosition && { startNodePosition: anchorNode }),
                     style,
                 },
             ], undefined, false);
@@ -424,6 +443,25 @@ export class DocMoveCursorController extends Disposable {
 
         if (direction === Direction.LEFT || direction === Direction.RIGHT) {
             let cursor: number;
+            const right = direction === Direction.RIGHT;
+            if (allRanges.length === 1 && body.revisions) {
+                let edge = right ? endNodePosition : startNodePosition;
+                if (collapsed) {
+                    const glyph = skeleton.findNodeByCharIndex(right ? endOffset : startOffset - 1, segmentId, segmentPage);
+                    edge = skeleton.findAdjacentRevisionCaret(startOffset, startNodePosition, right, glyph?.count ?? 1, normalizedSegmentId, normalizedSegmentPage);
+                }
+                const offset = edge && skeleton.findCharIndexByPosition(edge);
+                if (edge && offset != null) {
+                    this._textSelectionManagerService.replaceDocRanges([{
+                        startOffset: offset,
+                        endOffset: offset,
+                        startNodePosition: edge,
+                        style,
+                    }], undefined, false);
+                    this._scrollToFocusNodePosition(docDataModel.getUnitId(), offset);
+                    return;
+                }
+            }
 
             if (!activeRange.collapsed || allRanges.length > 1) {
                 let min = Number.POSITIVE_INFINITY;

@@ -96,6 +96,8 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
             return this;
         }
 
+        setRevisionTheme() {}
+
         setFillColors(...colors: unknown[]) {
             this.fillColors = colors;
             return this;
@@ -718,19 +720,44 @@ describe('doc render controller', () => {
         expect(selectionManager.refreshSelection).toHaveBeenCalledTimes(1);
     });
 
-    it('coalesces synchronous changeset mutations into one incremental document layout', async () => {
+    it('publishes remote review decisions together at the next visible frame', async () => {
+        const engineBeginFrame$ = new Subject<number>();
+        const sceneParent = { width: 1, height: 1 };
+        const { commandCallbacks, skeletonManager } = createControllerFixture({ engineBeginFrame$, sceneParent });
+        const mutation = {
+            id: RichTextEditingMutation.id,
+            params: { unitId: 'doc-unit', actions: [], reviewSubmission: { kind: 'decision' } },
+        } satisfies ICommandInfo;
+        commandCallbacks[0](mutation, { fromCollab: true });
+        await Promise.resolve();
+        commandCallbacks[0](mutation, { fromCollab: true });
+        const skeleton = skeletonManager.getSkeleton();
+        expect(skeleton.startIncrementalLayout).not.toHaveBeenCalled();
+        engineBeginFrame$.next(1);
+        expect(skeleton.startIncrementalLayout).not.toHaveBeenCalled();
+        sceneParent.width = 1024;
+        sceneParent.height = 768;
+        engineBeginFrame$.next(2);
+        expect(skeleton.startIncrementalLayout).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { fromChangeset: true },
+        { deferReviewLayout: true },
+    ])('coalesces synchronous layout requests for %j', async (options) => {
         const { commandCallbacks, skeletonManager } = createControllerFixture();
         const mutation = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId: 'doc-unit',
                 actions: [],
+                ...(options.deferReviewLayout ? { reviewSubmission: { kind: 'decision' } } : {}),
             },
         } satisfies ICommandInfo;
 
-        commandCallbacks[0](mutation, { fromChangeset: true });
-        commandCallbacks[0](mutation, { fromChangeset: true });
-        commandCallbacks[0](mutation, { fromChangeset: true });
+        commandCallbacks[0](mutation, options);
+        commandCallbacks[0](mutation, options);
+        commandCallbacks[0](mutation, options);
 
         expect(skeletonManager.getSkeleton().calculate).not.toHaveBeenCalled();
         expect(skeletonManager.getSkeleton().startIncrementalLayout).not.toHaveBeenCalled();

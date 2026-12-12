@@ -14,23 +14,33 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocumentData, IMutationInfo, ISectionBreak, JSONXActions, SectionHeaderFooterKind, SectionHeaderFooterReferenceKey, SectionHeaderFooterVariant } from '@univerjs/core';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import type {
+    DocumentDataModel,
+    ICommand,
+    IMutationInfo,
+    JSONXActions,
+    SectionHeaderFooterKind,
+    SectionHeaderFooterVariant,
+} from '@univerjs/core';
 import {
     CommandType,
     DocumentFlavor,
-    generateRandomId,
     getSectionHeaderFooterReferenceKey,
     ICommandService,
+    IPermissionService,
     IUniverInstanceService,
     JSONX,
     resolveSectionHeaderFooterReference,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import { UnitAction } from '@univerjs/protocol';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { DocReviewService } from '../../services/doc-review.service';
+import { getDocumentPermissionValue } from '../../services/permission/document-permission';
+import { buildLinkActions, buildUnlinkActions } from '../../utils/section-header-footer-link';
 import { getTopLevelSectionBreaks } from '../../utils/sections';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
-import { getEmptyHeaderFooterBody } from './create-header-footer.command';
 
 export interface ISetSectionHeaderFooterLinkCommandParams {
     unitId: string;
@@ -40,14 +50,6 @@ export interface ISetSectionHeaderFooterLinkCommandParams {
     linkedToPrevious: boolean;
     /** Stable id to use when unlinking. Generated automatically when omitted. */
     segmentId?: string;
-}
-
-interface ISectionHeaderFooterLinkContext {
-    snapshot: IDocumentData;
-    sections: ISectionBreak[];
-    sectionIndex: number;
-    storageIndex: number;
-    key: SectionHeaderFooterReferenceKey;
 }
 
 export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooterLinkCommandParams> = {
@@ -84,10 +86,26 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
             return false;
         }
 
+        let directLink = false;
+        if (params.linkedToPrevious && accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(documentDataModel) === 'suggest') {
+            const stories = params.kind === 'header' ? snapshot.headers : snapshot.footers;
+            const currentId = sections[sectionIndex][key];
+            const previousId = resolveSectionHeaderFooterReference(snapshot.documentStyle, sections, sectionIndex - 1, key).segmentId;
+            const current = currentId ? stories?.[currentId]?.body : undefined;
+            const previous = previousId ? stories?.[previousId]?.body : undefined;
+            if (current && previous && !Tools.diffValue(current, previous) &&
+                !Object.keys(current.revisions ?? {}).length && !Object.keys(previous.revisions ?? {}).length) {
+                // Word replaces the independent story without creating a reviewable deletion.
+                if (!getDocumentPermissionValue(accessor.get(IPermissionService), params.unitId, params.unitId, UnitAction.Edit)) return false;
+                directLink = true;
+            }
+        }
+
         const mutation: IMutationInfo<IRichTextEditingMutationParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId: params.unitId,
+                ...(directLink ? { writeMode: 'direct' as const } : {}),
                 actions: rawActions.reduce((actions, action) => JSONX.compose(actions, action as JSONXActions), null as JSONXActions),
                 textRanges: null,
                 noNeedSetTextRange: true,
@@ -99,56 +117,3 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
         return Boolean(commandService.syncExecuteCommand(mutation.id, mutation.params));
     },
 };
-
-function buildLinkActions(context: ISectionHeaderFooterLinkContext, kind: SectionHeaderFooterKind): JSONXActions | null {
-    const { snapshot, sections, sectionIndex, storageIndex, key } = context;
-    const section = sections[sectionIndex];
-    const explicitSegmentId = section[key];
-    if (typeof explicitSegmentId !== 'string' || !explicitSegmentId) {
-        return null;
-    }
-
-    const jsonX = JSONX.getInstance();
-    const actions: JSONXActions = [jsonX.removeOp(['body', 'sectionBreaks', storageIndex, key], explicitSegmentId)!];
-    const referenceKeys = kind === 'header'
-        ? ['defaultHeaderId', 'firstPageHeaderId', 'evenPageHeaderId'] as const
-        : ['defaultFooterId', 'firstPageFooterId', 'evenPageFooterId'] as const;
-    const referencedByDocument = referenceKeys.some((referenceKey) => snapshot.documentStyle[referenceKey] === explicitSegmentId);
-    const referencedBySection = sections.some((item) => referenceKeys.some((referenceKey) => (
-        !(item.sectionId === section.sectionId && referenceKey === key) && item[referenceKey] === explicitSegmentId
-    )));
-    const resources = kind === 'header' ? snapshot.headers : snapshot.footers;
-    if (!referencedByDocument && !referencedBySection && resources?.[explicitSegmentId]) {
-        actions.push(jsonX.removeOp([kind === 'header' ? 'headers' : 'footers', explicitSegmentId], resources[explicitSegmentId])!);
-    }
-    return actions;
-}
-
-function buildUnlinkActions(
-    context: ISectionHeaderFooterLinkContext,
-    kind: SectionHeaderFooterKind,
-    requestedSegmentId?: string
-): JSONXActions | null {
-    const { snapshot, sections, sectionIndex, storageIndex, key } = context;
-    const explicitSegmentId = sections[sectionIndex][key];
-    if (typeof explicitSegmentId === 'string' && explicitSegmentId) {
-        return null;
-    }
-
-    const sourceSegmentId = resolveSectionHeaderFooterReference(snapshot.documentStyle, sections, sectionIndex - 1, key).segmentId;
-    const segmentId = requestedSegmentId ?? generateRandomId(6);
-    const resources = kind === 'header' ? snapshot.headers : snapshot.footers;
-    if (resources?.[segmentId]) {
-        return null;
-    }
-    const source = sourceSegmentId ? resources?.[sourceSegmentId] : undefined;
-    const idKey = kind === 'header' ? 'headerId' : 'footerId';
-    const resource = source
-        ? { ...Tools.deepClone(source), [idKey]: segmentId }
-        : { [idKey]: segmentId, body: getEmptyHeaderFooterBody() };
-    const jsonX = JSONX.getInstance();
-    return [
-        jsonX.insertOp([kind === 'header' ? 'headers' : 'footers', segmentId], resource)!,
-        jsonX.insertOp(['body', 'sectionBreaks', storageIndex, key], segmentId)!,
-    ];
-}

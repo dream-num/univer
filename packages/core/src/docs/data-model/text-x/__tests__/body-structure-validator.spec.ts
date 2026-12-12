@@ -237,6 +237,33 @@ describe('validateDocBodyStructure', () => {
         expect(validateDocBodyStructure(body)).toEqual([]);
     });
 
+    it('validates setting ownership and unique opening positions in persisted blocks', () => {
+        const T = DataStreamTreeTokenType;
+        const body: IDocumentBody = {
+            dataStream: `${T.BLOCK_START}A${T.PARAGRAPH}${T.BLOCK_END}${T.BLOCK_START}${T.PARAGRAPH}${T.BLOCK_END}${T.SECTION_BREAK}`,
+            blockRanges: [
+                { startIndex: 0, endIndex: 3, blockId: 'first', blockType: DocumentBlockRangeType.CODE },
+                { startIndex: 4, endIndex: 6, blockId: 'second', blockType: DocumentBlockRangeType.CALLOUT },
+            ],
+            blockSettings: [
+                { startIndex: 0, key: 'language', value: 'typescript' },
+                { startIndex: 4, key: 'backgroundColor', value: '#ffffff' },
+            ],
+        };
+        expect(validateDocBodyStructure(body)).toEqual([]);
+
+        const [language, background] = body.blockSettings!;
+        for (const invalid of [
+            { ...language, startIndex: 1 },
+            { ...language, startIndex: 4 },
+            { ...background, startIndex: 0 },
+            { ...language, value: null },
+        ]) {
+            expect(validateDocBodyStructure({ ...body, blockSettings: [invalid] }).map((issue) => issue.code)).toContain('invalid-block-setting');
+        }
+        expect(validateDocBodyStructure({ ...body, blockSettings: [language, language] }).map((issue) => issue.code)).toContain('invalid-block-setting');
+    });
+
     it('reports block token ranges without metadata and unbalanced block tokens', () => {
         const T = DataStreamTreeTokenType;
         const missingMetadata: IDocumentBody = {

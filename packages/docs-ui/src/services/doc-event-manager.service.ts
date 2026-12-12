@@ -30,7 +30,16 @@ import type {
     IRenderContext,
     IRenderModule,
 } from '@univerjs/engine-render';
-import { CustomRangeType, Disposable, DocumentFlavor, fromEventSubject, Inject, PresetListType, resolveDocumentParagraphBullet } from '@univerjs/core';
+import {
+    CustomRangeType,
+    Disposable,
+    DocumentFlavor,
+    fromEventSubject,
+    ICommandService,
+    Inject,
+    PresetListType,
+    resolveDocumentParagraphBullet,
+} from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import {
     CURSOR_TYPE,
@@ -38,6 +47,7 @@ import {
     documentSkeletonTableIterator,
     getDocsTableRenderViewport,
     getDocsTableRenderViewportRevision,
+    getDocumentReviewView,
     getTableIdAndSliceIndex,
     getTopmostDocsTableHit,
     lineIterator,
@@ -49,6 +59,7 @@ import { BehaviorSubject, distinctUntilChanged, filter, map, Subject, switchMap,
 import type { IDocHoverRangeGeometry } from './doc-hover-range-geometry';
 import type { IDocIntervalIndex } from './doc-range-interval-index';
 import { VIEWPORT_KEY } from '../basics/docs-view-key';
+import { DOC_REVIEW_OPERATION_ID } from '../commands/operations/doc-review.operation';
 import { DOC_VERTICAL_PADDING } from '../types/const/padding';
 import { buildDocHoverRangeGeometry, findDocHoverRangeCandidates } from './doc-hover-range-geometry';
 import { transformOffset2Bound } from './doc-popup-manager.service';
@@ -595,7 +606,8 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
 
     constructor(
         private _context: IRenderContext<DocumentDataModel>,
-        @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService
+        @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService,
+        @ICommandService private readonly _commands: ICommandService
     ) {
         super();
 
@@ -697,7 +709,7 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
             }),
             switchMap((down) => onPointerUp$.pipe(take(1), map((up) => ({ down, up })))),
             filter(({ down, up }) => down.target === up.target && (down.button === 2 || up.timeStamp - down.timeStamp < 300))
-        ).subscribe(({ down }) => {
+        ).subscribe(({ down, up }) => {
             const point = transformOffset2Bound(down.offsetX, down.offsetY, this._context.scene);
 
             if (down.button === 2) {
@@ -713,6 +725,25 @@ export class DocEventManagerService extends Disposable implements IRenderModule 
                 return;
             }
 
+            if (down.button === 0 && Math.hypot(up.offsetX - down.offsetX, up.offsetY - down.offsetY) < 4) {
+                const view = getDocumentReviewView(this._context.unit);
+                if ((view === 'allMarkup' || view === 'simpleMarkup') && this._commands.hasCommand(DOC_REVIEW_OPERATION_ID)) {
+                    const doc = this._documents;
+                    const coord = doc.getInverseCoord(Vector2.FromArray([point.x, point.y]));
+                    const hit = this._skeleton.findNodeByCoord(coord, doc.pageLayoutType, doc.pageMarginLeft, doc.pageMarginTop);
+                    const revisionId = hit?.reviewMarker ?? (hit?.isInsideGlyph && hit.node.reviewLocation?.revisionId);
+                    if (hit && revisionId) {
+                        const unitId = this._context.unitId;
+                        if (hit.reviewMarker) this._commands.syncExecuteCommand(DOC_REVIEW_OPERATION_ID, { unitId, value: 'allMarkup' });
+                        this._commands.syncExecuteCommand(DOC_REVIEW_OPERATION_ID, {
+                            unitId,
+                            value: 'select',
+                            revisionId,
+                            pointerTarget: hit.reviewMarker ? 'marker' : hit.node.reviewLocation?.source,
+                        });
+                    }
+                }
+            }
             const ranges = this._calcActiveRanges(point);
             if (ranges.length) {
                 const hyperlink = ranges.filter(({ range }) => range.rangeType === CustomRangeType.HYPERLINK).pop();

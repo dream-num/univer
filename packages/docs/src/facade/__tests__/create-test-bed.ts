@@ -18,6 +18,7 @@ import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core'
 import {
     DisposableCollection,
     DocumentBlockRangeType,
+    ICommandService,
     ILogService,
     IUniverInstanceService,
     LogLevel,
@@ -28,6 +29,7 @@ import {
 import { FUniver } from '@univerjs/core/facade';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
+import { ReviewDocumentRevisionCommand } from '../../commands/commands/review-document-revision.command';
 import { UniverDocsPlugin } from '../../plugin';
 import '../index';
 
@@ -179,6 +181,7 @@ export function createTestBed(documentConfig?: IDocumentData, { render = true } 
     }
 
     univer.registerPlugin(UniverDocsPlugin);
+    univer.__getInjector().get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
     const documentConfigWithIds = cloneDocumentData(documentConfig ?? getTestDocumentDataDemo());
     const doc = univer.createUnit<IDocumentData, DocumentDataModel>(
         UniverInstanceType.UNIVER_DOC,

@@ -20,6 +20,8 @@ import { RxDisposable } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
 
 interface IDocChangeState {
+    reviewSubmission?: import('./doc-review.service').IDocumentReviewSubmission;
+    reviewReplay?: import('./doc-review.service').IDocumentReviewReplay;
     layoutState?: unknown;
     actions: JSONXActions;
     textRanges: Nullable<ITextRangeWithStyle[]>;

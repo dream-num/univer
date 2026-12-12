@@ -18,7 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: '校閱',
         panel: {
+            allItems: '所有留言和修訂',
+            empty: '沒有留言或修訂',
+            replyToChange: '回覆這項修訂',
             title: '評論管理',
             addComment: '新增評論',
             openComments: '開啟評論',

@@ -15,7 +15,12 @@
  */
 
 import type { UpdateDocsAttributeType } from '../../../shared/command-enum';
-import type { ICustomRange, IDocumentBody } from '../../../types/interfaces/i-document-data';
+import type {
+    ICustomRange,
+    IDocumentBody,
+    IDocumentInsertRevision,
+    IDocumentRevision,
+} from '../../../types/interfaces/i-document-data';
 
 // Internal TextX identity marker for structural replacements and insertions at
 // paragraph boundaries. Replays must not reinterpret them as interior splits.
@@ -65,6 +70,43 @@ export interface IRetainAction {
     bookmarkOrders?: BookmarkOrder[];
     /** Before-document values captured by makeInvertible; never persisted in a document body. */
     oldRangeUpdates?: IRetainAction['rangeUpdates'];
+    /** Changes to revision identities after all text edits, in result coordinates. */
+    revisionUpdates?: IDocumentRevisionUpdate[];
+    /** Before-document values needed to undo explicit updates or a lossy text deletion. */
+    oldRevisionUpdates?: IDocumentRevisionUpdate[];
+    /** Common-source positions retained where a text deletion collapses distinct anchors. */
+    revisionAnchors?: IDocumentRevisionAnchor[];
+}
+
+export interface IDocumentRevisionAnchor {
+    id: string;
+    bias: 'left' | 'right';
+    before: number;
+    after: number;
+}
+
+export interface IDocumentRevisionUpdate {
+    revisionId: string;
+    revision: IDocumentRevision | null;
+    /** This identity belongs to an atomic edit of an already deleted fragment. */
+    fragmentEdit?: true;
+    /** Identifies a single reviewer's decision for same-target OT arbitration. */
+    decision?: 'accept' | 'reject';
+    /** This decision was composed with another edit and cannot be undone in isolation. */
+    compoundDecision?: true;
+    /** Stable source order when this decision restores a deleted fragment. */
+    restoreOrder?: number;
+    /** Original coordinates of other identities touched by this decision. */
+    decisionDependencies?: IDocumentRevisionUpdate[];
+    /** Empty insertions still held by the listed sibling deletions when this deletion is accepted. */
+    coveredInsertions?: Array<{ revisionId: string; revision: IDocumentInsertRevision; holders: string[] }>;
+    /** Source-fragment order for a deletion involving more than one insertion. */
+    coveredInsertionOrder?: string[];
+    /** Source ranges captured by a new deletion, discarded once the operation commits. */
+    captured?: Array<{ start: number; end: number; fragmentStart: number }>;
+    /** Source identity and UTF-16 offset for pieces separated by concurrent typing. */
+    splitSource?: { revisionId: string; start: number };
+    createsSplit?: true;
 }
 
 /**

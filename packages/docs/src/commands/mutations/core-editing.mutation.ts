@@ -17,6 +17,7 @@
 import type {
     DocumentDataModel,
     ICustomRange,
+    IDocumentBody,
     IDocumentData,
     IExecutionOptions,
     IMutation,
@@ -26,10 +27,16 @@ import type {
     TextXAction,
     TPriority,
 } from '@univerjs/core';
-import type { DocumentViewModel, ITextRangeWithStyle } from '@univerjs/engine-render';
+import type { DocumentViewModel, INodePosition, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
     CustomRangeType,
+    DeleteDirection,
+    generateRandomId,
+    getDrawingTextSegmentId,
+    getRevisionUpdates,
+    getRichTextEditPath,
+    isInternalEditorID,
     IUniverInstanceService,
     JSON1,
     JSONX,
@@ -39,9 +46,25 @@ import {
     Tools,
     UndoCommandId,
     UniverInstanceType,
+    UserManagerService,
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
+import type {
+    DocumentWriteMode,
+    IDocumentReviewReplay,
+    IDocumentReviewSubmission,
+} from '../../services/doc-review.service';
 import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
+import { assertDirectDocumentEdit } from '../../services/doc-direct-review-validation';
+import {
+    assertDocumentCommentReplayOwner,
+    buildDocumentReviewActions,
+    buildSuggestedDocumentEdit,
+    checkDirectDocumentReviewEdit,
+    DocReviewService,
+    getDocumentReviewTextEdit,
+    validateDocumentReviewSubmission,
+} from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
@@ -60,8 +83,18 @@ export enum DocHistoryAction {
     UpdatePageLayout = 'update-page-layout',
 }
 
+/** Local visual affinity after single-character deletion in markup view. */
+export const DOC_DELETE_CARET = Symbol('doc-delete-caret');
+
 export interface IRichTextEditingMutationParams extends IMutationCommonParams {
+    [DOC_DELETE_CARET]?: { direction: DeleteDirection; position: INodePosition };
     unitId: string;
+    /** The internal editor displays an operation already authorized and applied to its host document. */
+    [DOC_INTERNAL_TEXT_PROJECTION]?: boolean;
+    writeMode?: DocumentWriteMode;
+    trackMove?: boolean;
+    reviewSubmission?: IDocumentReviewSubmission;
+    reviewReplay?: IDocumentReviewReplay;
     /** Host-owned transient layout state, used only by local editor history. */
     layoutState?: unknown;
     historyAction?: string;
@@ -84,6 +117,10 @@ export interface IRichTextEditingMutationParams extends IMutationCommonParams {
     syncer?: string;
 }
 
+/** Local execution option for the cached inverse of an uncommitted IME composition. */
+export const DOC_IME_ROLLBACK = Symbol('doc-ime-rollback');
+export const DOC_INTERNAL_TEXT_PROJECTION = Symbol('doc-internal-text-projection');
+
 function extractDocumentBodyActions(actions: JSONXActions, segmentId: string): Nullable<JSONXActions> {
     if (!Array.isArray(actions)) {
         return;
@@ -99,7 +136,9 @@ function extractDocumentBodyActions(actions: JSONXActions, segmentId: string): N
     if (bodyIndex === -1) {
         return;
     }
-    const actionSegmentId = bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
+    const actionSegmentId = bodyIndex === 3 && bodyActions[0] === 'drawings' && typeof bodyActions[1] === 'string' && bodyActions[2] === 'textBox'
+        ? getDrawingTextSegmentId(bodyActions[1])
+        : bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
     return actionSegmentId === segmentId ? bodyActions.slice(bodyIndex) : undefined;
 }
 
@@ -183,8 +222,25 @@ function includeFootnoteCleanup(before: IDocumentData, actions: JSONXActions): J
     // TextX edits mutate their body. Isolate the cleanup preview, and only run it
     // for edits that can remove a reference; ordinary typing keeps the fast path.
     const after = JSONX.apply(Tools.deepClone(before), actions) as unknown as IDocumentData;
-    const remaining = new Set(after.body?.customRanges?.filter((range) => (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE))
-        .map((range) => range.properties?.noteId));
+    const remaining = new Set<string>();
+    function collect(part: IDocumentBody): void {
+        for (const range of part.customRanges ?? []) {
+            if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
+                const id = range.properties?.noteId;
+                if (typeof id === 'string') remaining.add(id);
+            }
+        }
+        for (const { noteType, noteId } of part.customBlocks ?? []) {
+            if (noteType && noteId) remaining.add(after.notes?.[noteId] ? noteId : `${noteType}-${noteId}`);
+        }
+    }
+    for (const story of [after, ...Object.values(after.headers ?? {}), ...Object.values(after.footers ?? {}), ...Object.values(after.notes ?? {})]) {
+        if (!story.body) continue;
+        collect(story.body);
+        for (const revision of Object.values(story.body.revisions ?? {})) {
+            if ('fragment' in revision) collect(revision.fragment);
+        }
+    }
     let cleanup: JSONXActions = null;
     const previousIds = new Set(references.map((reference) => reference.properties?.noteId));
     for (const id of previousIds) {
@@ -289,7 +345,6 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         const {
             unitId,
             segmentId = '',
-            actions,
             textRanges,
             prevTextRanges,
             trigger,
@@ -301,6 +356,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             isSync: paramsIsSync,
             syncer,
         } = params;
+        let actions = params.actions;
         const isSync = Boolean(paramsIsSync || options?.fromCollab || options?.fromChangeset);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const renderManagerService = accessor.has(IRenderManagerService) ? accessor.get(IRenderManagerService) : undefined;
@@ -331,9 +387,69 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         }
 
         const isHistoryReplay = trigger === UndoCommandId || trigger === RedoCommandId;
-        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, segmentId, actions)) {
+        const isCompositionRollback = noHistory && options?.onlyLocal && options[DOC_IME_ROLLBACK];
+        if (params.reviewReplay?.originalKind === 'decision') assertDocumentCommentReplayOwner(documentDataModel, segmentId, actions);
+        const isEditorProjection = params[DOC_INTERNAL_TEXT_PROJECTION] && isInternalEditorID(unitId);
+        if (!isSync && !isHistoryReplay && !isCompositionRollback && !isEditorProjection) {
+            const submission = params.reviewSubmission;
+            if (submission) accessor.get(DocReviewService).requireAuthoring();
+            if (submission?.kind === 'suggest' && submission.fragmentDelete) {
+                const user = accessor.get(UserManagerService).getCurrentUser();
+                if (accessor.get(DocReviewService).getWriteMode(documentDataModel) !== 'suggest' || submission.author.name !== user.name) {
+                    throw new Error('A fragment deletion requires the current reviewer.');
+                }
+                validateDocumentReviewSubmission(documentDataModel, segmentId, actions, submission, user.userID);
+            } else if (submission && submission.kind !== 'suggest') {
+                const user = accessor.get(UserManagerService).getCurrentUser();
+                if (submission.author.id !== user.userID || submission.author.name !== user.name) {
+                    throw new Error('Document review author does not match the current user.');
+                }
+                actions = buildDocumentReviewActions(documentDataModel, segmentId, submission);
+            } else {
+                const mode = params.writeMode ?? (accessor.has(DocReviewService)
+                    ? accessor.get(DocReviewService).getWriteMode(documentDataModel)
+                    : 'direct');
+                if (mode === 'suggest') {
+                    if (!submission) accessor.get(DocReviewService).requireAuthoring();
+                    const { userID, name } = accessor.get(UserManagerService).getCurrentUser();
+                    const edit = buildSuggestedDocumentEdit(documentDataModel, segmentId, actions, { id: userID, name }, params.trackMove);
+                    actions = edit.actions;
+                    params.reviewSubmission = edit.submission;
+                    const caret = params[DOC_DELETE_CARET];
+                    if (caret && textRanges?.[0]) {
+                        const text = getDocumentReviewTextEdit(actions, getRichTextEditPath(documentDataModel, segmentId));
+                        const created = new Set(edit.submission.revisionIds);
+                        const deletions = text && getRevisionUpdates(text).flatMap(({ revisionId, revision }) =>
+                            created.has(revisionId) && revision && 'at' in revision ? [{ revisionId, revision }] : []);
+                        const left = caret.direction === DeleteDirection.LEFT;
+                        const target = deletions?.[left ? 0 : deletions.length - 1];
+                        if (target) {
+                            textRanges[0].startNodePosition = { ...caret.position, isBack: left, fragmentPosition: {
+                                revisionId: target.revisionId,
+                                offset: left ? 0 : target.revision.fragment.dataStream.length - 1,
+                            } };
+                        } else if (caret.position.fragmentPosition) {
+                            textRanges[0].startNodePosition = caret.position;
+                        }
+                    }
+                } else {
+                    actions = checkDirectDocumentReviewEdit(documentDataModel, segmentId, actions);
+                    const text = getDocumentReviewTextEdit(actions, getRichTextEditPath(documentDataModel, segmentId));
+                    if (!text || text.some((action) => 'revisionUpdates' in action || 'oldRevisionUpdates' in action ||
+                        ('body' in action && action.body?.revisions) || ('oldBody' in action && action.oldBody?.revisions))) {
+                        assertDirectDocumentEdit(documentDataModel, actions);
+                    }
+                }
+            }
+        }
+        // Replies live on the document and can outlast the note or text box they discuss.
+        const editSegmentId = actions?.[0] === 'review' ? '' : segmentId;
+        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, editSegmentId, actions)) {
             params.actions = [];
             return { unitId, actions: [], textRanges: docRanges };
+        }
+        if (!isSync && !isHistoryReplay && params.reviewSubmission) {
+            params.reviewSubmission = { ...params.reviewSubmission, operationId: generateRandomId(20), fromRevision: documentDataModel.getRev() };
         }
 
         const presentation = getDocumentLayoutPresentation(documentDataModel);
@@ -341,7 +457,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
 
         const { actions: appliedActions, undoActions, preservesStructure } = applyValidatedDocumentActions(
             documentDataModel,
-            segmentId,
+            editSegmentId,
             actions,
             isHistoryReplay
         );
@@ -376,6 +492,8 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             skipHistory,
             debounce,
             redoState: {
+                ...(params.reviewSubmission ? { reviewSubmission: params.reviewSubmission } : {}),
+                ...(params.reviewReplay ? { reviewReplay: params.reviewReplay } : {}),
                 ...(presentation ? { layoutState: params.layoutState } : {}),
                 actions: appliedActions,
                 textRanges,

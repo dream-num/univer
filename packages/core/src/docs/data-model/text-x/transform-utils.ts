@@ -553,6 +553,11 @@ export function transformBody(
         retBody.paragraphs = paragraphs;
     }
 
+    if (otherBody.blockSettings?.length) {
+        const retained = otherBody.blockSettings.filter((entry) => !priority || !thisBody.blockSettings?.some((other) => other.startIndex === entry.startIndex));
+        if (retained.length) retBody.blockSettings = retained;
+    }
+
     const blockRanges = transformBlockRanges(thisBlockRanges, otherBlockRanges, priority);
     if (blockRanges.length) {
         retBody.blockRanges = blockRanges;

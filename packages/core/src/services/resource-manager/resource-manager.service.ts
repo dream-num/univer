@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { UniverInstanceType } from '../../common/unit';
-import type { IResourceHook, IResourceManagerService, IResourceName, IResources } from './type';
 import { Subject } from 'rxjs';
+import type { IResourceHook, IResourceManagerService, IResourceName, IResources } from './type';
+import { UniverInstanceType } from '../../common/unit';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { ILogService } from '../log/log.service';
 
@@ -36,10 +36,18 @@ export class ResourceManagerService extends Disposable implements IResourceManag
     }
 
     public getResources(unitId: string): IResources;
-    public getResources(unitId: string, type: UniverInstanceType): IResources;
-    public getResources(unitId: string, type?: UniverInstanceType): IResources {
+    public getResources(unitId: string, type: UniverInstanceType, storedResources?: IResources): IResources;
+    public getResources(unitId: string, type?: UniverInstanceType, storedResources?: IResources): IResources {
         if (type) {
-            return this.getResourcesByType(unitId, type);
+            const resources = this.getResourcesByType(unitId, type);
+            if (type === UniverInstanceType.UNIVER_DOC && storedResources?.length) {
+                // Only the plugin that owns a stored resource can replace or clear it.
+                const serialized = new Set(resources.map((entry) => entry.name));
+                for (const entry of storedResources) {
+                    if (!serialized.has(entry.name)) resources.push({ ...entry });
+                }
+            }
+            return resources;
         }
 
         const resourceHooks = this.getAllResourceHooks();

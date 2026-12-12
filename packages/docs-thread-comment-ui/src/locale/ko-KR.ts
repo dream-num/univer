@@ -18,7 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: '검토',
         panel: {
+            allItems: '모든 댓글 및 변경 내용',
+            empty: '댓글이나 변경 내용이 없습니다',
+            replyToChange: '이 변경 내용에 답글 달기',
             title: '댓글 관리',
             addComment: '댓글 추가',
             openComments: '댓글 열기',

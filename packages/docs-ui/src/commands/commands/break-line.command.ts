@@ -40,6 +40,7 @@ import {
     UpdateDocsAttributeType,
 } from '@univerjs/core';
 import {
+    DocReviewService,
     DocSelectionManagerService,
     generateParagraphs,
     RichTextEditingMutation,
@@ -224,7 +225,10 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         const resetParagraphType = previousBullet?.listType === PresetListType.CHECK_LIST_CHECKED ||
             prevParagraph?.paragraphStyle?.headingId;
 
-        if (prevParagraph && (preserveEmptyParagraphStyle || resetParagraphType)) {
+        const tracking = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest';
+        // At the end of a heading Word tracks both the inserted mark and the following paragraph's style.
+        const resetTrackedParagraph = preserveEmptyParagraphStyle && Boolean(resetParagraphType);
+        if (prevParagraph && (resetTrackedParagraph || (!tracking && (preserveEmptyParagraphStyle || resetParagraphType)))) {
             if (prevParagraphIndex != null && activeTextRange.endOffset < prevParagraphIndex) {
                 textX.push({
                     t: TextXActionType.RETAIN,
@@ -237,7 +241,7 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
                 len: 1,
                 body: {
                     dataStream: '',
-                    ...preserveEmptyParagraphStyle
+                    ...(preserveEmptyParagraphStyle && !tracking)
                         ? {
                             textRuns: [{
                                 st: 0,

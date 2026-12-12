@@ -16,6 +16,7 @@
 
 import type { Nullable } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
+import type { ReactNode } from 'react';
 import type { Observable } from 'rxjs';
 import { ICommandService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { ActionRow, Button, Select } from '@univerjs/design';
@@ -30,6 +31,8 @@ import { SetActiveCommentOperation } from '../commands/operations/comment.operat
 import { ThreadCommentPanelService } from '../services/thread-comment-panel.service';
 import { getThreadCommentPanelItemKey, isSameThreadCommentTarget, shouldClearThreadCommentTarget } from './thread-comment-panel/util';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from './ThreadCommentTree';
+
+export type ThreadCommentPanelStatus = 'all' | 'resolved' | 'unsolved' | 'concern_me';
 
 export interface IThreadCommentPanelProps {
     unitId: string;
@@ -52,6 +55,10 @@ export interface IThreadCommentPanelProps {
     filterComment?: (comment: IThreadComment) => boolean;
     onTempCommentClose?: () => void;
     autoFocusActiveComment?: boolean;
+    defaultStatus?: ThreadCommentPanelStatus;
+    allItemsLabel?: string;
+    emptyLabel?: string;
+    renderList?: (items: { comment: IThreadComment; content: ReactNode }[], status: ThreadCommentPanelStatus, empty: ReactNode) => ReactNode;
 }
 
 interface IThreadCommentWithUsers extends IThreadComment {
@@ -79,9 +86,13 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
         filterComment,
         onTempCommentClose,
         autoFocusActiveComment = false,
+        defaultStatus = 'all',
+        allItemsLabel,
+        emptyLabel,
+        renderList,
     } = props;
     const [unit, setUnit] = useState('all');
-    const [status, setStatus] = useState('all');
+    const [status, setStatus] = useState<ThreadCommentPanelStatus>(defaultStatus);
     const localeService = useDependency(LocaleService);
     const userService = useDependency(UserManagerService);
     const threadCommentModel = useDependency(ThreadCommentModel);
@@ -275,6 +286,58 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
         />
     );
 
+    const empty = (
+        <div
+            className={`
+              univer-flex univer-flex-1 univer-flex-col univer-items-center univer-justify-center univer-text-sm
+              univer-text-gray-600
+              dark:!univer-text-gray-200
+            `}
+        >
+            {emptyLabel ?? localeService.t<LocaleKey>('thread-comment-ui.panel.empty')}
+            {isFiltering
+                ? (
+                    <ActionRow className="univer-mt-2 univer-flex univer-flex-row">
+                        <Button onClick={onReset}>
+                            {localeService.t<LocaleKey>('thread-comment-ui.panel.reset')}
+                        </Button>
+                    </ActionRow>
+                )
+                : !disableAdd
+                    ? (
+                        <ActionRow
+                            className="univer-mt-2 univer-flex univer-flex-row"
+                        >
+                            <Button onClick={onAdd}>
+                                <IncreaseIcon className="univer-mr-1.5" />
+                                {localeService.t<LocaleKey>('thread-comment-ui.panel.addComment')}
+                            </Button>
+                        </ActionRow>
+                    )
+                    : null}
+        </div>
+    );
+    let list: ReactNode = empty;
+    if (renderList) {
+        const items = renderComments.map((comment, index) => ({
+            comment,
+            content: renderComment(comment.resolved ? 'solved' : 'unsolved')(comment, index),
+        }));
+        list = renderList(items, status, empty);
+    } else if (renderComments.length > 0) {
+        list = (
+            <div className="univer-mt-3 univer-flex univer-flex-col univer-gap-3">
+                {unSolvedComments.map(renderComment('unsolved'))}
+                {solvedComments.length > 0 && (
+                    <div className="univer-text-xs">
+                        {localeService.t<LocaleKey>('thread-comment-ui.panel.solved')}
+                    </div>
+                )}
+                {solvedComments.map(renderComment('solved'))}
+            </div>
+        );
+    }
+
     return (
         <div className="univer-box-border univer-flex univer-min-h-full univer-flex-col univer-pb-3">
             <div className="univer-mt-3 univer-flex univer-flex-row univer-justify-between">
@@ -303,7 +366,7 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
                     options={[
                         {
                             value: 'all',
-                            label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.all'),
+                            label: allItemsLabel ?? localeService.t<LocaleKey>('thread-comment-ui.filter.status.all'),
                         },
                         {
                             value: 'resolved',
@@ -318,52 +381,10 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
                             label: localeService.t<LocaleKey>('thread-comment-ui.filter.status.concernMe'),
                         },
                     ]}
-                    onChange={setStatus}
+                    onChange={(value) => setStatus(value as ThreadCommentPanelStatus)}
                 />
             </div>
-            {renderComments.length === 0
-                ? (
-                    <div
-                        className={`
-                          univer-flex univer-flex-1 univer-flex-col univer-items-center univer-justify-center
-                          univer-text-sm univer-text-gray-600
-                          dark:!univer-text-gray-200
-                        `}
-                    >
-                        {localeService.t<LocaleKey>('thread-comment-ui.panel.empty')}
-                        {isFiltering
-                            ? (
-                                <ActionRow className="univer-mt-2 univer-flex univer-flex-row">
-                                    <Button onClick={onReset}>
-                                        {localeService.t<LocaleKey>('thread-comment-ui.panel.reset')}
-                                    </Button>
-                                </ActionRow>
-                            )
-                            : !disableAdd
-                                ? (
-                                    <ActionRow
-                                        className="univer-mt-2 univer-flex univer-flex-row"
-                                    >
-                                        <Button onClick={onAdd}>
-                                            <IncreaseIcon className="univer-mr-1.5" />
-                                            {localeService.t<LocaleKey>('thread-comment-ui.panel.addComment')}
-                                        </Button>
-                                    </ActionRow>
-                                )
-                                : null}
-                    </div>
-                )
-                : (
-                    <div className="univer-mt-3 univer-flex univer-flex-col univer-gap-3">
-                        {unSolvedComments.map(renderComment('unsolved'))}
-                        {solvedComments.length > 0 && (
-                            <div className="univer-text-xs">
-                                {localeService.t<LocaleKey>('thread-comment-ui.panel.solved')}
-                            </div>
-                        )}
-                        {solvedComments.map(renderComment('solved'))}
-                    </div>
-                )}
+            {list}
         </div>
     );
 };

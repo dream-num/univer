@@ -48,9 +48,12 @@ export function replaceInDocumentBody(body: IDocumentBody, query: string, target
             textX.retain(index);
         }
 
+        // The replacement API returns normalized metadata for the operations it applies.
+        const matchedBody = documentDataModel.getBody()!;
+        matchedBody.customBlocks ??= [];
         if (target.length > 0) {
-            // The replacement utility exposes normalized decoration metadata even for plain text.
-            documentDataModel.getBody()!.customDecorations ??= [];
+            matchedBody.customDecorations ??= [];
+            matchedBody.customRanges ??= [];
             const sliceBody = documentDataModel.sliceBody(index, index + queryLen);
             const replaceBody: IDocumentBody = {
                 dataStream: target,

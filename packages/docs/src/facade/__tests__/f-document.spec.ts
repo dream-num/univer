@@ -30,9 +30,11 @@ import {
     ThemeColorType,
     UniverInstanceType,
 } from '@univerjs/core';
+import { UnitAction } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FDocument } from '../f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
+import { DocReviewService } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createSimpleDocument, createTestBed } from './create-test-bed';
 
@@ -42,8 +44,8 @@ describe('FDocument', () => {
     let get: ReturnType<typeof createTestBed>['get'];
     let univerAPI: ReturnType<typeof createTestBed>['univerAPI'];
 
-    function createDocumentFacade(docData?: IDocumentData) {
-        const testBed = createTestBed(docData);
+    function createDocumentFacade(docData?: IDocumentData, render = true) {
+        const testBed = createTestBed(docData, { render });
         univer = testBed.univer;
         get = testBed.get;
         univerAPI = testBed.univerAPI;
@@ -168,6 +170,30 @@ describe('FDocument', () => {
         expect(document.save().body?.dataStream).toBe('Hello,\r\n');
     });
 
+    it('filters shown revisions by author identity and type without altering the document or reviewed text', () => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('review-filter', {
+            dataStream: 'AXZ\r\n',
+            revisions: {
+                a: { kind: 'delete', at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'Y' }, author: { id: 'one', name: 'Lee' } },
+                b: { kind: 'insert', spans: [{ start: 1, end: 2 }], author: { id: 'two', name: 'Lee' } },
+            },
+        }), false);
+        const saved = document.save();
+        const model = document.getDocumentDataModel();
+        const review = get(DocReviewService);
+        document.setReviewFilter({ author: 'two' });
+        expect(document.getReviewFilter()).toEqual({ author: 'two' });
+        expect(review.getVisibleChangeIds(model)).toEqual(['b']);
+        document.setReviewFilter({ author: 'two', kind: 'delete' });
+        expect(review.getVisibleChangeIds(model)).toEqual([]);
+        document.setReviewFilter({ kind: 'delete' });
+        expect(review.getVisibleChangeIds(model)).toEqual(['a']);
+        expect(document.getTrackedChanges()).toHaveLength(2);
+        expect(document.getReviewedText('original')).toBe('AYZ\r\n');
+        expect(document.save()).toEqual(saved);
+    });
+
     it('sets the document name and supports undo and redo', () => {
         expect(document.setName('Renamed document')).toBe(document);
         expect(document.getName()).toBe('Renamed document');
@@ -276,6 +302,134 @@ describe('FDocument', () => {
             drawings: {},
             drawingsOrder: [],
         });
+    });
+
+    it('keeps the native drawing group when a separate live block still references a group member', async () => {
+        univer.dispose();
+        const data = createDocumentData('group-review', {
+            dataStream: '\bA\b\r\n',
+            customBlocks: [{ startIndex: 0, blockId: 'group', blockType: BlockType.DRAWING }, { startIndex: 2, blockId: 'child', blockType: BlockType.DRAWING }],
+            paragraphs: [{ startIndex: 3, paragraphId: 'p1' }],
+        });
+        data.drawings = {
+            group: { ...createDrawingData(data.id, 'group'), drawingType: DrawingTypeEnum.DRAWING_GROUP },
+            child: { ...createDrawingData(data.id, 'child'), groupId: 'group' },
+        };
+        data.drawingsOrder = ['group'];
+        createDocumentFacade(data, false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.getBody().customBlocks).toMatchObject([{ blockId: 'child', startIndex: 1 }]);
+        expect(document.save().drawings).toMatchObject({ group: { drawingId: 'group' }, child: { groupId: 'group' } });
+        expect(document.save().drawingsOrder).toEqual(['group']);
+    });
+
+    it('retains a shared drawing until its final pending deletion is accepted', async () => {
+        univer.dispose();
+        const id = 'shared-drawing';
+        const data = createDocumentData('review-drawing', {
+            dataStream: '\bA\b\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_drawing' }],
+            sectionBreaks: [{ startIndex: 4, sectionId: 'section_drawing' }],
+            customBlocks: [0, 2].map((startIndex) => ({ blockId: id, blockType: BlockType.DRAWING, startIndex })),
+        });
+        data.drawings = { [id]: createDrawingData(data.id, id) };
+        data.drawingsOrder = [id];
+        createDocumentFacade(data);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        const first = document.getTrackedChanges()[0];
+        expect(document.save().drawingsOrder).toEqual([id]);
+        expect(document.deleteRange({ startOffset: 1, endOffset: 2 })).toBe(true);
+        expect(first.accept()).toBe(true);
+        expect(document.save().drawings?.[id]).toBeDefined();
+        expect(document.getTrackedChanges()[0].reject()).toBe(true);
+        expect(document.getBody().customBlocks).toMatchObject([{ blockId: id, startIndex: 1 }]);
+        expect(document.deleteRange({ startOffset: 1, endOffset: 2 })).toBe(true);
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.save().drawings?.[id]).toBeUndefined();
+        expect(document.save().drawingsOrder).toEqual([]);
+    });
+
+    it.each(['live', 'pending'])('retains a shared image while a text box has a %s reference', async (reference) => {
+        univer.dispose();
+        const marker = { startIndex: 0, blockType: BlockType.DRAWING, blockId: 'picture' };
+        const deletion = {
+            kind: 'delete' as const,
+            author: { name: 'Reviewer' },
+            at: { offset: 0, bias: 'left' as const },
+            fragment: { dataStream: '\b', customBlocks: [marker] },
+        };
+        const data = createDocumentData('textbox-picture', {
+            dataStream: '\b\r\n',
+            customBlocks: [{ ...marker, blockId: 'box' }],
+            revisions: { main: deletion },
+        });
+        data.drawings = {
+            picture: { ...createDrawingData(data.id, 'picture'), drawingType: DrawingTypeEnum.DRAWING_IMAGE },
+            box: {
+                ...createDrawingData(data.id, 'box'),
+                textBox: {
+                    body: reference === 'live'
+                        ? { dataStream: '\b\r\n', customBlocks: [marker] }
+                        : { dataStream: '\r\n', revisions: { nested: deletion } },
+                },
+            },
+        };
+        data.drawingsOrder = ['picture', 'box'];
+        createDocumentFacade(data);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(document.getTrackedChangeById('main')!.accept()).toBe(true);
+        const saved = document.save();
+        expect(saved.drawings?.picture).toBeDefined();
+
+        univer.dispose();
+        createDocumentFacade(saved);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        if (reference === 'live') {
+            await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+            document.setWriteMode('suggest');
+            expect(document.deleteRange({ startOffset: 0, endOffset: 1, segmentId: 'textBox/box' })).toBe(true);
+        }
+        const [last] = document.getTrackedChanges('textBox/box');
+        expect(last.accept()).toBe(true);
+        expect(document.save().drawingsOrder).toEqual(['box']);
+        expect(document.save().drawings?.picture).toBeUndefined();
+    });
+
+    it('removes the shared contents of two text boxes only after the last box is removed', async () => {
+        univer.dispose();
+        const data = createDocumentData('copied-textboxes', {
+            dataStream: '\b\b\r\n',
+            customBlocks: ['left', 'right'].map((blockId, startIndex) => ({ blockId, startIndex, blockType: BlockType.DRAWING })),
+        });
+        const box = (id: string) => ({
+            ...createDrawingData(data.id, id),
+            textBox: { body: { dataStream: '\b\r\n', customBlocks: [{ blockId: 'picture', blockType: BlockType.DRAWING, startIndex: 0 }] } },
+        });
+        data.drawings = {
+            left: box('left'),
+            right: box('right'),
+            picture: { ...createDrawingData(data.id, 'picture'), drawingType: DrawingTypeEnum.DRAWING_IMAGE },
+        };
+        data.drawingsOrder = ['left', 'right', 'picture'];
+        createDocumentFacade(data);
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.save().drawingsOrder).toEqual(['right', 'picture']);
+        expect(document.save().drawings?.picture).toBeDefined();
+
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.save().drawings).toEqual({});
+        expect(document.save().drawingsOrder).toEqual([]);
     });
 
     it('deletes header drawing references in the header segment history', () => {

@@ -41,11 +41,15 @@ export interface IDocumentData extends IReferenceSource {
     rev?: number;
     locale?: string;
     title?: string;
+    /** Document creator stored in file properties, independent of individual revision authors. */
+    creator?: string;
     /** Organization associated with the document, used by built-in property fields. */
     company?: string;
     /** Editable metadata referenced by document-property fields. */
     customProperties?: Record<string, IDocumentCustomProperty>;
     body?: IDocumentBody; // Rich text.
+    /** Review discussions survive the decision on their source revision. */
+    review?: IDocumentReview;
     /** Independent rich-text segments addressed by footnote or endnote references in the main body. */
     notes?: Record<string, IDocumentNote>;
     noteSettings?: INoteSettings;
@@ -137,7 +141,7 @@ export interface IDocumentNote {
     customMark?: string;
     /** Style of the generated note marker; it does not affect text inserted at body offset zero. */
     referenceTextStyle?: ITextStyle;
-    /** False preserves an imported note body without a reference marker; the main-story anchor is unaffected. */
+    /** False suppresses the generated prefix. Explicit note markers retain their own positions in the body. */
     showBodyReference?: boolean;
 }
 
@@ -189,6 +193,120 @@ export interface IDocStyles {
     [styleId: string]: IDocStyle;
 }
 
+export interface IDocumentRevisionAuthor {
+    name: string;
+    id?: string;
+}
+
+export interface IDocumentRevisionSpan {
+    /** Half-open UTF-16 interval in the containing body. */
+    start: number;
+    end: number;
+}
+
+interface IDocumentRevisionBase {
+    /** All endpoints of one tracked move in this story share the Word range name. */
+    moveId?: string;
+    /** Full named move interval, including ordinary runs and independently reviewed children. */
+    moveRange?: IDocumentRevisionSpan & { children: string[]; tableId?: string; nestedText?: true };
+    author: IDocumentRevisionAuthor;
+    date?: string;
+    source?: { part: string; id?: string; order?: number; authorIndex?: number; noteTerminalMarkId?: number };
+}
+
+export interface IDocumentInsertRevision extends IDocumentRevisionBase {
+    kind: 'insert' | 'insertParagraphMark';
+    /** Identity transferred to the left paragraph by an interior split. */
+    splitParagraphId?: string;
+    /** A row is anchored on its opening token. Text inside it has independent ownership. */
+    tableRow?: { tableId: string };
+    /** A cell is anchored on its opening token, independently of its text. */
+    tableCell?: { tableId: string; controlContents?: true };
+    spans: IDocumentRevisionSpan[];
+}
+
+export interface IDocumentDeletedTableRowRevision extends IDocumentRevisionBase {
+    kind: 'deleteTableRow';
+    tableRow: { tableId: string; nativeIds?: Array<string | null> };
+    tableCell?: never;
+    spans: IDocumentRevisionSpan[];
+}
+
+export interface IDocumentDeletedTableCellRevision extends IDocumentRevisionBase {
+    kind: 'deleteTableCell';
+    tableCell: { tableId: string; controlContents?: true };
+    tableRow?: never;
+    spans: IDocumentRevisionSpan[];
+}
+
+export interface IDocumentDeleteRevision extends IDocumentRevisionBase {
+    kind: 'delete' | 'deleteParagraphMark';
+    at: { offset: number; bias: 'left' | 'right' };
+    order?: number;
+    fragment: IDocumentBody;
+    /** Cache state of a whole field result that was stale before a tracked refresh. */
+    previousFieldCache?: { rangeId: string; dirty?: number; cachedResult?: string };
+    /** A zero-width deletion of this imported root comment's reference. */
+    commentReferenceId?: string;
+    /** Ownership within the deleted fragment, relative to fragment.dataStream. */
+    sourceSpans?: Array<IDocumentRevisionSpan & { revisionId: string }>;
+    /** Formatting proposals on text held in this deletion, relative to the fragment. */
+    sourceFormats?: Array<IDocumentRevisionSpan & { revisionId: string }>;
+}
+
+export interface IDocumentFormatRevision extends IDocumentRevisionBase {
+    kind: 'format';
+    target: 'blockSetting' | 'fieldCode' | 'textRun' | 'paragraph' | 'section' | 'table' | 'tableGrid' | 'tableRow' | 'tableCell';
+    /** Native grid and preferred-width revisions from one resize share a review card. */
+    tableSizeRevisionId?: string;
+    /** Table-format spans point to the table, row or cell's opening sentinel. */
+    tableId?: string;
+    spans: IDocumentRevisionSpan[];
+    /**
+     * An absent style value means inheritance. A field code edit stores one UTF-16 { offset, text }
+     * segment under the instruction key, in before for a deletion or after for an insertion.
+     */
+    properties: Array<{ key: string; parent?: 'ts' | 'paragraphStyle'; before?: unknown; after?: unknown; previousRevisionId?: string }>;
+}
+
+export type IDocumentRevision = IDocumentInsertRevision | IDocumentDeleteRevision | IDocumentFormatRevision | IDocumentDeletedTableRowRevision | IDocumentDeletedTableCellRevision;
+
+/** A source item that cannot be reviewed individually in the editor. */
+export interface IDocumentReviewDiagnostic {
+    kind: string;
+    /** Path inside the imported DOCX package. */
+    part: string;
+    /** Source w:id, when present. */
+    id?: string | null;
+    /** Byte offset in the source XML part, independent of editor positions. */
+    offset?: number;
+    drawingId?: string;
+    segmentId?: string;
+}
+
+export interface IDocumentReview {
+    compatibility?: IDocumentReviewDiagnostic[];
+    replies?: Record<string, {
+        revisionId: string;
+        author: IDocumentRevisionAuthor;
+        body: IDocumentBody;
+        parentId?: string;
+        date?: string;
+    }>;
+    decisions?: Record<string, {
+        result: 'accepted' | 'rejected' | 'invalidated';
+        author: IDocumentRevisionAuthor;
+        date?: string;
+        segmentId?: string;
+        commentReferenceId?: string;
+        commentReferenceSourceId?: string;
+        /** Word text runs originally separated by this point reference, in document order. */
+        enclosingDeletionIds?: [string, string];
+        /** Source revision IDs resolved in the same visible Word card, stored on its leading entry. */
+        groupRevisionIds?: string[];
+    }>;
+}
+
 /**
  * Properties of document body
  * Contain three update types: range overlay, range mutual exclusion, and placeholder
@@ -217,6 +335,10 @@ export interface IDocStyles {
  */
 export interface IDocumentBody {
     dataStream: string;
+    /** Plugin settings on block opening tokens. A null in a retain restores the plugin's base value. */
+    blockSettings?: Array<{ startIndex: number; key: 'language' | 'backgroundColor'; value: string | null }>;
+    /** Pending tracked changes keyed by stable document-wide identity. */
+    revisions?: Record<string, IDocumentRevision>;
 
     /**
      * UTF-16 offsets of soft page-break tokens (`\f`) produced by the layout engine that last
@@ -687,6 +809,8 @@ export interface IDocumentBlockRange {
     endIndex: number;
     blockId: string;
     blockType: DocumentBlockRangeType;
+    /** Plugin defaults carried with a proposed whole-block insertion and its undo fragment. */
+    initialConfig?: Record<string, string | number | boolean>;
 }
 
 export enum CustomRangeType {
@@ -759,6 +883,8 @@ export interface ICustomDecoration {
 export enum BlockType {
     DRAWING,
     CUSTOM,
+    /** A Word annotation information mark occupying one position in the main document story. */
+    ANNOTATION_REFERENCE,
 }
 
 export interface IHeaderAndFooterBase {
@@ -933,6 +1059,9 @@ export interface ISectionBreakBase {
  * Properties of section break
  */
 export interface ISectionBreak extends IDocStyleBase, ISectionBreakBase, IHeaderAndFooterBase {
+    /** Source Word left margin before adding the binding gutter, in layout pixels. */
+    docxMarginLeft?: number;
+    docxGutter?: number;
     /** Stable identity of the section-break metadata entry. */
     sectionId: string;
     startIndex: number;
@@ -1073,6 +1202,8 @@ export interface IBullet {
  */
 export interface IDocDrawingBase extends IDrawingParam {
     drawingId: string;
+    /** Editable text inside the drawing, with its own offsets and revision records. */
+    textBox?: { body: IDocumentBody };
 
     title?: string;
 
@@ -1206,6 +1337,17 @@ export interface IDocTextColor extends IColorStyle {
 }
 
 export interface ITextStyle extends IStyleBase {
+    /** Word highlight palette token retained alongside the editable background color. */
+    highlightColor?: string;
+    /** Authored Word shading fill, which may be covered by highlighting. */
+    shadingFill?: string;
+    /** Apply complex-script formatting to the entire run (OOXML cs). Absent inherits. */
+    complexScript?: boolean;
+    /** Right-to-left run formatting (OOXML rtl). Absent inherits. */
+    rtl?: BooleanNumber;
+    /** Independent bold and italic settings for complex-script text. Absent inherits. */
+    complexScriptBold?: boolean;
+    complexScriptItalic?: boolean;
     cl?: Nullable<IDocTextColor>;
     /** Retain text in the document without painting it or reserving layout space (OOXML vanish). Absent inherits. */
     hidden?: boolean;
@@ -1229,6 +1371,9 @@ export interface ITextStyle extends IStyleBase {
     caps?: boolean;
     /** Display lowercase letters as smaller capitals without changing source text. Absent inherits. */
     smallCaps?: boolean;
+    /** Exclude the run from spelling and grammar checks. Absent inherits the style setting. */
+    noProof?: boolean;
+
     // bo?: BaselineOffset; // BaselineOffset, sup, sub
     sc?: number; // character spacing in points
     pos?: number; // position
@@ -1583,7 +1728,10 @@ export interface ITable {
     textWrap: TableTextWrapType; // 17.4.57 tblpPr (Floating Table Positioning)
     position: ITableAnchor; // 17.4.57 tblpPr (Floating Table Positioning)
     dist: IDistFromText; // 17.4.57 tblpPr (Floating Table Positioning)
-    size: IWidthInTableSize;
+    size: IWidthInTableSize & {
+        /** Grid associated with the original cell preferred widths before resizing a Word table. */
+        sourceColumnWidths?: number[];
+    };
     tableId: string;
     cellMargin?: ITableCellMargin; // cellMargin
     /** Default distance between cell edges, outside the table text margins. */
@@ -1623,6 +1771,8 @@ export interface ITableRowSize {
  * Properties of row of table
  */
 export interface ITableRow {
+    /** Preferred width of the table for this row (Word tblPrEx/tblW). */
+    preferredTableWidth?: IWidthInTableSize;
     /** Row cell spacing inside the table text margins; overrides table defaults. */
     cellSpacing?: INumberUnit;
     /** Row-specific table default spacing outside the text margins (OOXML tblPrEx). */
@@ -1671,6 +1821,8 @@ export interface ITableCell {
     size?: IWidthInTableSize; // size
     /** Original OOXML cell-width unit; retained for percentage-width conversion and export. */
     tcWidthType?: 'auto' | 'dxa' | 'nil' | 'pct';
+    /** Imported cell preference, used to preserve a subsequent explicit cell-width edit. */
+    sourceCellWidth?: { value: number; type: NonNullable<ITableCell['tcWidthType']> };
     tcFitText?: BooleanNumber; // 17.4.67 tcFitText (Fit Text Within Cell)
     /** Exclude the cell's final paragraph mark from content height (OOXML w:hideMark). */
     tcHideMark?: BooleanNumber;

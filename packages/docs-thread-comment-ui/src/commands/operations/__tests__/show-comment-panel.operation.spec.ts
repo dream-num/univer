@@ -28,13 +28,13 @@ import {
 } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
+import { DOC_REVIEW_PANEL, openDocReviewPanel } from '@univerjs/docs-ui';
 import { DrawingManagerService, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
-import { ISidebarService } from '@univerjs/ui';
+import { ComponentManager, ISidebarService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DOCS_THREAD_COMMENT_PANEL } from '../../../common/const';
 import { DocThreadCommentService } from '../../../services/doc-thread-comment.service';
 import {
     AddDocDrawingCommentOperation,
@@ -132,6 +132,7 @@ describe('doc thread comment panel operations', () => {
         univer = new Univer();
         const injector = univer.__getInjector();
         injector.add([ISidebarService, { useClass: TestSidebarService }]);
+        injector.add([ComponentManager]);
         injector.add([ThreadCommentPanelService]);
         injector.add([DocSelectionManagerService]);
         injector.add([DocThreadCommentService]);
@@ -158,6 +159,8 @@ describe('doc thread comment panel operations', () => {
     it('opens the docs comment panel and activates the requested comment', async () => {
         const activeComment = { unitId, subUnitId: 'doc', commentId: 'comment-1' };
 
+        openDocReviewPanel(sidebarService);
+        const reviewPane = sidebarService.options;
         const result = await commandService.executeCommand(ShowCommentPanelOperation.id, {
             activeComment,
         });
@@ -166,7 +169,8 @@ describe('doc thread comment panel operations', () => {
         expect(panelService.panelVisible).toBe(true);
         expect(panelService.activeCommentId).toEqual(activeComment);
         expect(sidebarService.visible).toBe(true);
-        expect(sidebarService.options.children?.label).toBe(DOCS_THREAD_COMMENT_PANEL);
+        expect(sidebarService.options.children?.label).toBe(DOC_REVIEW_PANEL);
+        expect(sidebarService.options).toBe(reviewPane);
     });
 
     it('toggles an open comment panel closed and clears the active comment', async () => {
@@ -175,6 +179,8 @@ describe('doc thread comment panel operations', () => {
         await commandService.executeCommand(ShowCommentPanelOperation.id, {
             activeComment,
         });
+        expect(sidebarService.options.header?.title).toBe('docs-thread-comment-ui.panel.title');
+        expect(sidebarService.options.width).toBe(320);
         const result = await commandService.executeCommand(ToggleCommentPanelOperation.id);
 
         expect(result).toBe(true);

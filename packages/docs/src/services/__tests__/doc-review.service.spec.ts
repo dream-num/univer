@@ -1,0 +1,720 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { IDocumentBody, JSONXActions, TextXAction } from '@univerjs/core';
+import {
+    BlockType,
+    CustomRangeType,
+    getDocumentReviewCardGroups,
+    getRichTextEditPath,
+    hasDocumentReviewData,
+    JSON1,
+    JSONX,
+    PRESERVE_INSERTED_PARAGRAPH_IDS,
+    RESTORE_INSERTED_PARAGRAPH_IDS,
+    TextX,
+    TextXActionType,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
+import { getDocumentRevisionLayout, setDocumentReviewView } from '@univerjs/engine-render';
+import { UnitAction } from '@univerjs/protocol';
+import { describe, expect, it } from 'vitest';
+import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
+import {
+    buildDocumentReviewActions,
+    buildSuggestedDocumentEdit,
+    validateDocumentReviewSubmission,
+} from '../doc-review.service';
+
+const writer = { id: 'bea', name: 'Bea' };
+
+function fixture(segmentId: string) {
+    const body: IDocumentBody = { dataStream: 'Univer\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'story' }], textRuns: [{ st: 0, ed: 2, ts: { it: 1 } }, { st: 4, ed: 6, ts: { fs: 16 } }], sectionBreaks: [{ startIndex: 7, sectionId: 'section' }] };
+    const source = createDocumentData('styles', body);
+    source.headers = { header: { headerId: 'header', body } };
+    source.footers = { footer: { footerId: 'footer', body } };
+    source.notes = { note: { noteId: 'note', type: 'footnote', body } };
+    const bed = createTestBed(source);
+    function suggest(edit: TextXAction[], author = writer) {
+        const change = buildSuggestedDocumentEdit(bed.doc, segmentId, JSONX.getInstance().editOp(edit, getRichTextEditPath(bed.doc, segmentId)), author);
+        validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(change.actions)), change.submission, author.id);
+        bed.doc.apply(change.actions);
+        return change.submission.revisionIds;
+    }
+    const content = () => bed.doc.getSelfOrHeaderFooterModel(segmentId)!.getBody()!;
+    function decide(id: string, decision: 'accept' | 'reject') {
+        const vote = { kind: 'decision', revisionId: id, decision, author: writer, date: '2026-11-29T01:00:00Z' } as const;
+        const op = buildDocumentReviewActions(bed.doc, segmentId, vote);
+        validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(op)), vote, writer.id);
+        bed.doc.apply(op);
+    }
+    return { bed, content, suggest, decide };
+}
+
+it.each(['from', 'to'] as const)('rejects an asymmetric Word text move from its %s card using the destination runs', (card) => {
+    const text = '新🙂';
+    for (const forward of [true, false]) {
+        const stream = forward ? `left||${text}right\r\n` : `left${text}||right\r\n`;
+        const start = stream.indexOf(text);
+        const snapshot = createDocumentData('moved-runs', {
+            dataStream: stream,
+            textRuns: [{ st: start, ed: start + text.length, ts: { bl: 1 } }],
+            revisions: {
+                from: { kind: 'delete', author: writer, moveId: 'edit', at: { offset: stream.indexOf('||') + 1, bias: 'left' }, source: { part: 'word/document.xml', id: '4' }, fragment: { dataStream: 'old text' } },
+                to: { kind: 'insert', author: writer, moveId: 'edit', source: { part: 'word/document.xml', id: '6' }, spans: [{ start, end: start + text.length }] },
+            },
+        });
+        const bed = createTestBed(snapshot);
+        try {
+            const vote = { kind: 'decision' as const, decision: 'reject' as const, author: writer, revisionId: card, date: '2026-12-07' };
+            const actions = buildDocumentReviewActions(bed.doc, '', vote);
+            const undo = JSONX.invertWithDoc(actions, bed.doc.getSnapshot());
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
+            bed.doc.apply(actions);
+            const body = bed.doc.getBody()!;
+            expect(body.dataStream).toBe(`left|${text}|right\r\n`);
+            expect(body.textRuns?.some((r) => r.st <= 5 && r.ed >= 5 + text.length && r.ts?.bl === 1)).toBe(true);
+            expect(Object.keys(body.revisions ?? {})).toEqual([]);
+            bed.doc.apply(undo);
+            expect(bed.doc.getBody()!.dataStream).toBe(stream);
+            expect(bed.doc.getBody()!.revisions?.from).toMatchObject({ fragment: { dataStream: 'old text' } });
+            bed.doc.apply(actions);
+            expect(bed.doc.getBody()!.dataStream).toBe(`left|${text}|right\r\n`);
+        } finally {
+            bed.univer.dispose();
+        }
+    }
+});
+
+it.each(['from', 'to'] as const)('keeps child edits and the adjacent outside deletion ordered when voting on %s', (card) => {
+    for (const decision of ['accept', 'reject'] as const) {
+        const body: IDocumentBody = { dataStream: 'TDxS!\r\n', revisions: {
+            to: { kind: 'insert', moveId: 'pair', author: writer, spans: [{ start: 0, end: 1 }], moveRange: { start: 0, end: 3, children: ['inside'] } },
+            inside: { kind: 'insert', author: writer, spans: [{ start: 1, end: 2 }] },
+            outside: { kind: 'delete', author: writer, order: 6, at: { offset: 3, bias: 'right' }, fragment: { dataStream: 'O' } },
+            from: { kind: 'delete', moveId: 'pair', author: writer, source: { part: 'word/document.xml', order: 7 }, at: { offset: 3, bias: 'right' }, fragment: { dataStream: 'old' }, moveRange: { start: 3, end: 4, children: ['discard'] } },
+            discard: { kind: 'delete', author: writer, at: { offset: 3, bias: 'left' }, fragment: { dataStream: 'unused' } },
+        } };
+        const bed = createTestBed(createDocumentData('move-range', body));
+        try {
+            const initial = structuredClone(bed.doc.getBody());
+            const vote = { kind: 'decision', revisionId: card, decision, author: writer, date: '2026-12-07' } as const;
+            const op = buildDocumentReviewActions(bed.doc, '', vote);
+            const inverse = JSONX.invertWithDoc(op, bed.doc.getSnapshot());
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(op)), vote, writer.id);
+            bed.doc.apply(op);
+            expect(bed.doc.getBody()?.dataStream).toBe('TDx!\r\n');
+            expect(bed.doc.getBody()?.revisions?.outside).toMatchObject({ at: { offset: decision === 'accept' ? 3 : 0 } });
+            expect(bed.doc.getBody()?.revisions?.inside).toMatchObject({ spans: [{ start: 1, end: 2 }] });
+            expect(bed.doc.getSnapshot().review?.decisions?.discard.result).toBe('invalidated');
+            bed.doc.apply(inverse);
+            expect(bed.doc.getBody()).toEqual(initial);
+            bed.doc.apply(op);
+            expect(Object.keys(bed.doc.getBody()?.revisions ?? {}).sort()).toEqual(['inside', 'outside']);
+        } finally {
+            bed.univer.dispose();
+        }
+    }
+});
+
+it('replays a relocated paragraph with the same identity after its held prefix was independently restored', () => {
+    const body: IDocumentBody = { dataStream: 'A\rB\rS\r!\r\n', paragraphs: [{ startIndex: 1, paragraphId: 'first' }, { startIndex: 3, paragraphId: 'moved' }, { startIndex: 5, paragraphId: 'source' }, { startIndex: 7, paragraphId: 'last' }], revisions: {
+        to: { kind: 'insert', author: writer, moveId: 'm', spans: [{ start: 2, end: 4 }], moveRange: { start: 2, end: 4, children: ['prefix'] } },
+        prefix: { kind: 'delete', author: writer, at: { offset: 2, bias: 'left' }, fragment: { dataStream: 'held' } },
+        from: { kind: 'delete', author: writer, moveId: 'm', at: { offset: 4, bias: 'right' }, fragment: { dataStream: '' }, moveRange: { start: 4, end: 6, children: [] } },
+    } };
+    const [first, second] = [1, 2].map(() => createTestBed(createDocumentData('replay-move', structuredClone(body))));
+    try {
+        for (const id of ['prefix', 'from']) {
+            const submission = { kind: 'decision', revisionId: id, decision: 'reject', author: writer, date: '2026-12-07' } as const;
+            const op = buildDocumentReviewActions(first.doc, '', submission);
+            const wire = JSON.parse(JSON.stringify(op));
+            validateDocumentReviewSubmission(second.doc, '', wire, submission, writer.id);
+            first.doc.apply(op);
+            second.doc.apply(wire);
+        }
+        expect(second.doc.getBody()).toEqual(first.doc.getBody());
+        expect(second.doc.getBody()?.dataStream).toBe('A\rheldB\r!\r\n');
+        expect(second.doc.getBody()?.paragraphs?.find((p) => p.startIndex === 7)?.paragraphId).toBe('moved');
+    } finally {
+        first.univer.dispose();
+        second.univer.dispose();
+    }
+});
+
+it('keeps text typed after the closing token of a moved table in the following paragraph', () => {
+    const grid = '\x1A\x1B\x1CX\r\n\x1D\x0E\x0F';
+    const start = grid.length + 1;
+    const body: IDocumentBody = { dataStream: `${grid}\r${grid}中文QA\r\n`, tables: [{ tableId: 'target', startIndex: 0, endIndex: grid.length }, { tableId: 'source', startIndex: start, endIndex: start + grid.length }], revisions: {
+        to: { kind: 'insert', author: writer, moveId: 'table', spans: [{ start: 0, end: start }], moveRange: { start: 0, end: start, tableId: 'target', children: [] } },
+        from: { kind: 'delete', author: writer, moveId: 'table', at: { offset: start, bias: 'left' }, fragment: { dataStream: '' }, moveRange: { start, end: start + grid.length + 5, tableId: 'source', children: [] } },
+        typed: { kind: 'insert', author: writer, spans: [{ start: start + grid.length, end: start + grid.length + 4 }] },
+    } };
+    const bed = createTestBed(createDocumentData('table-end', body));
+    try {
+        const vote = { kind: 'decision', revisionId: 'from', decision: 'accept', author: writer, date: '2026-12-07' } as const;
+        const actions = buildDocumentReviewActions(bed.doc, '', vote);
+        validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
+        bed.doc.apply(actions);
+        expect(bed.doc.getBody()?.dataStream).toBe(`${grid}\r中文QA\r\n`);
+        expect(bed.doc.getBody()?.revisions?.typed).toMatchObject({ spans: [{ start, end: start + 4 }] });
+        expect(bed.doc.getBody()?.tables?.map((t) => t.tableId)).toEqual(['target']);
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it('keeps an empty moved destination on its side of an independently restored paragraph mark', () => {
+    const body: IDocumentBody = { dataStream: 'old\r\n', revisions: {
+        mark: { kind: 'deleteParagraphMark', author: writer, order: 1, at: { offset: 0, bias: 'left' }, fragment: { dataStream: '\r' } },
+        to: { kind: 'insert', author: writer, moveId: 'nested', spans: [], moveRange: { start: 0, end: 0, nestedText: true, children: ['held'] } },
+        held: { kind: 'delete', author: writer, order: 0, at: { offset: 0, bias: 'left' }, fragment: { dataStream: 'new' } },
+        from: { kind: 'delete', author: writer, order: 2, moveId: 'nested', at: { offset: 0, bias: 'left' }, fragment: { dataStream: '' }, moveRange: { start: 0, end: 3, nestedText: true, children: [] } },
+    } };
+    const bed = createTestBed(createDocumentData('held-destination', body));
+    try {
+        const submission = { kind: 'decision', revisionId: 'mark', decision: 'reject', author: writer, date: '2026-12-07' } as const;
+        bed.doc.apply(buildDocumentReviewActions(bed.doc, '', submission));
+        expect(bed.doc.getBody()?.revisions?.to.moveRange).toMatchObject({ start: 0, end: 0 });
+        expect(bed.doc.getBody()?.revisions?.from.moveRange).toMatchObject({ start: 1, end: 4 });
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it('validates a historical rejection with a different order of independent sibling deletions', () => {
+    const deletion = (order: number, text: string) => ({
+        kind: 'delete' as const,
+        at: { offset: 1, bias: 'left' as const },
+        order,
+        author: writer,
+        fragment: { dataStream: text },
+    });
+    const bed = createTestBed(createDocumentData('archive', { dataStream: 'AB\r\n', revisions: {
+        first: deletion(0, '一'),
+        second: deletion(1, '二'),
+        third: deletion(2, '三'),
+    } }));
+    try {
+        const vote = { kind: 'decision', revisionId: 'first', decision: 'reject', author: writer, date: '2026-12-06T00:00:00Z' } as const;
+        const canonical = buildDocumentReviewActions(bed.doc, '', vote);
+        const wire = JSON.parse(JSON.stringify(canonical));
+        let reordered = false;
+        JSON1.type.readCursor(wire).traverse(null, (component) => {
+            if (!Array.isArray(component.e)) return;
+            for (const action of component.e as TextXAction[]) {
+                if (action.t !== TextXActionType.RETAIN || !action.revisionUpdates?.[0].decisionDependencies) continue;
+                const [decision, second, third] = action.revisionUpdates;
+                action.revisionUpdates = [decision, third, second];
+                decision.decisionDependencies!.reverse();
+                reordered = true;
+            }
+        });
+        expect(reordered).toBe(true);
+        validateDocumentReviewSubmission(bed.doc, '', wire, vote, writer.id);
+        expect(JSONX.apply(bed.doc.getSnapshot(), wire)).toEqual(JSONX.apply(bed.doc.getSnapshot(), canonical));
+        const changedText = JSON.parse(JSON.stringify(wire, (key, value) => key === 'dataStream' && value === '三' ? '改' : value));
+        const duplicate = JSON.parse(JSON.stringify(wire, (key, value) => key === 'revisionId' && value === 'third' ? 'second' : value));
+        expect(() => validateDocumentReviewSubmission(bed.doc, '', changedText, vote, writer.id)).toThrow();
+        expect(() => validateDocumentReviewSubmission(bed.doc, '', duplicate, vote, writer.id)).toThrow();
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it.each(['', 'header', 'footer', 'note'])('verifies a split from an older writer in story "%s"', (segmentId) => {
+    const { bed } = fixture(segmentId);
+    try {
+        const edit: TextXAction[] = [
+            { t: TextXActionType.RETAIN, len: 2 },
+            { t: TextXActionType.INSERT, len: 1, body: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'new-paragraph' }] } },
+        ];
+        const raw = JSONX.getInstance().editOp(edit, getRichTextEditPath(bed.doc, segmentId));
+        const { actions, submission } = buildSuggestedDocumentEdit(bed.doc, segmentId, raw, writer);
+        const wire = JSON.stringify(actions);
+        expect(wire).toContain('"splitParagraphId":"story"');
+        const legacy = JSON.parse(JSON.stringify(actions, (key, value) => key === 'splitParagraphId' ? undefined : value));
+        validateDocumentReviewSubmission(bed.doc, segmentId, legacy, submission, writer.id);
+        JSONX.invertWithDoc(legacy, bed.doc.getSnapshot());
+        validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(legacy)), submission, writer.id);
+        const incorrect = JSON.parse(JSON.stringify(actions, (key, value) => key === 'splitParagraphId' ? 'another-paragraph' : value));
+        expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, incorrect, submission, writer.id)).toThrow();
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edits in either order, starting with %s', (first, second) => {
+    const anchor = [{ start: 0, end: 1 }];
+    const code = ' QUOTE "😀新" ';
+    const offset = code.indexOf('新');
+    const body: IDocumentBody = {
+        dataStream: '\x1Fvalue\x1E\r\n',
+        customRanges: [{ rangeType: CustomRangeType.FIELD, rangeId: 'quote', startIndex: 0, endIndex: 6, properties: { fieldType: 'QUOTE', instruction: code, cachedResult: 'value' } }],
+        revisions: {
+            removed: { kind: 'format', target: 'fieldCode', author: writer, spans: anchor, source: { part: 'body', order: 0 }, properties: [{ key: 'instruction', before: { offset, text: '旧' } }] },
+            added: { kind: 'format', target: 'fieldCode', author: writer, spans: anchor, source: { part: 'body', order: 1 }, properties: [{ key: 'instruction', after: { offset, text: '新' } }] },
+            visible: { kind: 'insert', author: writer, spans: [{ start: 1, end: 6 }] },
+        },
+    };
+    const bed = createTestBed(createDocumentData('fields', body));
+    try {
+        expect(hasDocumentReviewData(bed.doc.getSnapshot())).toBe(true);
+        setDocumentReviewView(bed.doc, 'original');
+        const original = getDocumentRevisionLayout(bed.doc, false, bed.doc.getBody()!);
+        expect(original?.body.customRanges?.[0].properties?.instruction).toBe(' QUOTE "😀旧" ');
+        expect(bed.doc.getBody()!.customRanges![0].properties?.instruction).toBe(code);
+        for (const revisionId of [first, second]) {
+            const vote = { kind: 'decision', revisionId, decision: 'reject', author: writer, date: '2026-11-29T01:00:00Z' } as const;
+            const actions = buildDocumentReviewActions(bed.doc, '', vote);
+            JSONX.invertWithDoc(actions, bed.doc.getSnapshot());
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
+            bed.doc.apply(actions);
+        }
+        const result = bed.doc.getBody()!;
+        expect(result.customRanges![0].properties).toMatchObject({ instruction: ' QUOTE "😀旧" ', cachedResult: 'value' });
+        expect(result.dataStream).toBe(body.dataStream);
+        expect(Object.keys(result.revisions!)).toEqual(['visible']);
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it('replays a LISTNUM instruction rejection on a second reviewer while preserving the pending numbering decision', () => {
+    const spans = [{ start: 0, end: 1 }];
+    const source = createDocumentData('listnum-review', {
+        dataStream: '\x1F\x1E\r\n',
+        customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 1, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM ', sourceHasSeparator: false } }],
+        revisions: {
+            label: { kind: 'format', target: 'fieldCode', author: writer, spans, properties: [{ key: 'originalNumber', before: '2' }] },
+        },
+    });
+    const local = createTestBed(source);
+    const peer = createTestBed(structuredClone(local.doc.getSnapshot()));
+    try {
+        const field = local.doc.getBody()!.customRanges![0];
+        const range = { ...field, properties: { ...field.properties, instruction: ' LISTNUM Legal ' } };
+        const edit = JSONX.getInstance().editOp([
+            { t: TextXActionType.RETAIN, len: 0, rangeUpdates: [{ rangeId: field.rangeId, range, propertyPaths: [['instruction']] }] },
+        ], getRichTextEditPath(local.doc, ''));
+        const author = { id: 'editor', name: 'Editor' };
+        const proposal = buildSuggestedDocumentEdit(local.doc, '', edit, author);
+        const suggested = JSON.parse(JSON.stringify(proposal.actions));
+        validateDocumentReviewSubmission(peer.doc, '', suggested, proposal.submission, author.id);
+        local.doc.apply(proposal.actions);
+        peer.doc.apply(suggested);
+        expect(proposal.submission.revisionIds).toHaveLength(1);
+        const [revisionId] = proposal.submission.revisionIds;
+        const vote = { kind: 'decision', decision: 'reject', revisionId, author: writer, date: '2026-12-07T18:30:00Z' } as const;
+        const op = buildDocumentReviewActions(local.doc, '', vote);
+        const wire = JSON.parse(JSON.stringify(op));
+        validateDocumentReviewSubmission(peer.doc, '', wire, vote, writer.id);
+        local.doc.apply(op);
+        peer.doc.apply(wire);
+        expect(peer.doc.getBody()).toEqual(local.doc.getBody());
+        expect(peer.doc.getBody()?.customRanges).toEqual([field]);
+        expect(Object.keys(peer.doc.getBody()!.revisions!)).toEqual(['label']);
+        expect(peer.doc.getSnapshot().review?.decisions?.[revisionId]?.result).toBe('rejected');
+    } finally {
+        peer.univer.dispose();
+        local.univer.dispose();
+    }
+});
+
+it.each(['accept', 'reject'] as const)('keeps a LISTNUM field when its numbering change is %s', (decision) => {
+    const body: IDocumentBody = { dataStream: '\x1F\x1E\r\n', customRanges: [{ rangeId: 'list', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 1, properties: { fieldType: 'LISTNUM', instruction: ' LISTNUM ', sourceHasSeparator: false } }], revisions: { label: { kind: 'format', target: 'fieldCode', author: writer, spans: [{ start: 0, end: 1 }], properties: [{ key: 'originalNumber', before: '2)' }] } } };
+    const bed = createTestBed(createDocumentData('list', body));
+    try {
+        expect(hasDocumentReviewData(bed.doc.getSnapshot())).toBe(true);
+        const vote = { kind: 'decision', revisionId: 'label', decision, author: writer, date: '2026-12-07T18:30:00Z' } as const;
+        const action = buildDocumentReviewActions(bed.doc, '', vote);
+        validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(action)), vote, writer.id);
+        bed.doc.apply(action);
+        expect(bed.doc.getBody()!.customRanges).toEqual(body.customRanges);
+        expect(bed.doc.getSnapshot().review?.decisions?.label?.result).toBe(decision === 'reject' ? 'rejected' : 'accepted');
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it.each([
+    [-480, false, '12/8/2026'],
+    [480, false, '12/7/2026'],
+    [-480, true, '3/25/2017'],
+] as const)('evaluates an inserted DATE with reviewer offset %s and lock %s on both peers', (offset, locked, expected) => {
+    const dataStream = '\x1F3/25/2017\x1E\r\n';
+    const source = createDocumentData('date', { dataStream, textRuns: [{ st: 1, ed: 10, ts: { lang: 'en-US', it: 1 } }], customRanges: [{ rangeId: 'date', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 10, properties: { fieldType: 'DATE', instruction: ' DATE ', cachedResult: '3/25/2017', locked: Number(locked) } }], revisions: { date: { kind: 'insert', author: writer, spans: [{ start: 0, end: 11 }] } } });
+    const bed = createTestBed(source);
+    try {
+        const vote = { kind: 'decision', revisionId: 'date', decision: 'accept', author: writer, date: '2026-12-07T18:30:00Z', fieldTimezoneOffset: offset } as const;
+        const actions = buildDocumentReviewActions(bed.doc, '', vote);
+        validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
+        const undo = JSONX.invertWithDoc(actions, bed.doc.getSnapshot());
+        bed.doc.apply(actions);
+        const body = bed.doc.getBody()!;
+        expect(body.dataStream).toBe(`\x1F${expected}\x1E\r\n`);
+        expect(body.customRanges![0].properties?.cachedResult).toBe(expected);
+        expect(body.textRuns![0]).toMatchObject({ st: 1, ed: expected.length + 1, ts: { it: 1 } });
+        bed.doc.apply(undo);
+        expect(bed.doc.getBody()!.dataStream).toBe(dataStream);
+        expect(bed.doc.getBody()!.revisions!.date.kind).toBe('insert');
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+describe.each(['', 'header', 'footer', 'note'])('reviewable formatting in story "%s"', (segment) => {
+    it('validates the same first decision before and after reloading the suggestion', () => {
+        const { bed, suggest } = fixture(segment);
+        try {
+            const [revisionId] = suggest([{ t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] } }]);
+            const vote = { kind: 'decision', revisionId, decision: 'accept', author: writer, date: '2026-11-29T01:00:00Z' } as const;
+            const actions = buildDocumentReviewActions(bed.doc, segment, vote);
+            const peer = createTestBed(structuredClone(bed.doc.getSnapshot()));
+            try {
+                expect(hasDocumentReviewData(peer.doc.getSnapshot())).toBe(hasDocumentReviewData(bed.doc.getSnapshot()));
+                validateDocumentReviewSubmission(peer.doc, segment, JSON.parse(JSON.stringify(actions)), vote, writer.id);
+            } finally {
+                peer.univer.dispose();
+            }
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it.each(['accept', 'reject'] as const)('restores mixed formatting in Original and handles %s independently of the text', (decision) => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            const before = structuredClone(content().textRuns);
+            const ids = suggest([{ t: TextXActionType.RETAIN, len: 6, body: { dataStream: '', textRuns: [{ st: 0, ed: 6, ts: { bl: 1 } }] } }]);
+            expect(ids.length).toBeGreaterThan(0);
+            const current = structuredClone(content().textRuns);
+            expect(current?.every((r) => r.ts?.bl === 1)).toBe(true);
+            expect(hasDocumentReviewData(bed.doc.getSnapshot())).toBe(true);
+            expect([...getDocumentReviewCardGroups(content()).keys()]).toEqual(ids);
+            setDocumentReviewView(bed.doc, 'original');
+            expect(getDocumentRevisionLayout(bed.doc, false, content())?.body.textRuns).toEqual(before);
+            for (const id of ids) decide(id, decision);
+            expect(content().dataStream).toBe('Univer\r\n');
+            expect(content().textRuns).toEqual(decision === 'reject' ? before : current);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('assigns intersecting character properties to the latest reviewer', () => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            const set = (ts: { bl?: 1; fs?: number }, author = writer) => suggest([{ t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts }] } }], author);
+            const [bold] = set({ bl: 1 });
+            const [size] = set({ fs: 18 }, { id: 'ada', name: 'Ada' });
+            expect(content().revisions?.[bold]).toBeUndefined();
+            expect(content().revisions?.[size]).toMatchObject({ author: { name: 'Ada' }, kind: 'format' });
+            expect(content().textRuns?.[0].ts).toEqual({ it: 1, bl: 1, fs: 18 });
+            decide(size, 'reject');
+            expect(content().textRuns?.[0].ts).toEqual({ it: 1 });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('keeps one proposal for successive formatting by the same author on the same run', () => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            const set = (ts: { bl?: 1; fs?: number }) => suggest([{ t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts }] } }]);
+            const [id] = set({ bl: 1 });
+            expect(set({ fs: 18 })).toEqual([]);
+            expect(Object.keys(content().revisions!)).toEqual([id]);
+            decide(id, 'reject');
+            expect(content().textRuns?.[0].ts).toEqual({ it: 1 });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it.each(['accept', 'reject'] as const)('keeps the earliest baseline when the last reviewer votes %s', (vote) => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            const set = (fs: number, author = writer) => suggest([{ t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { fs } }] } }], author);
+            const [first] = set(18);
+            const [second] = set(22, { id: 'ada', name: 'Ada' });
+            expect(content().revisions?.[first]).toBeUndefined();
+            expect(Object.keys(content().revisions!)).toEqual([second]);
+            decide(second, vote);
+            expect(content().textRuns?.[0].ts?.fs).toBe(vote === 'accept' ? 22 : undefined);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('keeps the uncovered part of an earlier revision when another author restores a subrange', () => {
+        const { bed, content, suggest } = fixture(segment);
+        try {
+            const [first] = suggest([{ t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { it: 0 } }] } }]);
+            const second = suggest([{ t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: { it: 1 } }] } }], { id: 'ada', name: 'Ada' });
+            expect(second).toEqual([]);
+            expect(content().revisions?.[first]).toMatchObject({ spans: [{ start: 1, end: 2 }] });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it.each(['format-first', 'deletion-first'] as const)('restores formatted text across two rejected changes in %s order', (order) => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            const before = structuredClone(content().textRuns);
+            const [format] = suggest([{ t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { bl: 1 } }] } }]);
+            const [deletion] = suggest([{ t: TextXActionType.DELETE, len: 2 }]);
+            expect(content().revisions?.[deletion]).toMatchObject({ sourceFormats: [{ revisionId: format, start: 0, end: 2 }] });
+            setDocumentReviewView(bed.doc, 'original');
+            const original = getDocumentRevisionLayout(bed.doc, false, content())?.body;
+            expect(original?.dataStream).toBe('Univer\r\n');
+            expect(original?.textRuns).toEqual(before);
+            const votes = order === 'format-first' ? [format, deletion] : [deletion, format];
+            for (const id of votes) decide(id, 'reject');
+            expect(content().dataStream).toBe('Univer\r\n');
+            expect(content().textRuns).toEqual(before);
+            expect(Object.keys(content().revisions ?? {})).toEqual([]);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('retires the covered format when accepting a deletion of its entire range', () => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            suggest([{ t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { bl: 1 } }] } }]);
+            const [deletion] = suggest([{ t: TextXActionType.DELETE, len: 2 }]);
+            decide(deletion, 'accept');
+            expect(content().dataStream).toBe('iver\r\n');
+            expect(Object.keys(content().revisions ?? {})).toEqual([]);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('restores paragraph and section formatting without replacing their identities', () => {
+        const { bed, content, suggest, decide } = fixture(segment);
+        try {
+            const ids = suggest([
+                { t: TextXActionType.RETAIN, len: 6 },
+                { t: TextXActionType.RETAIN, len: 1, coverType: UpdateDocsAttributeType.REPLACE, body: { dataStream: '', paragraphs: [{ startIndex: 0, paragraphId: 'story', paragraphStyle: { horizontalAlign: 2 } }] } },
+                { t: TextXActionType.RETAIN, len: 1, coverType: UpdateDocsAttributeType.REPLACE, body: { dataStream: '', sectionBreaks: [{ startIndex: 0, sectionId: 'section', marginTop: 42 }] } },
+            ]);
+            expect(ids.map((id) => content().revisions?.[id]?.kind)).toEqual(['format', 'format']);
+            expect(content().sectionBreaks?.[0].marginTop).toBe(42);
+            for (const id of ids) decide(id, 'reject');
+            expect(content().paragraphs?.[0]).toEqual({ startIndex: 6, paragraphId: 'story' });
+            expect(content().sectionBreaks?.[0]).toEqual({ startIndex: 7, sectionId: 'section' });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
+describe('paired moves', () => {
+    it.each([0, 1])('returns nested input and its revision to the source when rejecting endpoint %i', (endpoint) => {
+        const { bed } = fixture('');
+        try {
+            const json = JSONX.getInstance();
+            const move = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
+                { t: TextXActionType.DELETE, len: 2 },
+                { t: TextXActionType.RETAIN, len: 4 },
+                { t: TextXActionType.INSERT, len: 2, body: { dataStream: 'Un' } },
+            ], ['body']), writer, true);
+            bed.doc.apply(move.actions);
+            const peer = { id: 'peer', name: 'Peer' };
+            const input = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
+                { t: TextXActionType.RETAIN, len: 5 },
+                { t: TextXActionType.INSERT, len: 3, body: { dataStream: '乙🙂' } },
+            ], ['body']), peer);
+            bed.doc.apply(input.actions);
+            const third = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
+                { t: TextXActionType.RETAIN, len: 8 },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: '丙' } },
+            ], ['body']), { id: 'third', name: 'Third' });
+            bed.doc.apply(third.actions);
+            const vote = { kind: 'decision', decision: 'reject', revisionId: move.submission.revisionIds[endpoint], author: writer, date: move.submission.date } as const;
+            const actions = buildDocumentReviewActions(bed.doc, '', vote);
+            const body = bed.doc.getBody()!;
+            body.revisions = Object.fromEntries(Object.entries(body.revisions!).reverse());
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
+            bed.doc.apply(actions);
+            expect(bed.doc.getBody()!.dataStream).toBe('U乙🙂丙niver\r\n');
+            expect(bed.doc.getBody()!.revisions![input.submission.revisionIds[0]]).toMatchObject({ author: peer, spans: [{ start: 1, end: 4 }] });
+            expect(bed.doc.getBody()!.revisions![third.submission.revisionIds[0]]).toMatchObject({ spans: [{ start: 4, end: 5 }] });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it.each(['accept', 'reject'] as const)('decides the whole move from either endpoint on %s', (decision) => {
+        const { bed } = fixture('');
+        try {
+            const edit = JSONX.getInstance().editOp([
+                { t: TextXActionType.DELETE, len: 2 },
+                { t: TextXActionType.RETAIN, len: 4 },
+                { t: TextXActionType.INSERT, len: 2, body: { dataStream: 'Un' } },
+            ], ['body']);
+            const change = buildSuggestedDocumentEdit(bed.doc, '', edit, writer, true);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(change.actions)), change.submission, writer.id);
+            bed.doc.apply(change.actions);
+            const ids = change.submission.revisionIds;
+            expect(ids).toHaveLength(2);
+            expect(bed.doc.getBody()!.revisions![ids[0]].moveId).toEqual(bed.doc.getBody()!.revisions![ids[1]].moveId);
+            const vote = { kind: 'decision', decision, revisionId: ids[decision === 'accept' ? 0 : 1], author: writer, date: change.submission.date } as const;
+            const actions = buildDocumentReviewActions(bed.doc, '', vote);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, writer.id);
+            bed.doc.apply(actions);
+            expect(bed.doc.getBody()!.dataStream).toBe(`${decision === 'accept' ? 'iverUn' : 'Univer'}\r\n`);
+            expect(Object.keys(bed.doc.getBody()!.revisions ?? {})).toEqual([]);
+            for (const id of ids) expect(bed.doc.getSnapshot().review?.decisions?.[id].result).toBe(decision === 'accept' ? 'accepted' : 'rejected');
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
+it.each(['accepted', 'rejected'] as const)('returns the archived result for an opposite vote on the same source group (%s)', (result) => {
+    const source = createDocumentData('decided-card', { dataStream: 'XY\r\n', paragraphs: [{ startIndex: 2, paragraphId: 'paragraph' }] });
+    const members = ['left', 'marker'];
+    const author = { id: 'reader', name: 'Reader' };
+    const entry = { result, author, date: '2026-01-01' };
+    source.review = { decisions: { left: { ...entry, groupRevisionIds: members }, marker: { ...entry } } };
+    const bed = createTestBed(source);
+    try {
+        const same = result === 'accepted' ? 'accept' : 'reject';
+        const opposite = same === 'accept' ? 'reject' : 'accept';
+        const vote = { kind: 'decision', decision: opposite, revisionId: 'left', groupRevisionIds: members, author, date: entry.date } as const;
+        const validate = (groupRevisionIds: string[], userId = author.id) =>
+            validateDocumentReviewSubmission(bed.doc, '', null, { ...vote, groupRevisionIds }, userId);
+        expect(() => validate(members)).toThrow(expect.objectContaining({ cause: { reviewDecision: { revisionId: 'left', result } } }));
+        expect(buildDocumentReviewActions(bed.doc, '', { ...vote, decision: same })).toBeNull();
+        expect(() => validate(['left', 'unknown'])).toThrow(expect.objectContaining({ message: 'Conflicting revision group decision.' }));
+        expect(() => validate(members, 'other-user')).toThrow('identity mismatch');
+        const archived = bed.doc.getSnapshot().review!.decisions!;
+        archived.marker.segmentId = 'another-story';
+        expect(() => validate(members)).toThrow('Conflicting revision group decision.');
+        delete archived.marker.segmentId;
+        bed.doc.getBody()!.revisions = { marker: { kind: 'insert', author, spans: [{ start: 0, end: 1 }] } };
+        expect(() => validate(members)).toThrow('Conflicting revision group decision.');
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it('keeps the forward paragraph decision stable when it builds Undo and accepts the previous wire format', () => {
+    const source = createDocumentData('paragraph-undo', {
+        dataStream: 'X\rY\r\n',
+        paragraphs: [{ startIndex: 1, paragraphId: 'para_x' }, { startIndex: 3, paragraphId: 'para_y' }],
+        revisions: { mark: { kind: 'insertParagraphMark', author: { name: 'A' }, spans: [{ start: 1, end: 2 }] } },
+    });
+    const bed = createTestBed(source);
+    try {
+        const vote = { kind: 'decision', decision: 'reject', revisionId: 'mark', author: { id: 'r', name: 'Reader' }, date: '2026-01-01' } as const;
+        const wire = JSON.parse(JSON.stringify(buildDocumentReviewActions(bed.doc, '', vote))) as JSONXActions;
+        const original = JSON.stringify(wire);
+        JSON1.type.readCursor(wire).traverse(null, (component) => {
+            if (component.et !== TextX.id) return;
+            const deletion = (component.e as TextXAction[]).find((action) => action.t === TextXActionType.DELETE)!;
+            const inverse = TextX.invert([deletion]);
+            expect(inverse.find((action) => action.t === TextXActionType.INSERT)?.body).toMatchObject({
+                [PRESERVE_INSERTED_PARAGRAPH_IDS]: true,
+                [RESTORE_INSERTED_PARAGRAPH_IDS]: true,
+            });
+        });
+        expect(JSON.stringify(wire)).toBe(original);
+        const validate = () => validateDocumentReviewSubmission(bed.doc, '', wire, vote, 'r');
+        expect(validate).not.toThrow();
+        JSON1.type.readCursor(wire).traverse(null, (component) => {
+            if (component.et !== TextX.id) return;
+            const deletion = (component.e as TextXAction[]).find((action) => action.t === TextXActionType.DELETE)!;
+            const before = deletion.body!;
+            Reflect.set(before, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
+            expect(validate).toThrow();
+            Reflect.set(before, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+            expect(validate).not.toThrow();
+            before.paragraphs![0].paragraphId = 'unrelated';
+            expect(validate).toThrow();
+        });
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it.each(['native', 'nested', 'separate', 'online'] as const)('groups imported text across a paragraph mark only while continuous (%s)', (mode) => {
+    const author = { name: 'A' };
+    const origin = (id: string, order: number) => mode === 'online' ? undefined : { id, order, part: 'word/document.xml' };
+    const source = createDocumentData('paragraph-card', {
+        dataStream: 'X\rY\r\n',
+        paragraphs: [{ startIndex: 1, paragraphId: 'para_x' }, { startIndex: 3, paragraphId: 'para_y' }],
+        revisions: {
+            x: { kind: 'insert', author, spans: [{ start: 0, end: 1 }], source: origin('8', 0) },
+            p: { kind: 'insertParagraphMark', author, spans: [{ start: 1, end: 2 }], source: origin('7', 2) },
+            y: { kind: 'insert', author, spans: [{ start: 2, end: 3 }], source: origin('9', 3) },
+            ...(mode === 'nested' || mode === 'separate'
+                ? {
+                    z: { kind: 'delete' as const, author: { name: 'B' }, at: { offset: 1, bias: 'left' as const }, source: origin('6', 1), fragment: { dataStream: 'Z' }, sourceSpans: mode === 'nested' ? [{ revisionId: 'x', start: 0, end: 1 }] : undefined },
+                }
+                : {}),
+        },
+    });
+    const bed = createTestBed(source);
+    try {
+        const groups = getDocumentReviewCardGroups(bed.doc.getBody()!);
+        expect(groups.get('x')).toEqual(mode === 'native' || mode === 'nested' ? ['x', 'p', 'y'] : ['x']);
+        if (mode === 'separate') expect(groups.get('p')).toEqual(['p', 'y']);
+        if (mode === 'online') expect(groups.size).toBe(3);
+        if (mode === 'separate' || mode === 'nested') expect(groups.get('z')).toEqual(['z']);
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
+it.each([true, false])('checks annotation-card membership again after a direct edit (same author: %s)', async (same) => {
+    const source = createDocumentData('annotation-card', {
+        dataStream: 'X\bY\r\n',
+        paragraphs: [{ startIndex: 3, paragraphId: 'para_one' }],
+        customBlocks: [{ startIndex: 1, blockId: 'marker', blockType: BlockType.ANNOTATION_REFERENCE }],
+        revisions: {
+            left: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 0, end: 1 }] },
+            marker: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 1, end: 2 }] },
+            right: { kind: 'insert', author: { name: same ? 'A' : 'B' }, spans: [{ start: 2, end: 3 }] },
+        },
+    });
+    const bed = createTestBed(source);
+    try {
+        const doc = bed.univerAPI.getActiveDocument()!;
+        const members = same ? ['left', 'marker', 'right'] : ['left', 'marker'];
+        expect(getDocumentReviewCardGroups(bed.doc.getBody()!).get('left')).toEqual(members);
+        await doc.getPermission().setPoint(UnitAction.Edit, true);
+        expect(doc.insertText(1, ' ', '', 'direct')).toBe(true);
+        expect(() => buildDocumentReviewActions(bed.doc, '', {
+            kind: 'decision',
+            decision: 'reject',
+            author: { name: 'Reader' },
+            date: '2026-01-01T00:00:00Z',
+            revisionId: 'left',
+            groupRevisionIds: members,
+        })).toThrow('changed revision group');
+        const after = doc.save();
+        expect(Object.keys(after.body!.revisions!)).toHaveLength(3);
+        expect(after.review?.decisions).toBeUndefined();
+        expect(hasDocumentReviewData({ body: { ...source.body!, revisions: undefined } })).toBe(false);
+    } finally {
+        bed.univer.dispose();
+    }
+});

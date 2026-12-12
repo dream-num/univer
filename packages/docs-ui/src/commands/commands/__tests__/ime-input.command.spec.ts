@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
-import { CustomRangeType, ICommandService, Tools } from '@univerjs/core';
-import { RichTextEditingMutation } from '@univerjs/docs';
+import { BooleanNumber, CustomRangeType, ICommandService, IUndoRedoService, Tools } from '@univerjs/core';
+import { DocReviewService, RichTextEditingMutation } from '@univerjs/docs';
 import { describe, expect, it } from 'vitest';
 import { DocIMEInputManagerService } from '../../../services/doc-ime-input-manager.service';
+import { DocMenuStyleService } from '../../../services/doc-menu-style.service';
 import { IMEInputCommand } from '../ime-input.command';
 import { createCommandTestBed } from './create-command-test-bed';
 
@@ -125,6 +126,104 @@ describe('IME selection typing style', () => {
                 expect(body.textRuns?.find((run) => run.st <= 3 && run.ed > 3)?.ts)
                     .toEqual({ cl: { rgb: '#0000ff' }, fs: 20, it: 1 });
             }
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
+describe('IME commits in suggest mode', () => {
+    it.each(['zhong', '中文'])('commits one suggestion after the candidate %s', async (candidate) => {
+        const bed = createCommandTestBed({
+            id: 'ime-review-commit',
+            documentStyle: {},
+            body: { dataStream: 'AB\r\n', paragraphs: [{ startIndex: 2, paragraphId: 'paragraph' }] },
+        }, [[DocReviewService]]);
+        try {
+            const commands = bed.get(ICommandService);
+            commands.registerCommand(IMEInputCommand);
+            commands.registerCommand(RichTextEditingMutation);
+            bed.get(DocReviewService).setWriteMode(bed.doc, 'suggest');
+            const ime = bed.get(DocIMEInputManagerService);
+            ime.setActiveRange({ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' });
+            const unitId = bed.doc.getUnitId();
+            expect(await commands.executeCommand(IMEInputCommand.id, {
+                unitId,
+                newText: candidate,
+                oldTextLen: 0,
+                isCompositionStart: true,
+                isCompositionEnd: false,
+            })).toBe(true);
+            const provisional = Object.keys(bed.doc.getBody()!.revisions!);
+            expect(provisional).toHaveLength(1);
+            expect(await commands.executeCommand(IMEInputCommand.id, {
+                unitId,
+                newText: '中文',
+                oldTextLen: candidate.length,
+                isCompositionStart: false,
+                isCompositionEnd: true,
+            })).toBe(true);
+            const body = bed.doc.getBody()!;
+            expect(body.dataStream).toBe('A中文B\r\n');
+            expect(Object.values(body.revisions!)).toMatchObject([{ kind: 'insert', spans: [{ start: 1, end: 3 }] }]);
+            expect(body.revisions).not.toHaveProperty(provisional[0]);
+            expect(ime.getUndoRedoMutationParamsCache().redoCache).toHaveLength(1);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
+describe('IME cancellation in suggest mode', () => {
+    it.each([
+        { collapsed: true, runs: undefined, label: 'plain caret' },
+        { collapsed: false, runs: undefined, label: 'plain selection' },
+        { collapsed: true, runs: [], label: 'explicit empty runs' },
+        { collapsed: true, runs: [{ st: 0, ed: 1, ts: { bl: BooleanNumber.TRUE } }], label: 'existing styled text' },
+    ])('restores text, formatting and pending revisions for $label', async ({ collapsed, runs }) => {
+        const bed = createCommandTestBed({
+            id: 'ime-review-cancel',
+            documentStyle: {},
+            body: {
+                dataStream: '交付期为七天。\r\n',
+                ...(runs ? { textRuns: runs } : {}),
+                paragraphs: [{ startIndex: 7, paragraphId: 'delivery' }],
+                revisions: {
+                    added: { kind: 'insert', author: { name: '乙' }, spans: [{ start: 4, end: 6 }] },
+                    removed: { kind: 'delete', author: { name: '甲' }, at: { offset: 4, bias: 'left' }, fragment: { dataStream: '三十天' } },
+                },
+            },
+        }, [[DocReviewService]]);
+        try {
+            const commands = bed.get(ICommandService);
+            commands.registerCommand(IMEInputCommand);
+            commands.registerCommand(RichTextEditingMutation);
+            const review = bed.get(DocReviewService);
+            review.setWriteMode(bed.doc, 'suggest');
+            bed.get(DocMenuStyleService).setStyleCache({ it: 1 });
+            const ime = bed.get(DocIMEInputManagerService);
+            ime.setActiveRange({ startOffset: 3, endOffset: collapsed ? 3 : 6, collapsed, segmentId: '' });
+            const before = Tools.deepClone(bed.doc.getBody())!;
+            let oldTextLen = 0;
+            for (const newText of ['zan', 'zanshi', '']) {
+                expect(await commands.executeCommand(IMEInputCommand.id, {
+                    unitId: bed.doc.getUnitId(),
+                    newText,
+                    oldTextLen,
+                    isCompositionStart: oldTextLen === 0,
+                    isCompositionEnd: !newText,
+                    isCompositionCanceled: !newText,
+                })).toBe(true);
+                if (newText) {
+                    expect(bed.doc.getBody()?.dataStream).toContain(newText);
+                }
+                oldTextLen = newText.length;
+            }
+            expect(bed.doc.getBody()?.dataStream).toBe(before.dataStream);
+            expect(bed.doc.getBody()?.textRuns).toEqual(before.textRuns);
+            expect(bed.doc.getBody()?.revisions).toEqual(before.revisions);
+            expect(review.getWriteMode(bed.doc)).toBe('suggest');
+            expect(bed.get(IUndoRedoService).pitchTopUndoElement()).toBeFalsy();
         } finally {
             bed.univer.dispose();
         }

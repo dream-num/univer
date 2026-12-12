@@ -1,0 +1,109 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+    IDocumentBody,
+    IDocumentRevision,
+    IDocumentRevisionSpan,
+} from '../../../types/interfaces/i-document-data';
+import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
+import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
+import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
+import { appendRevisionUpdates, captureDocumentRevisionAnchors, revisionPositionMap } from './revision-update';
+import { TextX } from './text-x';
+import { getBodySliceForTextXAction } from './utils';
+
+function getMovedRange(body: IDocumentBody, revision?: IDocumentRevision) {
+    const range = revision?.moveRange;
+    if (!range?.tableId) return range;
+    const table = body.tables?.find((table) => table.tableId === range.tableId);
+    if (!table) return range;
+    // The SDK table ends before its trailing CR. Text typed after TABLE_END and before
+    // that CR is a following paragraph in Word, outside the native move range.
+    const end = table.endIndex + (body.dataStream[table.endIndex] === '\r' ? 1 : 0);
+    return { ...range, end: Math.min(range.end, end) };
+}
+
+/** Word retains the destination and its edits on either vote. Rejection relocates them to the source. */
+export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly string[], decision: 'accept' | 'reject'): TextXAction[] | undefined {
+    const revisions = body.revisions!;
+    const endpoints = ids.map((id) => revisions[id]);
+    const oldEndpoint = endpoints.find((r) => r.kind === 'delete' && r.moveRange);
+    const source = getMovedRange(body, oldEndpoint);
+    const sourceOrder = oldEndpoint?.kind === 'delete' ? oldEndpoint.order ?? oldEndpoint.source?.order ?? 0 : 0;
+    const target = getMovedRange(body, endpoints.find((r) => r.kind === 'insert' && r.moveRange));
+    if (!source && !target) return;
+    if (!source || !target || (source.start < target.end && target.start < source.end)) throw new Error('Invalid paired move ranges.');
+    const reject = decision === 'reject';
+    const targetFirst = target.end <= source.start;
+    const ranges = reject ? (targetFirst ? [target, source] : [source, target]) : [source];
+    const edit = new TextX();
+    let position = 0;
+    for (const range of ranges) {
+        edit.retain(range.start - position);
+        if (range === source && reject && target.start < target.end) {
+            const fragment = getBodySliceForTextXAction(body, target.start, target.end, false);
+            if (fragment.paragraphs?.length) {
+                Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
+                Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+            }
+            edit.insert(fragment.dataStream.length, fragment);
+        }
+        edit.delete(range.end - range.start);
+        position = range.end;
+    }
+    const actions = edit.serialize();
+    const map = revisionPositionMap(actions);
+    const updates: IDocumentRevisionUpdate[] = ids.map((revisionId) => ({ revisionId, revision: null, decision }));
+    const restoredAt = source.start - (targetFirst ? target.end - target.start : 0);
+    const targetShift = restoredAt - target.start;
+    for (const id of Object.keys(revisions).sort()) {
+        if (ids.includes(id)) continue;
+        const record = revisions[id];
+        if ('at' in record) {
+            const at = record.at.offset;
+            if ((source.start < at && at < source.end) || source.children.includes(id)) {
+                updates.push({ revisionId: id, revision: null });
+            } else if (reject && at === source.start && !target.children.includes(id) &&
+                (record.order ?? record.source?.order ?? 0) < sourceOrder) {
+                updates.push({ revisionId: id, revision: { ...record, at: { ...record.at, offset: restoredAt } } });
+            } else if (reject && ((target.start < at && at < target.end) || target.children.includes(id))) {
+                updates.push({ revisionId: id, revision: { ...record, at: { ...record.at, offset: at + targetShift } } });
+            }
+            continue;
+        }
+        const relocated: IDocumentRevisionSpan[] = [];
+        if (reject) {
+            for (const span of record.spans) {
+                const left = Math.max(span.start, target.start);
+                const right = Math.min(span.end, target.end);
+                if (left < right) relocated.push({ start: left + targetShift, end: right + targetShift });
+            }
+        }
+        const mapped = map(record);
+        if (!('spans' in mapped)) continue;
+        if (relocated.length) {
+            const spans = [...mapped.spans, ...relocated].sort((a, b) => a.start - b.start);
+            updates.push({ revisionId: id, revision: { ...mapped, spans } });
+        } else if (record.spans.length && !mapped.spans.length && (source.children.includes(id) ||
+            record.spans.every((s) => source.start <= s.start && s.end <= source.end))) {
+            updates.push({ revisionId: id, revision: null });
+        }
+    }
+    updates[0].decisionDependencies = updates.slice(1).map(({ revisionId }) => ({ revisionId, revision: revisions[revisionId] }));
+    const invertible = TextX.makeInvertible(actions, { ...body, revisions: undefined });
+    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(invertible, updates));
+}

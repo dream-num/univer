@@ -75,7 +75,7 @@ import type {
 import type { IBoundRectNoAngle, IViewportInfo, Vector2 } from '../../../basics/vector2';
 import type { IDocsCustomBlockRenderViewport } from '../custom-block-render-viewport';
 import type { IDocumentOffsetConfig } from '../document';
-import type { IDocumentPageReferenceResult } from '../document-reference-layout';
+import type { IDocumentPageReferenceResult, IDocumentReferenceLayoutResolver } from '../document-reference-layout';
 import type { DataStreamTreeNode } from '../view-model/data-stream-tree-node';
 import type { ISlicedTableSkeletonBuildState, ITableSkeletonBuildState } from './block/table';
 import type { IDocumentSkeletonFlowCursor, IDocumentSkeletonPagePatch, IDocumentSkeletonTablePatch } from './document-layout-page-patch';
@@ -96,6 +96,7 @@ import type {
     IDocumentLayoutProtectedPageRange,
     IDocumentLayoutProtectedRange,
 } from './document-layout-types';
+import type { IDocumentRevisionLayout } from './revision-layout-projection';
 import type { IDocumentPaginationMetrics, IHeaderFooterFieldPageNumber, ILayoutContext } from './tools';
 import {
     BreakType,
@@ -106,7 +107,11 @@ import {
 } from '../../../basics/i-document-skeleton-cached';
 import { getDocsCustomBlockRenderViewport } from '../custom-block-render-viewport';
 import { getDocumentCompatibilityPolicy } from '../document-compatibility';
-import { getDocumentReferenceLayoutResolver, hasDocumentReferenceLayout } from '../document-reference-layout';
+import {
+    getDocumentReferenceLayoutResolver,
+    hasDocumentReferenceLayout,
+    registerDocumentReferenceLayoutResolver,
+} from '../document-reference-layout';
 import { getDocumentHeaderFooterReferenceResolver, getHeaderFooterReferencePageKey, hasDocumentHeaderFooterReferenceLayout, registerDocumentHeaderFooterReferenceResolver } from '../header-footer-reference';
 import { Liquid } from '../liquid';
 import { getDocsTableRenderViewport, hasDocsTableHorizontalViewport } from '../table-render-viewport';
@@ -160,7 +165,26 @@ import { createSkeletonPage, getNextSkeletonPageNumber, getPageVerticalMargin, r
 import { createSkeletonSection } from './model/section';
 import { formatNoteNumber, resolveNoteReferences } from './note-numbering';
 import { layoutPagelessDocumentNotes } from './pageless-note-layout';
-import { applyReferenceLayoutPatch, getInitialReferenceLayoutInvalidation, getReferenceLayoutInvalidation, projectDocumentReferenceLayout, referenceLayoutPasses } from './reference-layout-projection';
+import {
+    applyReferenceLayoutPatch,
+    getInitialReferenceLayoutInvalidation,
+    getReferenceLayoutInvalidation,
+    getRenderedRevisionLayout,
+    getRevisionCaretStep,
+    getRevisionFragmentGlyph,
+    projectDocumentReferenceLayout,
+    referenceLayoutPasses,
+    remapReferenceLayout,
+} from './reference-layout-projection';
+import {
+    getDocumentReviewView,
+    getReviewDisplayOffset,
+    getReviewMarkerInset,
+    hasDocumentReviewMarkup,
+    markReviewStories,
+    projectDocumentRevisionSnapshot,
+    setDocumentReviewView,
+} from './revision-layout-projection';
 import { FontCache } from './shaping-engine/font-cache';
 import {
     getLastLineByColumn,
@@ -2020,6 +2044,17 @@ function isHitTestAddressableGlyph(glyph: IDocumentSkeletonGlyph): boolean {
         (glyph.streamType === DataStreamTreeTokenType.PARAGRAPH && glyph.count > 0);
 }
 
+const markerHitPaddingLeft = 4;
+
+function hitRevisionMarker(line: IDocumentSkeletonLine, segment: Pick<INodeInfo, 'segmentId' | 'segmentPage'>, left: number, top: number, x: number, y: number): INodeInfo | undefined {
+    const marker = line.reviewMarker?.revisionId;
+    if (!marker || x < left - markerHitPaddingLeft || x > left + 6 || y < top || y >= top + line.lineHeight) return;
+    for (const divide of line.divides) {
+        const glyph = divide.glyphGroup.find(isHitTestAddressableGlyph);
+        if (glyph) return { ...segment, node: glyph, ratioX: 0, ratioY: 0, reviewMarker: marker };
+    }
+}
+
 function resolveUnclippedColumnHitBounds(column: IDocumentSkeletonColumnGroupColumn) {
     const bounds = { left: 0, top: 0, right: column.width, bottom: column.height };
     const page = column.page;
@@ -2470,33 +2505,50 @@ export class DocumentSkeleton extends Skeleton {
         const source = this.getViewModel();
         const model = source.getDataModel();
         const resolver = hasDocumentReferenceLayout(model) ? getDocumentReferenceLayoutResolver(model) : undefined;
-        if (!resolver) {
+        if (!resolver && !hasDocumentReviewMarkup(model)) return skeleton;
+        const original = source.getSnapshot();
+        const reviewView = getDocumentReviewView(model);
+        const review = projectDocumentRevisionSnapshot(model);
+        if (!resolver && !review) {
+            if (reviewView === 'simpleMarkup' || reviewView === 'allMarkup') markReviewStories(model, skeleton, reviewView === 'allMarkup');
             return skeleton;
         }
-        const original = source.getSnapshot();
-        const projection = projectDocumentReferenceLayout(original, skeleton, resolver, (document) => {
-            const projected = this._createReferenceSkeleton(document);
+        const layout = (document: IDocumentData): IDocumentSkeletonCached => {
+            const projected = this._createReferenceSkeleton(document, review?.layouts, review ? resolver : undefined);
             try {
                 projected.skeleton.calculate();
                 return projected.skeleton.getSkeletonData()!;
             } finally {
                 projected.dispose();
             }
-        });
+        };
+        if (review) {
+            const { document, layouts } = review;
+            const measured = layout(document);
+            if (remapReferenceLayout(original, document, measured, layouts)) {
+                this._referenceLayoutSnapshot = document;
+                if (reviewView === 'allMarkup' || reviewView === 'simpleMarkup') markReviewStories(model, measured, reviewView === 'allMarkup');
+                return measured;
+            }
+        }
+        const projection = resolver && projectDocumentReferenceLayout(original, skeleton, resolver, layout);
         this._referenceLayoutSnapshot = projection?.document;
-        return projection?.skeleton ?? skeleton;
+        const result = projection?.skeleton ?? skeleton;
+        if (reviewView === 'simpleMarkup' || reviewView === 'allMarkup') markReviewStories(model, result, reviewView === 'allMarkup');
+        return result;
     }
 
-    private _createReferenceSkeleton(document: IDocumentData) {
+    private _createReferenceSkeleton(document: IDocumentData, layouts?: ReadonlyMap<string, IDocumentRevisionLayout>, resolver?: IDocumentReferenceLayoutResolver) {
         const source = this.getViewModel();
         const headerFooterResolver = getDocumentHeaderFooterReferenceResolver(source.getDataModel());
         const projectedModel = new DocumentDataModel(document);
+        setDocumentReviewView(projectedModel, 'current');
         const view = new DocumentViewModel(projectedModel);
         const interceptions = new DisposableCollection();
-        const inheritInterceptors = (originalView: DocumentViewModel, projectedView: DocumentViewModel): void => {
+        const inheritInterceptors = (originalView: DocumentViewModel, projectedView: DocumentViewModel, segmentId: string): void => {
             const originalBody = originalView.getBody();
             const projectedBody = projectedView.getBody();
-            const offsets = originalBody && projectedBody && getHeaderFooterReferenceOffsetMap(originalBody, projectedBody);
+            const offsets = layouts?.get(segmentId)?.offsets ?? (originalBody && projectedBody && getHeaderFooterReferenceOffsetMap(originalBody, projectedBody));
             if (!offsets) {
                 return;
             }
@@ -2513,23 +2565,25 @@ export class DocumentSkeleton extends Skeleton {
                 },
             }));
         };
-        inheritInterceptors(source, view);
+        inheritInterceptors(source, view, '');
         const sourceStories = [source.getHeaderFooterTreeMap().headerTreeMap, source.getHeaderFooterTreeMap().footerTreeMap, source.getNoteTreeMap()];
         const projectedStories = [view.getHeaderFooterTreeMap().headerTreeMap, view.getHeaderFooterTreeMap().footerTreeMap, view.getNoteTreeMap()];
         for (let index = 0; index < projectedStories.length; index++) {
             for (const [segmentId, projectedView] of projectedStories[index]) {
                 const originalView = sourceStories[index].get(segmentId);
                 if (originalView) {
-                    inheritInterceptors(originalView, projectedView);
+                    inheritInterceptors(originalView, projectedView, segmentId);
                 }
             }
         }
         const registration = headerFooterResolver && registerDocumentHeaderFooterReferenceResolver(projectedModel, headerFooterResolver);
+        const references = resolver && registerDocumentReferenceLayoutResolver(projectedModel, resolver);
         const projectedSkeleton = DocumentSkeleton.create(view, this._localeService, { lineGap: this._lineGap, isolateIncrementalPublications: false });
         return {
             skeleton: projectedSkeleton,
             dispose: () => {
                 registration?.dispose();
+                references?.dispose();
                 interceptions.dispose();
                 projectedSkeleton.dispose();
                 projectedModel.dispose();
@@ -5635,6 +5689,9 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         return {
+            ...(glyph.reviewLocation?.source === 'fragment' && {
+                fragmentPosition: { revisionId: glyph.reviewLocation.revisionId, offset: glyph.reviewLocation.offset },
+            }),
             glyph: glyphIndex,
             divide: divideIndex,
             line: lineIndex,
@@ -5716,6 +5773,9 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         return {
+            ...(glyph.reviewLocation?.source === 'fragment' && {
+                fragmentPosition: { revisionId: glyph.reviewLocation.revisionId, offset: glyph.reviewLocation.offset },
+            }),
             glyph: divide.glyphGroup.indexOf(glyph),
             divide: line.divides.indexOf(divide),
             line: column.lines.indexOf(line),
@@ -5732,6 +5792,27 @@ export class DocumentSkeleton extends Skeleton {
 
     findBodyPageIndexByCharIndex(charIndex: number): number {
         return this._findBodyPageIndex(this._skeletonData?.pages ?? [], charIndex);
+    }
+
+    getRevisionDisplayOffset(offset: number, position: INodePosition, segmentId: string): number | undefined {
+        const data = this.getSkeletonData();
+        if (!data) return;
+        const layout = getRenderedRevisionLayout(data, segmentId);
+        return layout && getReviewDisplayOffset(layout, offset, this.findGlyphByPosition(position) ?? undefined, position.isBack);
+    }
+
+    findAdjacentRevisionCaret(offset: number, position: Nullable<INodePosition>, right: boolean, bodyStep: number, segmentId: string, segmentPage: number): Nullable<INodePosition> {
+        const data = this.getSkeletonData();
+        if (!data) return;
+        const target = getRevisionCaretStep(data, segmentId, offset, this.findGlyphByPosition(position) ?? undefined, position?.isBack, right, bodyStep);
+        return target && this.findNodePositionByRevision(target, target.isBack, segmentPage);
+    }
+
+    findNodePositionByRevision(position: { revisionId: string; offset: number }, isBack: boolean, segmentPage = -1): Nullable<INodePosition> {
+        const skeleton = this.getSkeletonData();
+        const hit = skeleton && getRevisionFragmentGlyph(skeleton, position, segmentPage);
+        const node = hit && this.findPositionByGlyph(hit.glyph, hit.page);
+        return node ? { ...node, isBack } : undefined;
     }
 
     findNodeByCharIndex(charIndex: number, segmentId = '', segmentPageIndex = -1): Nullable<IDocumentSkeletonGlyph> {
@@ -5973,10 +6054,10 @@ export class DocumentSkeleton extends Skeleton {
                 for (const note of page.notes ?? []) {
                     const left = this._findLiquid.x + note.left;
                     const top = this._findLiquid.y + note.top;
-                    if (x < left || x > left + note.page.pageWidth || y < top || y > top + note.page.height) {
+                    if (x < left - getReviewMarkerInset(note.page.marginLeft) - markerHitPaddingLeft || x > left + note.page.pageWidth || y < top || y > top + note.page.height) {
                         continue;
                     }
-                    insideNoteArea = true;
+                    insideNoteArea ||= x >= left;
                     const noteCache: INearestCache = { nearestNodeList: [], nearestNodeDistanceList: [] };
                     const match = this._collectNearestNode(note.page, DocumentSkeletonPageType.NOTE, page, note.noteId, pi, noteCache, x, y, pageLength);
                     if (match) {
@@ -6201,6 +6282,9 @@ export class DocumentSkeleton extends Skeleton {
         const { bounds, paddingLeft, paddingTop } = this._getHitTestPageLayout(segmentPage, pageType, page);
         const { left: pageLeft, right: pageRight, top: pageTop, bottom: pageBottom } = bounds;
 
+        // Only a painted change bar can claim a click in the note's left margin.
+        const noteMargin = pageType === DocumentSkeletonPageType.NOTE && x < pageLeft
+            && x >= pageLeft - getReviewMarkerInset(segmentPage.marginLeft) - markerHitPaddingLeft;
         let pointInPage = allowPageOverflow || (x >= pageLeft
             && x <= pageRight
             && y >= pageTop
@@ -6222,14 +6306,14 @@ export class DocumentSkeleton extends Skeleton {
 
         this._findLiquid.translate(paddingLeft, paddingTop);
 
-        if (pointInPage) {
+        if (pointInPage || (noteMargin && y >= pageTop && y <= pageBottom)) {
             const textMatch = this._collectNearestTextNode(segmentPage, {
                 segmentPage: pageType === DocumentSkeletonPageType.BODY ? -1 : pi,
                 segmentId,
-            }, cache, x, y, nestLevel);
-            if (textMatch) {
+            }, noteMargin ? { nearestNodeList: [], nearestNodeDistanceList: [] } : cache, x, y, nestLevel);
+            if (textMatch || noteMargin) {
                 this._findLiquid.translateRestore();
-                return textMatch;
+                return noteMargin && !textMatch?.reviewMarker ? undefined : textMatch;
             }
         }
 
@@ -6501,6 +6585,10 @@ export class DocumentSkeleton extends Skeleton {
                         continue;
                     }
                     const startY = originY + (section.top ?? 0) + line.top;
+                    if (line.reviewMarker) {
+                        const marker = hitRevisionMarker(line, segment, originX + column.left - getReviewMarkerInset(page.marginLeft), startY, x, y);
+                        if (marker) return marker;
+                    }
                     const endY = startY + (line.lineHeight ?? 0);
                     const sameLine = y >= startY && y <= endY;
                     const distanceY = sameLine ? Number.NEGATIVE_INFINITY : Math.abs(y - endY);
@@ -6563,6 +6651,10 @@ export class DocumentSkeleton extends Skeleton {
                     }
                     const startY = originY + (section.top ?? 0) + line.top
                         + (line.marginTop ?? 0) + (line.paddingTop ?? 0);
+                    if (line.reviewMarker) {
+                        const marker = hitRevisionMarker(line, segment, originX + column.left - getReviewMarkerInset(page.marginLeft), originY + (section.top ?? 0) + line.top, x, y);
+                        if (marker) return marker;
+                    }
                     const endY = startY + line.contentHeight;
                     const hitsLine = y >= startY && y <= endY;
                     for (const divide of line.divides) {
@@ -8159,7 +8251,7 @@ export class DocumentSkeleton extends Skeleton {
         const viewModel = this.getViewModel();
         const dataModel = viewModel.getDataModel();
         const { headerTreeMap, footerTreeMap } = viewModel.getHeaderFooterTreeMap();
-        const { documentStyle, drawings, lists: customLists = {} } = viewModel.getSnapshot();
+        const { documentStyle, drawings, lists: customLists = {}, resources } = viewModel.getSnapshot();
         const lists = {
             ...PRESET_LIST_TYPE,
             ...customLists,
@@ -8185,7 +8277,10 @@ export class DocumentSkeleton extends Skeleton {
             ),
             paragraphLineGapDefault,
             defaultTabStop,
-            documentTextStyle: textStyle,
+            // Word's independent Bi defaults are off. Older native documents only stored ordinary emphasis.
+            documentTextStyle: resources?.some((resource) => resource.name === 'DOC_WORD_STYLES_PLUGIN' && resource.data)
+                ? { complexScriptBold: false, complexScriptItalic: false, ...textStyle }
+                : textStyle,
             adjustLineHeightInTable,
         };
 

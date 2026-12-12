@@ -18,7 +18,6 @@ import type { DocumentDataModel, ITextRange, Nullable } from '@univerjs/core';
 import type { DocSkeletonManagerService } from '@univerjs/docs';
 import type { Documents, ITextSelectionStyle } from '@univerjs/engine-render';
 import type { IFindMatch, IFindMoveParams, IFindQuery, IReplaceAllResult } from '@univerjs/find-replace';
-import type { IDocsReplaceCommandParams } from '../commands/commands/docs-replace.command';
 import {
     ColorKit,
     fromCallback,
@@ -36,6 +35,8 @@ import { DocBackScrollRenderController, getTextRangeFromCharIndex } from '@unive
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { FindModel } from '@univerjs/find-replace';
 import { debounceTime, filter, merge, Subject } from 'rxjs';
+import type { IDocsReplaceCommandParams } from '../commands/commands/docs-replace.command';
+import type { IDocFindRange } from '../controllers/utils';
 import { DocsReplaceCommand } from '../commands/commands/docs-replace.command';
 import { findDocRanges } from '../controllers/utils';
 
@@ -43,7 +44,7 @@ export const DOCS_FIND_REPLACE_PROVIDER = 'docs-find-replace-provider';
 
 export interface IDocFindMatch extends IFindMatch<ITextRange> {
     provider: typeof DOCS_FIND_REPLACE_PROVIDER;
-    range: ITextRange;
+    range: ITextRange & Pick<IDocFindRange, 'fragmentStart' | 'fragmentEnd'>;
     replaceable: boolean;
 }
 
@@ -204,7 +205,7 @@ export class DocsFindModel extends FindModel {
             body,
             this._query,
             !!this._doc.getSnapshot().disabled,
-            this._textResolverService.resolve(this.unitId, body)
+            this._textResolverService.resolveForReview(this._doc, body)
         )
             .map((range) => ({
                 provider: DOCS_FIND_REPLACE_PROVIDER,
@@ -276,7 +277,11 @@ export class DocsFindModel extends FindModel {
                 skeleton,
                 index === this._position ? activeStyle : passiveStyle,
                 '',
-                -1
+                -1,
+                true,
+                true,
+                match.range.fragmentStart,
+                match.range.fragmentEnd
             );
             if (range) this._highlights.push(range);
         });

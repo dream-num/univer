@@ -17,6 +17,7 @@
 import type { ICustomRangeForInterceptor, IParagraph, IParagraphStyle, Nullable } from '@univerjs/core';
 import {
     BaselineOffset,
+    BlockType,
     BooleanNumber,
     characterSpacingControlType,
     DataStreamTreeTokenType,
@@ -232,6 +233,9 @@ function createShapedCustomBlockGlyph(
 
     if (customBlock != null) {
         const { blockId } = customBlock;
+        if (customBlock.blockType === BlockType.ANNOTATION_REFERENCE) {
+            return createSkeletonCustomBlockGlyph(config, 0, 0, blockId);
+        }
         if (ctx.noteLabel != null && viewModel === ctx.viewModel &&
             (customBlock.noteType === 'footnote' || customBlock.noteType === 'endnote') && customBlock.noteId == null) {
             const marker = createSkeletonLetterGlyph(ctx.noteLabel, config);
@@ -514,7 +518,7 @@ function createNoteLabelGlyph(
     sectionBreakConfig: ISectionBreakConfig,
     paragraph: IParagraph
 ): IDocumentSkeletonGlyph | undefined {
-    if (ctx.noteLabel != null && viewModel === ctx.viewModel &&
+    if (ctx.noteLabel != null && ctx.showImplicitNoteLabel !== false && viewModel === ctx.viewModel &&
         !viewModel.getBody()?.customBlocks?.some((block) =>
             (block.noteType === 'footnote' || block.noteType === 'endnote') && block.noteId == null) &&
         paragraphNode.endIndex === viewModel.getBody()?.paragraphs?.[0]?.startIndex) {

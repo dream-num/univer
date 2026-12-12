@@ -14,98 +14,23 @@
  * limitations under the License.
  */
 
-import type { IDrawingParam } from '@univerjs/core';
+import type { IDrawingParam, Univer } from '@univerjs/core';
+import type { IDrawingManagerService } from '@univerjs/drawing';
 import type { Root } from 'react-dom/client';
-import { DrawingTypeEnum, FOCUSING_PANEL_EDITOR, IContextService, LocaleType, Univer } from '@univerjs/core';
-import { DrawingManagerService, getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { DrawingTypeEnum, FOCUSING_PANEL_EDITOR, IContextService } from '@univerjs/core';
+import { getDrawingShapeKeyByDrawingSearch } from '@univerjs/drawing';
 import { RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DrawingTransform } from '../panel/DrawingTransform';
-import { MobileDrawingTransform } from '../panel/MobileDrawingControls';
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const unitId = 'drawing-transform-unit';
-const subUnitId = 'drawing-transform-subunit';
-
-interface ITransformObject {
-    oKey: string;
-    left?: number;
-    top?: number;
-    width?: number;
-    height?: number;
-    angle?: number;
-}
-
-class TestTransformer {
-    readonly changeStart$ = new Subject<{ objects: Map<string, ITransformObject> }>();
-    readonly changing$ = new Subject<{ objects: Map<string, ITransformObject> }>();
-    readonly changeEnd$ = new Subject<{ objects: Map<string, ITransformObject> }>();
-    keepRatio = true;
-    refreshCount = 0;
-    notificationCount = 0;
-
-    refreshControls() {
-        this.refreshCount += 1;
-
-        return {
-            changeNotification: () => {
-                this.notificationCount += 1;
-            },
-        };
-    }
-}
-
-class TestScene {
-    ancestorLeft = 0;
-    ancestorTop = 0;
-
-    constructor(private readonly _transformer: TestTransformer) {}
-
-    getEngine() {
-        return {
-            activeScene: {
-                width: 500,
-                height: 400,
-            },
-        };
-    }
-
-    getTransformerByCreate() {
-        return this._transformer;
-    }
-}
-
-class TestRenderManagerService {
-    readonly transformer = new TestTransformer();
-    readonly scene = new TestScene(this.transformer);
-
-    getRenderUnitById() {
-        return {
-            scene: this.scene,
-        };
-    }
-}
-
-function createDrawing(drawingId: string): IDrawingParam {
-    return {
-        unitId,
-        subUnitId,
-        drawingId,
-        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
-        transform: {
-            left: 10,
-            top: 20,
-            width: 100,
-            height: 50,
-            angle: 0,
-        },
-    };
-}
+import { DrawingTransform } from '../DrawingTransform';
+import {
+    createDrawing,
+    createDrawingTransformTestBed,
+    getNumberInput,
+    subUnitId,
+    unitId,
+} from './drawing-transform-test-bed';
 
 function renderWithRediContext(injector: ReturnType<Univer['__getInjector']>, drawing: IDrawingParam) {
     const container = document.createElement('div');
@@ -121,10 +46,6 @@ function renderWithRediContext(injector: ReturnType<Univer['__getInjector']>, dr
     });
 
     return { container, root };
-}
-
-function getNumberInput(container: HTMLElement, index: number): HTMLInputElement {
-    return container.querySelectorAll<HTMLInputElement>('[data-u-comp="input"] input')[index];
 }
 
 function getLockRatioInput(container: HTMLElement): HTMLInputElement {
@@ -150,18 +71,12 @@ async function waitForDebouncedInput() {
 describe('DrawingTransform behavior', () => {
     let univer: Univer;
     let drawingManagerService: IDrawingManagerService;
-    let renderManagerService: TestRenderManagerService;
+    let renderManagerService: ReturnType<typeof createDrawingTransformTestBed>['renderManagerService'];
     let root: Root | undefined;
     let container: HTMLElement | undefined;
 
     beforeEach(() => {
-        univer = new Univer({ locales: { [LocaleType.ZH_CN]: {} } });
-        const injector = univer.__getInjector();
-        injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
-        injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
-
-        drawingManagerService = injector.get(IDrawingManagerService);
-        renderManagerService = injector.get(IRenderManagerService) as unknown as TestRenderManagerService;
+        ({ univer, drawingManagerService, renderManagerService } = createDrawingTransformTestBed());
     });
 
     afterEach(() => {
@@ -424,36 +339,5 @@ describe('DrawingTransform behavior', () => {
         });
         root = undefined;
         expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
-    });
-
-    it('tracks FOCUSING_PANEL_EDITOR on mobile transform panel focus, hide, and unmount', () => {
-        const drawing = createDrawing('mobile-image-focus');
-        const injector = univer.__getInjector();
-        const contextService = injector.get(IContextService);
-        container = document.createElement('div');
-        document.body.appendChild(container);
-        root = createRoot(container);
-
-        act(() => {
-            root!.render(
-                <RediContext.Provider value={{ injector }}>
-                    <MobileDrawingTransform transformShow drawings={[drawing]} />
-                </RediContext.Provider>
-            );
-        });
-
-        act(() => {
-            getNumberInput(container!, 0).focus();
-        });
-        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
-
-        act(() => {
-            root!.render(
-                <RediContext.Provider value={{ injector }}>
-                    <MobileDrawingTransform transformShow={false} drawings={[drawing]} />
-                </RediContext.Provider>
-            );
-        });
-        expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
     });
 });

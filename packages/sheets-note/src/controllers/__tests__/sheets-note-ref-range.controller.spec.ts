@@ -15,8 +15,30 @@
  */
 
 import type { Dependency, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
-import type { IInsertColCommandParams, IInsertRowCommandParams, IRemoveColByRangeCommandParams, IRemoveRowByRangeCommandParams } from '@univerjs/sheets';
-import { Direction, ICommandService, ILogService, Inject, Injector, IUndoRedoService, IUniverInstanceService, LocaleType, LogLevel, Plugin, RedoCommand, touchDependencies, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
+import type {
+    IInsertColCommandParams,
+    IInsertRowCommandParams,
+    IRemoveColByRangeCommandParams,
+    IRemoveRowByRangeCommandParams,
+} from '@univerjs/sheets';
+import {
+    Direction,
+    ICommandService,
+    ILogService,
+    Inject,
+    Injector,
+    IUndoRedoService,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    LogLevel,
+    Plugin,
+    RedoCommand,
+    touchDependencies,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     InsertColByRangeCommand,
     InsertColMutation,
@@ -37,6 +59,7 @@ import {
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { ISheetNote } from '../../models/sheets-note.model';
+import noteEnUS from '../../locale/en-US';
 import { SheetsNoteModel } from '../../models/sheets-note.model';
 import { SheetsNoteRefRangeController } from '../sheets-note-ref-range.controller';
 import { SheetsNoteResourceController } from '../sheets-note-resource.controller';
@@ -72,6 +95,11 @@ export function createRefRangeTestBed(workbookData: IWorkbookData = TEST_WORKBOO
     const univer = new Univer();
     const injector = univer.__getInjector();
     const get = injector.get.bind(injector);
+
+    const locale = get(LocaleService);
+    locale.load({ [LocaleType.EN_US]: noteEnUS });
+    locale.setLocale(LocaleType.EN_US);
+    locale.setDirection('ltr');
 
     class TestPlugin extends Plugin {
         static override pluginName = 'test-plugin';
@@ -293,6 +321,39 @@ describe('test note ref range controller', () => {
                 worksheet: bed.sheet.getActiveSheet()!,
             };
         }
+
+        it.each([
+            { command: InsertRangeMoveDownCommand.id, rowStep: 1, colStep: 0 },
+            { command: InsertRangeMoveRightCommand.id, rowStep: 0, colStep: 1 },
+        ])('keeps adjacent notes with their cells across repeated $command, undo and redo', async ({ command, rowStep, colStep }) => {
+            const position = (offset: number) => ({ row: offset * rowStep, col: offset * colStep });
+            const { row, col } = position(2);
+            const edge = position(3);
+            const { commands, model, worksheet } = createEdgeNoteBed({
+                sheet1: { id: subUnitId, rowCount: 4, columnCount: 4, cellData: { [row]: { [col]: { v: 123 } } } },
+            });
+            model.updateNote(unitId, subUnitId, row, col, { id: 'value', width: 160, height: 72, note: 'value' });
+            model.updateNote(unitId, subUnitId, edge.row, edge.col, { id: 'edge', width: 160, height: 72, note: 'edge' });
+
+            const checkPositions = async (offset: number) => {
+                await flushAsyncWatchers();
+                const cell = position(offset);
+                expect(worksheet.getCellRaw(cell.row, cell.col)?.v).toBe(123);
+                expect(model.getNote(unitId, subUnitId, { noteId: 'value' })).toMatchObject(cell);
+                expect(model.getNote(unitId, subUnitId, { noteId: 'edge' })).toMatchObject(position(offset + 1));
+            };
+            const insert = () => commands.executeCommand(command, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            });
+            expect(await insert()).toBe(true);
+            await checkPositions(3);
+            expect(await insert()).toBe(true);
+            await checkPositions(4);
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            await checkPositions(3);
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            await checkPositions(4);
+        });
 
         it('expands rows for a note on an empty bottom-edge cell on insert-down, undo, and redo', async () => {
             const { commands, model, worksheet } = createEdgeNoteBed({

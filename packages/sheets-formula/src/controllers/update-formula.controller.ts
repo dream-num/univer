@@ -452,6 +452,10 @@ export class UpdateFormulaController extends Disposable {
                     continue;
                 }
 
+                if (!this._shouldUpdateSheetReferences(unitId, sheetId, formulaReferenceMoveParam)) {
+                    continue;
+                }
+
                 const matrixData = new ObjectMatrix(sheetData[sheetId] || {});
                 const newFormulaDataItem = new ObjectMatrix<IFormulaDataItem>();
                 const shouldModifySi: string[] = [];
@@ -589,6 +593,18 @@ export class UpdateFormulaController extends Disposable {
         return shouldModify;
     }
 
+    private _shouldUpdateSheetReferences(unitId: string, sheetId: string, params: IFormulaReferenceMoveParam): boolean {
+        const { definedNameId, definedName, type } = params;
+        if (definedNameId === undefined) {
+            return true;
+        }
+
+        const oldName = this._definedNamesService.getValueById(params.unitId, definedNameId)?.name;
+        return unitId === params.unitId && oldName !== undefined &&
+            (type !== FormulaReferenceMoveType.SetDefinedName || oldName !== definedName) &&
+            this._definedNamesService.getValueByName(unitId, oldName, sheetId)?.id === definedNameId;
+    }
+
     private _getDefinedNameReferenceToken(node: ISequenceNode, unitId: string, params: IFormulaReferenceMoveParam): Nullable<string> {
         const { type, definedNameId, definedName } = params;
         if (type !== FormulaReferenceMoveType.SetDefinedName && type !== FormulaReferenceMoveType.RemoveDefinedName) {
@@ -602,7 +618,7 @@ export class UpdateFormulaController extends Disposable {
         }
 
         const oldDefinedName = this._definedNamesService.getValueById(unitId, definedNameId);
-        if (oldDefinedName == null || oldDefinedName.name !== node.token) {
+        if (oldDefinedName == null || oldDefinedName.name.toLowerCase() !== node.token.toLowerCase()) {
             return null;
         }
 

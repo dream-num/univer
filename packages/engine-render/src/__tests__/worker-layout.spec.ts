@@ -3130,8 +3130,12 @@ describe('worker document layout session', () => {
             marginBottom: 8,
         });
         model.updateDocumentDataPageSize(240, 55);
-        const localeService = new LocaleService();
-        const session = new DocumentLayoutSession(model, localeService);
+        const injector = new Injector([[LocaleService]]);
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const session = injector.createInstance(DocumentLayoutSession, model, localeService);
         try {
             const generation = session.start({ reason: 'initial' });
             let computed = session.advance(generation, Number.POSITIVE_INFINITY);
@@ -3174,7 +3178,369 @@ describe('worker document layout session', () => {
         } finally {
             session.dispose();
             model.dispose();
-            localeService.dispose();
+            injector.dispose();
+        }
+    });
+
+    it('rejects stale or cancelled publications without consuming the next generation cursor', () => {
+        mockWorkerCanvas();
+        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
+            body: {
+                paragraphs: [
+                    { startIndex: 1, paragraphId: 'a' },
+                    { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, localeService);
+        const range = { startPageIndex: 0, endPageIndex: 2 };
+        const limits = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
+        const advanceToCompletion = (generation: number) => {
+            let progress = session.advance(generation, Number.POSITIVE_INFINITY);
+            for (let slice = 0; slice < 10 && !progress.complete; slice++) {
+                progress = session.advance(generation, Number.POSITIVE_INFINITY);
+            }
+            expect(progress.complete).toBe(true);
+            return progress;
+        };
+
+        try {
+            const gen1 = session.start({ reason: 'initial' });
+            const gen1Complete = advanceToCompletion(gen1);
+            const gen2 = session.start({ reason: 'initial' });
+
+            const stale = session.collectPublication(gen1Complete, range, limits);
+            expect(stale.publication).toBeNull();
+            expect(stale.progress).toMatchObject({
+                generation: gen1,
+                cancelled: true,
+                didPublish: false,
+                didPublishAnchor: false,
+                complete: false,
+            });
+
+            const deliveredPages: number[] = [];
+            let gen2Step = session.step(gen2, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, range, limits);
+            for (let count = 0; count < 10; count++) {
+                if (gen2Step.publication?.kind === 'page') {
+                    deliveredPages.push(...gen2Step.publication.pages.map(({ pageIndex }) => pageIndex));
+                }
+                if (gen2Step.progress.complete) {
+                    break;
+                }
+                gen2Step = session.step(gen2, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, range, limits);
+            }
+            expect(gen2Step.progress.complete).toBe(true);
+            expect(deliveredPages).toEqual([0, 1, 2]);
+            expect(session.getPage(2)?.pageIndex).toBe(2);
+
+            const duplicate = session.collectPublication(gen2Step.progress, range, limits);
+            expect(duplicate.publication).toBeNull();
+            expect(duplicate.progress).toMatchObject({ cancelled: true, didPublish: false, complete: false });
+
+            // Cancelling after computation completed must still block delivery.
+            const gen3 = session.start({ reason: 'initial' });
+            const gen3Complete = advanceToCompletion(gen3);
+            session.cancel(gen3);
+            const cancelled = session.collectPublication(gen3Complete, range, limits);
+            expect(cancelled.publication).toBeNull();
+            expect(cancelled.progress).toMatchObject({
+                generation: gen3,
+                cancelled: true,
+                didPublish: false,
+                didPublishAnchor: false,
+                complete: false,
+            });
+            expect(session.getPage(0)).toBeNull();
+            expect(session.resolvePageByOffset(0)).toBeNull();
+
+            // Cancelling an old generation leaves the active tail intact; cancelling the active generation stops it.
+            const gen4 = session.start({ reason: 'initial' });
+            const gen4Complete = advanceToCompletion(gen4);
+            const onePage = { maxMaterializedPages: 1, maxPlaceholderPages: 1 };
+            const firstBatch = session.collectPublication(gen4Complete, range, onePage);
+            expect(firstBatch.progress).toMatchObject({ publishedPageCount: 1, complete: false });
+            session.cancel(gen3);
+            const secondBatch = session.publishBacklog(gen4, range, onePage);
+            expect(secondBatch.progress).toMatchObject({ publishedPageCount: 2, complete: false });
+            session.cancel(gen4);
+            const afterCancel = session.publishBacklog(gen4, range, onePage);
+            expect(afterCancel.publication).toBeNull();
+            expect(afterCancel.progress).toMatchObject({ cancelled: true, didPublish: false, complete: false });
+            expect(session.getPage(1)?.pageIndex).toBe(1);
+            expect(session.getPage(2)).toBeNull();
+
+            // Regressing paginationRevision on the active generation is rejected without reverting delivered pages.
+            const gen5 = session.start({ reason: 'initial' });
+            const gen5Complete = advanceToCompletion(gen5);
+            const bumped = session.collectPublication({ ...gen5Complete, paginationRevision: 2 }, range, onePage);
+            expect(bumped.progress).toMatchObject({ publishedPageCount: 1, complete: false });
+            const regressed = session.collectPublication({ ...gen5Complete, paginationRevision: 1 }, range, onePage);
+            expect(regressed.publication).toBeNull();
+            expect(regressed.progress).toMatchObject({ cancelled: true, didPublish: false, complete: false });
+            expect(session.getPage(0)?.pageIndex).toBe(0);
+        } finally {
+            session.dispose();
+            injector.dispose();
+        }
+    });
+
+    it('rejects invalid publication limits without consuming progress and allows retrying', () => {
+        mockWorkerCanvas();
+        const createSession = () => {
+            const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
+                body: {
+                    paragraphs: [
+                        { startIndex: 1, paragraphId: 'a' },
+                        { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                        { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    ],
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+            const localeService = injector.get(LocaleService);
+            localeService.load({ [LocaleType.EN_US]: {} });
+            localeService.setLocale(LocaleType.EN_US);
+            localeService.setDirection('ltr');
+            const session = injector.createInstance(DocumentLayoutSession, dataModel, localeService);
+            return { injector, session };
+        };
+
+        const range = { startPageIndex: 0, endPageIndex: 2 };
+        const invalidValues = [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY];
+        const tested = createSession();
+        const control = createSession();
+        try {
+            const gen = tested.session.start({ reason: 'initial' });
+            for (const value of invalidValues) {
+                expect(() => tested.session.step(gen, 0, Number.POSITIVE_INFINITY, range, {
+                    maxPlaceholderPages: value,
+                    maxMaterializedPages: 1,
+                })).toThrowError(RangeError);
+                expect(() => tested.session.step(gen, 0, Number.POSITIVE_INFINITY, range, {
+                    maxPlaceholderPages: 1,
+                    maxMaterializedPages: value,
+                })).toThrowError(RangeError);
+            }
+            expect(tested.session.getPage(0)).toBeNull();
+
+            // Advance to completion and verify invalid limits reject before consuming completion tail.
+            let computed = tested.session.advance(gen, Number.POSITIVE_INFINITY);
+            for (let slice = 0; slice < 10 && !computed.complete; slice++) {
+                computed = tested.session.advance(gen, Number.POSITIVE_INFINITY);
+            }
+            expect(computed.complete).toBe(true);
+
+            expect(() => tested.session.shouldPublishPaginatedBatch(computed, range, {
+                maxPlaceholderPages: 0,
+                maxMaterializedPages: 1,
+            })).toThrowError(/maxPlaceholderPages/);
+            expect(() => tested.session.collectPublication(computed, range, {
+                maxPlaceholderPages: 0,
+                maxMaterializedPages: 1,
+            })).toThrowError(/maxPlaceholderPages/);
+            expect(() => tested.session.collectPublication(computed, range, {
+                maxPlaceholderPages: 1,
+                maxMaterializedPages: 0,
+            })).toThrowError(/maxMaterializedPages/);
+
+            // Retrying with valid limits produces the same sequence as the clean control session.
+            const valid = { maxMaterializedPages: 1, maxPlaceholderPages: 1 };
+            const first = tested.session.collectPublication(computed, range, valid);
+            expect(() => tested.session.publishBacklog(gen, range, {
+                maxPlaceholderPages: 0,
+                maxMaterializedPages: 1,
+            })).toThrowError(/maxPlaceholderPages/);
+            expect(() => tested.session.publishBacklog(gen, range, {
+                maxPlaceholderPages: 1,
+                maxMaterializedPages: 0,
+            })).toThrowError(/maxMaterializedPages/);
+            const second = tested.session.publishBacklog(gen, range, valid);
+            const third = tested.session.publishBacklog(gen, range, valid);
+
+            const controlGen = control.session.start({ reason: 'initial' });
+            let controlComputed = control.session.advance(controlGen, Number.POSITIVE_INFINITY);
+            for (let slice = 0; slice < 10 && !controlComputed.complete; slice++) {
+                controlComputed = control.session.advance(controlGen, Number.POSITIVE_INFINITY);
+            }
+            const controlFirst = control.session.collectPublication(controlComputed, range, valid);
+            const controlSecond = control.session.publishBacklog(controlGen, range, valid);
+            const controlThird = control.session.publishBacklog(controlGen, range, valid);
+
+            expect(first.publication).toEqual(controlFirst.publication);
+            expect(second.publication).toEqual(controlSecond.publication);
+            expect(third.publication).toEqual(controlThird.publication);
+            expect(third.progress.complete).toBe(true);
+        } finally {
+            tested.session.dispose();
+            tested.injector.dispose();
+            control.session.dispose();
+            control.injector.dispose();
+        }
+    });
+
+    it('applies the default publication quota when limits are omitted or partially specified', () => {
+        mockWorkerCanvas();
+        const model = createDocumentModelWithStyle('Text on another page.\r'.repeat(240), {});
+        model.updateDocumentStyle({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            marginTop: 8,
+            marginBottom: 8,
+        });
+        model.updateDocumentDataPageSize(240, 55);
+        const runScenario = (
+            viewport: { startPageIndex: number; endPageIndex: number },
+            limits?: { maxMaterializedPages?: number; maxPlaceholderPages?: number }
+        ) => {
+            const injector = new Injector([[LocaleService]]);
+            const localeService = injector.get(LocaleService);
+            localeService.load({ [LocaleType.EN_US]: {} });
+            localeService.setLocale(LocaleType.EN_US);
+            localeService.setDirection('ltr');
+            const session = injector.createInstance(DocumentLayoutSession, model, localeService);
+            try {
+                const generation = session.start({ reason: 'initial' });
+                let progress = session.advance(generation, 0);
+                for (let slice = 0; slice < 60 && !progress.complete && progress.publishedPageCount < 10; slice++) {
+                    progress = session.advance(generation, 0);
+                }
+                expect(progress.complete).toBe(false);
+                expect(progress.publishedPageCount).toBeGreaterThanOrEqual(10);
+
+                const first = session.collectPublication(progress, viewport, limits);
+                if (first.publication?.kind !== 'page') {
+                    throw new Error('Expected first paginated publication.');
+                }
+                const firstSize = first.publication.pages.length;
+                const pageIndexes = first.publication.pages.map(({ pageIndex }) => pageIndex);
+                let current = first.progress;
+                for (let step = 0; step < 300 && !current.complete; step++) {
+                    const next = session.step(generation, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, viewport, limits);
+                    if (next.publication?.kind === 'page') {
+                        pageIndexes.push(...next.publication.pages.map(({ pageIndex }) => pageIndex));
+                    }
+                    current = next.progress;
+                }
+                expect(current.complete).toBe(true);
+                const lastPage = session.getPage(current.pageCount - 1);
+                return { firstSize, pageCount: current.pageCount, pageIndexes, lastPage };
+            } finally {
+                session.dispose();
+                injector.dispose();
+            }
+        };
+
+        try {
+            const visible = { startPageIndex: 0, endPageIndex: 12 };
+            const offscreen = { startPageIndex: 20, endPageIndex: 24 };
+            const omitted = runScenario(visible, undefined);
+            const empty = runScenario(visible, {});
+            const explicitDefault = runScenario(visible, { maxMaterializedPages: 4, maxPlaceholderPages: 4 });
+            const partialMaterialized = runScenario(visible, { maxMaterializedPages: 2 });
+            const partialPlaceholder = runScenario(offscreen, { maxPlaceholderPages: 6 });
+
+            expect(omitted.firstSize).toBe(4);
+            expect(empty.firstSize).toBe(4);
+            expect(explicitDefault.firstSize).toBe(4);
+            expect(partialMaterialized.firstSize).toBe(2);
+            expect(partialPlaceholder.firstSize).toBe(6);
+            expect(omitted.pageIndexes).toEqual(Array.from({ length: omitted.pageCount }, (_, index) => index));
+            expect(omitted.lastPage).toEqual(explicitDefault.lastPage);
+            expect(empty.lastPage).toEqual(explicitDefault.lastPage);
+            expect(partialMaterialized.lastPage).toEqual(explicitDefault.lastPage);
+            expect(partialPlaceholder.lastPage).toEqual(explicitDefault.lastPage);
+        } finally {
+            model.dispose();
+        }
+    });
+
+    it('aligns getPage and resolvePageByOffset with delivered pages across partial delivery, placeholders and resets', () => {
+        mockWorkerCanvas();
+        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
+            body: {
+                paragraphs: [
+                    { startIndex: 1, paragraphId: 'a' },
+                    { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, localeService);
+        const singleCharModel = createDocumentModelWithStyle('X', {});
+        singleCharModel.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+
+        try {
+            const generation = session.start({ reason: 'initial' });
+            let computed = session.advance(generation, Number.POSITIVE_INFINITY);
+            for (let slice = 0; slice < 10 && !computed.complete; slice++) {
+                computed = session.advance(generation, Number.POSITIVE_INFINITY);
+            }
+            expect(computed.complete).toBe(true);
+
+            // Computed but not yet delivered: neither lookup exposes pages.
+            for (const pageIndex of [0, 1, 2]) {
+                expect(session.getPage(pageIndex)).toBeNull();
+            }
+            for (const offset of [0, 1, 2, 3, 4, 5]) {
+                expect(session.resolvePageByOffset(offset)).toBeNull();
+            }
+
+            // Deliver only page 0 as an offscreen placeholder (viewport at page 2).
+            const first = session.collectPublication(
+                computed,
+                { startPageIndex: 2, endPageIndex: 2 },
+                { maxMaterializedPages: 1, maxPlaceholderPages: 1 }
+            );
+            expect(first.publication?.kind === 'page' && first.publication.pages[0].page.isMaterializationPlaceholder).toBe(true);
+            expect(session.getPage(0)?.pageIndex).toBe(0);
+            expect(session.getPage(1)).toBeNull();
+            expect(session.getPage(2)).toBeNull();
+            expect(session.resolvePageByOffset(0)).toMatchObject({ pageIndex: 0, startOffset: 0, endOffset: 1 });
+            expect(session.resolvePageByOffset(1)).toMatchObject({ pageIndex: 0, startOffset: 0, endOffset: 1 });
+            expect(session.resolvePageByOffset(2)).toBeNull();
+            expect(session.resolvePageByOffset(4)).toBeNull();
+            expect(session.resolvePageByOffset(-1)).toBeNull();
+
+            // Drain remaining pages: all 3 pages become queryable by both APIs.
+            const rest = session.publishBacklog(
+                generation,
+                { startPageIndex: 0, endPageIndex: 2 },
+                { maxMaterializedPages: 4, maxPlaceholderPages: 4 }
+            );
+            expect(rest.progress.complete).toBe(true);
+            expect(session.getPage(0)?.pageIndex).toBe(0);
+            expect(session.getPage(1)?.pageIndex).toBe(1);
+            expect(session.getPage(2)?.pageIndex).toBe(2);
+            expect(session.resolvePageByOffset(0)).toMatchObject({ pageIndex: 0, startOffset: 0, endOffset: 1 });
+            expect(session.resolvePageByOffset(2)).toMatchObject({ pageIndex: 1, startOffset: 2, endOffset: 3 });
+            expect(session.resolvePageByOffset(4)).toMatchObject({ pageIndex: 2, startOffset: 4 });
+
+            // After resetting to a new document and starting before advancing, old pages are no longer queryable.
+            session.resetDataModel(singleCharModel);
+            expect(session.getPage(0)).toBeNull();
+            expect(session.resolvePageByOffset(0)).toBeNull();
+            session.start({ reason: 'initial' });
+            for (const pageIndex of [0, 1, 2]) {
+                expect(session.getPage(pageIndex)).toBeNull();
+            }
+            for (const offset of [0, 2, 4]) {
+                expect(session.resolvePageByOffset(offset)).toBeNull();
+            }
+        } finally {
+            session.dispose();
+            singleCharModel.dispose();
+            injector.dispose();
         }
     });
 

@@ -17,7 +17,12 @@
 // @vitest-environment jsdom
 
 import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
-import type { Documents, IDocumentLayoutStepResult, IDocumentSkeletonPage, IRenderContext } from '@univerjs/engine-render';
+import type {
+    Documents,
+    IDocumentLayoutStepResult,
+    IDocumentSkeletonPage,
+    IRenderContext,
+} from '@univerjs/engine-render';
 import {
     BooleanNumber,
     CustomDecorationType,

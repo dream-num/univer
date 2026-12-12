@@ -14,31 +14,98 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IRange, Nullable } from '@univerjs/core';
+import type { IDisposable, IRange, Nullable, Workbook } from '@univerjs/core';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
+import {
+    Dimension,
+    Disposable,
+    ICommandService,
+    Inject,
+    IUniverInstanceService,
+    sequenceExecuteAsync,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests,
+    INTERCEPTOR_POINT,
+    RefRangeService,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import type { ISheetNote } from '../models/sheets-note.model';
-import { Disposable, ICommandService, Inject, sequenceExecuteAsync } from '@univerjs/core';
-import { handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests, RefRangeService, SheetsSelectionsService } from '@univerjs/sheets';
 import { RemoveNoteMutation, UpdateNoteMutation, UpdateNotePositionMutation } from '../commands/mutations/note.mutation';
 import { SheetsNoteModel } from '../models/sheets-note.model';
 
 export class SheetsNoteRefRangeController extends Disposable {
-    private _disposableMap = new Map<string, IDisposable>();
-    private _watcherMap = new Map<string, IDisposable>();
+    private readonly _registrations = new Map<string, Map<string, { ref: IDisposable; watcher: IDisposable }>>();
 
     constructor(
         @Inject(RefRangeService) private readonly _refRangeService: RefRangeService,
         @Inject(SheetsNoteModel) private readonly _sheetsNoteModel: SheetsNoteModel,
         @Inject(SheetsSelectionsService) private readonly _selectionManagerService: SheetsSelectionsService,
-        @ICommandService private readonly _commandService: ICommandService
+        @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
+        @ICommandService private readonly _commandService: ICommandService,
+        @IUniverInstanceService univerInstanceService: IUniverInstanceService
     ) {
         super();
         this._initData();
         this._initRefRange();
+        this._initInsertRangeOccupiedInterceptor();
+        this.disposeWithMe(univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET)
+            .subscribe((unit) => this._disposeUnit(unit.getUnitId())));
+        this.disposeWithMe(() => {
+            for (const unitId of this._registrations.keys()) {
+                this._disposeUnit(unitId);
+            }
+        });
     }
 
-    private _getIdWithUnitId(unitId: string, subUnitId: string, row: number, col: number) {
-        return `${unitId}-${subUnitId}-${row}-${col}`;
+    private _initInsertRangeOccupiedInterceptor() {
+        this.disposeWithMe(this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED, {
+            handler: (lastOccupied, { worksheet, range, shiftDimension }, next) => {
+                const notes = this._sheetsNoteModel.getSheetNotes(worksheet.getUnitId(), worksheet.getSheetId());
+                if (!notes?.size) {
+                    return next(lastOccupied);
+                }
+
+                let maxOccupied = lastOccupied ?? -1;
+                if (shiftDimension === Dimension.COLUMNS) {
+                    const columnCount = worksheet.getColumnCount();
+                    for (const note of notes.values()) {
+                        if (
+                            note.row >= range.startRow &&
+                            note.row <= range.endRow &&
+                            note.col >= range.startColumn &&
+                            note.col < columnCount
+                        ) {
+                            maxOccupied = Math.max(maxOccupied, note.col);
+                        }
+                    }
+                } else {
+                    const rowCount = worksheet.getRowCount();
+                    for (const note of notes.values()) {
+                        if (
+                            note.col >= range.startColumn &&
+                            note.col <= range.endColumn &&
+                            note.row >= range.startRow &&
+                            note.row < rowCount
+                        ) {
+                            maxOccupied = Math.max(maxOccupied, note.row);
+                        }
+                    }
+                }
+
+                return next(maxOccupied);
+            },
+        }));
+    }
+
+    private _disposeUnit(unitId: string) {
+        this._registrations.get(unitId)?.forEach(({ ref, watcher }) => {
+            ref.dispose();
+            watcher.dispose();
+        });
+        this._registrations.delete(unitId);
     }
 
     private _handleRangeChange = (unitId: string, subUnitId: string, note: ISheetNote, row: number, col: number, resultRange: Nullable<IRange>, silent?: boolean) => {
@@ -96,109 +163,62 @@ export class SheetsNoteRefRangeController extends Disposable {
         };
     };
 
-    private _register(unitId: string, subUnitId: string, note: ISheetNote, row: number, col: number) {
-        const oldRange: IRange = {
-            startColumn: col,
-            endColumn: col,
-            startRow: row,
-            endRow: row,
-        };
+    private _updateRegistration(unitId: string, subUnitId: string, note: ISheetNote, remove = false, silent = false) {
+        // Adjacent notes can temporarily share a cell while a shift is applied one note at a time.
+        const key = JSON.stringify([subUnitId, note.id]);
+        let registrations = this._registrations.get(unitId);
+        const previous = registrations?.get(key);
+        previous?.ref.dispose();
+        if (remove || !silent) {
+            previous?.watcher.dispose();
+        }
+        if (remove) {
+            registrations?.delete(key);
+            return;
+        }
+        if (!registrations) {
+            registrations = new Map();
+            this._registrations.set(unitId, registrations);
+        }
 
-        this._disposableMap.set(
-            this._getIdWithUnitId(unitId, subUnitId, row, col),
-            this._refRangeService.registerRefRange(oldRange, (commandInfo: EffectRefRangeParams) => {
-                const resultRanges = handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests(oldRange, commandInfo, { selectionManagerService: this._selectionManagerService });
-                const resultRange = Array.isArray(resultRanges) ? resultRanges[0] : resultRanges;
-                if (resultRange && resultRange.startColumn === oldRange.startColumn && resultRange.startRow === oldRange.startRow) {
-                    return {
-                        undos: [],
-                        redos: [],
-                    };
-                }
-                const res = this._handleRangeChange(unitId, subUnitId, note, row, col, resultRange, false);
-                return res;
-            }, unitId, subUnitId)
-        );
-    }
+        const { row, col } = note;
+        const range = { startColumn: col, endColumn: col, startRow: row, endRow: row };
+        const ref = this._refRangeService.registerRefRange(range, (commandInfo: EffectRefRangeParams) => {
+            const resultRanges = handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests(range, commandInfo, {
+                selectionManagerService: this._selectionManagerService,
+            });
+            const resultRange = Array.isArray(resultRanges) ? resultRanges[0] : resultRanges;
+            if (resultRange && resultRange.startColumn === col && resultRange.startRow === row) {
+                return { undos: [], redos: [] };
+            }
+            return this._handleRangeChange(unitId, subUnitId, note, row, col, resultRange, false);
+        }, unitId, subUnitId);
 
-    private _watch(unitId: string, subUnitId: string, note: ISheetNote, row: number, col: number) {
-        const oldRange: IRange = {
-            startColumn: col,
-            endColumn: col,
-            startRow: row,
-            endRow: row,
-        };
-
-        this._watcherMap.set(
-            this._getIdWithUnitId(unitId, subUnitId, row, col),
-            this._refRangeService.watchRange(unitId, subUnitId, oldRange, (before, after) => {
+        // A silent move originates from the watcher, which has already advanced its own range.
+        const watcher = silent && previous
+            ? previous.watcher
+            : this._refRangeService.watchRange(unitId, subUnitId, range, (before, after) => {
                 const { redos } = this._handleRangeChange(unitId, subUnitId, note, before.startRow, before.startColumn, after, true);
-                sequenceExecuteAsync(redos, this._commandService, { onlyLocal: true });
-            }, true)
-        );
-    }
-
-    private _unwatch(unitId: string, subUnitId: string, row: number, col: number) {
-        const id = this._getIdWithUnitId(unitId, subUnitId, row, col);
-        this._watcherMap.get(id)?.dispose();
-        this._watcherMap.delete(id);
-    }
-
-    private _unregister(unitId: string, subUnitId: string, row: number, col: number) {
-        const id = this._getIdWithUnitId(unitId, subUnitId, row, col);
-        this._disposableMap.get(id)?.dispose();
-        this._disposableMap.delete(id);
+                return sequenceExecuteAsync(redos, this._commandService, { onlyLocal: true });
+            }, true);
+        registrations.set(key, { ref, watcher });
     }
 
     private _initData() {
-        const unitNotes = this._sheetsNoteModel.getNotes();
-        for (const [unitId, unitNote] of unitNotes) {
+        for (const [unitId, unitNote] of this._sheetsNoteModel.getNotes()) {
             for (const [subUnitId, notes] of unitNote) {
-                notes.forEach((note) => {
-                    this._register(unitId, subUnitId, note, note.row, note.col);
-                    this._watch(unitId, subUnitId, note, note.row, note.col);
-                });
+                notes.forEach((note) => this._updateRegistration(unitId, subUnitId, note));
             }
         }
     }
 
     private _initRefRange() {
-        this.disposeWithMe(
-            this._sheetsNoteModel.change$.subscribe((option) => {
-                switch (option.type) {
-                    case 'update': {
-                        const { unitId, subUnitId, oldNote, newNote } = option;
-                        const row = newNote ? newNote.row : oldNote!.row;
-                        const col = newNote ? newNote.col : oldNote!.col;
-                        const id = this._getIdWithUnitId(unitId, subUnitId, row, col);
-                        if (newNote) {
-                            if (!this._disposableMap.has(id)) {
-                                this._register(unitId, subUnitId, newNote, row, col);
-                                this._watch(unitId, subUnitId, newNote, row, col);
-                            }
-                        } else {
-                            this._unregister(unitId, subUnitId, row, col);
-                            this._unwatch(unitId, subUnitId, row, col);
-                        }
-                        break;
-                    }
-                    case 'ref': {
-                        const { unitId, subUnitId, oldNote, newNote, silent } = option;
-                        const { row: oldRow, col: oldCol } = oldNote!;
-                        const { row: newRow, col: newCol } = newNote;
-
-                        this._unregister(unitId, subUnitId, oldRow, oldCol);
-
-                        if (!silent) {
-                            this._unwatch(unitId, subUnitId, oldRow, oldCol);
-                            this._watch(unitId, subUnitId, newNote, newRow, newCol);
-                        }
-
-                        this._register(unitId, subUnitId, newNote, newRow, newCol);
-                        break;
-                    }
-                }
-            })
-        );
+        this.disposeWithMe(this._sheetsNoteModel.change$.subscribe(({ unitId, subUnitId, type, oldNote, newNote, silent }) => {
+            if (newNote) {
+                this._updateRegistration(unitId, subUnitId, newNote, false, type === 'ref' && silent);
+            } else if (oldNote) {
+                this._updateRegistration(unitId, subUnitId, oldNote, true);
+            }
+        }));
     }
 }

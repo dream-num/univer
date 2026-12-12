@@ -25,10 +25,15 @@ import {
     Injector,
     InterceptorEffectEnum,
     IUniverInstanceService,
+    LifecycleService,
+    LifecycleStages,
     LocaleService,
     LocaleType,
     LogLevel,
     Plugin,
+    RedoCommand,
+    Tools,
+    UndoCommand,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -54,7 +59,15 @@ import {
     RemoteSyncPrimaryService,
     WebWorkerRemoteInstanceService,
 } from '@univerjs/rpc';
-import { INTERCEPTOR_POINT, SetRangeValuesMutation, SetWorksheetOrderMutation, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
+import {
+    InsertRangeMoveDownCommand,
+    InsertRangeMoveRightCommand,
+    INTERCEPTOR_POINT,
+    SetRangeValuesMutation,
+    SetWorksheetOrderMutation,
+    SheetInterceptorService,
+    UniverSheetsPlugin,
+} from '@univerjs/sheets';
 import { ReplaySubject } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
@@ -63,6 +76,8 @@ import { UniverSheetsFormulaPlugin } from '../../plugin';
 import { UniverRemoteSheetsFormulaPlugin } from '../../worker';
 import { ArrayFormulaCellInterceptorController } from '../array-formula-cell-interceptor.controller';
 import '@univerjs/engine-formula/facade';
+import '@univerjs/sheets/facade';
+import '../../facade';
 
 function createWorkbookData(): IWorkbookData {
     return {
@@ -242,20 +257,21 @@ describe('ArrayFormulaCellInterceptorController', () => {
 const unitId = 'test';
 const subUnitId = 'sheet1';
 
-function createPairedMessageProtocols(): [IMessageProtocol, IMessageProtocol] {
+function createPairedMessageProtocols(cloneMessages = false): [IMessageProtocol, IMessageProtocol] {
     const mainToWorker$ = new ReplaySubject<unknown>(1);
     const workerToMain$ = new ReplaySubject<unknown>(1);
+    const transfer = (message: unknown) => (cloneMessages ? Tools.deepClone(message) : message);
 
     return [
         {
             send(message: unknown) {
-                mainToWorker$.next(message);
+                mainToWorker$.next(transfer(message));
             },
             onMessage: workerToMain$.asObservable(),
         },
         {
             send(message: unknown) {
-                workerToMain$.next(message);
+                workerToMain$.next(transfer(message));
             },
             onMessage: mainToWorker$.asObservable(),
         },
@@ -332,8 +348,8 @@ function createWorkerWorkbookData(): IWorkbookData {
     };
 }
 
-function createWorkerFormulaTestBed(workbookData = createWorkerWorkbookData()) {
-    const [mainProtocol, workerProtocol] = createPairedMessageProtocols();
+function createWorkerFormulaTestBed(workbookData = createWorkerWorkbookData(), cloneMessages = false) {
+    const [mainProtocol, workerProtocol] = createPairedMessageProtocols(cloneMessages);
 
     class MainRPCPlugin extends Plugin {
         static override pluginName = 'test-main-rpc-plugin';
@@ -507,7 +523,8 @@ describe('ArrayFormulaCellInterceptorController with remote calculation', () => 
                 1: { f: '=TEXT(A1,"#,##0")' },
             },
         };
-        testBed = createWorkerFormulaTestBed(data);
+        testBed = createWorkerFormulaTestBed(data, true);
+        testBed.mainUniver.__getInjector().get(IUniverInstanceService).focusUnit(unitId);
         commandService = testBed.commandService;
         const api = FUniver.newAPI(testBed.mainUniver);
         const startOnMain = () => {
@@ -534,7 +551,8 @@ describe('ArrayFormulaCellInterceptorController with remote calculation', () => 
         for (const [id, name, value] of [['start', 'Start', 1], ['end', 'End', 2], ['middle', 'Middle', 3]] as const) {
             data.sheets[id] = { id, name, rowCount: 20, columnCount: 20, cellData: { 0: { 0: { v: value, t: CellValueType.NUMBER } } } };
         }
-        testBed = createWorkerFormulaTestBed(data);
+        testBed = createWorkerFormulaTestBed(data, true);
+        testBed.mainUniver.__getInjector().get(IUniverInstanceService).focusUnit(unitId);
         commandService = testBed.commandService;
         const sync = testBed.mainUniver.__getInjector().get(DataSyncPrimaryController);
         await sync.waitForPendingMutations();
@@ -588,5 +606,549 @@ describe('ArrayFormulaCellInterceptorController with remote calculation', () => 
         expect(worksheet.getCellRaw(15, 9)?.v).toBe(444);
         expect(formulaDataModel.getArrayFormulaCellData()[unitId]?.[subUnitId]?.[14]?.[9]).toBeUndefined();
         expect(formulaDataModel.getArrayFormulaCellData()[unitId]?.[subUnitId]?.[15]?.[9]).toBeUndefined();
+    });
+
+    it('expands sheet bounds for visible array formula results in worker mode across insert, undo, and redo', async () => {
+        const data: IWorkbookData = {
+            id: unitId,
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: '',
+            sheetOrder: [subUnitId],
+            styles: {},
+            sheets: {
+                [subUnitId]: {
+                    id: subUnitId,
+                    name: 'Sheet1',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(4)' },
+                            1: { f: '=SUM(A:A)' },
+                        },
+                    },
+                },
+            },
+        };
+        testBed = createWorkerFormulaTestBed(data, true);
+        testBed.mainUniver.__getInjector().get(IUniverInstanceService).focusUnit(unitId);
+        commandService = testBed.commandService;
+        const sync = testBed.mainUniver.__getInjector().get(DataSyncPrimaryController);
+        const sheet = testBed.sheet.getSheetBySheetId(subUnitId)!;
+
+        await sync.waitForPendingMutations();
+        await calculateInWorker();
+        expect(sheet.getRowCount()).toBe(4);
+        expect([0, 1, 2, 3].map((row) => sheet.getCell(row, 0)?.v)).toEqual([1, 2, 3, 4]);
+        expect(sheet.getCell(0, 1)?.v).toBe(10);
+
+        expect(await commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        await sync.waitForPendingMutations();
+        await calculateInWorker();
+        expect(sheet.getRowCount()).toBe(5);
+        expect(sheet.getCell(0, 0)?.v).toBeUndefined();
+        expect([1, 2, 3, 4].map((row) => sheet.getCell(row, 0)?.v)).toEqual([1, 2, 3, 4]);
+        expect(sheet.getCell(0, 1)?.v).toBe(10);
+
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        await sync.waitForPendingMutations();
+        await calculateInWorker();
+        expect(sheet.getRowCount()).toBe(4);
+        expect([0, 1, 2, 3].map((row) => sheet.getCell(row, 0)?.v)).toEqual([1, 2, 3, 4]);
+        expect(sheet.getCell(0, 1)?.v).toBe(10);
+
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        await sync.waitForPendingMutations();
+        await calculateInWorker();
+        expect(sheet.getRowCount()).toBe(5);
+        expect(sheet.getCell(0, 0)?.v).toBeUndefined();
+        expect([1, 2, 3, 4].map((row) => sheet.getCell(row, 0)?.v)).toEqual([1, 2, 3, 4]);
+        expect(sheet.getCell(0, 1)?.v).toBe(10);
+
+        const insert = () => commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        });
+        expect(await insert()).toBe(true);
+        expect(await insert()).toBe(true);
+        await sync.waitForPendingMutations();
+        await calculateInWorker();
+        expect(sheet.getRowCount()).toBe(7);
+        expect(sheet.getCell(6, 0)?.v).toBe(4);
+        expect(sheet.getCell(0, 1)?.v).toBe(10);
+    });
+});
+
+describe('ArrayFormulaCellInterceptorController insert-range occupancy', () => {
+    let activeUnivers: Univer[] = [];
+
+    afterEach(() => {
+        for (const univer of activeUnivers) {
+            univer.dispose();
+        }
+        activeUnivers = [];
+    });
+
+    function createLiveFormulaHost(workbookData: IWorkbookData) {
+        const univer = new Univer();
+        activeUnivers.push(univer);
+        const injector = univer.__getInjector();
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: formulaEnUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        injector.get(ILogService).setLogLevel(LogLevel.SILENT);
+
+        univer.registerPlugin(UniverSheetsFormulaPlugin);
+        const api = FUniver.newAPI(univer);
+        const workbook = api.createWorkbook(workbookData);
+        injector.get(IUniverInstanceService).focusUnit(workbook.getId());
+        const commandService = injector.get(ICommandService);
+        const initialCalculation = api.getFormula().onCalculationResultApplied(10_000);
+        injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+
+        const runAndRecalculate = async (action: () => Promise<boolean>) => {
+            const applied = api.getFormula().onCalculationResultApplied(10_000);
+            expect(await action()).toBe(true);
+            await applied;
+        };
+
+        return {
+            univer,
+            api,
+            workbook,
+            sheet: workbook.getActiveSheet(),
+            commandService,
+            initialCalculation,
+            runAndRecalculate,
+        };
+    }
+
+    it.each([
+        { command: InsertRangeMoveDownCommand.id, horizontal: false },
+        { command: InsertRangeMoveRightCommand.id, horizontal: true },
+    ])('reserves the spill when repeating $command before recalculation', async ({ command, horizontal }) => {
+        const host = createLiveFormulaHost({
+            id: 'consecutive-inserts',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'consecutive-inserts',
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: horizontal
+                        ? { 0: { 0: { f: '=SEQUENCE(1,4)' } }, 1: { 0: { f: '=SUM(1:1)' } } }
+                        : { 0: { 0: { f: '=SEQUENCE(4)' }, 1: { f: '=SUM(A:A)' } } },
+                },
+            },
+        });
+        await host.initialCalculation;
+        const insert = () => host.commandService.executeCommand(command, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        });
+        const checkSpill = (size: number) => {
+            expect(horizontal ? host.sheet.getMaxColumns() : host.sheet.getMaxRows()).toBe(size);
+            expect(host.sheet.getRange(horizontal ? 0 : size - 1, horizontal ? size - 1 : 0).getValue()).toBe(4);
+            expect(host.sheet.getRange(horizontal ? 'A2' : 'B1').getValue()).toBe(10);
+        };
+
+        await host.runAndRecalculate(async () => {
+            expect(await insert()).toBe(true);
+            return insert();
+        });
+        checkSpill(6);
+        await host.runAndRecalculate(() => host.commandService.executeCommand(UndoCommand.id));
+        checkSpill(5);
+        await host.runAndRecalculate(() => host.commandService.executeCommand(RedoCommand.id));
+        checkSpill(6);
+
+        await host.runAndRecalculate(async () => {
+            expect(await insert()).toBe(true);
+            expect(await host.commandService.executeCommand(UndoCommand.id)).toBe(true);
+            expect(await host.commandService.executeCommand(RedoCommand.id)).toBe(true);
+            return insert();
+        });
+        checkSpill(8);
+
+        await host.runAndRecalculate(async () => {
+            expect(await insert()).toBe(true);
+            if (horizontal) {
+                host.sheet.insertColumnBefore(0);
+            } else {
+                host.sheet.insertRowBefore(0);
+            }
+            return insert();
+        });
+        expect(horizontal ? host.sheet.getMaxColumns() : host.sheet.getMaxRows()).toBe(11);
+        expect(host.sheet.getRange(horizontal ? 'K1' : 'A11').getValue()).toBe(4);
+        expect(host.sheet.getRange('B2').getValue()).toBe(10);
+    });
+
+    it.each([
+        { input: 'occupied', formula: '=SEQUENCE(B1)' },
+        { input: 'empty', formula: '=SEQUENCE(4+N(B1))' },
+    ])('preserves a spill when insertion rewrites an $input input without moving the anchor', async ({ input, formula }) => {
+        const data = createWorkbookData();
+        data.sheets.sheet1 = {
+            id: 'sheet1',
+            name: 'Sheet1',
+            rowCount: 4,
+            columnCount: 4,
+            cellData: input === 'occupied'
+                ? { 0: { 0: { f: formula }, 1: { v: 4 }, 2: { f: '=SUM(A:A)' } } }
+                : { 0: { 0: { f: formula } } },
+        };
+        const host = createLiveFormulaHost(data);
+        await host.initialCalculation;
+        await host.runAndRecalculate(async () => {
+            expect(await host.commandService.executeCommand(InsertRangeMoveRightCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 },
+            })).toBe(true);
+            return host.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            });
+        });
+        expect(host.sheet.getMaxRows()).toBe(5);
+        expect(host.sheet.getRange('A2:A5').getValues()).toEqual([[1], [2], [3], [4]]);
+        expect(host.sheet.getRange('A2').getFormula()).toBe(formula.replace('B1', 'C1'));
+        if (input === 'occupied') {
+            expect(host.sheet.getRange('D1').getValue()).toBe(10);
+        }
+    });
+
+    it('drops the pending spill when the moved formula is replaced before recalculation', async () => {
+        const data = createWorkbookData();
+        data.sheets.sheet1 = {
+            id: 'sheet1',
+            name: 'Sheet1',
+            rowCount: 4,
+            columnCount: 4,
+            cellData: { 0: { 0: { f: '=SEQUENCE(4)' } } },
+        };
+        const host = createLiveFormulaHost(data);
+        await host.initialCalculation;
+        const insert = () => host.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        });
+        await host.runAndRecalculate(async () => {
+            expect(await insert()).toBe(true);
+            host.sheet.getRange('A2').setFormula('=40+2');
+            return insert();
+        });
+        expect(host.sheet.getMaxRows()).toBe(5);
+        expect(host.sheet.getRange('A3').getValue()).toBe(42);
+    });
+
+    it('expands a four-row sheet for =SEQUENCE(4) on vertical insert, undo, redo, and reopened recalculation', async () => {
+        const host = createLiveFormulaHost({
+            id: 'array-insert-down-4',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'array-insert-down-4',
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(4)' },
+                            1: { f: '=SUM(A:A)' },
+                        },
+                    },
+                },
+            },
+        });
+        await host.initialCalculation;
+
+        expect(host.sheet.getMaxRows()).toBe(4);
+        expect(host.sheet.getRange('A1:A4').getValues()).toEqual([[1], [2], [3], [4]]);
+        expect(host.sheet.getRange('B1').getValue()).toBe(10);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        }));
+        expect(host.sheet.getMaxRows()).toBe(5);
+        expect(host.sheet.getRange('A1:A5').getValues()).toEqual([[null], [1], [2], [3], [4]]);
+        expect(host.sheet.getRange('B1').getValue()).toBe(10);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(UndoCommand.id));
+        expect(host.sheet.getMaxRows()).toBe(4);
+        expect(host.sheet.getRange('A1:A4').getValues()).toEqual([[1], [2], [3], [4]]);
+        expect(host.sheet.getRange('B1').getValue()).toBe(10);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(RedoCommand.id));
+        expect(host.sheet.getMaxRows()).toBe(5);
+        expect(host.sheet.getRange('A1:A5').getValues()).toEqual([[null], [1], [2], [3], [4]]);
+        expect(host.sheet.getRange('B1').getValue()).toBe(10);
+
+        // Save, reopen, and explicitly recalculate.
+        const savedSnapshot = host.workbook.save();
+        const reopened = createLiveFormulaHost(savedSnapshot);
+        await reopened.initialCalculation;
+        const recalculated = reopened.api.getFormula().onCalculationResultApplied(10_000);
+        reopened.api.getFormula().executeCalculation();
+        await recalculated;
+
+        expect(reopened.sheet.getMaxRows()).toBe(5);
+        expect(reopened.sheet.getRange('A1:A5').getValues()).toEqual([[null], [1], [2], [3], [4]]);
+        expect(reopened.sheet.getRange('B1').getValue()).toBe(10);
+    });
+
+    it('expands a four-column sheet for =SEQUENCE(1,4) on horizontal insert, undo, and redo', async () => {
+        const host = createLiveFormulaHost({
+            id: 'array-insert-right-4',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'array-insert-right-4',
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(1,4)' },
+                        },
+                        1: {
+                            0: { f: '=SUM(1:1)' },
+                        },
+                    },
+                },
+            },
+        });
+        await host.initialCalculation;
+
+        expect(host.sheet.getMaxColumns()).toBe(4);
+        expect(host.sheet.getRange('A1:D1').getValues()).toEqual([[1, 2, 3, 4]]);
+        expect(host.sheet.getRange('A2').getValue()).toBe(10);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(InsertRangeMoveRightCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        }));
+        expect(host.sheet.getMaxColumns()).toBe(5);
+        expect(host.sheet.getRange('A1:E1').getValues()).toEqual([[null, 1, 2, 3, 4]]);
+        expect(host.sheet.getRange('A2').getValue()).toBe(10);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(UndoCommand.id));
+        expect(host.sheet.getMaxColumns()).toBe(4);
+        expect(host.sheet.getRange('A1:D1').getValues()).toEqual([[1, 2, 3, 4]]);
+        expect(host.sheet.getRange('A2').getValue()).toBe(10);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(RedoCommand.id));
+        expect(host.sheet.getMaxColumns()).toBe(5);
+        expect(host.sheet.getRange('A1:E1').getValues()).toEqual([[null, 1, 2, 3, 4]]);
+        expect(host.sheet.getRange('A2').getValue()).toBe(10);
+    });
+
+    it('expands a 1,000-row sheet for =SEQUENCE(1000) without turning dependent total into #SPILL!', async () => {
+        const host = createLiveFormulaHost({
+            id: 'array-insert-down-1000',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'array-insert-down-1000',
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 1000,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(1000)' },
+                            1: { f: '=SUM(A:A)' },
+                        },
+                    },
+                },
+            },
+        });
+        await host.initialCalculation;
+
+        expect(host.sheet.getMaxRows()).toBe(1000);
+        expect(host.sheet.getRange('B1').getValue()).toBe(500500);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        }));
+        expect(host.sheet.getMaxRows()).toBe(1001);
+        expect(host.sheet.getRange('A1').getValue()).toBeNull();
+        expect(host.sheet.getRange('A2').getValue()).toBe(1);
+        expect(host.sheet.getRange('A1001').getValue()).toBe(1000);
+        expect(host.sheet.getRange('B1').getValue()).toBe(500500);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(UndoCommand.id));
+        expect(host.sheet.getMaxRows()).toBe(1000);
+        expect(host.sheet.getRange('A1').getValue()).toBe(1);
+        expect(host.sheet.getRange('A1000').getValue()).toBe(1000);
+        expect(host.sheet.getRange('B1').getValue()).toBe(500500);
+
+        await host.runAndRecalculate(() => host.commandService.executeCommand(RedoCommand.id));
+        expect(host.sheet.getMaxRows()).toBe(1001);
+        expect(host.sheet.getRange('A2').getValue()).toBe(1);
+        expect(host.sheet.getRange('A1001').getValue()).toBe(1000);
+        expect(host.sheet.getRange('B1').getValue()).toBe(500500);
+    });
+
+    it('handles 2D array spills, multi-row shifts, spare rows, #SPILL! anchors, and out-of-band shifts without over-expanding', async () => {
+        // 2D spill: =SEQUENCE(4,2) in A1 on 4x4 sheet
+        const twoDimHost = createLiveFormulaHost({
+            id: 'array-2d-spill',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'array-2d-spill',
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(4,2)' },
+                        },
+                    },
+                },
+            },
+        });
+        await twoDimHost.initialCalculation;
+        expect(twoDimHost.sheet.getRange('A1:B4').getValues()).toEqual([
+            [1, 2],
+            [3, 4],
+            [5, 6],
+            [7, 8],
+        ]);
+
+        // Shifting column B (anchor A1 outside shift band) must not expand the sheet.
+        expect(await twoDimHost.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 },
+        })).toBe(true);
+        expect(twoDimHost.sheet.getMaxRows()).toBe(4);
+        expect(twoDimHost.sheet.getRange('A1:B4').getValues()).toEqual([
+            [1, 2],
+            [3, 4],
+            [5, 6],
+            [7, 8],
+        ]);
+
+        // Shifting A2 (anchor A1 above shift band) must not expand the sheet.
+        expect(await twoDimHost.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        expect(twoDimHost.sheet.getMaxRows()).toBe(4);
+        expect(twoDimHost.sheet.getRange('A1:B4').getValues()).toEqual([
+            [1, 2],
+            [3, 4],
+            [5, 6],
+            [7, 8],
+        ]);
+
+        // Shifting A1:A2 (shift = 2) moves anchor A1 -> A3 and must expand 4 -> 6 rows.
+        await twoDimHost.runAndRecalculate(() => twoDimHost.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 },
+        }));
+        expect(twoDimHost.sheet.getMaxRows()).toBe(6);
+        expect(twoDimHost.sheet.getRange('A3:B6').getValues()).toEqual([
+            [1, 2],
+            [3, 4],
+            [5, 6],
+            [7, 8],
+        ]);
+
+        // Spare row: 5-row sheet with =SEQUENCE(4) must stay at 5 rows.
+        const spareHost = createLiveFormulaHost({
+            id: 'array-spare-row',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'array-spare-row',
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 5,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(4)' },
+                            1: { f: '=SUM(A:A)' },
+                        },
+                    },
+                },
+            },
+        });
+        await spareHost.initialCalculation;
+        await spareHost.runAndRecalculate(() => spareHost.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        }));
+        expect(spareHost.sheet.getMaxRows()).toBe(5);
+        expect(spareHost.sheet.getRange('A1:A5').getValues()).toEqual([[null], [1], [2], [3], [4]]);
+        expect(spareHost.sheet.getRange('B1').getValue()).toBe(10);
+
+        // Already-#SPILL! formulas (grid-overflow =SEQUENCE(5) and value-blocked =SEQUENCE(4)) and multi-sheet isolation.
+        const spillAndIsolationHost = createLiveFormulaHost({
+            id: 'array-spill-isolation',
+            appVersion: '3.0.0-alpha',
+            locale: LocaleType.EN_US,
+            name: 'array-spill-isolation',
+            sheetOrder: ['sheet1', 'sheet2'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(5)' },
+                            1: { f: '=SEQUENCE(4)' },
+                        },
+                        2: {
+                            1: { v: 99, t: CellValueType.NUMBER },
+                        },
+                    },
+                },
+                sheet2: {
+                    id: 'sheet2',
+                    name: 'Sheet2',
+                    rowCount: 4,
+                    columnCount: 4,
+                    cellData: {
+                        0: {
+                            0: { f: '=SEQUENCE(4)' },
+                        },
+                    },
+                },
+            },
+        });
+        await spillAndIsolationHost.initialCalculation;
+        expect(spillAndIsolationHost.sheet.getRange('A1').getValue()).toBe(ErrorType.SPILL);
+        expect(spillAndIsolationHost.sheet.getRange('B1').getValue()).toBe(ErrorType.SPILL);
+
+        await spillAndIsolationHost.runAndRecalculate(() => spillAndIsolationHost.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 },
+        }));
+        expect(spillAndIsolationHost.sheet.getMaxRows()).toBe(4);
+        expect(spillAndIsolationHost.sheet.getRange('A2').getValue()).toBe(ErrorType.SPILL);
+        expect(spillAndIsolationHost.sheet.getRange('B2').getValue()).toBe(ErrorType.SPILL);
+        expect(spillAndIsolationHost.sheet.getRange('B4').getValue()).toBe(99);
     });
 });

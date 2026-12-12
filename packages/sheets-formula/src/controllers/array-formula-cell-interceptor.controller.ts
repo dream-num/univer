@@ -14,15 +14,74 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo } from '@univerjs/core';
+import type { ICellData, ICommandInfo, IMutationInfo, IRange, Nullable, Worksheet } from '@univerjs/core';
 import type { ISetArrayFormulaDataMutationParams, ISetFormulaCalculationResultMutation } from '@univerjs/engine-formula';
-import { CellValueType, Disposable, ICommandService, Inject, InterceptorEffectEnum, isRealNum } from '@univerjs/core';
-import { FormulaDataModel, omitMismatchedArrayFormulaResultsBySource, SetArrayFormulaDataMutation, SetFormulaCalculationResultMutation, stripErrorMargin } from '@univerjs/engine-formula';
-import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets';
+import type { ISetRangeValuesMutationParams, MutationsAffectRange } from '@univerjs/sheets';
+import {
+    cellToRange,
+    CellValueType,
+    Dimension,
+    Disposable,
+    ICommandService,
+    Inject,
+    InterceptorEffectEnum,
+    isFormulaId,
+    isFormulaString,
+    isRealNum,
+    IUniverInstanceService,
+    moveRangeByOffset,
+    ObjectMatrix,
+    Rectangle,
+} from '@univerjs/core';
+import {
+    ErrorType,
+    FormulaDataModel,
+    formulaSourceMatchesCell,
+    omitMismatchedArrayFormulaResultsBySource,
+    SetArrayFormulaDataMutation,
+    SetFormulaCalculationResultMutation,
+    stripErrorMargin,
+} from '@univerjs/engine-formula';
+import {
+    adjustRangeOnMutation,
+    EffectRefRangId,
+    getSheetMutationTarget,
+    InsertColMutation,
+    InsertRowMutation,
+    INTERCEPTOR_POINT,
+    MoveColsMutation,
+    MoveRangeMutation,
+    MoveRowsMutation,
+    RemoveColMutation,
+    RemoveRowMutation,
+    SetRangeValuesMutation,
+    SheetInterceptorService,
+} from '@univerjs/sheets';
+
+const STRUCTURAL_MUTATIONS = new Set([
+    MoveRangeMutation.id,
+    InsertRowMutation.id,
+    InsertColMutation.id,
+    RemoveRowMutation.id,
+    RemoveColMutation.id,
+    MoveRowsMutation.id,
+    MoveColsMutation.id,
+]);
+const REFERENCE_COMMANDS = new Set<string>(Object.values(EffectRefRangId));
+
+interface IPendingSpill {
+    range: IRange;
+    f: string;
+    si?: string;
+}
 
 export class ArrayFormulaCellInterceptorController extends Disposable {
+    // Formula rewrites clear the previous results. Keep only extents and identities until recalculation.
+    private readonly _pendingSpills = new WeakMap<Worksheet, IPendingSpill[]>();
+
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
+        @IUniverInstanceService private readonly _instanceService: IUniverInstanceService,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
         @Inject(FormulaDataModel) private readonly _formulaDataModel: FormulaDataModel
     ) {
@@ -35,11 +94,21 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
         this._commandExecutedListener();
 
         this._initInterceptorCellContent();
+        this._initInsertRangeOccupiedInterceptor();
     }
 
     private _commandExecutedListener() {
         this.disposeWithMe(
             this._commandService.onCommandExecuted((command: ICommandInfo) => {
+                if (STRUCTURAL_MUTATIONS.has(command.id)) {
+                    this._trackMovedSpills(command as IMutationInfo<MutationsAffectRange>);
+                    return;
+                }
+                if (command.id === SetRangeValuesMutation.id) {
+                    this._updatePendingSpills(command.params as ISetRangeValuesMutationParams);
+                    return;
+                }
+
                 // Synchronous data from worker
                 if (command.id === SetArrayFormulaDataMutation.id) {
                     const params = command.params as ISetArrayFormulaDataMutationParams;
@@ -112,5 +181,146 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                 },
             })
         );
+    }
+
+    private _trackMovedSpills(mutation: IMutationInfo<MutationsAffectRange>) {
+        const { params } = mutation;
+        if ('from' in params && params.from.subUnitId !== params.to.subUnitId) {
+            return;
+        }
+        const subUnitId = 'from' in params ? params.from.subUnitId : params.subUnitId;
+        const target = getSheetMutationTarget(this._instanceService, { unitId: params.unitId, subUnitId });
+        if (!target) {
+            return;
+        }
+
+        // The sheet has moved but the calculation model still uses the old coordinates.
+        this._captureSpills(target.worksheet, mutation);
+    }
+
+    private _updatePendingSpills(params: ISetRangeValuesMutationParams) {
+        const { trigger, cellValue, sourceFormulaData } = params;
+        if (!cellValue) {
+            return;
+        }
+        const worksheet = getSheetMutationTarget(this._instanceService, params)?.worksheet;
+        const pending = worksheet && this._pendingSpills.get(worksheet);
+        if (!worksheet || !pending) {
+            return;
+        }
+        const calculated = this._formulaDataModel.getArrayFormulaRange()[params.unitId]?.[params.subUnitId];
+        const remaining = pending.filter((spill) => {
+            const { startRow: row, startColumn: col } = spill.range;
+            const change = cellValue[row]?.[col];
+            if (change === undefined) {
+                // An unaffected anchor with a live range needs no pending copy after result application.
+                return !sourceFormulaData || !calculated?.[row]?.[col];
+            }
+            const cell = worksheet.getCellRaw(row, col);
+            const source = sourceFormulaData?.[row]?.[col];
+            if (source) {
+                return !formulaSourceMatchesCell({ f: source.f ?? '', si: source.si ?? undefined }, cell);
+            }
+            if (!cell || (!isFormulaString(cell.f) && !isFormulaId(cell.si))) {
+                return false;
+            }
+            // Insertion can rewrite references after the anchor moves. Replay may also reapply the same formula.
+            if (trigger && REFERENCE_COMMANDS.has(trigger)) {
+                spill.f = cell.f ?? '';
+                spill.si = cell.si ?? undefined;
+            }
+            return change?.v == null && formulaSourceMatchesCell(spill, cell);
+        });
+        if (remaining.length) {
+            this._pendingSpills.set(worksheet, remaining);
+        } else {
+            this._pendingSpills.delete(worksheet);
+        }
+    }
+
+    private _initInsertRangeOccupiedInterceptor() {
+        this.disposeWithMe(
+            this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.INSERT_RANGE_LAST_OCCUPIED, {
+                handler: (lastOccupied, { worksheet, range, shiftDimension }, next) => {
+                    const horizontal = shiftDimension === Dimension.COLUMNS;
+                    const band = horizontal
+                        ? { ...range, endColumn: worksheet.getColumnCount() - 1 }
+                        : { ...range, endRow: worksheet.getRowCount() - 1 };
+                    let maxOccupied = lastOccupied ?? -1;
+                    // An empty band can rewrite references without emitting a move mutation.
+                    for (const { range: spill } of this._captureSpills(worksheet)) {
+                        if (Rectangle.contains(band, cellToRange(spill.startRow, spill.startColumn))) {
+                            maxOccupied = Math.max(maxOccupied, horizontal ? spill.endColumn : spill.endRow);
+                        }
+                    }
+                    return next(maxOccupied);
+                },
+            })
+        );
+    }
+
+    private _captureSpills(worksheet: Worksheet, mutation?: IMutationInfo<MutationsAffectRange>): IPendingSpill[] {
+        const captured: IPendingSpill[] = [];
+        const unitId = worksheet.getUnitId();
+        const sheetId = worksheet.getSheetId();
+        const ranges = this._formulaDataModel.getArrayFormulaRange()[unitId]?.[sheetId];
+        const cells = this._formulaDataModel.getArrayFormulaCellData()[unitId]?.[sheetId];
+        const rowCount = worksheet.getRowCount();
+        const columnCount = worksheet.getColumnCount();
+
+        const visitAnchor = (range: IRange, pending?: IPendingSpill) => {
+            const { startRow, startColumn } = range;
+            // Move only the anchor. Inserting a row through a spill does not resize its formula result.
+            const anchor = mutation ? adjustRangeOnMutation(cellToRange(startRow, startColumn), mutation) : range;
+            if (!anchor) {
+                return;
+            }
+            const { startRow: row, startColumn: col } = anchor;
+            const moved = moveRangeByOffset(range, col - startColumn, row - startRow, true);
+            const cell = worksheet.getCellRaw(row, col);
+            if (
+                !cell || row < 0 || col < 0 ||
+                moved.endRow < row || moved.endColumn < col ||
+                moved.endRow >= rowCount || moved.endColumn >= columnCount
+            ) {
+                return;
+            }
+            const visible = pending
+                ? formulaSourceMatchesCell(pending, cell)
+                : this._hasVisibleArrayResult(cell, cells?.[startRow]?.[startColumn]);
+            if (visible) {
+                captured.push({ range: moved, f: cell.f ?? '', si: cell.si ?? undefined });
+            }
+        };
+
+        for (const spill of this._pendingSpills.get(worksheet) ?? []) {
+            const { startRow, startColumn } = spill.range;
+            if (!ranges?.[startRow]?.[startColumn]) {
+                visitAnchor(spill.range, spill);
+            }
+        }
+        if (ranges && cells) {
+            new ObjectMatrix(ranges).forValue((row, col, spill) => {
+                if (spill && Number.isInteger(row) && Number.isInteger(col) && spill.startRow === row && spill.startColumn === col) {
+                    visitAnchor(spill);
+                }
+            });
+        }
+        if (captured.length) {
+            this._pendingSpills.set(worksheet, captured);
+        } else {
+            this._pendingSpills.delete(worksheet);
+        }
+        return captured;
+    }
+
+    private _hasVisibleArrayResult(rawAnchor: ICellData, arrayAnchorCell: Nullable<ICellData>): boolean {
+        if (!isFormulaString(rawAnchor.f) && !isFormulaId(rawAnchor.si)) {
+            return false;
+        }
+
+        return arrayAnchorCell != null &&
+            arrayAnchorCell.v !== ErrorType.SPILL &&
+            rawAnchor.v !== ErrorType.SPILL;
     }
 }

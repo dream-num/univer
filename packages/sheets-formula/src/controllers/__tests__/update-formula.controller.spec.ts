@@ -1254,6 +1254,41 @@ describe('UpdateFormulaController', () => {
 });
 
 describe('formula cells in structural inserts', () => {
+    it('shifts a formula reference within the grid and restores it on undo', async () => {
+        const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverSheetsFormulaPlugin);
+        const api = FUniver.newAPI(univer);
+        const workbook = api.createWorkbook({
+            id: 'shift-formula',
+            sheetOrder: ['sheet'],
+            sheets: {
+                sheet: {
+                    id: 'sheet',
+                    name: 'Sheet1',
+                    rowCount: 6,
+                    columnCount: 6,
+                    cellData: { 0: { 1: { v: 5 } }, 1: { 0: { f: '=B1+D2' } } },
+                },
+            },
+        });
+        const sheet = workbook.getActiveSheet();
+        const injector = univer.__getInjector();
+        const commands = injector.get(ICommandService);
+        injector.get(IUniverInstanceService).focusUnit('shift-formula');
+        await api.getFormula().onCalculationResultApplied();
+
+        const source = sheet.getRange('A1');
+        const formula = sheet.getRange('A2');
+        expect(await commands.executeCommand(InsertRangeMoveRightCommand.id, { range: source.getRange() })).toBe(true);
+        expect(sheet.getMaxColumns()).toBe(6);
+        expect(formula.getFormulas()).toEqual([['=C1+D2']]);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(formula.getFormulas()).toEqual([['=B1+D2']]);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(formula.getFormulas()).toEqual([['=C1+D2']]);
+    });
+
     it.each([
         { command: InsertRowCommand, vertical: true, direction: Direction.UP },
         { command: InsertColCommand, vertical: false, direction: Direction.LEFT },

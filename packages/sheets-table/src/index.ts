@@ -46,7 +46,7 @@ export { SHEET_TABLE_CUSTOM_THEME_PREFIX, TABLE_FILTER_EMPTY_VALUE } from './con
 export { SheetsTableThemeController } from './controllers/sheet-table-theme.controller';
 export { SheetsTableController } from './controllers/sheets-table.controller';
 export { customEmptyThemeWithBorderStyle, processStyleWithBorderStyle } from './controllers/table-theme.factory';
-export { compileTableRecordFilter, getTableRecordValue } from './models/filter-util/record-filter';
+export { compileTableRecordFilter, createTableDateGroupReader, getTableRecordValue } from './models/filter-util/record-filter';
 export { TableManager } from './models/table-manager';
 export { UniverSheetsTablePlugin } from './plugin';
 export { SheetTableService } from './services/table.service';

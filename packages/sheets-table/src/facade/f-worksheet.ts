@@ -147,6 +147,14 @@ export interface IFWorksheetTableMixin {
     setTableFilter(tableId: string, column: number, filter: ITableFilterItem): Promise<boolean>;
 
     /**
+     * Read a detached column filter for a table in this worksheet. Column is relative and starts at zero.
+     * @param {string} tableId Table id in this worksheet.
+     * @param {number} column Relative column index; throws RangeError when out of bounds on an existing table.
+     * @returns {ITableFilterItem | undefined} The complete filter, or undefined for a missing table or filter.
+     */
+    getTableFilter(tableId: string, column: number): ITableFilterItem | undefined;
+
+    /**
      * Remove a table from the worksheet
      * @param {string} tableId The table id
      * @returns {Promise<boolean>} Whether the table was removed successfully
@@ -424,11 +432,20 @@ export class FWorksheetTableMixin extends FWorksheet implements IFWorksheetTable
     override setTableFilter(tableId: string, column: number, filter: ITableFilterItem): Promise<boolean> {
         const setTableFilterParams: ISetSheetTableParams = {
             unitId: this.getWorkbook().getUnitId(),
+            subUnitId: this.getSheetId(),
             tableId,
             column,
             tableFilter: filter,
         };
         return this._commandService.executeCommand(SetSheetTableFilterCommand.id, setTableFilterParams);
+    }
+
+    override getTableFilter(tableId: string, column: number): ITableFilterItem | undefined {
+        const table = this._injector.get(TableManager).getTable(this._fWorkbook.getId(), tableId);
+        if (!table || table.getSubunitId() !== this.getSheetId()) {
+            return undefined;
+        }
+        return this._fWorkbook.getTableFilter(tableId, column);
     }
 
     override removeTable(tableId: string): Promise<boolean> {
@@ -482,6 +499,7 @@ export class FWorksheetTableMixin extends FWorksheet implements IFWorksheetTable
     override resetFilter(tableId: string, column: number): Promise<boolean> {
         const setTableFilterParams: ISetSheetTableParams = {
             unitId: this._fWorkbook.getId(),
+            subUnitId: this.getSheetId(),
             tableId,
             column,
             tableFilter: undefined,

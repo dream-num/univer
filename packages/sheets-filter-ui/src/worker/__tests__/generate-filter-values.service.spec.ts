@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { LocaleService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { DateSystem, LocaleService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import enUS from '../../locale/en-US';
 import { SheetsGenerateFilterValuesService } from '../generate-filter-values.service';
@@ -40,12 +40,11 @@ describe('SheetsGenerateFilterValuesService', () => {
             unitId: 'missing-book',
             subUnitId: 'sheet-1',
             filteredOutRowsByOtherColumns: [],
-            filterColumn: null,
-            filters: false,
-            blankChecked: true,
+
             iterateRange: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 0 },
-            alreadyChecked: [],
-        })).resolves.toEqual([]);
+            dateSystem: DateSystem.Date1900,
+            sourceVersion: 1,
+        })).resolves.toMatchObject({ dateGroupCandidates: [] });
     });
 
     it('counts matching values while excluding rows filtered by another column', async () => {
@@ -72,13 +71,44 @@ describe('SheetsGenerateFilterValuesService', () => {
             unitId: 'workbook',
             subUnitId: 'sheet',
             filteredOutRowsByOtherColumns: [2],
-            filterColumn: null,
-            filters: false,
-            blankChecked: true,
+
             iterateRange: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 0 },
-            alreadyChecked: [],
+            dateSystem: DateSystem.Date1900,
+            sourceVersion: 1,
         });
 
-        expect(result).toMatchObject({ filterTreeItems: [{ title: 'A', count: 2 }] });
+        expect(result.dateGroupCandidates).toMatchObject([{ literal: 'A', count: 2 }, { literal: 'B', count: 0, hasData: false }]);
+    });
+
+    it('returns serializable six-level candidates using the workbook date system and current format eligibility', async () => {
+        const service = univer.__getInjector().get(SheetsGenerateFilterValuesService);
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: 'dates',
+            dateSystem: DateSystem.Date1904,
+            sheetOrder: ['sheet'],
+            sheets: { sheet: { id: 'sheet', name: 'Dates', rowCount: 5, columnCount: 1, cellData: {
+                1: { 0: { v: 0, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+                2: { 0: { v: 1, s: { n: { pattern: 'hh:mm:ss' } } } },
+                3: { 0: { v: '1904' } },
+                4: { 0: { v: 2, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            } } },
+        });
+        const request = {
+            unitId: 'dates',
+            subUnitId: 'sheet',
+            filteredOutRowsByOtherColumns: [4],
+
+            iterateRange: { startRow: 1, endRow: 4, startColumn: 0, endColumn: 0 },
+
+            dateSystem: DateSystem.Date1904,
+            sourceVersion: 7,
+        };
+        const result = await service.getFilterValues(JSON.parse(JSON.stringify(request)));
+        expect(result).toMatchObject({ sourceVersion: 7, dateGroupCandidates: [{
+            group: { dateTimeGrouping: 'year', year: 1904 },
+            count: 1,
+            complete: false,
+        }, { literal: '1' }, { literal: '1904' }] });
+        expect(JSON.parse(JSON.stringify(result)).dateGroupCandidates).toEqual(result.dateGroupCandidates);
     });
 });

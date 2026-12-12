@@ -14,7 +14,17 @@
  * limitations under the License.
  */
 
-import type { CellValue, ICellData, IRange, IStyleData, Nullable, Worksheet } from '@univerjs/core';
+import type {
+    CellValue,
+    DateGroupPreparation,
+    ICellData,
+    ICellInterceptor,
+    IDateGroupContext,
+    IRange,
+    IStyleData,
+    Nullable,
+    Worksheet,
+} from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import {
     CellValueType,
@@ -23,9 +33,12 @@ import {
     Disposable,
     extractPureTextFromCell,
     mergeSets,
+    prepareDateGroupFilter,
+    prepareDateGroupFilterFormat,
     Rectangle,
     regexp,
     Tools,
+    validateDateGroupSelection,
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
@@ -35,6 +48,11 @@ import { CustomFilterOperator, FilterBy } from './types';
 
 const EMPTY = () => new Set<number>();
 const DOCUMENT_END = `${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+const DATE_GROUP_VALUE_INTERCEPTOR_KEY = 'sheets-filter.date-group-value';
+
+function includeDateGroupValueInterceptor(interceptor: ICellInterceptor<unknown, unknown>): boolean {
+    return !interceptor.displayOnly;
+}
 
 /**
  * This is the in-memory model of filter.
@@ -62,7 +80,8 @@ export class FilterModel extends Disposable {
     constructor(
         public readonly unitId: string,
         public readonly subUnitId: string,
-        private readonly _worksheet: Worksheet
+        private readonly _worksheet: Worksheet,
+        private readonly _dateGroupContext?: IDateGroupContext
     ) {
         super();
     }
@@ -105,9 +124,10 @@ export class FilterModel extends Disposable {
         unitId: string,
         subUnitId: string,
         worksheet: Worksheet,
-        autoFilter: IAutoFilter
+        autoFilter: IAutoFilter,
+        dateGroupContext?: IDateGroupContext
     ): FilterModel {
-        const filterModel = new FilterModel(unitId, subUnitId, worksheet);
+        const filterModel = new FilterModel(unitId, subUnitId, worksheet, dateGroupContext);
         filterModel._dump(autoFilter);
 
         return filterModel;
@@ -121,12 +141,12 @@ export class FilterModel extends Disposable {
                 return false;
             }
             return true;
-        }).forEach((filterColumn) => this._setCriteriaWithoutReCalc(filterColumn.colId, filterColumn));
+        }).forEach((filterColumn) => this._setCriteriaWithoutReCalc(filterColumn.colId, filterColumn, true));
 
         if (autoFilter.cachedFilteredOut) {
             this._alreadyFilteredOutRows = new Set(autoFilter.cachedFilteredOut);
             this._emit();
-        } else if (autoFilter.filterColumns && autoFilter.filterColumns.length > 0) {
+        } else if (autoFilter.filterColumns && autoFilter.filterColumns.length > 0 && !this.hasUnsupportedCriteria) {
             // If there is no cached filtered out rows, we need to re-calc all columns.
             this._reCalcAllColumns();
             this._emit();
@@ -214,6 +234,10 @@ export class FilterModel extends Disposable {
             throw new Error('[FilterModel] could not set criteria before a range is set!');
         }
 
+        if (this._getAllFilterColumns(true).some(([index, column]) => index !== col && !column.isSupported)) {
+            throw new Error('[FilterModel]: unsupported date group calendar.');
+        }
+
         if (!criteria) {
             this._removeCriteria(col);
             this._rebuildAlreadyFilteredOutRowsWithCache();
@@ -245,6 +269,18 @@ export class FilterModel extends Disposable {
         return this._filterColumnByIndex.get(index) ?? null;
     }
 
+    get hasUnsupportedCriteria(): boolean {
+        return this._getAllFilterColumns().some((column) => !column.isSupported);
+    }
+
+    canSetCriteria(col: number, criteria: Nullable<IFilterColumn>): boolean {
+        if (this._getAllFilterColumns(true).some(([index, column]) => index !== col && !column.isSupported)) {
+            return false;
+        }
+        const preparation = prepareFilterDateGroups(criteria?.filters, this._dateGroupContext);
+        return !preparation || preparation.status === 'ready';
+    }
+
     reCalc(): void {
         this._reCalcAllColumns();
         this._emit();
@@ -262,12 +298,15 @@ export class FilterModel extends Disposable {
     }
 
     private _reCalcAllColumns(): void {
+        if (this.hasUnsupportedCriteria) {
+            throw new Error('[FilterModel]: unsupported date group calendar.');
+        }
         this._alreadyFilteredOutRows = EMPTY();
         this._getAllFilterColumns().forEach((filterColumn) => filterColumn.__clearCache());
         this._reCalcWithNoCacheColumns();
     }
 
-    private _setCriteriaWithoutReCalc(col: number, criteria: IFilterColumn): void {
+    private _setCriteriaWithoutReCalc(col: number, criteria: IFilterColumn, allowUnsupported = false): void {
         const range = this._range;
         if (!range) {
             throw new Error('[FilterModel] could not set criteria before a range is set!');
@@ -287,14 +326,21 @@ export class FilterModel extends Disposable {
                 this.subUnitId,
                 this._worksheet,
                 criteria,
-                { getAlreadyFilteredOutRows: () => this._alreadyFilteredOutRows }
+                { getAlreadyFilteredOutRows: () => this._alreadyFilteredOutRows },
+                this._dateGroupContext
             );
-            filterColumn.setRangeAndColumn(range, col);
-
+            try {
+                filterColumn.setCriteria(criteria, allowUnsupported);
+                filterColumn.setRangeAndColumn(range, col);
+            } catch (error) {
+                filterColumn.dispose();
+                throw error;
+            }
             this._filterColumnByIndex.set(col, filterColumn);
+            return;
         }
 
-        filterColumn.setCriteria(criteria);
+        filterColumn.setCriteria(criteria, allowUnsupported);
     }
 
     private _removeCriteria(col: number): void {
@@ -342,6 +388,9 @@ interface IFilterColumnContext {
  * This is the filter criteria on a specific column.
  */
 export class FilterColumn extends Disposable {
+    private _dateGroupPreparation: DateGroupPreparation | undefined;
+    private readonly _dateGroupFormats = new Map<string, (serial: number) => boolean>();
+    private _hasLiteralValues = true;
     private _filteredOutRows: Nullable<Set<number>> = null;
     get filteredOutRows(): Readonly<Nullable<Set<number>>> { return this._filteredOutRows; }
 
@@ -363,7 +412,8 @@ export class FilterColumn extends Disposable {
          * A `FilterColumn` instance should not be created without a filter criteria.
          */
         private _criteria: IFilterColumn,
-        private readonly _filterColumnContext: IFilterColumnContext
+        private readonly _filterColumnContext: IFilterColumnContext,
+        private readonly _dateGroupContext?: IDateGroupContext
     ) {
         super();
     }
@@ -372,6 +422,8 @@ export class FilterColumn extends Disposable {
         super.dispose();
 
         this._filteredOutRows = null;
+        this._dateGroupFormats.clear();
+        this._dateGroupPreparation = undefined;
     }
 
     /**
@@ -379,6 +431,7 @@ export class FilterColumn extends Disposable {
      */
     __clearCache(): void {
         this._filteredOutRows = null;
+        this._dateGroupFormats.clear();
     }
 
     serialize(): IFilterColumn {
@@ -402,12 +455,17 @@ export class FilterColumn extends Disposable {
         this._column = column;
     }
 
-    setCriteria(criteria: IFilterColumn): void {
-        this._criteria = criteria;
-        this._generateFilterFn();
+    setCriteria(criteria: IFilterColumn, allowUnsupported = false): void {
+        this._generateFilterFn(criteria, allowUnsupported);
+        this._criteria = criteria.filters?.dateGroupItems !== undefined ? Tools.deepClone(criteria) : criteria;
 
         // clear cache
         this._filteredOutRows = null;
+        this._dateGroupFormats.clear();
+    }
+
+    get isSupported(): boolean {
+        return !this._dateGroupPreparation || this._dateGroupPreparation.status === 'ready';
     }
 
     getColumnData(): Readonly<IFilterColumn> {
@@ -426,6 +484,9 @@ export class FilterColumn extends Disposable {
     }
 
     calc(context: IFilterColumnContext): Readonly<Nullable<Set<number>>> {
+        if (!this.isSupported) {
+            throw new Error('[FilterColumn]: unsupported date group calendar.');
+        }
         if (!this._filterFn) {
             throw new Error('[FilterColumn] cannot calculate without a filter fn!');
         }
@@ -454,7 +515,7 @@ export class FilterColumn extends Disposable {
             }
 
             const filterResult = this._filterBy === FilterBy.VALUES
-                ? (this._filterFn as FilterFn)(extractPureTextFromCell(this._worksheet.getCell(row, col)))
+                ? (this._hasLiteralValues && (this._filterFn as FilterFn)(extractPureTextFromCell(this._worksheet.getCell(row, col)))) || this._matchesDateGroup(row, col)
                 : this._filterBy === FilterBy.COLORS
                     ? (this._filterFn as ColorFilterFn)(this._worksheet.getComposedCellStyle(row, col))
                     : (this._filterFn as FilterFn)(getFilterValueForConditionalFiltering(this._worksheet, row, col));
@@ -474,18 +535,69 @@ export class FilterColumn extends Disposable {
         return filteredOutRows;
     }
 
-    private _generateFilterFn(): void {
-        if (!this._criteria) {
-            return;
+    private _matchesDateGroup(row: number, col: number): boolean {
+        if (this._dateGroupPreparation?.status !== 'ready') {
+            return false;
         }
+        const cell = this._worksheet.getCellWithFilteredInterceptors(row, col, DATE_GROUP_VALUE_INTERCEPTOR_KEY, includeDateGroupValueInterceptor);
+        if (!cell || cell.p || cell.v == null || cell.v === '' ||
+            cell.t === CellValueType.STRING || cell.t === CellValueType.FORCE_STRING || cell.t === CellValueType.BOOLEAN) {
+            return false;
+        }
+        let serial = Number.NaN;
+        if (typeof cell.v === 'number') {
+            serial = cell.v;
+        } else if (cell.t === CellValueType.NUMBER && typeof cell.v === 'string' && cell.v.trim()) {
+            serial = Number(cell.v);
+        }
+        if (!Number.isFinite(serial)) {
+            return false;
+        }
+        const pattern = this._worksheet.getComposedCellStyle(row, col).n?.pattern;
+        if (!pattern) {
+            return false;
+        }
+        let acceptsFormat = this._dateGroupFormats.get(pattern);
+        if (!acceptsFormat) {
+            acceptsFormat = prepareDateGroupFilterFormat(pattern);
+            this._dateGroupFormats.set(pattern, acceptsFormat);
+        }
+        return acceptsFormat(serial) && this._dateGroupPreparation.matches(serial);
+    }
 
-        this._filterFn = generateFilterFn(this._criteria);
-        this._filterBy = this._criteria.filters
+    private _generateFilterFn(criteria: IFilterColumn, allowUnsupported: boolean): void {
+        const preparation = prepareFilterDateGroups(criteria.filters, this._dateGroupContext);
+        if (preparation?.status === 'invalid' || (preparation?.status === 'unsupported' && !allowUnsupported)) {
+            throw new Error(preparation.status === 'invalid' ? preparation.reason : 'unsupported-date-group-calendar');
+        }
+        const filterFn = generateFilterFn(criteria);
+        this._filterFn = filterFn;
+        this._dateGroupPreparation = preparation;
+        this._hasLiteralValues = !preparation || !!criteria.filters?.blank || !!criteria.filters?.filters?.length;
+        this._filterBy = criteria.filters
             ? FilterBy.VALUES
-            : this._criteria.colorFilters
+            : criteria.colorFilters
                 ? FilterBy.COLORS
                 : FilterBy.CONDITIONS;
     }
+}
+
+function prepareFilterDateGroups(filters: IFilters | undefined, context: IDateGroupContext | undefined): DateGroupPreparation | undefined {
+    if (filters?.dateGroupItems === undefined) {
+        return undefined;
+    }
+    const selection = { dateGroupItems: filters.dateGroupItems, calendarType: filters.calendarType };
+    const validation = validateDateGroupSelection(selection);
+    if (validation.status === 'invalid') {
+        return validation;
+    }
+    if (!filters.dateGroupItems.length) {
+        return undefined;
+    }
+    if (!context) {
+        return { status: 'invalid', reason: 'missing-date-system' };
+    }
+    return prepareDateGroupFilter(selection, context);
 }
 
 /**

@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import type { IMutation } from '@univerjs/core';
+import type { IMutation, Workbook } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import type { ITableFilterItem } from '../../types/type';
-import { CommandType } from '@univerjs/core';
+import { cloneTableFilter } from '../../models/table-filter';
 import { TableManager } from '../../models/table-manager';
 
 export interface ISetSheetTableParams {
@@ -36,12 +37,28 @@ export const SetSheetTableFilterMutation: IMutation<ISetSheetTableParams & { tab
         const { tableId, unitId, column, tableFilter } = params;
         const tableManager = accessor.get(TableManager);
         const table = tableManager.getTable(unitId, tableId);
-        tableManager.addFilter(unitId, tableId, column, tableFilter);
+        if (!table || (params.subUnitId !== undefined && params.subUnitId !== table.getSubunitId()) ||
+            !Number.isInteger(column) || column < 0 || column >= table.getColumnsCount()) {
+            return false;
+        }
+        const workbook = accessor.get(IUniverInstanceService).getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+        if (!workbook?.getSheetBySheetId(table.getSubunitId())) {
+            return false;
+        }
+        // Undo may restore a retained unsupported calendar together with its previously cached rows.
+        if (!table.getTableFilters().canSetColumnFilter(column, tableFilter, {
+            dateSystem: workbook.getDateSystem(),
+        }, params.filterOutRows !== undefined)) {
+            return false;
+        }
+        params.tableFilter = cloneTableFilter(tableFilter);
+        if (params.filterOutRows) {
+            table.getTableFilters().setFilterOutRows(params.filterOutRows);
+        }
+        tableManager.addFilter(unitId, tableId, column, params.tableFilter);
         if (table) {
             const tableFilters = table.getTableFilters();
-            if (params.filterOutRows) {
-                tableFilters.setFilterOutRows(params.filterOutRows);
-            } else {
+            if (!params.filterOutRows) {
                 params.filterOutRows = [...tableFilters.getFilterOutRows()];
             }
             params.subUnitId = table.getSubunitId();

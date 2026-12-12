@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Dependency, IWorkbookData, LocaleType } from '@univerjs/core';
+import type { Dependency, IWorkbookData, LocaleType, Workbook } from '@univerjs/core';
 import type {
     IInsertColCommandParams,
     IInsertRowCommandParams,
@@ -24,7 +24,18 @@ import type {
     IRemoveSheetCommandParams,
     ISetSelectionsOperationParams,
 } from '@univerjs/sheets';
-import { Direction, ICommandService, Inject, Injector, Plugin, RANGE_TYPE, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    CellValueType,
+    Direction,
+    ICommandService,
+    Inject,
+    Injector,
+    InterceptorEffectEnum,
+    Plugin,
+    RANGE_TYPE,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     InsertColByRangeCommand,
     InsertColCommand,
@@ -32,6 +43,7 @@ import {
     InsertRowByRangeCommand,
     InsertRowCommand,
     InsertRowMutation,
+    INTERCEPTOR_POINT,
     MoveColsCommand,
     MoveColsMutation,
     MoveRowsCommand,
@@ -70,6 +82,50 @@ describe('Test "Filter Interceptor"', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it('reads current numeric results while excluding display formatting and stale formula caches', () => {
+        const injector = univer.__getInjector();
+        const interceptors = injector.get(SheetInterceptorService);
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...testWorkbookDataFactory(),
+            id: 'current-date-values',
+        });
+        const worksheet = workbook.getSheetBySheetId('worksheetId')!;
+        const style = { n: { pattern: 'yyyy-mm-dd' } };
+        worksheet.getCellMatrix().setValue(0, 0, { v: 'Date' });
+        worksheet.getCellMatrix().setValue(1, 0, { f: '=DATE(2026,1,1)', v: 46023, t: CellValueType.NUMBER, s: style });
+        worksheet.getCellMatrix().setValue(2, 0, { f: '=DATE(2026,2,1)', v: 46054, t: CellValueType.NUMBER, s: style });
+        const values = interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            effect: InterceptorEffectEnum.Value,
+            priority: 100,
+            handler: (cell, location, next) => {
+                if (location.subUnitId === 'worksheetId' && location.col === 0 && location.row > 0) {
+                    return next({ ...cell, v: location.row === 1 ? 46054 : 46024, t: CellValueType.NUMBER, isInArrayFormulaRange: location.row === 2 });
+                }
+                return next(cell);
+            },
+        });
+        const display = interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            effect: InterceptorEffectEnum.Value,
+            displayOnly: true,
+            priority: 0,
+            handler: (cell, location, next) => location.subUnitId === 'worksheetId'
+                ? next({ ...cell, v: 'formatted-date', t: CellValueType.NUMBER })
+                : next(cell),
+        });
+        try {
+            expect(worksheet.getCell(2, 0)?.v).toBe('formatted-date');
+            const model = sheetsFilterService.ensureFilterModel('current-date-values', 'worksheetId');
+            model.setCriteria(2, null, true);
+            model.setRange({ startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 });
+            model.setCriteria(0, { colId: 0, filters: { dateGroupItems: [{ year: 2026, month: 1, dateTimeGrouping: 'month' }] } }, true);
+            expect([...model.filteredOutRows]).toEqual([1]);
+            expect(worksheet.getCellRaw(2, 0)?.v).toBe(46054);
+        } finally {
+            display.dispose();
+            values.dispose();
+        }
     });
 
     describe('Test "insert Command"', () => {

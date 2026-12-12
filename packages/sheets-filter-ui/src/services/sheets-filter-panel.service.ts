@@ -14,13 +14,20 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IRange, Nullable, Workbook } from '@univerjs/core';
-import type { FilterColumn, FilterModel, IFilterColumn, ISetSheetsFilterCriteriaCommandParams } from '@univerjs/sheets-filter';
+import type { IDateGroupItem, IDisposable, IRange, Nullable, Workbook } from '@univerjs/core';
+import type {
+    FilterColumn,
+    FilterModel,
+    IFilterColumn,
+    IFilters,
+    ISetSheetsFilterCriteriaCommandParams,
+} from '@univerjs/sheets-filter';
 import type { Observable } from 'rxjs';
 import {
     ColorKit,
     createIdentifier,
     Disposable,
+    getIntlLocaleTag,
     ICommandService,
     ILogService,
     Inject,
@@ -28,18 +35,31 @@ import {
     IUniverInstanceService,
     LocaleService,
     Quantity,
-    Tools,
     UniverInstanceType,
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { RefRangeService } from '@univerjs/sheets';
 import { FilterBy, SetSheetsFilterCriteriaCommand } from '@univerjs/sheets-filter';
-import { BehaviorSubject, combineLatest, map, merge, of, ReplaySubject, shareReplay, startWith, Subject, throttleTime } from 'rxjs';
+import { BehaviorSubject, combineLatest, map, of, ReplaySubject, shareReplay, throttleTime } from 'rxjs';
 import type { FilterOperator, IFilterConditionFormParams, IFilterConditionItem } from '../models/conditions';
+import type {
+    IDateGroupCandidate,
+    IDateGroupDraftValue,
+    IDateGroupSelectionAction,
+    IDateGroupSelectionDraft,
+} from './date-group-selection';
 import { FilterConditionItems } from '../models/conditions';
-import { statisticFilterByValueItems } from '../models/utils';
-import { getFilterTreeByValueItems, ISheetsGenerateFilterValuesService } from '../worker/generate-filter-values.service';
-import { areAllLeafNodesChecked, findObjectByKey, searchTree, updateLeafNodesCheckedStatus } from './util';
+import {
+    generateDateGroupFilterCandidates,
+    ISheetsGenerateFilterValuesService,
+} from '../worker/generate-filter-values.service';
+import {
+    applyDateGroupSelectionAction,
+    createDateGroupSelectionDraft,
+    getDateGroupSelectionState,
+    serializeDateGroupSelectionDraft,
+} from './date-group-selection';
+import { searchTree } from './util';
 
 export interface IFilterByValueItem {
     value: string;
@@ -61,6 +81,7 @@ export interface IFilterByValueWithTreeItem {
     leaf: boolean;
     originValues?: Set<string>;
     children?: IFilterByValueWithTreeItem[];
+    group?: IDateGroupItem;
 }
 
 export interface IFilterByColorItem {
@@ -107,12 +128,17 @@ export interface IFilterByModel extends IDisposable {
 export class SheetsFilterPanelService extends Disposable implements ISheetsFilterPanelService {
     private readonly _filterBy$ = new BehaviorSubject<FilterBy>(FilterBy.VALUES);
     readonly filterBy$ = this._filterBy$.asObservable();
-    get filterBy(): FilterBy { return this._filterBy$.getValue(); }
+    get filterBy(): FilterBy {
+        return this._filterBy$.getValue();
+    }
 
     private readonly _filterByModel$ = new ReplaySubject<Nullable<IFilterByModel>>(1);
     readonly filterByModel$ = this._filterByModel$.asObservable();
     private _filterByModel: Nullable<IFilterByModel> = null;
-    get filterByModel(): Nullable<IFilterByModel> { return this._filterByModel; }
+    get filterByModel(): Nullable<IFilterByModel> {
+        return this._filterByModel;
+    }
+
     private set filterByModel(model: Nullable<IFilterByModel>) {
         this._filterByModel = model;
         this._filterByModel$.next(model);
@@ -122,15 +148,21 @@ export class SheetsFilterPanelService extends Disposable implements ISheetsFilte
     readonly hasCriteria$ = this._hasCriteria$.asObservable();
 
     private _filterModel: Nullable<FilterModel> = null;
-    get filterModel() { return this._filterModel; }
+    get filterModel() {
+        return this._filterModel;
+    }
 
     private readonly _col$ = new BehaviorSubject<number>(-1);
     readonly col$ = this._col$.asObservable();
-    get col(): number { return this._col$.getValue(); }
+    get col(): number {
+        return this._col$.getValue();
+    }
 
     private _options: ISheetsFilterPanelOptions | undefined;
     private _setupVersion = 0;
-    get renderId(): string | undefined { return this._options?.renderId; }
+    get renderId(): string | undefined {
+        return this._options?.renderId;
+    }
 
     constructor(
         @Inject(Injector) private readonly _injector: Injector,
@@ -267,7 +299,7 @@ export class SheetsFilterPanelService extends Disposable implements ISheetsFilte
         const setupVersion = this._setupVersion;
         let filterByModel: ByValuesModel;
         try {
-            filterByModel = await ByValuesModel.fromFilterColumn(this._injector, filterModel, col, this._options?.getCachedColumnRows?.());
+            filterByModel = await ByValuesModel.fromFilterColumn(this._injector, filterModel, col, this._options?.getCachedColumnRows?.(), setupVersion);
         } catch (error) {
             if (setupVersion === this._setupVersion) {
                 this._logService.error(error);
@@ -392,11 +424,15 @@ export class ByConditionsModel extends Disposable implements IFilterByModel {
 
     private readonly _conditionItem$: BehaviorSubject<IFilterConditionItem>;
     readonly conditionItem$: Observable<IFilterConditionItem>;
-    get conditionItem(): IFilterConditionItem { return this._conditionItem$.getValue(); }
+    get conditionItem(): IFilterConditionItem {
+        return this._conditionItem$.getValue();
+    }
 
     private readonly _filterConditionFormParams$: BehaviorSubject<IFilterConditionFormParams>;
     readonly filterConditionFormParams$: Observable<IFilterConditionFormParams>;
-    get filterConditionFormParams(): IFilterConditionFormParams { return this._filterConditionFormParams$.getValue(); }
+    get filterConditionFormParams(): IFilterConditionFormParams {
+        return this._filterConditionFormParams$.getValue();
+    }
 
     constructor(
         private readonly _filterModel: FilterModel,
@@ -531,7 +567,8 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
         injector: Injector,
         filterModel: FilterModel,
         col: number,
-        cachedRows?: ReadonlyMap<number, ReadonlySet<number>>
+        cachedRows?: ReadonlyMap<number, ReadonlySet<number>>,
+        sourceVersion = 0
     ): Promise<ByValuesModel> {
         const univerInstanceService = injector.get(IUniverInstanceService);
         const localeService = injector.get(LocaleService);
@@ -539,127 +576,189 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
 
         const { unitId, subUnitId } = filterModel;
         const workbook = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-        if (!workbook) throw new Error(`[ByValuesModel]: Workbook not found for filter model with unitId: ${unitId}!`);
+        if (!workbook) {
+            throw new Error(`[ByValuesModel]: Workbook not found for filter model with unitId: ${unitId}!`);
+        }
 
         const worksheet = workbook?.getSheetBySheetId(subUnitId);
-        if (!worksheet) throw new Error(`[ByValuesModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`);
+        if (!worksheet) {
+            throw new Error(`[ByValuesModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`);
+        }
 
         const range = filterModel.getRange();
         const column = col;
         const filterColumn = filterModel.getFilterColumn(col);
         const filters = filterColumn?.getColumnData().filters;
-        const alreadyChecked = new Set(filters?.filters);
-        const blankChecked = !!(filters && filters.blank);
+        const columnState = filterColumn ? { filterBy: filterColumn.filterBy, filteredOutRowCount: filterColumn.filteredOutRows?.size ?? 0 } : null;
         const filteredOutRowsByOtherColumns = filterModel.getFilteredOutRowsExceptCol(col, cachedRows);
         const iterateRange: IRange = { ...range, startRow: range.startRow + 1, startColumn: column, endColumn: column };
 
-        let items: IFilterByValueWithTreeItem[];
-        let cache: Map<string, string[]> | undefined;
+        let candidates: IDateGroupCandidate<string>[];
         if (generateFilterValuesService) {
             const res = await generateFilterValuesService.getFilterValues({
                 unitId,
                 subUnitId,
                 filteredOutRowsByOtherColumns: Array.from(filteredOutRowsByOtherColumns),
-                filterColumn,
-                filters: !!filters,
-                blankChecked,
                 iterateRange,
-                alreadyChecked: Array.from(alreadyChecked),
+                dateSystem: workbook.getDateSystem(),
+                dateGroupItems: filters?.dateGroupItems,
+                sourceVersion,
             });
-            items = res.filterTreeItems;
-            cache = res.filterTreeMapCache;
+            if (res.sourceVersion !== sourceVersion) {
+                throw new Error('[ByValuesModel]: Filter candidate source changed.');
+            }
+            candidates = res.dateGroupCandidates;
         } else {
-            // the first row is filter header and should be added to options
-            const res = getFilterTreeByValueItems(
-                !!filters,
-                localeService,
-                iterateRange,
+            candidates = generateDateGroupFilterCandidates(
                 worksheet,
+                iterateRange,
                 filteredOutRowsByOtherColumns,
-                filterColumn,
-                alreadyChecked,
-                blankChecked,
-                workbook.getStyles()
+                { dateSystem: workbook.getDateSystem() },
+                filters?.dateGroupItems
             );
-            items = res.filterTreeItems;
-            cache = res.filterTreeMapCache;
         }
 
-        return injector.createInstance(ByValuesModel, filterModel, col, items, cache);
+        let value: IDateGroupDraftValue<string> = { values: [], all: true };
+        if (filters) {
+            value = {
+                values: [...(filters.filters ?? []), ...(filters.blank ? [''] : [])],
+                dateGroupItems: filters.dateGroupItems,
+                calendarType: filters.calendarType,
+            };
+        } else if (columnState && columnState.filterBy !== FilterBy.VALUES && columnState.filteredOutRowCount) {
+            value = { values: [] };
+        }
+        return injector.createInstance(ByValuesModel, filterModel, col, candidates, value, localeService);
     }
 
+    private _draft: IDateGroupSelectionDraft<string>;
     private readonly _rawFilterItems$: BehaviorSubject<IFilterByValueWithTreeItem[]>;
     readonly rawFilterItems$: Observable<IFilterByValueWithTreeItem[]>;
-    get rawFilterItems(): IFilterByValueWithTreeItem[] { return this._rawFilterItems$.getValue(); }
+    get rawFilterItems(): IFilterByValueWithTreeItem[] {
+        return this._rawFilterItems$.getValue();
+    }
 
     readonly filterItems$: Observable<IFilterByValueWithTreeItem[]>;
     private _filterItems: IFilterByValueWithTreeItem[] = [];
-    get filterItems() { return this._filterItems; }
+    get filterItems() {
+        return this._filterItems;
+    }
 
-    private _treeMapCache: Map<string, string[]>;
-    get treeMapCache() { return this._treeMapCache; }
+    private readonly _treeMapCache = new Map<string, string[]>();
+    get treeMapCache() {
+        return this._treeMapCache;
+    }
 
-    readonly canApply$: Observable<boolean>;
+    private readonly _canApply$ = new BehaviorSubject(true);
+    readonly canApply$ = this._canApply$.asObservable();
+    private readonly _searchString$ = new BehaviorSubject('');
+    readonly searchString$ = this._searchString$.asObservable();
+    get searchString() {
+        return this._searchString$.value;
+    }
 
-    private readonly _manuallyUpdateFilterItems$: Subject<IFilterByValueWithTreeItem[]>;
-
-    private readonly _searchString$: BehaviorSubject<string>;
-    readonly searchString$: Observable<string>;
+    get isDateGroupReadOnly(): boolean {
+        const { calendarType, dateGroupItems } = this._draft.value;
+        return !!dateGroupItems?.length && calendarType !== undefined && calendarType !== 'none' && calendarType !== 'gregorian';
+    }
 
     constructor(
         private readonly _filterModel: FilterModel,
         public col: number,
-        /**
-         * Filter items would remain unchanged after we create them,
-         * though data may change after.
-         */
-        items: IFilterByValueWithTreeItem[],
-        cache: Map<string, string[]>,
+        candidates: IDateGroupCandidate<string>[],
+        original: IDateGroupDraftValue<string>,
+        private readonly _localeService: LocaleService,
         @ICommandService private readonly _commandService: ICommandService
     ) {
         super();
-
-        this._treeMapCache = cache;
-        this._searchString$ = new BehaviorSubject<string>('');
-        this.searchString$ = this._searchString$.asObservable();
-
-        this._rawFilterItems$ = new BehaviorSubject<IFilterByValueWithTreeItem[]>(items);
+        this._draft = createDateGroupSelectionDraft(original, candidates);
+        this._rawFilterItems$ = new BehaviorSubject(this._projectCandidates(candidates));
         this.rawFilterItems$ = this._rawFilterItems$.asObservable();
-
-        this._manuallyUpdateFilterItems$ = new Subject<IFilterByValueWithTreeItem[]>();
-
-        this.filterItems$ = merge(
-            combineLatest([
-                this._searchString$.pipe(
-                    throttleTime(500, undefined, { leading: true, trailing: true }),
-                    startWith(void 0)
-                ),
-                this._rawFilterItems$,
-            ]).pipe(
-                map(([searchString, items]) => {
-                    if (!searchString) return items;
-
-                    const lowerSearchString = searchString.toLowerCase();
-                    const searchKeyWords = lowerSearchString.split(/\s+/).filter((s) => !!s);
-                    return searchTree(items, searchKeyWords);
-                })
-            ),
-            this._manuallyUpdateFilterItems$
-        ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
-
-        this.canApply$ = this.filterItems$.pipe(map((items) => {
-            const stat = statisticFilterByValueItems(items);
-            return stat.checked > 0;
-        }));
-
+        this.filterItems$ = combineLatest([
+            this._searchString$.pipe(throttleTime(500, undefined, { leading: true, trailing: true })),
+            this._rawFilterItems$,
+        ]).pipe(map(([text, items]) => text ? searchTree(items, text.toLowerCase().split(/\s+/).filter(Boolean)) : items), shareReplay({ bufferSize: 1, refCount: true }));
         this.disposeWithMe(this.filterItems$.subscribe((items) => this._filterItems = items));
+        this.disposeWithMe(this._localeService.localeChanged$.subscribe(() => {
+            this._rawFilterItems$.next(this._projectCandidates(this._draft.candidates));
+        }));
+        this._updateCanApply();
+    }
+
+    private _projectCandidates(candidates: readonly IDateGroupCandidate<string>[], path: string[] = []): IFilterByValueWithTreeItem[] {
+        const localeTag = getIntlLocaleTag(this._localeService.getCurrentLocale());
+        return candidates.filter((candidate) => candidate.hasData || (!this._draft.value.all &&
+            getDateGroupSelectionState(this._draft, candidate.key) !== 'unchecked')).map((candidate) => {
+            const nextPath = [...path, candidate.key];
+            this._treeMapCache.set(candidate.key, nextPath);
+            const group = candidate.group;
+            let title = candidate.literal || this._localeService.t('sheets-filter-ui.panel.empty');
+            if (group) {
+                switch (group.dateTimeGrouping) {
+                    case 'year':
+                        title = group.year.toLocaleString(localeTag, { useGrouping: false });
+                        break;
+                    case 'month':
+                        title = this._localeService.t(`sheets-filter-ui.date.${group.month}`);
+                        break;
+                    case 'day':
+                        title = group.day!.toLocaleString(localeTag);
+                        break;
+                    case 'hour':
+                        title = this._localeService.t('sheets-filter-ui.panel.date-hour', group.hour!.toLocaleString(localeTag));
+                        break;
+                    case 'minute':
+                        title = this._localeService.t('sheets-filter-ui.panel.date-minute', group.minute!.toLocaleString(localeTag));
+                        break;
+                    case 'second':
+                        title = this._localeService.t('sheets-filter-ui.panel.date-second', group.second!.toLocaleString(localeTag));
+                        break;
+                }
+            }
+            const children = candidate.children?.length ? this._projectCandidates(candidate.children, nextPath) : undefined;
+            return {
+                key: candidate.key,
+                title,
+                count: candidate.count,
+                group,
+                checked: getDateGroupSelectionState(this._draft, candidate.key) === 'checked',
+                leaf: !children?.length,
+                ...(candidate.literalValues ? { originValues: new Set(candidate.literalValues) } : {}),
+                ...(children ? { children } : {}),
+            };
+        }).sort((a, b) => {
+            if (a.group && b.group) {
+                return 0;
+            }
+            if (a.group) {
+                return -1;
+            }
+            if (b.group) {
+                return 1;
+            }
+            return a.title.localeCompare(b.title, localeTag, { numeric: true });
+        });
+    }
+
+    private _updateCanApply(): void {
+        this._canApply$.next(!this.isDateGroupReadOnly);
+    }
+
+    private _dispatch(action: IDateGroupSelectionAction): void {
+        if (this._disposed || (this.isDateGroupReadOnly && action.kind !== 'all')) {
+            return;
+        }
+        this._draft = applyDateGroupSelectionAction(this._draft, action);
+        this._rawFilterItems$.next(this._projectCandidates(this._draft.candidates));
+        this._updateCanApply();
     }
 
     override dispose(): void {
         super.dispose();
-        this._manuallyUpdateFilterItems$.complete();
+        this._canApply$.complete();
         this._rawFilterItems$.complete();
         this._searchString$.complete();
+        this._treeMapCache.clear();
     }
 
     deltaCol(offset: number): void {
@@ -670,112 +769,113 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
         this._searchString$.next(str);
     }
 
-    onCheckAllToggled(checked: boolean) {
-        const items = Tools.deepClone(this._filterItems);
-        items.forEach((item) => updateLeafNodesCheckedStatus(item, checked));
-        this._manuallyUpdateFilterItems(items);
+    private _searchDomainKeys(items: IFilterByValueWithTreeItem[], onlyChecked: boolean, insideMatch = false): string[] {
+        const keywords = this.searchString.toLowerCase().split(/\s+/).filter(Boolean);
+        return items.flatMap((item) => {
+            const matches = insideMatch || !keywords.length || keywords.some((keyword) => item.title.toLowerCase().includes(keyword) ||
+                Array.from(item.originValues ?? []).some((value) => value.toLowerCase().includes(keyword)));
+            if (matches && (!onlyChecked || item.checked)) {
+                return [item.key];
+            }
+            return this._searchDomainKeys(item.children ?? [], onlyChecked, matches);
+        });
     }
 
-    /**
-     * Toggle a filter item.
-     */
-    onFilterCheckToggled(item: IFilterByValueWithTreeItem): void {
-        const items = Tools.deepClone(this._filterItems);
-        const changedItem = findObjectByKey(items, item.key);
-        if (!changedItem) {
+    onCheckAllToggled(checked: boolean): void {
+        if (!this.searchString) {
+            this._dispatch({ kind: checked ? 'all' : 'clear' });
             return;
         }
-        const allLeafChecked = areAllLeafNodesChecked(changedItem);
-        updateLeafNodesCheckedStatus(changedItem, !allLeafChecked);
-        this._manuallyUpdateFilterItems(items);
+        const keys = this._searchDomainKeys(this._filterItems, false);
+        this._toggleKeys(keys, checked);
     }
 
-    onFilterOnly(itemKeys: string[]) {
-        const items = Tools.deepClone(this._filterItems);
-        items.forEach((item) => updateLeafNodesCheckedStatus(item, false));
-        itemKeys.forEach((key) => {
-            const changedItem = findObjectByKey(items, key);
-            if (changedItem) {
-                updateLeafNodesCheckedStatus(changedItem, true);
-            }
-        });
-        this._manuallyUpdateFilterItems(items);
+    private _toggleKeys(keys: string[], checked: boolean): void {
+        if (this._disposed || this.isDateGroupReadOnly) {
+            return;
+        }
+        this._dispatch({ kind: 'set', keys, checked });
     }
 
-    private _manuallyUpdateFilterItems(items: IFilterByValueWithTreeItem[]): void {
-        this._manuallyUpdateFilterItems$.next(items);
+    onFilterCheckToggled(item: IFilterByValueWithTreeItem): void {
+        if (this._disposed) {
+            return;
+        }
+        const changed = this._draft.index.get(item.key);
+        if (!changed) {
+            return;
+        }
+        if (this.searchString) {
+            const projected = findTreeItem(this._filterItems, item.key);
+            const keys = this._searchDomainKeys(projected ? [projected] : [], false);
+            const checked = !keys.every((key) => getDateGroupSelectionState(this._draft, key) === 'checked');
+            this._toggleKeys(keys, checked);
+            return;
+        }
+        this._dispatch({ kind: 'toggle', key: item.key });
     }
 
-    // expose method here to let the panel change filter items
+    onFilterOnly(itemKeys: string[]): void {
+        const keys = this.searchString
+            ? itemKeys.flatMap((key) => {
+                const item = findTreeItem(this._filterItems, key);
+                return this._searchDomainKeys(item ? [item] : [], false);
+            })
+            : itemKeys;
+        this._dispatch({ kind: 'replaceSearch', keys });
+    }
 
-    // #region ByValuesModel apply methods
+    applySearchSelection(append: boolean): void {
+        this._dispatch({ kind: append ? 'appendSearch' : 'replaceSearch', keys: this._searchDomainKeys(this._filterItems, true) });
+    }
+
     clear(): Promise<boolean> {
         if (this._disposed) {
             return Promise.resolve(false);
         }
-
-        return this.applyCriteria({
-            unitId: this._filterModel.unitId,
-            subUnitId: this._filterModel.subUnitId,
-            col: this.col,
-            criteria: null,
-        } as ISetSheetsFilterCriteriaCommandParams);
+        return this.applyCriteria({ unitId: this._filterModel.unitId, subUnitId: this._filterModel.subUnitId, col: this.col, criteria: null });
     }
 
-    /**
-     * Apply the filter condition to the target filter column.
-     */
     async apply(): Promise<boolean> {
         if (this._disposed) {
             return false;
         }
-
-        const statistics = statisticFilterByValueItems(this._filterItems);
-        const { checked, checkedItems } = statistics;
-        const rawFilterItems = this.rawFilterItems;
-        let rawFilterCount = 0;
-        for (const item of rawFilterItems) {
-            rawFilterCount += item.count;
+        if (!this._draft.dirty) {
+            return true;
         }
-
-        const noChecked = checked === 0;
-        const allChecked = statistics.checked === rawFilterCount;
-
-        const criteria: IFilterColumn = { colId: this.col };
-        if (noChecked) {
-            throw new Error('[ByValuesModel]: no checked items!');
-        } else if (allChecked) {
-            return this.applyCriteria({
-                unitId: this._filterModel.unitId,
-                subUnitId: this._filterModel.subUnitId,
-                col: this.col,
-                criteria: null,
-            } as ISetSheetsFilterCriteriaCommandParams);
-        } else {
-            criteria.filters = {};
-
-            const nonEmptyItems = checkedItems.filter((item) => item.key !== 'empty');
-            if (nonEmptyItems.length > 0) {
-                criteria.filters = {
-                    filters: nonEmptyItems.flatMap((item) => item.originValues ? Array.from(item.originValues) : [item.title]),
-                };
-            }
-
-            const hasEmpty = nonEmptyItems.length !== checkedItems.length;
-            if (hasEmpty) {
-                criteria.filters.blank = true;
-            }
+        const value = serializeDateGroupSelectionDraft(this._draft);
+        if (value.all) {
+            return this.clear();
         }
-
-        return this.applyCriteria({
-            unitId: this._filterModel.unitId,
-            subUnitId: this._filterModel.subUnitId,
-            col: this.col,
-            criteria,
-        } as ISetSheetsFilterCriteriaCommandParams);
+        const filters: IFilters = {};
+        const literals = value.values.filter((literal) => literal !== '');
+        if (literals.length) {
+            filters.filters = literals;
+        }
+        if (value.values.includes('')) {
+            filters.blank = true;
+        }
+        if (value.dateGroupItems?.length) {
+            filters.dateGroupItems = value.dateGroupItems.map((item) => ({ ...item }));
+        }
+        if (value.calendarType !== undefined) {
+            filters.calendarType = value.calendarType;
+        }
+        return this.applyCriteria({ unitId: this._filterModel.unitId, subUnitId: this._filterModel.subUnitId, col: this.col, criteria: { colId: this.col, filters } });
     }
+}
 
-    // #endregion
+function findTreeItem(items: IFilterByValueWithTreeItem[], key: string): IFilterByValueWithTreeItem | undefined {
+    for (const item of items) {
+        if (item.key === key) {
+            return item;
+        }
+        const child = findTreeItem(item.children ?? [], key);
+        if (child) {
+            return child;
+        }
+    }
+    return undefined;
 }
 
 // #endregion
@@ -813,10 +913,14 @@ export class ByColorsModel extends Disposable implements IFilterByModel {
 
         const { unitId, subUnitId } = filterModel;
         const workbook = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-        if (!workbook) throw new Error(`[ByColorsModel]: Workbook not found for filter model with unitId: ${unitId}!`);
+        if (!workbook) {
+            throw new Error(`[ByColorsModel]: Workbook not found for filter model with unitId: ${unitId}!`);
+        }
 
         const worksheet = workbook?.getSheetBySheetId(subUnitId);
-        if (!worksheet) throw new Error(`[ByColorsModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`);
+        if (!worksheet) {
+            throw new Error(`[ByColorsModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`);
+        }
 
         const range = filterModel.getRange();
         const column = col;
@@ -867,11 +971,15 @@ export class ByColorsModel extends Disposable implements IFilterByModel {
 
     private readonly _cellFillColors$: BehaviorSubject<IFilterByColorItem[]>;
     readonly cellFillColors$: Observable<IFilterByColorItem[]>;
-    get cellFillColors(): IFilterByColorItem[] { return this._cellFillColors$.getValue(); }
+    get cellFillColors(): IFilterByColorItem[] {
+        return this._cellFillColors$.getValue();
+    }
 
     private readonly _cellTextColors$: BehaviorSubject<IFilterByColorItem[]>;
     readonly cellTextColors$: Observable<IFilterByColorItem[]>;
-    get cellTextColors(): IFilterByColorItem[] { return this._cellTextColors$.getValue(); }
+    get cellTextColors(): IFilterByColorItem[] {
+        return this._cellTextColors$.getValue();
+    }
 
     constructor(
         private readonly _filterModel: FilterModel,

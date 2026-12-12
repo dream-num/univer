@@ -17,6 +17,7 @@
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import {
     CellValueType,
+    DateSystem,
     FilterSelectionMode,
     getRecordValueKey,
     InterceptorEffectEnum,
@@ -28,7 +29,12 @@ import {
 import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TableColumnFilterTypeEnum } from '../../../types/enum';
-import { compileTableRecordFilter, getTableRecordValue } from '../record-filter';
+import {
+    cloneTableRecordFilter,
+    compileTableRecordFilter,
+    createTableDateGroupReader,
+    getTableRecordValue,
+} from '../record-filter';
 
 function createWorkbookData(): IWorkbookData {
     return {
@@ -113,6 +119,65 @@ describe('record-filter', () => {
         expect(numberKey).not.toBe(stringKey);
     });
 
+    it('compiles date groups with explicit context and keeps typed literals independent', () => {
+        const filter = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [{ type: RecordValueType.Number, value: 45292 }, { type: RecordValueType.Blank }],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        } as const;
+        const matches = compileTableRecordFilter(filter as never, { dateSystem: DateSystem.Date1900 });
+        expect(matches({ type: RecordValueType.Date, value: 45293 })).toBe(true);
+        expect(matches({ type: RecordValueType.Number, value: 45293 })).toBe(false);
+        expect(matches({ type: RecordValueType.Number, value: 45292 })).toBe(true);
+        expect(matches({ type: RecordValueType.String, value: '45292' })).toBe(false);
+        expect(matches({ type: RecordValueType.Blank })).toBe(true);
+        expect(matches({ type: RecordValueType.Boolean, value: true })).toBe(false);
+        expect(matches({ type: RecordValueType.Error, value: '#N/A' })).toBe(false);
+        expect(() => compileTableRecordFilter(filter as never)).toThrow();
+        const epoch = compileTableRecordFilter({
+            ...filter,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'day', year: 1904, month: 1, day: 1 }],
+        } as never, { dateSystem: DateSystem.Date1904 });
+        expect(epoch({ type: RecordValueType.Date, value: 0 })).toBe(true);
+    });
+
+    it('uses current serial separately from the legacy record value and respects ineligibility', () => {
+        const matches = compileTableRecordFilter({
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [{ type: RecordValueType.Date, value: 45323 }],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        }, { dateSystem: DateSystem.Date1900 });
+        expect(matches({ type: RecordValueType.Number, value: 45324 }, 45292)).toBe(true);
+        expect(matches({ type: RecordValueType.Date, value: 45292 }, null)).toBe(false);
+        expect(matches({ type: RecordValueType.Date, value: 45323 }, null)).toBe(true);
+    });
+
+    it('clones unsupported calendars without execution context and rejects exclusion groups', () => {
+        const filter = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+            calendarType: 'japan',
+        } as const;
+        const clone = cloneTableRecordFilter(filter as never);
+        expect(clone).toEqual(filter);
+        clone.dateGroupItems![0] = { ...clone.dateGroupItems![0], month: 2 };
+        expect(filter.dateGroupItems[0].month).toBe(1);
+        expect(() => compileTableRecordFilter(filter as never, { dateSystem: DateSystem.Date1900 })).toThrow();
+        expect(() => cloneTableRecordFilter({ ...filter, mode: FilterSelectionMode.Exclude } as never)).toThrow();
+        const legacy = compileTableRecordFilter({
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Exclude,
+            values: [],
+            dateGroupItems: [],
+        });
+        expect(legacy({ type: RecordValueType.Number, value: 1 })).toBe(true);
+    });
+
     it('uses the computed numeric value from an array-origin cell interceptor', () => {
         univer = new Univer();
         const injector = univer.__getInjector();
@@ -133,6 +198,35 @@ describe('record-filter', () => {
             type: 'number',
             value: 99,
         });
+    });
+
+    it('reads date group serials from current values while excluding display-only interceptors', () => {
+        univer = new Univer({ locale: LocaleType.EN_US });
+        const injector = univer.__getInjector();
+        injector.add([SheetInterceptorService]);
+        const interceptors = injector.get(SheetInterceptorService);
+        interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: 100,
+            effect: InterceptorEffectEnum.Value,
+            handler: (cell, location, next) => next({
+                ...cell,
+                v: location.row === 8 ? 45323 : cell?.v,
+                isInArrayFormulaRange: location.row === 8,
+            }),
+        });
+        interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: 50,
+            effect: InterceptorEffectEnum.Value,
+            displayOnly: true,
+            handler: (cell, _location, next) => next({ ...cell, v: 'formatted' }),
+        });
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
+        const sheet = workbook.getSheetBySheetId('sheet-1')!;
+        const readSerial = createTableDateGroupReader(sheet);
+        expect(readSerial(8, 0)).toBe(45323);
+        expect(sheet.getCellRaw(8, 0)?.v).toBe(45292);
+        expect(readSerial(0, 0)).toBeNull();
+        expect(readSerial(10, 0)).toBeNull();
     });
 
     it('rejects malformed modes and typed values instead of accepting every row', () => {

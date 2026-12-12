@@ -162,13 +162,15 @@ function MobileSheetsFilterPanelContent() {
     }
 
     async function clearFilter() {
-        await filterByModel?.clear();
-        await closePanel();
+        if (await filterByModel?.clear() && panelService.filterByModel === filterByModel) {
+            await closePanel();
+        }
     }
 
     async function applyFilter() {
-        await filterByModel?.apply();
-        await closePanel();
+        if (await filterByModel?.apply() && panelService.filterByModel === filterByModel) {
+            await closePanel();
+        }
     }
 
     function goBack() {

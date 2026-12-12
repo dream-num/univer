@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { LocaleService } from '@univerjs/core';
+import { getIntlLocaleTag, LocaleService } from '@univerjs/core';
 import { Input, resetButtonClassName, Tree } from '@univerjs/design';
 import { CloseIcon, SearchIcon } from '@univerjs/icons';
 import { useDependency, useObservable } from '@univerjs/ui';
@@ -39,6 +39,7 @@ function extractCheckedKeys(items: IFilterByValueWithTreeItem[]): string[] {
 export function MobileFilterByValue(props: { model: ByValuesModel }) {
     const { model } = props;
     const localeService = useDependency(LocaleService);
+    const localeTag = getIntlLocaleTag(localeService.getCurrentLocale());
     const [searching, setSearching] = useState(false);
     const searchText = useObservable(model.searchString$, '', true);
     const items = useObservable(model.filterItems$, [], true);
@@ -60,6 +61,7 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
                             autoFocus
                             className="univer-flex-1"
                             value={searchText}
+                            aria-label={searchLabel}
                             placeholder={searchLabel}
                             onChange={(value) => model.setSearchString(value)}
                             size="small"
@@ -95,6 +97,7 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
                     </button>
                 )}
             </div>
+            {model.isDateGroupReadOnly && <p dir="auto" role="note">{localeService.t<LocaleKey>('sheets-filter-ui.panel.unsupported-calendar')}</p>}
             <div className="univer-min-h-0 univer-flex-1 univer-px-1 univer-py-2">
                 <Tree
                     data={items}
@@ -106,13 +109,14 @@ export function MobileFilterByValue(props: { model: ByValuesModel }) {
                     treeNodeClassName="univer-h-12 univer-text-base univer-text-gray-900 dark:!univer-text-gray-0"
                     attachRender={(item) => (
                         <span
+                            dir="auto"
                             className="
                               univer-flex univer-flex-1 univer-justify-end univer-px-1 univer-text-sm
                               univer-tabular-nums univer-text-gray-500
                               dark:!univer-text-gray-300
                             "
                         >
-                            {`(${item.count})`}
+                            {`(${(item.count ?? 0).toLocaleString(localeTag)})`}
                         </span>
                     )}
                 />

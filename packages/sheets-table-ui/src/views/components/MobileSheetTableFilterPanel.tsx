@@ -57,6 +57,7 @@ import { FilterByEnum } from '../../types';
 import { MobileSheetTableColorFilterPanel } from './MobileSheetTableColorFilterPanel';
 import { MobileSheetTableConditionPanel } from './MobileSheetTableConditionPanel';
 import { MobileSheetTableItemsFilterPanel } from './MobileSheetTableItemsFilterPanel';
+import { TableDateGroupFilterPanel } from './TableDateGroupFilterPanel';
 import { getInitConditionInfo } from './util';
 
 const FILTER_BY_OPTIONS: Array<{ label: LocaleKey; value: FilterByEnum }> = [
@@ -112,6 +113,7 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
             : items.data.map((item) => item.valueKey ?? item.title)
     ));
     const [selectAllRequested, setSelectAllRequested] = useState(false);
+    const [dateDraft, setDateDraft] = useState(() => tableUiService.createDateGroupDraft(unitId, subUnitId, tableId, columnIndex));
     const [conditionInfo, setConditionInfo] = useState<IConditionInfo>(
         () => getInitConditionInfo(tableFilter) as IConditionInfo
     );
@@ -125,7 +127,9 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
     const editable = permissionService.getPermissionPoint(new WorkbookEditablePermission(unitId).id)?.value;
 
     function closePanel() {
-        sheetsTableComponentController.closeFilterPanel();
+        if (sheetsTableComponentController.getCurrentTableFilterInfo() === tableFilterPanelInfo) {
+            sheetsTableComponentController.closeFilterPanel();
+        }
     }
 
     async function applySort(ascending: boolean) {
@@ -190,16 +194,25 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
     }
 
     async function applyFilter() {
+        if (sheetsTableComponentController.getCurrentTableFilterInfo() !== tableFilterPanelInfo) {
+            return;
+        }
         let filter: ITableFilterItem | undefined;
         if (detailFilterBy === FilterByEnum.Items) {
-            filter = tableUiService.createItemFilter(
-                unitId,
-                tableId,
-                columnIndex,
-                items,
-                checkedItemSet,
-                selectAllRequested
-            );
+            filter = dateDraft.legacyExclude
+                ? tableUiService.createItemFilter(
+                    unitId,
+                    tableId,
+                    columnIndex,
+                    items,
+                    checkedItemSet,
+                    selectAllRequested
+                )
+                : tableUiService.serializeDateGroupDraft(dateDraft);
+            if (!dateDraft.legacyExclude && !dateDraft.reselected && !dateDraft.selection.dirty && panelProps.currentFilterBy === FilterByEnum.Items) {
+                closePanel();
+                return;
+            }
         } else if (detailFilterBy === FilterByEnum.Color) {
             const cellFillColors = colors.cellFillColors.filter((item) => item.checked).map((item) => item.color);
             const cellTextColors = colors.cellTextColors.filter((item) => item.checked).map((item) => item.color);
@@ -240,6 +253,7 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
 
     function openDetail(filterBy: FilterByEnum) {
         if (filterBy === FilterByEnum.Items) {
+            setDateDraft(tableUiService.createDateGroupDraft(unitId, subUnitId, tableId, columnIndex));
             setCheckedItemSet(new Set(
                 tableFilter?.filterType === TableColumnFilterTypeEnum.manual || tableFilter?.filterType === TableColumnFilterTypeEnum.record
                     ? checkedItems
@@ -319,13 +333,15 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
                     )}
                 >
                     {detailFilterBy === FilterByEnum.Items && (
-                        <MobileSheetTableItemsFilterPanel
-                            items={items}
-                            checkedItemSet={checkedItemSet}
-                            setCheckedItemSet={setCheckedItemSet}
-                            onSelectAllChange={setSelectAllRequested}
-                            onItemChange={() => setSelectAllRequested(false)}
-                        />
+                        <TableDateGroupFilterPanel draft={dateDraft} onChange={setDateDraft} mobile>
+                            <MobileSheetTableItemsFilterPanel
+                                items={items}
+                                checkedItemSet={checkedItemSet}
+                                setCheckedItemSet={setCheckedItemSet}
+                                onSelectAllChange={setSelectAllRequested}
+                                onItemChange={() => setSelectAllRequested(false)}
+                            />
+                        </TableDateGroupFilterPanel>
                     )}
                     {detailFilterBy === FilterByEnum.Color && (
                         <MobileSheetTableColorFilterPanel colors={colors} onChange={setColors} />

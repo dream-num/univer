@@ -97,7 +97,7 @@ export class SheetsFilterService extends Disposable {
             throw new Error(`[SheetsFilterService]: could not create "FilterModel" on a non-existing worksheet ${subUnitId}!`);
         }
 
-        const filterModel = new FilterModel(unitId, subUnitId, worksheet);
+        const filterModel = new FilterModel(unitId, subUnitId, worksheet, { dateSystem: workbook.getDateSystem() });
         this._cacheFilterModel(unitId, subUnitId, filterModel);
         return filterModel;
     }
@@ -279,7 +279,7 @@ export class SheetsFilterService extends Disposable {
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)!;
         Object.keys(json).forEach((worksheetId: WorksheetID) => {
             const autoFilter = json[worksheetId]!;
-            const filterModel = FilterModel.deserialize(unitId, worksheetId, workbook.getSheetBySheetId(worksheetId)!, autoFilter);
+            const filterModel = FilterModel.deserialize(unitId, worksheetId, workbook.getSheetBySheetId(worksheetId)!, autoFilter, { dateSystem: workbook.getDateSystem() });
             this._cacheFilterModel(unitId, worksheetId, filterModel);
         });
     }

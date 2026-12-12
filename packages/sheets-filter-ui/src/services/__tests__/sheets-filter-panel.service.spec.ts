@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IOperation, IWorkbookData, Workbook } from '@univerjs/core';
+import type { IDateGroupItem, IOperation, IWorkbookData, Workbook } from '@univerjs/core';
 import type { IInsertColMutationParams } from '@univerjs/sheets';
 import type { IEditorBridgeServiceVisibleParam } from '@univerjs/sheets-ui';
 import {
@@ -30,15 +30,19 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { InsertColMutation } from '@univerjs/sheets';
-import { CustomFilterOperator, FilterBy, SheetsFilterService, UniverSheetsFilterPlugin } from '@univerjs/sheets-filter';
+import {
+    CustomFilterOperator,
+    FilterBy,
+    SHEET_FILTER_SNAPSHOT_ID,
+    SheetsFilterService,
+    UniverSheetsFilterPlugin,
+} from '@univerjs/sheets-filter';
 import { afterEach, beforeEach, describe, expect, it, vitest } from 'vitest';
 import type { IOpenFilterPanelOperationParams } from '../../commands/operations/sheets-filter.operation';
 import type { IFilterConditionFormParams } from '../../models/conditions';
+import type { IGeneratedFilterValues, IGenerateFilterValuesParams } from '../../worker/generate-filter-values.service';
 import type { IFilterByValueWithTreeItem } from '../sheets-filter-panel.service';
 import {
-    E_ITEMS,
-    ITEMS,
-    ITEMS_WITH_EMPTY,
     WithCustomFilterModelFactory,
     WithMergedCellFilterFactory,
     WithMultiEmptyCellsModelFactory,
@@ -47,8 +51,11 @@ import {
     WithValuesFilterModelFactory,
 } from '../../__tests__/data';
 import { CloseFilterPanelOperation, OpenFilterPanelOperation } from '../../commands/operations/sheets-filter.operation';
+import enUS from '../../locale/en-US';
+import frFR from '../../locale/fr-FR';
 import { FilterConditionItems } from '../../models/conditions';
 import { ExtendCustomFilterOperator } from '../../models/extended-operators';
+import { ISheetsGenerateFilterValuesService } from '../../worker/generate-filter-values.service';
 import {
     ByColorsModel,
     ByConditionsModel,
@@ -120,7 +127,9 @@ function createSheetsFilterPanelServiceTestBed(workbookData: IWorkbookData) {
         }
     }
 
-    get(LocaleService).load({});
+    get(LocaleService).load({ [LocaleType.EN_US]: enUS });
+    get(LocaleService).setLocale(LocaleType.EN_US);
+    get(LocaleService).setDirection('ltr');
 
     univer.registerPlugin(UniverSheetsFilterPlugin);
     univer.registerPlugin(SheetsFilterPanelTestPlugin);
@@ -211,6 +220,114 @@ describe('test "SheetsFilterPanelService"', () => {
         sheetsFilterPanelService.terminate();
         await awaitTime(0);
         expect(sheetsFilterPanelService.filterByModel).toBeNull();
+    });
+
+    it('applies a month group without expanding current literals or inferring all', async () => {
+        prepare(withDateGroups());
+        const filterModel = sheetsFilterService.activeFilterModel!;
+        sheetsFilterPanelService.setupCol(filterModel, 0);
+        await awaitTime(0);
+        const model = sheetsFilterPanelService.filterByModel as ByValuesModel;
+        model.onCheckAllToggled(false);
+        model.onFilterCheckToggled({ key: 'date:month:2024-1' } as IFilterByValueWithTreeItem);
+        const locale = get(LocaleService);
+        locale.load({ [LocaleType.FR_FR]: frFR });
+        locale.setLocale(LocaleType.FR_FR);
+        expect(model.rawFilterItems[0].children![0].title).toBe('Jan');
+        expect(await model.apply()).toBe(true);
+        expect(filterModel.getFilterColumn(0)!.getColumnData().filters).toEqual({
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        });
+        expect([...filterModel.filteredOutRows]).toEqual([3]);
+    });
+
+    it('preserves original groups on search and unchanged confirmation, including zero-member groups', async () => {
+        const groups: IDateGroupItem[] = [
+            { dateTimeGrouping: 'month', year: 2024, month: 1 },
+            { dateTimeGrouping: 'month', year: 2030, month: 3 },
+        ];
+        prepare(withDateGroups(groups));
+        const filterModel = sheetsFilterService.activeFilterModel!;
+        const before = filterModel.getFilterColumn(0)!.getColumnData();
+        sheetsFilterPanelService.setupCol(filterModel, 0);
+        await awaitTime(0);
+        const model = sheetsFilterPanelService.filterByModel as ByValuesModel;
+        model.setSearchString('no matching data');
+        expect(await model.apply()).toBe(true);
+        expect(filterModel.getFilterColumn(0)!.getColumnData()).toEqual(before);
+        model.setSearchString('');
+        model.onCheckAllToggled(false);
+        sheetsFilterPanelService.terminate();
+        expect(filterModel.getFilterColumn(0)!.getColumnData()).toEqual(before);
+        expect(await model.apply()).toBe(false);
+    });
+
+    it('ignores candidate RPC results after switching the source or closing the panel', async () => {
+        prepare(WithValuesFilterModelFactory());
+        const requests: { params: IGenerateFilterValuesParams; resolve: (value: IGeneratedFilterValues) => void }[] = [];
+        univer.__getInjector().add([ISheetsGenerateFilterValuesService, { useValue: {
+            getFilterValues: (params: IGenerateFilterValuesParams) => new Promise<IGeneratedFilterValues>((resolve) => requests.push({ params, resolve })),
+        } }]);
+        const filterModel = sheetsFilterService.activeFilterModel!;
+        sheetsFilterPanelService.setupCol(filterModel, 0);
+        sheetsFilterPanelService.setupCol(filterModel, 1);
+        requests[1].resolve({ sourceVersion: requests[1].params.sourceVersion, dateGroupCandidates: [
+            { key: 'value:latest', literal: 'latest', count: 1, hasData: true },
+        ] });
+        await awaitTime(0);
+        const latest = sheetsFilterPanelService.filterByModel as ByValuesModel;
+        expect(latest.col).toBe(1);
+        expect(latest.rawFilterItems[0].title).toBe('latest');
+        requests[0].resolve({ sourceVersion: requests[0].params.sourceVersion, dateGroupCandidates: [] });
+        await awaitTime(0);
+        expect(sheetsFilterPanelService.filterByModel).toBe(latest);
+        sheetsFilterPanelService.setupCol(filterModel, 0);
+        sheetsFilterPanelService.terminate();
+        requests[2].resolve({ sourceVersion: requests[2].params.sourceVersion, dateGroupCandidates: [] });
+        await awaitTime(0);
+        expect(sheetsFilterPanelService.filterByModel).toBeNull();
+    });
+
+    it('limits search ancestor toggles to the matching month and replaces hidden selections only explicitly', async () => {
+        vitest.useFakeTimers();
+        try {
+            prepare(withDateGroups([
+                { dateTimeGrouping: 'month', year: 2024, month: 1 },
+                { dateTimeGrouping: 'month', year: 2030, month: 3 },
+            ]));
+            const filterModel = sheetsFilterService.activeFilterModel!;
+            sheetsFilterPanelService.setupCol(filterModel, 0);
+            await tick();
+            const model = sheetsFilterPanelService.filterByModel as ByValuesModel;
+            model.setSearchString('January');
+            await tick(600);
+            model.onFilterCheckToggled({ key: 'date:year:2024' } as IFilterByValueWithTreeItem);
+            model.onCheckAllToggled(true);
+            model.applySearchSelection(false);
+            expect(await model.apply()).toBe(true);
+            expect(filterModel.getFilterColumn(0)!.getColumnData().filters).toEqual({
+                dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+            });
+            expect([...filterModel.filteredOutRows]).toEqual([3]);
+        } finally {
+            vitest.useRealTimers();
+        }
+    });
+
+    it('distinguishes an explicitly empty positive selection from clearing the column filter', async () => {
+        prepare(withDateGroups());
+        const filterModel = sheetsFilterService.activeFilterModel!;
+        sheetsFilterPanelService.setupCol(filterModel, 0);
+        await awaitTime(0);
+        const model = sheetsFilterPanelService.filterByModel as ByValuesModel;
+        model.onCheckAllToggled(false);
+        expect(await model.apply()).toBe(true);
+        expect([...filterModel.filteredOutRows]).toEqual([1, 2, 3]);
+        expect(filterModel.getFilterColumn(0)).not.toBeNull();
+        model.onCheckAllToggled(true);
+        expect(await model.apply()).toBe(true);
+        expect(filterModel.getFilterColumn(0)).toBeNull();
+        expect([...filterModel.filteredOutRows]).toEqual([]);
     });
 
     describe('test filter by conditions', () => {
@@ -456,7 +573,8 @@ describe('test "SheetsFilterPanelService"', () => {
             expect(sheetsFilterPanelService.filterBy).toBe(FilterBy.VALUES);
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
             expect(filterByModel instanceof ByValuesModel).toBeTruthy();
-            expect(filterByModel.filterItems).toEqual(ITEMS);
+            expect(countLeafNodesByCheckedStatus(filterByModel.filterItems, true)).toBe(10);
+            expect(filterByModel.filterItems[0].group).toEqual({ dateTimeGrouping: 'year', year: 2022 });
         });
 
         it('should initialize with blank content', async () => {
@@ -472,7 +590,8 @@ describe('test "SheetsFilterPanelService"', () => {
             expect(sheetsFilterPanelService.filterBy).toBe(FilterBy.VALUES);
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
             expect(filterByModel instanceof ByValuesModel).toBeTruthy();
-            expect(filterByModel.filterItems).toEqual(ITEMS_WITH_EMPTY);
+            expect(getAllLeafNodes(filterByModel.filterItems).filter((item) => item.checked).map((item) => item.title).sort())
+                .toEqual(['(empty)', '1']);
         });
 
         it('should count empty cells', async () => {
@@ -489,13 +608,13 @@ describe('test "SheetsFilterPanelService"', () => {
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
             expect(filterByModel instanceof ByValuesModel).toBeTruthy();
             const filterItems = filterByModel.filterItems;
-            const emptyItem = filterItems.find((item) => item.key === 'empty');
-            expect(emptyItem).toEqual({
-                title: 'sheets-filter-ui.panel.empty',
+            const emptyItem = filterItems.find((item) => item.key === 'value:empty');
+            expect(emptyItem).toMatchObject({
+                title: '(empty)',
                 count: 4,
                 leaf: true,
                 checked: true,
-                key: 'empty',
+                key: 'value:empty',
             });
         });
 
@@ -513,36 +632,28 @@ describe('test "SheetsFilterPanelService"', () => {
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
             expect(filterByModel instanceof ByValuesModel).toBeTruthy();
             const filterItems = filterByModel.filterItems;
-            expect(filterItems).toEqual([
+            expect(filterItems.map(({ title, count, checked }) => ({ title, count, checked })).sort((a, b) => a.title.localeCompare(b.title))).toEqual([
                 {
                     title: 'a',
-                    leaf: true,
                     checked: true,
-                    key: 'a',
                     count: 1,
                 },
                 {
                     title: 'b',
-                    leaf: true,
                     checked: true,
-                    key: 'b',
                     count: 1,
                 },
                 {
                     title: 'c',
-                    leaf: true,
                     checked: true,
-                    key: 'c',
                     count: 1,
                 },
                 {
-                    title: 'sheets-filter-ui.panel.empty',
+                    title: '(empty)',
                     count: 3,
-                    leaf: true,
                     checked: true,
-                    key: 'empty',
                 },
-            ]);
+            ].sort((a, b) => a.title.localeCompare(b.title)));
         });
 
         it('merged cell should use value of the top left corner', async () => {
@@ -559,29 +670,23 @@ describe('test "SheetsFilterPanelService"', () => {
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
             expect(filterByModel instanceof ByValuesModel).toBeTruthy();
             const filterItems = filterByModel.filterItems;
-            expect(filterItems).toEqual([
+            expect(filterItems.map(({ title, count, checked }) => ({ title, count, checked })).sort((a, b) => a.title.localeCompare(b.title))).toEqual([
                 {
                     title: '3',
-                    leaf: true,
                     checked: true,
-                    key: '3',
                     count: 2,
                 },
                 {
                     title: 'e',
-                    leaf: true,
                     checked: true,
-                    key: 'e',
                     count: 1,
                 },
                 {
-                    title: 'sheets-filter-ui.panel.empty',
+                    title: '(empty)',
                     count: 3,
-                    leaf: true,
                     checked: true,
-                    key: 'empty',
                 },
-            ]);
+            ].sort((a, b) => a.title.localeCompare(b.title)));
         });
 
         it('should update the filter items when toggle checked status', async () => {
@@ -595,10 +700,10 @@ describe('test "SheetsFilterPanelService"', () => {
             await tick();
 
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
-            filterByModel.onFilterOnly([ITEMS[5].key]);
+            filterByModel.onFilterOnly([filterByModel.filterItems.find((item) => item.title === 'Michael Jackson King of Pop')!.key]);
             expect(filterByModel.filterItems[0].checked).toBeFalsy();
             expect(filterByModel.filterItems[1].checked).toBeFalsy();
-            expect(filterByModel.filterItems[5].checked).toBeTruthy();
+            expect(filterByModel.filterItems.find((item) => item.title === 'Michael Jackson King of Pop')!.checked).toBe(true);
 
             filterByModel.onCheckAllToggled(true);
             expect(countLeafNodesByCheckedStatus(filterByModel.filterItems, true)).toBe(10);
@@ -618,10 +723,10 @@ describe('test "SheetsFilterPanelService"', () => {
             await tick();
 
             const filterByModel = sheetsFilterPanelService.filterByModel as ByValuesModel;
-            filterByModel.onFilterCheckToggled(ITEMS[0]);
+            filterByModel.onFilterCheckToggled(filterByModel.filterItems[0]);
             expect(filterByModel.filterItems[0].checked).toBeFalsy();
 
-            filterByModel.onFilterOnly([ITEMS[5].key]);
+            filterByModel.onFilterOnly([filterByModel.filterItems.find((item) => item.title === 'Michael Jackson King of Pop')!.key]);
             expect(await filterByModel.apply()).toBeTruthy();
 
             const filterModel = sheetsFilterService.activeFilterModel;
@@ -653,7 +758,7 @@ describe('test "SheetsFilterPanelService"', () => {
 
                 filterByModel.setSearchString('e');
                 vitest.advanceTimersByTime(600);
-                expect(filterByModel.filterItems).toEqual(E_ITEMS);
+                expect(filterByModel.filterItems.map((item) => item.title)).toEqual(['2022', 'Michael', 'Michael Jackson King of Pop']);
             });
 
             it('should toggle all applied to searched results', async () => {
@@ -763,4 +868,19 @@ function WithColorFilterModelFactory(): IWorkbookData {
             },
         ],
     };
+}
+
+function withDateGroups(groups?: IDateGroupItem[]): IWorkbookData {
+    const data = WithValuesFilterModelFactory();
+    data.sheets.sheet1.cellData = {
+        0: { 0: { v: 'Date' } },
+        1: { 0: { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+        2: { 0: { v: 45293, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+        3: { 0: { v: 45323, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+    };
+    data.resources = [{ name: SHEET_FILTER_SNAPSHOT_ID, data: JSON.stringify({ sheet1: {
+        ref: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 0 },
+        filterColumns: groups ? [{ colId: 0, filters: { dateGroupItems: groups } }] : [],
+    } }) }];
+    return data;
 }

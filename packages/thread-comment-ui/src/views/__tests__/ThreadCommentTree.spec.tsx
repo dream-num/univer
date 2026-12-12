@@ -689,7 +689,14 @@ describe('ThreadCommentTree', () => {
         expect(container.querySelector('blockquote')?.textContent).toBe('Owner · root');
     });
 
-    it.each([false, true])('keeps the next reply after a delayed send (host handled: %s)', async (handled) => {
+    it.each([
+        { handled: false, remount: true, target: 'second', text: 'Second answer' },
+        { handled: true, remount: true, target: 'second', text: 'Second answer' },
+        { handled: false, remount: false, target: 'second', text: 'Second answer' },
+        { handled: true, remount: false, target: 'second', text: 'Second answer' },
+        { handled: false, remount: false, target: 'root', text: 'Second answer' },
+        { handled: true, remount: false, target: 'second', text: 'First answer' },
+    ])('keeps "$text" targeting $target after a delayed send (remount $remount, handled $handled)', async ({ handled, remount, target, text }) => {
         const bed = createTreeTestBed();
         addRootComment(bed.threadCommentModel, createComment({ id: 'root' }));
         bed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({ id: 'second', parentId: 'root', threadId: 'root' }));
@@ -721,22 +728,27 @@ describe('ThreadCommentTree', () => {
         await selectReply(container, 'root');
         act(() => getOnlyEditor(bed).replaceText('First answer'));
         act(() => getButton(container!, REPLY_LABEL).click());
-        rendered.rerender(thread(false));
-        rendered.rerender(thread(true));
-        await selectReply(container, 'second');
-        act(() => getOnlyEditor(bed).replaceText('Second answer'));
+        if (remount) {
+            rendered.rerender(thread(false));
+            rendered.rerender(thread(true));
+        }
+        if (target !== 'root') {
+            await selectReply(container, target);
+        }
+        act(() => getOnlyEditor(bed).replaceText(text));
         await act(async () => {
             release();
             await waitForTreeRefresh();
         });
-        expect(container.querySelector('[data-reply-to-comment-id="second"]')).toBeTruthy();
+        expect(getOnlyEditor(bed).getDocumentData().body?.dataStream).toBe(`${text}\r\n`);
+        expect(container.querySelector(`[data-reply-to-comment-id="${target}"]`)).toBeTruthy();
         await act(async () => {
             getButton(container!, REPLY_LABEL).click();
             await waitForTreeRefresh();
         });
         expect(TestState.addedComments.map(({ replyToCommentId, text }) => [replyToCommentId, text.dataStream])).toEqual([
             ['root', 'First answer\r\n'],
-            ['second', 'Second answer\r\n'],
+            [target, `${text}\r\n`],
         ]);
     });
 

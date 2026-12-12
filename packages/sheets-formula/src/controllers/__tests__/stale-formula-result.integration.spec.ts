@@ -141,8 +141,8 @@ describe('stale formula results (issue #8186)', () => {
         univer.registerPlugin(UniverSheetsFormulaPlugin);
         const api = FUniver.newAPI(univer);
         const sheet = api.createWorkbook(createWorkbookData(cellData)).getActiveSheet();
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+        const initial = api.getFormula().onCalculationResultApplied(10_000);
         return { injector, api, sheet, commandService: injector.get(ICommandService), initial };
     }
 
@@ -154,12 +154,11 @@ describe('stale formula results (issue #8186)', () => {
         expect(sheet.getRange('C4').getValue()).toBe(50);
 
         const gate = createCalculationGate(injector, 3, 2);
-        const applied = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B4').setValue(60);
         await withTimeout(gate.paused, 'calculation did not pause');
         clearFormula(commandService, 3, 2);
         gate.release();
-        await applied;
+        await api.getFormula().onCalculationResultApplied(10_000);
         await settle();
 
         expect(sheet.getRange('C4').getValue()).toBeNull();
@@ -175,12 +174,11 @@ describe('stale formula results (issue #8186)', () => {
         expect(sheet.getRange('C7:C8').getValues()).toEqual([[0.25], [50]]);
 
         const gate = createCalculationGate(injector, 6, 2);
-        const applied = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B5').setValue(1);
         await withTimeout(gate.paused, 'calculation did not pause');
         clearFormula(commandService, 6, 2);
         gate.release();
-        await applied;
+        await api.getFormula().onCalculationResultApplied(10_000);
         await settle();
 
         expect(sheet.getRange('C7:C8').getValues()).toEqual([[null], [null]]);
@@ -198,12 +196,11 @@ describe('stale formula results (issue #8186)', () => {
         expect(sheet.getRange('C8').getValue()).toBe(99);
 
         const gate = createCalculationGate(injector, 6, 2);
-        const applied = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B5').setValue(1);
         await withTimeout(gate.paused, 'calculation did not pause');
         clearFormula(commandService, 6, 2);
         gate.release();
-        await applied;
+        await api.getFormula().onCalculationResultApplied(10_000);
         await settle();
 
         expect(sheet.getRange('C7').getValue()).toBeNull();
@@ -216,9 +213,8 @@ describe('stale formula results (issue #8186)', () => {
         });
         await initial;
 
-        const applied = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B4').setValue(70);
-        await applied;
+        await api.getFormula().onCalculationResultApplied(10_000);
 
         expect(sheet.getRange('C4').getValue()).toBe(70);
     });
@@ -231,9 +227,8 @@ describe('stale formula results (issue #8186)', () => {
         });
         await initial;
 
-        const applied = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B5').setValue(1);
-        await applied;
+        await api.getFormula().onCalculationResultApplied(10_000);
 
         expect(sheet.getRange('C7:C8').getValues()).toEqual([[1], [50]]);
     });

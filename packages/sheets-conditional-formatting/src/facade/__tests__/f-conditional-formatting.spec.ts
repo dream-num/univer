@@ -341,9 +341,8 @@ describe('Test conditional formatting facade', () => {
         expect(registeredFormula?.cfId).toBe('cf-1');
         expect(registeredFormula?.formulaText).toBe('=VALUE($A1)<=3');
 
-        const waitForResult = formula.onCalculationResultApplied();
-
         await commandService.executeCommand(SetFormulaCalculationStartMutation.id, {}, { onlyLocal: true });
+        const waitForResult = formula.onCalculationResultApplied();
         await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.START_CALCULATION,

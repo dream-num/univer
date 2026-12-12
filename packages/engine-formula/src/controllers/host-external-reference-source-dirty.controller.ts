@@ -18,6 +18,7 @@ import type { ICommandInfo, IExecutionOptions } from '@univerjs/core';
 import { Disposable, ICommandService, Inject } from '@univerjs/core';
 import { OtherFormulaMarkDirty } from '../commands/mutations/formula.mutation';
 import { HostExternalReferenceModel } from '../models/host-external-reference.model';
+import { FormulaCalculationSessionService } from '../services/formula/formula-calculation-session.service';
 import { RegisterOtherFormulaService } from '../services/register-other-formula.service';
 
 const SET_RANGE_VALUES_MUTATION_ID = 'sheet.mutation.set-range-values';
@@ -27,7 +28,8 @@ export class HostExternalReferenceSourceDirtyController extends Disposable {
     constructor(
         @ICommandService commandService: ICommandService,
         @Inject(HostExternalReferenceModel) model: HostExternalReferenceModel,
-        @Inject(RegisterOtherFormulaService) otherFormulaService: RegisterOtherFormulaService
+        @Inject(RegisterOtherFormulaService) otherFormulaService: RegisterOtherFormulaService,
+        @Inject(FormulaCalculationSessionService) session: FormulaCalculationSessionService
     ) {
         super();
         this.disposeWithMe(commandService.onCommandExecuted((command: ICommandInfo, options?: IExecutionOptions) => {
@@ -37,7 +39,11 @@ export class HostExternalReferenceSourceDirtyController extends Disposable {
 
             const dirty = getDependentHostFormulaDirtyMap(model, otherFormulaService, sourceUnitId);
             if (Object.keys(dirty).length > 0) {
-                queueMicrotask(() => commandService.executeCommand(OtherFormulaMarkDirty.id, dirty, { onlyLocal: true }));
+                session.scheduleFormulaRegistration(() => {
+                    if (!this._disposed) {
+                        return commandService.executeCommand(OtherFormulaMarkDirty.id, dirty, { onlyLocal: true });
+                    }
+                });
             }
         }));
     }

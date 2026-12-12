@@ -15,7 +15,6 @@
  */
 
 import type { IConditionalFormattingIcon } from '@univerjs/sheets-conditional-formatting';
-import { clsx } from '@univerjs/design';
 import {
     ArrowDownIcon,
     ArrowRightIcon,
@@ -117,7 +116,7 @@ export function ConditionalFormattingPresetIcon({ icon, className }: { icon?: IC
     return (
         <Icon
             aria-hidden="true"
-            className={clsx(className, colors?.white && '[&_[fill=white]]:univer-fill-current')}
+            className={className}
             style={{ color: colors?.black ?? 'black' }}
             extend={{ colorChannel1: colors?.['#E5E5E5'] ?? '#E5E5E5' }}
         />

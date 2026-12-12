@@ -24,11 +24,12 @@ import type {
     Workbook,
     Worksheet,
 } from '@univerjs/core';
+import { RANGE_TYPE, Rectangle, selectionToArray, Tools } from '@univerjs/core';
 import type { ISelectionWithStyle } from '../../../basics/selection';
 import type { ISetSelectionsOperationParams } from '../../operations/selection.operation';
-import { RANGE_TYPE, Rectangle, selectionToArray, Tools } from '@univerjs/core';
 import {
-    IgnoreRangeThemeInterceptorKey,
+    ConditionalFormattingInterceptorId,
+    CopyRangeStylesInterceptorKey,
     RangeThemeInterceptorId,
 } from '../../../services/sheet-interceptor/interceptor-const';
 import { SetSelectionsOperation } from '../../operations/selection.operation';
@@ -246,7 +247,9 @@ export function createRangeIteratorWithSkipFilteredRows(sheet: Worksheet) {
     };
 }
 
-const ignoreRangeThemeInterceptorFilter = (interceptor: IInterceptor<unknown, unknown>) => interceptor.id !== RangeThemeInterceptorId;
+// Range themes and conditional formatting are reapplied from their own ranges after insertion.
+const copyRangeStylesFilter = (interceptor: IInterceptor<unknown, unknown>) =>
+    interceptor.id !== RangeThemeInterceptorId && interceptor.id !== ConditionalFormattingInterceptorId;
 
 /**
  * Copy the styles of a range of cells to another range. Used for insert row and insert column.
@@ -271,8 +274,8 @@ export function copyRangeStyles(
     for (let row = startRow; row <= endRow; row++) {
         for (let column = startColumn; column <= endColumn; column++) {
             const cell = isRow ?
-                worksheet.getCellWithFilteredInterceptors(sourceRangeIndex, column, IgnoreRangeThemeInterceptorKey, ignoreRangeThemeInterceptorFilter)
-                : worksheet.getCellWithFilteredInterceptors(row, sourceRangeIndex, IgnoreRangeThemeInterceptorKey, ignoreRangeThemeInterceptorFilter);
+                worksheet.getCellWithFilteredInterceptors(sourceRangeIndex, column, CopyRangeStylesInterceptorKey, copyRangeStylesFilter)
+                : worksheet.getCellWithFilteredInterceptors(row, sourceRangeIndex, CopyRangeStylesInterceptorKey, copyRangeStylesFilter);
 
             if (!cell || !cell.s) {
                 continue;
@@ -317,8 +320,8 @@ export function copyRangeStylesWithoutBorder(
     for (let row = startRow; row <= endRow; row++) {
         for (let column = startColumn; column <= endColumn; column++) {
             const cell = isRow
-                ? worksheet.getCellWithFilteredInterceptors(styleRowOrColumn, column, IgnoreRangeThemeInterceptorKey, ignoreRangeThemeInterceptorFilter)
-                : worksheet.getCellWithFilteredInterceptors(row, styleRowOrColumn, IgnoreRangeThemeInterceptorKey, ignoreRangeThemeInterceptorFilter);
+                ? worksheet.getCellWithFilteredInterceptors(styleRowOrColumn, column, CopyRangeStylesInterceptorKey, copyRangeStylesFilter)
+                : worksheet.getCellWithFilteredInterceptors(row, styleRowOrColumn, CopyRangeStylesInterceptorKey, copyRangeStylesFilter);
 
             if (!cell || !cell.s) {
                 continue;

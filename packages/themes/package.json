@@ -62,6 +62,6 @@
     },
     "devDependencies": {
         "@univerjs-infra/shared": "workspace:*",
-        "tsrs": "7.1.0-beta.tsrs6"
+        "tsrs": "7.1.0-rc.3"
     }
 }

@@ -168,7 +168,6 @@ export {
     getSheetObject,
     getTransformCoord,
 } from './controllers/utils/component-tools';
-export { virtualizeDiscreteRanges } from './controllers/utils/range-tools';
 export { matchedSelectionByRowColIndex as checkInHeaderRanges } from './controllers/utils/selections-tools';
 export { useHighlightRange } from './hooks/use-highlight-range';
 export {

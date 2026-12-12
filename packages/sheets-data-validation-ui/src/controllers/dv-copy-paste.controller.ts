@@ -29,9 +29,9 @@ import {
 } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { getSheetCommandTarget, rangeToDiscreteRange } from '@univerjs/sheets';
+import { getSheetCommandTarget, rangeToDiscreteRange, virtualizeDiscreteRanges } from '@univerjs/sheets';
 import { DATA_VALIDATION_PLUGIN_NAME, getDataValidationDiffMutations, SheetDataValidationModel } from '@univerjs/sheets-data-validation';
-import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE, virtualizeDiscreteRanges } from '@univerjs/sheets-ui';
+import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 
 interface ICopyInfoType {
     rules: Map<string, IRange[]>;

@@ -43,7 +43,6 @@ import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { COPY_TYPE, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCfUiTestBed, TestSheetClipboardService } from '../../__tests__/create-cf-ui-test-bed';
-import { ConditionalFormattingFormulaRefRangeController } from '../cf-formula-ref-range.controller';
 import { ConditionalFormattingCopyPasteController } from '../cf.copy-paste.controller';
 
 describe('ConditionalFormattingCopyPasteController', () => {
@@ -61,9 +60,7 @@ describe('ConditionalFormattingCopyPasteController', () => {
             const inj = app.__getInjector();
             inj.get(IUniverInstanceService).focusUnit('book');
             inj.add([ISheetClipboardService, { useClass: TestSheetClipboardService as never }]);
-            inj.add([ConditionalFormattingFormulaRefRangeController]);
             inj.add([ConditionalFormattingCopyPasteController]);
-            inj.get(ConditionalFormattingFormulaRefRangeController);
             inj.get(ConditionalFormattingCopyPasteController);
             const commands = inj.get(ICommandService);
             const model = inj.get(ConditionalFormattingRuleModel);
@@ -177,6 +174,50 @@ describe('ConditionalFormattingCopyPasteController', () => {
                         { ranges: [target], stopIfTrue: true, rule: { value: 'skip' } },
                         { ranges: [target], stopIfTrue: true, rule: { value: expected } },
                     ]);
+            }
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('isolates each out-of-bounds reference when pasting across the top edge', () => {
+        const bed = createCfUiTestBed();
+        try {
+            bed.injector.add([LexerTreeBuilder]);
+            bed.injector.add([ConditionalFormattingCopyPasteController]);
+            bed.injector.get(ConditionalFormattingCopyPasteController);
+            const owner = { unitId: bed.unitId, subUnitId: bed.subUnitId };
+            const source = { startRow: 2, endRow: 4, startColumn: 2, endColumn: 2 };
+            const formula = '=A1+$B2>0';
+            bed.commandService.syncExecuteCommand(AddConditionalRuleMutation.id, {
+                ...owner,
+                rule: {
+                    cfId: 'source',
+                    ranges: [source],
+                    stopIfTrue: true,
+                    rule: { type: CFRuleType.highlightCell, subType: CFSubRuleType.formula, style: {}, value: formula },
+                },
+            });
+            const hook = bed.getClipboardHook()!;
+            hook.onBeforeCopy(bed.unitId, bed.subUnitId, source);
+            const changes = hook.onPasteCells(
+                { ...owner, range: { rows: [2, 3, 4], cols: [2] } },
+                { ...owner, range: { rows: [0, 1, 2], cols: [5] } },
+                null,
+                { copyType: COPY_TYPE.COPY, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE }
+            );
+            for (const side of ['redos', 'undos', 'redos'] as const) {
+                for (const mutation of changes[side]) {
+                    bed.commandService.syncExecuteCommand(mutation.id, mutation.params as object);
+                }
+                const rules = bed.ruleModel.getSubunitRules(bed.unitId, bed.subUnitId)!;
+                expect(rules.find((rule) => rule.cfId === 'source')).toMatchObject({ ranges: [source], rule: { value: formula } });
+                const pasted = rules.filter((rule) => rule.cfId !== 'source').sort((a, b) => a.ranges[0].startRow - b.ranges[0].startRow);
+                const values = side === 'undos' ? [] : ['=#REF!+#REF!>0', '=#REF!+$B1>0', '=D1+$B2>0'];
+                expect(pasted).toMatchObject(values.map((value, row) => ({
+                    ranges: [{ startRow: row, endRow: row, startColumn: 5, endColumn: 5 }],
+                    rule: { value },
+                })));
             }
         } finally {
             bed.univer.dispose();

@@ -20,7 +20,7 @@ import { Subject } from 'rxjs';
 import { bufferTime, filter, map } from 'rxjs/operators';
 import type { BaseCalculateUnit, IContext } from './calculate-unit-v2/base-calculate-unit';
 import type { IConditionFormattingRule } from './type';
-import { CFRuleType, CFSubRuleType } from '../base/const';
+import { CFRuleType } from '../base/const';
 import { ConditionalFormattingFormulaService } from '../services/conditional-formatting-formula.service';
 import { ColorScaleCalculateUnit } from './calculate-unit-v2/color-scale-calculate-unit';
 import { DataBarCalculateUnit } from './calculate-unit-v2/data-bar-calculate-unit';
@@ -57,7 +57,6 @@ export class ConditionalFormattingViewModel extends Disposable {
     ) {
         super();
         this._initRuleListener();
-        this._handleCustomFormulasSeparately();
         this._initCFFormulaListener();
     }
 
@@ -122,13 +121,12 @@ export class ConditionalFormattingViewModel extends Disposable {
      * @param {boolean} [isNeedResetPreComputingCache]
      */
     private _markRuleDirtyAtOnce = (unitId: string, subUnitId: string, cfId: string, isNeedResetPreComputingCache: boolean = true) => {
+        // Buffered changes can arrive after the workbook has been unloaded.
+        const managers = this._calculateUnitManagers.get(unitId);
+        if (!managers) return;
         this._cellCache.clear();
         if (isNeedResetPreComputingCache) {
-            const _calculateUnitManagers = this._ensureCalculateUnitManager(unitId, subUnitId);
-            const calculateUnit = _calculateUnitManagers.get(cfId);
-            if (calculateUnit) {
-                calculateUnit.resetPreComputingCache();
-            }
+            managers.get(subUnitId)?.get(cfId)?.resetPreComputingCache();
         }
 
         this._markDirty$.next({
@@ -176,25 +174,15 @@ export class ConditionalFormattingViewModel extends Disposable {
         super.dispose();
     }
 
-    clearCache() {
-        this._calculateUnitManagers.clear();
+    clearCache(unitId?: string) {
+        if (unitId === undefined) {
+            this._calculateUnitManagers.clear();
+        } else {
+            this._calculateUnitManagers.delete(unitId);
+            this._conditionalFormattingFormulaService.removeUnit(unitId);
+        }
         this._cellCache.clear();
         this._cacheClear$.next();
-    }
-
-    private _handleCustomFormulasSeparately() {
-        this.disposeWithMe(
-            this._conditionalFormattingRuleModel.$ruleChange.subscribe((e) => {
-                if (e.type === 'set') {
-                    const { unitId, subUnitId } = e;
-                    const oldRule = e.oldRule!;
-                    // If the range of a custom formula is modified,then the cached formulas must be cleared and recalculated.
-                    if (oldRule.rule.type === CFRuleType.highlightCell && oldRule.rule.subType === CFSubRuleType.formula) {
-                        this._conditionalFormattingFormulaService.deleteCache(unitId, subUnitId, oldRule.cfId);
-                    }
-                }
-            })
-        );
     }
 
     private _initRuleListener() {

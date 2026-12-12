@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'Ответить',
+            showOriginal: 'Показать исходный комментарий',
+            backToReply: 'Вернуться к ответу',
             deletedComment: 'Удалённый комментарий',
             markResolved: 'Отметить как решённое',
             markUnresolved: 'Отметить как нерешённое',

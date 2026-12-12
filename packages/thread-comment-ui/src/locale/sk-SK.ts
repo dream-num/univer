@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'Odpovedať',
+            showOriginal: 'Zobraziť pôvodný komentár',
+            backToReply: 'Späť na odpoveď',
             deletedComment: 'Odstránený komentár',
             markResolved: 'Označiť ako vyriešené',
             markUnresolved: 'Označiť ako nevyriešené',

@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: '返信',
+            showOriginal: '元のコメントを表示',
+            backToReply: '返信に戻る',
             deletedComment: '削除されたコメント',
             markResolved: '解決済みにする',
             markUnresolved: '未解決にする',

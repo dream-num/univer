@@ -857,12 +857,28 @@ describe('ThreadCommentTree', () => {
             personId: 'owner',
             text: { dataStream: 'Reply from tree\r\n' },
         });
-        expect(container.querySelector('[data-reply-to-comment-id="second"]')?.textContent).toContain('second');
+        const quote = container.querySelector<HTMLElement>('[data-reply-to-comment-id="second"]')!;
+        expect(quote.textContent).toContain('second');
+        const jump = quote.querySelector<HTMLButtonElement>('[data-reply-jump]')!;
+        const target = container.querySelector<HTMLElement>('[data-comment-id="second"]')!;
+        const first = container.querySelector<HTMLElement>('[data-comment-id="first"]')!;
+        target.scrollIntoView = vi.fn();
+        jump.scrollIntoView = vi.fn();
+        const rect = jump.getBoundingClientRect();
+        vi.spyOn(jump, 'getBoundingClientRect').mockReturnValueOnce({ ...rect, top: 500 }).mockReturnValue(rect);
+        act(() => jump.click());
+        expect(target.scrollIntoView).toHaveBeenLastCalledWith(expect.objectContaining({ block: 'center' }));
+        expect(target.dataset.replyHighlight).toBe('true');
+        expect(first.dataset.replyHighlight).toBeUndefined();
+        act(() => target.querySelector<HTMLButtonElement>('[data-reply-return]')!.click());
+        expect(jump.scrollIntoView).toHaveBeenCalledOnce();
+        expect(target.dataset.replyHighlight).toBeUndefined();
         await act(async () => {
             testBed.threadCommentModel.deleteComment(UNIT_ID, SHEET_ID, 'second');
             await waitForTreeRefresh();
         });
         expect(container.querySelector('[data-reply-to-comment-id="second"]')?.textContent).toBe('thread-comment-ui.item.deletedComment');
+        expect(container.querySelector('[data-reply-jump]')).toBeNull();
         expect(container.textContent).toContain('Reply from tree');
         expect(TestState.addedComments).toHaveLength(1);
         expect(TestState.addedComments[0].parentId).toBe('root-thread');

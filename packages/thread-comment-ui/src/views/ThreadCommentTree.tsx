@@ -43,11 +43,11 @@ import { ComponentManager, UI_PLUGIN_CONFIG_KEY, useConfigValue, useDependency, 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { debounceTime, map, of, startWith } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
-import type { IThreadCommentItemFooterProps, IThreadCommentLinkProps } from './thread-comment-host';
+import type { IThreadCommentItemFooterProps, IThreadCommentLinkProps, IThreadCommentReplyAttachmentProps } from './thread-comment-host';
 import type { IThreadCommentEditorInstance, ThreadCommentEditor } from './ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { transformDocument2TextNodes, transformTextNodes2Document } from './thread-comment-editor/util';
-import { THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT } from './thread-comment-host';
+import { THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT, THREAD_COMMENT_REPLY_ATTACHMENT_COMPONENT } from './thread-comment-host';
 import { getThreadCommentEditorId } from './thread-comment-tree/util';
 import { ThreadCommentEditorSlot } from './ThreadCommentEditor';
 import { renderCommentLinks } from './ThreadCommentLink';
@@ -86,6 +86,9 @@ export interface IThreadCommentTreeProps {
 export interface IThreadCommentItemProps {
     item: IThreadComment;
     replyTarget?: IThreadComment;
+    onLocate?: LocateReply;
+    highlighted?: boolean;
+    onReturn?: () => void;
     hideReply?: boolean;
     unitId: string;
     subUnitId: string;
@@ -104,19 +107,78 @@ export interface IThreadCommentItemProps {
     EditorComponent: typeof ThreadCommentEditor;
 }
 
+type LocateReply = (id: string, origin: HTMLButtonElement) => void;
+
+function useReplyNavigation(scroller: React.RefObject<HTMLDivElement | null>, editorId: string) {
+    const [highlight, setHighlight] = useState<{ id: string; editorId: string }>();
+    const [back, setBack] = useState<{ id: string; editorId: string; origin: HTMLButtonElement }>();
+
+    if (back && back.editorId !== editorId) {
+        setBack(undefined);
+    }
+    if (highlight && highlight.editorId !== editorId) {
+        setHighlight(undefined);
+    }
+
+    useEffect(() => {
+        if (!highlight) {
+            return;
+        }
+        const timer = setTimeout(() => setHighlight(undefined), 1600);
+        return () => clearTimeout(timer);
+    }, [highlight]);
+
+    useEffect(() => {
+        if (back?.origin.matches(':focus-visible')) {
+            scroller.current?.querySelector<HTMLButtonElement>('[data-reply-return]')?.focus({ preventScroll: true });
+        }
+    }, [back, scroller]);
+
+    const locate: LocateReply = (id, origin) => {
+        // A sheet can show the same discussion in its panel and cell popup at the same time.
+        const row = Array.from(scroller.current?.children ?? []).find((element) => element.getAttribute('data-comment-id') === id);
+        if (!row) {
+            return;
+        }
+
+        const top = origin.getBoundingClientRect().top;
+        row.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        setHighlight({ id, editorId });
+        const moved = Math.abs(origin.getBoundingClientRect().top - top) > 1;
+        if (moved) {
+            // Keep the author and the return action clear of sticky panel headers.
+            row.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        }
+        setBack(moved ? { id, editorId, origin } : undefined);
+    };
+
+    function goBack() {
+        setBack(undefined);
+        setHighlight(undefined);
+        if (back?.origin.isConnected) {
+            back.origin.scrollIntoView({ block: 'center', inline: 'nearest' });
+            back.origin.focus({ preventScroll: true });
+        }
+    }
+
+    return { highlight, locate, back, goBack };
+}
+
 interface IReplyPreviewProps {
+    onLocate?: LocateReply;
     id: string;
     target?: IThreadComment;
     onClear?: () => void;
 }
 
-function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
+function ReplyPreview({ id, target, onClear, onLocate }: IReplyPreviewProps) {
     const localeService = useDependency(LocaleService);
     const users = useDependency(UserManagerService);
     useObservable(users.userChange$);
     const user = target && users.getUser(target.personId);
     const components = useDependency(ComponentManager);
     const Link: React.ComponentType<IThreadCommentLinkProps> | undefined = components.get(THREAD_COMMENT_LINK_COMPONENT);
+    const Attachment: React.ComponentType<IThreadCommentReplyAttachmentProps> | undefined = components.get(THREAD_COMMENT_REPLY_ATTACHMENT_COMPONENT);
     const text = target && transformDocument2TextNodes(target.text).map((paragraph, index) => [
         index ? ' ' : '',
         paragraph.map((node, key) => {
@@ -131,9 +193,38 @@ function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
     return (
         <blockquote
             data-reply-to-comment-id={id}
-            className="univer-m-0 univer-mb-1 univer-flex univer-items-center univer-gap-1 univer-text-xs"
+            className="
+              univer-relative univer-m-0 univer-mb-1 univer-flex univer-items-center univer-gap-1 univer-text-xs
+            "
         >
             <ReplyToCommentIcon className="univer-shrink-0" />
+            {target && onLocate && (
+                <button
+                    type="button"
+                    data-reply-jump
+                    aria-label={localeService.t<LocaleKey>('thread-comment-ui.item.showOriginal')}
+                    className="
+                      univer-absolute univer-inset-0 univer-z-[1] univer-cursor-pointer univer-border-0
+                      univer-bg-transparent univer-p-0
+                    "
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onLocate(id, event.currentTarget);
+                    }}
+                />
+            )}
+            {Attachment && target?.attachments?.length
+                ? (
+                    <Attachment
+                        unitId={target.unitId}
+                        subUnitId={target.subUnitId}
+                        threadId={target.threadId}
+                        commentId={id}
+                        attachments={target.attachments}
+                    />
+                )
+                : null}
             <span className="univer-min-w-0 univer-flex-1 univer-truncate">
                 {target
                     ? (
@@ -149,8 +240,12 @@ function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
                                 }}
                                 part="name"
                             />
-                            {target.text?.dataStream.trim() && ' · '}
-                            {text}
+                            {target.text?.dataStream.trim() && (
+                                <>
+                                    <span data-reply-separator> · </span>
+                                    <span data-reply-summary>{text}</span>
+                                </>
+                            )}
                         </>
                     )
                     : localeService.t<LocaleKey>('thread-comment-ui.item.deletedComment')}
@@ -160,6 +255,7 @@ function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
                     type="button"
                     size="icon"
                     variant="text"
+                    className="univer-relative univer-z-[2]"
                     aria-label={localeService.t<LocaleKey>('thread-comment-ui.editor.cancelReply')}
                     onClick={(event) => {
                         event.stopPropagation();
@@ -262,9 +358,12 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
         <div
             className="
               univer-group univer-relative univer-mb-3 univer-pl-[30px]
+              data-[reply-highlight]:univer-rounded-lg data-[reply-highlight]:univer-bg-primary-50
               rtl:univer-pl-0 rtl:univer-pr-[30px]
+              dark:data-[reply-highlight]:univer-bg-gray-700
             "
             data-comment-id={item.id}
+            data-reply-highlight={props.highlighted || undefined}
         >
             <div
                 className="
@@ -392,7 +491,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                 </time>
             )}
             {item.replyToCommentId && (
-                <ReplyPreview id={item.replyToCommentId} target={replyTarget} />
+                <ReplyPreview id={item.replyToCommentId} target={replyTarget} onLocate={props.onLocate} />
             )}
             {editing
                 ? (
@@ -498,6 +597,22 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                     canReply={!resolved && canReply}
                     resolved={Boolean(resolved)}
                 />
+            )}
+            {props.onReturn && (
+                <button
+                    type="button"
+                    data-reply-return
+                    className="
+                      univer-cursor-pointer univer-border-0 univer-bg-transparent univer-p-0 univer-text-xs
+                      univer-text-primary-600
+                    "
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        props.onReturn?.();
+                    }}
+                >
+                    {localeService.t<LocaleKey>('thread-comment-ui.item.backToReply')}
+                </button>
             )}
         </div>
     );
@@ -629,6 +744,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         fallbackId: fallbackEditorId,
     });
 
+    const navigation = useReplyNavigation(scrollerRef, threadCommentEditorId);
     if (selectedReply && (!editorVisible || selectedReply.editorId !== threadCommentEditorId)) {
         setSelectedReply(undefined);
     }
@@ -780,6 +896,9 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                             hideReply={Boolean(editingId)}
                             replyTarget={item.replyToCommentId ? commentsById.get(item.replyToCommentId) : undefined}
                             key={item.id}
+                            highlighted={navigation.highlight?.id === item.id}
+                            onLocate={navigation.locate}
+                            onReturn={navigation.back?.id === item.id && navigation.back.origin.isConnected ? navigation.goBack : undefined}
                             isRoot={item.id === comments?.root.id}
                             editing={editingId === item.id}
                             resolved={comments?.root.resolved}
@@ -807,6 +926,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                     {selectedReply && (
                         <ReplyPreview
                             id={selectedReply.id}
+                            onLocate={navigation.locate}
                             target={commentsById.get(selectedReply.id)}
                             onClear={() => {
                                 setSelectedReply(undefined);

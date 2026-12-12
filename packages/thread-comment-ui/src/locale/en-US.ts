@@ -33,6 +33,8 @@ const locale = {
         },
         item: {
             reply: 'Reply',
+            showOriginal: 'Show original comment',
+            backToReply: 'Back to reply',
             deletedComment: 'Deleted comment',
             markResolved: 'Mark as resolved',
             markUnresolved: 'Mark as unresolved',

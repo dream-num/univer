@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'Balas',
+            showOriginal: 'Lihat komentar asli',
+            backToReply: 'Kembali ke balasan',
             deletedComment: 'Komentar dihapus',
             markResolved: 'Tandai sebagai terselesaikan',
             markUnresolved: 'Tandai sebagai belum terselesaikan',

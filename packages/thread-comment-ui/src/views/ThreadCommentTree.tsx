@@ -27,8 +27,8 @@ import {
     RegionService,
     UserManagerService,
 } from '@univerjs/core';
-import { borderClassName, clsx, Dropdown, scrollbarClassName, Tooltip } from '@univerjs/design';
-import { DeleteIcon, MoreHorizontalIcon, ReplyToCommentIcon, SuccessIcon, SuccessOutlineIcon } from '@univerjs/icons';
+import { borderClassName, Button, clsx, Dropdown, scrollbarClassName, Tooltip } from '@univerjs/design';
+import { CloseIcon, DeleteIcon, MoreHorizontalIcon, ReplyToCommentIcon, SuccessIcon, SuccessOutlineIcon } from '@univerjs/icons';
 import {
     AddCommentCommand,
     DeleteCommentCommand,
@@ -101,6 +101,65 @@ export interface IThreadCommentItemProps {
     EditorComponent: typeof ThreadCommentEditor;
 }
 
+interface IReplyPreviewProps {
+    id: string;
+    target?: IThreadComment;
+    onClear?: () => void;
+}
+
+function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
+    const localeService = useDependency(LocaleService);
+    const users = useDependency(UserManagerService);
+    useObservable(users.userChange$);
+    const user = target && users.getUser(target.personId);
+    const text = target && transformDocument2TextNodes(target.text)
+        .map((paragraph) => paragraph.map((node) => node.type === 'mention' ? node.content.label : node.content).join(''))
+        .join(' ');
+
+    return (
+        <blockquote
+            data-reply-to-comment-id={id}
+            className="univer-m-0 univer-mb-1 univer-flex univer-items-center univer-gap-1 univer-text-xs"
+        >
+            <ReplyToCommentIcon className="univer-shrink-0" />
+            <span className="univer-min-w-0 univer-flex-1 univer-truncate">
+                {target
+                    ? (
+                        <>
+                            <UserInfo
+                                user={{ userId: target.personId, name: user?.name || target.authorName, avatar: user?.avatar }}
+                                context={{
+                                    scene: 'comment-author',
+                                    unitId: target.unitId,
+                                    subUnitId: target.subUnitId,
+                                    commentId: id,
+                                    threadId: target.threadId,
+                                }}
+                                part="name"
+                            />
+                            {text && ` · ${text}`}
+                        </>
+                    )
+                    : localeService.t<LocaleKey>('thread-comment-ui.item.deletedComment')}
+            </span>
+            {onClear && (
+                <Button
+                    type="button"
+                    size="icon"
+                    variant="text"
+                    aria-label={localeService.t<LocaleKey>('thread-comment-ui.editor.cancelReply')}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onClear();
+                    }}
+                >
+                    <CloseIcon />
+                </Button>
+            )}
+        </blockquote>
+    );
+}
+
 const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const {
         item,
@@ -153,10 +212,6 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     }
 
     const dateText = formatCommentDateTime(item.dT, currentRegion);
-    const targetUser = replyTarget && userManagerService.getUser(replyTarget.personId);
-    const targetText = replyTarget && transformDocument2TextNodes(replyTarget.text)
-        .map((paragraph) => paragraph.map((node) => node.type === 'mention' ? node.content.label : node.content).join(''))
-        .join(' ');
 
     const handleDeleteItem = async () => {
         if (onDeleteComment?.(item) === false) {
@@ -326,26 +381,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                 </time>
             )}
             {item.replyToCommentId && (
-                <blockquote
-                    data-reply-to-comment-id={item.replyToCommentId}
-                    className="univer-m-0 univer-mb-1 univer-flex univer-items-center univer-gap-1 univer-text-xs"
-                >
-                    <ReplyToCommentIcon />
-                    <span className="univer-truncate">
-                        {replyTarget
-                            ? (
-                                <>
-                                    <UserInfo
-                                        user={{ userId: replyTarget.personId, name: targetUser?.name || replyTarget.authorName, avatar: targetUser?.avatar }}
-                                        context={{ ...userContext, commentId: replyTarget.id }}
-                                        part="name"
-                                    />
-                                    {targetText && ` · ${targetText}`}
-                                </>
-                            )
-                            : localeService.t<LocaleKey>('thread-comment-ui.item.deletedComment')}
-                    </span>
-                </blockquote>
+                <ReplyPreview id={item.replyToCommentId} target={replyTarget} />
             )}
             {editing
                 ? (
@@ -466,10 +502,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
     const threadCommentModel = useDependency(ThreadCommentModel);
     const [isHover, setIsHover] = useState(false);
     const [editingId, setEditingId] = useState('');
-    const replyToCommentId = useRef<string | undefined>(undefined);
-    useEffect(() => {
-        replyToCommentId.current = undefined;
-    }, [id, subUnitId, unitId]);
+    const [selectedReply, setSelectedReply] = useState<{ id: string; editorId: string; user?: IUser }>();
     const updte$ = useMemo(() => threadCommentModel.commentUpdate$.pipe(debounceTime(16)), [threadCommentModel]);
     const comments = useObservable(
         () => id
@@ -557,16 +590,6 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
 
     const subUnitName = getSubUnitName(comments?.root.subUnitId ?? subUnitId);
     const editorVisible = showEdit && !editingId && !resolved && canComment;
-    useEffect(() => {
-        if (!editorVisible) {
-            replyToCommentId.current = undefined;
-        }
-    }, [editorVisible]);
-    const title = `${displayRef ?? refStr ?? comments?.root.ref ?? ''}${subUnitName ? ' · ' : ''}${subUnitName}`;
-    const resolveLabel = localeService.t<LocaleKey>(resolved
-        ? 'thread-comment-ui.item.markUnresolved'
-        : 'thread-comment-ui.item.markResolved');
-    const deleteLabel = localeService.t<LocaleKey>('thread-comment-ui.item.delete');
     const threadCommentEditorId = getThreadCommentEditorId({
         location,
         unitId,
@@ -574,6 +597,32 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         commentId: id,
         fallbackId: fallbackEditorId,
     });
+
+    if (selectedReply && (!editorVisible || selectedReply.editorId !== threadCommentEditorId)) {
+        setSelectedReply(undefined);
+    }
+
+    useEffect(() => {
+        if (!selectedReply) {
+            return;
+        }
+        // A collapsed thread mounts its rich-text editor after the reply action.
+        const { user } = selectedReply;
+        const frame = requestAnimationFrame(() => {
+            editorRef.current?.reply(transformTextNodes2Document(user
+                ? [
+                    { type: 'mention', content: { id: user.userID, label: `@${user.name}` } },
+                    { type: 'text', content: ' ' },
+                ]
+                : []));
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [selectedReply]);
+    const title = `${displayRef ?? refStr ?? comments?.root.ref ?? ''}${subUnitName ? ' · ' : ''}${subUnitName}`;
+    const resolveLabel = localeService.t<LocaleKey>(resolved
+        ? 'thread-comment-ui.item.markUnresolved'
+        : 'thread-comment-ui.item.markResolved');
+    const deleteLabel = localeService.t<LocaleKey>('thread-comment-ui.item.delete');
 
     return (
         <div
@@ -715,26 +764,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                     setEditingId('');
                                 }
                             }}
-                            onReply={(user) => {
-                                replyToCommentId.current = item.id;
-                                requestAnimationFrame(() => {
-                                    editorRef.current?.reply(transformTextNodes2Document(user
-                                        ? [
-                                            {
-                                                type: 'mention',
-                                                content: {
-                                                    id: user.userID,
-                                                    label: `@${user.name}`,
-                                                },
-                                            },
-                                            {
-                                                type: 'text',
-                                                content: ' ',
-                                            },
-                                        ]
-                                        : []));
-                                });
-                            }}
+                            onReply={(user) => setSelectedReply({ id: item.id, editorId: threadCommentEditorId, user })}
                             onDeleteComment={onDeleteComment}
                             onAfterDeleteComment={onAfterDeleteComment}
                         />
@@ -743,6 +773,16 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
             </div>
             {editorVisible && (
                 <div>
+                    {selectedReply && (
+                        <ReplyPreview
+                            id={selectedReply.id}
+                            target={commentsById.get(selectedReply.id)}
+                            onClear={() => {
+                                setSelectedReply(undefined);
+                                editorRef.current?.reply(transformTextNodes2Document([]));
+                            }}
+                        />
+                    )}
                     <EditorComponent
                         key={`${autoFocus}`}
                         ref={editorRef}
@@ -762,14 +802,14 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 ref: refStr!,
                                 personId: currentUser?.userID ?? '',
                                 parentId: comments?.root.id,
-                                replyToCommentId: replyToCommentId.current,
+                                replyToCommentId: selectedReply?.id,
                                 unitId,
                                 subUnitId,
                                 threadId: comments?.root.threadId ?? '',
                             };
 
                             if (await onAddComment?.(comment) === false) {
-                                replyToCommentId.current = undefined;
+                                setSelectedReply(undefined);
                                 if (!comments) {
                                     onClose?.();
                                 }
@@ -785,7 +825,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 } as IAddCommentCommandParams
                             );
                             if (success) {
-                                replyToCommentId.current = undefined;
+                                setSelectedReply(undefined);
                             }
                             if (success && scrollerRef.current) {
                                 scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight;
@@ -797,7 +837,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         }}
                         autoFocus={autoFocus || (!comments)}
                         onCancel={() => {
-                            replyToCommentId.current = undefined;
+                            setSelectedReply(undefined);
                             if (!comments) {
                                 onClose?.();
                             }

@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Balas atau tambahkan orang lain dengan @',
             reply: 'Komentar',
+            cancelReply: 'Batalkan balasan ke komentar ini',
             cancel: 'Batal',
             save: 'Simpan',
         },

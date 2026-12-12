@@ -27,6 +27,7 @@ const locale = {
         editor: {
             placeholder: 'Reply or add others with @',
             reply: 'Comment',
+            cancelReply: 'Cancel targeted reply',
             cancel: 'Cancel',
             save: 'Save',
         },

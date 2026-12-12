@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'پاسخ یا اضافه کردن دیگران با @',
             reply: 'نظر',
+            cancelReply: 'لغو پاسخ به این نظر',
             cancel: 'انصراف',
             save: 'ذخیره',
         },

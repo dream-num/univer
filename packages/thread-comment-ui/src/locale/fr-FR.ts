@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Répondre ou ajouter d\'autres avec @',
             reply: 'Commenter',
+            cancelReply: 'Annuler la réponse à ce commentaire',
             cancel: 'Annuler',
             save: 'Enregistrer',
         },

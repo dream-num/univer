@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Odpovedzte alebo pridajte ostatných pomocou @',
             reply: 'Komentovať',
+            cancelReply: 'Zrušiť odpoveď na komentár',
             cancel: 'Zrušiť',
             save: 'Uložiť',
         },

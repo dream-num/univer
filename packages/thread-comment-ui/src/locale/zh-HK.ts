@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: '回覆',
             reply: '回覆',
+            cancelReply: '取消指定回覆',
             cancel: '取消',
             save: '儲存',
         },

@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: '답변 또는 @로 다른 사람 추가',
             reply: '댓글',
+            cancelReply: '답글 대상 해제',
             cancel: '취소',
             save: '저장',
         },

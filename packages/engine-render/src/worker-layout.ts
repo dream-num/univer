@@ -50,10 +50,11 @@ import { diffReferenceLayout } from './components/docs/layout/reference-layout-p
 import { DocumentViewModel } from './components/docs/view-model/document-view-model';
 
 const MAX_PAGES_PER_PUBLICATION = 4;
+const ANCHOR_PUBLICATION_LIMITS = { maxMaterializedPages: 1, maxPlaceholderPages: 1 };
 
 export interface IDocumentLayoutPublicationLimits {
     maxMaterializedPages?: number;
-    /** Maximum total pages in a publication, including materialized pages. */
+    /** Maximum total page payloads, including materialized pages and excluding reuse ranges. */
     maxPlaceholderPages?: number;
 }
 
@@ -395,19 +396,35 @@ export class DocumentLayoutSession extends Disposable {
     private _getPageBatchEnd(
         end: number,
         range: IDocumentLayoutPageRange | undefined,
-        limits: IDocumentLayoutPublicationLimits | undefined
+        limits: IDocumentLayoutPublicationLimits | undefined,
+        options?: {
+            stopAfterQuota?: boolean;
+            visitPage?: (index: number, quotaReached: boolean) => 'reuse' | 'send' | 'stop';
+        }
     ): number {
         const totalLimit = limits?.maxPlaceholderPages ?? MAX_PAGES_PER_PUBLICATION;
         const materializedLimit = limits?.maxMaterializedPages ?? MAX_PAGES_PER_PUBLICATION;
-        const start = this._lastPublishedPageCount;
-        const totalEnd = Math.min(end, start + totalLimit);
+        let sent = 0;
         let materialized = 0;
-        let index = start;
-        while (index < totalEnd) {
-            if (this._shouldMaterializePage(index, range) && ++materialized > materializedLimit) {
+        let index = this._lastPublishedPageCount;
+        while (index < end) {
+            const willMaterialize = this._shouldMaterializePage(index, range);
+            const quotaReached = sent >= totalLimit || (willMaterialize && materialized >= materializedLimit);
+            const action = options?.visitPage?.(index, quotaReached) ?? (quotaReached ? 'stop' : 'send');
+            if (action === 'stop') {
                 break;
             }
             index++;
+            if (action === 'reuse') {
+                continue;
+            }
+            sent++;
+            if (willMaterialize) {
+                materialized++;
+            }
+            if (options?.stopAfterQuota && (sent >= totalLimit || materialized >= materializedLimit)) {
+                break;
+            }
         }
         return index;
     }
@@ -421,21 +438,16 @@ export class DocumentLayoutSession extends Disposable {
             throw new Error('Document layout has no paginated completion backlog.');
         }
         const publishAnchor = completion.didPublishAnchor && !this._didPublishEditAnchor;
-        // Preserve the legacy completion quota for callers that count only changed pages.
-        const useLegacyQuota = limits == null || publishAnchor;
-        const legacyQuota = publishAnchor ? 1 : MAX_PAGES_PER_PUBLICATION;
-        const changedPageLimit = useLegacyQuota ? legacyQuota : Number.POSITIVE_INFINITY;
-        const end = useLegacyQuota
-            ? completion.publishedPageCount
-            : this._getPageBatchEnd(completion.publishedPageCount, materializedPageRange, limits);
-        let publishedPageCount = this._lastPublishedPageCount;
-        let changed = 0;
         const pages = this._skeleton.getSkeletonData()!.pages;
-        while (publishedPageCount < end && changed < changedPageLimit) {
-            this._indexPaginatedPage(publishedPageCount, pages[publishedPageCount]);
-            if (!this._reusedPages[publishedPageCount] || this._isProtectedPage(publishedPageCount)) changed++;
-            publishedPageCount++;
-        }
+        const publishedPageCount = this._getPageBatchEnd(
+            completion.publishedPageCount,
+            materializedPageRange,
+            publishAnchor ? ANCHOR_PUBLICATION_LIMITS : limits,
+            {
+                stopAfterQuota: publishAnchor,
+                visitPage: (index, quotaReached) => this._indexPaginatedPage(index, pages[index], quotaReached),
+            }
+        );
         const complete = publishedPageCount === completion.publishedPageCount;
         const progress: IDocumentLayoutProgress = {
             ...completion,
@@ -451,22 +463,51 @@ export class DocumentLayoutSession extends Disposable {
         return this._collectPublication(progress, materializedPageRange, true);
     }
 
-    private _indexPaginatedPage(index: number, page: IDocumentSkeletonPage): void {
+    private _indexPaginatedPage(
+        index: number,
+        page: IDocumentSkeletonPage,
+        quotaReached = false
+    ): 'reuse' | 'send' | 'stop' {
+        if (quotaReached && (!this._paginatedEditBase || this._isProtectedPage(index))) {
+            return 'stop';
+        }
         const result = this._paginatedResult;
-        if (!result) return;
+        if (!result) {
+            return quotaReached ? 'stop' : 'send';
+        }
+
         const start = page.st;
         const digest = hashDocumentSkeletonPageGeometry(page);
-        const previous = this._paginatedEditBase?.pages[index];
-        const staged = result.pages[index];
-        const revision = this._deliveredPageRevisions.get(index);
-        if (previous?.digest === digest) {
-            this._reusedPages[index] = { offsetDelta: start - previous.start };
-        } else if (this._paginatedEditBase && revision != null && staged?.digest === digest) {
-            this._reusedPages[index] = { offsetDelta: start - staged.start, publicationRevision: revision };
-        } else {
-            this._reusedPages[index] = undefined;
+        const reuse = this._evaluatePaginatedPageReuse(index, start, digest);
+        const canReuse = reuse != null && !this._isProtectedPage(index);
+        // Keep the digest of the last delivered page until this page can be included.
+        if (quotaReached && !canReuse) {
+            return 'stop';
         }
+
+        this._reusedPages[index] = reuse;
         result.pages[index] = { start, digest };
+        return canReuse ? 'reuse' : 'send';
+    }
+
+    private _evaluatePaginatedPageReuse(
+        index: number,
+        start: number,
+        digest: string
+    ): Pick<IDocumentLayoutPageReuse, 'offsetDelta' | 'publicationRevision'> | undefined {
+        const base = this._paginatedEditBase;
+        if (!base) {
+            return;
+        }
+        const previous = base.pages[index];
+        if (previous?.digest === digest) {
+            return { offsetDelta: start - previous.start };
+        }
+        const staged = this._paginatedResult?.pages[index];
+        const revision = this._deliveredPageRevisions.get(index);
+        if (revision != null && staged?.digest === digest) {
+            return { offsetDelta: start - staged.start, publicationRevision: revision };
+        }
     }
 
     private _isProtectedPage(index: number): boolean {

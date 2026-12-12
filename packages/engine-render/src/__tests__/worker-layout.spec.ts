@@ -3267,6 +3267,103 @@ describe('worker document layout session', () => {
         mainModel.dispose();
     });
 
+    it.each([0, 5])('batches a converged edit tail with %i protected pages without charging for reuse', (protectedPages) => {
+        mockWorkerCanvas();
+        const content = Array.from(
+            { length: 900 },
+            (_, index) => `Stable Worker paragraph ${index} leaves room for a local insertion.\r`
+        ).join('');
+        const model = createDocumentModelWithStyle(content, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+        model.updateDocumentDataPageSize(240, 260);
+        const injector = new Injector([[LocaleService]]);
+        const worker = injector.createInstance(DocumentLayoutSession, model, injector.get(LocaleService));
+        const viewport = { startPageIndex: 0, endPageIndex: 4 };
+        const limits = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
+        let editedModel: DocumentDataModel | undefined;
+
+        try {
+            const initialGeneration = worker.start({ reason: 'initial', layoutVersion: 'initial' });
+            let initial = worker.step(initialGeneration, 0, undefined, viewport, limits);
+            for (let slice = 0; slice < 2_000 && !initial.progress.complete; slice++) {
+                initial = worker.step(initialGeneration, 0, undefined, viewport, limits);
+            }
+            expect(initial.progress.complete).toBe(true);
+            const pageCount = initial.progress.pageCount;
+            const anchorPageIndex = 1;
+            const tailStart = anchorPageIndex + 1;
+            const tailEnd = pageCount - protectedPages;
+            expect(tailEnd - tailStart).toBeGreaterThan(limits.maxPlaceholderPages);
+
+            const anchor = worker.getPage(anchorPageIndex)!.page.st + 5;
+            const snapshot = structuredClone(model.getSnapshot());
+            const body = snapshot.body!;
+            body.dataStream = `${body.dataStream.slice(0, anchor)}x${body.dataStream.slice(anchor)}`;
+            for (const marker of [...body.paragraphs ?? [], ...body.sectionBreaks ?? []]) {
+                if (marker.startIndex >= anchor) {
+                    marker.startIndex++;
+                }
+            }
+
+            editedModel = new DocumentDataModel(snapshot);
+            worker.resetDataModel(editedModel);
+            const generation = worker.start({
+                reason: 'edit',
+                anchor,
+                priorityAnchor: anchor + 1,
+                invalidation: { oldStart: anchor, oldEnd: anchor, newEnd: anchor + 1 },
+                appliedLayoutVersion: 'initial',
+                layoutVersion: 'edited',
+                protectedPageRange: protectedPages === 0
+                    ? undefined
+                    : { startPageIndex: tailEnd, endPageIndex: pageCount - 1 },
+            });
+            let foreground = worker.step(generation, 0, undefined, viewport);
+            for (let slice = 0; slice < 100 && foreground.publication == null; slice++) {
+                foreground = worker.step(generation, 0, undefined, viewport);
+            }
+            expect(foreground.progress).toMatchObject({
+                complete: false,
+                didPublishAnchor: true,
+                publishedPageCount: tailStart,
+            });
+            expect(foreground.publication).toMatchObject({ kind: 'page', pages: [{ pageIndex: anchorPageIndex }] });
+
+            const batch = worker.publishBacklog(generation, viewport, limits);
+            const materializedCount = Math.min(protectedPages, limits.maxMaterializedPages);
+            expect(batch.progress).toMatchObject({
+                complete: materializedCount === protectedPages,
+                publishedPageCount: tailEnd + materializedCount,
+            });
+            expect(batch.publication).toMatchObject({
+                kind: 'page',
+                pages: Array.from({ length: materializedCount }, (_, index) => ({
+                    pageIndex: tailEnd + index,
+                })),
+                reusedPages: [{ start: tailStart, end: tailEnd, offsetDelta: 1 }],
+            });
+            if (batch.publication?.kind === 'page') {
+                for (const { page } of batch.publication.pages) {
+                    expect(page.sections.length).toBeGreaterThan(0);
+                }
+            }
+            if (materializedCount < protectedPages) {
+                const remaining = worker.publishBacklog(generation, viewport, limits);
+                expect(remaining.progress).toMatchObject({ complete: true, publishedPageCount: pageCount });
+                expect(remaining.publication).toMatchObject({
+                    kind: 'page',
+                    pages: [{ pageIndex: pageCount - 1 }],
+                    completedLayoutVersion: 'edited',
+                });
+            }
+        } finally {
+            worker.dispose();
+            editedModel?.dispose();
+            model.dispose();
+            injector.dispose();
+        }
+    });
+
     it('converges a stable edit tail and keeps its completion transfer page-bounded', () => {
         vi.stubGlobal('document', undefined);
         vi.stubGlobal('OffscreenCanvas', class {

@@ -98,6 +98,29 @@ describe('text shape', () => {
         expect(ctx.fillText).toHaveBeenLastCalledWith('abcd', 80, 8);
     });
 
+    it('remeasures cached plain text bounds and right alignment after a font change', () => {
+        const ctx = createCtx();
+        const props = { text: 'same', fontStyle: '12px LateFont', width: 100, height: 32, hAlign: HorizontalAlign.RIGHT, vAlign: VerticalAlign.TOP };
+        const draw = () => Text.drawPlainWith(ctx as unknown as UniverRenderingContext, props);
+        draw();
+        expect(ctx.fillText).toHaveBeenLastCalledWith('same', 80, 8);
+
+        const measure = vi.fn(() => ({
+            width: 36,
+            fontBoundingBoxAscent: 15,
+            fontBoundingBoxDescent: 3,
+            actualBoundingBoxAscent: 12,
+            actualBoundingBoxDescent: 2,
+        }));
+        Reflect.set(FontCache, '_context', { measureText: measure });
+        FontCache.invalidateMetrics((font) => font === props.fontStyle);
+        expect(Text.getPlainTextVerticalBounds(props)).toEqual({ top: 3, bottom: 17 });
+        draw();
+        draw();
+        expect(ctx.fillText).toHaveBeenLastCalledWith('same', 64, 15);
+        expect(measure).toHaveBeenCalledOnce();
+    });
+
     it('keeps number left-aligned when overflow in no-wrap mode', () => {
         const ctx = createCtx();
         const skeleton = injector.createInstance(DocSimpleSkeleton, '123456', '12px Arial', false, 100, Infinity);

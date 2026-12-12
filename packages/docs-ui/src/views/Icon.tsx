@@ -15,70 +15,35 @@
  */
 
 import type { IconType, IIconProps } from '@univerjs/ui';
-import { ThemeService } from '@univerjs/core';
-import { TextColorSwatchDoubleIcon } from '@univerjs/icons';
+import { ColorKit, ThemeService } from '@univerjs/core';
+import { clsx } from '@univerjs/design';
+import { ShapeBackgroundColorDoubleIcon, TextColorSwatchDoubleIcon } from '@univerjs/icons';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { map } from 'rxjs';
 import { getHighlightBackgroundColor } from './paragraph-menu/theme-color';
 
-type ColorSwatchIconProps = IIconProps & {
-    color: string;
-};
-
-export function BackgroundColorSwatchIcon({ className, style, onClick, color, preserveStrokeWidth }: ColorSwatchIconProps) {
-    return (
-        <svg
-            className={className}
-            style={style}
-            viewBox="0 0 24 24"
-            width="1em"
-            height="1em"
-            fill="none"
-            aria-hidden="true"
-            onClick={onClick}
-        >
-            <rect
-                x={3}
-                y={3}
-                width={18}
-                height={18}
-                rx={3}
-                fill={color}
-                stroke="currentColor"
-                strokeOpacity={0.12}
-                strokeWidth={preserveStrokeWidth ? 16 / 24 : 1}
-                vectorEffect={preserveStrokeWidth ? 'non-scaling-stroke' : undefined}
-            />
-        </svg>
-    );
-}
-
 export function HeaderTextColorIcon({ className, style, onClick, extend, preserveStrokeWidth }: IIconProps) {
-    const color = extend?.colorChannel1 ?? 'currentColor';
+    const color = extend?.colorChannel1;
+    const swatch = color && /^(?:#|rgba?\(|hsla?\()/i.test(color) ? new ColorKit(color) : null;
 
     return (
         <TextColorSwatchDoubleIcon
-            className={className}
+            className={clsx(
+                className,
+                'univer-rounded-sm',
+                swatch?.isValid && (swatch.isDark() ? 'univer-bg-gray-0' : 'univer-bg-gray-900')
+            )}
             style={style}
             onClick={onClick}
             preserveStrokeWidth={preserveStrokeWidth}
-            extend={{ colorChannel1: color }}
+            extend={{ colorChannel1: color ?? 'currentColor' }}
             aria-hidden="true"
         />
     );
 }
 
-export function DefaultTextColorIcon({ className, style, onClick, preserveStrokeWidth }: IIconProps) {
-    return (
-        <TextColorSwatchDoubleIcon
-            className={className}
-            style={style}
-            onClick={onClick}
-            preserveStrokeWidth={preserveStrokeWidth}
-            extend={{ colorChannel1: '#000000' }}
-            aria-hidden="true"
-        />
-    );
+export function DefaultTextColorIcon(props: IIconProps) {
+    return <HeaderTextColorIcon {...props} extend={{ colorChannel1: '#000000' }} />;
 }
 
 function createTextColorSwatchIcon(color: string): IconType {
@@ -97,7 +62,7 @@ function createBackgroundColorSwatchIcon(index: number): IconType {
             [index, themeService]
         );
 
-        return <BackgroundColorSwatchIcon {...props} color={color} />;
+        return <ShapeBackgroundColorDoubleIcon {...props} extend={{ colorChannel1: color }} aria-hidden="true" />;
     };
 }
 

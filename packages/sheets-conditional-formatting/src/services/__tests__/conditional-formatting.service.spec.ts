@@ -162,7 +162,7 @@ describe('ConditionalFormattingService', () => {
         resourceConfig.onUnLoad('book-1');
         expect(deleteUnitId).toHaveBeenCalledWith('book-1');
         expect(rebuild).toHaveBeenCalled();
-        expect(clearCache).toHaveBeenCalled();
+        expect(clearCache).toHaveBeenCalledWith('book-1');
     });
 
     it.each(['missing', 'empty', 'other-sheet'])('does not scan changed cells without sheet rules (%s)', (rules) => {

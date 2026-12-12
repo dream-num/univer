@@ -429,18 +429,26 @@ describe('Transformer', () => {
         scene.dispose();
         engine.dispose();
     });
-    it.each(['ResizeLT', 'ResizeRB'])('keeps a positive minimum size when dragging %s past the opposite corner', (key) => {
+    it.each([
+        { key: 'ResizeLT', dx: 300, dy: 300 },
+        { key: 'ResizeLB', dx: 300, dy: -300 },
+        { key: 'ResizeRT', dx: -300, dy: 300 },
+        { key: 'ResizeRB', dx: -300, dy: -300 },
+    ])('keeps the opposite corner fixed at minimum size when dragging $key', ({ key, dx, dy }) => {
         const { engine, scene, rect } = createTransformerFixture();
         const transformer = getRenderObject(Transformer, scene, { keepRatio: false });
         try {
             transformer.setSelectedControl(rect);
             const anchor = scene.getAllObjectsByOrderForPick().find((object) => object.oKey.includes(key))!;
             const start = anchor.ancestorTransform.applyPoint(new Vector2(anchor.width / 2, anchor.height / 2));
-            const direction = key === 'ResizeLT' ? 1 : -1;
+            const fixedX = dx > 0 ? rect.left + rect.width : rect.left;
+            const fixedY = dy > 0 ? rect.top + rect.height : rect.top;
             anchor.onPointerDown$.emitEvent(createPointerEvent('pointerdown', start.x, start.y));
-            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', start.x + direction * 300, start.y + direction * 300));
+            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', start.x + dx, start.y + dy));
             expect(rect.width).toBe(20);
             expect(rect.height).toBe(20);
+            expect(dx > 0 ? rect.left + rect.width : rect.left).toBe(fixedX);
+            expect(dy > 0 ? rect.top + rect.height : rect.top).toBe(fixedY);
             scene.onPointerUp$.emitEvent(createPointerEvent('pointerup', start.x, start.y));
         } finally {
             transformer.dispose();
@@ -1028,5 +1036,82 @@ describe('Transformer', () => {
         transformer.dispose();
         scene.dispose();
         engine.dispose();
+    });
+
+    it.each(['unlocked', 'locked'] as const)('honors each selected object keepRatio during multi-selection corner resize when dragging the %s handle', (grabbed) => {
+        const engine = getRenderObject(Engine, 'mixed-lock-engine', { elementWidth: 800, elementHeight: 600, dpr: 1 });
+        const scene = getRenderObject(Scene, 'mixed-lock-scene', engine, { width: 800, height: 600 });
+        const viewport = getRenderObject(Viewport, 'main', scene, { left: 0, top: 0, width: 800, height: 600 });
+        const lockedRect = getRenderObject(Rect, 'locked-rect', { left: 40, top: 40, width: 200, height: 140 });
+        const unlockedRect = getRenderObject(Rect, 'unlocked-rect', { left: 300, top: 40, width: 200, height: 140 });
+        lockedRect.transformerConfig = { keepRatio: true };
+        unlockedRect.transformerConfig = { keepRatio: false };
+        scene.addObject(lockedRect);
+        scene.addObject(unlockedRect);
+        const transformer = getRenderObject(Transformer, scene, { keepRatio: true });
+
+        try {
+            transformer.setSelectedControl(lockedRect);
+            transformer.setSelectedControl(unlockedRect);
+
+            const targetRect = grabbed === 'locked' ? lockedRect : unlockedRect;
+            const controlGroup = scene.getObject(`__SpreadsheetTransformer___${targetRect.oKey}`) as Group;
+            const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+            const startX = targetRect.left + targetRect.width;
+            const startY = targetRect.top + targetRect.height;
+
+            rbAnchor.onPointerDown$.emitEvent(createPointerEvent('pointerdown', startX, startY));
+            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', startX + 40, startY + 4));
+            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', startX + 80, startY + 8));
+            scene.onPointerUp$.emitEvent(createPointerEvent('pointerup', startX + 80, startY + 8));
+
+            expect(lockedRect.width).toBeCloseTo(280, 5);
+            expect(lockedRect.height).toBeCloseTo(196, 5);
+            expect(unlockedRect.width).toBeCloseTo(280, 5);
+            expect(unlockedRect.height).toBeCloseTo(148, 5);
+        } finally {
+            transformer.dispose();
+            viewport.dispose();
+            scene.dispose();
+            engine.dispose();
+        }
+    });
+
+    it('keeps a rotated locked object proportional while freely resizing an unlocked sibling in the same selection', () => {
+        const engine = getRenderObject(Engine, 'rotated-mixed-engine', { elementWidth: 800, elementHeight: 600, dpr: 1 });
+        const scene = getRenderObject(Scene, 'rotated-mixed-scene', engine, { width: 800, height: 600 });
+        const viewport = getRenderObject(Viewport, 'main', scene, { left: 0, top: 0, width: 800, height: 600 });
+        const rotatedLocked = getRenderObject(Rect, 'rotated-locked', { left: 80, top: 80, width: 200, height: 100, angle: 30 });
+        const unlocked = getRenderObject(Rect, 'plain-unlocked', { left: 360, top: 80, width: 200, height: 140, angle: 0 });
+        rotatedLocked.transformerConfig = { keepRatio: true };
+        unlocked.transformerConfig = { keepRatio: false };
+        scene.addObject(rotatedLocked);
+        scene.addObject(unlocked);
+        const transformer = getRenderObject(Transformer, scene, { keepRatio: true });
+
+        try {
+            transformer.setSelectedControl(rotatedLocked);
+            transformer.setSelectedControl(unlocked);
+
+            const controlGroup = scene.getObject(`__SpreadsheetTransformer___${unlocked.oKey}`) as Group;
+            const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+            const startX = unlocked.left + unlocked.width;
+            const startY = unlocked.top + unlocked.height;
+
+            rbAnchor.onPointerDown$.emitEvent(createPointerEvent('pointerdown', startX, startY));
+            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', startX + 30, startY + 5));
+            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', startX + 60, startY + 12));
+            scene.onPointerUp$.emitEvent(createPointerEvent('pointerup', startX + 60, startY + 12));
+
+            expect(rotatedLocked.width / rotatedLocked.height).toBeCloseTo(2, 5);
+            expect(rotatedLocked.width).toBeGreaterThan(200);
+            expect(unlocked.width).toBeCloseTo(260, 5);
+            expect(unlocked.height).toBeCloseTo(152, 5);
+        } finally {
+            transformer.dispose();
+            viewport.dispose();
+            scene.dispose();
+            engine.dispose();
+        }
     });
 });

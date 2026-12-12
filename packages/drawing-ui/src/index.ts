@@ -36,6 +36,7 @@ export {
     OpenImageCropOperation,
 } from './commands/operations/image-crop.operation';
 export { ImageResetSizeOperation } from './commands/operations/image-reset-size.operation';
+export { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from './common/drawing-keep-ratio';
 export type { IUniverDrawingUIConfig } from './config/config';
 export {
     disposeDrawingRenderObject,

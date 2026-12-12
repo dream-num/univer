@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Batalkan balasan ke komentar ini',
             cancel: 'Batal',
             save: 'Simpan',
+            saveUnconfirmed: 'Komentar belum dipastikan tersimpan. Draf tetap di sini. Tidak ada percobaan ulang otomatis. Periksa utas sebelum mencoba lagi.',
         },
         item: {
             reply: 'Balas',

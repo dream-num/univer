@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Gezielte Antwort abbrechen',
             cancel: 'Abbrechen',
             save: 'Speichern',
+            saveUnconfirmed: 'Speichern nicht bestätigt. Dein Entwurf bleibt hier. Es gibt keinen automatischen Neuversuch. Prüfe vor einem erneuten Versuch die Kommentare.',
         },
         item: {
             reply: 'Antworten',

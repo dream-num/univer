@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: '답글 대상 해제',
             cancel: '취소',
             save: '저장',
+            saveUnconfirmed: '댓글 저장 여부를 확인할 수 없습니다. 초안은 유지되며 자동으로 재시도하지 않습니다. 댓글을 확인한 후 필요하면 다시 시도하세요.',
         },
         item: {
             reply: '답글',

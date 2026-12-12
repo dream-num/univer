@@ -93,6 +93,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const localeService = useDependency(LocaleService);
     const [editing, setEditing] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
     const submittingRef = useRef(false);
     const mountedRef = useRef(true);
     const components = useDependency(ComponentManager, Quantity.OPTIONAL);
@@ -106,6 +107,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const resetDraft = () => {
         activeDraftRef.current += 1;
         setDraft(activeDraftRef.current);
+        setSaveUnconfirmed(false);
         setSelectedAttachments(undefined);
         pendingRef.current = false;
         setPending(false);
@@ -162,6 +164,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             }
             // Two reply targets can share an author and identical text.
             replyRevisionRef.current += 1;
+            setSaveUnconfirmed(false);
             // A reply button is outside the editor, but it keeps the draft focused.
             clearTimeout(restoreFocusTimerRef.current);
             focusThreadCommentEditor(editorService, editorId, editorRef.current);
@@ -231,31 +234,38 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             Tools.diffValue(newText, currentEditor.getDocumentData().body);
         submittingRef.current = true;
         setSubmitting(true);
+        setSaveUnconfirmed(false);
+        let success: boolean | void;
         try {
-            const success = await onSave?.({
+            success = await onSave?.({
                 ...comment,
                 ...(attachments !== undefined && { attachments }),
                 text: newText!,
             }, isCurrentDraft);
-            if (success === false || !isCurrentDraft()) {
-                return;
-            }
-
-            replyPrefixRef.current = undefined;
-            currentEditor.blur();
-            currentEditor.replaceText('', false);
-            currentEditor.setSelectionRanges([], false);
-            resetDraft();
-            setCanSubmit('');
-            setEditing(false);
         } catch {
-            return;
+            success = false;
         } finally {
             submittingRef.current = false;
             if (mountedRef.current) {
                 setSubmitting(false);
             }
         }
+        if (!isCurrentDraft()) {
+            return;
+        }
+        if (success === false) {
+            // The server may have saved the comment before the response was lost.
+            setSaveUnconfirmed(true);
+            return;
+        }
+
+        replyPrefixRef.current = undefined;
+        currentEditor.blur();
+        currentEditor.replaceText('', false);
+        currentEditor.setSelectionRanges([], false);
+        resetDraft();
+        setCanSubmit('');
+        setEditing(false);
     };
 
     const handleEditorMouseDown = () => {
@@ -341,6 +351,17 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                         }}
                         submitting={submitting}
                     />
+                </div>
+            )}
+            {saveUnconfirmed && (
+                <div
+                    role="alert"
+                    className="
+                      univer-mt-1 univer-text-xs univer-text-red-600
+                      dark:!univer-text-red-400
+                    "
+                >
+                    {localeService.t<LocaleKey>('thread-comment-ui.editor.saveUnconfirmed')}
                 </div>
             )}
             {editing

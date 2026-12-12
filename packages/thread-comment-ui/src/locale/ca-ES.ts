@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Cancel·la la resposta al comentari',
             cancel: 'Cancel·la',
             save: 'Desa',
+            saveUnconfirmed: 'No s’ha pogut confirmar que s’hagi desat el comentari. L’esborrany es conserva. No es tornarà a provar automàticament. Comprova el fil abans de tornar-ho a provar.',
         },
         item: {
             reply: 'Respon',

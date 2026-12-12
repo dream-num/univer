@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Annuler la réponse à ce commentaire',
             cancel: 'Annuler',
             save: 'Enregistrer',
+            saveUnconfirmed: 'Enregistrement non confirmé. Votre brouillon est conservé ici. Aucun nouvel essai automatique. Vérifiez le fil avant de réessayer.',
         },
         item: {
             reply: 'Répondre',

@@ -429,18 +429,26 @@ describe('Transformer', () => {
         scene.dispose();
         engine.dispose();
     });
-    it.each(['ResizeLT', 'ResizeRB'])('keeps a positive minimum size when dragging %s past the opposite corner', (key) => {
+    it.each([
+        { key: 'ResizeLT', dx: 300, dy: 300 },
+        { key: 'ResizeLB', dx: 300, dy: -300 },
+        { key: 'ResizeRT', dx: -300, dy: 300 },
+        { key: 'ResizeRB', dx: -300, dy: -300 },
+    ])('keeps the opposite corner fixed at minimum size when dragging $key', ({ key, dx, dy }) => {
         const { engine, scene, rect } = createTransformerFixture();
         const transformer = getRenderObject(Transformer, scene, { keepRatio: false });
         try {
             transformer.setSelectedControl(rect);
             const anchor = scene.getAllObjectsByOrderForPick().find((object) => object.oKey.includes(key))!;
             const start = anchor.ancestorTransform.applyPoint(new Vector2(anchor.width / 2, anchor.height / 2));
-            const direction = key === 'ResizeLT' ? 1 : -1;
+            const fixedX = dx > 0 ? rect.left + rect.width : rect.left;
+            const fixedY = dy > 0 ? rect.top + rect.height : rect.top;
             anchor.onPointerDown$.emitEvent(createPointerEvent('pointerdown', start.x, start.y));
-            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', start.x + direction * 300, start.y + direction * 300));
+            scene.onPointerMove$.emitEvent(createPointerEvent('pointermove', start.x + dx, start.y + dy));
             expect(rect.width).toBe(20);
             expect(rect.height).toBe(20);
+            expect(dx > 0 ? rect.left + rect.width : rect.left).toBe(fixedX);
+            expect(dy > 0 ? rect.top + rect.height : rect.top).toBe(fixedY);
             scene.onPointerUp$.emitEvent(createPointerEvent('pointerup', start.x, start.y));
         } finally {
             transformer.dispose();

@@ -16,7 +16,15 @@
 
 import type { ICommandInfo, IDrawingParam, ITransformState } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
-import { BooleanNumber, DrawingTypeEnum, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    DrawingTypeEnum,
+    ICommandService,
+    Injector,
+    IUniverInstanceService,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     DrawingManagerService,
     getDrawingShapeKeyByDrawingSearch,
@@ -34,7 +42,7 @@ import {
     RenderManagerService,
 } from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AlignType, SetDrawingAlignOperation } from '../../commands/operations/drawing-align.operation';
 import { DOC_DRAWING_BEHIND_TEXT_LAYER_INDEX } from '../../services/drawing-render.service';
 import { DrawingUpdateController } from '../drawing-update.controller';
@@ -192,21 +200,24 @@ function createHarness() {
         syncExecuteCommand: vi.fn(),
     };
 
-    const controller = new DrawingUpdateController(
-        {
-            getFocusedUnit: vi.fn(() => ({
-                type: UniverInstanceType.UNIVER_SHEET,
-                getUnitId: () => 'unit-1',
-                getActiveSheet: () => ({ getSheetId: () => 'sheet-1' }),
-            })),
-        } as never,
-        commandService as never,
-        renderManagerService as never,
-        drawingManagerService as never
-    );
+    const instanceService = {
+        getFocusedUnit: vi.fn(() => ({
+            type: UniverInstanceType.UNIVER_SHEET,
+            getUnitId: () => 'unit-1',
+            getActiveSheet: () => ({ getSheetId: () => 'sheet-1' }),
+        })),
+    };
+    const injector = new Injector([
+        [IUniverInstanceService, { useValue: instanceService }],
+        [ICommandService, { useValue: commandService }],
+        [IRenderManagerService, { useValue: renderManagerService }],
+        [IDrawingManagerService, { useValue: drawingManagerService }],
+        [DrawingUpdateController],
+    ]);
+    onTestFinished(() => injector.dispose());
 
     return {
-        controller,
+        injector,
         add$,
         changeStart$,
         changeEnd$,
@@ -344,6 +355,7 @@ describe('DrawingUpdateController', () => {
 
     it('syncs selection on transform start and persists transform changes on end', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.add$.next([{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-a' }]);
 
@@ -361,12 +373,11 @@ describe('DrawingUpdateController', () => {
         expect(harness.drawingManagerService.featurePluginUpdateNotification).toHaveBeenCalledWith([
             expect.objectContaining({ drawingId: 'drawing-a', transform: expect.objectContaining({ left: 5 }) }),
         ]);
-
-        harness.controller.dispose();
     });
 
     it('applies drawing alignment changes for focused drawings', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.add$.next([{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-a' }]);
 
@@ -375,12 +386,11 @@ describe('DrawingUpdateController', () => {
         expect(harness.drawingManagerService.featurePluginUpdateNotification).toHaveBeenCalledWith([
             expect.objectContaining({ drawingId: 'drawing-b', transform: { left: 0, top: 0 } }),
         ]);
-
-        harness.controller.dispose();
     });
 
     it('updates zIndex, transforms, visibility, and disposes removed shapes', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.order$.next({ unitId: 'unit-1', subUnitId: 'sheet-1', drawingIds: ['drawing-z'] });
         expect(harness.zIndexShape.zIndex).toBe(0);
@@ -411,12 +421,11 @@ describe('DrawingUpdateController', () => {
 
         harness.remove$.next([{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-remove' }]);
         expect(harness.disposeShape.dispose).toHaveBeenCalledTimes(1);
-
-        harness.controller.dispose();
     });
 
     it('restores a hidden render object when drawing metadata becomes visible', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.update$.next([{
             unitId: 'unit-1',
@@ -425,12 +434,11 @@ describe('DrawingUpdateController', () => {
         }]);
 
         expect(harness.hiddenTransformShape.show).toHaveBeenCalledTimes(1);
-
-        harness.controller.dispose();
     });
 
     it('restores a hidden render object from a visibility notification', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.visible$.next([{
             unitId: 'unit-1',
@@ -440,12 +448,11 @@ describe('DrawingUpdateController', () => {
         }]);
 
         expect(harness.hiddenTransformShape.show).toHaveBeenCalledTimes(1);
-
-        harness.controller.dispose();
     });
 
     it('syncs drawing selectability to canvas picking and the active selection', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
         const drawing = harness.drawingParams.get('drawing-selectable')!;
         harness.drawingManagerService.getFocusDrawings.mockReturnValue([
             { unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-selectable', drawingType: DrawingTypeEnum.DRAWING_IMAGE },
@@ -472,12 +479,11 @@ describe('DrawingUpdateController', () => {
         }]);
 
         expect(harness.selectableShape.evented).toBe(true);
-
-        harness.controller.dispose();
     });
 
     it('preserves eventless render objects without selectable metadata', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.update$.next([{
             unitId: 'unit-1',
@@ -486,12 +492,11 @@ describe('DrawingUpdateController', () => {
         }]);
 
         expect(harness.eventlessShape.evented).toBe(false);
-
-        harness.controller.dispose();
     });
 
     it('disposes grouped drawing children through grouped scene lookup on remove notifications', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
         const groupedShape = { dispose: vi.fn() };
         const drawingId = 'drawing-remove-in-group';
         const drawingShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId });
@@ -509,12 +514,11 @@ describe('DrawingUpdateController', () => {
         expect(groupedShape.dispose).toHaveBeenCalledTimes(1);
         expect(harness.scene.getTransformer().clearSelectedObjects).toHaveBeenCalledTimes(1);
         expect(harness.scene.fuzzyMathObjects).not.toHaveBeenCalled();
-
-        harness.controller.dispose();
     });
 
     it('requests drawing insertion when a refreshed transform belongs to a missing scene object', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.refreshTransform$.next([{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-refresh-missing' }]);
 
@@ -522,12 +526,11 @@ describe('DrawingUpdateController', () => {
         expect(harness.drawingManagerService.addNotification).toHaveBeenCalledWith([
             { unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'drawing-refresh-missing' },
         ]);
-
-        harness.controller.dispose();
     });
 
     it('refreshes drawing transforms for objects inside groups without requesting insertion', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
         const groupedShape = { transformByState: vi.fn(), setClipBounds: vi.fn(), show: vi.fn(), hide: vi.fn(), layer: { zIndex: DRAWING_OBJECT_LAYER_INDEX } };
         const drawingId = 'drawing-transform-in-group';
         const drawingShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId });
@@ -553,12 +556,11 @@ describe('DrawingUpdateController', () => {
             skewY: 0,
         });
         expect(harness.drawingManagerService.addNotification).not.toHaveBeenCalled();
-
-        harness.controller.dispose();
     });
 
     it('groups existing chart render objects from the scene', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
         const unitId = 'unit-1';
         const subUnitId = 'sheet-1';
         const imageKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'drawing-a' });
@@ -613,12 +615,11 @@ describe('DrawingUpdateController', () => {
         expect(chartTransformSpy).toHaveBeenCalledWith({ left: 40, top: 0, width: 20, height: 10, angle: 0 });
         expect(harness.transformer.clearSelectedObjects).toHaveBeenCalledTimes(1);
         expect(harness.transformer.setSelectedControl).toHaveBeenCalledWith(createdGroup);
-
-        harness.controller.dispose();
     });
 
     it('uses refresh metadata to hide stale drawings without re-adding missing hidden shapes', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
 
         harness.refreshTransform$.next([{
             unitId: 'unit-1',
@@ -640,12 +641,11 @@ describe('DrawingUpdateController', () => {
         }]);
 
         expect(harness.drawingManagerService.addNotification).not.toHaveBeenCalled();
-
-        harness.controller.dispose();
     });
 
     it('applies full transform to nested DrawingGroupObject children during group and ungroup', () => {
         const harness = createHarness();
+        harness.injector.get(DrawingUpdateController);
         const unitId = 'unit-1';
         const subUnitId = 'sheet-1';
         const innerKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: 'inner-group' });
@@ -746,8 +746,6 @@ describe('DrawingUpdateController', () => {
         expect(innerGroup.height).toBeCloseTo(170, 6);
         expect(innerGroup.angle).toBe(120);
         expect(innerGroup.isInGroup).toBe(false);
-
-        harness.controller.dispose();
     });
 });
 

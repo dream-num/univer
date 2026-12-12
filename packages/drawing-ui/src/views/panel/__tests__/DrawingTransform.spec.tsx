@@ -16,7 +16,7 @@
 
 import type { IDrawingParam } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { DrawingTypeEnum, LocaleType, Univer } from '@univerjs/core';
+import { DrawingTypeEnum, LocaleService, LocaleType, Univer } from '@univerjs/core';
 import { DrawingManagerService, getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { RediContext } from '@univerjs/ui';
@@ -24,9 +24,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
-import { DrawingTransform } from '../panel/DrawingTransform';
-import { MobileDrawingTransform } from '../panel/MobileDrawingControls';
+import enUS from '../../../locale/en-US';
+import { DrawingTransform } from '../DrawingTransform';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,7 +63,6 @@ class TestTransformer {
 class TestScene {
     ancestorLeft = 0;
     ancestorTop = 0;
-    readonly objects = new Map<string, { transformerConfig?: { keepRatio?: boolean } }>();
 
     constructor(private readonly _transformer: TestTransformer) {}
 
@@ -77,8 +75,8 @@ class TestScene {
         };
     }
 
-    getObject(key: string) {
-        return this.objects.get(key);
+    getObject() {
+        return undefined;
     }
 
     getTransformerByCreate() {
@@ -161,8 +159,12 @@ describe('DrawingTransform behavior', () => {
     let container: HTMLElement | undefined;
 
     beforeEach(() => {
-        univer = new Univer({ locales: { [LocaleType.ZH_CN]: {} } });
+        univer = new Univer();
         const injector = univer.__getInjector();
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
         injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
         injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
 
@@ -469,61 +471,5 @@ describe('DrawingTransform behavior', () => {
         expect(inputNumberValue(container, 2)).toBe(44);
         expect(inputNumberValue(container, 3)).toBe(66);
         expect(inputNumberValue(container, 4)).toBe(15);
-    });
-
-    it('uses host transformerConfig.keepRatio=false initially and after undo in both desktop and mobile panels', async () => {
-        const chart: IDrawingParam = {
-            ...createDrawing('chart-1'),
-            drawingType: DrawingTypeEnum.DRAWING_CHART,
-            transform: { left: 10, top: 20, width: 200, height: 100, angle: 0 },
-        };
-        const oKey = getDrawingShapeKeyByDrawingSearch(chart);
-        const sceneObject = { transformerConfig: { keepRatio: false } };
-        renderManagerService.scene.objects.set(oKey, sceneObject);
-        drawingManagerService.registerDrawingData(unitId, {
-            [subUnitId]: { data: { [chart.drawingId]: chart }, order: [chart.drawingId] },
-        });
-
-        const updates: IDrawingParam[][] = [];
-        drawingManagerService.featurePluginUpdate$.subscribe((update) => updates.push(update));
-
-        const rendered = renderWithRediContext(univer.__getInjector(), chart);
-        root = rendered.root;
-        container = rendered.container;
-
-        expect(getLockRatioInput(container).checked).toBe(false);
-        setInputValue(getNumberInput(container, 0), '300');
-        await waitForDebouncedInput();
-        expect(updates[0][0].transform).toEqual({ width: 300 });
-
-        // Lock then undo: even if update$ fires before syncDrawingKeepRatio restores sceneObject,
-        // getDrawingKeepRatio still recovers the explicit host default (false).
-        const lockedChart = { ...chart, locks: { noChangeAspect: true } };
-        setDrawingDefaultKeepRatio(sceneObject as never, false);
-        syncDrawingKeepRatio(sceneObject as never, lockedChart);
-        drawingManagerService.registerDrawingData(unitId, {
-            [subUnitId]: { data: { [chart.drawingId]: lockedChart }, order: [chart.drawingId] },
-        });
-        act(() => {
-            drawingManagerService.updateNotification([lockedChart]);
-        });
-        expect(getLockRatioInput(container).checked).toBe(true);
-
-        drawingManagerService.registerDrawingData(unitId, {
-            [subUnitId]: { data: { [chart.drawingId]: chart }, order: [chart.drawingId] },
-        });
-        act(() => {
-            drawingManagerService.updateNotification([chart]);
-        });
-        expect(getLockRatioInput(container).checked).toBe(false);
-
-        act(() => {
-            root!.render(
-                <RediContext.Provider value={{ injector: univer.__getInjector() }}>
-                    <MobileDrawingTransform transformShow drawings={[chart]} />
-                </RediContext.Provider>
-            );
-        });
-        expect(getLockRatioInput(container).checked).toBe(false);
     });
 });

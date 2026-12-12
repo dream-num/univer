@@ -2301,6 +2301,26 @@ it.each<{ label: string; drawingType: ISheetFloatDom['drawingType']; data: IShee
     expect(getKeepRatio()).toBe(true);
 });
 
+function makeAnchorEvent(type: string, offsetX: number, offsetY: number) {
+    const evt = Object.assign(new PointerEvent(type, {
+        bubbles: true,
+        button: 0,
+        clientX: offsetX,
+        clientY: offsetY,
+        pointerId: 1,
+    }), {
+        currentState: null,
+        deviceType: DeviceType.Mouse,
+        inputIndex: PointerInput.LeftClick,
+        previousState: null,
+    });
+    Object.defineProperties(evt, {
+        offsetX: { value: offsetX },
+        offsetY: { value: offsetY },
+    });
+    return evt;
+}
+
 it('preserves aspect ratio locks across hide/show, retains chart move/resize flags, and enforces per-object Transformer corner resize', () => {
     const embed: ISheetFloatDom = {
         ...createAbsoluteChart('embed-aspect', 'grid'),
@@ -2351,26 +2371,6 @@ it('preserves aspect ratio locks across hide/show, retains chart move/resize fla
     chartRect.transformerConfig = { ...chartRect.transformerConfig, resizeEnabled: true };
     const transformer = bed.render.scene.getTransformerByCreate();
     expect(transformer.keepRatio).toBe(true);
-
-    const makeAnchorEvent = (type: string, offsetX: number, offsetY: number) => {
-        const evt = Object.assign(new PointerEvent(type, {
-            bubbles: true,
-            button: 0,
-            clientX: offsetX,
-            clientY: offsetY,
-            pointerId: 1,
-        }), {
-            currentState: null,
-            deviceType: DeviceType.Mouse,
-            inputIndex: PointerInput.LeftClick,
-            previousState: null,
-        });
-        Object.defineProperties(evt, {
-            offsetX: { value: offsetX },
-            offsetY: { value: offsetY },
-        });
-        return evt;
-    };
 
     const dragRbAnchor = (rect: Rect, dx: number, dy: number) => {
         const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${rect.oKey}`) as Group;
@@ -2598,7 +2598,12 @@ it('applies an owner move constraint before pointerup and commits preview bounds
     expect(bed.drawings.getDrawingByParam(search)).toEqual(changed);
 });
 
-it.each(['unlocked', 'locked'] as const)('persists per-object locked and unlocked dimensions when dragging the %s corner handle in a mixed multi-selection', (grabbed) => {
+it.each([
+    { grabbed: 'unlocked', unlockAt: 'never' },
+    { grabbed: 'locked', unlockAt: 'never' },
+    { grabbed: 'locked', unlockAt: 'mid-drag' },
+    { grabbed: 'locked', unlockAt: 'before-release' },
+])('persists both selected drawings when resizing the $grabbed drawing with remote unlock at $unlockAt', ({ grabbed, unlockAt }) => {
     const drawingA: ISheetFloatDom = {
         ...applySheetDrawingPlacement(createAbsoluteChart('drawing-a', 'grid'), {
             kind: SheetDrawingAnchorType.None,
@@ -2646,38 +2651,34 @@ it.each(['unlocked', 'locked'] as const)('persists per-object locked and unlocke
     const grabbedRect = grabbed === 'locked' ? rectA : rectB;
     const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${grabbedRect.oKey}`) as Group;
     const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
-    const makePointerEvent = (type: string, offsetX: number, offsetY: number) => {
-        const evt = Object.assign(new PointerEvent(type, {
-            bubbles: true,
-            button: 0,
-            clientX: offsetX,
-            clientY: offsetY,
-            pointerId: 1,
-        }), {
-            currentState: null,
-            deviceType: DeviceType.Mouse,
-            inputIndex: PointerInput.LeftClick,
-            previousState: null,
-        });
-        Object.defineProperties(evt, {
-            offsetX: { value: offsetX },
-            offsetY: { value: offsetY },
-        });
-        return evt;
-    };
-
     const startX = grabbedRect.left + grabbedRect.width;
     const startY = grabbedRect.top + grabbedRect.height;
-    rbAnchor.onPointerDown$.emitEvent(makePointerEvent('pointerdown', startX, startY));
-    bed.render.scene.onPointerMove$.emitEvent(makePointerEvent('pointermove', startX + 40, startY + 4));
-    bed.render.scene.onPointerMove$.emitEvent(makePointerEvent('pointermove', startX + 80, startY + 8));
-    bed.render.scene.onPointerUp$.emitEvent(makePointerEvent('pointerup', startX + 80, startY + 8));
+    rbAnchor.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', startX, startY));
+    bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + 40, startY + 4));
+    const unlock = () => {
+        const op = bed.drawings.getBatchUpdateOp([{ ...drawingA, locks: { noChangeAspect: false } }]);
+        expect(bed.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, {
+            unitId: drawingA.unitId,
+            subUnitId: drawingA.subUnitId,
+            op: op.redo,
+            objects: op.objects,
+            type: DrawingApplyType.UPDATE,
+        }, { fromCollab: true })).toBe(true);
+    };
+    if (unlockAt === 'mid-drag') {
+        unlock();
+    }
+    bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + 80, startY + 8));
+    if (unlockAt === 'before-release') {
+        unlock();
+    }
+    bed.render.scene.onPointerUp$.emitEvent(makeAnchorEvent('pointerup', startX + 80, startY + 8));
 
     const persistedA = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'grid', drawingId: 'drawing-a' })!;
     const persistedB = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'grid', drawingId: 'drawing-b' })!;
-    expect(persistedA.locks?.noChangeAspect).toBe(true);
+    expect(persistedA.locks?.noChangeAspect).toBe(unlockAt === 'never');
     expect(persistedA.transform!.width).toBeCloseTo(280, 1);
-    expect(persistedA.transform!.height).toBeCloseTo(196, 1);
+    expect(persistedA.transform!.height).toBeCloseTo(unlockAt === 'never' ? 196 : 148, 1);
     expect(persistedB.locks?.noChangeAspect).toBe(false);
     expect(persistedB.transform!.width).toBeCloseTo(280, 1);
     expect(persistedB.transform!.height).toBeCloseTo(148, 1);
@@ -2685,7 +2686,7 @@ it.each(['unlocked', 'locked'] as const)('persists per-object locked and unlocke
     const saved = bed.save();
     const savedResource = JSON.parse(saved.resources!.find((item) => item.name === 'SHEET_DRAWING_PLUGIN')!.data) as Record<string, { data: Record<string, ISheetFloatDom> }>;
     expect(savedResource.grid.data['drawing-a'].transform!.width).toBeCloseTo(280, 1);
-    expect(savedResource.grid.data['drawing-a'].transform!.height).toBeCloseTo(196, 1);
+    expect(savedResource.grid.data['drawing-a'].transform!.height).toBeCloseTo(unlockAt === 'never' ? 196 : 148, 1);
     expect(savedResource.grid.data['drawing-b'].transform!.width).toBeCloseTo(280, 1);
     expect(savedResource.grid.data['drawing-b'].transform!.height).toBeCloseTo(148, 1);
 });
@@ -2734,31 +2735,11 @@ it('preserves a custom Sheet FloatDOM render object factory keepRatio=false defa
     transformer.setSelectedControl(rect);
     const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${rect.oKey}`) as Group;
     const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
-    const makePointerEvent = (type: string, offsetX: number, offsetY: number) => {
-        const evt = Object.assign(new PointerEvent(type, {
-            bubbles: true,
-            button: 0,
-            clientX: offsetX,
-            clientY: offsetY,
-            pointerId: 1,
-        }), {
-            currentState: null,
-            deviceType: DeviceType.Mouse,
-            inputIndex: PointerInput.LeftClick,
-            previousState: null,
-        });
-        Object.defineProperties(evt, {
-            offsetX: { value: offsetX },
-            offsetY: { value: offsetY },
-        });
-        return evt;
-    };
-
     const startX = rect.left + rect.width;
     const startY = rect.top + rect.height;
-    rbAnchor.onPointerDown$.emitEvent(makePointerEvent('pointerdown', startX, startY));
-    bed.render.scene.onPointerMove$.emitEvent(makePointerEvent('pointermove', startX + 80, startY + 8));
-    bed.render.scene.onPointerUp$.emitEvent(makePointerEvent('pointerup', startX + 80, startY + 8));
+    rbAnchor.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', startX, startY));
+    bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + 80, startY + 8));
+    bed.render.scene.onPointerUp$.emitEvent(makeAnchorEvent('pointerup', startX + 80, startY + 8));
 
     const search = { unitId: 'test', subUnitId: 'grid', drawingId: 'custom-dom' };
     expect(bed.drawings.getDrawingByParam(search)!.transform!.width).toBeCloseTo(280, 1);

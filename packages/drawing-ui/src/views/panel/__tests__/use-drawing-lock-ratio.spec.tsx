@@ -16,7 +16,7 @@
 
 import type { IDrawingParam } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { DrawingTypeEnum, LocaleType, Univer } from '@univerjs/core';
+import { DrawingTypeEnum, LocaleService, LocaleType, Univer } from '@univerjs/core';
 import { DrawingManagerService, getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { RediContext } from '@univerjs/ui';
@@ -24,6 +24,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import enUS from '../../../locale/en-US';
 import { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '../../../utils/drawing-keep-ratio';
 import { DrawingTransform } from '../DrawingTransform';
 import { MobileDrawingTransform } from '../MobileDrawingControls';
@@ -135,11 +136,12 @@ describe.each([
     let container: HTMLElement | undefined;
 
     beforeEach(() => {
-        univer = new Univer({
-            locale: LocaleType.EN_US,
-            locales: { [LocaleType.EN_US]: {} },
-        });
+        univer = new Univer();
         const injector = univer.__getInjector();
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
         injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
         injector.add([IRenderManagerService, { useClass: MultiUnitRenderManagerService as never }]);
 
@@ -172,6 +174,39 @@ describe.each([
         });
         return container!;
     }
+
+    it('inherits a free scene ratio for numeric edits and when undo arrives before the canvas refresh', async () => {
+        const scene = renderManagerService.getOrCreateScene('unit-1');
+        scene.transformer.keepRatio = false;
+        const image = createDrawing('unit-1', 'sheet-1', 'img-1');
+        const imageObject = { transformerConfig: {} };
+        scene.objects.set(getDrawingShapeKeyByDrawingSearch(image), imageObject);
+        drawingManagerService.registerDrawingData('unit-1', {
+            'sheet-1': { data: { 'img-1': image }, order: ['img-1'] },
+        });
+        const updates: IDrawingParam[][] = [];
+        drawingManagerService.featurePluginUpdate$.subscribe((batch) => updates.push(batch));
+
+        const el = renderPanel(image);
+        expect(getLockRatioInput(el).checked).toBe(false);
+        setInputValue(getNumberInput(el, 0), '150');
+        await waitForDebounce();
+        expect(updates[0][0].transform).toEqual({ width: 150 });
+
+        const locked = { ...image, locks: { noChangeAspect: true } };
+        syncDrawingKeepRatio(imageObject as never, locked);
+        const op = drawingManagerService.getBatchUpdateOp([locked]);
+        act(() => {
+            drawingManagerService.applyJson1(op.unitId, op.subUnitId, op.redo);
+            drawingManagerService.updateNotification(op.objects);
+        });
+        expect(getLockRatioInput(el).checked).toBe(true);
+        act(() => {
+            drawingManagerService.applyJson1(op.unitId, op.subUnitId, op.undo);
+            drawingManagerService.updateNotification(op.objects);
+        });
+        expect(getLockRatioInput(el).checked).toBe(false);
+    });
 
     it('resolves host default keepRatio across unit switches without stale scene closures', () => {
         const scene1 = renderManagerService.getOrCreateScene('unit-1');
@@ -220,7 +255,7 @@ describe.each([
         expect(getLockRatioInput(el).checked).toBe(false);
     });
 
-    it('preserves sibling locks, resizes freely after unlock, syncs focus$/update$, and rejects uncommitted or non-editable toggles', async () => {
+    it('preserves sibling locks, resizes freely after unlock, syncs focus$/update$, and keeps local toggles for non-persisting hosts', async () => {
         const scene = renderManagerService.getOrCreateScene('unit-1');
         const image = createDrawing('unit-1', 'sheet-1', 'img-1', {
             locks: { noMove: true, noChangeAspect: true },
@@ -325,6 +360,10 @@ describe.each([
         });
         renderPanel(chart);
         expect(getLockRatioInput(el).checked).toBe(false);
+
+        setInputValue(getNumberInput(el, 0), '300');
+        await waitForDebounce();
+        expect(updates[0][0].transform).toEqual({ width: 300 });
 
         const lockedChart = { ...chart, locks: { noChangeAspect: true } };
         syncDrawingKeepRatio(chartObj as never, lockedChart);

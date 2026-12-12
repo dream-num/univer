@@ -20,8 +20,14 @@ import type { Root } from 'react-dom/client';
 import { DrawingTypeEnum, ImageSourceType, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { UniverDrawingMobileUIPlugin, UniverDrawingUIPlugin } from '@univerjs/drawing-ui';
+import drawingUiEnUS from '@univerjs/drawing-ui/locale/en-US';
 import { Image, IRenderManagerService } from '@univerjs/engine-render';
-import { InsertSheetDrawingCommand, ISheetDrawingService, SetSheetDrawingCommand, SheetDrawingAnchorType } from '@univerjs/sheets-drawing';
+import {
+    InsertSheetDrawingCommand,
+    ISheetDrawingService,
+    SetSheetDrawingCommand,
+    SheetDrawingAnchorType,
+} from '@univerjs/sheets-drawing';
 import { ComponentManager, IconManager, RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -459,6 +465,10 @@ describe('SheetDrawingPanel', () => {
             [IconManager],
             [ComponentManager],
         ]);
+        const localeService = currentTestBed.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: { ...drawingUiEnUS, ...sheetsDrawingUiEnUS } });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
         const plugin = createPlugin(currentTestBed.injector);
         plugin.onStarting();
 
@@ -519,13 +529,19 @@ describe('SheetDrawingPanel', () => {
             expect(sheetDrawingService.getDrawingByParam(search)?.locks?.noChangeAspect).toBeUndefined();
             expect(renderManagerService.scene.image.transformerConfig?.keepRatio).toBeUndefined();
 
-            // Re-enable permissions and refocus: toggling persists locks.noChangeAspect=false and Undo restores true.
-            blockDisposable.dispose();
-            await act(async () => {
-                drawingManagerService.focusDrawing([search]);
-                await Promise.resolve();
-            });
             expect(lockInput.checked).toBe(true);
+
+            blockDisposable.dispose();
+            // The next permitted edit must use the committed ratio without refocusing the drawing.
+            const widthInput = container.querySelector<HTMLInputElement>('[data-u-comp="input"] input')!;
+            act(() => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(widthInput, '150');
+                widthInput.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 350));
+            });
+            expect(sheetDrawingService.getDrawingByParam(search)?.transform).toMatchObject({ width: 150, height: 120 });
 
             await act(async () => {
                 lockInput.click();

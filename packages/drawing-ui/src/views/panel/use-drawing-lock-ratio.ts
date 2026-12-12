@@ -15,6 +15,7 @@
  */
 
 import type { IDrawingParam } from '@univerjs/core';
+import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
@@ -22,6 +23,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
 
 export function useDrawingLockRatio(drawingParam: IDrawingParam) {
+    const instanceService = useDependency(IUniverInstanceService);
     const drawingManagerService = useDependency(IDrawingManagerService);
     const renderManagerService = useDependency(IRenderManagerService);
     const { unitId, subUnitId, drawingId, drawingType } = drawingParam;
@@ -30,8 +32,8 @@ export function useDrawingLockRatio(drawingParam: IDrawingParam) {
 
     const resolveLockRatio = useCallback((drawing: IDrawingParam) => {
         const scene = renderManagerService.getRenderUnitById(drawing.unitId)?.scene;
-        const sceneObject = scene?.getObject?.(getDrawingShapeKeyByDrawingSearch(drawing)) || undefined;
-        return getDrawingKeepRatio(drawing, sceneObject);
+        const sceneObject = scene?.getObject(getDrawingShapeKeyByDrawingSearch(drawing));
+        return getDrawingKeepRatio(drawing, sceneObject, scene?.getTransformerByCreate().keepRatio);
     }, [renderManagerService]);
 
     const [state, setState] = useState<{ key: string; lockRatio: boolean }>(() => {
@@ -81,7 +83,10 @@ export function useDrawingLockRatio(drawingParam: IDrawingParam) {
             return;
         }
         const current = drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId }) ?? drawingParam;
-        setState((prev) => ({ key: prev.key, lockRatio: value }));
+        // Sheets publishes the committed lock through update$. Other hosts can keep it local.
+        if (instanceService.getUnitType(unitId) !== UniverInstanceType.UNIVER_SHEET) {
+            setState((prev) => ({ key: prev.key, lockRatio: value }));
+        }
         drawingManagerService.featurePluginUpdateNotification([{
             unitId,
             subUnitId,
@@ -92,7 +97,7 @@ export function useDrawingLockRatio(drawingParam: IDrawingParam) {
                 noChangeAspect: value,
             },
         }]);
-    }, [drawingId, drawingManagerService, drawingParam, drawingType, subUnitId, unitId]);
+    }, [drawingId, drawingManagerService, drawingParam, drawingType, instanceService, subUnitId, unitId]);
 
     return { lockRatio, handleLockRatioChange };
 }

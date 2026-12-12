@@ -43,11 +43,11 @@ import { ComponentManager, UI_PLUGIN_CONFIG_KEY, useConfigValue, useDependency, 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { debounceTime, map, of, startWith } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
-import type { IThreadCommentItemFooterProps, IThreadCommentLinkProps, IThreadCommentReplyAttachmentProps } from './thread-comment-host';
+import type { IThreadCommentHeaderProps, IThreadCommentItemFooterProps, IThreadCommentItemMenuProps, IThreadCommentLinkProps, IThreadCommentReplyAttachmentProps } from './thread-comment-host';
 import type { IThreadCommentEditorInstance, ThreadCommentEditor } from './ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { transformDocument2TextNodes, transformTextNodes2Document } from './thread-comment-editor/util';
-import { THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT, THREAD_COMMENT_REPLY_ATTACHMENT_COMPONENT } from './thread-comment-host';
+import { THREAD_COMMENT_HEADER_COMPONENT, THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_ITEM_MENU_COMPONENT, THREAD_COMMENT_LINK_COMPONENT, THREAD_COMMENT_REPLY_ATTACHMENT_COMPONENT } from './thread-comment-host';
 import { getThreadCommentEditorId } from './thread-comment-tree/util';
 import { ThreadCommentEditorSlot } from './ThreadCommentEditor';
 import { renderCommentLinks } from './ThreadCommentLink';
@@ -66,6 +66,8 @@ export interface IThreadCommentTreeProps {
     refStr?: string;
     displayRef?: string;
     showEdit?: boolean;
+    onPrevious?: () => void;
+    onNext?: () => void;
     onClick?: () => void;
     showHighlight?: boolean;
     onClose?: () => void;
@@ -301,6 +303,10 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const canDelete = authzService.canWrite('delete', item);
     const canReply = authzService.canWrite('reply', item);
     const components = useDependency(ComponentManager);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [actionsContainer, setActionsContainer] = useState<HTMLSpanElement | null>(null);
+    const Menu: React.ComponentType<IThreadCommentItemMenuProps> | undefined = components.get(THREAD_COMMENT_ITEM_MENU_COMPONENT);
+    const Header = components.get(THREAD_COMMENT_HEADER_COMPONENT);
     const Footer: React.ComponentType<IThreadCommentItemFooterProps> | undefined = components.get(THREAD_COMMENT_ITEM_FOOTER_COMPONENT);
     const Link: React.ComponentType<IThreadCommentLinkProps> | undefined = components.get(THREAD_COMMENT_LINK_COMPONENT);
     const linkContext = { unitId, subUnitId, threadId: item.threadId, commentId: item.id };
@@ -324,6 +330,9 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     }
 
     const dateText = formatCommentDateTime(item.dT, currentRegion);
+
+    const paragraphs = useMemo(() => transformDocument2TextNodes(item.text), [item.text]);
+    const text = Menu || Footer ? paragraphs.map((line) => line.map((node) => node.type === 'mention' ? node.content.label : node.content).join('')).join('\n') : '';
 
     const handleDeleteItem = async () => {
         if (onDeleteComment?.(item) === false) {
@@ -354,6 +363,92 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
         }
     };
 
+    const showEditAction = canEdit && !resolved;
+    const showDeleteAction = canDelete && (!resolved || (Header && isRoot));
+    const renderMenu = (extra?: React.ReactNode) => {
+        if (!extra && !showEditAction && !showDeleteAction) {
+            return null;
+        }
+        return (
+            <DropdownComponent
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                overlay={(
+                    <div dir={direction} className="univer-rounded-lg">
+                        <ul
+                            data-comment-menu
+                            onClick={(event) => {
+                                if (event.target instanceof Element && event.target.closest('button')) {
+                                    setMenuOpen(false);
+                                }
+                                event.stopPropagation();
+                            }}
+                            className={`
+                              univer-m-0 univer-box-border univer-grid univer-list-none univer-p-1.5 univer-text-sm
+                              rtl:univer-text-right
+                              [&_button]:univer-block [&_button]:univer-w-full [&_button]:univer-cursor-pointer
+                              [&_button]:univer-rounded [&_button]:univer-border-0 [&_button]:univer-bg-transparent
+                              [&_button]:univer-px-2 [&_button]:univer-py-1.5 [&_button]:univer-text-left
+                              [&_button]:univer-text-inherit [&_button]:univer-transition-colors
+                              rtl:[&_button]:univer-text-right
+                            `}
+                        >
+                            {showEditAction
+                                ? (
+                                    <li>
+                                        <button
+                                            type="button"
+                                            className={`
+                                              hover:univer-bg-gray-100
+                                              dark:hover:!univer-bg-gray-600
+                                            `}
+                                            onClick={() => onEditingChange?.(true)}
+                                        >
+                                            {localeService.t<LocaleKey>('thread-comment-ui.item.edit')}
+                                        </button>
+                                    </li>
+                                )
+                                : null}
+                            {extra}
+                            {showDeleteAction
+                                ? (
+                                    <li>
+                                        <button
+                                            type="button"
+                                            className={`
+                                              hover:univer-bg-gray-100
+                                              dark:hover:!univer-bg-gray-600
+                                            `}
+                                            onClick={handleDeleteItem}
+                                        >
+                                            {localeService.t<LocaleKey>('thread-comment-ui.item.delete')}
+                                        </button>
+                                    </li>
+                                )
+                                : null}
+                        </ul>
+                    </div>
+                )}
+            >
+                <button
+                    type="button"
+                    data-comment-more
+                    aria-label={localeService.t<LocaleKey>('thread-comment-ui.item.more')}
+                    className={`
+                      univer-ml-1 univer-inline-flex univer-size-6 univer-cursor-pointer univer-items-center
+                      univer-justify-center univer-rounded-sm univer-border-0 univer-bg-transparent univer-p-0
+                      univer-text-base univer-text-inherit
+                      hover:univer-bg-gray-50
+                      rtl:univer-ml-0 rtl:univer-mr-1
+                      dark:hover:!univer-bg-gray-800
+                    `}
+                >
+                    <MoreHorizontalIcon />
+                </button>
+            </DropdownComponent>
+        );
+    };
+
     return (
         <div
             className="
@@ -374,13 +469,14 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
             >
                 <UserInfo user={userInfo} context={userContext} part="avatar" fallbackSrc={avatarFallback} />
             </div>
-            {item.personId || user || item.authorName
+            {item.personId || user || item.authorName || Header
                 ? (
                     <div className="univer-mb-1 univer-flex univer-h-6 univer-items-center univer-justify-between">
                         <div className="univer-text-sm univer-font-medium univer-leading-5">
                             <UserInfo user={userInfo} context={userContext} part="name" />
                         </div>
-                        <div>
+                        <div data-comment-actions>
+                            {Footer && <span ref={setActionsContainer} />}
                             {!resolved && !props.hideReply && canReply && (
                                 <button
                                     type="button"
@@ -402,79 +498,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                                     <ReplyToCommentIcon />
                                 </button>
                             )}
-                            {(canEdit || canDelete) && !resolved
-                                ? (
-                                    <DropdownComponent
-                                        overlay={(
-                                            <div dir={direction} className="univer-rounded-lg">
-                                                <ul
-                                                    className={`
-                                                      univer-m-0 univer-box-border univer-grid univer-list-none
-                                                      univer-p-1.5 univer-text-sm
-                                                      rtl:univer-text-right
-                                                      [&_button]:univer-block [&_button]:univer-w-full
-                                                      [&_button]:univer-cursor-pointer [&_button]:univer-rounded
-                                                      [&_button]:univer-border-0 [&_button]:univer-bg-transparent
-                                                      [&_button]:univer-px-2 [&_button]:univer-py-1.5
-                                                      [&_button]:univer-text-left [&_button]:univer-text-inherit
-                                                      [&_button]:univer-transition-colors
-                                                      rtl:[&_button]:univer-text-right
-                                                    `}
-                                                >
-                                                    {canEdit
-                                                        ? (
-                                                            <li>
-                                                                <button
-                                                                    type="button"
-                                                                    className={`
-                                                                      hover:univer-bg-gray-100
-                                                                      dark:hover:!univer-bg-gray-600
-                                                                    `}
-                                                                    onClick={() => onEditingChange?.(true)}
-                                                                >
-                                                                    {localeService.t<LocaleKey>('thread-comment-ui.item.edit')}
-                                                                </button>
-                                                            </li>
-                                                        )
-                                                        : null}
-                                                    {canDelete
-                                                        ? (
-                                                            <li>
-                                                                <button
-                                                                    type="button"
-                                                                    className={`
-                                                                      hover:univer-bg-gray-100
-                                                                      dark:hover:!univer-bg-gray-600
-                                                                    `}
-                                                                    onClick={handleDeleteItem}
-                                                                >
-                                                                    {localeService.t<LocaleKey>('thread-comment-ui.item.delete')}
-                                                                </button>
-                                                            </li>
-                                                        )
-                                                        : null}
-                                                </ul>
-                                            </div>
-                                        )}
-                                    >
-                                        <button
-                                            type="button"
-                                            aria-label={localeService.t<LocaleKey>('thread-comment-ui.item.more')}
-                                            className={`
-                                              univer-ml-1 univer-inline-flex univer-size-6 univer-cursor-pointer
-                                              univer-items-center univer-justify-center univer-rounded-sm
-                                              univer-border-0 univer-bg-transparent univer-p-0 univer-text-base
-                                              univer-text-inherit
-                                              hover:univer-bg-gray-50
-                                              rtl:univer-ml-0 rtl:univer-mr-1
-                                              dark:hover:!univer-bg-gray-800
-                                            `}
-                                        >
-                                            <MoreHorizontalIcon />
-                                        </button>
-                                    </DropdownComponent>
-                                )
-                                : null}
+                            {Menu ? <Menu {...linkContext} text={text} renderMenu={renderMenu} /> : renderMenu()}
                         </div>
                     </div>
                 )
@@ -533,7 +557,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                           dark:!univer-text-gray-0
                         `}
                     >
-                        {transformDocument2TextNodes(item.text).map((paragraph, paragraphIndex) => {
+                        {paragraphs.map((paragraph, paragraphIndex) => {
                             let offset = 0;
 
                             return (
@@ -589,6 +613,8 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                 )}
             {!editing && Footer && (
                 <Footer
+                    text={text}
+                    actionsContainer={actionsContainer ?? undefined}
                     unitId={unitId}
                     subUnitId={subUnitId}
                     threadId={item.threadId}
@@ -663,6 +689,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const userManagerService = useDependency(UserManagerService);
+    const Header: React.ComponentType<IThreadCommentHeaderProps> | undefined = useDependency(ComponentManager).get(THREAD_COMMENT_HEADER_COMPONENT);
     const resolved = comments?.root.resolved;
     const currentUser = useObservable(userManagerService.currentUser$);
     const authzService = useDependency(IThreadCommentAuthzService);
@@ -773,6 +800,8 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
 
     return (
         <div
+            data-comment-thread-id={comments?.root.threadId}
+            data-comment-active={showEdit}
             id={`${location}-${unitId}-${subUnitId}-${id}`}
             className={clsx(`
               univer-relative univer-box-border univer-rounded-md univer-bg-gray-0 univer-p-4 univer-text-gray-900
@@ -830,13 +859,27 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         </span>
                     </Tooltip>
                 </div>
-                {!!comments && (canResolve || canDeleteRoot) && (
-                    <div className="univer-flex univer-flex-shrink-0 univer-flex-grow-0 univer-flex-row">
+                {!!comments && (Header || canResolve || canDeleteRoot) && (
+                    <div
+                        className="univer-flex univer-flex-shrink-0 univer-flex-grow-0 univer-flex-row"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        {Header && (
+                            <Header
+                                unitId={unitId}
+                                subUnitId={subUnitId}
+                                threadId={comments.root.threadId}
+                                commentId={comments.root.id}
+                                onPrevious={props.onPrevious}
+                                onNext={props.onNext}
+                            />
+                        )}
                         {canResolve
                             ? (
                                 <Tooltip title={resolveLabel}>
                                     <button
                                         type="button"
+                                        data-comment-resolve
                                         aria-label={resolveLabel}
                                         className={clsx(`
                                           univer-ml-1 univer-inline-flex univer-size-6 univer-cursor-pointer
@@ -855,7 +898,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 </Tooltip>
                             )
                             : null}
-                        {canDeleteRoot
+                        {canDeleteRoot && !Header
                             ? (
                                 <Tooltip title={deleteLabel}>
                                     <button

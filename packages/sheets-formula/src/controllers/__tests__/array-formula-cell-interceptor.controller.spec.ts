@@ -776,6 +776,43 @@ describe('ArrayFormulaCellInterceptorController insert-range occupancy', () => {
             return insert();
         });
         checkSpill(8);
+
+        await host.runAndRecalculate(async () => {
+            expect(await insert()).toBe(true);
+            if (horizontal) {
+                host.sheet.insertColumnBefore(0);
+            } else {
+                host.sheet.insertRowBefore(0);
+            }
+            return insert();
+        });
+        expect(horizontal ? host.sheet.getMaxColumns() : host.sheet.getMaxRows()).toBe(11);
+        expect(host.sheet.getRange(horizontal ? 'K1' : 'A11').getValue()).toBe(4);
+        expect(host.sheet.getRange('B2').getValue()).toBe(10);
+    });
+
+    it('preserves a spill when the first insert rewrites its input without moving the anchor', async () => {
+        const data = createWorkbookData();
+        data.sheets.sheet1 = {
+            id: 'sheet1',
+            name: 'Sheet1',
+            rowCount: 4,
+            columnCount: 4,
+            cellData: { 0: { 0: { f: '=SEQUENCE(B1)' }, 1: { v: 4 }, 2: { f: '=SUM(A:A)' } } },
+        };
+        const host = createLiveFormulaHost(data);
+        await host.initialCalculation;
+        await host.runAndRecalculate(async () => {
+            expect(await host.commandService.executeCommand(InsertRangeMoveRightCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 },
+            })).toBe(true);
+            return host.commandService.executeCommand(InsertRangeMoveDownCommand.id, {
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            });
+        });
+        expect(host.sheet.getMaxRows()).toBe(5);
+        expect(host.sheet.getRange('A2:A5').getValues()).toEqual([[1], [2], [3], [4]]);
+        expect(host.sheet.getRange('D1').getValue()).toBe(10);
     });
 
     it('drops the pending spill when the moved formula is replaced before recalculation', async () => {

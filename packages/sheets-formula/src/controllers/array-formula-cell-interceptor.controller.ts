@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { ICellData, ICommandInfo, IRange, Nullable, Worksheet } from '@univerjs/core';
+import type { ICellData, ICommandInfo, IMutationInfo, IRange, Nullable, Worksheet } from '@univerjs/core';
 import type { ISetArrayFormulaDataMutationParams, ISetFormulaCalculationResultMutation } from '@univerjs/engine-formula';
-import type { IMoveRangeMutationParams, ISetRangeValuesMutationParams } from '@univerjs/sheets';
+import type { ISetRangeValuesMutationParams, MutationsAffectRange } from '@univerjs/sheets';
 import {
     cellToRange,
     CellValueType,
@@ -43,14 +43,31 @@ import {
     stripErrorMargin,
 } from '@univerjs/engine-formula';
 import {
+    adjustRangeOnMutation,
+    EffectRefRangId,
     getSheetMutationTarget,
-    InsertRangeMoveDownCommand,
-    InsertRangeMoveRightCommand,
+    InsertColMutation,
+    InsertRowMutation,
     INTERCEPTOR_POINT,
+    MoveColsMutation,
     MoveRangeMutation,
+    MoveRowsMutation,
+    RemoveColMutation,
+    RemoveRowMutation,
     SetRangeValuesMutation,
     SheetInterceptorService,
 } from '@univerjs/sheets';
+
+const STRUCTURAL_MUTATIONS = new Set([
+    MoveRangeMutation.id,
+    InsertRowMutation.id,
+    InsertColMutation.id,
+    RemoveRowMutation.id,
+    RemoveColMutation.id,
+    MoveRowsMutation.id,
+    MoveColsMutation.id,
+]);
+const REFERENCE_COMMANDS = new Set<string>(Object.values(EffectRefRangId));
 
 interface IPendingSpill {
     range: IRange;
@@ -59,7 +76,7 @@ interface IPendingSpill {
 }
 
 export class ArrayFormulaCellInterceptorController extends Disposable {
-    // Formula updates clear the old spill before the next calculation. Track the extent and formula identity without retaining values.
+    // Formula rewrites clear the previous results. Keep only extents and identities until recalculation.
     private readonly _pendingSpills = new WeakMap<Worksheet, IPendingSpill[]>();
 
     constructor(
@@ -83,8 +100,8 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
     private _commandExecutedListener() {
         this.disposeWithMe(
             this._commandService.onCommandExecuted((command: ICommandInfo) => {
-                if (command.id === MoveRangeMutation.id) {
-                    this._trackMovedSpills(command.params as IMoveRangeMutationParams);
+                if (STRUCTURAL_MUTATIONS.has(command.id)) {
+                    this._trackMovedSpills(command as IMutationInfo<MutationsAffectRange>);
                     return;
                 }
                 if (command.id === SetRangeValuesMutation.id) {
@@ -166,33 +183,26 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
         );
     }
 
-    private _trackMovedSpills({ unitId, from, to, fromRange, toRange }: IMoveRangeMutationParams) {
-        if (from.subUnitId !== to.subUnitId) {
+    private _trackMovedSpills(mutation: IMutationInfo<MutationsAffectRange>) {
+        const { params } = mutation;
+        if ('from' in params && params.from.subUnitId !== params.to.subUnitId) {
             return;
         }
-        const target = getSheetMutationTarget(this._instanceService, { unitId, subUnitId: from.subUnitId });
+        const subUnitId = 'from' in params ? params.from.subUnitId : params.subUnitId;
+        const target = getSheetMutationTarget(this._instanceService, { unitId: params.unitId, subUnitId });
         if (!target) {
             return;
         }
-        const { worksheet } = target;
-        const pending = this._pendingSpills.get(worksheet) ?? [];
-        const remaining = pending.filter(({ range: { startRow, startColumn } }) => {
-            const anchor = cellToRange(startRow, startColumn);
-            return !Rectangle.contains(fromRange, anchor) && !Rectangle.contains(toRange, anchor);
-        });
 
-        // The move has committed, but the calculation model still has the source coordinates.
-        const rowOffset = toRange.startRow - fromRange.startRow;
-        const colOffset = toRange.startColumn - fromRange.startColumn;
-        this._forEachSpill(worksheet, fromRange, (row, col) => to.value[row + rowOffset]?.[col + colOffset], (spill) => {
-            const range = moveRangeByOffset(spill, colOffset, rowOffset, true);
-            const cell = to.value[range.startRow]?.[range.startColumn];
-            if (cell) {
-                remaining.push({ range, f: cell.f ?? '', si: cell.si ?? undefined });
-            }
-        });
-        if (remaining.length) {
-            this._pendingSpills.set(worksheet, remaining);
+        // The sheet has moved but the calculation model still uses the old coordinates.
+        // An unmoved anchor can also lose its calculated range when its references are rewritten.
+        const { worksheet } = target;
+        const pending: IPendingSpill[] = [];
+        this._forEachSpill(worksheet, (range, cell) => {
+            pending.push({ range, f: cell.f ?? '', si: cell.si ?? undefined });
+        }, mutation);
+        if (pending.length) {
+            this._pendingSpills.set(worksheet, pending);
         } else {
             this._pendingSpills.delete(worksheet);
         }
@@ -208,11 +218,13 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
         if (!worksheet || !pending) {
             return;
         }
+        const calculated = this._formulaDataModel.getArrayFormulaRange()[params.unitId]?.[params.subUnitId];
         const remaining = pending.filter((spill) => {
             const { startRow: row, startColumn: col } = spill.range;
             const change = cellValue[row]?.[col];
             if (change === undefined) {
-                return true;
+                // An unaffected anchor with a live range needs no pending copy after result application.
+                return !sourceFormulaData || !calculated?.[row]?.[col];
             }
             const cell = worksheet.getCellRaw(row, col);
             const source = sourceFormulaData?.[row]?.[col];
@@ -223,7 +235,7 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                 return false;
             }
             // Insertion can rewrite references after the anchor moves. Replay may also reapply the same formula.
-            if (trigger === InsertRangeMoveDownCommand.id || trigger === InsertRangeMoveRightCommand.id) {
+            if (trigger && REFERENCE_COMMANDS.has(trigger)) {
                 spill.f = cell.f ?? '';
                 spill.si = cell.si ?? undefined;
             }
@@ -245,8 +257,10 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                         ? { ...range, endColumn: worksheet.getColumnCount() - 1 }
                         : { ...range, endRow: worksheet.getRowCount() - 1 };
                     let maxOccupied = lastOccupied ?? -1;
-                    this._forEachSpill(worksheet, band, (row, col) => worksheet.getCellRaw(row, col), (spill) => {
-                        maxOccupied = Math.max(maxOccupied, horizontal ? spill.endColumn : spill.endRow);
+                    this._forEachSpill(worksheet, (spill) => {
+                        if (Rectangle.contains(band, cellToRange(spill.startRow, spill.startColumn))) {
+                            maxOccupied = Math.max(maxOccupied, horizontal ? spill.endColumn : spill.endRow);
+                        }
                     });
                     return next(maxOccupied);
                 },
@@ -256,9 +270,8 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
 
     private _forEachSpill(
         worksheet: Worksheet,
-        band: IRange,
-        getAnchor: (row: number, col: number) => Nullable<ICellData>,
-        visit: (spill: IRange) => void
+        visit: (range: IRange, anchor: ICellData) => void,
+        mutation?: IMutationInfo<MutationsAffectRange>
     ) {
         const unitId = worksheet.getUnitId();
         const sheetId = worksheet.getSheetId();
@@ -267,55 +280,48 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
         const rowCount = worksheet.getRowCount();
         const columnCount = worksheet.getColumnCount();
 
-        for (const spill of this._pendingSpills.get(worksheet) ?? []) {
-            const { startRow: row, startColumn: col } = spill.range;
-            if (
-                !Rectangle.contains(band, cellToRange(row, col)) ||
-                ranges?.[row]?.[col] ||
-                spill.range.endRow >= rowCount ||
-                spill.range.endColumn >= columnCount
-            ) {
-                continue;
-            }
-            if (formulaSourceMatchesCell(spill, getAnchor(row, col))) {
-                visit(spill.range);
-            }
-        }
-
-        if (!ranges || !cells) {
-            return;
-        }
-        new ObjectMatrix(ranges).forValue((row, col, spill) => {
-            if (!spill || !Number.isInteger(row) || !Number.isInteger(col) || !Rectangle.contains(band, cellToRange(row, col))) {
+        const visitAnchor = (range: IRange, pending?: IPendingSpill) => {
+            const { startRow, startColumn } = range;
+            // Move only the anchor. Inserting a row through a spill does not resize its formula result.
+            const anchor = mutation ? adjustRangeOnMutation(cellToRange(startRow, startColumn), mutation) : range;
+            if (!anchor) {
                 return;
             }
-            if (this._hasVisibleArrayResult(spill, row, col, rowCount, columnCount, getAnchor(row, col), cells[row]?.[col])) {
-                visit(spill);
+            const { startRow: row, startColumn: col } = anchor;
+            const moved = moveRangeByOffset(range, col - startColumn, row - startRow, true);
+            const cell = worksheet.getCellRaw(row, col);
+            if (
+                !cell || row < 0 || col < 0 ||
+                moved.endRow < row || moved.endColumn < col ||
+                moved.endRow >= rowCount || moved.endColumn >= columnCount
+            ) {
+                return;
             }
-        });
+            const visible = pending
+                ? formulaSourceMatchesCell(pending, cell)
+                : this._hasVisibleArrayResult(cell, cells?.[startRow]?.[startColumn]);
+            if (visible) {
+                visit(moved, cell);
+            }
+        };
+
+        for (const spill of this._pendingSpills.get(worksheet) ?? []) {
+            const { startRow, startColumn } = spill.range;
+            if (!ranges?.[startRow]?.[startColumn]) {
+                visitAnchor(spill.range, spill);
+            }
+        }
+        if (ranges && cells) {
+            new ObjectMatrix(ranges).forValue((row, col, spill) => {
+                if (spill && Number.isInteger(row) && Number.isInteger(col) && spill.startRow === row && spill.startColumn === col) {
+                    visitAnchor(spill);
+                }
+            });
+        }
     }
 
-    private _hasVisibleArrayResult(
-        arrayRange: IRange,
-        anchorRow: number,
-        anchorCol: number,
-        rowCount: number,
-        columnCount: number,
-        rawAnchor: Nullable<ICellData>,
-        arrayAnchorCell: Nullable<ICellData>
-    ): boolean {
-        if (
-            arrayRange.startRow < 0 ||
-            arrayRange.startColumn < 0 ||
-            arrayRange.endRow < anchorRow ||
-            arrayRange.endColumn < anchorCol ||
-            arrayRange.endRow >= rowCount ||
-            arrayRange.endColumn >= columnCount
-        ) {
-            return false;
-        }
-
-        if (!rawAnchor || (!isFormulaString(rawAnchor.f) && !isFormulaId(rawAnchor.si))) {
+    private _hasVisibleArrayResult(rawAnchor: ICellData, arrayAnchorCell: Nullable<ICellData>): boolean {
+        if (!isFormulaString(rawAnchor.f) && !isFormulaId(rawAnchor.si)) {
             return false;
         }
 

@@ -548,6 +548,15 @@ function getMoreAction(container: HTMLElement, commentId: string) {
     return action as HTMLElement;
 }
 
+async function selectReply(container: HTMLElement, commentId: string) {
+    const row = container.querySelector(`[data-comment-id="${commentId}"]`)!;
+    act(() => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    act(() => getReplyAction(container, commentId).click());
+    await act(async () => {
+        await new Promise(requestAnimationFrame);
+    });
+}
+
 function getOnlyEditor(testBed: ReturnType<typeof createTreeTestBed>) {
     const editors = Array.from(testBed.editorService.getAllEditor().values());
     if (editors.length !== 1) {
@@ -585,6 +594,76 @@ describe('ThreadCommentTree', () => {
         container?.remove();
         root = undefined;
         container = undefined;
+    });
+
+    it('retains the draft when switching between replies by an unavailable author', async () => {
+        const testBed = createTreeTestBed();
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'root' }));
+        for (const id of ['first', 'second']) {
+            testBed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({
+                id,
+                parentId: 'root',
+                threadId: 'root',
+                personId: 'missing',
+                authorName: 'Imported author',
+            }));
+        }
+        const rendered = renderDefaultTree(testBed.injector, 'root');
+        root = rendered.root;
+        container = rendered.container;
+
+        await selectReply(container, 'first');
+        act(() => getOnlyEditor(testBed).replaceText('Draft survives'));
+        await selectReply(container, 'second');
+
+        expect(getOnlyEditor(testBed).getDocumentData().body?.dataStream).toBe('Draft survives\r\n');
+        expect(container.querySelector('blockquote')?.textContent).toContain('second');
+        await act(async () => {
+            getButton(container!, REPLY_LABEL).click();
+            await waitForTreeRefresh();
+        });
+        expect(TestState.addedComments[0]).toMatchObject({
+            replyToCommentId: 'second',
+            text: { dataStream: 'Draft survives\r\n' },
+        });
+    });
+
+    it('changes only the automatic mention and clears the target without discarding rich text', async () => {
+        const testBed = createTreeTestBed();
+        testBed.injector.get(UserManagerService).addUser({ userID: 'b', name: 'Bea' });
+        addRootComment(testBed.threadCommentModel, createComment({ id: 'root' }));
+        testBed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({
+            id: 'child',
+            parentId: 'root',
+            threadId: 'root',
+            personId: 'b',
+        }));
+        const rendered = renderDefaultTree(testBed.injector, 'root');
+        root = rendered.root;
+        container = rendered.container;
+        const editor = getOnlyEditor(testBed);
+        await selectReply(container, 'root');
+        expect(editor.getDocumentData().body?.dataStream).toBe('@Owner \r\n');
+        const draft = transformTextNodes2Document([
+            { type: 'mention', content: { id: 'owner', label: '@Owner' } },
+            { type: 'text', content: ' Please ask ' },
+            { type: 'mention', content: { id: 'friend', label: '@Friend' } },
+        ]);
+        act(() => editor.setDocumentData({ ...editor.getDocumentData(), body: draft }));
+        await selectReply(container, 'child');
+        expect(editor.getDocumentData().body?.dataStream).toBe('@Bea Please ask @Friend\r\n');
+        expect(editor.getDocumentData().body?.customRanges?.map((range) => range.rangeId)).toEqual(['b', 'friend']);
+
+        const clear = container.querySelector<HTMLButtonElement>('button[aria-label="thread-comment-ui.editor.cancelReply"]');
+        act(() => clear!.click());
+        expect(container.querySelector('blockquote')).toBeNull();
+        expect(editor.getDocumentData().body?.dataStream).toBe('Please ask @Friend\r\n');
+        await act(async () => {
+            getButton(container!, REPLY_LABEL).click();
+            await waitForTreeRefresh();
+        });
+        expect(TestState.addedComments[0].replyToCommentId).toBeUndefined();
+        expect(TestState.addedComments[0].text.customRanges).toMatchObject([{ rangeId: 'friend', startIndex: 11 }]);
     });
 
     it('replies to the selected child after its prefilled mention is replaced', async () => {

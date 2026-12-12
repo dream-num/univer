@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Phản hồi',
             reply: 'Phản hồi',
+            cancelReply: 'Hủy trả lời bình luận này',
             cancel: 'Hủy',
             save: 'Lưu',
         },

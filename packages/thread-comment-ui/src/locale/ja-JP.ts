@@ -29,6 +29,7 @@ const locale: typeof enUS = {
         editor: {
             placeholder: '返信または@で他のユーザーを追加',
             reply: '返信',
+            cancelReply: '返信先を解除',
             cancel: 'キャンセル',
             save: '保存',
         },

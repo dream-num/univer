@@ -19,9 +19,12 @@ import type { Editor, IKeyboardEventConfig } from '@univerjs/docs-ui';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import {
     BuildTextUtils,
+    CustomRangeType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+    getBodySlice,
     ICommandService,
     LocaleService,
+    RichTextBuilder,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -65,6 +68,17 @@ function getSnapshot(body: IDocumentBody): IDocumentData {
     };
 }
 
+interface IReplyPrefix {
+    id: string;
+    text: string;
+}
+
+function hasReplyPrefix(body: IDocumentBody | undefined, prefix: IReplyPrefix) {
+    const mention = body?.customRanges?.[0];
+    return mention?.rangeType === CustomRangeType.MENTION && mention.startIndex === 0 &&
+        mention.rangeId === prefix.id && body?.dataStream.startsWith(prefix.text);
+}
+
 export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>((props, ref) => {
     const { comment, onSave, id, onCancel, autoFocus, unitId, type, editorId, ActionRowComponent = ActionRow } = props;
     const createLabel = props.isNewThread ? 'thread-comment-ui.panel.addComment' : 'thread-comment-ui.editor.reply';
@@ -77,6 +91,8 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const mountedRef = useRef(true);
     const editorService = useDependency(IEditorService);
     const editorRef = useRef<Editor>(null);
+    const restoreFocusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const replyPrefixRef = useRef<IReplyPrefix | undefined>(undefined);
     const rootEditorId = type === UniverInstanceType.UNIVER_DOC ? DOCS_NORMAL_EDITOR_UNIT_ID_KEY : unitId;
     const [canSubmit, setCanSubmit] = useState(() => (
         BuildTextUtils.transform.getPlainText(comment?.text?.dataStream ?? '')
@@ -121,15 +137,36 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             if (!editorRef.current) {
                 return;
             }
+            // A reply button is outside the editor, but it keeps the draft focused.
+            clearTimeout(restoreFocusTimerRef.current);
             focusThreadCommentEditor(editorService, editorId, editorRef.current);
-            const documentData = getSnapshot(text);
-            editorRef.current?.setDocumentData(documentData, [{
-                startOffset: documentData.body!.dataStream.length - 2,
-                endOffset: documentData.body!.dataStream.length - 2,
-                collapsed: true,
-            }]);
-            setCanSubmit(BuildTextUtils.transform.getPlainText(documentData.body!.dataStream));
             setEditing(true);
+            const current = editorRef.current.getDocumentData();
+            const previous = replyPrefixRef.current;
+            const replacePrefix = previous && hasReplyPrefix(current.body, previous);
+            // A user-edited draft owns its mentions. Only replace the original automatic prefix.
+            if (!replacePrefix && current.body && current.body.dataStream.length > 2) {
+                replyPrefixRef.current = undefined;
+                setCanSubmit(BuildTextUtils.transform.getPlainText(current.body.dataStream));
+                return;
+            }
+
+            let next = getSnapshot(text);
+            if (previous && replacePrefix) {
+                const draft = RichTextBuilder.create(Tools.deepClone(current));
+                draft.delete(0, previous.text.length);
+                if (text.dataStream.length > 2) {
+                    draft.insertRichText(0, getSnapshot(getBodySlice(text, 0, text.dataStream.length - 2)));
+                }
+                next = draft.getData();
+            }
+            const mention = text.customRanges?.[0];
+            replyPrefixRef.current = mention?.rangeType === CustomRangeType.MENTION
+                ? { id: mention.rangeId, text: text.dataStream.slice(0, -2) }
+                : undefined;
+            const offset = next.body!.dataStream.length - 2;
+            editorRef.current.setDocumentData(next, [{ startOffset: offset, endOffset: offset, collapsed: true }]);
+            setCanSubmit(BuildTextUtils.transform.getPlainText(next.body!.dataStream));
         },
     }));
 
@@ -154,6 +191,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                 return;
             }
 
+            replyPrefixRef.current = undefined;
             currentEditor.blur();
             currentEditor.replaceText('', false);
             currentEditor.setSelectionRanges([], false);
@@ -178,6 +216,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
+            clearTimeout(restoreFocusTimerRef.current);
         };
     }, []);
 
@@ -206,12 +245,18 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                     keyboardEventConfig={keyboardEventConfig}
                     placeholder={localeService.t<LocaleKey>(placeholder)}
                     initialValue={comment?.text && getSnapshot(comment.text)}
-                    onChange={(data) => setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''))}
+                    onChange={(data) => {
+                        if (replyPrefixRef.current && !hasReplyPrefix(data.body, replyPrefixRef.current)) {
+                            replyPrefixRef.current = undefined;
+                        }
+                        setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''));
+                    }}
                     onFocusChange={(isFocus) => isFocus && setEditing(isFocus)}
                     isSingle={false}
                     maxHeight={64}
                     onClickOutside={() => {
-                        setTimeout(() => {
+                        clearTimeout(restoreFocusTimerRef.current);
+                        restoreFocusTimerRef.current = setTimeout(() => {
                             editorService.focus(rootEditorId);
                         }, 30);
                     }}
@@ -226,6 +271,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                             type="button"
                             onClick={() => {
                                 const currentEditor = editorRef.current;
+                                replyPrefixRef.current = undefined;
                                 currentEditor?.blur();
                                 currentEditor?.replaceText('', false);
                                 currentEditor?.setSelectionRanges([], false);

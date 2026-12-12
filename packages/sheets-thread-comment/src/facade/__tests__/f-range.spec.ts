@@ -35,7 +35,7 @@ import { FRangeSheetsThreadCommentMixin } from '../f-range';
 import { FTheadCommentBuilder } from '../f-thread-comment';
 import '@univerjs/sheets/facade';
 import '@univerjs/thread-comment/facade';
-import '../f-univer';
+import '../index';
 
 function createComment(id: string, ref: string) {
     return {
@@ -53,6 +53,33 @@ function createComment(id: string, ref: string) {
 }
 
 describe('FRangeSheetsThreadCommentMixin', () => {
+    it('accepts attachment-only roots and replies while rejecting empty content', async () => {
+        const injector = new Injector([[Univer]]);
+        const univer = injector.get(Univer);
+        try {
+            univer.registerPlugin(UniverSheetsThreadCommentPlugin);
+            const api = FUniver.newAPI(univer.__getInjector());
+            const sheet = api.createWorkbook({ id: 'files' }).getActiveSheet();
+            const cell = sheet.getRange('A1');
+            expect(() => cell.addCommentAsync('', { attachments: [] })).toThrow(TypeError);
+            expect(await cell.addCommentAsync('', { attachments: ['image'] })).toBe(true);
+            expect(await cell.addCommentAsync('', { attachments: ['video'] })).toBe(true);
+            expect(api.getComments()).toMatchObject([{ root: { attachments: ['image'] }, children: [{ attachments: ['video'] }] }]);
+            const root = cell.getComment()!;
+            const child = root.getReplies()![0];
+            expect(child.getIsRoot()).toBe(false);
+            const target = sheet.getCommentById(child.getCommentData().id)!;
+            expect(target.getIsRoot()).toBe(false);
+            expect(await target.replyAsync(api.newTheadComment().setContent({ dataStream: 'Reply\r\n' }))).toBe(true);
+            expect(api.getComments()[0].children[1]).toMatchObject({
+                parentId: root.getCommentData().id,
+                replyToCommentId: child.getCommentData().id,
+            });
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it('keeps replies from all three APIs in chronological order when a workbook is reopened', async () => {
         const injector = new Injector([[Univer]]);
         const univer = injector.get(Univer);

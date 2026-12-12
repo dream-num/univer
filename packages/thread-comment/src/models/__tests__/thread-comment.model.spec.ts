@@ -137,6 +137,22 @@ describe('ThreadCommentModel', () => {
         expect(threadCommentModel.getThread(root.unitId, root.subUnitId, root.id)?.children.map(({ id }) => id)).toEqual(ordered);
     });
 
+    it('preserves wall-clock boundaries and breaks precise ties by code unit in queries and snapshots', () => {
+        const root = createComment({ id: 'root' });
+        const time = Date.parse('2026-01-01T12:35:42+08:00');
+        threadCommentModel.addComment(root.unitId, root.subUnitId, root);
+        for (const reply of [
+            { id: 'old', dT: '2026/01/01 12:30' },
+            { id: 'a', createTimestamp: time },
+            { id: 'Z', createTimestamp: time },
+        ]) {
+            threadCommentModel.addComment(root.unitId, root.subUnitId, createComment({ ...reply, parentId: root.id }));
+        }
+        const expected = ['old', 'Z', 'a'];
+        expect(threadCommentModel.query({})[0].children.map(({ id }) => id)).toEqual(expected);
+        expect(threadCommentModel.getUnit(root.unitId)[0].children.map(({ id }) => id)).toEqual(expected);
+    });
+
     it('queues sync requests before rendered and applies merged updates after lifecycle is rendered', async () => {
         const root = createComment({ id: 'root-1', ref: 'A1', text: createBody('before sync') });
         threadCommentModel.addComment('unit-1', 'sheet-1', root);

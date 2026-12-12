@@ -16,8 +16,20 @@
 
 import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
-import { ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
-import { DocSelectionManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    ICommandService,
+    IConfigService,
+    IPermissionService,
+    IUniverInstanceService,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DocSelectionManagerService,
+    DocStateEmitService,
+    RichTextEditingMutation,
+    setDocumentPermissionValue,
+} from '@univerjs/docs';
 import {
     AddDocCommentDecorationMutation,
     CreateDocTextRangeCommentCommand,
@@ -25,6 +37,7 @@ import {
 } from '@univerjs/docs-thread-comment';
 import { FDocument } from '@univerjs/docs/facade';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
+import { UnitAction } from '@univerjs/protocol';
 import {
     AddCommentMutation,
     IThreadCommentDataSourceService,
@@ -35,6 +48,7 @@ import {
 import { SetActiveCommentOperation, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
 import { ContextMenuHostService, DesktopSidebarService, IContextMenuHostService, ISidebarService } from '@univerjs/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY } from '../../../config/config';
 import { AddDocCommentComment } from '../add-doc-comment.command';
 import '@univerjs/docs-thread-comment/facade';
 
@@ -160,6 +174,32 @@ describe('AddDocCommentComment', () => {
             subUnitId: DEFAULT_DOC_SUBUNIT_ID,
             commentId: comment.id,
         });
+    });
+
+    it('previews a commenter anchor and synchronizes only the range request', async () => {
+        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        const outgoing: Array<{ id: string; params?: object }> = [];
+        const listener = commandService.onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info);
+            }
+        });
+        const params = { unitId: DOC_ID, comment: createComment(), range: { startOffset: 1, endOffset: 5, collapsed: false } };
+        try {
+            setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, false);
+            expect(await commandService.executeCommand(AddDocCommentComment.id, params)).toBe(false);
+            setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+            expect(await commandService.executeCommand(AddDocCommentComment.id, params)).toBe(true);
+            expect(outgoing).toMatchObject([{ id: AddCommentMutation.id, params: { deriveDocumentCommentAnchor: true } }]);
+            expect(getDocBody()).toMatchObject({
+                dataStream: 'Hello world\r\n',
+                customDecorations: [{ id: params.comment.id, startIndex: 1, endIndex: 4 }],
+            });
+        } finally {
+            listener.dispose();
+        }
     });
 
     it('uses the server-assigned id for the document anchor', async () => {

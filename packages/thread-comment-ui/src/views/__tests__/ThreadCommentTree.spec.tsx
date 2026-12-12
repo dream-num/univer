@@ -67,11 +67,15 @@ import { act, forwardRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IThreadCommentEditorToolsProps, IThreadCommentItemFooterProps, IThreadCommentLinkProps } from '../thread-comment-host';
 import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
+import { THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT } from '../thread-comment-host';
+import { findCommentLinks } from '../thread-comment-link';
+import { THREAD_COMMENT_EDITOR_COMPONENT, ThreadCommentEditor } from '../ThreadCommentEditor';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -548,6 +552,10 @@ function getMoreAction(container: HTMLElement, commentId: string) {
     return action as HTMLElement;
 }
 
+function AttachFile({ onAttachmentsChange }: IThreadCommentEditorToolsProps) {
+    return <button type="button" onClick={() => onAttachmentsChange(['image', 'file'])}>Attach</button>;
+}
+
 async function selectReply(container: HTMLElement, commentId: string) {
     const row = container.querySelector(`[data-comment-id="${commentId}"]`)!;
     act(() => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
@@ -578,6 +586,10 @@ function waitForFrame() {
     return new Promise((resolve) => setTimeout(resolve, 16));
 }
 
+const HostEditor = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>((props, ref) => (
+    <div data-host-editor><ThreadCommentEditor {...props} ref={ref} /></div>
+));
+
 describe('ThreadCommentTree', () => {
     let root: Root | undefined;
     let container: HTMLElement | undefined;
@@ -596,8 +608,58 @@ describe('ThreadCommentTree', () => {
         container = undefined;
     });
 
-    it('retains the draft when switching between replies by an unavailable author', async () => {
+    it('exposes each saved comment to the host footer and the active draft to a wrapped editor', async () => {
+        const bed = createTreeTestBed();
+        const components = bed.injector.get(ComponentManager);
+        function Footer(props: IThreadCommentItemFooterProps) {
+            return <output data-footer={props.commentId}>{JSON.stringify(props)}</output>;
+        }
+        function Tools({ unitId, subUnitId, threadId, commentId, attachments }: IThreadCommentEditorToolsProps) {
+            return <output data-tools>{JSON.stringify({ unitId, subUnitId, threadId, commentId, attachments })}</output>;
+        }
+        components.register(THREAD_COMMENT_EDITOR_COMPONENT, HostEditor);
+        components.register(THREAD_COMMENT_ITEM_FOOTER_COMPONENT, Footer);
+        components.register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, Tools);
+        addRootComment(bed.threadCommentModel, createComment({ id: 'root', threadId: 'thread', attachments: ['image'] }));
+        bed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({
+            id: 'reply',
+            parentId: 'root',
+            threadId: 'thread',
+            personId: 'other-author',
+            attachments: ['video', 'file'],
+        }));
+        const rendered = renderDefaultTree(bed.injector, 'root');
+        root = rendered.root;
+        container = rendered.container;
+        const read = (selector: string) => JSON.parse(container!.querySelector(selector)!.textContent!);
+        const context = { unitId: UNIT_ID, subUnitId: SHEET_ID, threadId: 'thread' };
+        expect(read('[data-footer="root"]')).toEqual({ ...context, commentId: 'root', attachments: ['image'], canReply: true, resolved: false });
+        expect(read('[data-footer="reply"]')).toEqual({ ...context, commentId: 'reply', attachments: ['video', 'file'], canReply: true, resolved: false });
+        expect(read('[data-host-editor] [data-tools]')).toEqual({ ...context, attachments: [] });
+        act(() => getMoreAction(container!, 'root').click());
+        await act(async () => {
+            getButton(document.body, 'thread-comment-ui.item.edit').click();
+            await waitForFrame();
+        });
+        expect(read('[data-host-editor] [data-tools]')).toEqual({ ...context, commentId: 'root', attachments: ['image'] });
+    });
+
+    it('shows resolved comment attachments with a read-only host footer', () => {
+        const bed = createTreeTestBed();
+        function Footer({ attachments, canReply, resolved }: IThreadCommentItemFooterProps) {
+            return <output data-can-reply={canReply} data-resolved={resolved}>{attachments.join(',')}</output>;
+        }
+        bed.injector.get(ComponentManager).register(THREAD_COMMENT_ITEM_FOOTER_COMPONENT, Footer);
+        addRootComment(bed.threadCommentModel, createComment({ id: 'resolved', resolved: true, attachments: ['file'] }));
+        const rendered = renderDefaultTree(bed.injector, 'resolved');
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.querySelector('[data-can-reply="false"][data-resolved="true"]')?.textContent).toBe('file');
+    });
+
+    it('retains text and attachments when switching between replies by an unavailable author', async () => {
         const testBed = createTreeTestBed();
+        testBed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, AttachFile);
         addRootComment(testBed.threadCommentModel, createComment({ id: 'root' }));
         for (const id of ['first', 'second']) {
             testBed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({
@@ -613,6 +675,7 @@ describe('ThreadCommentTree', () => {
         container = rendered.container;
 
         await selectReply(container, 'first');
+        act(() => getButton(container!, 'Attach').click());
         act(() => getOnlyEditor(testBed).replaceText('Draft survives'));
         await selectReply(container, 'second');
 
@@ -624,6 +687,7 @@ describe('ThreadCommentTree', () => {
         });
         expect(TestState.addedComments[0]).toMatchObject({
             replyToCommentId: 'second',
+            attachments: ['image', 'file'],
             text: { dataStream: 'Draft survives\r\n' },
         });
     });
@@ -863,6 +927,60 @@ describe('ThreadCommentTree', () => {
         expect(container.querySelector('time')).toBeNull();
     });
 
+    it('finds original link slices between prose, full-width punctuation and paired delimiters', () => {
+        const text = '📌看（https://docs.example/a_(b)?x=2#here），然后 [http://[::1]:4383/#/file/42].';
+        const links = findCommentLinks(text);
+        expect(links.map(({ url }) => url)).toEqual(['https://docs.example/a_(b)?x=2#here', 'http://[::1]:4383/#/file/42']);
+        for (const { start, end, url } of links) {
+            expect(text.slice(start, end)).toBe(url);
+        }
+        expect(findCommentLinks('xhttps://one.test https:// ftp://two.test https://invalid:port')).toEqual([]);
+    });
+
+    it('keeps bare URLs as text when the host has no inline link component', () => {
+        const bed = createTreeTestBed();
+        const content = 'See https://docs.example';
+        addRootComment(bed.threadCommentModel, createComment({ id: 'plain-url', text: transformTextNodes2Document([{ type: 'text', content }]) }));
+        const rendered = renderDefaultTree(bed.injector, 'plain-url');
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain(content);
+        expect(container.querySelector('a')).toBeNull();
+    });
+
+    it('passes safe hyperlinks and typed URLs to the inline host with the source comment IDs', () => {
+        const bed = createTreeTestBed();
+        function Link(props: IThreadCommentLinkProps) {
+            return <a data-link={JSON.stringify(props)} href={props.url}>{props.label}</a>;
+        }
+        bed.injector.get(ComponentManager).register(THREAD_COMMENT_LINK_COMPONENT, Link);
+        const content = 'See docs and https://example.com/guide, then skip.';
+        const text = {
+            dataStream: content,
+            customRanges: [
+                { rangeId: 'one', rangeType: CustomRangeType.HYPERLINK, startIndex: 4, endIndex: 7, properties: { url: 'https://docs.example/' } },
+                { rangeId: 'two', rangeType: CustomRangeType.HYPERLINK, startIndex: content.indexOf('skip'), endIndex: content.length - 2, properties: { url: 'javascript:alert(1)' } },
+            ],
+        };
+        addRootComment(bed.threadCommentModel, createComment({ id: 'source', threadId: 'discussion', text }));
+        bed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, {
+            ...createComment({ id: 'reply', parentId: 'source', threadId: 'discussion' }),
+            replyToCommentId: 'source',
+        });
+        const rendered = renderDefaultTree(bed.injector, 'source');
+        root = rendered.root;
+        container = rendered.container;
+        const context = { unitId: UNIT_ID, subUnitId: SHEET_ID, threadId: 'discussion', commentId: 'source' };
+        for (const selector of ['[data-comment-id="source"]', '[data-reply-to-comment-id="source"]']) {
+            const row = container.querySelector(selector)!;
+            expect(row.textContent).toContain(content);
+            expect(Array.from(row.querySelectorAll('[data-link]'), (node) => JSON.parse(node.getAttribute('data-link')!))).toEqual([
+                { ...context, url: 'https://docs.example/', label: 'docs' },
+                { ...context, url: 'https://example.com/guide', label: 'https://example.com/guide' },
+            ]);
+        }
+    });
+
     it('treats HTML-looking comment content as text instead of DOM', () => {
         const testBed = createTreeTestBed();
         addRootComment(testBed.threadCommentModel, createComment({
@@ -1001,19 +1119,30 @@ describe('ThreadCommentTree', () => {
         expect(container.textContent).toContain('Imported author');
     });
 
-    it('exposes an unresolved author ID to a host name and avatar renderer', () => {
+    it('exposes distinct author and mention identities to the host renderer', () => {
         const testBed = createTreeTestBed();
         testBed.injector.get(ComponentManager).register(USER_INFO_COMPONENT, OpaqueAuthor, { override: true });
-        addRootComment(testBed.threadCommentModel, createComment({ id: 'opaque-thread', personId: 'opaque-author' }));
+        addRootComment(testBed.threadCommentModel, createComment({
+            id: 'opaque-thread',
+            personId: 'opaque-author',
+            text: transformTextNodes2Document([
+                { type: 'mention', content: { id: 'first', label: '@Lee' } },
+                { type: 'text', content: ' and ' },
+                { type: 'mention', content: { id: 'second', label: '@Lee' } },
+            ]),
+        }));
         const rendered = renderDefaultTree(testBed.injector, 'opaque-thread');
         root = rendered.root;
         container = rendered.container;
         expect(container.querySelector('[data-part="name"]')?.textContent).toBe('opaque-author');
         expect(container.querySelector('[data-part="avatar"]')?.textContent).toBe('opaque-author');
+        expect(Array.from(container.querySelectorAll('[data-scene="comment-mention"]'), (entry) => entry.textContent))
+            .toEqual(['first', 'second']);
     });
 
-    it('adds a reply through the tree editor and stores it under the root thread', async () => {
+    it('adds a reply through a registered editor wrapping the default editor', async () => {
         const testBed = createTreeTestBed();
+        testBed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_COMPONENT, HostEditor);
         addRootComment(testBed.threadCommentModel, createComment({ id: 'root-thread', ref: 'A1' }));
 
         const rendered = renderDefaultTree(testBed.injector, 'root-thread');
@@ -1029,6 +1158,11 @@ describe('ThreadCommentTree', () => {
             getReplyAction(container!, 'root-thread').dispatchEvent(new MouseEvent('click', { bubbles: true }));
             await waitForFrame();
         });
+
+        expect(container.querySelector('[data-host-editor]')).not.toBeNull();
+        expect(getOnlyEditor(testBed).getDocumentData().body?.customRanges).toMatchObject([
+            { rangeType: CustomRangeType.MENTION, rangeId: 'owner' },
+        ]);
 
         act(() => {
             getOnlyEditor(testBed).replaceText('Reply from tree');
@@ -1133,6 +1267,6 @@ describe('ThreadCommentTree', () => {
     });
 });
 
-function OpaqueAuthor({ user, part }: IUserInfoProps) {
-    return <span data-part={part}>{user.userId}</span>;
+function OpaqueAuthor({ user, part, context }: IUserInfoProps) {
+    return <span data-part={part} data-scene={context.scene}>{user.userId}</span>;
 }

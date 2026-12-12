@@ -15,19 +15,22 @@
  */
 
 import type { IDocumentBody } from '@univerjs/core';
-import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
+import { generateRandomId, ICommandService, Inject, Injector, UserManagerService } from '@univerjs/core';
 import type { IThreadCommentQuery, IThreadInfo } from '../models/thread-comment.model';
 import type { IThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
+import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../types/comment-reaction';
 import {
     AddCommentCommand,
     DeleteCommentCommand,
     DeleteCommentTreeCommand,
     ResolveCommentCommand,
+    SetCommentReactionCommand,
     UpdateCommentCommand,
 } from '../commands/commands/comment.command';
 import { getDT } from '../common/utils';
 import { ThreadCommentModel } from '../models/thread-comment.model';
 import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor } from '../types/comment-anchor';
+import { ThreadCommentReactionService } from './comment-reactions.service';
 
 export interface ICreateThreadCommentOptions {
     /** Univer unit that owns the comment. */
@@ -150,18 +153,21 @@ export function isThreadCommentDocumentBody(value: unknown): value is IDocumentB
     );
 }
 
-export function normalizeThreadCommentContent(content: ThreadCommentContent): IDocumentBody {
+export function normalizeThreadCommentContent(content: ThreadCommentContent, attachments?: readonly string[]): IDocumentBody {
     if (typeof content !== 'string') {
         if (!isThreadCommentDocumentBody(content)) {
             throw new TypeError('Invalid thread comment content');
         }
-        if (!content.dataStream.replace(/[\r\n]/g, '').trim()) {
+        if (!content.dataStream.replace(/[\r\n]/g, '').trim() && !attachments?.length) {
             throw new TypeError('Thread comment content cannot be empty');
         }
         return content;
     }
 
     if (!content.trim()) {
+        if (attachments?.length) {
+            return { dataStream: '\r\n' };
+        }
         throw new TypeError('Thread comment content cannot be empty');
     }
 
@@ -199,7 +205,8 @@ export class ThreadCommentFacadeService {
     constructor(
         @Inject(ICommandService) private readonly _commandService: ICommandService,
         @Inject(ThreadCommentModel) private readonly _model: ThreadCommentModel,
-        @Inject(UserManagerService) private readonly _userManagerService: UserManagerService
+        @Inject(UserManagerService) private readonly _userManagerService: UserManagerService,
+        @Inject(Injector) private readonly _injector: Injector
     ) {}
 
     createCommentAsync(options: ICreateThreadCommentOptions): Promise<boolean> {
@@ -217,7 +224,7 @@ export class ThreadCommentFacadeService {
                 unitId: options.unitId,
                 subUnitId: options.subUnitId,
                 ref: serializeThreadCommentAnchor(options.anchor),
-                text: normalizeThreadCommentContent(options.content),
+                text: normalizeThreadCommentContent(options.content, options.attachments),
                 attachments: options.attachments ?? [],
                 dT: getDT(created),
                 createTimestamp: created.getTime(),
@@ -245,7 +252,7 @@ export class ThreadCommentFacadeService {
                 unitId: options.unitId,
                 subUnitId: options.subUnitId,
                 ref: root.ref,
-                text: normalizeThreadCommentContent(options.content),
+                text: normalizeThreadCommentContent(options.content, options.attachments),
                 attachments: options.attachments ?? [],
                 dT: getDT(created),
                 createTimestamp: created.getTime(),
@@ -255,14 +262,27 @@ export class ThreadCommentFacadeService {
         });
     }
 
+    onCommentReactionsChanged(listener: (target: IThreadCommentReactionTarget) => void) {
+        return this._injector.get(ThreadCommentReactionService).onChanged(listener);
+    }
+
+    getCommentReactionsAsync(target: IThreadCommentReactionTarget): Promise<IThreadCommentReactionResult> {
+        return this._injector.get(ThreadCommentReactionService).get(target);
+    }
+
+    setCommentReactionAsync(options: ISetThreadCommentReactionOptions): Promise<IThreadCommentReactionResult> {
+        return this._commandService.executeCommand(SetCommentReactionCommand.id, options, { onlyLocal: true });
+    }
+
     updateCommentAsync(options: IUpdateThreadCommentOptions): Promise<boolean> {
+        const attachments = options.attachments ?? this._model.getComment(options.unitId, options.subUnitId, options.commentId)?.attachments;
         return this._commandService.executeCommand(UpdateCommentCommand.id, {
             unitId: options.unitId,
             subUnitId: options.subUnitId,
             payload: {
                 commentId: options.commentId,
-                text: normalizeThreadCommentContent(options.content),
-                attachments: options.attachments,
+                text: normalizeThreadCommentContent(options.content, attachments),
+                ...(options.attachments !== undefined && { attachments: options.attachments }),
                 updateT: getDT(options.dateTime),
             },
         });

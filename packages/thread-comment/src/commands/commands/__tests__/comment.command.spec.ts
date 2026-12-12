@@ -23,12 +23,17 @@ import {
     LocaleType,
     Univer,
     UniverInstanceType,
+    UserManagerService,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommentUpdate } from '../../../models/thread-comment.model';
+import type { IThreadCommentDataSource } from '../../../services/tc-datasource.service';
+import type { IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../../../types/comment-reaction';
 import type { IThreadComment } from '../../../types/interfaces/i-thread-comment';
 import { ThreadCommentModel } from '../../../models/thread-comment.model';
 import { UniverThreadCommentPlugin } from '../../../plugin';
+import { IThreadCommentAuthzService } from '../../../services/tc-authz.service';
 import { IThreadCommentDataSourceService } from '../../../services/tc-datasource.service';
 import { ThreadCommentFacadeService } from '../../../services/thread-comment-api.service';
 import { ThreadCommentAnchorKind } from '../../../types/comment-anchor';
@@ -46,6 +51,7 @@ import {
     ResolveCommentCommand,
     UpdateCommentCommand,
 } from '../comment.command';
+import '@univerjs/thread-comment/facade';
 
 function createWorkbookData(): IWorkbookData {
     return {
@@ -115,6 +121,139 @@ describe('Thread comment commands', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    function reactionFacade(source?: Partial<IThreadCommentDataSource>) {
+        const users = get(UserManagerService);
+        users.setCurrentUser({ userID: 'A', name: 'Alice', avatar: '' });
+        if (source) {
+            get(IThreadCommentDataSourceService).dataSource = {
+                addComment: async (comment) => comment,
+                updateComment: async () => true,
+                resolveComment: async () => true,
+                deleteComment: async () => true,
+                listComments: async () => [],
+                saveCommentToSnapshot: (comment) => comment,
+                ...source,
+            };
+        }
+        const root = createComment({ id: 'root', threadId: 'thread', personId: 'author' });
+        const reply = createComment({ id: 'second', threadId: root.threadId, parentId: root.id, personId: 'author' });
+        threadCommentModel.addComment(root.unitId, root.subUnitId, root);
+        threadCommentModel.addComment(root.unitId, root.subUnitId, reply);
+        const target = { unitId: root.unitId, subUnitId: root.subUnitId, threadId: root.threadId, commentId: reply.id };
+        return { api: FUniver.newAPI(univer), target, users };
+    }
+
+    it('sets idempotent reactions on a reply and reads membership for the current viewer through the public facade', async () => {
+        const members = new Set<string>();
+        const user = () => get(UserManagerService).getCurrentUser().userID;
+        const summary = (): IThreadCommentReactionResult => ({
+            supported: true,
+            reactions: members.size ? [{ emoji: '👍', count: members.size, mine: members.has(user()) }] : [],
+        });
+        const { api, target, users } = reactionFacade({
+            getCommentReactions: async () => summary(),
+            setCommentReaction: async (request) => {
+                expect(request).toEqual({ ...target, emoji: '👍', active: request.active });
+                if (request.active) {
+                    members.add(user());
+                } else {
+                    members.delete(user());
+                }
+                return summary();
+            },
+        });
+        const invalidations: IThreadCommentReactionTarget[] = [];
+        const listener = api.addEvent(api.Event.CommentReactionsChanged, (event) => invalidations.push(event));
+        expect(await api.getCommentReactionsAsync(target)).toEqual({ supported: true, reactions: [] });
+        const set = { ...target, emoji: '👍', active: true };
+        const mine = { supported: true, reactions: [{ emoji: '👍', count: 1, mine: true }] };
+        const theirs = { supported: true, reactions: [{ emoji: '👍', count: 1, mine: false }] };
+        expect(await api.setCommentReactionAsync(set)).toEqual(mine);
+        expect(await api.setCommentReactionAsync(set)).toEqual(mine);
+        users.setCurrentUser({ userID: 'B', name: 'Bob', avatar: '' });
+        expect(await api.getCommentReactionsAsync(target)).toEqual(theirs);
+        expect(await api.setCommentReactionAsync(set)).toEqual({ supported: true, reactions: [{ emoji: '👍', count: 2, mine: true }] });
+        const unset = { ...set, active: false };
+        expect(await api.setCommentReactionAsync(unset)).toEqual(theirs);
+        expect(await api.setCommentReactionAsync(unset)).toEqual(theirs);
+        // Server notifications contain only the row IDs, even if an adapter supplies extra fields.
+        const remote = { ...target, reactions: mine.reactions };
+        threadCommentModel.notifyCommentReactionsChanged(remote);
+        expect(invalidations).toEqual(new Array(6).fill(target));
+        listener.dispose();
+        threadCommentModel.notifyCommentReactionsChanged(target);
+        expect(invalidations).toHaveLength(6);
+        const thread = api.getComments()[0];
+        expect(thread.children[0]).not.toHaveProperty('reactions');
+        const snapshot = get(IThreadCommentDataSourceService).saveToSnapshot({
+            [target.subUnitId]: [thread.root, ...thread.children],
+        }, target.unitId);
+        expect(JSON.stringify(snapshot)).not.toContain('mine');
+    });
+
+    it('distinguishes missing source support from empty results, forbidden access and invalid targets', async () => {
+        const { api, target } = reactionFacade({});
+        const set = { ...target, emoji: '👍', active: true };
+        await expect(api.getCommentReactionsAsync(target)).resolves.toEqual({ supported: false });
+        await expect(api.setCommentReactionAsync(set)).resolves.toEqual({ supported: false });
+        get(IThreadCommentDataSourceService).dataSource = undefined;
+        await expect(api.getCommentReactionsAsync(target)).resolves.toEqual({ supported: false });
+        await expect(api.setCommentReactionAsync({ ...set, active: null as unknown as boolean })).rejects.toThrow(TypeError);
+        await expect(api.getCommentReactionsAsync({ ...target, threadId: 'another' })).rejects.toThrow('not loaded');
+        await expect(api.setCommentReactionAsync({ ...set, commentId: 'deleted' })).rejects.toThrow('not loaded');
+
+        threadCommentModel.resolveComment(target.unitId, target.subUnitId, 'root', true);
+        await expect(api.setCommentReactionAsync(set)).rejects.toThrow('not permitted');
+        await expect(api.getCommentReactionsAsync(target)).resolves.toEqual({ supported: false });
+        threadCommentModel.resolveComment(target.unitId, target.subUnitId, 'root', false);
+
+        let readable = true;
+        get(IThreadCommentAuthzService).registerAuthz(UniverInstanceType.UNIVER_SHEET, {
+            canRead: () => readable,
+            canWrite: () => false,
+        });
+        await expect(api.setCommentReactionAsync(set)).rejects.toThrow('not permitted');
+        readable = false;
+        await expect(api.getCommentReactionsAsync(target)).rejects.toThrow('not permitted');
+    });
+
+    it('creates attachment-only roots and replies and preserves existing attachments on public facade edits', async () => {
+        const api = FUniver.newAPI(univer);
+        const scope = { unitId: 'unit-1', subUnitId: 'sheet-1', threadId: 'media-thread' };
+        expect(await api.createCommentAsync({
+            ...scope,
+            id: 'photo',
+            anchor: { kind: ThreadCommentAnchorKind.SHEET_DRAWING, elementId: 'image-one' },
+            content: '',
+            attachments: ['drive-image'],
+        })).toBe(true);
+        expect(await api.replyCommentAsync({
+            ...scope,
+            id: 'clip',
+            content: { dataStream: '\r\n' },
+            attachments: ['drive-video'],
+        })).toBe(true);
+        expect(await api.updateCommentAsync({ ...scope, commentId: 'clip', content: '' })).toBe(true);
+        const saved = api.getComments()[0];
+        expect(saved.root).toMatchObject({ text: { dataStream: '\r\n' }, attachments: ['drive-image'] });
+        expect(saved.children[0]).toMatchObject({ text: { dataStream: '\r\n' }, attachments: ['drive-video'] });
+        expect(() => api.updateCommentAsync({ ...scope, commentId: 'clip', content: '', attachments: [] })).toThrow(TypeError);
+        expect(() => api.replyCommentAsync({ ...scope, content: '', attachments: [] })).toThrow(TypeError);
+    });
+
+    it('discards pending viewer-specific reads after the current account changes', async () => {
+        let finish!: (result: IThreadCommentReactionResult) => void;
+        const { api, target, users } = reactionFacade({
+            getCommentReactions: () => new Promise((resolve) => {
+                finish = resolve;
+            }),
+        });
+        const result = api.getCommentReactionsAsync(target);
+        users.setCurrentUser({ userID: 'B', name: 'Bob', avatar: '' });
+        finish({ supported: true, reactions: [{ emoji: '👍', count: 1, mine: true }] });
+        await expect(result).rejects.toThrow('viewer or data source changed');
     });
 
     it('adds root comments and replies through real commands', async () => {
@@ -265,6 +404,38 @@ describe('Thread comment commands', () => {
         expect(updated?.updated).toBe(true);
         expect(updated?.updateT).toBe('2024-01-02T00:00:00.000Z');
         expect(threadCommentModel.getThread('unit-1', 'sheet-1', root.id)?.root.id).toBe(root.id);
+    });
+
+    it('preserves attachments on text-only local and remote edits and clears them on explicit replacement', async () => {
+        const root = createComment({ id: 'with-files', attachments: ['image', 'video'] });
+        threadCommentModel.addComment(root.unitId, root.subUnitId, root);
+        const writes: Array<{ snapshot?: string[]; changes?: string[] }> = [];
+        get(IThreadCommentDataSourceService).dataSource = {
+            addComment: async (comment) => comment,
+            updateComment: async (comment, changes) => {
+                writes.push({ snapshot: comment.attachments, changes: changes?.attachments });
+                return true;
+            },
+            resolveComment: async () => true,
+            deleteComment: async () => true,
+            listComments: async () => [],
+            saveCommentToSnapshot: (comment) => comment,
+        };
+        const options = { unitId: root.unitId, subUnitId: root.subUnitId, commentId: root.id, content: 'Edited' };
+        const api = get(ThreadCommentFacadeService);
+        expect(await api.updateCommentAsync(options)).toBe(true);
+        expect(writes[0]).toEqual({ snapshot: ['image', 'video'], changes: undefined });
+        expect(threadCommentModel.getComment(root.unitId, root.subUnitId, root.id)?.attachments).toEqual(['image', 'video']);
+        expect(commandService.syncExecuteCommand(UpdateCommentMutation.id, {
+            unitId: root.unitId,
+            subUnitId: root.subUnitId,
+            payload: { commentId: root.id, text: createBody('Remote legacy edit') },
+        })).toBe(true);
+        expect(threadCommentModel.getComment(root.unitId, root.subUnitId, root.id)?.attachments).toEqual(['image', 'video']);
+
+        expect(await api.updateCommentAsync({ ...options, attachments: [] })).toBe(true);
+        expect(writes[1]).toEqual({ snapshot: [], changes: [] });
+        expect(threadCommentModel.getComment(root.unitId, root.subUnitId, root.id)?.attachments).toEqual([]);
     });
 
     it('deletes a reply without removing the root thread', async () => {

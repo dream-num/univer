@@ -167,6 +167,8 @@ export interface ICommentUpdate {
     targetId?: string;
     bindingGeneration?: number;
     replyToCommentId?: string | undefined;
+    attachments?: string[];
+    replaceAttachments?: boolean;
 }
 
 export enum CommentSolvedStatus {
@@ -182,6 +184,7 @@ export enum CommentUpdateEventType {
     Edit = 3,
     Delete = 4,
     Solve = 5,
+    Reaction = 6,
     UNRECOGNIZED = -1,
 }
 

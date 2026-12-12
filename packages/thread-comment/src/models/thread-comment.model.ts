@@ -26,6 +26,7 @@ import {
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
+import type { IThreadCommentReactionTarget } from '../types/comment-reaction';
 import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { IThreadCommentDataSourceService } from '../services/tc-datasource.service';
 import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
@@ -114,6 +115,9 @@ function chronologicalReplies(children: IThreadComment[]): IThreadComment[] {
 }
 
 export class ThreadCommentModel extends Disposable {
+    private readonly _commentReactionsChanged$ = new Subject<IThreadCommentReactionTarget>();
+    readonly commentReactionsChanged$ = this._commentReactionsChanged$.asObservable();
+
     private _commentsMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _threadMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _syncVersions = new Map<string, number>();
@@ -133,6 +137,7 @@ export class ThreadCommentModel extends Disposable {
 
         this.disposeWithMe(() => {
             this._commentUpdate$.complete();
+            this._commentReactionsChanged$.complete();
         });
 
         this.disposeWithMe(this._lifecycleService.lifecycle$.subscribe((stage) => {
@@ -401,7 +406,9 @@ export class ThreadCommentModel extends Disposable {
 
         oldComment.updated = true;
         oldComment.text = payload.text;
-        oldComment.attachments = payload.attachments;
+        if (payload.attachments !== undefined) {
+            oldComment.attachments = payload.attachments;
+        }
         oldComment.updateT = payload.updateT;
 
         this._commentUpdate$.next({
@@ -453,6 +460,13 @@ export class ThreadCommentModel extends Disposable {
             },
         });
         return true;
+    }
+
+    /** Notify local observers about a server-side change without sharing the sender's reaction summary. */
+    notifyCommentReactionsChanged({ unitId, subUnitId, threadId, commentId }: IThreadCommentReactionTarget): void {
+        if (this.getComment(unitId, subUnitId, commentId)?.threadId === threadId) {
+            this._commentReactionsChanged$.next({ unitId, subUnitId, threadId, commentId });
+        }
     }
 
     getComment(unitId: string, subUnitId: string, commentId: string) {

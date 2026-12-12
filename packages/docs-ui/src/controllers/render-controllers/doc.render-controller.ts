@@ -1306,7 +1306,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     true,
                     retryFullWorkerPublication
                 ),
-                getMaterializedPageRange: () => this._resolveMaterializedPageRange(skeleton, undefined, true),
+                getMaterializedPageRange: () => this._resolveWorkerPrefetchPageRange(skeleton),
                 onComplete: () => {
                     if (layoutRequestId === this._layoutRequestId) {
                         this._pendingWorkerEditBatch = null;
@@ -1599,11 +1599,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         };
     }
 
-    private _resolveMaterializedPageRange(
+    private _resolveViewportPageWindow(
         skeleton: DocumentSkeleton,
-        publishedPageCount?: number,
-        includeUnpublished = false
-    ): IDocumentLayoutPageRange | undefined {
+        publishedPageCount?: number
+    ): { startPageIndex: number; currentEndPageIndex: number; prefetchEndPageIndex: number } | undefined {
         if (this._context.unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
             return undefined;
         }
@@ -1635,12 +1634,40 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
         pageIndex = Math.max(0, Math.min(pageIndex, availablePageCount - 1));
         const preferredStart = Math.max(0, pageIndex - 1);
-        const preferredEnd = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
+        const prefetchEndPageIndex = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
         return {
             // Include the same existing pages in the Worker packet that Main
             // will need, even when the Worker can also publish new pages ahead.
             startPageIndex: Math.min(preferredStart, Math.max(0, availablePageCount - MATERIALIZED_PAGE_WINDOW_SIZE)),
-            endPageIndex: includeUnpublished ? preferredEnd : Math.min(preferredEnd, availablePageCount - 1),
+            currentEndPageIndex: Math.min(prefetchEndPageIndex, availablePageCount - 1),
+            prefetchEndPageIndex,
+        };
+    }
+
+    private _resolveMaterializedPageRange(
+        skeleton: DocumentSkeleton,
+        publishedPageCount?: number
+    ): IDocumentLayoutPageRange | undefined {
+        const window = this._resolveViewportPageWindow(skeleton, publishedPageCount);
+        if (window == null) {
+            return undefined;
+        }
+        return {
+            startPageIndex: window.startPageIndex,
+            endPageIndex: window.currentEndPageIndex,
+        };
+    }
+
+    private _resolveWorkerPrefetchPageRange(
+        skeleton: DocumentSkeleton
+    ): IDocumentLayoutPageRange | undefined {
+        const window = this._resolveViewportPageWindow(skeleton);
+        if (window == null) {
+            return undefined;
+        }
+        return {
+            startPageIndex: window.startPageIndex,
+            endPageIndex: window.prefetchEndPageIndex,
         };
     }
 

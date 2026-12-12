@@ -38,6 +38,7 @@ import {
     ObjectRelativeFromV,
     PageOrientType,
     PositionedObjectLayoutType,
+    PRESET_LIST_TYPE,
     PresetListType,
     SectionType,
     SpacingRule,
@@ -11126,6 +11127,274 @@ describe('modern heading collapse', () => {
             skeleton.dispose();
             view.dispose();
             model.dispose();
+            univer.dispose();
+        }
+    });
+});
+
+describe('layout style sharing and incremental rollback', () => {
+    it('shares glyph style objects across body, table cells, and headers while keeping distinct and edited styles isolated', () => {
+        const T = DataStreamTreeTokenType;
+        const rowCount = 12;
+        const bodyPrefix = 'Cell\r'.repeat(4);
+        const cellText = 'Cell\r\n';
+        let tableStream = `${T.TABLE_START}`;
+        const cellParagraphs: Array<{ startIndex: number; paragraphId: string }> = [];
+        const cellSections: Array<{ startIndex: number; sectionId: string }> = [];
+        let boldCellStart = -1;
+        for (let r = 0; r < rowCount; r++) {
+            tableStream += `${T.TABLE_ROW_START}${T.TABLE_CELL_START}`;
+            const contentStart = bodyPrefix.length + tableStream.length;
+            if (r === 5) {
+                boldCellStart = contentStart;
+            }
+            tableStream += cellText;
+            cellParagraphs.push({ startIndex: contentStart + 4, paragraphId: `cell-p-${r}` });
+            cellSections.push({ startIndex: contentStart + 5, sectionId: `cell-s-${r}` });
+            tableStream += `${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        }
+        tableStream += T.TABLE_END;
+        const dataStream = `${bodyPrefix}${tableStream}\r\n`;
+        const bodyParagraphs = Array.from({ length: 4 }, (_, i) => ({ startIndex: (i + 1) * 5 - 1, paragraphId: `body-p-${i}` }));
+
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: 'shared-glyph-style-pool',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 420, height: 900 },
+                marginTop: 40,
+                marginBottom: 40,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 16,
+                defaultHeaderId: 'h1',
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+            headers: {
+                h1: {
+                    headerId: 'h1',
+                    body: {
+                        dataStream: 'Cell\r\n',
+                        paragraphs: [{ startIndex: 4, paragraphId: 'h1-p0' }],
+                        sectionBreaks: [{ startIndex: 5, sectionId: 'h1-s0' }],
+                    },
+                },
+            },
+            body: {
+                dataStream,
+                paragraphs: [
+                    ...bodyParagraphs,
+                    ...cellParagraphs,
+                    { startIndex: bodyPrefix.length + tableStream.length, paragraphId: 'tail-p' },
+                ],
+                sectionBreaks: [
+                    ...cellSections,
+                    { startIndex: dataStream.length - 1, sectionId: 'body' },
+                ],
+                textRuns: [{ st: boldCellStart, ed: boldCellStart + 4, ts: { fs: 18 } }],
+                tables: [{ tableId: 't1', startIndex: bodyPrefix.length, endIndex: bodyPrefix.length + tableStream.length }],
+            },
+            tableSource: {
+                t1: {
+                    tableId: 't1',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableRows: Array.from({ length: rowCount }, () => ({
+                        tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                },
+            },
+        });
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const firstPage = data.pages[0];
+            const bodyFirstGlyphs = firstPage.sections[0].columns[0].lines
+                .slice(0, 4)
+                .map((line) => line.divides[0].glyphGroup[0]);
+            const table = firstPage.skeTables.get('t1')!;
+            const defaultCellGlyphs = table.rows
+                .filter((_, index) => index !== 5)
+                .map((row) => row.cells[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0]);
+            const distinctCellGlyph = table.rows[5].cells[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+            const headerPage = [...data.skeHeaders.get('h1')!.values()][0];
+            const headerGlyph = headerPage.sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+
+            expect(new Set(bodyFirstGlyphs.map((glyph) => glyph.fontStyle)).size).toBe(1);
+            expect(new Set(defaultCellGlyphs.map((glyph) => glyph.fontStyle)).size).toBe(1);
+            expect(defaultCellGlyphs[0].fontStyle).toBe(bodyFirstGlyphs[0].fontStyle);
+            expect(headerGlyph.fontStyle).toBe(bodyFirstGlyphs[0].fontStyle);
+            expect(distinctCellGlyph.fontStyle).not.toBe(bodyFirstGlyphs[0].fontStyle);
+            expect(distinctCellGlyph.fontStyle?.fontSize).toBe(18);
+
+            // In-place document style mutation must not reuse stale cached styles on the next pass.
+            model.getSnapshot().documentStyle.textStyle = { ff: 'Arial', fs: 16 };
+            skeleton.makeDirty(true);
+            skeleton.calculate();
+            const updatedBodyGlyph = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+            const updatedCellGlyph = skeleton.getSkeletonData()!.pages[0].skeTables.get('t1')!.rows[0].cells[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+            expect(updatedBodyGlyph.fontStyle?.fontSize).toBe(16);
+            expect(updatedCellGlyph.fontStyle).toBe(updatedBodyGlyph.fontStyle);
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it('matches synchronous layout when an incremental sliced table spans slices and rolls back paragraph configs', () => {
+        const T = DataStreamTreeTokenType;
+        const rowCount = 16;
+        const listId = PresetListType.ORDER_LIST;
+        const bullet = { listType: PresetListType.ORDER_LIST, listId, nestingLevel: 0 };
+        const intro = 'Intro paragraph one\rIntro paragraph two\r';
+        let tableStream = `${T.TABLE_START}`;
+        const cellParagraphs: Array<{
+            startIndex: number;
+            paragraphId: string;
+            bullet?: typeof bullet;
+            paragraphStyle: { spaceBelow: { v: number } };
+        }> = [];
+        const cellSections: Array<{ startIndex: number; sectionId: string }> = [];
+        for (let r = 0; r < rowCount; r++) {
+            tableStream += `${T.TABLE_ROW_START}${T.TABLE_CELL_START}`;
+            const start = intro.length + tableStream.length;
+            const cellBody = `Row ${r} line A\rRow ${r} line B\r\n`;
+            tableStream += cellBody;
+            cellParagraphs.push(
+                { startIndex: start + `Row ${r} line A`.length, paragraphId: `c-${r}-0`, bullet, paragraphStyle: { spaceBelow: { v: 6 } } },
+                { startIndex: start + cellBody.length - 2, paragraphId: `c-${r}-1`, paragraphStyle: { spaceBelow: { v: 4 } } }
+            );
+            cellSections.push({ startIndex: start + cellBody.length - 1, sectionId: `cs-${r}` });
+            tableStream += `${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        }
+        tableStream += T.TABLE_END;
+        const tail = 'After table paragraph\r';
+        const dataStream = `${intro}${tableStream}\r${tail}\n`;
+
+        const createSnapshot = (): IDocumentData => ({
+            id: 'incremental-sliced-table-rollback',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 220 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+            lists: {
+                [PresetListType.ORDER_LIST]: PRESET_LIST_TYPE[PresetListType.ORDER_LIST],
+            },
+            body: {
+                dataStream,
+                paragraphs: [
+                    { startIndex: 'Intro paragraph one'.length, paragraphId: 'intro-0', bullet, paragraphStyle: { spaceBelow: { v: 10 } } },
+                    { startIndex: intro.length - 1, paragraphId: 'intro-1', paragraphStyle: { spaceBelow: { v: 10 } } },
+                    ...cellParagraphs,
+                    { startIndex: intro.length + tableStream.length, paragraphId: 'table-anchor', bullet, paragraphStyle: { spaceBelow: { v: 8 } } },
+                    { startIndex: intro.length + tableStream.length + tail.length, paragraphId: 'tail-p', bullet, paragraphStyle: { spaceAbove: { v: 12 } } },
+                ],
+                sectionBreaks: [
+                    ...cellSections,
+                    { startIndex: dataStream.length - 1, sectionId: 'body' },
+                ],
+                tables: [{ tableId: 't-slice', startIndex: intro.length, endIndex: intro.length + tableStream.length }],
+            },
+            tableSource: {
+                't-slice': {
+                    tableId: 't-slice',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 240 } },
+                    tableRows: Array.from({ length: rowCount }, () => ({
+                        tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 240 } } }],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 240 } } }],
+                },
+            },
+        });
+
+        const getLineBulletText = (line: { divides: Array<{ glyphGroup: Array<{ glyphType: GlyphType; content: string }> }> }) =>
+            line.divides[0]?.glyphGroup.find((glyph) => glyph.glyphType === GlyphType.LIST)?.content;
+        const summarizePages = (skeleton: DocumentSkeleton) => skeleton.getSkeletonData()!.pages.map((page) => ({
+            st: page.st,
+            ed: page.ed,
+            lines: page.sections.flatMap((section) =>
+                section.columns.flatMap((column) =>
+                    column.lines.map((line) => ({
+                        paragraphIndex: line.paragraphIndex,
+                        bulletSymbol: getLineBulletText(line),
+                        top: Math.round(line.top * 100) / 100,
+                        lineHeight: Math.round(line.lineHeight * 100) / 100,
+                        spaceBelowApply: Math.round(line.spaceBelowApply * 100) / 100,
+                    }))
+                )
+            ),
+            tables: [...page.skeTables.values()].map((table) => ({
+                top: Math.round(table.top * 100) / 100,
+                height: Math.round(table.height * 100) / 100,
+                rowCount: table.rows.length,
+                rowHeights: table.rows.map((row) => Math.round(row.height * 100) / 100),
+                cellBullets: table.rows.map((row) =>
+                    row.cells[0].sections[0].columns[0].lines.map((line) => getLineBulletText(line))
+                ),
+            })),
+        }));
+
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        const syncModel = new DocumentDataModel(createSnapshot());
+        const syncView = new DocumentViewModel(syncModel);
+        const syncSkeleton = DocumentSkeleton.create(syncView, locale);
+        const incModel = new DocumentDataModel(createSnapshot());
+        const incView = new DocumentViewModel(incModel);
+        const incSkeleton = DocumentSkeleton.create(incView, locale);
+        try {
+            syncSkeleton.calculate();
+
+            const generation = incSkeleton.startIncrementalLayout({ reason: 'initial' });
+            let steps = 0;
+            let progress = incSkeleton.stepIncrementalLayout(generation, 0, 1);
+            while (!progress.complete && steps < 200) {
+                progress = incSkeleton.stepIncrementalLayout(generation, 0, 1);
+                steps++;
+            }
+            expect(progress.complete).toBe(true);
+            expect(steps).toBeGreaterThan(2);
+            expect(incSkeleton.getSkeletonData()!.pages.length).toBeGreaterThan(1);
+            const syncSummary = summarizePages(syncSkeleton);
+            const incSummary = summarizePages(incSkeleton);
+            const syncBodyBullets = syncSummary.flatMap((page) => page.lines.map((line) => line.bulletSymbol)).filter(Boolean);
+            expect(syncBodyBullets.length).toBeGreaterThanOrEqual(2);
+            expect(incSummary).toEqual(syncSummary);
+        } finally {
+            syncSkeleton.dispose();
+            incSkeleton.dispose();
+            syncView.dispose();
+            incView.dispose();
+            syncModel.dispose();
+            incModel.dispose();
             univer.dispose();
         }
     });

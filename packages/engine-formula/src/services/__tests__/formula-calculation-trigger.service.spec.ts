@@ -26,12 +26,14 @@ import {
 } from '../../commands/mutations/set-formula-calculation.mutation';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from '../active-dirty-manager.service';
 import { FormulaCalculationTriggerService } from '../formula-calculation-trigger.service';
+import { FormulaCalculationSessionService } from '../formula/formula-calculation-session.service';
 import { FormulaExecutedStateType } from '../runtime.service';
 
 function createTestBed(start = true) {
     const univer = new Univer();
     const injector = univer.__getInjector();
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([FormulaCalculationTriggerService]);
     const executed: Array<{ id: string; params: unknown; options: unknown }> = [];
     const activeDirtyManagerService = injector.get(IActiveDirtyManagerService);

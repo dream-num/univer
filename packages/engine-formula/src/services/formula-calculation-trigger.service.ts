@@ -15,13 +15,22 @@
  */
 
 import type { ICommandInfo, IUnitRange, Nullable } from '@univerjs/core';
+import {
+    Disposable,
+    getRegionLocale,
+    ICommandService,
+    ILogService,
+    Inject,
+    Optional,
+    Rectangle,
+    RegionService,
+} from '@univerjs/core';
+import { distinctUntilChanged, map, skip } from 'rxjs';
 import type { IDirtyUnitFeatureMap } from '../basics/common';
 import type {
     ISetFormulaCalculationNotificationMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
 import type { IFormulaDirtyData } from './current-data.service';
-import { Disposable, getRegionLocale, ICommandService, Optional, Rectangle, RegionService } from '@univerjs/core';
-import { distinctUntilChanged, map, skip } from 'rxjs';
 import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationStartMutation,
@@ -29,6 +38,7 @@ import {
     SetTriggerFormulaCalculationStartMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
 import { IActiveDirtyManagerService } from './active-dirty-manager.service';
+import { FormulaCalculationSessionService } from './formula/formula-calculation-session.service';
 import { FormulaExecutedStateType } from './runtime.service';
 
 const LOCAL_ONLY = { onlyLocal: true };
@@ -55,6 +65,8 @@ export class FormulaCalculationTriggerService extends Disposable {
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
         @IActiveDirtyManagerService private readonly _activeDirtyManagerService: IActiveDirtyManagerService,
+        @Inject(FormulaCalculationSessionService) private readonly _session: FormulaCalculationSessionService,
+        @ILogService private readonly _logService: ILogService,
         @Optional(RegionService) private readonly _regionService?: RegionService
     ) {
         super();
@@ -99,6 +111,7 @@ export class FormulaCalculationTriggerService extends Disposable {
         this._waitingCommandQueue = [];
         this._pendingDirtyData = createEmptyDirtyData();
         this._runningDirtyData = createEmptyDirtyData();
+        this._session.setCalculationPending(false);
         super.dispose();
     }
 
@@ -106,6 +119,7 @@ export class FormulaCalculationTriggerService extends Disposable {
         this.disposeWithMe(this._commandService.onCommandExecuted((command, options) => {
             if (command.id === SetFormulaCalculationStartMutation.id) {
                 this._executionInProgress = true;
+                this._session.setCalculationPending(true);
                 return;
             }
 
@@ -137,7 +151,12 @@ export class FormulaCalculationTriggerService extends Disposable {
     }
 
     private _scheduleFlush(): void {
-        if (!this._started || (this._waitingCommandQueue.length === 0 && !this._hasPendingCalculation)) {
+        if (this._waitingCommandQueue.length === 0 && !this._hasPendingCalculation) {
+            return;
+        }
+
+        this._session.setCalculationPending(true);
+        if (!this._started) {
             return;
         }
 
@@ -156,13 +175,22 @@ export class FormulaCalculationTriggerService extends Disposable {
         }
 
         if (!this._hasPendingCalculation) {
+            this._session.setCalculationPending(this._executionInProgress);
             return;
         }
 
         if (this._executionInProgress) {
             if (!this._stopRequested && dirtyDataIntersects(this._runningDirtyData, this._pendingDirtyData)) {
                 this._stopRequested = true;
-                this._commandService.executeCommand(SetFormulaCalculationStopMutation.id, {}, LOCAL_ONLY);
+                this._commandService.executeCommand(SetFormulaCalculationStopMutation.id, {}, LOCAL_ONLY).then((stopped) => {
+                    if (!stopped && !this._disposed) {
+                        this._logService.warn('[FormulaCalculationTriggerService]', 'Formula calculation stop was cancelled');
+                    }
+                }, (error) => {
+                    if (!this._disposed) {
+                        this._logService.error('[FormulaCalculationTriggerService]', 'Failed to stop formula calculation', error);
+                    }
+                });
             }
             return;
         }
@@ -181,12 +209,29 @@ export class FormulaCalculationTriggerService extends Disposable {
             SetFormulaCalculationStartMutation.id,
             { ...this._runningDirtyData, ...(region === undefined ? {} : { region }) },
             LOCAL_ONLY
-        );
+        ).then((started) => {
+            if (!started) this._dispatchFailed();
+        }, (error) => this._dispatchFailed(error));
+    }
+
+    private _dispatchFailed(error?: unknown): void {
+        if (this._disposed) return;
+        if (error === undefined) {
+            this._logService.warn('[FormulaCalculationTriggerService]', 'Formula calculation start was cancelled');
+        } else {
+            this._logService.error('[FormulaCalculationTriggerService]', 'Failed to start formula calculation', error);
+        }
+        this._executionInProgress = false;
+        this._runningDirtyData = createEmptyDirtyData();
+        this._session.setCalculationPending(this._waitingCommandQueue.length > 0);
     }
 
     private _handleCalculationNotification(params: ISetFormulaCalculationNotificationMutation): void {
         if (params.stageInfo != null) {
-            this._executionInProgress = true;
+            if (!this._executionInProgress) {
+                this._executionInProgress = true;
+                this._session.setCalculationPending(true);
+            }
             return;
         }
 
@@ -211,6 +256,8 @@ export class FormulaCalculationTriggerService extends Disposable {
 
         if (this._hasPendingCalculation || this._waitingCommandQueue.length > 0) {
             this._scheduleFlush();
+        } else {
+            this._session.setCalculationPending(false);
         }
     }
 

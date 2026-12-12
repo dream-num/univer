@@ -29,6 +29,7 @@ import type {
 } from '@univerjs/sheets';
 import { CanceledError, ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
+import { FormulaCalculationSessionService } from '@univerjs/engine-formula';
 import {
     COMMAND_LISTENER_VALUE_CHANGE,
     getValueChangedEffectedRange,
@@ -507,7 +508,14 @@ export class FUniverSheetsMixin extends FUniver implements IFUniverSheetsMixin {
                             payload: commandInfo as CommandListenerValueChange,
                             effectedRanges: ranges,
                         };
-                        this.fireEvent(this.Event.SheetValueChanged, eventParams);
+                        const notify = (): void => {
+                            this.fireEvent(this.Event.SheetValueChanged, eventParams);
+                        };
+                        if (injector.has(FormulaCalculationSessionService)) {
+                            injector.get(FormulaCalculationSessionService).runWithPendingMutation(notify);
+                        } else {
+                            notify();
+                        }
                     }
                 })
             )

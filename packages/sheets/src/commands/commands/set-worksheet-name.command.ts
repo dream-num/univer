@@ -15,7 +15,6 @@
  */
 
 import type { IAccessor, ICommand } from '@univerjs/core';
-import type { ISetWorksheetNameMutationParams } from '../mutations/set-worksheet-name.mutation';
 import {
     CommandType,
     ICommandService,
@@ -23,6 +22,7 @@ import {
     IUniverInstanceService,
     sequenceExecute,
 } from '@univerjs/core';
+import type { ISetWorksheetNameMutationParams } from '../mutations/set-worksheet-name.mutation';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import {
     SetWorksheetNameMutation,
@@ -53,11 +53,16 @@ export const SetWorksheetNameCommand: ICommand = {
             return false;
         }
 
-        const { unitId, subUnitId, worksheet } = target;
+        const { unitId, subUnitId, workbook, worksheet } = target;
+        const oldName = worksheet.getName();
+        if (oldName.toLowerCase() !== params.name.toLowerCase() && workbook.checkSheetName(params.name)) {
+            return false;
+        }
+
         const redoMutationParams: ISetWorksheetNameMutationParams = {
             subUnitId,
             name: params.name,
-            oldName: worksheet.getName(),
+            oldName,
             unitId,
         };
         const undoMutationParams: ISetWorksheetNameMutationParams = SetWorksheetNameUndoMutationFactory(

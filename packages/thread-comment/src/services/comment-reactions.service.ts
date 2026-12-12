@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Inject, UserManagerService } from '@univerjs/core';
+import { Inject, IUniverInstanceService, UserManagerService } from '@univerjs/core';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../types/comment-reaction';
 import { ThreadCommentModel } from '../models/thread-comment.model';
 import { IThreadCommentAuthzService } from './tc-authz.service';
@@ -25,6 +25,7 @@ export class ThreadCommentReactionService {
         @Inject(ThreadCommentModel) private readonly _model: ThreadCommentModel,
         @IThreadCommentAuthzService private readonly _authz: IThreadCommentAuthzService,
         @IThreadCommentDataSourceService private readonly _sources: IThreadCommentDataSourceService,
+        @IUniverInstanceService private readonly _instances: IUniverInstanceService,
         @Inject(UserManagerService) private readonly _users: UserManagerService
     ) {}
 
@@ -78,14 +79,17 @@ export class ThreadCommentReactionService {
         }
 
         const source = this._sources.dataSource;
-        const viewer = this._users.getCurrentUser().userID;
+        const unit = this._instances.getUnit(unitId);
+        const viewer = this._users.getCurrentUser();
         const result = change
             ? await source?.setCommentReaction?.({ ...target, ...change })
             : await source?.getCommentReactions?.(target);
-        if (source !== this._sources.dataSource || viewer !== this._users.getCurrentUser().userID) {
+        if (source !== this._sources.dataSource || viewer !== this._users.getCurrentUser()) {
             throw new Error('The comment viewer or data source changed during the request.');
         }
-        this._readable(target);
+        if (unit !== this._instances.getUnit(unitId) || root !== this._readable(target).root) {
+            throw new Error('The comment unit or thread changed during the request.');
+        }
         if (!result?.supported) {
             return { supported: false };
         }

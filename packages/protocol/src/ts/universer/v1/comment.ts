@@ -161,6 +161,6 @@ export interface ICommentService {
     ReplyComment(request: IReplyCommentRequest, metadata?: Metadata): Observable<IReplyCommentResponse>;
     SolvedComment(request: ISolvedCommentRequest, metadata?: Metadata): Observable<ISolvedCommentResponse>;
     EditComment(request: IEditCommentRequest, metadata?: Metadata): Observable<IEditCommentResponse>;
-    SetCommentReaction(request: ISetCommentReactionRequest, metadata?: Metadata): Observable<ISetCommentReactionResponse>;
+    SetCommentReaction?(request: ISetCommentReactionRequest, metadata?: Metadata): Observable<ISetCommentReactionResponse>;
     DeleteComment(request: IDeleteCommentRequest, metadata?: Metadata): Observable<IDeleteCommentResponse>;
 }

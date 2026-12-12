@@ -243,6 +243,28 @@ describe('Thread comment commands', () => {
         expect(() => api.replyCommentAsync({ ...scope, content: '', attachments: [] })).toThrow(TypeError);
     });
 
+    it.each(['read', 'write'])('discards a delayed reaction %s after reopening the same unit', async (operation) => {
+        let finish!: (result: IThreadCommentReactionResult) => void;
+        const delayed = () => new Promise<IThreadCommentReactionResult>((resolve) => {
+            finish = resolve;
+        });
+        const { api, target } = reactionFacade({ getCommentReactions: delayed, setCommentReaction: delayed });
+        const changed = vi.fn();
+        const listener = api.addEvent(api.Event.CommentReactionsChanged, changed);
+        const result = operation === 'read'
+            ? api.getCommentReactionsAsync(target)
+            : api.setCommentReactionAsync({ ...target, emoji: '👍', active: true });
+        api.disposeUnit(target.unitId);
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
+        const root = createComment({ id: 'root', threadId: target.threadId });
+        threadCommentModel.addComment(target.unitId, target.subUnitId, root);
+        threadCommentModel.addComment(target.unitId, target.subUnitId, createComment({ id: target.commentId, parentId: root.id, threadId: target.threadId }));
+        finish({ supported: true, reactions: [] });
+        await expect(result).rejects.toThrow('unit or thread changed');
+        expect(changed).not.toHaveBeenCalled();
+        listener.dispose();
+    });
+
     it('discards pending viewer-specific reads after the current account changes', async () => {
         let finish!: (result: IThreadCommentReactionResult) => void;
         const { api, target, users } = reactionFacade({

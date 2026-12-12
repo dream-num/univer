@@ -178,7 +178,7 @@ export class FRangeSheetsThreadCommentMixin extends FRange implements IFRangeShe
     }
 
     override getComments(): FThreadComment[] {
-        return this._getCommentDataInRange().map((comment) => this._injector.createInstance(FThreadComment, comment));
+        return this._getCommentDataInRange().map((comment) => this._injector.createInstance(FThreadComment, comment, undefined));
     }
 
     override addCommentAsync(
@@ -197,7 +197,7 @@ export class FRangeSheetsThreadCommentMixin extends FRange implements IFRangeShe
             commentData = content.build();
             text = commentData.text;
         } else {
-            text = ThreadComment.normalizeThreadCommentContent(content);
+            text = ThreadComment.normalizeThreadCommentContent(content, options.attachments);
         }
 
         return commandService.executeCommand(ThreadComment.AddCommentCommand.id, {

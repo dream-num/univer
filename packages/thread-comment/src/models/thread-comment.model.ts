@@ -16,7 +16,6 @@
 
 import type { Nullable } from '@univerjs/core';
 import {
-    dateKit,
     Disposable,
     Inject,
     IUniverInstanceService,
@@ -92,26 +91,50 @@ export interface IThreadInfo {
     relativeUsers: Set<string>;
 }
 
-/** Legacy wall-clock dates may have minute precision. Keep their relative order on ties. */
+/** A wall clock with no zone cannot be compared to an instant. Sort each comparable run independently. */
 function chronologicalReplies(children: IThreadComment[]): IThreadComment[] {
     if (children.length < 2) {
         return children;
     }
-    const dated = children.map((comment) => {
-        const precise = Number.isFinite(comment.createTimestamp);
-        const time = precise ? comment.createTimestamp! : dateKit(comment.dT || null).valueOf();
-        return { comment, precise, time: Number.isFinite(time) ? time : Infinity };
-    });
-    dated.sort((left, right) => {
-        if (left.time !== right.time) {
-            return left.time - right.time;
+    const result: IThreadComment[] = [];
+    const undated: IThreadComment[] = [];
+    const run: Array<{ comment: IThreadComment; time: number; precise: boolean }> = [];
+    function flush() {
+        run.sort((a, b) => {
+            if (a.time !== b.time) {
+                return a.time - b.time;
+            }
+            if (!a.precise || !b.precise) {
+                return Number(a.precise) - Number(b.precise);
+            }
+            return a.comment.id < b.comment.id ? -1 : a.comment.id > b.comment.id ? 1 : 0;
+        });
+        for (const entry of run) {
+            result.push(entry.comment);
         }
-        if (left.precise && right.precise) {
-            return left.comment.id.localeCompare(right.comment.id);
+        run.length = 0;
+    }
+    for (const comment of children) {
+        if (Number.isFinite(comment.createTimestamp)) {
+            run.push({ comment, time: comment.createTimestamp!, precise: true });
+            continue;
         }
-        return Number(left.precise) - Number(right.precise);
-    });
-    return dated.map(({ comment }) => comment);
+        const date = comment.dT?.trim() ?? '';
+        if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(date)) {
+            const time = Date.parse(date);
+            if (Number.isFinite(time)) {
+                run.push({ comment, time, precise: false });
+                continue;
+            }
+        } else if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(date)) {
+            flush();
+            result.push(comment);
+            continue;
+        }
+        undated.push(comment);
+    }
+    flush();
+    return result.concat(undated);
 }
 
 export class ThreadCommentModel extends Disposable {

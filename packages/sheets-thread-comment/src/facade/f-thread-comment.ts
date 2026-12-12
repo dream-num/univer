@@ -405,7 +405,7 @@ export class FThreadComment {
         const range = this._getRef();
         const comments = this._threadCommentModel.getCommentWithChildren(this._thread.unitId, this._thread.subUnitId, range.startRow, range.startColumn);
 
-        return comments?.children?.map((child) => this._injector.createInstance(FThreadComment, child));
+        return comments?.children?.map((child) => this._injector.createInstance(FThreadComment, child, comments.root));
     }
 
     /**
@@ -600,7 +600,8 @@ export class FThreadComment {
                 subUnitId: this._thread.subUnitId,
                 comment: {
                     id: generateRandomId(),
-                    parentId: this._thread.id,
+                    parentId: this._parent?.id ?? this._thread.id,
+                    ...(this._parent ? { replyToCommentId: this._thread.id } : {}),
                     threadId: this._thread.threadId,
                     ref: this._parent?.ref || (this._thread as IThreadComment).ref,
                     unitId: this._thread.unitId,

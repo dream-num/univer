@@ -609,8 +609,8 @@ describe('ThreadCommentTree', () => {
     it('exposes each saved comment to the host footer and the active draft to a wrapped editor', async () => {
         const bed = createTreeTestBed();
         const components = bed.injector.get(ComponentManager);
-        function Footer(props: IThreadCommentItemFooterProps) {
-            return <output data-footer={props.commentId}>{JSON.stringify(props)}</output>;
+        function Footer({ actionsContainer, ...props }: IThreadCommentItemFooterProps) {
+            return <output data-footer={props.commentId} data-actions={actionsContainer?.closest('[data-comment-id]')?.getAttribute('data-comment-id')}>{JSON.stringify(props)}</output>;
         }
         function Tools({ unitId, subUnitId, threadId, commentId, attachments }: IThreadCommentEditorToolsProps) {
             return <output data-tools>{JSON.stringify({ unitId, subUnitId, threadId, commentId, attachments })}</output>;
@@ -631,8 +631,10 @@ describe('ThreadCommentTree', () => {
         container = rendered.container;
         const read = (selector: string) => JSON.parse(container!.querySelector(selector)!.textContent!);
         const context = { unitId: UNIT_ID, subUnitId: SHEET_ID, threadId: 'thread' };
-        expect(read('[data-footer="root"]')).toEqual({ ...context, commentId: 'root', attachments: ['image'], canReply: true, resolved: false });
-        expect(read('[data-footer="reply"]')).toEqual({ ...context, commentId: 'reply', attachments: ['video', 'file'], canReply: true, resolved: false });
+        expect(container.querySelector('[data-footer="root"]')?.getAttribute('data-actions')).toBe('root');
+        expect(container.querySelector('[data-footer="reply"]')?.getAttribute('data-actions')).toBe('reply');
+        expect(read('[data-footer="root"]')).toEqual({ ...context, commentId: 'root', text: 'root', attachments: ['image'], canReply: true, resolved: false });
+        expect(read('[data-footer="reply"]')).toEqual({ ...context, commentId: 'reply', text: 'reply', attachments: ['video', 'file'], canReply: true, resolved: false });
         expect(read('[data-host-editor] [data-tools]')).toEqual({ ...context, attachments: [] });
         act(() => getMoreAction(container!, 'root').click());
         await act(async () => {

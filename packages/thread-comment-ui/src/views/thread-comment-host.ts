@@ -14,6 +14,27 @@
  * limitations under the License.
  */
 
+import type { ReactNode } from 'react';
+
+/** Additional controls before the built-in resolve button. */
+export const THREAD_COMMENT_HEADER_COMPONENT = 'ThreadCommentHeader';
+/** Extend the permission-aware menu for a saved comment or reply. */
+export const THREAD_COMMENT_ITEM_MENU_COMPONENT = 'ThreadCommentItemMenu';
+
+type IThreadCommentIdentity = Pick<IThreadCommentItemFooterProps, 'unitId' | 'subUnitId' | 'threadId' | 'commentId'>;
+
+export interface IThreadCommentHeaderProps extends IThreadCommentIdentity {
+    /** Absent outside the panel and at the corresponding ends of the visible list. */
+    onPrevious?: () => void;
+    onNext?: () => void;
+}
+
+export interface IThreadCommentItemMenuProps extends IThreadCommentIdentity {
+    text: string;
+    /** Pass a list item to insert it between Edit and Delete. An empty menu has no trigger. */
+    renderMenu: (item?: ReactNode) => ReactNode;
+}
+
 export const THREAD_COMMENT_EDITOR_TOOLS_COMPONENT = 'ThreadCommentEditorTools';
 export const THREAD_COMMENT_ITEM_FOOTER_COMPONENT = 'ThreadCommentItemFooter';
 /** Optional, non-interactive summary of the files on a quoted comment. */
@@ -62,4 +83,7 @@ export interface IThreadCommentItemFooterProps {
     attachments: readonly string[];
     canReply: boolean;
     resolved: boolean;
+    text: string;
+    /** Optional portal target before Reply in this comment's action row. */
+    actionsContainer?: HTMLElement;
 }

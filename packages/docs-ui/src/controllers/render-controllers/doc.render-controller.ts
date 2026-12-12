@@ -291,11 +291,12 @@ const MATERIALIZED_PAGE_WINDOW_SIZE = 5;
 function resolveMaterializedPageAxis(
     docsComponent: unknown,
     viewport: Nullable<Viewport>
-): { pageGap: number; vertical: boolean; viewportCenter: number } | null {
+): { pageGap: number; vertical: boolean; viewportCenter: number; drawEnd: number } | null {
     if (!(docsComponent instanceof Documents) || viewport == null) {
         return null;
     }
-    const viewBound = viewport.calcViewportInfo().viewBound;
+    const { viewBound, cacheBound } = viewport.calcViewportInfo();
+    const drawBound = cacheBound ?? viewBound;
     const {
         docsLeft,
         docsTop,
@@ -307,10 +308,30 @@ function resolveMaterializedPageAxis(
     return {
         pageGap: vertical ? pageMarginTop : pageMarginLeft,
         vertical,
+        drawEnd: vertical ? drawBound.bottom - docsTop : drawBound.right - docsLeft,
         viewportCenter: vertical
             ? (viewBound.top + viewBound.bottom) / 2 - docsTop
             : (viewBound.left + viewBound.right) / 2 - docsLeft,
     };
+}
+
+// At low zoom the canvas can extend beyond the materialized window. Walk only
+// from the center to the edge, including the first estimated page if visible.
+function getDrawEndPageIndex(
+    pages: IDocumentSkeletonPage[],
+    centerIndex: number,
+    centerStart: number,
+    axis: NonNullable<ReturnType<typeof resolveMaterializedPageAxis>>
+): number {
+    let start = centerStart;
+    for (let index = centerIndex; index < pages.length; index++) {
+        const page = pages[index];
+        start += (axis.vertical ? page.pageHeight : page.pageWidth) + axis.pageGap;
+        if (start > axis.drawEnd) {
+            return index;
+        }
+    }
+    return pages.length;
 }
 
 interface IDocLayoutViewportAnchor {
@@ -1194,10 +1215,18 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
 
         const hydrationStartedAt = Tools.now();
         try {
-            const materializedPageRange = progress.mode === 'paginated'
-                ? this._resolveMaterializedPageRange(skeleton, progress.publishedPageCount)
+            const viewport = progress.mode === 'paginated'
+                ? this._getPageViewport(skeleton, progress.publishedPageCount)
                 : undefined;
+            const materializedPageRange = viewport?.range;
             const result = skeleton.applyLayoutPublication(publication, progress, materializedPageRange);
+            if (result.didAffectVisibleGeometry === false && publication.kind === 'page') {
+                // The first changed page starts at the same position before and after the patch.
+                // Only a change beyond the draw bounds can safely skip repainting the entire suffix.
+                result.didAffectVisibleGeometry = viewport == null ||
+                    publication.pages.some(({ pageIndex }) => pageIndex <= viewport.drawEndPageIndex) ||
+                    !!publication.reusedPages?.some(({ start }) => start <= viewport.drawEndPageIndex);
+            }
             if (result.requiresPageMaterialization && materializedPageRange) {
                 this._queueMaterializedPageRange(materializedPageRange);
             }
@@ -1311,7 +1340,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     true,
                     retryFullWorkerPublication
                 ),
-                getMaterializedPageRange: () => this._resolveMaterializedPageRange(skeleton, undefined, true),
+                getMaterializedPageRange: () => this._getPageViewport(skeleton, undefined, true)?.range,
                 onComplete: () => {
                     if (layoutRequestId === this._layoutRequestId) {
                         this._pendingWorkerEditBatch = null;
@@ -1604,11 +1633,11 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         };
     }
 
-    private _resolveMaterializedPageRange(
+    private _getPageViewport(
         skeleton: DocumentSkeleton,
         publishedPageCount?: number,
         includeUnpublished = false
-    ): IDocumentLayoutPageRange | undefined {
+    ): { range: IDocumentLayoutPageRange; drawEndPageIndex: number } | undefined {
         if (this._context.unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
             return undefined;
         }
@@ -1630,6 +1659,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
             pageStart += pageExtent + pageGap;
         }
+        const drawEndPageIndex = getDrawEndPageIndex(pages, pageIndex, pageStart, pageAxis);
         const availablePageCount = Math.max(pages.length, publishedPageCount ?? 0);
         if (pageIndex >= pages.length && availablePageCount > pages.length) {
             const lastPage = pages[pages.length - 1];
@@ -1641,12 +1671,13 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         pageIndex = Math.max(0, Math.min(pageIndex, availablePageCount - 1));
         const preferredStart = Math.max(0, pageIndex - 1);
         const preferredEnd = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
-        return {
+        const range = {
             // Include the same existing pages in the Worker packet that Main
             // will need, even when the Worker can also publish new pages ahead.
             startPageIndex: Math.min(preferredStart, Math.max(0, availablePageCount - MATERIALIZED_PAGE_WINDOW_SIZE)),
             endPageIndex: includeUnpublished ? preferredEnd : Math.min(preferredEnd, availablePageCount - 1),
         };
+        return { range, drawEndPageIndex };
     }
 
     private _queueMaterializedPageRange(range: IDocumentLayoutPageRange): void {
@@ -1869,7 +1900,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
             this._queueContinuousIdle(viewMain);
             const skeleton = this._docSkeletonManagerService.getSkeleton();
-            const range = skeleton == null ? undefined : this._resolveMaterializedPageRange(skeleton);
+            const range = skeleton == null ? undefined : this._getPageViewport(skeleton)?.range;
             if (range != null) {
                 this._queueMaterializedPageRange(range);
             }

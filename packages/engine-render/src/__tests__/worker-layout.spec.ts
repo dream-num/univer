@@ -3147,6 +3147,7 @@ describe('worker document layout session', () => {
         const initialWindow = { startPageIndex: 0, endPageIndex: 4 };
         const generation = session.start({ reason: 'initial' });
         let result = session.step(generation, 0, undefined, initialWindow);
+        const offscreenRevisions = [0, 1, 1, 2, 2];
         let offscreenPublicationCount = 0;
         let dirtyCount = 0;
         const dirty = mainSkeleton.dirty$.subscribe(() => dirtyCount++);
@@ -3162,14 +3163,17 @@ describe('worker document layout session', () => {
                     }
                 }
                 const dirtyBefore = dirtyCount;
+                // A field correction invalidates the first packet of each revision, even offscreen.
+                const paginationRevision = offscreenRevisions[offscreenPublicationCount] ?? 2;
+                const previousRevision = mainSkeleton.getLayoutProgress()?.paginationRevision ?? 0;
                 const applied = mainSkeleton.applyLayoutPublication(
                     structuredClone(result.publication),
-                    result.progress,
+                    { ...result.progress, paginationRevision },
                     initialWindow
                 );
                 if (!result.progress.complete && result.publication.kind === 'page' &&
                     result.publication.pages.length > 0 && result.publication.pages.every(({ pageIndex }) => pageIndex > initialWindow.endPageIndex)) {
-                    expect(applied.didAffectVisibleGeometry).toBe(false);
+                    expect(applied.didAffectVisibleGeometry).toBe(paginationRevision !== previousRevision);
                     expect(dirtyCount).toBe(dirtyBefore + 1);
                     offscreenPublicationCount++;
                 } else {
@@ -3186,7 +3190,7 @@ describe('worker document layout session', () => {
         }
 
         dirty.unsubscribe();
-        expect(offscreenPublicationCount).toBeGreaterThan(0);
+        expect(offscreenPublicationCount).toBeGreaterThanOrEqual(offscreenRevisions.length);
         const pages = mainSkeleton.getSkeletonData()?.pages;
         expect(result.progress.complete).toBe(true);
         expect(pages?.length).toBeGreaterThan(12);

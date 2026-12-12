@@ -5070,9 +5070,12 @@ export class DocumentSkeleton extends Skeleton {
             }
         }
         const resources = publication.resources;
+        const previous = this._externalLayoutProgress;
+        const paginationChanged = !previous?.didPublish || previous.generation !== progress.generation ||
+            (previous.paginationRevision ?? 0) !== (progress.paginationRevision ?? 0);
         const didAffectVisibleGeometry = publication.kind === 'block' ||
             skeletonData.left !== publication.left || skeletonData.top !== publication.top ||
-            progress.complete || progress.didPublishAnchor || (progress.paginationRevision ?? 0) > 0 ||
+            progress.complete || progress.didPublishAnchor || paginationChanged ||
             !!(resources?.reset || resources?.skeHeaders.length || resources?.skeFooters.length ||
                 resources?.skeListLevel?.length || resources?.drawingAnchor?.length) ||
             publication.referenceLayout !== undefined || !!publication.pageReferences?.length ||

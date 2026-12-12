@@ -420,7 +420,7 @@ function _createSkeletonHeaderFooterForPage(
         },
     });
     try {
-        const page = _createSkeletonHeaderFooter({ ...ctx, paragraphConfigCache: new Map(), sectionBreakConfigCache: new Map() }, projectedView, sectionBreakConfig, skeletonResourceReference, segmentId, isHeader, null);
+        const page = _createSkeletonHeaderFooter({ ...ctx, paragraphConfigCache: new Map(), paragraphConfigCheckpoint: undefined, sectionBreakConfigCache: new Map() }, projectedView, sectionBreakConfig, skeletonResourceReference, segmentId, isHeader, null);
         remapHeaderFooterReferenceSkeleton(page, original, projected, offsets);
         return page;
     } finally {
@@ -482,6 +482,8 @@ function _createSkeletonHeaderFooter(
     const compatibilityPolicy = documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy();
     const traditional = isTraditionalDocumentCompatibility(compatibilityPolicy);
     const headerFooterConfig: ISectionBreakConfig = {
+        getBaseParagraphStyle: ctx.getBaseParagraphStyle,
+        glyphStylePool: ctx.glyphStylePool,
         sectionId,
         lists,
         footerTreeMap,
@@ -772,6 +774,8 @@ export function createNullCellPage(
     const layoutHeight = isVerticalCell ? Number.POSITIVE_INFINITY : pageHeight;
 
     const cellSectionBreakConfig: ISectionBreakConfig = {
+        getBaseParagraphStyle: ctx.getBaseParagraphStyle,
+        glyphStylePool: ctx.glyphStylePool,
         sectionId,
         cellTableId: tableId,
         cellPageHeights,

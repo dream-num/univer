@@ -20,7 +20,6 @@ import {
     characterSpacingControlType,
     DataStreamTreeTokenType,
     HorizontalAlign,
-    resolveDocumentParagraphStyle,
     SpacingRule,
     WrapStrategy,
 } from '@univerjs/core';
@@ -54,7 +53,7 @@ import {
     removeGlyphAutoSpacing,
     setGlyphGroupLeft,
 } from '../../model/glyph';
-import { getFontConfigFromLastGlyph, getGlyphGroupWidth, isParagraphEnd } from '../../tools';
+import { getFontConfigFromLastGlyph, getGlyphGroupWidth, getLayoutBaseParagraphStyle, isParagraphEnd } from '../../tools';
 
 // How much a character should hang into the end margin.
 // For more discussion, see:
@@ -463,14 +462,11 @@ export function lineAdjustment(
 ) {
     const { endIndex } = paragraphNode;
     const paragraph = viewModel.getParagraph(endIndex) || { startIndex: 0, paragraphId: 'para_render_fallback' };
-
     const { paragraphStyle = {} } = paragraph;
+
     const snapshot = viewModel.getSnapshot();
     const documentStyle = snapshot.documentStyle;
-    const resolvedParagraphStyle = resolveDocumentParagraphStyle(documentStyle, paragraphStyle, {
-        styles: snapshot.styles,
-        paragraphStyleId: paragraph.styleId,
-    });
+    const resolvedParagraphStyle = getLayoutBaseParagraphStyle(sectionBreakConfig, snapshot, paragraph);
     const { horizontalAlign = HorizontalAlign.UNSPECIFIED } = resolvedParagraphStyle;
     const policy = sectionBreakConfig.documentCompatibilityPolicy ?? getDocumentCompatibilityPolicy(documentStyle.documentFlavor);
     const traditional = isTraditionalDocumentCompatibility(policy);

@@ -21,11 +21,14 @@ import type {
     IDocDrawingBase,
     IDocStyles,
     IDocumentBody,
+    IDocumentData,
     IDocumentStyle,
     INumberUnit,
     IObjectPositionH,
     IObjectPositionV,
+    IParagraph,
     IParagraphBorder,
+    IParagraphStyle,
     Nullable,
     PositionedObjectLayoutType,
 } from '@univerjs/core';
@@ -104,7 +107,7 @@ import {
     hasDocsTableHorizontalViewport,
 } from '../table-render-viewport';
 import { updateInlineDrawingPosition } from './block/paragraph/layout-ruler';
-import { getGlyphGroupFontBoundingBox } from './model/glyph';
+import { getGlyphGroupFontBoundingBox, internLayoutGlyphStyle } from './model/glyph';
 import { getCustomDecorationStyle } from './style/custom-decoration';
 import { getCustomRangeStyle } from './style/custom-range';
 
@@ -1790,6 +1793,7 @@ export function getGlyphGroupWidth(divide: IDocumentSkeletonDivide, excludeTrail
 }
 
 interface IFontCreateConfig {
+    glyphStylePool?: ISectionBreakConfig['glyphStylePool'];
     stackedText?: boolean;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
     fontStyle: IDocumentSkeletonFontStyle;
@@ -1876,6 +1880,18 @@ function isTocHyperlinkCharacterStyle(
             field.startIndex < link.startIndex && link.endIndex <= field.endIndex));
 }
 
+export function getLayoutBaseParagraphStyle(
+    section: ISectionBreakConfig,
+    snapshot: IDocumentData,
+    paragraph: Pick<IParagraph, 'paragraphStyle' | 'styleId'>
+): Readonly<IParagraphStyle> {
+    return section.getBaseParagraphStyle?.(snapshot, paragraph) ??
+        resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, {
+            styles: snapshot.styles,
+            paragraphStyleId: paragraph.styleId,
+        });
+}
+
 export function getFontCreateConfig(
     index: number,
     viewModel: DocumentViewModel,
@@ -1933,7 +1949,7 @@ export function getFontCreateConfig(
 
     const bullet = resolveDocumentParagraphBullet(snapshot ?? {}, paragraph);
     const paragraphStyle = snapshot
-        ? resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, { styles: snapshot.styles, paragraphStyleId: paragraph.styleId })
+        ? getLayoutBaseParagraphStyle(sectionBreakConfig, snapshot, paragraph)
         : paragraph.paragraphStyle ?? {};
     const { snapToGrid = BooleanNumber.TRUE, namedStyleType, textStyle: paragraphTextStyle } = paragraphStyle;
     const bulletTextStyle = bullet ? getBulletParagraphTextStyle(bullet, viewModel) : null;
@@ -1980,10 +1996,12 @@ export function getFontCreateConfig(
 
     const pageWidth = pageSize.width || Number.POSITIVE_INFINITY - marginLeft - marginRight;
 
+    const glyphStylePool = sectionBreakConfig.glyphStylePool;
     const result = {
-        fontStyle,
+        glyphStylePool,
+        fontStyle: internLayoutGlyphStyle(glyphStylePool?.fontStyles, fontStyle),
         stackedText: renderConfig.stackedText,
-        textStyle: mixTextStyle,
+        textStyle: internLayoutGlyphStyle(glyphStylePool?.textStyles, mixTextStyle),
         eastAsiaFontScheme: sectionBreakConfig.eastAsiaFontScheme,
         balanceSingleByteDoubleByteWidth: sectionBreakConfig.balanceSingleByteDoubleByteWidth,
         charSpace,
@@ -2185,6 +2203,9 @@ export interface ILayoutContext {
         floatObject: IFloatObject;
     }>;
     paragraphConfigCache: Map<string, Map<number, IParagraphConfig>>;
+    paragraphConfigCheckpoint?: Map<string, Map<number, IParagraphConfig | undefined>>;
+    glyphStylePool?: ISectionBreakConfig['glyphStylePool'];
+    getBaseParagraphStyle?: ISectionBreakConfig['getBaseParagraphStyle'];
     sectionBreakConfigCache: Map<number, ISectionBreakConfig>;
     paragraphsOpenNewPage: Set<number>;
     paginationMetrics?: IDocumentPaginationMetrics;
@@ -2389,6 +2410,8 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
     }
 
     const sectionBreakConfig: ISectionBreakConfig = {
+        getBaseParagraphStyle: ctx.getBaseParagraphStyle,
+        glyphStylePool: ctx.glyphStylePool,
         sectionId,
         fontFamilyFallbacks: documentStyle.fontFamilyFallbacks,
         fontFamilyClasses: documentStyle.fontFamilyClasses,

@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import type { ColumnSeparatorType, IDocumentBody, IDocumentData, ISectionColumnProperties, LocaleService, Nullable } from '@univerjs/core';
+import type {
+    ColumnSeparatorType,
+    IDocumentBody,
+    IDocumentData,
+    IParagraph,
+    ISectionColumnProperties,
+    LocaleService,
+    Nullable,
+} from '@univerjs/core';
 import {
     BaselineOffset,
     BooleanNumber,
@@ -128,6 +136,7 @@ import { ContinuousLayoutPublicationScheduler } from './continuous-layout-public
 import {
     applyDocumentSkeletonContinuousBlock,
     attachContinuousLayoutGeometry,
+    compactPaginatedPagePatch,
     compareFlowCursors,
     compareLayoutGeometry,
     forkContinuousLayoutSkeleton,
@@ -1461,7 +1470,7 @@ interface IIncrementalParagraphCheckpoint {
     layoutStartPointer: ILayoutContext['layoutStartPointer'];
     isDirty: boolean;
     floatObjectsCache: ILayoutContext['floatObjectsCache'];
-    paragraphConfigCache: ILayoutContext['paragraphConfigCache'];
+    paragraphConfigChanges: NonNullable<ILayoutContext['paragraphConfigCheckpoint']>;
     sectionBreakConfigCache: ILayoutContext['sectionBreakConfigCache'];
     paragraphsOpenNewPage: ILayoutContext['paragraphsOpenNewPage'];
     paginationMetrics: ILayoutContext['paginationMetrics'];
@@ -1682,14 +1691,8 @@ function copyPageBoundaryMetadata(
     }
 }
 
-function compactPaginatedPage(page: IDocumentSkeletonPagePatch): IDocumentSkeletonPagePatch {
-    if (page.isMaterializationPlaceholder) return page;
-    const { notes, noteDecorations, ...geometry } = page;
-    return { ...geometry, characterIndex: getPageCharacterIndex(page), isMaterializationPlaceholder: true, sections: [], skeDrawings: [], skeTables: [], skeColumnGroups: [] };
-}
-
 function clonePageLayoutPlaceholderForPublish(source: IDocumentSkeletonPage): IDocumentSkeletonPage {
-    return {
+    const placeholder: IDocumentSkeletonPage = {
         ...source,
         isLayoutPlaceholder: true,
         sections: [],
@@ -1700,6 +1703,9 @@ function clonePageLayoutPlaceholderForPublish(source: IDocumentSkeletonPage): ID
         skeColumnGroups: new Map(),
         parent: undefined,
     };
+    delete placeholder.isMaterializationPlaceholder;
+    delete placeholder.characterIndex;
+    return placeholder;
 }
 
 function clonePageLayoutPreviewForPublish(
@@ -1707,6 +1713,8 @@ function clonePageLayoutPreviewForPublish(
     mutationDelta: number
 ): IDocumentSkeletonPage {
     const preview = clonePageFlowForPublish(source);
+    delete preview.isMaterializationPlaceholder;
+    delete preview.characterIndex;
     preview.isLayoutPlaceholder = true;
     shiftPageCharacterOffsets(preview, mutationDelta);
     return preview;
@@ -5096,7 +5104,6 @@ export class DocumentSkeleton extends Skeleton {
         this._layoutProgress$.next(progress);
         // A reused page may carry only dimensions from a previously offscreen baseline.
         const requiresPageMaterialization = publication.kind === 'page' && materializedPageRange != null &&
-            (progress.complete || !!publication.reusedPages?.length) &&
             skeletonData.pages.slice(materializedPageRange.startPageIndex, materializedPageRange.endPageIndex + 1)
                 .some((page) => page?.isMaterializationPlaceholder);
         return { didReplaceProtectedPages, requiresPageMaterialization };
@@ -5304,7 +5311,7 @@ export class DocumentSkeleton extends Skeleton {
                 if (revision != null && draft.revisions.get(index) !== revision) return null;
                 const original = revision == null ? base?.pages[index] : draft.pages[index];
                 if (!original) return null;
-                let page = keep(index) ? original : compactPaginatedPage(original);
+                let page = keep(index) ? original : compactPaginatedPagePatch(original);
                 if (range.offsetDelta) {
                     page = typeof structuredClone === 'function' ? structuredClone(page) : Tools.deepClone(page);
                     shiftPageCharacterOffsets(page, range.offsetDelta);
@@ -5313,7 +5320,7 @@ export class DocumentSkeleton extends Skeleton {
             }
         }
         for (const { pageIndex, page } of updates) {
-            draft.pages[pageIndex] = keep(pageIndex) ? page : compactPaginatedPage(page);
+            draft.pages[pageIndex] = keep(pageIndex) ? page : compactPaginatedPagePatch(page);
             draft.revisions.set(pageIndex, progress.publicationRevision);
         }
         return updates;
@@ -5338,7 +5345,7 @@ export class DocumentSkeleton extends Skeleton {
             baseline.pages[publication.pageIndex] = publication.page;
             for (let index = 0; index < baseline.pages.length; index++) {
                 if (index < materializedPageRange.startPageIndex || index > materializedPageRange.endPageIndex) {
-                    baseline.pages[index] = compactPaginatedPage(baseline.pages[index]);
+                    baseline.pages[index] = compactPaginatedPagePatch(baseline.pages[index]);
                 }
             }
         }
@@ -7427,6 +7434,9 @@ export class DocumentSkeleton extends Skeleton {
             );
         } finally {
             ctx.deferSlicedTableLayout = undefined;
+            if (state.pendingParagraphCheckpoint == null) {
+                ctx.paragraphConfigCheckpoint = undefined;
+            }
         }
 
         if (state.pendingSlicedTableBuild != null) {
@@ -7484,6 +7494,7 @@ export class DocumentSkeleton extends Skeleton {
         }
         if (state.mode === 'paginated') {
             const checkpoint = this._captureIncrementalParagraphCheckpoint(ctx, curSkeletonPage);
+            ctx.paragraphConfigCheckpoint = checkpoint.paragraphConfigChanges;
             ctx.deferSlicedTableLayout = (request) => {
                 const pending = startTableSkeletonsBuild(
                     ctx,
@@ -7664,12 +7675,9 @@ export class DocumentSkeleton extends Skeleton {
             floatObjectsCache: new Map(
                 [...ctx.floatObjectsCache].map(([key, value]) => [key, { ...value }])
             ),
-            paragraphConfigCache: new Map(
-                [...ctx.paragraphConfigCache].map(([key, configs]) => [
-                    key,
-                    new Map([...configs].map(([index, config]) => [index, { ...config }])),
-                ])
-            ),
+            // Only entries written by the provisional paragraph or its table
+            // need restoring. Keep prior configs for pagination rewinds.
+            paragraphConfigChanges: new Map(),
             sectionBreakConfigCache: new Map(ctx.sectionBreakConfigCache),
             paragraphsOpenNewPage: new Set(ctx.paragraphsOpenNewPage),
             paginationMetrics: ctx.paginationMetrics == null ? undefined : { ...ctx.paginationMetrics },
@@ -7704,7 +7712,16 @@ export class DocumentSkeleton extends Skeleton {
         Object.assign(ctx.layoutStartPointer, checkpoint.layoutStartPointer);
         ctx.isDirty = checkpoint.isDirty;
         replaceMap(ctx.floatObjectsCache, checkpoint.floatObjectsCache);
-        replaceMap(ctx.paragraphConfigCache, checkpoint.paragraphConfigCache);
+        for (const [segmentId, changes] of checkpoint.paragraphConfigChanges) {
+            const configs = ctx.paragraphConfigCache.get(segmentId);
+            if (configs == null) continue;
+            for (const [index, previous] of changes) {
+                if (previous == null) configs.delete(index);
+                else configs.set(index, previous);
+            }
+            if (configs.size === 0) ctx.paragraphConfigCache.delete(segmentId);
+        }
+        ctx.paragraphConfigCheckpoint = undefined;
         replaceMap(ctx.sectionBreakConfigCache, checkpoint.sectionBreakConfigCache);
         ctx.paragraphsOpenNewPage.clear();
         for (const paragraphIndex of checkpoint.paragraphsOpenNewPage) {
@@ -7910,6 +7927,7 @@ export class DocumentSkeleton extends Skeleton {
         state.pendingTableBuild = null;
         state.pendingSlicedTableBuild = null;
         state.pendingParagraphCheckpoint = null;
+        ctx.paragraphConfigCheckpoint = undefined;
         state.complete = false;
         state.reusedTail = false;
         state.tailConvergencePageCount = ctx.skeleton.pages.length;
@@ -8188,6 +8206,15 @@ export class DocumentSkeleton extends Skeleton {
         const headerFooterReferenceResolver = hasDocumentHeaderFooterReferenceLayout(dataModel)
             ? getDocumentHeaderFooterReferenceResolver(dataModel)
             : undefined;
+        // Scoped to this layout pass because model edits can update styles in place.
+        // Retain only the current base style; paragraph configs own any derived styles.
+        let cachedBaseParagraphStyle: {
+            documentStyle: IDocumentData['documentStyle'];
+            styles: IDocumentData['styles'];
+            paragraphStyle: IParagraph['paragraphStyle'];
+            styleId: IParagraph['styleId'];
+            value: ReturnType<typeof resolveDocumentParagraphStyle>;
+        } | undefined;
         const ctx: ILayoutContext = {
             // Continuous layout merges all source sections into one logical page.
             // Printed labels and reference bodies still go through the normal field check.
@@ -8198,6 +8225,33 @@ export class DocumentSkeleton extends Skeleton {
             pageFieldConfigs: hasPageCountDependentFields ? new WeakMap() : undefined,
             headerFooterMinimumMargins: hasPageCountDependentFields || headerFooterReferenceResolver ? new Map() : undefined,
             headerFooterReferenceResolver,
+            glyphStylePool: {
+                fontStyles: { buckets: new Map(), size: 0 },
+                textStyles: { buckets: new Map(), size: 0 },
+            },
+            getBaseParagraphStyle: (snapshot, paragraph) => {
+                if (
+                    cachedBaseParagraphStyle != null &&
+                    cachedBaseParagraphStyle.documentStyle === snapshot.documentStyle &&
+                    cachedBaseParagraphStyle.styles === snapshot.styles &&
+                    cachedBaseParagraphStyle.paragraphStyle === paragraph.paragraphStyle &&
+                    cachedBaseParagraphStyle.styleId === paragraph.styleId
+                ) {
+                    return cachedBaseParagraphStyle.value;
+                }
+                const value = resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, {
+                    styles: snapshot.styles,
+                    paragraphStyleId: paragraph.styleId,
+                });
+                cachedBaseParagraphStyle = {
+                    documentStyle: snapshot.documentStyle,
+                    styles: snapshot.styles,
+                    paragraphStyle: paragraph.paragraphStyle,
+                    styleId: paragraph.styleId,
+                    value,
+                };
+                return value;
+            },
             viewModel,
             dataModel,
             noteReferences: resolveNoteReferences(dataModel.getSnapshot()),

@@ -22,8 +22,8 @@ import type {
     ISingleFunctionRegisterParams,
 } from '@univerjs/engine-formula';
 import type { CalculationMode, IUniverSheetsFormulaBaseConfig } from '@univerjs/sheets-formula';
-import { debounce, IConfigService, ILogService, LifecycleService, LifecycleStages } from '@univerjs/core';
-import { IRegisterFunctionService, SetTriggerFormulaCalculationStartMutation } from '@univerjs/engine-formula';
+import { IConfigService, ILogService, LifecycleService, LifecycleStages } from '@univerjs/core';
+import { IRegisterFunctionService } from '@univerjs/engine-formula';
 import { FFormula } from '@univerjs/engine-formula/facade';
 import { PLUGIN_CONFIG_KEY_BASE } from '@univerjs/sheets-formula';
 
@@ -285,30 +285,6 @@ export interface IFFormulaSheetsMixin {
 }
 
 export class FFormulaSheetsMixin extends FFormula implements IFFormulaSheetsMixin {
-    /**
-     * RegisterFunction may be executed multiple times, triggering multiple formula forced refreshes.
-     */
-    declare private _debouncedFormulaCalculation: () => void;
-
-    /**
-     * Initialize the FUniver instance.
-     * @ignore
-     */
-    override _initialize(): void {
-        this._debouncedFormulaCalculation = debounce(() => {
-            this._commandService.executeCommand(
-                SetTriggerFormulaCalculationStartMutation.id,
-                {
-                    commands: [],
-                    forceCalculation: true,
-                },
-                {
-                    onlyLocal: true,
-                }
-            );
-        }, 10);
-    }
-
     override setInitialFormulaComputing(calculationMode: CalculationMode): void {
         const lifecycleService = this._injector.get(LifecycleService);
         const lifecycleStage = lifecycleService.stage;
@@ -347,7 +323,7 @@ export class FFormulaSheetsMixin extends FFormula implements IFFormulaSheetsMixi
         };
 
         const functionsDisposable = registerFunctionService.registerFunction(params);
-        this._debouncedFormulaCalculation();
+        this.executeCalculation();
         return functionsDisposable;
     }
 
@@ -368,7 +344,7 @@ export class FFormulaSheetsMixin extends FFormula implements IFFormulaSheetsMixi
         };
 
         const functionsDisposable = registerFunctionService.registerAsyncFunction(params);
-        this._debouncedFormulaCalculation();
+        this.executeCalculation();
         return functionsDisposable;
     }
 }

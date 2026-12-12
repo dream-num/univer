@@ -210,9 +210,8 @@ describe('Test FRange', () => {
         const registeredFormula = customFormulaService.getRuleFormulaInfo(unitId, subUnitId, rule.rule.uid);
         expect(registeredFormula?.formula).toBe('=A1>0');
 
-        const waitForResult = formula.onCalculationResultApplied();
-
         await commandService.executeCommand(SetFormulaCalculationStartMutation.id, {}, { onlyLocal: true });
+        const waitForResult = formula.onCalculationResultApplied();
         await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.START_CALCULATION,

@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo } from '@univerjs/core';
+import type { ICommandInfo, Workbook } from '@univerjs/core';
+import { Disposable, ICommandService, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import type {
     ISetFormulaCalculationNotificationMutation,
     ISetFormulaCalculationResultMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
-import { Disposable, ICommandService, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationResultMutation,
@@ -62,7 +62,7 @@ export class FormulaCalculationSessionController extends Disposable {
         }));
 
         this.disposeWithMe(
-            this._commandService.onCommandExecuted((command: ICommandInfo) => {
+            this._commandService.onCommandExecuted((command: ICommandInfo, options) => {
                 if (command.id === SetFormulaCalculationStartMutation.id) {
                     this._sessionService.start();
                     return;
@@ -77,7 +77,11 @@ export class FormulaCalculationSessionController extends Disposable {
 
                 if (command.id === SetFormulaCalculationResultMutation.id) {
                     if (isFormulaCalculationResult(command.params)) {
-                        this._handleResult(command.params);
+                        if (options?.fromChangesetCalculation) {
+                            this._sessionService.reportReplayedResultApplied(command.params);
+                        } else {
+                            this._handleResult(command.params);
+                        }
                     }
                 }
             })
@@ -113,20 +117,18 @@ export class FormulaCalculationSessionController extends Disposable {
     }
 
     private _hasSheetResultToApply(result: ISetFormulaCalculationResultMutation): boolean {
-        return this._hasUnitResultToApply(result, UniverInstanceType.UNIVER_SHEET);
+        return Object.entries(result.unitData).some(([unitId, sheets]) => {
+            const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+            return workbook != null && sheets != null && Object.entries(sheets).some(([sheetId, data]) =>
+                data != null && workbook.getSheetBySheetId(sheetId) != null
+            );
+        });
     }
 
     private _hasBaseResultToApply(result: ISetFormulaCalculationResultMutation): boolean {
-        return this._hasUnitResultToApply(result, UniverInstanceType.UNIVER_BASE);
-    }
-
-    private _hasUnitResultToApply(
-        result: ISetFormulaCalculationResultMutation,
-        unitType: UniverInstanceType
-    ): boolean {
         // Only registered host units have a matching result applicator. Unknown units must not keep the session pending.
         return Object.entries(result.unitData).some(([unitId, sheetData]) =>
-            this._univerInstanceService.getUnit(unitId, unitType) != null
+            this._univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_BASE) != null
             && sheetData != null
             && Object.values(sheetData).some((cellData) => cellData != null)
         );

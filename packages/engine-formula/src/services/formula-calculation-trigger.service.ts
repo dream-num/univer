@@ -222,8 +222,16 @@ export class FormulaCalculationTriggerService extends Disposable {
             this._logService.error('[FormulaCalculationTriggerService]', 'Failed to start formula calculation', error);
         }
         this._executionInProgress = false;
+        this._stopRequested = false;
         this._runningDirtyData = createEmptyDirtyData();
-        this._session.setCalculationPending(this._waitingCommandQueue.length > 0);
+
+        // A later edit may have already finished debouncing while dispatch was pending.
+        if (this._timer !== undefined) return;
+        if (this._hasPendingCalculation || this._waitingCommandQueue.length > 0) {
+            this._scheduleFlush();
+        } else {
+            this._session.setCalculationPending(false);
+        }
     }
 
     private _handleCalculationNotification(params: ISetFormulaCalculationNotificationMutation): void {

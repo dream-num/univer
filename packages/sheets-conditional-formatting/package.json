@@ -89,11 +89,11 @@
         "@univerjs/engine-formula": "workspace:*",
         "@univerjs/engine-render": "workspace:*",
         "@univerjs/icons-svg": "1.53.0",
-        "@univerjs/sheets": "workspace:*"
+        "@univerjs/sheets": "workspace:*",
+        "@univerjs/sheets-formula": "workspace:*"
     },
     "devDependencies": {
         "@univerjs-infra/shared": "workspace:*",
-        "@univerjs/sheets-formula": "workspace:*",
         "rxjs": "7.8.2",
         "tsrs": "7.1.0-rc.3",
         "vitest": "^5.1.2"

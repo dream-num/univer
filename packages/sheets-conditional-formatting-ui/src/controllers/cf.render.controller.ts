@@ -14,22 +14,28 @@
  * limitations under the License.
  */
 
-import type { ICellDataForSheetInterceptor, IRange, Workbook } from '@univerjs/core';
-import type { IConditionalFormattingCellData, IConditionalFormattingRenderRangeResolver, IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
-import { Disposable, getIntersectRange, Inject, InterceptorEffectEnum, IUniverInstanceService, Rectangle, UniverInstanceType } from '@univerjs/core';
+import type { IRange, Workbook } from '@univerjs/core';
+import type {
+    IConditionalFormattingRenderRangeResolver,
+    IConditionFormattingRule,
+} from '@univerjs/sheets-conditional-formatting';
+import {
+    Disposable,
+    getIntersectRange,
+    Inject,
+    IUniverInstanceService,
+    Rectangle,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets';
 import {
     CFRuleType,
     ConditionalFormattingIcon,
     ConditionalFormattingRangeIndexModel,
     ConditionalFormattingRuleModel,
-    ConditionalFormattingService,
     ConditionalFormattingViewModel,
     DataBar,
     dataBarUKey,
-    DEFAULT_PADDING,
-    DEFAULT_WIDTH,
     IconUKey,
 } from '@univerjs/sheets-conditional-formatting';
 import {
@@ -52,8 +58,6 @@ export class SheetsCfRenderController extends Disposable {
     private _boundRenderExtensions = new Map<string, Set<DataBar | ConditionalFormattingIcon>>();
 
     constructor(
-        @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
-        @Inject(ConditionalFormattingService) private _conditionalFormattingService: ConditionalFormattingService,
         @Inject(IUniverInstanceService) private _univerInstanceService: IUniverInstanceService,
         @Inject(IRenderManagerService) private _renderManagerService: IRenderManagerService,
         @Inject(ConditionalFormattingViewModel) private _conditionalFormattingViewModel: ConditionalFormattingViewModel,
@@ -62,7 +66,6 @@ export class SheetsCfRenderController extends Disposable {
     ) {
         super();
 
-        this._initViewModelInterceptor();
         this._initRenderRangeResolvers();
         this._initSkeleton();
         queueMicrotask(() => this._markActiveSheetRulesDirty());
@@ -236,44 +239,5 @@ export class SheetsCfRenderController extends Disposable {
                     return v.some((item) => item.unitId === workbook.getUnitId() && item.subUnitId === worksheet.getSheetId());
                 })
             ).subscribe((items) => this._markDirtySkeleton(items)));
-    }
-
-    private _initViewModelInterceptor() {
-        this.disposeWithMe(this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
-            effect: InterceptorEffectEnum.Style,
-            handler: (cell, context, next) => {
-                const result = this._conditionalFormattingService.composeStyle(context.unitId, context.subUnitId, context.row, context.col);
-                if (!result) {
-                    return next(cell);
-                }
-                const styleMap = context.workbook.getStyles();
-                const defaultStyle = (typeof cell?.s === 'string' ? styleMap.get(cell?.s) : cell?.s) || {};
-                const cloneCell = (cell === context.rawData ? { ...context.rawData } : cell) as IConditionalFormattingCellData & ICellDataForSheetInterceptor;
-                if (result.style) {
-                    const activeStyle = {
-                        ...defaultStyle,
-                        ...result.style,
-                    };
-                    Object.assign(cloneCell, { s: activeStyle });
-                }
-
-                if (!cloneCell.fontRenderExtension) {
-                    cloneCell.fontRenderExtension = {};
-                    if (result.isShowValue !== undefined) {
-                        cloneCell.fontRenderExtension.isSkip = !result.isShowValue;
-                    }
-                }
-                if (result.dataBar) {
-                    cloneCell.dataBar = result.dataBar;
-                }
-                if (result.iconSet) {
-                    cloneCell.iconSet = result.iconSet;
-                    cloneCell.fontRenderExtension.leftOffset = DEFAULT_PADDING + DEFAULT_WIDTH;
-                }
-
-                return next(cloneCell);
-            },
-            priority: 10,
-        }));
     }
 }

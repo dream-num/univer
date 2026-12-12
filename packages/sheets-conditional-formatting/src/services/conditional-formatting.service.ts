@@ -122,7 +122,7 @@ export class ConditionalFormattingService extends Disposable {
                     this._conditionalFormattingRuleModel.deleteUnitId(unitID);
                     this._conditionalFormattingRangeIndexModel.rebuild();
                     if (isInternalEditorID(unitID)) return;
-                    this._conditionalFormattingViewModelV2.clearCache();
+                    this._conditionalFormattingViewModelV2.clearCache(unitID);
                 },
                 onLoad: (unitID, value) => {
                     Object.keys(value).forEach((subunitId) => {

@@ -1486,13 +1486,13 @@ importers:
       '@univerjs/sheets':
         specifier: workspace:*
         version: link:../sheets
+      '@univerjs/sheets-formula':
+        specifier: workspace:*
+        version: link:../sheets-formula
     devDependencies:
       '@univerjs-infra/shared':
         specifier: workspace:*
         version: link:../../common/shared
-      '@univerjs/sheets-formula':
-        specifier: workspace:*
-        version: link:../sheets-formula
       rxjs:
         specifier: 7.8.2
         version: 7.8.2

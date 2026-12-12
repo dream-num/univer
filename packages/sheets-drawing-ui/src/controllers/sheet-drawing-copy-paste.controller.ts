@@ -41,6 +41,7 @@ import {
     discreteRangeToRange,
     SheetPermissionCheckController,
     SheetSkeletonService,
+    virtualizeDiscreteRanges,
     WorkbookCopyPermission,
     WorkbookEditablePermission,
     WorksheetCopyPermission,
@@ -60,7 +61,6 @@ import {
     PREDEFINED_HOOK_NAME_PASTE,
     SHEET_VIEW_KEY,
     SheetPasteCommand,
-    virtualizeDiscreteRanges,
 } from '@univerjs/sheets-ui';
 import { IClipboardInterfaceService } from '@univerjs/ui';
 import { takeUntil, timer } from 'rxjs';

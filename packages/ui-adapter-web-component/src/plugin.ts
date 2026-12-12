@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { IComponent } from '@univerjs/ui';
-import type { IUniverWebComponentAdapterConfig } from './config/config';
+import type { IDisposable } from '@univerjs/core';
 import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
 import { ComponentManager } from '@univerjs/ui';
+import type { IUniverWebComponentAdapterConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginConfig, UI_ADAPTER_WEB_COMPONENT_PLUGIN_CONFIG_KEY } from './config/config';
 
@@ -47,59 +47,106 @@ export class UniverWebComponentAdapterPlugin extends Plugin {
     }
 
     override onStarting(): void {
-        const { createElement, useEffect, useRef } = this._componentManager.reactUtils;
+        const { reactUtils } = this._componentManager;
+        const track = (cleanup: () => void) => this._disposed ? undefined : this.disposeWithMe(cleanup);
+        const wrap = (component: CustomElementConstructor, name: string) => (props: Record<string, unknown>) =>
+            reactUtils.createElement(WebComponentWrapper, { component, name, props, reactUtils, track });
 
-        this._componentManager.setHandler('web-component', (component: IComponent['component'], name?: string) => {
-            return (props: Record<string, unknown>) => createElement(WebComponentComponentWrapper, {
-                component,
-                props: {
-                    name,
-                    componentProps: props,
-                },
-                reactUtils: { createElement, useEffect, useRef },
-            });
+        // React uses the returned component type to decide whether to keep the mounted element.
+        const wrappers = new WeakMap<CustomElementConstructor, Map<string, ReturnType<typeof wrap>>>();
+        this._componentManager.setHandler('web-component', (component: CustomElementConstructor, name) => {
+            if (!name) {
+                throw new Error('A web component must have a name.');
+            }
+
+            let byName = wrappers.get(component);
+            if (!byName) {
+                byName = new Map();
+                wrappers.set(component, byName);
+            }
+            let wrapper = byName.get(name);
+            if (!wrapper) {
+                wrapper = wrap(component, name);
+                byName.set(name, wrapper);
+            }
+            return wrapper;
         });
     }
 }
 
-export function WebComponentComponentWrapper(options: {
+function createWebComponent(name: string, Component: CustomElementConstructor): HTMLElement {
+    // The document registry outlives every Univer instance. Leave existing definitions in place.
+    let tag = name;
+    let suffix = 0;
+    let registered = customElements.get(tag);
+    while (registered && registered !== Component) {
+        tag = `${name}-univer-${++suffix}`;
+        registered = customElements.get(tag);
+    }
+
+    if (!registered) {
+        try {
+            customElements.define(tag, Component);
+        } catch (error) {
+            // A constructor already registered under another tag cannot be defined twice.
+            if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') {
+                throw error;
+            }
+            return new Component();
+        }
+    }
+    return document.createElement(tag);
+}
+
+function WebComponentWrapper(options: {
     component: CustomElementConstructor;
-    props?: {
-        name?: string;
-        componentProps?: Record<string, unknown>;
-    };
+    name: string;
+    props: Record<string, unknown>;
     reactUtils: typeof ComponentManager.prototype.reactUtils;
+    track: (cleanup: () => void) => IDisposable | undefined;
 }) {
-    const { component, props, reactUtils } = options;
-    const { name, componentProps = {} } = props ?? {};
+    const { component, name, props, reactUtils, track } = options;
     const { createElement, useEffect, useRef } = reactUtils;
-
-    if (!name) {
-        throw new Error('WebComponentComponentWrapper requires a name prop to define the custom element.');
-    }
-
-    if (!customElements.get(name)) {
-        customElements.define(name, component);
-    }
-
-    const domRef = useRef<HTMLDivElement>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const elementRef = useRef<HTMLElement | null>(null);
+    const previousRef = useRef<Record<string, unknown>>({});
 
     useEffect(() => {
-        if (!domRef.current) return;
-
-        const webComponent = document.createElement(name) as HTMLElement;
-        const webComponentWithProps = webComponent as HTMLElement & Record<string, unknown>;
-        Object.entries(componentProps).forEach(([key, value]) => {
-            if (key !== 'key') {
-                webComponentWithProps[key] = value;
-            }
+        const element = createWebComponent(name, component);
+        const registration = track(() => {
+            elementRef.current = null;
+            previousRef.current = {};
+            element.remove();
         });
-        domRef.current.appendChild(webComponent);
+        if (registration) {
+            elementRef.current = element;
+            return () => registration.dispose();
+        }
+    }, [component, name, track]);
 
-        return () => {
-            domRef.current?.removeChild(webComponent);
-        };
-    }, [componentProps]);
+    useEffect(() => {
+        const element = elementRef.current as (HTMLElement & Record<string, unknown>) | null;
+        if (!element || !containerRef.current) {
+            return;
+        }
 
-    return createElement('div', { ref: domRef });
+        for (const key of Object.keys(previousRef.current)) {
+            if (!Object.prototype.hasOwnProperty.call(props, key)) {
+                element[key] = undefined;
+            }
+        }
+        for (const [key, value] of Object.entries(props)) {
+            if (!Object.prototype.hasOwnProperty.call(previousRef.current, key) || !Object.is(previousRef.current[key], value)) {
+                element[key] = value;
+            }
+        }
+        previousRef.current = props;
+
+        // The first connectedCallback must see the initial properties.
+        if (!element.parentNode) {
+            containerRef.current.appendChild(element);
+        }
+    }, [component, name, props]);
+
+    return createElement('div', { ref: containerRef });
 }

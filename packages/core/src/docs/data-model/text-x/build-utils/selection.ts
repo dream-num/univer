@@ -46,28 +46,61 @@ export function isSegmentIntersects(start: number, end: number, start2: number, 
     return Math.max(start, start2) <= Math.min(end, end2);
 }
 
-export function getParagraphsInRange(activeRange: ITextRange, paragraphs: IParagraph[], dataStream: string, paragraphRanges?: IParagraphRange[]) {
-    return collectSelectedParagraphs(
-        activeRange,
-        paragraphRanges ?? paragraphs,
-        dataStream,
-        paragraphRanges != null,
-        paragraphRanges == null && hasOrderedParagraphs(paragraphs)
-    );
+export function getParagraphsInRange(
+    activeRange: ITextRange,
+    paragraphs: IParagraph[],
+    dataStream: string,
+    paragraphRanges?: IParagraphRange[]
+): IParagraphRange[] {
+    const results: IParagraphRange[] = [];
+    if (paragraphRanges != null) {
+        scanMatchingParagraphIndices(activeRange, paragraphRanges, 0, paragraphRanges.length, (index) => {
+            results.push(paragraphRanges[index]);
+        });
+        return results;
+    }
+
+    scanMatchingParagraphIndices(activeRange, paragraphs, 0, paragraphs.length, (index) => {
+        results.push(transformParagraph(paragraphs[index], dataStream));
+    });
+    return results;
 }
 
-export function getParagraphsInRanges(ranges: readonly ITextRange[], paragraphs: IParagraph[], dataStream: string) {
+export function getParagraphsInRanges(
+    ranges: readonly ITextRange[],
+    paragraphs: IParagraph[],
+    dataStream: string
+): IParagraphRange[] {
+    if (ranges.length === 0 || paragraphs.length === 0) {
+        return [];
+    }
+    if (ranges.length === 1) {
+        return getParagraphsInRange(ranges[0], paragraphs, dataStream);
+    }
+
     const results: IParagraphRange[] = [];
     const ordered = hasOrderedParagraphs(paragraphs);
+    const transformedByIndex = new Map<number, IParagraphRange>();
     for (const range of ranges) {
-        for (const paragraph of collectSelectedParagraphs(range, paragraphs, dataStream, false, ordered)) {
-            results.push(paragraph);
+        let first = 0;
+        let limit = paragraphs.length;
+        if (ordered && range.startOffset <= range.endOffset) {
+            first = findParagraphAtOrAfter(paragraphs, range.startOffset);
+            limit = Math.min(limit, findParagraphAtOrAfter(paragraphs, range.endOffset) + 1);
         }
+        scanMatchingParagraphIndices(range, paragraphs, first, limit, (index) => {
+            let transformed = transformedByIndex.get(index);
+            if (transformed == null) {
+                transformed = transformParagraph(paragraphs[index], dataStream);
+                transformedByIndex.set(index, transformed);
+            }
+            results.push(transformed);
+        });
     }
     return results;
 }
 
-function hasOrderedParagraphs(paragraphs: IParagraph[]): boolean {
+function hasOrderedParagraphs(paragraphs: readonly Pick<IParagraph, 'startIndex'>[]): boolean {
     // The document model normally stores paragraph marks in stream order.
     // The public helper also accepts arrays supplied directly by consumers.
     for (let index = 1; index < paragraphs.length; index++) {
@@ -76,37 +109,27 @@ function hasOrderedParagraphs(paragraphs: IParagraph[]): boolean {
     return true;
 }
 
-function collectSelectedParagraphs(
+function scanMatchingParagraphIndices(
     range: ITextRange,
-    paragraphs: IParagraph[],
-    dataStream: string,
-    alreadyTransformed: boolean,
-    ordered: boolean
-): IParagraphRange[] {
+    paragraphs: readonly Pick<IParagraph, 'startIndex'>[],
+    first: number,
+    limit: number,
+    onMatch: (index: number) => void
+): void {
     const { startOffset, endOffset } = range;
-    let first = 0;
-    let limit = paragraphs.length;
-    if (ordered && startOffset <= endOffset) {
-        first = findParagraphAtOrAfter(paragraphs, startOffset);
-        limit = Math.min(limit, findParagraphAtOrAfter(paragraphs, endOffset) + 1);
-    }
-
-    const results: IParagraphRange[] = [];
     let previousEnd = paragraphs[first - 1]?.startIndex ?? -1;
     for (let index = first; index < limit; index++) {
-        const paragraph = paragraphs[index];
-        const { startIndex } = paragraph;
+        const { startIndex } = paragraphs[index];
         if ((startOffset > previousEnd && startOffset <= startIndex) ||
             (endOffset > previousEnd && endOffset <= startIndex) ||
             (startIndex >= startOffset && startIndex <= endOffset)) {
-            results.push(alreadyTransformed ? paragraph as IParagraphRange : transformParagraph(paragraph, dataStream));
+            onMatch(index);
         }
         previousEnd = startIndex;
     }
-    return results;
 }
 
-function findParagraphAtOrAfter(paragraphs: IParagraph[], offset: number): number {
+function findParagraphAtOrAfter(paragraphs: readonly Pick<IParagraph, 'startIndex'>[], offset: number): number {
     let low = 0;
     let high = paragraphs.length;
     while (low < high) {

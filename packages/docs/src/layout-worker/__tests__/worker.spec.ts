@@ -17,12 +17,18 @@
 import {
     createDocumentModelWithStyle,
     CustomRangeType,
+    DataStreamTreeTokenType,
     DocumentFlavor,
+    DrawingTypeEnum,
     Injector,
     LocaleType,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
     PresetListType,
     SpacingRule,
 } from '@univerjs/core';
+import { getDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocLayoutStepResult } from '../protocol';
@@ -33,7 +39,7 @@ const MOUNT = { unitId: 'scheduling', mountId: 'view', mountEpoch: 1, viewportEp
 const VIEWPORT = { startPageIndex: 0, endPageIndex: 4 };
 const LIMITS = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
 
-async function openDocument(numberedHeader = false) {
+async function openDocument(options: { numberedHeader?: boolean; inlineBlock?: boolean } = {}) {
     const injector = new Injector();
     const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
     const content = Array.from({ length: 135 }, (_, index) => `Paragraph ${index}: text for pagination.\r`).join('');
@@ -52,7 +58,26 @@ async function openDocument(numberedHeader = false) {
         paragraphId: String(index),
         paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 42 },
     }));
-    if (numberedHeader) {
+    if (options.inlineBlock) {
+        snapshot.body!.dataStream = DataStreamTreeTokenType.CUSTOM_BLOCK + snapshot.body!.dataStream.slice(1);
+        snapshot.body!.customBlocks = [{ startIndex: 0, blockId: 'embed' }];
+        snapshot.drawings = {
+            embed: {
+                drawingId: 'embed',
+                drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                unitId: snapshot.id,
+                subUnitId: snapshot.id,
+                layoutType: PositionedObjectLayoutType.INLINE,
+                docTransform: {
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    size: { width: 10, height: 10 },
+                },
+            },
+        };
+    }
+    if (options.numberedHeader) {
         snapshot.documentStyle.defaultHeaderId = 'header';
         snapshot.headers = {
             header: {
@@ -80,17 +105,19 @@ async function openDocument(numberedHeader = false) {
         runtime.dispose();
         injector.dispose();
     });
-    await runtime.createSession({
+    const createSession = (sessionEpoch: number) => runtime.createSession({
         unitId: MOUNT.unitId,
-        sessionEpoch: 1,
-        snapshot,
+        sessionEpoch,
+        snapshot: structuredClone(snapshot),
         modelRevision: 0,
         locale: LocaleType.EN_US,
         localeData: {},
         direction: 'ltr',
     });
-    const start = () => runtime.startLayout({
-        ...MOUNT,
+    await createSession(1);
+    const start = (mount = MOUNT, width?: number) => runtime.startLayout({
+        ...mount,
+        customBlockViewports: width == null ? undefined : { embed: { width, height: 15 } },
         baseRevision: 0,
         modelRevision: 0,
         metricsRevision: 0,
@@ -103,7 +130,7 @@ async function openDocument(numberedHeader = false) {
     if (result.status !== DocLayoutSessionStatus.ACCEPTED) {
         throw new Error('Expected the layout Worker to accept a synchronized document.');
     }
-    return { runtime, firstStep: result.step, start };
+    return { runtime, firstStep: result.step, start, createSession };
 }
 
 describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
@@ -175,7 +202,7 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
     });
 
     it('keeps computing provisional page counts until a field retry can publish or its budget expires', async () => {
-        const { runtime, firstStep } = await openDocument(true);
+        const { runtime, firstStep } = await openDocument({ numberedHeader: true });
         const request = {
             ...MOUNT,
             generation: firstStep.progress.generation,
@@ -202,6 +229,58 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
         expect(result.progress.complete).toBe(true);
         expect(result.progress.paginationRevision).toBeGreaterThan(0);
         expect(pages).toEqual(Array.from({ length: result.progress.pageCount }, (_, index) => index));
+    });
+
+    it.each(['replace session', 'replace mount', 'dispose session'])('discards a pending slice on %s', async (change) => {
+        const { runtime, firstStep, start, createSession } = await openDocument();
+        const pending = runtime.stepLayout({
+            ...MOUNT,
+            generation: firstStep.progress.generation,
+            budgetMs: 128,
+            materializedPageRange: VIEWPORT,
+            publicationLimits: LIMITS,
+        });
+        if (change === 'dispose session') {
+            await runtime.disposeSession({ unitId: MOUNT.unitId, sessionEpoch: 1 });
+            expect(await start()).toEqual({ status: DocLayoutSessionStatus.NOT_FOUND });
+        } else {
+            if (change === 'replace session') {
+                await createSession(2);
+            }
+            const next = await start(change === 'replace mount' ? { ...MOUNT, mountEpoch: 2 } : MOUNT);
+            expect(next).toMatchObject({
+                status: DocLayoutSessionStatus.ACCEPTED,
+                step: { progress: { cancelled: false } },
+            });
+        }
+        expect(await pending).toMatchObject({
+            publication: null,
+            progress: { cancelled: true, didPublish: false },
+        });
+    });
+
+    it('isolates inline block geometry between mounts and releases the viewport while yielding', async () => {
+        const { runtime, start } = await openDocument({ inlineBlock: true });
+        const views = [
+            { mount: MOUNT, width: 30 },
+            { mount: { ...MOUNT, mountId: 'second' }, width: 60 },
+        ];
+        const pending = views.map(({ mount, width }) => start(mount, width));
+        expect(getDocsCustomBlockRenderViewport(MOUNT.unitId, 'embed', { fallbackWidth: 10, fallbackHeight: 10 })).toBeNull();
+        const results = await Promise.all(pending);
+        for (const [index, { mount, width }] of views.entries()) {
+            const result = results[index];
+            if (result.status !== DocLayoutSessionStatus.ACCEPTED) {
+                throw new Error('Expected both document mounts to start.');
+            }
+            let step = result.step;
+            for (let i = 0; i < 10 && !step.progress.publishedPageCount; i++) {
+                step = await runtime.stepLayout({ ...mount, generation: step.progress.generation, budgetMs: 32 });
+            }
+            const { page } = await runtime.getLayoutPage({ ...mount, pageIndex: 0 });
+            const drawing = page?.page.skeDrawings.find(([id]) => id === 'embed')?.[1];
+            expect(drawing?.width).toBe(width);
+        }
     });
 
     it('keeps computed pages private until publication and discards a superseded batch', async () => {

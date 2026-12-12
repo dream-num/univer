@@ -20,6 +20,7 @@ import type {
     DocumentReviewView,
     IDocumentBody,
     IDocumentData,
+    IDocumentReviewDiagnostic,
     IDocumentDeleteRevision,
     IDocumentReview,
     IDocumentReviewFilter,
@@ -50,6 +51,7 @@ import {
     getDocumentReviewTextRuns,
     getDocumentTrackedChangeIds,
     getDocumentTrackedChangesById,
+    getDrawingTextId,
     getDrawingTextSegmentId,
     getMergedCellDeletionIds,
     getRemovableInsertionSpans,
@@ -116,7 +118,7 @@ export interface IDeletedFragmentRange {
 }
 
 export type IDocumentReviewSubmission = (
-    | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[] }
+    | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[]; preserveCommentAnchors?: string[] }
     | { kind: 'reply'; revisionId: string; messageId: string; parentId?: string; body: IDocumentBody; author: IDocumentRevisionAuthor; date: string }
     | { kind: 'suggest'; author: IDocumentRevisionAuthor; date: string; revisionIds: string[]; fragmentDelete?: IDeletedFragmentRange; preparation?: 'headerFooter' | 'headerFooterOptions' | 'headerFooterLink' | 'pictureLayout' | 'note' | 'move' | 'deleteRows' | 'wordRunFormat' | 'drawingLayout' }
 ) & { operationId?: string; fromRevision?: number };
@@ -130,7 +132,9 @@ export interface IDocumentReviewReplay {
 
 // Object property order may change when a snapshot is decoded by another runtime.
 function serializeRevisionContent(parts: unknown[]): string {
-    return JSON.stringify(parts, (_key, value: unknown) => {
+    return JSON.stringify(parts, (key, value: unknown) => {
+        // TextX may initialize an empty range list on a neighbouring paragraph.
+        if (key === 'customRanges' && Array.isArray(value) && !value.length) return undefined;
         if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
         const fields = value as Record<string, unknown>;
         return Object.fromEntries(Object.keys(fields).sort().map((key) => [key, fields[key]]));
@@ -178,9 +182,62 @@ export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocum
     return serializeRevisionContent(revision.commentReferenceId ? [...content, revision.commentReferenceId, revision.source?.id] : content);
 }
 
-export function getDocumentReviewCardContent(body: IDocumentBody, ids: readonly string[], nested?: ReadonlyMap<IDocumentRevision, IDocumentRevisionContentPart[]>): string {
+function visitRevisionResources(
+    snapshot: Pick<IDocumentData, 'notes' | 'drawings'>,
+    drawings: Set<string>,
+    notes: Set<string>,
+    part: IDocumentBody,
+    visit: (ids: Set<string>, id: string) => void,
+    start = 0,
+    end = part.dataStream.length
+): void {
+    for (const block of part.customBlocks ?? []) {
+        if (block.startIndex < start || block.startIndex >= end) continue;
+        if (block.noteType && block.noteId) {
+            visit(notes, snapshot.notes?.[block.noteId] ? block.noteId : `${block.noteType}-${block.noteId}`);
+        } else {
+            visit(drawings, block.blockId);
+        }
+    }
+    for (const range of part.customRanges ?? []) {
+        if (range.endIndex < start || range.startIndex >= end) continue;
+        if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
+            const id = range.properties?.noteId;
+            if (typeof id === 'string') visit(notes, id);
+        }
+    }
+}
+
+export function getDocumentReviewCardContent(
+    body: IDocumentBody,
+    ids: readonly string[],
+    nested?: ReadonlyMap<IDocumentRevision, IDocumentRevisionContentPart[]>,
+    snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
+): string {
     const parts = ids.map((id) => getDocumentRevisionContent(body, body.revisions![id], nested));
-    return parts.length === 1 ? parts[0] : JSON.stringify(parts);
+    const content = parts.length === 1 ? parts[0] : JSON.stringify(parts);
+    if (!snapshot?.notes && !snapshot?.drawings) return content;
+
+    // Placeholder text alone cannot detect edits inside the resource a decision may remove.
+    const drawings = new Set<string>();
+    const notes = new Set<string>();
+    const add = (set: Set<string>, id: string) => set.add(id);
+    for (const id of ids) {
+        const revision = body.revisions![id];
+        if ('fragment' in revision) {
+            visitRevisionResources(snapshot, drawings, notes, revision.fragment, add);
+        } else if (revision.kind !== 'format' && (body.customBlocks?.length || body.customRanges?.length)) {
+            for (const { start, end } of getRemovableInsertionSpans(body, revision)) {
+                visitRevisionResources(snapshot, drawings, notes, body, add, start, end);
+            }
+        }
+    }
+    if (!notes.size && !drawings.size) return content;
+    return serializeRevisionContent([
+        content,
+        [...notes].map((id) => snapshot.notes?.[id]),
+        [...drawings].map((id) => snapshot.drawings?.[id]?.textBox?.body),
+    ]);
 }
 
 interface IDocumentReviewIndex {
@@ -194,6 +251,7 @@ export class DocReviewService extends RxDisposable {
     private readonly _writeModes = new WeakMap<DocumentDataModel, DocumentWriteMode>();
     private readonly _selected = new WeakMap<DocumentDataModel, string>();
     private readonly _visible = new WeakMap<DocumentDataModel, IDocumentReviewIndex>();
+    private readonly _panelFilters = new WeakMap<DocumentDataModel, (members: readonly string[]) => boolean>();
     private readonly _updates = new Subject<DocumentDataModel>();
     readonly changed$ = this._updates.asObservable();
 
@@ -256,6 +314,34 @@ export class DocReviewService extends RxDisposable {
         this._refreshLayout(document);
     }
 
+    /** A mounted review pane can narrow the actions available to its local viewer. */
+    setPanelFilter(document: DocumentDataModel, match?: (members: readonly string[]) => boolean): void {
+        if (match) this._panelFilters.set(document, match);
+        else if (!this._panelFilters.delete(document)) return;
+        this._visible.delete(document);
+        this._updates.next(document);
+    }
+
+    getCompatibilityReport(document: DocumentDataModel): IDocumentReviewDiagnostic[] {
+        const snapshot = document.getSnapshot();
+        const report = Tools.deepClone(snapshot.review?.compatibility ?? []);
+        // The flat story address space cannot address a nested box or shadow an existing story.
+        for (const drawing of Object.values(snapshot.drawings ?? {})) {
+            const segmentId = getDrawingTextSegmentId(drawing.drawingId);
+            if (drawing.textBox?.body.revisions && (snapshot.headers?.[segmentId] || snapshot.footers?.[segmentId] || snapshot.notes?.[segmentId])) {
+                report.push({ kind: 'ambiguousTextBox', part: 'word/document.xml', segmentId, drawingId: drawing.drawingId });
+            }
+        }
+        for (const [segmentId, note] of Object.entries(snapshot.notes ?? {})) {
+            for (const drawing of Object.values(note.drawings ?? {})) {
+                if (!drawing.textBox?.body.revisions) continue;
+                const part = note.type === 'endnote' ? 'word/endnotes.xml' : 'word/footnotes.xml';
+                report.push({ kind: 'nestedTextBox', part, segmentId, drawingId: drawing.drawingId });
+            }
+        }
+        return report;
+    }
+
     getVisibleChangeIds(document: DocumentDataModel): readonly string[] {
         return this._getReviewIndex(document).ids;
     }
@@ -281,13 +367,14 @@ export class DocReviewService extends RxDisposable {
         for (const body of bodies) {
             if (!body?.revisions) continue;
             for (const id of Object.keys(body.revisions)) cards.delete(id);
-            for (const [id, members] of getDocumentReviewCardGroups(body)) cards.set(id, members);
+            for (const [id, members] of getDocumentReviewCardGroups(body, snapshot.review?.decisions)) cards.set(id, members);
         }
         const ids: string[] = [];
         for (const [id, { revision }] of changes) {
             if (cards.has(id) && matchesDocumentReviewFilter(revision, filter)) ids.push(id);
         }
-        const index = { version, changes, ids, cards };
+        const match = this._panelFilters.get(document);
+        const index = { version, changes, ids: match ? ids.filter((id) => match(cards.get(id)!)) : ids, cards };
         this._visible.set(document, index);
         return index;
     }
@@ -333,31 +420,15 @@ function releaseResolvedResources(
     if (!snapshot.notes && !snapshot.drawings) return null;
     const drawings = new Set(resources.removedBlocks);
     const notes = new Set(resources.removedNotes);
-    function visitParts(part: IDocumentBody, visit: (ids: Set<string>, id: string) => void, start = 0, end = part.dataStream.length): void {
-        for (const block of part.customBlocks ?? []) {
-            if (block.startIndex < start || block.startIndex >= end) continue;
-            if (block.noteType && block.noteId) {
-                visit(notes, snapshot.notes?.[block.noteId] ? block.noteId : `${block.noteType}-${block.noteId}`);
-            } else {
-                visit(drawings, block.blockId);
-            }
-        }
-        for (const range of part.customRanges ?? []) {
-            if (range.endIndex < start || range.startIndex >= end) continue;
-            if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
-                const id = range.properties?.noteId;
-                if (typeof id === 'string') visit(notes, id);
-            }
-        }
-    }
+
     const add = (ids: Set<string>, id: string) => ids.add(id);
     for (const update of getRevisionUpdates(actions)) {
         const previous = body.revisions?.[update.revisionId];
         if (!previous) continue;
         if ('fragment' in previous) {
-            visitParts(previous.fragment, add);
+            visitRevisionResources(snapshot, drawings, notes, previous.fragment, add);
         } else if (update.decision === 'reject' && previous.kind !== 'format') {
-            for (const { start, end } of getRemovableInsertionSpans(body, previous)) visitParts(body, add, start, end);
+            for (const { start, end } of getRemovableInsertionSpans(body, previous)) visitRevisionResources(snapshot, drawings, notes, body, add, start, end);
         }
     }
     if (!drawings.size && !notes.size) return null;
@@ -375,19 +446,30 @@ function releaseResolvedResources(
             if (ids === notes) ids.delete(key);
             else if (sameDrawings) retainedDrawings.add(key);
         };
-        visitParts(story, keep);
+        visitRevisionResources(snapshot, drawings, notes, story, keep);
         for (const revision of Object.values(story.revisions ?? {})) {
-            if ('fragment' in revision) visitParts(revision.fragment, keep);
+            if ('fragment' in revision) visitRevisionResources(snapshot, drawings, notes, revision.fragment, keep);
         }
     }
     let cleanup: JSONXActions = null;
     const removed = BuildTextUtils.drawing.removeById(snapshot, drawings, segmentId, retainedDrawings, (id, drawing) => {
-        if (drawing.textBox?.body) resources.onReleaseStory?.(getDrawingTextSegmentId(id), drawing.textBox.body);
+        const story = drawing.textBox?.body;
+        if (!story) return;
+        const address = getDrawingTextSegmentId(id);
+        if (snapshot.notes?.[segmentId] || getDrawingTextId(snapshot, address) !== id) {
+            // This would archive a nested or shadowed text box under another story's identity.
+            if (Object.keys(story.revisions ?? {}).length) throw new Error('Cannot remove a text box with unaddressable revisions.');
+            return;
+        }
+        resources.onReleaseStory?.(address, story);
     });
     for (const action of removed) cleanup = JSONX.compose(cleanup, action);
     for (const id of notes) {
         const note = snapshot.notes?.[id];
         if (note) {
+            if (Object.values(note.drawings ?? {}).some((drawing) => Object.keys(drawing.textBox?.body.revisions ?? {}).length)) {
+                throw new Error('Cannot remove a note containing unaddressable text box revisions.');
+            }
             resources.onReleaseStory?.(id, note.body);
             cleanup = JSONX.compose(cleanup, JSONX.getInstance().removeOp(['notes', id], note));
         }
@@ -459,7 +541,11 @@ export function isDocumentCommentReferenceArchived(root: IDocumentWordCommentRoo
     if (!anchor || !decisions) return false;
     const matches = (id: string) => {
         const decision = decisions[id];
-        return decision?.result === 'accepted' && !!decision.commentReferenceId && !!decision.commentReferenceSourceId &&
+        const enclosed = decision?.result === 'rejected' && decision.enclosingDeletionIds?.length === 2 &&
+            decision.enclosingDeletionIds[0] !== decision.enclosingDeletionIds[1] &&
+            decision.enclosingDeletionIds.every((key) => decisions[key]?.result === 'accepted' &&
+                (decisions[key].segmentId ?? '') === (decision.segmentId ?? ''));
+        return (decision?.result === 'accepted' || enclosed) && !!decision.commentReferenceId && !!decision.commentReferenceSourceId &&
             matchesDocumentCommentReference(root, id, decision.commentReferenceId, decision.commentReferenceSourceId, decision.segmentId ?? '');
     };
     if (anchor.referenceRevisionId !== undefined) return matches(anchor.referenceRevisionId);
@@ -635,7 +721,7 @@ function getReviewDecisionMembers(
     const note = snapshot.notes?.[segmentId];
     let members = submission.groupRevisionIds;
     if (members !== undefined) {
-        const current = getDocumentReviewCardGroups(body).get(revisionId);
+        const current = getDocumentReviewCardGroups(body, snapshot.review?.decisions).get(revisionId);
         if (!Array.isArray(members) || !current || members.length < 2 || members.length !== current.length ||
             !current.every((id, index) => submission.groupRevisionIds![index] === id)) {
             throw new Error('Refresh the changed revision group before reviewing it.');
@@ -721,11 +807,29 @@ function replayArchivedDecision(
     });
 }
 
+/** A point reference may be decided before its surrounding deletion. Keep the original neighbours for regrouping and undo. */
+function enclosingDeletionIds(body: IDocumentBody, id: string, mark: IDocumentDeleteRevision, review?: IDocumentReview): [string, string] | undefined {
+    const peers = getDocumentTrackedChangeIds(body, mark.at.offset, mark.at.offset);
+    const at = peers.indexOf(id);
+    if (at <= 0 || at === peers.length - 1) return;
+    const text = (key: string) => {
+        const revision = body.revisions![key];
+        return revision.kind === 'delete' && !!revision.fragment.dataStream;
+    };
+    const left = peers.slice(0, at).reverse().find(text);
+    const right = peers.slice(at + 1).find(text);
+    if (!left || !right) return;
+    for (const members of getDocumentReviewCardGroups(body, review?.decisions).values()) {
+        if (members.includes(left) && members.includes(right)) return [left, right];
+    }
+}
+
 /** Deterministic mutation shared by the submitting client and the collaboration authority. */
 export function buildDocumentReviewActions(
     document: DocumentDataModel,
     segmentId: string,
-    submission: Exclude<IDocumentReviewSubmission, { kind: 'suggest' }>
+    submission: Exclude<IDocumentReviewSubmission, { kind: 'suggest' }>,
+    onUnverifiedAnchor?: (revisionId: string) => void
 ): JSONXActions {
     const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
     const snapshot = document.getSnapshot();
@@ -771,17 +875,51 @@ export function buildDocumentReviewActions(
             actions = TextX.compose(actions, TextX.makeInvertible(edit, accepted));
         }
     }
-    if (revision.kind === 'delete' && revision.commentReferenceId && revision.source?.id && !revision.fragment.dataStream && submission.decision === 'accept') {
-        const id = revision.commentReferenceId;
-        const root = findReviewComment(document, id);
-        if (root && matchesDocumentCommentReference(root, revisionId, id, revision.source.id, segmentId)) {
-            decisions[revisionId].commentReferenceId = id;
+    if (revision.kind === 'delete' && revision.commentReferenceId && revision.source?.id && !revision.fragment.dataStream &&
+        !body.customDecorations?.some((item) => item.id === revision.commentReferenceId && item.type === CustomDecorationType.COMMENT)) {
+        const pair = enclosingDeletionIds(body, revisionId, revision, review);
+        if (pair) {
+            decisions[revisionId].enclosingDeletionIds = pair;
+            decisions[revisionId].commentReferenceId = revision.commentReferenceId;
             decisions[revisionId].commentReferenceSourceId = revision.source.id;
+        }
+    }
+    if (submission.decision === 'accept') {
+        // Accepting the surrounding Word deletion also removes the references it encloses.
+        // Rejecting the text leaves the reference available for a separate decision.
+        const references = [revisionId];
+        if (members && revision.kind === 'delete' && revision.source && !revision.moveId) {
+            const peers = getDocumentTrackedChangeIds(body, revision.at.offset, revision.at.offset);
+            const first = peers.indexOf(revisionId);
+            const last = peers.indexOf(members[members.length - 1]);
+            if (first >= 0 && last > first) references.push(...peers.slice(first + 1, last));
+        }
+        for (const key of references) {
+            const mark = body.revisions![key];
+            if (mark.kind !== 'delete' || !mark.commentReferenceId || !mark.source?.id || mark.fragment.dataStream) continue;
+            const id = mark.commentReferenceId;
+            // A point reference has no decoration to remove. Its source identity is already
+            // in the revision, even when the separate discussion service has no local copy.
             const decoration = body.customDecorations?.find((item) => item.id === id && item.type === CustomDecorationType.COMMENT);
             if (decoration) {
+                // An unavailable or replaced discussion may only narrow the operation. A peer
+                // with a fuller snapshot must not turn that decision into a range deletion.
+                if (submission.preserveCommentAnchors?.includes(key)) continue;
+                const root = findReviewComment(document, id);
+                if (!root || !matchesDocumentCommentReference(root, key, id, mark.source.id, segmentId)) {
+                    onUnverifiedAnchor?.(key);
+                    continue;
+                }
                 const remove = BuildTextUtils.customDecoration.delete({ documentDataModel: document, segmentId, id });
                 if (remove) actions = TextX.compose(actions, TextX.makeInvertible(remove.serialize(), body));
             }
+            if (key !== revisionId) {
+                const projected = TextX.apply(Tools.deepClone(body), actions);
+                actions = TextX.compose(actions, buildDocumentRevisionDecision(projected, key, 'accept'));
+            }
+            decisions[key] ??= { author, date, result, ...location };
+            decisions[key].commentReferenceId = id;
+            decisions[key].commentReferenceSourceId = mark.source.id;
         }
     }
     for (const update of getRevisionUpdates(actions)) {
@@ -890,9 +1028,23 @@ function trackSuggestedEdit(document: DocumentDataModel, segmentId: string, part
     const tracked = trackDocumentTextActions(body, withoutRevisionUpdates(edit), author, createId, date, trackMove);
     const text = JSONX.getInstance().editOp(tracked, path);
     const snapshot = document.getSnapshot();
-    const cleanup = removed.length || notes.removed.size ? releaseResolvedResources(document, segmentId, body, tracked, { removedBlocks: removed, removedNotes: notes.removed }) : null;
+    const invalidated: NonNullable<IDocumentReview['decisions']> = {};
+    const cleanup = removed.length || notes.removed.size ? releaseResolvedResources(document, segmentId, body, tracked, {
+        removedBlocks: removed,
+        removedNotes: notes.removed,
+        onReleaseStory(id, story) {
+            for (const child of Object.keys(story.revisions ?? {})) {
+                invalidated[child] = { author, date, result: 'invalidated', segmentId: id };
+            }
+        },
+    }) : null;
     const change = cleanup || drawings.length ? suggestedDrawingActions(snapshot, segmentId, text, cleanup, drawings) : text;
-    return notes.inserted.length ? JSONX.compose(change, noteResourceActions(snapshot, notes.inserted.map((note) => trackedNoteResource(note, author, date, createId)))) : change;
+    const withNotes = notes.inserted.length
+        ? JSONX.compose(change, noteResourceActions(snapshot, notes.inserted.map((note) => trackedNoteResource(note, author, date, createId))))
+        : change;
+    return Object.keys(invalidated).length
+        ? JSONX.compose(withNotes, insertReviewEntries(snapshot, 'decisions', invalidated))
+        : withNotes;
 }
 
 function wordRunFormatEdit(document: DocumentDataModel, segmentId: string, edit: TextXAction[], author: IDocumentRevisionAuthor, date: string, nextId: () => string) {
@@ -1198,6 +1350,11 @@ export function validateDocumentReviewSubmission(
     } else {
         if (submission.kind !== 'reply' && submission.kind !== 'decision') throw new Error('Unknown review operation.');
         if (submission.kind === 'decision' && !['accept', 'reject'].includes(submission.decision)) throw new Error('Unknown decision.');
+        if (submission.kind === 'decision' && submission.preserveCommentAnchors !== undefined &&
+            (submission.decision !== 'accept' || !Array.isArray(submission.preserveCommentAnchors) ||
+                !submission.preserveCommentAnchors.every((id) => typeof id === 'string'))) {
+            throw new Error('Invalid preserved comment anchors.');
+        }
         expected = buildDocumentReviewActions(document, segmentId, submission);
     }
     // JSON serialization drops optional undefined properties when the operation goes over the wire.

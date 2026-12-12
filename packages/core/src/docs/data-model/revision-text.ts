@@ -21,11 +21,12 @@ import type {
     IDocumentDeletedTableRowRevision,
     IDocumentDeleteRevision,
     IDocumentInsertRevision,
+    IDocumentReview,
     IDocumentRevision,
     IDocumentRevisionSpan,
 } from '../../types/interfaces/i-document-data';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
-import { getDrawingTextSegmentId } from './drawing-text';
+import { getDrawingTextId, getDrawingTextSegmentId } from './drawing-text';
 import {
     getDeletedCellControlEffect,
     getTableFormatPositions,
@@ -59,6 +60,8 @@ export function hasDocumentReviewData(doc: Partial<IDocumentData>): boolean {
     for (const stories of [doc.headers, doc.footers, doc.notes]) {
         if (Object.values(stories ?? {}).some((story) => hasEntries(story?.body?.revisions))) return true;
     }
+    if (Object.values(doc.notes ?? {}).some((note) =>
+        Object.values(note.drawings ?? {}).some((drawing) => hasEntries(drawing.textBox?.body.revisions)))) return true;
     return Object.values(doc.drawings ?? {}).some((drawing) => hasEntries(drawing?.textBox?.body?.revisions));
 }
 
@@ -299,7 +302,8 @@ export function getDocumentTrackedChangeIds(body: IDocumentBody, start = 0, end 
 }
 
 export function isFormattingOnInsertedText(insertion: IDocumentRevision, format: IDocumentRevision): boolean {
-    return insertion.kind === 'insert' && format.kind === 'format' && format.target === 'textRun' &&
+    return (insertion.kind === 'insert' || insertion.kind === 'insertParagraphMark') && format.kind === 'format' &&
+        (format.target === 'textRun' || format.target === 'paragraph') &&
         insertion.spans.some((s) => format.spans.some((f) => s.start < f.end && f.start < s.end));
 }
 
@@ -336,7 +340,7 @@ export function getFieldCodeReviewDependencies(body: IDocumentBody): ReadonlyMap
     return related;
 }
 
-/** A decision can change the visible location of formatting held inside deleted content. */
+/** Decisions can expose stored formatting or expand the last remaining row or cell to its owner. */
 export function getDocumentReviewDecisionDependencies(body: IDocumentBody): ReadonlyMap<string, ReadonlySet<string>> {
     const related = new Map<string, Set<string>>();
     for (const [id, peers] of getFieldCodeReviewDependencies(body)) related.set(id, new Set(peers));
@@ -345,7 +349,20 @@ export function getDocumentReviewDecisionDependencies(body: IDocumentBody): Read
         if (list) list.add(peer);
         else related.set(id, new Set([peer]));
     }
+    const tables = new Map<string, string[]>();
     for (const [id, change] of Object.entries(body.revisions ?? {})) {
+        if ('tableRow' in change || 'tableCell' in change) {
+            const tableId = change.tableRow?.tableId ?? change.tableCell?.tableId;
+            if (tableId) {
+                const peers = tables.get(tableId) ?? [];
+                for (const peer of peers) {
+                    link(peer, id);
+                    link(id, peer);
+                }
+                peers.push(id);
+                tables.set(tableId, peers);
+            }
+        }
         if (!('at' in change)) continue;
         for (const span of change.sourceFormats ?? []) {
             if (body.revisions?.[span.revisionId]?.kind !== 'format') continue;
@@ -361,15 +378,55 @@ function isAuthoredTextDeletion(revision: IDocumentRevision): revision is IDocum
         !revision.commentReferenceId && !revision.fragment.customBlocks?.length && !revision.fragment.customRanges?.length;
 }
 
+/** Word can split one deletion around a separately tracked, zero-width comment reference. */
+function groupSplitWordDeletions(body: IDocumentBody, ids: string[], cards: Map<string, string[]>, decisions?: IDocumentReview['decisions']): void {
+    const links = new Map<string, string>();
+    for (const decision of Object.values(decisions ?? {})) {
+        if (decision.enclosingDeletionIds && decision.result !== 'invalidated') {
+            const [left, right] = decision.enclosingDeletionIds;
+            if (body.revisions?.[left] && body.revisions[right]) links.set(right, left);
+        }
+    }
+    let previous: IDocumentDeleteRevision | undefined;
+    let group: string[] | undefined;
+    let reference = false;
+    for (const id of ids) {
+        const item = body.revisions![id];
+        if (item.kind !== 'delete' || !item.source?.id || item.moveId || item.previousFieldCache) {
+            previous = undefined;
+            continue;
+        }
+        const adjacent = previous && previous.at.offset === item.at.offset && previous.at.bias === item.at.bias &&
+            previous.source?.part === item.source.part;
+        if (item.commentReferenceId && !item.fragment.dataStream && adjacent) {
+            reference = true;
+            continue;
+        }
+        const linked = reference || (group && links.get(id) === group[group.length - 1]);
+        if (adjacent && linked && previous && group && previous.date && previous.date === item.date &&
+            previous.author.name === item.author.name && previous.author.id === item.author.id &&
+            previous.source?.authorIndex === item.source.authorIndex && item.fragment.dataStream && !item.commentReferenceId) {
+            group.push(id);
+            cards.delete(id);
+        } else {
+            group = cards.get(id);
+        }
+        previous = item.fragment.dataStream && !item.commentReferenceId ? item : undefined;
+        reference = false;
+    }
+}
+
 /** Adjacent edits can share a review card while retaining their separate revision identities. */
-export function getDocumentReviewCardGroups(body: IDocumentBody): ReadonlyMap<string, readonly string[]> {
+export function getDocumentReviewCardGroups(body: IDocumentBody, decisions?: IDocumentReview['decisions']): ReadonlyMap<string, readonly string[]> {
     const ids = getDocumentTrackedChangeIds(body);
     const cards = new Map(ids.map((id) => [id, [id]]));
     const marks = new Set(body.customBlocks?.filter((block) => block.blockType === BlockType.ANNOTATION_REFERENCE).map((block) => block.startIndex));
     const deletions = new Map<number, IDocumentDeleteRevision[]>();
+    let hasWordDeletion = false;
     let deletionCard: { id: string; revision: IDocumentDeleteRevision } | undefined;
     const insertions = ids.flatMap((id) => {
         const revision = body.revisions![id];
+        if (revision.kind === 'delete' && revision.source?.id) hasWordDeletion = true;
         if (isAuthoredTextDeletion(revision)) {
             if (deletionCard && deletionCard.revision.author.id === revision.author.id &&
                 deletionCard.revision.at.offset === revision.at.offset && deletionCard.revision.at.bias === revision.at.bias) {
@@ -399,6 +456,7 @@ export function getDocumentReviewCardGroups(body: IDocumentBody): ReadonlyMap<st
             marker: revision.kind === 'insert' && end === start + 1 && marks.has(start),
         }];
     });
+    if (hasWordDeletion) groupSplitWordDeletions(body, ids, cards, decisions);
     for (let i = 0; i < insertions.length;) {
         let end = i + 1;
         while (end < insertions.length) {
@@ -507,6 +565,14 @@ export function getDocumentNestedInsertionContent(body: IDocumentBody): Map<IDoc
     return result;
 }
 
+/** Resolve an archived story with the same priority as the live document model. */
+export function getDocumentReviewBody(snapshot: IDocumentData, segmentId: string): IDocumentBody | undefined {
+    if (!segmentId) return snapshot.body;
+    const drawingId = getDrawingTextId(snapshot, segmentId);
+    if (drawingId) return snapshot.drawings?.[drawingId]?.textBox?.body;
+    return (snapshot.headers?.[segmentId] ?? snapshot.footers?.[segmentId] ?? snapshot.notes?.[segmentId])?.body;
+}
+
 /** Review cards use document-wide IDs, while their positions belong to individual stories. */
 export function getDocumentTrackedChangesById(snapshot: IDocumentData): ReadonlyMap<string, IDocumentTrackedChangeLocation> {
     const changes = new Map<string, IDocumentTrackedChangeLocation>();
@@ -526,7 +592,8 @@ export function getDocumentTrackedChangesById(snapshot: IDocumentData): Readonly
         for (const [segmentId, story] of Object.entries(stories ?? {})) addStory(segmentId, story.body);
     }
     for (const drawing of Object.values(snapshot.drawings ?? {})) {
-        if (drawing.textBox) addStory(getDrawingTextSegmentId(drawing.drawingId), drawing.textBox.body);
+        const segmentId = getDrawingTextSegmentId(drawing.drawingId);
+        if (drawing.textBox && getDrawingTextId(snapshot, segmentId)) addStory(segmentId, drawing.textBox.body);
     }
     return changes;
 }

@@ -218,8 +218,62 @@ describe('FDocument in Node', () => {
         expect(document.save().notes?.['footnote-1'].body.dataStream).toBe('Still here\r\n');
     });
 
-    it('saves rejected drawing geometry and archives the released text box discussion', async () => {
-        const author = { name: 'A' };
+    it.each([
+        ['footnote', 'live'],
+        ['footnote', 'pending'],
+        ['footnote', 'removed'],
+        ['endnote', 'live'],
+        ['endnote', 'pending'],
+        ['endnote', 'removed'],
+    ] as const)('protects edited %s content with a %s reference', async (type, mode) => {
+        const noteId = `${type}-1`;
+        const data = createDocumentData('shared-note', {
+            dataStream: '\uFFFC\b\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'body' }],
+            customBlocks: [{ startIndex: 1, blockId: 'marker', noteType: type, noteId: '1' }],
+            customRanges: [{
+                rangeId: 'ref', startIndex: 0, endIndex: 0, wholeEntity: true,
+                rangeType: type === 'footnote' ? CustomRangeType.FOOTNOTE : CustomRangeType.ENDNOTE,
+                properties: { noteId },
+            }],
+            revisions: { ref: { kind: 'insert', author: { name: 'Alice' }, spans: [{ start: 0, end: 1 }] } },
+        });
+        if (mode === 'pending') {
+            const body = data.body!;
+            const block = body.customBlocks!.pop()!;
+            body.dataStream = '\uFFFCA\r\n';
+            body.revisions!.pending = {
+                kind: 'delete', author: { name: 'Bob' }, at: { offset: 2, bias: 'left' },
+                fragment: { dataStream: '\b', customBlocks: [{ ...block, startIndex: 0 }] },
+            };
+        } else if (mode === 'removed') {
+            data.body = {
+                dataStream: 'A\r\n',
+                paragraphs: [{ startIndex: 1, paragraphId: 'body' }],
+                revisions: { ref: {
+                    kind: 'delete', author: { name: 'Alice' }, at: { offset: 0, bias: 'left' },
+                    fragment: { dataStream: '\uFFFC', customRanges: data.body!.customRanges },
+                } },
+            };
+        }
+        data.notes = { [noteId]: { type, noteId, body: { dataStream: 'X\r\n', paragraphs: [{ startIndex: 1, paragraphId: 'note' }] } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const [old] = doc.getAllTrackedChanges();
+        expect(doc.insertText(1, 'NEW', noteId, 'direct')).toBe(true);
+        if (mode === 'removed') {
+            expect(() => old.accept()).toThrow('Refresh');
+        } else {
+            expect(() => old.reject()).toThrow('Refresh');
+            expect(doc.getTrackedChangeById('ref')!.reject()).toBe(true);
+        }
+        expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
+    });
+
+    it.each(['reject', 'withdraw'])('archives the released text box discussion on %s', async (action) => {
+        const author = { id: 'alice', name: 'A' };
         const data = createDocumentData('reviewed-shape', {
             dataStream: '\b\r\n',
             customBlocks: [{ startIndex: 0, blockId: 'box' }],
@@ -245,7 +299,15 @@ describe('FDocument in Node', () => {
         expect(document.getBody(cards[1].segmentId).dataStream).toBe('X\r\n');
         await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
         const message = document.replyToRevision('child', 'Question', { segmentId: 'textBox/box' });
-        expect(document.getTrackedChangeById('picture')!.reject()).toBe(true);
+        if (action === 'withdraw') {
+            const users = bed.get(UserManagerService);
+            users.setCurrentUser({ ...users.getCurrentUser(), userID: author.id, name: author.name });
+            await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+            document.setWriteMode(bed.univerAPI.Enum.DocumentWriteMode.SUGGEST);
+            expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        } else {
+            expect(document.getTrackedChangeById('picture')!.reject()).toBe(true);
+        }
         const saved = document.save();
         expect(saved.drawings?.box).toBeUndefined();
         expect(JSON.parse(saved.resources!.find((entry) => entry.name === 'DOC_DRAWING_PLUGIN')!.data)).toEqual({ data: {}, order: [] });
@@ -464,6 +526,85 @@ describe('FDocument in Node', () => {
         expect(doc.save().review?.replies?.[reply].revisionId).toBe(cards[0].groupRevisionIds![1]);
         expect(doc.undo()).toBe(true);
         expect(doc.getTrackedChanges()[0]).toMatchObject({ fragment: { dataStream: '日期待定' } });
+    });
+
+    it.each([
+        ['insert', 'undo'],
+        ['delete', 'undo'],
+        ['insert', 'redo'],
+        ['delete', 'redo'],
+    ] as const)('rechecks paragraph protection for a resolved %s on %s without text edits', async (kind, replay) => {
+        const bed = createTestBed(createDocumentData('review-protection', {
+            dataStream: 'AB\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'p1' }],
+            revisions: {
+                r: kind === 'insert'
+                    ? { kind, author: { name: 'A' }, spans: [{ start: 1, end: 2 }] }
+                    : { kind, author: { name: 'A' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'X' } },
+            },
+        }));
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const paragraph = doc.getParagraph('p1')!.getPermission();
+        await paragraph.setEditable(false);
+        expect(doc.getTrackedChanges()[0].accept()).toBe(false);
+        await paragraph.setEditable(true);
+        expect(doc.getTrackedChanges()[0].accept()).toBe(true);
+        if (replay === 'redo') expect(doc.undo()).toBe(true);
+        await paragraph.setEditable(false);
+        const settled = doc.save();
+        doc[replay]();
+        expect(doc.save().review).toEqual(settled.review);
+        expect(doc.getBody()).toEqual(settled.body);
+        await paragraph.setEditable(true);
+        expect(doc[replay]()).toBe(true);
+        expect(doc.getTrackedChanges()).toHaveLength(replay === 'undo' ? 1 : 0);
+    });
+
+    it.each(['accept', 'reject'] as const)('can %s Word text split by another author’s deleted comment reference without a comment store', async (decision) => {
+        const part = 'word/document.xml';
+        const deletion = {
+            kind: 'delete' as const,
+            at: { offset: 1, bias: 'left' as const },
+            author: { name: 'A' },
+            date: '2026-01-01T10:00:00Z',
+        };
+        const bed = createTestBed(createDocumentData('review-reference', {
+            dataStream: 'AB\r\n',
+            revisions: {
+                left: { ...deletion, order: 0, source: { part, id: '0', order: 0 }, fragment: { dataStream: 'L' } },
+                ref: { ...deletion, order: 1, author: { name: 'B' }, source: { part, id: '1', order: 1 }, fragment: { dataStream: '' }, commentReferenceId: 'comment' },
+                right: { ...deletion, order: 2, source: { part, id: '2', order: 2 }, fragment: { dataStream: 'R' } },
+            },
+        }));
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        await doc.getPermission().setPoint(UnitAction.Comment, false);
+        const cards = doc.getTrackedChanges();
+        expect(cards.map((card) => card.revisionId)).toEqual(['left', 'ref']);
+        expect(cards[0]).toMatchObject({ fragment: { dataStream: 'LR' }, groupRevisionIds: ['left', 'right'] });
+        expect(cards[1][decision]()).toBe(true);
+        expect(doc.getTrackedChangeById('left')).toBeDefined();
+        expect(doc.getTrackedChangeById('right')).toBeDefined();
+        expect(doc.getTrackedChangeById('ref')).toBeUndefined();
+        expect(doc.getTrackedChanges()).toHaveLength(1);
+        expect(doc.getTrackedChanges()[0]).toMatchObject({ fragment: { dataStream: 'LR' }, groupRevisionIds: ['left', 'right'] });
+        expect(bed.get(DocReviewService).getVisibleChangeIds(bed.doc)).toEqual(['left']);
+        expect(doc.undo()).toBe(true);
+        expect(doc.getTrackedChanges()[0][decision]()).toBe(true);
+        if (decision === 'accept') {
+            expect(doc.getTrackedChanges()).toHaveLength(0);
+            expect(doc.save().review?.decisions?.ref).toMatchObject({ result: 'accepted', commentReferenceId: 'comment', commentReferenceSourceId: '1' });
+        } else {
+            expect(doc.getBody().dataStream).toBe('ALRB\r\n');
+            expect(doc.getTrackedChanges().map((card) => card.revisionId)).toEqual(['ref']);
+            expect(doc.getTrackedChanges()[0].accept()).toBe(true);
+            expect(doc.save().review?.decisions?.ref.commentReferenceId).toBe('comment');
+        }
+        expect(doc.undo()).toBe(true);
+        expect(doc.getTrackedChangeById('ref')).toBeDefined();
     });
 
     it('keeps separate authors and locations reviewable after reopening adjacent deletions', () => {

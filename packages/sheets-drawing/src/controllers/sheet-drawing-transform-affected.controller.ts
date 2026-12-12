@@ -149,13 +149,21 @@ function getReorderedPosition(
     const delta = destinationRow - from.row;
     const nextFrom = { ...from, row: destinationRow };
 
-    // Translate a contained picture up just enough to keep it in a shorter row.
-    // For a multi-row picture only the start has to remain in the record's row.
+    // A picture inset from the top may end at the next row's zero offset.
+    // Treat it like any other contained picture so a taller row cannot stretch
+    // it. Full-row pictures still follow both boundaries as the row resizes.
     const sourceHeight = worksheet.getRowHeight(from.row);
     const endsAtBoundary = to.row === from.row + 1 && to.rowOffset === 0;
-    if ((to.row === from.row && to.rowOffset <= sourceHeight) || endsAtBoundary) {
+    const contained = endsAtBoundary || (to.row === from.row && to.rowOffset <= sourceHeight);
+    if (contained && from.rowOffset > 0) {
         const extent = (endsAtBoundary ? sourceHeight : to.rowOffset) - from.rowOffset;
         nextFrom.rowOffset = Math.min(from.rowOffset, Math.max(0, height - extent));
+        if (drawing.anchorType === SheetDrawingAnchorType.Both) {
+            return {
+                from: nextFrom,
+                to: { ...to, row: destinationRow, rowOffset: nextFrom.rowOffset + extent },
+            };
+        }
     } else if (from.rowOffset >= height) {
         nextFrom.rowOffset = 0;
     }
@@ -164,21 +172,12 @@ function getReorderedPosition(
     }
 
     const nextTo = { ...to, row: to.row + delta };
-    if (endsAtBoundary && nextFrom.rowOffset < from.rowOffset) {
-        // After fitting a bottom-aligned picture into a shorter row, store the
-        // new pixel bottom so sorting back does not stretch it to the taller row.
-        nextTo.row = destinationRow;
-        nextTo.rowOffset = height;
-    } else if (nextTo.row > lastRow) {
+    if (nextTo.row > lastRow) {
         // The last cell must include the overhang even when the picture starts earlier.
         const sourceEdge = skeleton.getNoMergeCellWithCoordByIndex(lastRow - delta, 0).endY;
         const bottom = skeleton.getNoMergeCellWithCoordByIndex(to.row, 0).startY + to.rowOffset;
         nextTo.row = lastRow;
         nextTo.rowOffset = (heights.get(lastRow) ?? worksheet.getRowHeight(lastRow)) + (bottom - sourceEdge);
-    } else if (from.row === to.row && from.rowOffset > 0 && to.rowOffset <= sourceHeight) {
-        // A contained picture may have been shifted flush with the last row's
-        // bottom. Keep its height when moving it back to a taller row.
-        nextTo.rowOffset += nextFrom.rowOffset - from.rowOffset;
     } else if (to.row === lastRow && to.rowOffset >= worksheet.getRowHeight(lastRow)) {
         const edge = skeleton.getNoMergeCellWithCoordByIndex(nextTo.row, 0);
         const overflow = to.rowOffset - worksheet.getRowHeight(lastRow);

@@ -818,9 +818,10 @@ describe('sheet drawing transforms without UI plugins', () => {
     it.each([
         { anchorType: SheetDrawingAnchorType.Both, description: 'two-cell', auto: false },
         { anchorType: SheetDrawingAnchorType.Both, description: 'bottom-aligned', auto: false, flush: true },
+        { anchorType: SheetDrawingAnchorType.Both, description: 'bottom-aligned', auto: false, flush: true, height: 60 },
         { anchorType: SheetDrawingAnchorType.Position, description: 'fixed-size', auto: false },
         { anchorType: SheetDrawingAnchorType.Both, description: 'two-cell', auto: true },
-    ])('keeps a $description photo inside a shorter destination row (auto height = $auto)', async ({ anchorType, auto, flush }) => {
+    ])('keeps a $description photo inside its destination row (case %#)', async ({ anchorType, auto, flush, height = 20 }) => {
         const { commandService, workbook } = testBed;
         const target = { unitId: 'test', subUnitId: 'sheet1' };
         const destination = auto ? workbook.getSheetBySheetId('sheet1')!.getRowCount() - 1 : 2;
@@ -831,7 +832,7 @@ describe('sheet drawing transforms without UI plugins', () => {
                 rowsAutoHeightInfo: [{ row: 1, autoHeight: 48 }, { row: destination, autoHeight: 20 }],
             })).toBe(true);
         } else {
-            for (const [row, value] of [[1, 48], [2, 20]]) {
+            for (const [row, value] of [[1, 48], [2, height]]) {
                 expect(commandService.syncExecuteCommand(SetRowHeightCommand.id, {
                     ...target,
                     value,

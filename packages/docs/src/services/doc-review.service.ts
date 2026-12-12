@@ -1276,6 +1276,117 @@ function orderSiblingDeletionUpdates(actions: JSONXActions): JSONXActions {
     return copy;
 }
 
+function validatePreparedSuggestion(
+    document: DocumentDataModel,
+    segmentId: string,
+    actions: JSONXActions,
+    submission: Extract<IDocumentReviewSubmission, { kind: 'suggest' }>
+): boolean {
+    if (!Array.isArray(submission.revisionIds) || new Set(submission.revisionIds).size !== submission.revisionIds.length) {
+        throw new Error('Invalid suggestion revision identities.');
+    }
+    if (submission.fragmentDelete) {
+        let index = 0;
+        const canonical = !submission.preparation && buildFragmentDeleteEdit(document, segmentId, submission.fragmentDelete, submission.author, submission.date, () => submission.revisionIds[index++]);
+        if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(canonical.actions, actions)) {
+            throw new Error('Invalid fragment deletion suggestion.');
+        }
+        return true;
+    }
+    if (submission.preparation === 'wordRunFormat') {
+        const edit = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
+        let index = 0;
+        const canonical = edit && wordRunFormatEdit(document, segmentId, withoutRevisionUpdates(edit), submission.author, submission.date, () => submission.revisionIds[index++]);
+        if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(JSON.parse(JSON.stringify(canonical)), actions)) {
+            throw new Error('Invalid run formatting suggestion.');
+        }
+        return true;
+    }
+    if (submission.preparation === 'deleteRows') {
+        const edit = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
+        const updates = edit && getRevisionUpdates(edit);
+        const revision = updates?.[0]?.revision;
+        if (submission.revisionIds.length !== 1 || updates?.length !== 1 || revision?.kind !== 'deleteTableRow') throw new Error('Invalid row deletion.');
+        const canonical = trackDeletedRows(document, segmentId, revision.tableRow.tableId, revision.spans.map((span) => span.start), submission.author, submission.date, submission.revisionIds[0]);
+        if (!Tools.diffValue(canonical, actions)) throw new Error('Invalid row deletion operation.');
+        return true;
+    }
+    if (submission.preparation === 'headerFooterOptions') {
+        let index = 0;
+        const canonical = buildHeaderFooterOptionEdit(document.getSnapshot(), segmentId, actions, submission.author, submission.date, () => submission.revisionIds[index++]);
+        if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(JSON.parse(JSON.stringify(canonical)), actions)) {
+            throw new Error('Invalid header/footer option submission.');
+        }
+        return true;
+    }
+    if (submission.preparation === 'note') {
+        if (!getSuggestedEditParts(document, segmentId, actions).notes.inserted.length) throw new Error('Missing new note.');
+    } else if (submission.preparation === 'move') {
+        if (segmentId || !getDocumentReviewTextEdit(actions, ['body'])) throw new Error('Invalid tracked move.');
+    } else if (submission.preparation !== undefined) {
+        const valid = submission.preparation === 'headerFooter'
+            ? isEmptyHeaderFooterCreation(document.getSnapshot(), segmentId, actions)
+            : submission.preparation === 'headerFooterLink'
+                ? isReviewHeaderFooterLink(document.getSnapshot(), segmentId, actions)
+                : (submission.preparation === 'pictureLayout' || submission.preparation === 'drawingLayout') && submission.preparation === getReviewDrawingLayout(document, segmentId, actions);
+        if (!valid || submission.revisionIds.length) throw new Error('Invalid review preparation.');
+        return true;
+    }
+    return false;
+}
+
+function matchesLegacyParagraphSplit(document: DocumentDataModel, canonical: JSONXActions, actions: JSONXActions): boolean {
+    // Older writers did not capture a paragraph's identity when recording a split.
+    const legacy = Tools.deepClone(canonical);
+    let hasSplit = false;
+    JSON1.type.readCursor(legacy).traverse(null, (component) => {
+        if (component.et !== TextX.id || !Array.isArray(component.e)) return;
+        for (const { revision } of getRevisionUpdates(component.e as TextXAction[])) {
+            if (revision?.kind === 'insertParagraphMark' && revision.splitParagraphId) {
+                delete revision.splitParagraphId;
+                hasSplit = true;
+            }
+        }
+    });
+    if (hasSplit) {
+        if (Tools.diffValue(legacy, actions)) return true;
+        JSONX.invertWithDoc(legacy, document.getSnapshot());
+        if (Tools.diffValue(JSON.parse(JSON.stringify(legacy)), actions)) return true;
+    }
+    return false;
+}
+
+function matchesStoredDecision(canonical: JSONXActions, actions: JSONXActions, decision: 'accept' | 'reject'): boolean {
+    if (decision === 'reject' && Tools.diffValue(orderSiblingDeletionUpdates(canonical), orderSiblingDeletionUpdates(actions))) return true;
+    // Older clients marked the captured DELETE body while constructing their inverse INSERT.
+    const legacy = Tools.deepClone(canonical);
+    let markedParagraphs = false;
+    JSON1.type.readCursor(legacy).traverse(null, (component) => {
+        if (component.et !== TextX.id || !Array.isArray(component.e)) return;
+        for (const action of component.e as TextXAction[]) {
+            if (action.t === TextXActionType.DELETE && action.body?.paragraphs?.length) {
+                Reflect.set(action.body, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+                Reflect.set(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
+                markedParagraphs = true;
+            }
+        }
+    });
+    if (markedParagraphs && Tools.diffValue(legacy, actions)) return true;
+    // Old stored decisions can also lack optional transform evidence for sibling deletions.
+    for (const permitted of markedParagraphs ? [canonical, legacy] : [canonical]) {
+        JSON1.type.readCursor(permitted).traverse(null, (component) => {
+            if (component.et === TextX.id && Array.isArray(component.e)) {
+                for (const update of getRevisionUpdates(component.e as TextXAction[])) {
+                    delete update.coveredInsertions;
+                    delete update.coveredInsertionOrder;
+                }
+            }
+        });
+        if (Tools.diffValue(permitted, actions)) return true;
+    }
+    return false;
+}
+
 export function validateDocumentReviewSubmission(
     document: DocumentDataModel,
     segmentId: string,
@@ -1286,56 +1397,7 @@ export function validateDocumentReviewSubmission(
     if (!userId || submission.author.id !== userId) throw new Error('Document review identity mismatch.');
     let expected: JSONXActions;
     if (submission.kind === 'suggest') {
-        if (!Array.isArray(submission.revisionIds) || new Set(submission.revisionIds).size !== submission.revisionIds.length) {
-            throw new Error('Invalid suggestion revision identities.');
-        }
-        if (submission.fragmentDelete) {
-            let index = 0;
-            const canonical = !submission.preparation && buildFragmentDeleteEdit(document, segmentId, submission.fragmentDelete, submission.author, submission.date, () => submission.revisionIds[index++]);
-            if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(canonical.actions, actions)) {
-                throw new Error('Invalid fragment deletion suggestion.');
-            }
-            return;
-        }
-        if (submission.preparation === 'wordRunFormat') {
-            const edit = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
-            let index = 0;
-            const canonical = edit && wordRunFormatEdit(document, segmentId, withoutRevisionUpdates(edit), submission.author, submission.date, () => submission.revisionIds[index++]);
-            if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(JSON.parse(JSON.stringify(canonical)), actions)) {
-                throw new Error('Invalid run formatting suggestion.');
-            }
-            return;
-        }
-        if (submission.preparation === 'deleteRows') {
-            const edit = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
-            const updates = edit && getRevisionUpdates(edit);
-            const revision = updates?.[0]?.revision;
-            if (submission.revisionIds.length !== 1 || updates?.length !== 1 || revision?.kind !== 'deleteTableRow') throw new Error('Invalid row deletion.');
-            const canonical = trackDeletedRows(document, segmentId, revision.tableRow.tableId, revision.spans.map((span) => span.start), submission.author, submission.date, submission.revisionIds[0]);
-            if (!Tools.diffValue(canonical, actions)) throw new Error('Invalid row deletion operation.');
-            return;
-        }
-        if (submission.preparation === 'headerFooterOptions') {
-            let index = 0;
-            const canonical = buildHeaderFooterOptionEdit(document.getSnapshot(), segmentId, actions, submission.author, submission.date, () => submission.revisionIds[index++]);
-            if (!canonical || index !== submission.revisionIds.length || !Tools.diffValue(JSON.parse(JSON.stringify(canonical)), actions)) {
-                throw new Error('Invalid header/footer option submission.');
-            }
-            return;
-        }
-        if (submission.preparation === 'note') {
-            if (!getSuggestedEditParts(document, segmentId, actions).notes.inserted.length) throw new Error('Missing new note.');
-        } else if (submission.preparation === 'move') {
-            if (segmentId || !getDocumentReviewTextEdit(actions, ['body'])) throw new Error('Invalid tracked move.');
-        } else if (submission.preparation !== undefined) {
-            const valid = submission.preparation === 'headerFooter'
-                ? isEmptyHeaderFooterCreation(document.getSnapshot(), segmentId, actions)
-                : submission.preparation === 'headerFooterLink'
-                    ? isReviewHeaderFooterLink(document.getSnapshot(), segmentId, actions)
-                    : (submission.preparation === 'pictureLayout' || submission.preparation === 'drawingLayout') && submission.preparation === getReviewDrawingLayout(document, segmentId, actions);
-            if (!valid || submission.revisionIds.length) throw new Error('Invalid review preparation.');
-            return;
-        }
+        if (validatePreparedSuggestion(document, segmentId, actions, submission)) return;
         let index = 0;
         const nextId = () => submission.revisionIds[index++];
         const compound = !getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
@@ -1366,54 +1428,8 @@ export function validateDocumentReviewSubmission(
         const withUndo = Tools.deepClone(canonical);
         JSONX.invertWithDoc(withUndo, document.getSnapshot());
         if (Tools.diffValue(JSON.parse(JSON.stringify(withUndo)), actions)) return;
-    }
-    // Older writers did not capture a paragraph's identity when recording a split.
-    if (submission.kind === 'suggest' && canonical) {
-        const legacy = Tools.deepClone(canonical);
-        let hasSplit = false;
-        JSON1.type.readCursor(legacy).traverse(null, (component) => {
-            if (component.et !== TextX.id || !Array.isArray(component.e)) return;
-            for (const { revision } of getRevisionUpdates(component.e as TextXAction[])) {
-                if (revision?.kind === 'insertParagraphMark' && revision.splitParagraphId) {
-                    delete revision.splitParagraphId;
-                    hasSplit = true;
-                }
-            }
-        });
-        if (hasSplit) {
-            if (Tools.diffValue(legacy, actions)) return;
-            JSONX.invertWithDoc(legacy, document.getSnapshot());
-            if (Tools.diffValue(JSON.parse(JSON.stringify(legacy)), actions)) return;
-        }
-    }
-    if (submission.kind === 'decision' && canonical) {
-        if (submission.decision === 'reject' && Tools.diffValue(orderSiblingDeletionUpdates(canonical), orderSiblingDeletionUpdates(actions))) return;
-        // Older clients marked the captured DELETE body while constructing their inverse INSERT.
-        const legacy = Tools.deepClone(canonical);
-        let markedParagraphs = false;
-        JSON1.type.readCursor(legacy).traverse(null, (component) => {
-            if (component.et !== TextX.id || !Array.isArray(component.e)) return;
-            for (const action of component.e as TextXAction[]) {
-                if (action.t === TextXActionType.DELETE && action.body?.paragraphs?.length) {
-                    Reflect.set(action.body, RESTORE_INSERTED_PARAGRAPH_IDS, true);
-                    Reflect.set(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
-                    markedParagraphs = true;
-                }
-            }
-        });
-        if (markedParagraphs && Tools.diffValue(legacy, actions)) return;
-        // Old stored decisions can also lack optional transform evidence for sibling deletions.
-        for (const permitted of markedParagraphs ? [canonical, legacy] : [canonical]) {
-            JSON1.type.readCursor(permitted).traverse(null, (component) => {
-                if (component.et === TextX.id && Array.isArray(component.e)) {
-                    for (const update of getRevisionUpdates(component.e as TextXAction[])) {
-                        delete update.coveredInsertions;
-                        delete update.coveredInsertionOrder;
-                    }
-                }
-            });
-            if (Tools.diffValue(permitted, actions)) return;
-        }
+        if (submission.kind === 'suggest' && matchesLegacyParagraphSplit(document, canonical, actions)) return;
+        if (submission.kind === 'decision' && matchesStoredDecision(canonical, actions, submission.decision)) return;
     }
     throw new Error('The review operation no longer matches the document.');
 }

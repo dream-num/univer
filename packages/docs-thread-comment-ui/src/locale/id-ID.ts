@@ -18,6 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'Tinjau',
         panel: {
             allItems: 'Semua komentar dan perubahan',
             empty: 'Tidak ada komentar atau perubahan',

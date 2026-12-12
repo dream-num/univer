@@ -16,8 +16,34 @@
 
 import type { DocumentDataModel, IAccessor, ICommand, ICustomRange, IDocumentBody, ITextRange } from '@univerjs/core';
 import type { DocumentSkeleton } from '@univerjs/engine-render';
-import { BooleanNumber, BuildTextUtils, CommandType, CustomRangeType, generateRandomId, getBodySlice, getBodySliceForTextXAction, getRichTextEditPath, ICommandService, IUndoRedoService, IUniverInstanceService, JSONX, LocaleService, PRESERVE_INSERTED_PARAGRAPH_IDS, SliceBodyType, TextX, TextXActionType, Tools, UniverInstanceType } from '@univerjs/core';
-import { DocReviewService, DocSelectionManagerService, DocSkeletonManagerService, DocStateChangeManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    BooleanNumber,
+    BuildTextUtils,
+    CommandType,
+    CustomRangeType,
+    generateRandomId,
+    getBodySlice,
+    getBodySliceForTextXAction,
+    getRichTextEditPath,
+    ICommandService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    JSONX,
+    LocaleService,
+    PRESERVE_INSERTED_PARAGRAPH_IDS,
+    SliceBodyType,
+    TextX,
+    TextXActionType,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DocReviewService,
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+    DocStateChangeManagerService,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { filter, firstValueFrom, take, timeout } from 'rxjs';
 import type { TableOfContentsFormat, TableOfContentsTabLeader } from '../table-of-contents-layout';

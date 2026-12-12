@@ -17,13 +17,13 @@
 import './f-univer';
 import './f-enum';
 
-export {
-    FDocument,
-    type FDocumentTrackedChange,
-    type FDocumentTrackedChanges,
-    type IDocumentCustomBlockLayout,
-    type IDocumentCustomBlockLayoutItem,
-    type IFDocumentReviewResult,
+export { FDocument } from './f-document';
+export type {
+    FDocumentTrackedChange,
+    IDocumentCustomBlockLayout,
+    IDocumentCustomBlockLayoutItem,
+    IFDocumentReviewResult,
+    IFDocumentTrackedChanges,
 } from './f-document';
 export { FDocumentParagraph, isParagraphFacade } from './f-document-paragraph';
 export type { IFDocumentFindTextOptions, IFDocumentParagraphInfo } from './f-document-paragraph';

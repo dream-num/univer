@@ -14,10 +14,18 @@
  * limitations under the License.
  */
 
-import type { IDocDrawing } from '../../services/doc-drawing.service';
-import { BooleanNumber, DocumentDataModel, DrawingTypeEnum, IResourceManagerService, JSONX, PositionedObjectLayoutType, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    DocumentDataModel,
+    DrawingTypeEnum,
+    IResourceManagerService,
+    JSONX,
+    PositionedObjectLayoutType,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { describe, expect, it } from 'vitest';
+import type { IDocDrawing } from '../../services/doc-drawing.service';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import { IDocDrawingService } from '../../services/doc-drawing.service';
 import { DocDrawingController, DOCS_DRAWING_PLUGIN } from '../doc-drawing.controller';

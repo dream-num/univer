@@ -18,6 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: '校閲',
         panel: {
             allItems: 'すべてのコメントと変更',
             empty: 'コメントや変更はありません',

@@ -16,7 +16,12 @@
 
 import type { ICustomRange, IDocumentBody, IDocumentData, IDocumentRevisionPosition } from '@univerjs/core';
 import { CustomRangeType, getBodySlice, Tools } from '@univerjs/core';
-import type { IDocumentSkeletonCached, IDocumentSkeletonGlyph, IDocumentSkeletonLine, IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type {
+    IDocumentSkeletonCached,
+    IDocumentSkeletonGlyph,
+    IDocumentSkeletonLine,
+    IDocumentSkeletonPage,
+} from '../../../basics/i-document-skeleton-cached';
 import type { IDocumentReferenceLayoutResolver } from '../document-reference-layout';
 import type { IDocumentLayoutInvalidation } from './document-layout-types';
 import type { IDocumentRevisionLayout } from './revision-layout-projection';

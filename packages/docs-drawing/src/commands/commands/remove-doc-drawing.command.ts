@@ -29,7 +29,14 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocHistoryAction, DocReviewService, DocSelectionManagerService, getContentInsertRange, normalizeTextRange, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    DocHistoryAction,
+    DocReviewService,
+    DocSelectionManagerService,
+    getContentInsertRange,
+    normalizeTextRange,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
 import type { IDocDrawing } from '../../services/doc-drawing.service';
 import { IDocDrawingAdapterService } from '../../services/doc-drawing-adapter.service';
 import { findDocDrawing } from '../../services/doc-drawing-source';

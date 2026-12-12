@@ -16,7 +16,11 @@
 
 import type { ICustomRange, IDocumentBody } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
-import type { IDocumentSkeletonGlyph, IDocumentSkeletonLine, IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type {
+    IDocumentSkeletonGlyph,
+    IDocumentSkeletonLine,
+    IDocumentSkeletonPage,
+} from '../../../basics/i-document-skeleton-cached';
 import { GlyphType } from '../../../basics/i-document-skeleton-cached';
 
 /** Maps ordinary shaped field text back to the shared editable story, including empty caches. */

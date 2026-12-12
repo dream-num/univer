@@ -91,7 +91,12 @@ import { resolveHeaderFooterFieldGlyph } from './layout/header-footer-field';
 import { getTextHorizontalScale } from './layout/model/glyph';
 import { getPlainTextLineInkBounds } from './layout/model/line';
 import { resolvePageReferenceGlyphs } from './layout/page-reference-glyphs';
-import { expandedReviewMarkerColor, getReviewMarkerInset, getRevisionThemeColors, simpleReviewMarkerColor } from './layout/revision-layout-projection';
+import {
+    expandedReviewMarkerColor,
+    getReviewMarkerInset,
+    getRevisionThemeColors,
+    simpleReviewMarkerColor,
+} from './layout/revision-layout-projection';
 import { FontCache } from './layout/shaping-engine/font-cache';
 import {
     getColorStyleForCanvas,

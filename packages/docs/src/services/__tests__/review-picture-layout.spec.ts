@@ -15,10 +15,23 @@
  */
 
 import type { IDocumentBody, JSONXActions } from '@univerjs/core';
-import { BuildTextUtils, DrawingTypeEnum, getRichTextEditPath, JSONX, ObjectRelativeFromH, ObjectRelativeFromV, PositionedObjectLayoutType, TextXActionType } from '@univerjs/core';
+import {
+    BuildTextUtils,
+    DrawingTypeEnum,
+    getRichTextEditPath,
+    JSONX,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+    TextXActionType,
+} from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
-import { buildDocumentReviewActions, buildSuggestedDocumentEdit, validateDocumentReviewSubmission } from '../../../services/doc-review.service';
+import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
+import {
+    buildDocumentReviewActions,
+    buildSuggestedDocumentEdit,
+    validateDocumentReviewSubmission,
+} from '../doc-review.service';
 
 const author = { id: 'ada', name: 'Ada' };
 const reviewer = { id: 'bea', name: 'Bea' };

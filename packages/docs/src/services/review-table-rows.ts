@@ -14,8 +14,31 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentBody, IDocumentDeletedTableRowRevision, IDocumentInsertRevision, IDocumentRevision, IDocumentRevisionAuthor, ITableRow, JSONXActions, TextXAction } from '@univerjs/core';
-import { captureDocumentRevisionAnchors, getRichTextEditPath, getTableFormatPositions, JSON1, JSONX, PRESERVE_INSERTED_PARAGRAPH_IDS, projectRemovedTableCell, TextX, TextXActionType, DataStreamTreeTokenType as Token, Tools, withoutRevisionUpdates } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IDocumentBody,
+    IDocumentDeletedTableRowRevision,
+    IDocumentInsertRevision,
+    IDocumentRevision,
+    IDocumentRevisionAuthor,
+    ITableRow,
+    JSONXActions,
+    TextXAction,
+} from '@univerjs/core';
+import {
+    captureDocumentRevisionAnchors,
+    getRichTextEditPath,
+    getTableFormatPositions,
+    JSON1,
+    JSONX,
+    PRESERVE_INSERTED_PARAGRAPH_IDS,
+    projectRemovedTableCell,
+    TextX,
+    TextXActionType,
+    DataStreamTreeTokenType as Token,
+    Tools,
+    withoutRevisionUpdates,
+} from '@univerjs/core';
 
 function isEmptyRowContent(body: IDocumentBody, cells: number, count: number): boolean {
     if (PRESERVE_INSERTED_PARAGRAPH_IDS in body && body[PRESERVE_INSERTED_PARAGRAPH_IDS] !== true) return false;

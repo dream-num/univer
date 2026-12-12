@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentDeletedTableCellRevision, IDocumentFormatRevision, ITable, ITableColumn, ITables, IWidthInTableSize } from '../../../types/interfaces/i-document-data';
+import type {
+    IDocumentBody,
+    IDocumentDeletedTableCellRevision,
+    IDocumentFormatRevision,
+    ITable,
+    ITableColumn,
+    ITables,
+    IWidthInTableSize,
+} from '../../../types/interfaces/i-document-data';
 import type { IRetainAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType, NumberUnitType, TableSizeType } from '../../../types/interfaces/i-document-data';

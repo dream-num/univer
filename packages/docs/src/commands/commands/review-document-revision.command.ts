@@ -15,7 +15,14 @@
  */
 
 import type { DocumentDataModel, ICommand, IDocumentRevisionAuthor } from '@univerjs/core';
-import { CommandType, generateRandomId, ICommandService, IUniverInstanceService, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import {
+    CommandType,
+    generateRandomId,
+    ICommandService,
+    IUniverInstanceService,
+    UniverInstanceType,
+    UserManagerService,
+} from '@univerjs/core';
 import type { IDocumentReviewSubmission } from '../../services/doc-review.service';
 import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { buildDocumentReviewActions, REVIEW_DOCUMENT_REVISION_COMMAND_ID } from '../../services/doc-review.service';

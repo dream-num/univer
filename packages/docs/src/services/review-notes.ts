@@ -14,8 +14,24 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, IDocumentNote, IDocumentRevisionAuthor, ITextRange, JSONXActions, TextXAction } from '@univerjs/core';
-import { CustomRangeType, getBodySliceForTextXAction, getRevisionUpdates, JSON1, JSONX, TextXActionType, trackDocumentTextActions, validateDocumentStructure } from '@univerjs/core';
+import type {
+    IDocumentData,
+    IDocumentNote,
+    IDocumentRevisionAuthor,
+    ITextRange,
+    JSONXActions,
+    TextXAction,
+} from '@univerjs/core';
+import {
+    CustomRangeType,
+    getBodySliceForTextXAction,
+    getRevisionUpdates,
+    JSON1,
+    JSONX,
+    TextXActionType,
+    trackDocumentTextActions,
+    validateDocumentStructure,
+} from '@univerjs/core';
 
 /** A new note belongs to its one inline reference. Only the body command may create the resource. */
 export function getReviewNoteResources(snapshot: IDocumentData, segmentId: string, actions: JSONXActions, edit: TextXAction[], ranges: ITextRange[], compound: boolean) {

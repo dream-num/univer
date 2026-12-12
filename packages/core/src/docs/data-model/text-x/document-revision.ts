@@ -30,12 +30,26 @@ import { CustomRangeType } from '../../../types/interfaces/i-document-data';
 import { getRemovableInsertionSpans } from '../revision-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
-import { getParagraphSplitByInsert, hasParagraphContainerBoundary, RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
+import {
+    getParagraphSplitByInsert,
+    hasParagraphContainerBoundary,
+    RESTORE_INSERTED_PARAGRAPH_IDS,
+} from './apply-utils/common';
 import { decideCompetingBlockSettings } from './block-setting-revision';
 import { captureReferenceUpdates, rejectFieldCodeEdit, updateReviewedFieldCaches } from './field-code-revision';
-import { captureFormatChanges, continueFormatRevision, rebaseFollowingFormats, restoreFormatActions } from './format-revision';
+import {
+    captureFormatChanges,
+    continueFormatRevision,
+    rebaseFollowingFormats,
+    restoreFormatActions,
+} from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
-import { appendRevisionUpdates, captureDocumentRevisionAnchors, rememberRevisionDeleteBody, revisionPositionMap } from './revision-update';
+import {
+    appendRevisionUpdates,
+    captureDocumentRevisionAnchors,
+    rememberRevisionDeleteBody,
+    revisionPositionMap,
+} from './revision-update';
 import { getDeletedCellControlEffect } from './table-format-revision';
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';

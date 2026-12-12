@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import { createDocumentModelWithStyle, DocumentFlavor, Injector, LocaleType, SpacingRule } from '@univerjs/core';
+import {
+    createDocumentModelWithStyle,
+    CustomRangeType,
+    DocumentFlavor,
+    Injector,
+    LocaleType,
+    PresetListType,
+    SpacingRule,
+} from '@univerjs/core';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocLayoutStepResult } from '../protocol';
@@ -25,7 +33,7 @@ const MOUNT = { unitId: 'scheduling', mountId: 'view', mountEpoch: 1, viewportEp
 const VIEWPORT = { startPageIndex: 0, endPageIndex: 4 };
 const LIMITS = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
 
-async function openDocument() {
+async function openDocument(numberedHeader = false) {
     const injector = new Injector();
     const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
     const content = Array.from({ length: 135 }, (_, index) => `Paragraph ${index}: text for pagination.\r`).join('');
@@ -44,6 +52,29 @@ async function openDocument() {
         paragraphId: String(index),
         paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 42 },
     }));
+    if (numberedHeader) {
+        snapshot.documentStyle.defaultHeaderId = 'header';
+        snapshot.headers = {
+            header: {
+                headerId: 'header',
+                body: {
+                    dataStream: '\u001F9\u001E\r\n',
+                    paragraphs: [{
+                        paragraphId: 'numbered',
+                        startIndex: 3,
+                        bullet: { listType: PresetListType.ORDER_LIST, listId: 'list', nestingLevel: 0 },
+                    }],
+                    customRanges: [{
+                        rangeType: CustomRangeType.FIELD,
+                        rangeId: 'count',
+                        startIndex: 0,
+                        endIndex: 2,
+                        properties: { fieldType: 'NUMPAGES' },
+                    }],
+                },
+            },
+        };
+    }
     model.dispose();
     onTestFinished(() => {
         runtime.dispose();
@@ -141,6 +172,36 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
         expect(batched.steps).toBeLessThan(baseline.steps);
         expect(batched.largestPublication).toBeGreaterThan(baseline.largestPublication);
         expect(batched.geometry).toBe(baseline.geometry);
+    });
+
+    it('keeps computing provisional page counts until a field retry can publish or its budget expires', async () => {
+        const { runtime, firstStep } = await openDocument(true);
+        const request = {
+            ...MOUNT,
+            generation: firstStep.progress.generation,
+            materializedPageRange: VIEWPORT,
+            publicationLimits: LIMITS,
+            budgetMs: 10_000,
+        };
+        let result = firstStep;
+        const pages: number[] = [];
+        for (let i = 0; i < 200 && !result.progress.complete; i++) {
+            const revision = result.progress.paginationRevision;
+            const started = performance.now();
+            result = await runtime.stepLayout(request);
+            expect(result.progress.cancelled).toBe(false);
+            if (revision !== result.progress.paginationRevision) {
+                pages.length = 0;
+            } else if (!result.publication && revision) {
+                expect(performance.now() - started).toBeGreaterThanOrEqual(request.budgetMs);
+            }
+            if (result.publication?.kind === 'page') {
+                pages.push(...result.publication.pages.map(({ pageIndex }) => pageIndex));
+            }
+        }
+        expect(result.progress.complete).toBe(true);
+        expect(result.progress.paginationRevision).toBeGreaterThan(0);
+        expect(pages).toEqual(Array.from({ length: result.progress.pageCount }, (_, index) => index));
     });
 
     it('keeps computed pages private until publication and discards a superseded batch', async () => {

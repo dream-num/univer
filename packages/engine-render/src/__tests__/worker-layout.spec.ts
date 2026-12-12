@@ -3050,6 +3050,43 @@ describe('worker document layout session', () => {
         localeService.dispose();
     });
 
+    it('delivers a confirmed page even if the last slice only extended the unfinished next page', () => {
+        mockWorkerCanvas();
+        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC\rD', {
+            body: {
+                paragraphs: [
+                    { startIndex: 1, paragraphId: 'a' },
+                    { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    { startIndex: 5, paragraphId: 'c' },
+                    { startIndex: 7, paragraphId: 'd' },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, injector.get(LocaleService));
+        try {
+            const generation = session.start({ reason: 'initial' });
+            const range = { startPageIndex: 0, endPageIndex: 0 };
+            const limits = { maxMaterializedPages: 1, maxPlaceholderPages: 4 };
+            let progress = session.advance(generation, 0);
+            for (let slice = 0; slice < 10 && !progress.didPublish && !progress.complete; slice++) {
+                progress = session.advance(generation, 0);
+            }
+            expect(progress.publishedPageCount).toBe(1);
+            const last = session.advance(generation, 0);
+            expect(last.didPublish).toBe(false);
+            expect(session.shouldPublishPaginatedBatch(last, range, limits)).toBe(true);
+            expect(session.getPage(0)).toBeNull();
+            const result = session.collectPublication(last, range, limits);
+            expect(result.publication).toMatchObject({ kind: 'page', pages: [{ pageIndex: 0 }] });
+            expect(session.getPage(0)?.pageIndex).toBe(0);
+            expect(session.getPage(1)).toBeNull();
+        } finally {
+            session.dispose();
+            injector.dispose();
+        }
+    });
+
     it('caps materialized and offscreen pages independently and drains the remaining stable pages in order', () => {
         mockWorkerCanvas();
         const model = createDocumentModelWithStyle('Text on another page.\r'.repeat(240), {});

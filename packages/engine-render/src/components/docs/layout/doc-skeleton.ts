@@ -4242,6 +4242,41 @@ export class DocumentSkeleton extends Skeleton {
         return this._stepIncrementalLayout(generation, 0, false, Number.POSITIVE_INFINITY);
     }
 
+    private _canPublishLayout(state: IIncrementalLayoutState, publishPriority: boolean): boolean {
+        // Page-field retries are provisional until pagination and printed labels converge.
+        return !state.cancelled && (state.complete || (state.ctx.fieldCountCandidates == null &&
+            (publishPriority || state.reason !== 'edit' || state.priorityAnchor == null || state.anchorPublished)));
+    }
+
+    /**
+     * Stable prefix available to the Worker without advancing either publication cursor.
+     * @internal
+     */
+    getPublishablePageCount(generation: number): number {
+        const state = this._activeLayout;
+        if (state == null || state.generation !== generation || state.mode !== 'paginated' || state.cancelled) {
+            return 0;
+        }
+        const pageCount = state.ctx.skeleton.pages.length;
+        if (state.complete) {
+            return pageCount;
+        }
+        // A warm reference pass can publish its anchor, but must hold the provisional suffix.
+        if (!this._canPublishLayout(state, false) ||
+            (state.reason === 'edit' && state.retainReferenceCheckpoint && state.referencePagination)) {
+            return state.lastPublishedPageCount;
+        }
+        const finalCaretPageReady = state.interactionWindowComplete &&
+            state.sectionIndex >= state.ctx.viewModel.getChildren().length;
+        return finalCaretPageReady
+            ? pageCount
+            : Math.max(
+                state.lastPublishedPageCount,
+                pageCount - 1,
+                state.interactionPageComplete ? state.priorityPageIndex + 1 : 0
+            );
+    }
+
     private _stepIncrementalLayout(
         generation: number,
         budgetMs: number,
@@ -4345,27 +4380,10 @@ export class DocumentSkeleton extends Skeleton {
             state.priorityPageIndex + 1,
             currentPriorityPageIndex + 1
         );
-        const finalCaretPageReady = state.mode === 'paginated' && state.interactionWindowComplete &&
-            state.sectionIndex >= state.ctx.viewModel.getChildren().length;
-        const stableComputedPageCount = state.complete || finalCaretPageReady
-            ? pageCount
-            : Math.max(
-                Math.max(0, pageCount - 1),
-                state.interactionPageComplete ? state.priorityPageIndex + 1 : 0
-            );
-        // Continuous layout merges its internal page fragments into a single published page.
-        // During a warm field pass, Main already has the previous canonical pages.
-        // The edited anchor can publish immediately. Drain subsequent pages once
-        // their field text has converged, avoiding a second provisional suffix.
-        const hasStablePageToPublish = state.mode === 'paginated' &&
-            !(state.reason === 'edit' && state.retainReferenceCheckpoint && state.referencePagination && !state.complete) &&
-            stableComputedPageCount > state.lastPublishedPageCount;
+        const publishablePageCount = this.getPublishablePageCount(generation);
+        const hasStablePageToPublish = publishablePageCount > state.lastPublishedPageCount;
         const hasStableBlockToPublish = state.mode === 'continuous' &&
             state.processedBlockCount > state.lastPublishedBlockCount;
-        const suppressPreAnchorPublication =
-            state.reason === 'edit' &&
-            state.priorityAnchor != null &&
-            !state.anchorPublished;
         const publishedPageCount = state.mode === 'continuous'
             ? pageCount
             : state.complete
@@ -4376,14 +4394,11 @@ export class DocumentSkeleton extends Skeleton {
                         : Math.min(pageCount, state.lastPublishedPageCount + 1)
                 : shouldPublishPriority
                     ? Math.max(state.lastPublishedPageCount, priorityPublishedPageCount)
-                    : Math.min(stableComputedPageCount, state.lastPublishedPageCount + 1);
+                    : Math.min(publishablePageCount, state.lastPublishedPageCount + 1);
         let didPublish = false;
         let didPublishAnchor = false;
         if (
-            !state.cancelled &&
-            // Page-field retries are provisional until pagination and printed labels converge.
-            (state.ctx.fieldCountCandidates == null || state.complete) &&
-            (!suppressPreAnchorPublication || shouldPublishPriority || state.complete) &&
+            this._canPublishLayout(state, shouldPublishPriority) &&
             (shouldPublishPriority || state.complete || hasStablePageToPublish || (
                 hasStableBlockToPublish && this._isContinuousPublicationReady(state)
             ))

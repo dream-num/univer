@@ -15,7 +15,7 @@
  */
 
 import type { IDocumentBody, IDocumentData } from '@univerjs/core';
-import type { Editor, IKeyboardEventConfig } from '@univerjs/docs-ui';
+import type { Editor, IKeyboardEventConfig, IReplaceSelectionCommandParams } from '@univerjs/docs-ui';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import {
     BuildTextUtils,
@@ -24,6 +24,7 @@ import {
     getBodySlice,
     ICommandService,
     LocaleService,
+    Quantity,
     RichTextBuilder,
     Tools,
     UniverInstanceType,
@@ -34,16 +35,20 @@ import {
     DeleteLeftCommand,
     DeleteRightCommand,
     IEditorService,
+    ReplaceSelectionCommand,
     RichTextEditor,
 } from '@univerjs/docs-ui';
-import { KeyCode, useDependency } from '@univerjs/ui';
+import { ComponentManager, KeyCode, useDependency } from '@univerjs/ui';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../locale/types';
+import type { IThreadCommentEditorToolsProps } from './thread-comment-host';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { focusThreadCommentEditor } from './thread-comment-editor/util';
+import { THREAD_COMMENT_EDITOR_TOOLS_COMPONENT } from './thread-comment-host';
 
 export interface IThreadCommentEditorProps {
     id?: string;
+    threadId?: string;
     isNewThread?: boolean;
     comment?: Pick<IThreadComment, 'attachments' | 'text' | 'mentions'>;
     onSave?: (comment: Pick<IThreadComment, 'attachments' | 'text'>) => boolean | void | Promise<boolean | void>;
@@ -89,6 +94,22 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
     const mountedRef = useRef(true);
+    const components = useDependency(ComponentManager, Quantity.OPTIONAL);
+    const ToolsComponent: React.ComponentType<IThreadCommentEditorToolsProps> | undefined = components?.get(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT);
+    const [selectedAttachments, setSelectedAttachments] = useState<string[]>();
+    const attachments = selectedAttachments ?? comment?.attachments;
+    const [pending, setPending] = useState(false);
+    const pendingRef = useRef(false);
+    const [draft, setDraft] = useState(0);
+    const activeDraftRef = useRef(0);
+    const resetDraft = () => {
+        activeDraftRef.current += 1;
+        setDraft(activeDraftRef.current);
+        setSelectedAttachments(undefined);
+        pendingRef.current = false;
+        setPending(false);
+    };
+    const acceptsToolChange = () => mountedRef.current && draft === activeDraftRef.current && !submittingRef.current;
     const editorService = useDependency(IEditorService);
     const editorRef = useRef<Editor>(null);
     const restoreFocusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -170,9 +191,32 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
         },
     }));
 
+    const insertText = async (text: string): Promise<boolean> => {
+        const editor = editorRef.current;
+        if (!editor || !text || !acceptsToolChange()) {
+            return false;
+        }
+
+        focusThreadCommentEditor(editorService, editorId, editor);
+        const end = Math.max(0, (editor.getDocumentData().body?.dataStream.length ?? 2) - 2);
+        const selection = editor.getSelectionRanges()[0] ?? { startOffset: end, endOffset: end, collapsed: true };
+
+        const inserted = await commandService.executeCommand<IReplaceSelectionCommandParams>(ReplaceSelectionCommand.id, {
+            unitId: editorId,
+            segmentId: '',
+            selection,
+            body: { dataStream: text },
+        });
+        if (inserted && acceptsToolChange()) {
+            setCanSubmit(BuildTextUtils.transform.getPlainText(editor.getDocumentData().body?.dataStream ?? ''));
+            setEditing(true);
+        }
+        return inserted;
+    };
+
     const handleSave = async () => {
         const currentEditor = editorRef.current;
-        if (!currentEditor || submittingRef.current) {
+        if (!currentEditor || submittingRef.current || pendingRef.current) {
             return;
         }
 
@@ -182,6 +226,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
         try {
             const success = await onSave?.({
                 ...comment,
+                ...(attachments !== undefined && { attachments }),
                 text: newText!,
             });
             if (success === false) {
@@ -195,6 +240,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             currentEditor.blur();
             currentEditor.replaceText('', false);
             currentEditor.setSelectionRanges([], false);
+            resetDraft();
             setCanSubmit('');
             setEditing(false);
         } catch {
@@ -262,6 +308,36 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                     }}
                 />
             </div>
+            {ToolsComponent && (
+                <div onClick={(event) => event.stopPropagation()}>
+                    <ToolsComponent
+                        key={draft}
+                        unitId={unitId}
+                        subUnitId={props.subUnitId}
+                        threadId={props.threadId}
+                        commentId={id}
+                        editorId={editorId}
+                        attachments={attachments ?? []}
+                        onAttachmentsChange={(ids) => {
+                            if (acceptsToolChange()) {
+                                setSelectedAttachments([...ids]);
+                                setEditing(true);
+                            }
+                        }}
+                        insertText={insertText}
+                        setPending={(value) => {
+                            if (acceptsToolChange()) {
+                                pendingRef.current = value;
+                                setPending(value);
+                                if (value) {
+                                    setEditing(true);
+                                }
+                            }
+                        }}
+                        submitting={submitting}
+                    />
+                </div>
+            )}
             {editing
                 ? (
                     <ActionRowComponent
@@ -275,6 +351,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                                 currentEditor?.blur();
                                 currentEditor?.replaceText('', false);
                                 currentEditor?.setSelectionRanges([], false);
+                                resetDraft();
                                 setCanSubmit('');
                                 onCancel?.();
                                 setEditing(false);
@@ -286,7 +363,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                         <Button
                             type="button"
                             variant="primary"
-                            disabled={!canSubmit || submitting}
+                            disabled={(!canSubmit && !(ToolsComponent && attachments?.length)) || submitting || pending}
                             onClick={handleSave}
                         >
                             {localeService.t<LocaleKey>(id ? 'thread-comment-ui.editor.save' : createLabel)}
@@ -296,4 +373,17 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                 : null}
         </div>
     );
+});
+
+/**
+ * Register a host editor with FUniver.registerComponent before opening a comment view.
+ * Forward the reply ref and pass the supplied props when wrapping ThreadCommentEditor.
+ */
+export const THREAD_COMMENT_EDITOR_COMPONENT = 'ThreadCommentEditor';
+
+export const ThreadCommentEditorSlot = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>((props, ref) => {
+    const components = useDependency(ComponentManager);
+    const EditorComponent: typeof ThreadCommentEditor = components.get(THREAD_COMMENT_EDITOR_COMPONENT)
+        ?? ThreadCommentEditor;
+    return <EditorComponent {...props} ref={ref} />;
 });

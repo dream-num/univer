@@ -22,6 +22,7 @@ import type {
     IDocumentData,
     Nullable,
 } from '@univerjs/core';
+import type { IReplaceSelectionCommandParams } from '@univerjs/docs-ui';
 import type { ISuccinctDocRangeParam, ITextRangeWithStyle } from '@univerjs/engine-render';
 import type { IShortcutItem } from '@univerjs/ui';
 import type { FormEvent } from 'react';
@@ -46,15 +47,17 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import { IEditorService } from '@univerjs/docs-ui';
-import { IShortcutService, ISidebarService, KeyCode, RediContext } from '@univerjs/ui';
+import { IEditorService, ReplaceSelectionCommand } from '@univerjs/docs-ui';
+import { ComponentManager, IShortcutService, ISidebarService, KeyCode, RediContext } from '@univerjs/ui';
 import { act, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { IThreadCommentEditorToolsProps } from '../thread-comment-host';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
+import { THREAD_COMMENT_EDITOR_TOOLS_COMPONENT } from '../thread-comment-host';
 import { ThreadCommentEditor } from '../ThreadCommentEditor';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -477,6 +480,96 @@ describe('ThreadCommentEditor', () => {
         testInjectors.splice(0).forEach((injector) => injector.dispose());
         root = undefined;
         container = undefined;
+    });
+
+    it('submits ordered attachments without text, retains failed saves and ignores a previous draft', async () => {
+        const bed = createEditorTestBed();
+        const saved: Array<string[] | undefined> = [];
+        let finishUpload: () => void = () => {
+            throw new Error('No upload started');
+        };
+        function Tools(props: IThreadCommentEditorToolsProps) {
+            return (
+                <button
+                    type="button"
+                    onClick={() => {
+                        props.setPending(true);
+                        finishUpload = () => {
+                            props.onAttachmentsChange(['video', 'image']);
+                            props.setPending(false);
+                        };
+                    }}
+                >
+                    {props.attachments.join(',') || 'Attach'}
+                </button>
+            );
+        }
+        bed.injector.add([ComponentManager]);
+        bed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, Tools);
+        const rendered = renderEditor(
+            bed.injector,
+            <ThreadCommentEditor
+                unitId="unit"
+                subUnitId="sheet"
+                type={UniverInstanceType.UNIVER_SHEET}
+                editorId={EDITOR_ID}
+                onSave={(comment) => {
+                    saved.push(comment.attachments);
+                    return saved.length > 1;
+                }}
+            />
+        );
+        root = rendered.root;
+        container = rendered.container;
+        act(() => getButton(container!, 'Attach').click());
+        expect(getButton(container, REPLY_LABEL).disabled).toBe(true);
+        act(finishUpload);
+        expect(getButton(container, REPLY_LABEL).disabled).toBe(false);
+        await act(async () => getButton(container!, REPLY_LABEL).click());
+        expect(getButton(container, 'video,image')).toBeDefined();
+        await act(async () => getButton(container!, REPLY_LABEL).click());
+        expect(saved).toEqual([['video', 'image'], ['video', 'image']]);
+        act(finishUpload);
+        expect(getButton(container, 'Attach')).toBeDefined();
+        expect(container.textContent).not.toContain(REPLY_LABEL);
+    });
+
+    it('inserts host emoji through the targeted editor selection command', async () => {
+        const bed = createEditorTestBed();
+        let inserted: IReplaceSelectionCommandParams | undefined;
+        const replace: ICommand<IReplaceSelectionCommandParams> = {
+            id: ReplaceSelectionCommand.id,
+            type: ReplaceSelectionCommand.type,
+            handler: (_accessor, params) => {
+                inserted = params;
+                return true;
+            },
+        };
+        bed.commandService.registerCommand(replace);
+        function Tools(props: IThreadCommentEditorToolsProps) {
+            return <button type="button" onClick={() => props.insertText('😄')}>Emoji</button>;
+        }
+        bed.injector.add([ComponentManager]);
+        bed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, Tools);
+        const rendered = renderEditor(
+            bed.injector,
+            <ThreadCommentEditor unitId="unit" subUnitId="sheet" type={UniverInstanceType.UNIVER_SHEET} editorId={EDITOR_ID} />
+        );
+        root = rendered.root;
+        container = rendered.container;
+        const record = TestState.records.get(EDITOR_ID)!;
+        record.data.body = body('A B\r\n');
+        record.selections = [{ startOffset: 1, endOffset: 2, collapsed: false }];
+        await act(async () => getButton(container!, 'Emoji').click());
+        expect(inserted).toMatchObject({
+            unitId: EDITOR_ID,
+            selection: { startOffset: 1, endOffset: 2 },
+            segmentId: '',
+            body: { dataStream: '😄' },
+        });
+        record.selections = [];
+        await act(async () => getButton(container!, 'Emoji').click());
+        expect(inserted?.selection).toMatchObject({ startOffset: 3, endOffset: 3, collapsed: true });
     });
 
     it('enters editing mode from an inserted reply and keeps action buttons out of outer form submission', () => {

@@ -39,15 +39,18 @@ import {
     ThreadCommentModel,
     UpdateCommentCommand,
 } from '@univerjs/thread-comment';
-import { UI_PLUGIN_CONFIG_KEY, useConfigValue, useDependency, useEvent, useObservable, UserInfo } from '@univerjs/ui';
+import { ComponentManager, UI_PLUGIN_CONFIG_KEY, useConfigValue, useDependency, useEvent, useObservable, UserInfo } from '@univerjs/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { debounceTime, map, of, startWith } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
-import type { IThreadCommentEditorInstance } from './ThreadCommentEditor';
+import type { IThreadCommentItemFooterProps, IThreadCommentLinkProps } from './thread-comment-host';
+import type { IThreadCommentEditorInstance, ThreadCommentEditor } from './ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../commands/operations/comment.operations';
 import { transformDocument2TextNodes, transformTextNodes2Document } from './thread-comment-editor/util';
+import { THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT } from './thread-comment-host';
+import { renderCommentLinks } from './thread-comment-link';
 import { getThreadCommentEditorId } from './thread-comment-tree/util';
-import { ThreadCommentEditor } from './ThreadCommentEditor';
+import { ThreadCommentEditorSlot } from './ThreadCommentEditor';
 
 export enum ThreadCommentTreeLocation {
     CELL = 'CELL',
@@ -112,9 +115,18 @@ function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
     const users = useDependency(UserManagerService);
     useObservable(users.userChange$);
     const user = target && users.getUser(target.personId);
-    const text = target && transformDocument2TextNodes(target.text)
-        .map((paragraph) => paragraph.map((node) => node.type === 'mention' ? node.content.label : node.content).join(''))
-        .join(' ');
+    const components = useDependency(ComponentManager);
+    const Link: React.ComponentType<IThreadCommentLinkProps> | undefined = components.get(THREAD_COMMENT_LINK_COMPONENT);
+    const text = target && transformDocument2TextNodes(target.text).map((paragraph, index) => [
+        index ? ' ' : '',
+        paragraph.map((node, key) => {
+            if (node.type === 'mention') {
+                return node.content.label;
+            }
+            const { unitId, subUnitId, threadId } = target;
+            return Link ? renderCommentLinks(node, Link, { unitId, subUnitId, threadId, commentId: id }, key) : node.content;
+        }),
+    ]);
 
     return (
         <blockquote
@@ -137,7 +149,8 @@ function ReplyPreview({ id, target, onClear }: IReplyPreviewProps) {
                                 }}
                                 part="name"
                             />
-                            {text && ` · ${text}`}
+                            {target.text.dataStream.trim() && ' · '}
+                            {text}
                         </>
                     )
                     : localeService.t<LocaleKey>('thread-comment-ui.item.deletedComment')}
@@ -190,7 +203,11 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const authzService = useDependency(IThreadCommentAuthzService);
     const canEdit = authzService.canWrite('update', item);
     const canDelete = authzService.canWrite('delete', item);
-    const canReply = !props.hideReply && authzService.canWrite('reply', item);
+    const canReply = authzService.canWrite('reply', item);
+    const components = useDependency(ComponentManager);
+    const Footer: React.ComponentType<IThreadCommentItemFooterProps> | undefined = components.get(THREAD_COMMENT_ITEM_FOOTER_COMPONENT);
+    const Link: React.ComponentType<IThreadCommentLinkProps> | undefined = components.get(THREAD_COMMENT_LINK_COMPONENT);
+    const linkContext = { unitId, subUnitId, threadId: item.threadId, commentId: item.id };
     const [showReply, setShowReply] = useState(false);
     const uiConfig = useConfigValue<IUniverUIConfig>(UI_PLUGIN_CONFIG_KEY);
     const avatarFallback = uiConfig?.avatarFallback;
@@ -268,7 +285,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                             <UserInfo user={userInfo} context={userContext} part="name" />
                         </div>
                         <div>
-                            {(resolved || !canReply)
+                            {(resolved || props.hideReply || !canReply)
                                 ? null
                                 : (
                                     showReply
@@ -388,6 +405,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                     <EditorComponent
                         type={type}
                         id={item.id}
+                        threadId={item.threadId}
                         comment={item}
                         onCancel={() => onEditingChange?.(false)}
                         autoFocus
@@ -403,7 +421,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                                     payload: {
                                         commentId: item.id,
                                         text,
-                                        attachments,
+                                        ...(attachments !== undefined && attachments !== item.attachments && { attachments }),
                                     },
                                 } as IUpdateCommentCommandParams
                             );
@@ -434,11 +452,18 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                                         const key = offset;
                                         offset += node.type === 'mention' ? node.content.label.length : node.content.length;
 
+                                        if (Link && node.type !== 'mention') {
+                                            return renderCommentLinks(node, Link, linkContext, key);
+                                        }
                                         switch (node.type) {
                                             case 'mention':
                                                 return (
                                                     <span className="univer-text-primary-600" key={key}>
-                                                        {node.content.label}
+                                                        <UserInfo
+                                                            part="name"
+                                                            user={{ userId: node.content.id, name: node.content.label }}
+                                                            context={{ ...userContext, scene: 'comment-mention' }}
+                                                        />
                                                         {' '}
                                                     </span>
                                                 );
@@ -469,6 +494,17 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                         })}
                     </div>
                 )}
+            {!editing && Footer && (
+                <Footer
+                    unitId={unitId}
+                    subUnitId={subUnitId}
+                    threadId={item.threadId}
+                    commentId={item.id}
+                    attachments={item.attachments ?? []}
+                    canReply={!resolved && canReply}
+                    resolved={Boolean(resolved)}
+                />
+            )}
         </div>
     );
 };
@@ -497,7 +533,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
         style,
         full,
         DropdownComponent = Dropdown,
-        EditorComponent = ThreadCommentEditor,
+        EditorComponent = ThreadCommentEditorSlot,
     } = props;
     const threadCommentModel = useDependency(ThreadCommentModel);
     const [isHover, setIsHover] = useState(false);
@@ -784,7 +820,8 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         />
                     )}
                     <EditorComponent
-                        key={`${autoFocus}`}
+                        key={`${threadCommentEditorId}-${autoFocus}`}
+                        threadId={comments?.root.threadId}
                         ref={editorRef}
                         isNewThread={!comments}
                         type={type}

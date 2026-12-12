@@ -16,9 +16,11 @@
 
 import type { ICommand } from '@univerjs/core';
 import { CommandType, ICommandService } from '@univerjs/core';
+import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult } from '../../types/comment-reaction';
 import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
 import type { IUpdateCommentPayload } from '../mutations/comment.mutation';
 import { ThreadCommentModel } from '../../models/thread-comment.model';
+import { ThreadCommentReactionService } from '../../services/comment-reactions.service';
 import { IThreadCommentDataSourceService } from '../../services/tc-datasource.service';
 import {
     AddCommentMutation,
@@ -108,6 +110,17 @@ export const AddCommentCommand: ICommand<IAddCommentCommandParams> = {
     },
 };
 
+export const SetCommentReactionCommand: ICommand<ISetThreadCommentReactionOptions, IThreadCommentReactionResult> = {
+    id: 'thread-comment.command.set-comment-reaction',
+    type: CommandType.COMMAND,
+    handler(accessor, options) {
+        if (!options) {
+            throw new TypeError('A comment reaction target is required.');
+        }
+        return accessor.get(ThreadCommentReactionService).set(options);
+    },
+};
+
 export interface IUpdateCommentCommandParams {
     unitId: string;
     subUnitId: string;
@@ -141,7 +154,8 @@ export const UpdateCommentCommand: ICommand<IUpdateCommentCommandParams> = {
         const success = await dataSourceService.updateComment({
             ...currentComment,
             ...payload,
-        });
+            attachments: payload.attachments ?? currentComment.attachments,
+        }, { attachments: payload.attachments });
 
         if (
             !success

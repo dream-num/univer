@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
 import { MobileActionRowGroup } from '@univerjs/design';
 import { forwardRef } from 'react';
-import { ThreadCommentEditor } from '../ThreadCommentEditor';
+import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
+import { ThreadCommentEditorSlot } from '../ThreadCommentEditor';
 
 export const MobileThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThreadCommentEditorProps>(
-    (props, ref) => <ThreadCommentEditor {...props} ref={ref} ActionRowComponent={MobileActionRowGroup} />
+    (props, ref) => <ThreadCommentEditorSlot {...props} ref={ref} ActionRowComponent={MobileActionRowGroup} />
 );

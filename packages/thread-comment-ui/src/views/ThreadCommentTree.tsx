@@ -406,7 +406,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                         unitId={unitId}
                         subUnitId={subUnitId}
                         editorId={threadCommentEditorId}
-                        onSave={async ({ text, attachments }) => {
+                        onSave={async ({ text, attachments }, isCurrentDraft) => {
                             const success = await commandService.executeCommand(
                                 UpdateCommentCommand.id,
                                 {
@@ -419,7 +419,7 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
                                     },
                                 } as IUpdateCommentCommandParams
                             );
-                            if (success) {
+                            if (success && isCurrentDraft?.() !== false) {
                                 onEditingChange?.(false);
                             }
                             return success;
@@ -823,7 +823,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                         unitId={unitId}
                         subUnitId={subUnitId}
                         editorId={threadCommentEditorId}
-                        onSave={async ({ text, attachments }) => {
+                        onSave={async ({ text, attachments }, isCurrentDraft) => {
                             const composer = composerRef.current;
                             const created = new Date();
                             const comment: IThreadComment = {
@@ -851,7 +851,7 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
                                 } as IAddCommentCommandParams
                             );
                             // A different draft may have opened while the host or data source saved this one.
-                            if (success && composer && composer === composerRef.current) {
+                            if (success && composer && composer === composerRef.current && isCurrentDraft?.() !== false) {
                                 setSelectedReply((current) => current === selectedReply ? undefined : current);
                                 if (!handled && scrollerRef.current) {
                                     scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight;

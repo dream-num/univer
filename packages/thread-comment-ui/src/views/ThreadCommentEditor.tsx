@@ -51,7 +51,8 @@ export interface IThreadCommentEditorProps {
     threadId?: string;
     isNewThread?: boolean;
     comment?: Pick<IThreadComment, 'attachments' | 'text' | 'mentions'>;
-    onSave?: (comment: Pick<IThreadComment, 'attachments' | 'text'>) => boolean | void | Promise<boolean | void>;
+    /** Check isCurrentDraft before closing or clearing a composer after an asynchronous save. */
+    onSave?: (comment: Pick<IThreadComment, 'attachments' | 'text'>, isCurrentDraft?: () => boolean) => boolean | void | Promise<boolean | void>;
     onCancel?: () => void;
     autoFocus?: boolean;
     unitId: string;
@@ -113,6 +114,7 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const editorService = useDependency(IEditorService);
     const editorRef = useRef<Editor>(null);
     const restoreFocusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const replyRevisionRef = useRef(0);
     const replyPrefixRef = useRef<IReplyPrefix | undefined>(undefined);
     const rootEditorId = type === UniverInstanceType.UNIVER_DOC ? DOCS_NORMAL_EDITOR_UNIT_ID_KEY : unitId;
     const [canSubmit, setCanSubmit] = useState(() => (
@@ -158,6 +160,8 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
             if (!editorRef.current) {
                 return;
             }
+            // Two reply targets can share an author and identical text.
+            replyRevisionRef.current += 1;
             // A reply button is outside the editor, but it keeps the draft focused.
             clearTimeout(restoreFocusTimerRef.current);
             focusThreadCommentEditor(editorService, editorId, editorRef.current);
@@ -221,6 +225,10 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
         }
 
         const newText = Tools.deepClone(currentEditor.getDocumentData().body);
+        const submittedReply = replyRevisionRef.current;
+        const isCurrentDraft = () => mountedRef.current && currentEditor === editorRef.current &&
+            draft === activeDraftRef.current && submittedReply === replyRevisionRef.current &&
+            Tools.diffValue(newText, currentEditor.getDocumentData().body);
         submittingRef.current = true;
         setSubmitting(true);
         try {
@@ -228,11 +236,8 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                 ...comment,
                 ...(attachments !== undefined && { attachments }),
                 text: newText!,
-            });
-            if (success === false) {
-                return;
-            }
-            if (!mountedRef.current || draft !== activeDraftRef.current) {
+            }, isCurrentDraft);
+            if (success === false || !isCurrentDraft()) {
                 return;
             }
 

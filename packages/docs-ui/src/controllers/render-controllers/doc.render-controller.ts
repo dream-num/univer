@@ -1337,7 +1337,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     true,
                     retryFullWorkerPublication
                 ),
-                getMaterializedPageRange: () => this._getPageViewport(skeleton, undefined, true)?.range,
+                getMaterializedPageRange: () => this._resolveWorkerPrefetchPageRange(skeleton),
                 onComplete: () => {
                     if (layoutRequestId === this._layoutRequestId) {
                         this._pendingWorkerEditBatch = null;
@@ -1630,11 +1630,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         };
     }
 
-    private _getPageViewport(
+    private _resolveViewportPageWindow(
         skeleton: DocumentSkeleton,
-        publishedPageCount?: number,
-        includeUnpublished = false
-    ): { range: IDocumentLayoutPageRange; drawEndPageIndex: number } | undefined {
+        publishedPageCount?: number
+    ): { startPageIndex: number; currentEndPageIndex: number; prefetchEndPageIndex: number; drawEndPageIndex: number } | undefined {
         if (this._context.unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
             return undefined;
         }
@@ -1667,14 +1666,45 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
         pageIndex = Math.max(0, Math.min(pageIndex, availablePageCount - 1));
         const preferredStart = Math.max(0, pageIndex - 1);
-        const preferredEnd = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
-        const range = {
+        const prefetchEndPageIndex = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
+        return {
             // Include the same existing pages in the Worker packet that Main
             // will need, even when the Worker can also publish new pages ahead.
             startPageIndex: Math.min(preferredStart, Math.max(0, availablePageCount - MATERIALIZED_PAGE_WINDOW_SIZE)),
-            endPageIndex: includeUnpublished ? preferredEnd : Math.min(preferredEnd, availablePageCount - 1),
+            currentEndPageIndex: Math.min(prefetchEndPageIndex, availablePageCount - 1),
+            prefetchEndPageIndex,
+            drawEndPageIndex,
         };
-        return { range, drawEndPageIndex };
+    }
+
+    private _getPageViewport(
+        skeleton: DocumentSkeleton,
+        publishedPageCount?: number
+    ): { range: IDocumentLayoutPageRange; drawEndPageIndex: number } | undefined {
+        const window = this._resolveViewportPageWindow(skeleton, publishedPageCount);
+        if (window == null) {
+            return undefined;
+        }
+        return {
+            range: {
+                startPageIndex: window.startPageIndex,
+                endPageIndex: window.currentEndPageIndex,
+            },
+            drawEndPageIndex: window.drawEndPageIndex,
+        };
+    }
+
+    private _resolveWorkerPrefetchPageRange(
+        skeleton: DocumentSkeleton
+    ): IDocumentLayoutPageRange | undefined {
+        const window = this._resolveViewportPageWindow(skeleton);
+        if (window == null) {
+            return undefined;
+        }
+        return {
+            startPageIndex: window.startPageIndex,
+            endPageIndex: window.prefetchEndPageIndex,
+        };
     }
 
     private _queueMaterializedPageRange(range: IDocumentLayoutPageRange): void {

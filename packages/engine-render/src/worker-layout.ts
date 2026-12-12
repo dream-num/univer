@@ -58,6 +58,12 @@ export interface IDocumentLayoutPublicationLimits {
     maxPlaceholderPages?: number;
 }
 
+interface ICompletionPublicationLimits {
+    maxMaterializedPages: number;
+    maxPlaceholderPages: number;
+    stopAfterQuota?: boolean;
+}
+
 interface IPaginatedBaseline {
     version: string;
     pages: Array<{ start: number; digest: string }>;
@@ -120,7 +126,6 @@ export class DocumentLayoutSession extends Disposable {
     private _acknowledgedPaginatedLayout?: IPaginatedBaseline;
     private _paginatedEditBase?: IPaginatedBaseline;
     private _paginatedResult?: IPaginatedBaseline;
-    private _reusedPages: Array<Pick<IDocumentLayoutPageReuse, 'offsetDelta' | 'publicationRevision'> | undefined> = [];
     private readonly _deliveredPageRevisions = new Map<number, number>();
     private _reconcilePaginatedPrefix = false;
     private _protectedPageRange?: IDocumentLayoutPageRange;
@@ -157,7 +162,6 @@ export class DocumentLayoutSession extends Disposable {
         this._paginatedEditBase = this._layoutReason === 'edit' && this._acknowledgedPaginatedLayout?.version === options?.appliedLayoutVersion
             ? this._acknowledgedPaginatedLayout
             : undefined;
-        this._reusedPages = [];
         this._deliveredPageRevisions.clear();
         this._layoutVersion = options?.layoutVersion ?? options?.continuousLayoutVersion;
         this._reconcilePaginatedPrefix = !!this._layoutVersion && this._layoutReason === 'edit' &&
@@ -396,34 +400,22 @@ export class DocumentLayoutSession extends Disposable {
     private _getPageBatchEnd(
         end: number,
         range: IDocumentLayoutPageRange | undefined,
-        limits: IDocumentLayoutPublicationLimits | undefined,
-        options?: {
-            stopAfterQuota?: boolean;
-            visitPage?: (index: number, quotaReached: boolean) => 'reuse' | 'send' | 'stop';
-        }
+        limits: IDocumentLayoutPublicationLimits | undefined
     ): number {
         const totalLimit = limits?.maxPlaceholderPages ?? MAX_PAGES_PER_PUBLICATION;
         const materializedLimit = limits?.maxMaterializedPages ?? MAX_PAGES_PER_PUBLICATION;
         let sent = 0;
         let materialized = 0;
         let index = this._lastPublishedPageCount;
-        while (index < end) {
+        while (index < end && sent < totalLimit) {
             const willMaterialize = this._shouldMaterializePage(index, range);
-            const quotaReached = sent >= totalLimit || (willMaterialize && materialized >= materializedLimit);
-            const action = options?.visitPage?.(index, quotaReached) ?? (quotaReached ? 'stop' : 'send');
-            if (action === 'stop') {
+            if (willMaterialize && materialized >= materializedLimit) {
                 break;
             }
             index++;
-            if (action === 'reuse') {
-                continue;
-            }
             sent++;
             if (willMaterialize) {
                 materialized++;
-            }
-            if (options?.stopAfterQuota && (sent >= totalLimit || materialized >= materializedLimit)) {
-                break;
             }
         }
         return index;
@@ -437,57 +429,18 @@ export class DocumentLayoutSession extends Disposable {
         if (completion == null) {
             throw new Error('Document layout has no paginated completion backlog.');
         }
+        const skeletonData = this._skeleton.getSkeletonData();
+        if (skeletonData == null) {
+            throw new Error('Document layout reported a publication without skeleton data.');
+        }
         const publishAnchor = completion.didPublishAnchor && !this._didPublishEditAnchor;
-        const pages = this._skeleton.getSkeletonData()!.pages;
-        const publishedPageCount = this._getPageBatchEnd(
-            completion.publishedPageCount,
-            materializedPageRange,
-            publishAnchor ? ANCHOR_PUBLICATION_LIMITS : limits,
-            {
-                stopAfterQuota: publishAnchor,
-                visitPage: (index, quotaReached) => this._indexPaginatedPage(index, pages[index], quotaReached),
-            }
-        );
-        const complete = publishedPageCount === completion.publishedPageCount;
-        const progress: IDocumentLayoutProgress = {
-            ...completion,
-            publicationRevision: completion.publicationRevision + publishedPageCount,
-            didPublish: true,
-            didPublishAnchor: publishAnchor,
-            publishedPageCount,
-            complete,
-        };
-        if (complete) {
-            this._pendingPaginatedCompletion = null;
-        }
-        return this._collectPublication(progress, materializedPageRange, true);
-    }
-
-    private _indexPaginatedPage(
-        index: number,
-        page: IDocumentSkeletonPage,
-        quotaReached = false
-    ): 'reuse' | 'send' | 'stop' {
-        if (quotaReached && (!this._paginatedEditBase || this._isProtectedPage(index))) {
-            return 'stop';
-        }
-        const result = this._paginatedResult;
-        if (!result) {
-            return quotaReached ? 'stop' : 'send';
-        }
-
-        const start = page.st;
-        const digest = hashDocumentSkeletonPageGeometry(page);
-        const reuse = this._evaluatePaginatedPageReuse(index, start, digest);
-        const canReuse = reuse != null && !this._isProtectedPage(index);
-        // Keep the digest of the last delivered page until this page can be included.
-        if (quotaReached && !canReuse) {
-            return 'stop';
-        }
-
-        this._reusedPages[index] = reuse;
-        result.pages[index] = { start, digest };
-        return canReuse ? 'reuse' : 'send';
+        const completionLimits: ICompletionPublicationLimits = publishAnchor
+            ? { ...ANCHOR_PUBLICATION_LIMITS, stopAfterQuota: true }
+            : {
+                maxMaterializedPages: limits?.maxMaterializedPages ?? MAX_PAGES_PER_PUBLICATION,
+                maxPlaceholderPages: limits?.maxPlaceholderPages ?? MAX_PAGES_PER_PUBLICATION,
+            };
+        return this._collectPaginatedPublication(skeletonData, completion, materializedPageRange, completionLimits);
     }
 
     private _evaluatePaginatedPageReuse(
@@ -520,15 +473,14 @@ export class DocumentLayoutSession extends Disposable {
             (index >= range.startPageIndex && index <= range.endPageIndex);
     }
 
-    private _collectPublication(progress: IDocumentLayoutProgress, materializedPageRange?: IDocumentLayoutPageRange, indexed = false): IDocumentLayoutStepResult {
+    private _collectPublication(progress: IDocumentLayoutProgress, materializedPageRange?: IDocumentLayoutPageRange): IDocumentLayoutStepResult {
         const skeletonData = this._skeleton.getSkeletonData();
         if (skeletonData == null) {
             throw new Error('Document layout reported a publication without skeleton data.');
         }
 
-        const resources = this._collectResourcePublication(skeletonData, progress.complete);
-
         if (progress.mode === 'continuous') {
+            const resources = this._collectResourcePublication(skeletonData, progress.complete);
             const page = skeletonData.pages[0];
             if (page == null) {
                 throw new Error('Continuous document layout reported a publication without a logical page.');
@@ -572,39 +524,105 @@ export class DocumentLayoutSession extends Disposable {
             };
         }
 
-        const endPageIndex = progress.publishedPageCount;
+        return this._collectPaginatedPublication(skeletonData, progress, materializedPageRange);
+    }
+
+    private _collectPaginatedPublication(
+        skeletonData: IDocumentSkeletonCached,
+        baseProgress: IDocumentLayoutProgress,
+        materializedPageRange?: IDocumentLayoutPageRange,
+        completionLimits?: ICompletionPublicationLimits
+    ): IDocumentLayoutStepResult {
+        const isCompletionBacklog = completionLimits != null;
+        const didPublishAnchor = isCompletionBacklog
+            ? baseProgress.didPublishAnchor && !this._didPublishEditAnchor
+            : baseProgress.didPublishAnchor;
         const publishEditAnchor = this._layoutReason === 'edit' &&
-            progress.didPublishAnchor &&
+            didPublishAnchor &&
             !this._didPublishEditAnchor;
-        const startPageIndex = publishEditAnchor
-            ? Math.min(this._lastPublishedPageCount, Math.max(0, endPageIndex - 1))
+        const maxEndPageIndex = baseProgress.publishedPageCount;
+        const startPageIndex = !isCompletionBacklog && publishEditAnchor
+            ? Math.min(this._lastPublishedPageCount, Math.max(0, maxEndPageIndex - 1))
             : this._lastPublishedPageCount;
         const pages: IDocumentLayoutPagePublication[] = [];
         const reusedPages: IDocumentLayoutPageReuse[] = [];
-        for (let index = startPageIndex; index < endPageIndex; index++) {
-            if (!indexed) this._indexPaginatedPage(index, skeletonData.pages[index]);
-            const reuse = this._reusedPages[index];
-            this._deliveredPageRevisions.set(index, progress.publicationRevision);
+        const totalLimit = completionLimits?.maxPlaceholderPages ?? Number.POSITIVE_INFINITY;
+        const materializedLimit = completionLimits?.maxMaterializedPages ?? Number.POSITIVE_INFINITY;
+        const stopAfterQuota = completionLimits?.stopAfterQuota === true;
+        const result = this._paginatedResult;
+        let materializedCount = 0;
+        let endPageIndex = startPageIndex;
+        while (endPageIndex < maxEndPageIndex) {
+            const index = endPageIndex;
             const protectedPage = this._isProtectedPage(index);
-            if (!reuse || protectedPage) {
-                const page = skeletonData.pages[index];
+            const isEditAnchorPage = publishEditAnchor && (isCompletionBacklog || index === maxEndPageIndex - 1);
+            const materialize = this._shouldMaterializePage(index, materializedPageRange) || isEditAnchorPage;
+            const quotaReached = pages.length >= totalLimit || (materialize && materializedCount >= materializedLimit);
+            if (quotaReached && (!this._paginatedEditBase || protectedPage || !result)) {
+                break;
+            }
+
+            const page = skeletonData.pages[index];
+            let reuse: Pick<IDocumentLayoutPageReuse, 'offsetDelta' | 'publicationRevision'> | undefined;
+            let pageDigest: { start: number; digest: string } | undefined;
+            if (result) {
+                const start = page.st;
+                const digest = hashDocumentSkeletonPageGeometry(page);
+                pageDigest = { start, digest };
+                reuse = this._evaluatePaginatedPageReuse(index, start, digest);
+            }
+            const canReuse = reuse != null && !protectedPage;
+            // Keep the digest of the last delivered page until this page can be included.
+            if (quotaReached && !canReuse) {
+                break;
+            }
+            if (result && pageDigest) {
+                result.pages[index] = pageDigest;
+            }
+
+            if (!canReuse) {
                 // A protected page needs complete geometry for Main's continuation
                 // check, even when its acknowledged baseline contains a placeholder.
-                const materialize = this._shouldMaterializePage(index, materializedPageRange) ||
-                    (publishEditAnchor && index === endPageIndex - 1);
                 pages.push({
                     pageIndex: index,
                     page: materialize ? serializeDocumentSkeletonPage(page, true) : compactPaginatedPage(page),
                 });
+                if (materialize) {
+                    materializedCount++;
+                }
             } else {
                 const last = reusedPages[reusedPages.length - 1];
-                if (last?.end === index && last.offsetDelta === reuse.offsetDelta && last.publicationRevision === reuse.publicationRevision) {
+                if (last?.end === index && last.offsetDelta === reuse!.offsetDelta && last.publicationRevision === reuse!.publicationRevision) {
                     last.end++;
                 } else {
-                    reusedPages.push({ start: index, end: index + 1, ...reuse });
+                    reusedPages.push({ start: index, end: index + 1, ...reuse! });
                 }
             }
+            endPageIndex++;
+            if (!canReuse && stopAfterQuota && (pages.length >= totalLimit || materializedCount >= materializedLimit)) {
+                break;
+            }
         }
+
+        const complete = isCompletionBacklog ? endPageIndex === maxEndPageIndex : baseProgress.complete;
+        const progress: IDocumentLayoutProgress = isCompletionBacklog
+            ? {
+                ...baseProgress,
+                publicationRevision: baseProgress.publicationRevision + endPageIndex,
+                didPublish: true,
+                didPublishAnchor,
+                publishedPageCount: endPageIndex,
+                complete,
+            }
+            : baseProgress;
+        if (isCompletionBacklog && complete) {
+            this._pendingPaginatedCompletion = null;
+        }
+        for (let index = startPageIndex; index < endPageIndex; index++) {
+            this._deliveredPageRevisions.set(index, progress.publicationRevision);
+        }
+        const resources = this._collectResourcePublication(skeletonData, progress.complete);
+
         if (progress.complete) {
             const result = this._paginatedResult;
             if (result) result.pages.length = progress.pageCount;

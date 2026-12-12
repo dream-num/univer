@@ -136,7 +136,7 @@ import { ContinuousLayoutPublicationScheduler } from './continuous-layout-public
 import {
     applyDocumentSkeletonContinuousBlock,
     attachContinuousLayoutGeometry,
-    compactPaginatedPage,
+    compactPaginatedPagePatch,
     compareFlowCursors,
     compareLayoutGeometry,
     forkContinuousLayoutSkeleton,
@@ -1692,7 +1692,7 @@ function copyPageBoundaryMetadata(
 }
 
 function clonePageLayoutPlaceholderForPublish(source: IDocumentSkeletonPage): IDocumentSkeletonPage {
-    return {
+    const placeholder: IDocumentSkeletonPage = {
         ...source,
         isLayoutPlaceholder: true,
         sections: [],
@@ -1703,6 +1703,9 @@ function clonePageLayoutPlaceholderForPublish(source: IDocumentSkeletonPage): ID
         skeColumnGroups: new Map(),
         parent: undefined,
     };
+    delete placeholder.isMaterializationPlaceholder;
+    delete placeholder.characterIndex;
+    return placeholder;
 }
 
 function clonePageLayoutPreviewForPublish(
@@ -1710,6 +1713,8 @@ function clonePageLayoutPreviewForPublish(
     mutationDelta: number
 ): IDocumentSkeletonPage {
     const preview = clonePageFlowForPublish(source);
+    delete preview.isMaterializationPlaceholder;
+    delete preview.characterIndex;
     preview.isLayoutPlaceholder = true;
     shiftPageCharacterOffsets(preview, mutationDelta);
     return preview;
@@ -5349,7 +5354,7 @@ export class DocumentSkeleton extends Skeleton {
                 if (revision != null && draft.revisions.get(index) !== revision) return null;
                 const original = revision == null ? base?.pages[index] : draft.pages[index];
                 if (!original) return null;
-                let page = keep(index) ? original : compactPaginatedPage(original);
+                let page = keep(index) ? original : compactPaginatedPagePatch(original);
                 if (range.offsetDelta) {
                     page = typeof structuredClone === 'function' ? structuredClone(page) : Tools.deepClone(page);
                     shiftPageCharacterOffsets(page, range.offsetDelta);
@@ -5358,7 +5363,7 @@ export class DocumentSkeleton extends Skeleton {
             }
         }
         for (const { pageIndex, page } of updates) {
-            draft.pages[pageIndex] = keep(pageIndex) ? page : compactPaginatedPage(page);
+            draft.pages[pageIndex] = keep(pageIndex) ? page : compactPaginatedPagePatch(page);
             draft.revisions.set(pageIndex, progress.publicationRevision);
         }
         return updates;
@@ -5383,7 +5388,7 @@ export class DocumentSkeleton extends Skeleton {
             baseline.pages[publication.pageIndex] = publication.page;
             for (let index = 0; index < baseline.pages.length; index++) {
                 if (index < materializedPageRange.startPageIndex || index > materializedPageRange.endPageIndex) {
-                    baseline.pages[index] = compactPaginatedPage(baseline.pages[index]);
+                    baseline.pages[index] = compactPaginatedPagePatch(baseline.pages[index]);
                 }
             }
         }
@@ -8249,11 +8254,13 @@ export class DocumentSkeleton extends Skeleton {
             : undefined;
         // Scoped to this layout pass because model edits can update styles in place.
         // Retain only the current base style; paragraph configs own any derived styles.
-        let previousDocumentStyle: IDocumentData['documentStyle'] | undefined;
-        let previousStyles: IDocumentData['styles'];
-        let previousStyle: IParagraph['paragraphStyle'];
-        let previousStyleId: IParagraph['styleId'];
-        let baseParagraphStyle: IParagraph['paragraphStyle'];
+        let cachedBaseParagraphStyle: {
+            documentStyle: IDocumentData['documentStyle'];
+            styles: IDocumentData['styles'];
+            paragraphStyle: IParagraph['paragraphStyle'];
+            styleId: IParagraph['styleId'];
+            value: ReturnType<typeof resolveDocumentParagraphStyle>;
+        } | undefined;
         const ctx: ILayoutContext = {
             // Continuous layout merges all source sections into one logical page.
             // Printed labels and reference bodies still go through the normal field check.
@@ -8269,19 +8276,27 @@ export class DocumentSkeleton extends Skeleton {
                 textStyles: { buckets: new Map(), size: 0 },
             },
             getBaseParagraphStyle: (snapshot, paragraph) => {
-                if (baseParagraphStyle == null || previousDocumentStyle !== snapshot.documentStyle ||
-                    previousStyles !== snapshot.styles || previousStyle !== paragraph.paragraphStyle ||
-                    previousStyleId !== paragraph.styleId) {
-                    previousDocumentStyle = snapshot.documentStyle;
-                    previousStyles = snapshot.styles;
-                    previousStyle = paragraph.paragraphStyle;
-                    previousStyleId = paragraph.styleId;
-                    baseParagraphStyle = resolveDocumentParagraphStyle(previousDocumentStyle, previousStyle, {
-                        styles: previousStyles,
-                        paragraphStyleId: previousStyleId,
-                    });
+                if (
+                    cachedBaseParagraphStyle != null &&
+                    cachedBaseParagraphStyle.documentStyle === snapshot.documentStyle &&
+                    cachedBaseParagraphStyle.styles === snapshot.styles &&
+                    cachedBaseParagraphStyle.paragraphStyle === paragraph.paragraphStyle &&
+                    cachedBaseParagraphStyle.styleId === paragraph.styleId
+                ) {
+                    return cachedBaseParagraphStyle.value;
                 }
-                return baseParagraphStyle;
+                const value = resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, {
+                    styles: snapshot.styles,
+                    paragraphStyleId: paragraph.styleId,
+                });
+                cachedBaseParagraphStyle = {
+                    documentStyle: snapshot.documentStyle,
+                    styles: snapshot.styles,
+                    paragraphStyle: paragraph.paragraphStyle,
+                    styleId: paragraph.styleId,
+                    value,
+                };
+                return value;
             },
             viewModel,
             dataModel,

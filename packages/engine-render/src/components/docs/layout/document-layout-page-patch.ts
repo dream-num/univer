@@ -571,20 +571,48 @@ export function hydrateDocumentSkeletonPagePlaceholder(
     };
 }
 
-export function compactPaginatedPage(page: IDocumentSkeletonPage | IDocumentSkeletonPagePatch): IDocumentSkeletonPagePatch {
-    if (page.isMaterializationPlaceholder && Array.isArray(page.skeDrawings)) {
-        return page as IDocumentSkeletonPagePatch;
-    }
-    const { parent, notes, noteDecorations, ...geometry } = page as IDocumentSkeletonPagePatch & { parent?: unknown };
+function buildCompactPaginatedPage(
+    source: IDocumentSkeletonPage | IDocumentSkeletonPagePatch,
+    geometry: Omit<IDocumentSkeletonPagePatch, 'sections' | 'skeDrawings' | 'skeTables' | 'skeColumnGroups' | 'notes' | 'noteDecorations'>
+): IDocumentSkeletonPagePatch {
     return {
         ...geometry,
-        characterIndex: getPageCharacterIndex(page),
+        characterIndex: getPageCharacterIndex(source),
         isMaterializationPlaceholder: true,
         sections: [],
         skeDrawings: [],
         skeTables: [],
         skeColumnGroups: [],
     };
+}
+
+export function compactPaginatedPage(page: IDocumentSkeletonPage): IDocumentSkeletonPagePatch {
+    const {
+        notes: _notes,
+        noteDecorations: _noteDecorations,
+        sections: _sections,
+        skeDrawings: _skeDrawings,
+        skeTables: _skeTables,
+        skeColumnGroups: _skeColumnGroups,
+        ...geometry
+    } = withoutParent(page);
+    return buildCompactPaginatedPage(page, geometry);
+}
+
+export function compactPaginatedPagePatch(page: IDocumentSkeletonPagePatch): IDocumentSkeletonPagePatch {
+    if (page.isMaterializationPlaceholder) {
+        return page;
+    }
+    const {
+        notes: _notes,
+        noteDecorations: _noteDecorations,
+        sections: _sections,
+        skeDrawings: _skeDrawings,
+        skeTables: _skeTables,
+        skeColumnGroups: _skeColumnGroups,
+        ...geometry
+    } = page;
+    return buildCompactPaginatedPage(page, geometry);
 }
 
 export function getPageCharacterIndex(

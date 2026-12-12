@@ -31,6 +31,7 @@ import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATI
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
 import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
+import { useDrawingLockRatio } from './use-drawing-lock-ratio';
 
 const INPUT_DEBOUNCE_TIME = 300;
 
@@ -111,7 +112,7 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(transformer.keepRatio);
+    const { lockRatio, handleLockRatioChange } = useDrawingLockRatio(drawingParam);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -259,14 +260,6 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
         emitUpdate: (updateParams) => drawingManagerService.featurePluginUpdateNotification(updateParams),
         notifyChange: () => transformer.refreshControls().changeNotification(),
     });
-
-    const handleLockRatioChange = (value: string | number | boolean) => {
-        if (typeof value !== 'boolean') {
-            return;
-        }
-        setLockRatio(value);
-        transformer.keepRatio = value;
-    };
 
     return (
         <div

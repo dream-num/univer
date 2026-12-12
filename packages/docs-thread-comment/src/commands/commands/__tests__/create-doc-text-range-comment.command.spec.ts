@@ -16,9 +16,8 @@
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import {
-
     ICommandService,
-
+    Injector,
     IUniverInstanceService,
     Univer,
     UniverInstanceType,
@@ -63,10 +62,12 @@ function createDocData(): IDocumentData {
 }
 
 describe('CreateDocTextRangeCommentCommand', () => {
+    let container: Injector;
     let univer: Univer;
 
     beforeEach(() => {
-        univer = new Univer();
+        container = new Injector([[Univer]]);
+        univer = container.get(Univer);
         const injector = univer.__getInjector();
         injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
         injector.add([ThreadCommentModel]);
@@ -79,7 +80,7 @@ describe('CreateDocTextRangeCommentCommand', () => {
         commandService.registerCommand(AddDocCommentDecorationMutation);
     });
 
-    afterEach(() => univer.dispose());
+    afterEach(() => container.dispose());
 
     it('creates and queries a fixed text comment without UI services', async () => {
         const injector = univer.__getInjector();

@@ -52,7 +52,7 @@ export const AddDocCommentComment: ICommand<IAddDocCommentComment> = {
                 noNeedSetTextRange: true,
             },
         };
-        const added = executeDocTextRangeComment(accessor, prepared, decorationMutation);
+        const added = await executeDocTextRangeComment(accessor, prepared, decorationMutation);
         return added && accessor.get(ICommandService).executeCommand(activeOperation.id, activeOperation.params);
     },
 };

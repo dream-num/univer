@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: '回覆',
+            showOriginal: '查看原始留言',
+            backToReply: '返回回覆',
             deletedComment: '已刪除的留言',
             markResolved: '標記為已解決',
             markUnresolved: '標記為未解決',

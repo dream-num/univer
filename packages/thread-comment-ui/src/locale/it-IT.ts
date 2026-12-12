@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'Rispondi',
+            showOriginal: 'Mostra commento originale',
+            backToReply: 'Torna alla risposta',
             deletedComment: 'Commento eliminato',
             markResolved: 'Segna come risolto',
             markUnresolved: 'Segna come non risolto',

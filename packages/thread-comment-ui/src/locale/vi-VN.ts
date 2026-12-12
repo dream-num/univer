@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'Trả lời',
+            showOriginal: 'Xem bình luận gốc',
+            backToReply: 'Quay lại phản hồi',
             deletedComment: 'Bình luận đã bị xóa',
             markResolved: 'Đánh dấu là đã giải quyết',
             markUnresolved: 'Đánh dấu là chưa giải quyết',

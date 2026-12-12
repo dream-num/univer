@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'رد',
+            showOriginal: 'عرض التعليق الأصلي',
+            backToReply: 'العودة إلى الرد',
             deletedComment: 'تعليق محذوف',
             markResolved: 'وضع علامة كمحلول',
             markUnresolved: 'وضع علامة كغير محلول',

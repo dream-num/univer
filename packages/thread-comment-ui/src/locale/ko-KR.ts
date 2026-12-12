@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: '답글',
+            showOriginal: '원본 댓글 보기',
+            backToReply: '답글로 돌아가기',
             deletedComment: '삭제된 댓글',
             markResolved: '해결됨으로 표시',
             markUnresolved: '미해결로 표시',

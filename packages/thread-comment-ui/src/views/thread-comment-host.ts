@@ -16,6 +16,11 @@
 
 export const THREAD_COMMENT_EDITOR_TOOLS_COMPONENT = 'ThreadCommentEditorTools';
 export const THREAD_COMMENT_ITEM_FOOTER_COMPONENT = 'ThreadCommentItemFooter';
+/** Optional, non-interactive summary of the files on a quoted comment. */
+export const THREAD_COMMENT_REPLY_ATTACHMENT_COMPONENT = 'ThreadCommentReplyAttachment';
+
+export type IThreadCommentReplyAttachmentProps = Pick<IThreadCommentItemFooterProps, 'unitId' | 'subUnitId' | 'threadId' | 'commentId' | 'attachments'>;
+
 /** Register an inline link component with univerAPI.registerComponent before opening a comment view. */
 export const THREAD_COMMENT_LINK_COMPONENT = 'ThreadCommentLink';
 

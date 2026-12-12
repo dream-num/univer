@@ -35,6 +35,8 @@ const locale: typeof enUS = {
         },
         item: {
             reply: 'پاسخ',
+            showOriginal: 'نمایش نظر اصلی',
+            backToReply: 'بازگشت به پاسخ',
             deletedComment: 'نظر حذف\u200Cشده',
             markResolved: 'علامت‌گذاری به‌عنوان حل‌شده',
             markUnresolved: 'علامت‌گذاری به‌عنوان حل‌نشده',

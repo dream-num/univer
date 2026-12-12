@@ -86,16 +86,17 @@ function _definedStyle(style: Nullable<IParagraphStyle>): IParagraphStyle {
         return {};
     }
 
-    const definedStyle: IParagraphStyle = {};
-    for (const key of Object.keys(style) as Array<keyof IParagraphStyle>) {
-        const value = style[key];
-        if (value == null) continue;
-        // Tab stops are a flat array. Null removal has always applied to style
-        // objects, while tab stop entries retain their authored fields.
-        const definedValue = Tools.isObject<Record<string, unknown>>(value)
-            ? Tools.removeNull(Tools.deepClone(value))
-            : value;
-        Object.assign(definedStyle, { [key]: definedValue });
+    let definedStyle: IParagraphStyle;
+    if (style.tabStops == null) {
+        definedStyle = Tools.deepClone(style);
+        Tools.removeNull(definedStyle);
+    } else {
+        // Tab stops are a flat array. Skip cloning them across intermediate layers
+        // and clone the final selected stops once after inheritance merges.
+        const { tabStops, ...rest } = style;
+        definedStyle = Tools.deepClone(rest);
+        Tools.removeNull(definedStyle);
+        definedStyle.tabStops = tabStops;
     }
     for (const key of ['textStyle', 'paragraphMarkTextStyle'] as const) {
         if (style[key]?.eastAsiaFontTheme === null) {
@@ -326,12 +327,14 @@ export function resolveDocumentParagraphStyle(
             result.paragraphMarkTextStyle = { ...markTextStyle, ...result.paragraphMarkTextStyle };
         }
     }
-    // Clone the selected tab stops once, after the inheritance layers merge.
-    const { tabStops, ...style } = result;
-    const independent: IParagraphStyle = Tools.deepClone(style);
-    if (tabStops != null) {
-        independent.tabStops = tabStops.map((stop) => stop == null ? stop : { ...stop });
+    if (result.tabStops == null) {
+        return Tools.deepClone(result);
     }
+    // Clone the selected tab stops once, after the inheritance layers merge.
+    const { tabStops } = result;
+    delete result.tabStops;
+    const independent: IParagraphStyle = Tools.deepClone(result);
+    independent.tabStops = tabStops.map((stop) => stop == null ? stop : { ...stop });
     return independent;
 }
 

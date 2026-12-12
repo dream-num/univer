@@ -20,27 +20,26 @@ import {
     BuildTextUtils,
     CommandType,
     CustomDecorationType,
-
     generateRandomId,
-
+    getRichTextEditPath,
     ICommandService,
-
+    IConfigService,
+    IPermissionService,
     IUniverInstanceService,
     JSONX,
-
-    sequenceExecute,
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
+import { canEditDocumentTargets, getDocumentCommentPermission, getDocumentEditTargetObjectIds } from '@univerjs/docs';
 import {
     AddCommentMutation,
     getDT,
-
     IThreadCommentDataSourceService,
     normalizeThreadCommentContent,
-
 } from '@univerjs/thread-comment';
+import type { IUniverDocsThreadCommentConfig } from '../../config/config';
 import { DEFAULT_DOC_SUBUNIT_ID } from '../../common/const';
+import { DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY } from '../../config/config';
 
 export interface IAddDocTextRangeCommentParams {
     unitId: string;
@@ -68,6 +67,7 @@ interface IValidTextRange extends ITextRangeParam {
 export interface IPreparedDocTextRangeComment {
     comment: IThreadComment;
     commentMutation: IMutationInfo;
+    deriveDocumentCommentAnchor?: boolean;
     decorationMutationParams: IDocCommentDecorationMutationParams;
 }
 
@@ -124,7 +124,27 @@ export async function prepareDocTextRangeComment(
         return null;
     }
 
+    const { unitId } = params;
+    const instances = accessor.get(IUniverInstanceService);
+    const document = instances.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
+    const permissions = accessor.get(IPermissionService);
+    if (!document || document.getSnapshot().disabled || !getDocumentCommentPermission(permissions, unitId)) {
+        return null;
+    }
+    const deriveDocumentCommentAnchor = !canEditDocumentTargets(permissions, unitId, []);
+    if (deriveDocumentCommentAnchor) {
+        const config = accessor.get(IConfigService).getConfig<IUniverDocsThreadCommentConfig>(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY);
+        if (config?.serverAddsCommentAnchor !== true) {
+            return null;
+        }
+    } else if (!canEditDocumentTargets(permissions, unitId, () => getDocumentEditTargetObjectIds(document, range.segmentId ?? '', range))) {
+        return null;
+    }
+
     const savedComment = await accessor.get(IThreadCommentDataSourceService).addComment(params.comment);
+    if (instances.getUnit(unitId) !== document || !getDocumentCommentPermission(permissions, unitId)) {
+        return null;
+    }
     const comment: IThreadComment = {
         ...params.comment,
         ...savedComment,
@@ -148,12 +168,45 @@ export async function prepareDocTextRangeComment(
 
     return {
         comment,
+        deriveDocumentCommentAnchor,
         commentMutation: {
             id: AddCommentMutation.id,
-            params: { unitId: params.unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID, comment },
+            params: { unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID, comment, ...(deriveDocumentCommentAnchor ? { deriveDocumentCommentAnchor } : {}) },
         },
         decorationMutationParams,
     };
+}
+
+/** Apply the anchor before publishing a root. Only the server may derive a shared anchor for a commenter. */
+export function executeDocTextRangeComment(
+    accessor: IAccessor,
+    prepared: IPreparedDocTextRangeComment,
+    decoration: IMutationInfo
+): boolean {
+    const { commentMutation, deriveDocumentCommentAnchor, decorationMutationParams } = prepared;
+    const { unitId, segmentId, actions } = decorationMutationParams;
+    const document = accessor.get(IUniverInstanceService).getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
+    if (!document || !actions) {
+        return false;
+    }
+    const commands = accessor.get(ICommandService);
+    const local = deriveDocumentCommentAnchor ? { onlyLocal: true, fromCollab: true } : undefined;
+    const params = deriveDocumentCommentAnchor
+        ? { ...decoration.params, actions: [...getRichTextEditPath(document, segmentId), ...actions.slice(1)] }
+        : decoration.params;
+    const undo = commands.syncExecuteCommand<object, IDocCommentDecorationMutationParams | false>(decoration.id, params, local);
+    if (!undo || JSONX.isNoop(undo.actions)) {
+        return false;
+    }
+    let added = false;
+    try {
+        added = commands.syncExecuteCommand(commentMutation.id, commentMutation.params);
+        return added;
+    } finally {
+        if (!added) {
+            commands.syncExecuteCommand(decoration.id, undo, local);
+        }
+    }
 }
 
 /**
@@ -185,7 +238,7 @@ export const CreateDocTextRangeCommentCommand: ICommand<ICreateDocTextRangeComme
             unitId: params.unitId,
             subUnitId: DEFAULT_DOC_SUBUNIT_ID,
             ref: BuildTextUtils.transform.getPlainText(body.dataStream.slice(range.startOffset, range.endOffset)),
-            text: normalizeThreadCommentContent(params.content),
+            text: normalizeThreadCommentContent(params.content, params.attachments),
             attachments: params.attachments ?? [],
             dT: getDT(params.dateTime),
             personId: params.personId ?? accessor.get(UserManagerService).getCurrentUser().userID,
@@ -198,9 +251,9 @@ export const CreateDocTextRangeCommentCommand: ICommand<ICreateDocTextRangeComme
         if (!prepared) {
             return false;
         }
-        return (await sequenceExecute([
-            prepared.commentMutation,
-            { id: AddDocCommentDecorationMutation.id, params: prepared.decorationMutationParams },
-        ], accessor.get(ICommandService))).result;
+        return executeDocTextRangeComment(accessor, prepared, {
+            id: AddDocCommentDecorationMutation.id,
+            params: prepared.decorationMutationParams,
+        });
     },
 };

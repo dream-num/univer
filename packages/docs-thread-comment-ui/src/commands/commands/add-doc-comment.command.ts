@@ -14,23 +14,12 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand } from '@univerjs/core';
+import type { ICommand } from '@univerjs/core';
 import type { IAddDocTextRangeCommentParams } from '@univerjs/docs-thread-comment';
-import {
-    CommandType,
-    getRichTextEditPath,
-    ICommandService,
-    IConfigService,
-    IPermissionService,
-    IUniverInstanceService,
-    sequenceExecute,
-} from '@univerjs/core';
-import { getDocumentCommentPermission, getDocumentPermissionValue, RichTextEditingMutation } from '@univerjs/docs';
-import { prepareDocTextRangeComment } from '@univerjs/docs-thread-comment';
-import { UnitAction } from '@univerjs/protocol';
+import { CommandType, ICommandService } from '@univerjs/core';
+import { RichTextEditingMutation } from '@univerjs/docs';
+import { executeDocTextRangeComment, prepareDocTextRangeComment } from '@univerjs/docs-thread-comment';
 import { SetActiveCommentOperation } from '@univerjs/thread-comment-ui';
-import type { IUniverDocsThreadCommentUIConfig } from '../../config/config';
-import { DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY } from '../../config/config';
 
 export type IAddDocCommentComment = IAddDocTextRangeCommentParams;
 
@@ -40,11 +29,6 @@ export const AddDocCommentComment: ICommand<IAddDocCommentComment> = {
     type: CommandType.COMMAND,
     async handler(accessor, params) {
         if (!params) {
-            return false;
-        }
-
-        const permissions = accessor.get(IPermissionService);
-        if (!getDocumentCommentPermission(permissions, params.unitId)) {
             return false;
         }
 
@@ -68,35 +52,7 @@ export const AddDocCommentComment: ICommand<IAddDocCommentComment> = {
                 noNeedSetTextRange: true,
             },
         };
-        const commands = accessor.get(ICommandService);
-        const config = accessor.get(IConfigService).getConfig<IUniverDocsThreadCommentUIConfig>(DOCS_THREAD_COMMENT_UI_PLUGIN_CONFIG_KEY);
-        if (config?.serverAddsCommentAnchor && !getDocumentPermissionValue(permissions, params.unitId, params.unitId, UnitAction.Edit)) {
-            const model = accessor.get(IUniverInstanceService).getUnit<DocumentDataModel>(params.unitId);
-            const { actions, segmentId } = prepared.decorationMutationParams;
-            if (!model || !actions) {
-                return false;
-            }
-
-            const added = await commands.executeCommand(prepared.commentMutation.id, {
-                ...prepared.commentMutation.params,
-                deriveDocumentCommentAnchor: true,
-            });
-            if (!added) {
-                return false;
-            }
-
-            // The server constructs the shared anchor from the accepted range. Preview it once on the author.
-            const path = getRichTextEditPath(model, segmentId);
-            const anchored = await commands.executeCommand(RichTextEditingMutation.id, {
-                ...decorationMutation.params,
-                actions: [...path, ...actions.slice(1)],
-            }, { onlyLocal: true, fromCollab: true });
-            return Boolean(anchored) && commands.executeCommand(activeOperation.id, activeOperation.params);
-        }
-        return (await sequenceExecute([
-            prepared.commentMutation,
-            decorationMutation,
-            activeOperation,
-        ], commands)).result;
+        const added = executeDocTextRangeComment(accessor, prepared, decorationMutation);
+        return added && accessor.get(ICommandService).executeCommand(activeOperation.id, activeOperation.params);
     },
 };

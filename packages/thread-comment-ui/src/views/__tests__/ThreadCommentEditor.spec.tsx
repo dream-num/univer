@@ -527,7 +527,9 @@ describe('ThreadCommentEditor', () => {
         expect(getButton(container, REPLY_LABEL).disabled).toBe(false);
         await act(async () => getButton(container!, REPLY_LABEL).click());
         expect(getButton(container, 'video,image')).toBeDefined();
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe(enUS['thread-comment-ui'].editor.saveUnconfirmed);
         await act(async () => getButton(container!, REPLY_LABEL).click());
+        expect(container.querySelector('[role="alert"]')).toBeNull();
         expect(saved).toEqual([['video', 'image'], ['video', 'image']]);
         act(finishUpload);
         expect(getButton(container, 'Attach')).toBeDefined();
@@ -752,6 +754,43 @@ describe('ThreadCommentEditor', () => {
         });
 
         expect(TestState.records.get(EDITOR_ID)?.data.body?.dataStream).toBe('retry this reply\r\n');
+        expect(getButton(container, REPLY_LABEL).disabled).toBe(false);
+        expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        act(() => getButton(container!, CANCEL_LABEL).click());
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('does not carry a failed save alert to a different reply with identical text', async () => {
+        const bed = createEditorTestBed();
+        const editorRef = createRef<{ reply: (text: IDocumentBody) => void }>();
+        let finish!: (success: boolean) => void;
+        const rendered = renderEditor(
+            bed.injector,
+            <ThreadCommentEditor
+                ref={editorRef}
+                editorId={EDITOR_ID}
+                onSave={() => new Promise<boolean>((resolve) => {
+                    finish = resolve;
+                })}
+                subUnitId="subUnit"
+                type={UniverInstanceType.UNIVER_SHEET}
+                unitId="unit"
+            />
+        );
+        root = rendered.root;
+        container = rendered.container;
+        const selectReply = () => act(() => editorRef.current?.reply(body('same text\r\n')));
+        selectReply();
+        act(() => getButton(container!, REPLY_LABEL).click());
+        await act(async () => finish(false));
+        expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        selectReply();
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+
+        act(() => getButton(container!, REPLY_LABEL).click());
+        selectReply();
+        await act(async () => finish(false));
+        expect(container.querySelector('[role="alert"]')).toBeNull();
         expect(getButton(container, REPLY_LABEL).disabled).toBe(false);
     });
 

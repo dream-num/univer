@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Zrušiť odpoveď na komentár',
             cancel: 'Zrušiť',
             save: 'Uložiť',
+            saveUnconfirmed: 'Uloženie sa nepodarilo potvrdiť. Koncept zostal tu. Pokus sa automaticky nezopakuje. Pred ďalším pokusom skontrolujte diskusiu.',
         },
         item: {
             reply: 'Odpovedať',

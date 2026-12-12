@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: '取消指定回复',
             cancel: '取消',
             save: '保存',
+            saveUnconfirmed: '无法确认评论是否已保存。草稿已保留，不会自动重试。请先查看评论，再决定是否重试。',
         },
         item: {
             reply: '回复',

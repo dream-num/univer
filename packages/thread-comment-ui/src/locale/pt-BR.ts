@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Cancelar resposta ao comentário',
             cancel: 'Cancelar',
             save: 'Salvar',
+            saveUnconfirmed: 'Não foi possível confirmar se o comentário foi salvo. O rascunho continua aqui. Não haverá nova tentativa automática. Confira a conversa antes de tentar novamente.',
         },
         item: {
             reply: 'Responder',

@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Annulla risposta al commento',
             cancel: 'Annulla',
             save: 'Salva',
+            saveUnconfirmed: 'Salvataggio non confermato. La bozza è ancora qui. Nessun nuovo tentativo automatico. Controlla la discussione prima di riprovare.',
         },
         item: {
             reply: 'Rispondi',

@@ -30,6 +30,7 @@ const locale = {
             cancelReply: 'Cancel targeted reply',
             cancel: 'Cancel',
             save: 'Save',
+            saveUnconfirmed: 'We couldn’t confirm the save. Your draft is still here. We won’t retry automatically. Check the thread before retrying.',
         },
         item: {
             reply: 'Reply',

@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Anuluj odpowiedź na komentarz',
             cancel: 'Anuluj',
             save: 'Zapisz',
+            saveUnconfirmed: 'Nie udało się potwierdzić zapisu. Wersja robocza pozostaje tutaj. Próba nie zostanie ponowiona automatycznie. Sprawdź wątek, zanim spróbujesz ponownie.',
         },
         item: {
             reply: 'Odpowiedz',

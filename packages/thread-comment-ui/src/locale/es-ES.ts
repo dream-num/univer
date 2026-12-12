@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: 'Cancelar respuesta al comentario',
             cancel: 'Cancelar',
             save: 'Guardar',
+            saveUnconfirmed: 'No se pudo confirmar el guardado. Tu borrador sigue aquí. No se reintentará automáticamente. Revisa el hilo antes de volver a intentarlo.',
         },
         item: {
             reply: 'Responder',

@@ -32,6 +32,7 @@ const locale: typeof enUS = {
             cancelReply: '返信先を解除',
             cancel: 'キャンセル',
             save: '保存',
+            saveUnconfirmed: 'コメントの保存を確認できませんでした。下書きは残っています。自動再試行は行いません。コメントを確認してから、必要に応じて再試行してください。',
         },
         item: {
             reply: '返信',

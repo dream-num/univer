@@ -754,6 +754,77 @@ describe('ThreadCommentTree', () => {
         ]);
     });
 
+    it.each([
+        { action: 'create', label: 'thread-comment-ui.panel.addComment' },
+        { action: 'reply', label: REPLY_LABEL },
+        { action: 'edit', label: 'thread-comment-ui.editor.save' },
+    ])('keeps the $action draft after a network failure until an explicit retry', async ({ action, label }) => {
+        const bed = createTreeTestBed();
+        bed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, AttachFile);
+        const source = bed.injector.get(IThreadCommentDataSourceService);
+        const write = action === 'edit' ? vi.spyOn(source, 'updateComment') : vi.spyOn(source, 'addComment');
+        let fail!: (error: Error) => void;
+        write.mockReturnValueOnce(new Promise<never>((_resolve, reject) => {
+            fail = reject;
+        }));
+        if (action !== 'create') {
+            addRootComment(bed.threadCommentModel, createComment({ id: 'root' }));
+        }
+        if (action === 'reply') {
+            bed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({ id: 'child', parentId: 'root', threadId: 'root' }));
+        }
+        const rendered = renderDefaultTree(bed.injector, action === 'create' ? undefined : 'root');
+        root = rendered.root;
+        container = rendered.container;
+        if (action === 'reply') {
+            await selectReply(container, 'child');
+        } else if (action === 'edit') {
+            act(() => getMoreAction(container!, 'root').click());
+            await act(async () => {
+                getButton(document.body, 'thread-comment-ui.item.edit').click();
+                await waitForFrame();
+            });
+        }
+        act(() => getButton(container!, 'Attach').click());
+        act(() => getOnlyEditor(bed).replaceText('Keep this draft'));
+        const before = structuredClone(bed.threadCommentModel.getUnit(UNIT_ID));
+        await act(async () => {
+            const submit = getButton(container!, label);
+            submit.click();
+            submit.click();
+        });
+        expect(getButton(container, label).disabled).toBe(true);
+        await act(async () => {
+            fail(new TypeError('Failed to fetch'));
+            await waitForTreeRefresh();
+        });
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(bed.threadCommentModel.getUnit(UNIT_ID)).toEqual(before);
+        expect(getOnlyEditor(bed).getDocumentData().body?.dataStream).toBe('Keep this draft\r\n');
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe('thread-comment-ui.editor.saveUnconfirmed');
+        expect(getButton(container, label).disabled).toBe(false);
+        if (action === 'reply') {
+            expect(container.querySelector('blockquote')?.textContent).toContain('child');
+        }
+
+        await act(async () => {
+            getButton(container!, label).click();
+            await waitForTreeRefresh();
+        });
+        expect(write).toHaveBeenCalledTimes(2);
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+        const threads = bed.threadCommentModel.getUnit(UNIT_ID);
+        expect(threads).toHaveLength(1);
+        const [thread] = threads;
+        expect(thread.children).toHaveLength(action === 'reply' ? 2 : 0);
+        const saved = action === 'reply' ? thread.children.find((comment) => comment.id !== 'child') : thread.root;
+        expect(saved).toMatchObject({
+            text: { dataStream: 'Keep this draft\r\n' },
+            attachments: ['image', 'file'],
+            ...(action === 'reply' && { parentId: 'root', replyToCommentId: 'child' }),
+        });
+    });
+
     it('retains text and attachments when switching between replies by an unavailable author', async () => {
         const testBed = createTreeTestBed();
         testBed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, AttachFile);

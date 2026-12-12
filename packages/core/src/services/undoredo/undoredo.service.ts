@@ -18,18 +18,25 @@ import type { Observable } from 'rxjs';
 import { BehaviorSubject } from 'rxjs';
 import type { IAccessor, IDisposable } from '../../common/di';
 import type { Nullable } from '../../shared/types';
-import type { ICommand, IMutationInfo } from '../command/command.service';
+import type { ICommand, IExecutionOptions, IMutationInfo } from '../command/command.service';
 import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '../../common/const';
 import { createIdentifier } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
-import { CommandType, ICommandService, sequenceExecute } from '../command/command.service';
+import { CommandType, ICommandService, sequenceExecute, sequenceExecuteAsync } from '../command/command.service';
 import { IConfigService } from '../config/config.service';
 import { EDITOR_ACTIVATED, FOCUSING_FX_BAR_EDITOR, FOCUSING_SHAPE_TEXT_EDITOR, FOCUSING_SHEET } from '../context/context';
 import { IContextService } from '../context/context.service';
 import { IUniverInstanceService } from '../instance/instance.service';
+import { ILogService } from '../log/log.service';
 
 export interface IUndoRedoItem {
+    /**
+     * Local marker for history that awaits external coordination. Predicates must be side-effect-free:
+     * live bindings can change between preflight and execution, so handlers recheck before dispatch.
+     * A synchronous invocation declines if the requirement changes; it never starts asynchronous work.
+     */
+    requiresAsync?: boolean | (() => boolean);
     /** unitID maps to unitId for UniverSheet / UniverDoc / UniverSlide */
     unitID: string;
 
@@ -62,6 +69,12 @@ export interface IUndoRedoService {
     /** Read the top redo entry for the focused editor or unit. */
     pitchTopRedoElement(): Nullable<IUndoRedoItem>;
 
+    /**
+     * Apply marked history and move its captured entry only on success. Providers own serialization,
+     * unit disposal checks and concurrent-edit bookkeeping. Missing implementations are warned about
+     * by undo/redo commands; asynchronous entries remain available for a capable provider.
+     */
+    executeAsyncHistory?(direction: 'undo' | 'redo'): Promise<boolean>;
     popUndoToRedo(): void;
     popRedoToUndo(): void;
 
@@ -130,12 +143,28 @@ export const UndoCommand = new (class extends MultiImplementationCommand impleme
 
     readonly id = UndoCommandId;
 
-    handler(accessor: IAccessor) {
+    canExecuteSync(accessor: IAccessor): boolean {
+        const item = accessor.get(IUndoRedoService).pitchTopUndoElement();
+        return !(typeof item?.requiresAsync === 'function' ? item.requiresAsync() : item?.requiresAsync);
+    }
+
+    handler(accessor: IAccessor, _params?: object, options?: IExecutionOptions) {
         const undoRedoService = accessor.get(IUndoRedoService);
         const element = undoRedoService.pitchTopUndoElement();
 
         if (!element) {
             return false;
+        }
+
+        if (typeof element.requiresAsync === 'function' ? element.requiresAsync() : element.requiresAsync) {
+            if (options?.synchronous) {
+                return false;
+            }
+            if (!undoRedoService.executeAsyncHistory) {
+                accessor.get(ILogService).warn('[UndoRedoService]', 'History provider must implement executeAsyncHistory to undo asynchronous history.');
+                return false;
+            }
+            return undoRedoService.executeAsyncHistory('undo');
         }
 
         const commandService = accessor.get(ICommandService);
@@ -155,11 +184,27 @@ export const RedoCommand = new (class extends MultiImplementationCommand impleme
 
     readonly id = RedoCommandId;
 
-    handler(accessor: IAccessor) {
+    canExecuteSync(accessor: IAccessor): boolean {
+        const item = accessor.get(IUndoRedoService).pitchTopRedoElement();
+        return !(typeof item?.requiresAsync === 'function' ? item.requiresAsync() : item?.requiresAsync);
+    }
+
+    handler(accessor: IAccessor, _params?: object, options?: IExecutionOptions) {
         const undoRedoService = accessor.get(IUndoRedoService);
         const element = undoRedoService.pitchTopRedoElement();
         if (!element) {
             return false;
+        }
+
+        if (typeof element.requiresAsync === 'function' ? element.requiresAsync() : element.requiresAsync) {
+            if (options?.synchronous) {
+                return false;
+            }
+            if (!undoRedoService.executeAsyncHistory) {
+                accessor.get(ILogService).warn('[UndoRedoService]', 'History provider must implement executeAsyncHistory to redo asynchronous history.');
+                return false;
+            }
+            return undoRedoService.executeAsyncHistory('redo');
         }
 
         const commandService = accessor.get(ICommandService);
@@ -190,6 +235,7 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
     private readonly _itemGroups = new WeakMap<IUndoRedoItem, string>();
 
     private readonly _historyLimit: number;
+    private readonly _pendingHistoryUnits = new Set<string>();
 
     constructor(
         @IUniverInstanceService protected readonly _univerInstanceService: IUniverInstanceService,
@@ -220,6 +266,7 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
             this._redoStacks.clear();
             this._batchingStatus.clear();
             this._activeGroups.clear();
+            this._pendingHistoryUnits.clear();
         }));
     }
 
@@ -232,6 +279,8 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
 
     pushUndoRedo(item: IUndoRedoItem): void {
         const { unitID } = item;
+        const previousAsync = this._pitchUndoElement(unitID)?.requiresAsync;
+        const nextAsync = item.requiresAsync;
 
         const redoStack = this._getRedoStack(unitID, true);
         const undoStack = this._getUndoStack(unitID, true);
@@ -242,7 +291,10 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
 
         const activeGroup = this._activeGroups.get(unitID);
         const lastItem = this._pitchUndoElement(unitID);
-        if (activeGroup) {
+        if (this._pendingHistoryUnits.has(unitID)) {
+            // A pending entry's mutations have already been captured for execution.
+            appendNewItem(item);
+        } else if (activeGroup) {
             if (lastItem && this._itemGroups.get(lastItem) === activeGroup.id) {
                 if (activeGroup.mode === 'replace') {
                     lastItem.redoMutations = item.redoMutations;
@@ -273,6 +325,11 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
             }
         }
 
+        const merged = this._pitchUndoElement(unitID);
+        if (merged && merged !== item && nextAsync) {
+            merged.requiresAsync = () => (typeof previousAsync === 'function' ? previousAsync() : Boolean(previousAsync))
+                || (typeof nextAsync === 'function' ? nextAsync() : Boolean(nextAsync));
+        }
         this._updateStatus();
     }
 
@@ -324,14 +381,56 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
         return stack?.length ? stack[stack.length - 1] : null;
     }
 
+    async executeAsyncHistory(direction: 'undo' | 'redo'): Promise<boolean> {
+        const unitId = this._getFocusedUnitId();
+        const stack = direction === 'undo' ? this._getUndoStack(unitId) : this._getRedoStack(unitId);
+        const element = direction === 'undo' ? this._pitchUndoElement(unitId) : this._pitchRedoElement(unitId);
+        if (!element || this._pendingHistoryUnits.has(unitId)) {
+            return false;
+        }
+        this._pendingHistoryUnits.add(unitId);
+        try {
+            const result = await sequenceExecuteAsync(direction === 'undo' ? element.undoMutations : element.redoMutations, this._commandService);
+            const currentStack = direction === 'undo' ? this._getUndoStack(unitId) : this._getRedoStack(unitId);
+            if (!result.result || currentStack !== stack || this._commandService.disposed() || this._disposed) {
+                return false;
+            }
+            if (currentStack?.[currentStack.length - 1] !== element) {
+                // New edits invalidate redo, but a successfully applied entry must not remain undoable.
+                const index = currentStack?.indexOf(element) ?? -1;
+                if (index >= 0) {
+                    currentStack!.splice(index, 1);
+                    this._itemGroups.delete(element);
+                    this._updateStatus();
+                }
+                return true;
+            }
+            if (direction === 'undo') {
+                this._popUndoToRedo(element);
+            } else {
+                this._popRedoToUndo(element);
+            }
+            return true;
+        } finally {
+            this._pendingHistoryUnits.delete(unitId);
+        }
+    }
+
     popUndoToRedo(): void {
-        const undoStack = this._getUndoStackForFocused();
+        this._popUndoToRedo();
+    }
+
+    private _popUndoToRedo(expected?: IUndoRedoItem): void {
+        const undoStack = expected ? this._getUndoStack(expected.unitID) : this._getUndoStackForFocused();
+        if (!undoStack || (expected && undoStack[undoStack.length - 1] !== expected)) {
+            return;
+        }
         const element = undoStack.pop();
         if (element) {
             this._itemGroups.delete(element);
             // Only push to redo stack if redoMutations is not empty
             if (element.redoMutations.length > 0) {
-                const redoStack = this._getRedoStackForFocused();
+                const redoStack = expected ? this._getRedoStack(expected.unitID, true) : this._getRedoStackForFocused();
                 redoStack.push(element);
             }
             this._updateStatus();
@@ -339,11 +438,18 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
     }
 
     popRedoToUndo(): void {
-        const redoStack = this._getRedoStackForFocused();
+        this._popRedoToUndo();
+    }
+
+    private _popRedoToUndo(expected?: IUndoRedoItem): void {
+        const redoStack = expected ? this._getRedoStack(expected.unitID) : this._getRedoStackForFocused();
+        if (!redoStack || (expected && redoStack[redoStack.length - 1] !== expected)) {
+            return;
+        }
         const element = redoStack.pop();
         if (element) {
             this._itemGroups.delete(element);
-            const undoStack = this._getUndoStackForFocused();
+            const undoStack = expected ? this._getUndoStack(expected.unitID, true) : this._getUndoStackForFocused();
             undoStack.push(element);
             this._updateStatus();
         }
@@ -354,10 +460,14 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
         const stack = this._getUndoStack(unitId);
         const item = stack?.[stack?.length - 1];
         // if the last item is the one we want to rollback
-        if (item && item.id === id) {
-            stack.pop();
-            this._itemGroups.delete(item);
-            sequenceExecute(item.undoMutations, this._commandService);
+        if (item && item.id === id && !this._pendingHistoryUnits.has(unitId)
+            && !(typeof item.requiresAsync === 'function' ? item.requiresAsync() : item.requiresAsync)) {
+            const result = sequenceExecute(item.undoMutations, this._commandService);
+            if (result.result && stack[stack.length - 1] === item) {
+                stack.pop();
+                this._itemGroups.delete(item);
+                this._updateStatus();
+            }
         }
     }
 

@@ -15,9 +15,9 @@
  */
 
 import type { IDocumentBody } from '@univerjs/core';
+import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
 import type { IThreadCommentQuery, IThreadInfo } from '../models/thread-comment.model';
 import type { IThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
-import { generateRandomId, ICommandService, Inject, UserManagerService } from '@univerjs/core';
 import {
     AddCommentCommand,
     DeleteCommentCommand,

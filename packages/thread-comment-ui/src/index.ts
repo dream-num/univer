@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+/**
+ * Styles are published separately as lib/index.css.
+ * @internal
+ */
 import './global.css';
 
 export { SetActiveCommentOperation } from './commands/operations/comment.operations';
@@ -32,6 +36,8 @@ export { ThreadCommentPanelService } from './services/thread-comment-panel.servi
 export type { ActiveCommentInfo } from './services/thread-comment-panel.service';
 export { MobileThreadCommentPanel } from './views/mobile/MobileThreadCommentPanel';
 export { MobileThreadCommentTree } from './views/mobile/MobileThreadCommentTree';
+export { ThreadCommentEditor } from './views/ThreadCommentEditor';
+export type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from './views/ThreadCommentEditor';
 export { ThreadCommentPanel } from './views/ThreadCommentPanel';
 export type { IThreadCommentPanelProps } from './views/ThreadCommentPanel';
 export { ThreadCommentTree, ThreadCommentTreeLocation } from './views/ThreadCommentTree';

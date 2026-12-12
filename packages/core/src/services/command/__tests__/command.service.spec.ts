@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IMultiCommand } from '../command.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IMultiCommand } from '../command.service';
 import { Injector } from '../../../common/di';
 import { CustomCommandExecutionError } from '../../../common/error';
 import { ConfigService, IConfigService } from '../../config/config.service';
@@ -61,6 +61,91 @@ describe('Test CommandService', () => {
                 return true;
             },
         });
+    });
+
+    it('rejects guarded sync execution before notifications and logs the skip', () => {
+        const events: string[] = [];
+        const debug = vi.spyOn(logService, 'debug');
+        commandService.registerCommand({
+            id: 'guarded',
+            type: CommandType.COMMAND,
+            canExecuteSync: () => false,
+            handler: () => {
+                events.push('handler');
+                return true;
+            },
+        });
+        commandService.beforeCommandExecuted(() => events.push('before'));
+        commandService.onCommandExecuted(() => events.push('after'));
+        expect(commandService.syncExecuteCommand('guarded')).toBe(false);
+        expect(events).toEqual([]);
+        expect(debug).toHaveBeenCalledWith('[CommandService]', expect.stringContaining('skipped'));
+    });
+
+    it('supplies an isolated execution mode even if callers supply the opposite mode', async () => {
+        const modes: Array<boolean | undefined> = [];
+        const supplied = { synchronous: false };
+        commandService.beforeCommandExecuted((_info, options) => {
+            expect(Reflect.set(options!, 'synchronous', !options!.synchronous)).toBe(false);
+        });
+        commandService.registerCommand({
+            id: 'mode',
+            type: CommandType.COMMAND,
+            handler: (_accessor, _params, options) => {
+                modes.push(options?.synchronous);
+                expect({ ...options }).toEqual({});
+                expect(JSON.stringify(options)).toBe('{}');
+                return true;
+            },
+        });
+        expect(commandService.syncExecuteCommand('mode', {}, supplied)).toBe(true);
+        expect(supplied.synchronous).toBe(false);
+        await expect(commandService.executeCommand('mode', {}, { synchronous: true })).resolves.toBe(true);
+        expect(modes).toEqual([true, false]);
+    });
+
+    it('rejects synchronous multi commands before an implementation starts', () => {
+        let applied = false;
+        commandService.registerMultipleCommand({
+            id: 'guarded-multi',
+            name: 'implementation',
+            multi: true,
+            priority: 1,
+            type: CommandType.COMMAND,
+            canExecuteSync: () => false,
+            handler: () => {
+                applied = true;
+                return true;
+            },
+        } as IMultiCommand);
+        expect(commandService.syncExecuteCommand('guarded-multi')).toBe(false);
+        expect(applied).toBe(false);
+    });
+
+    it('handles custom guard errors using the existing false result contract', () => {
+        commandService.registerCommand({
+            id: 'guard-error',
+            type: CommandType.COMMAND,
+            canExecuteSync: () => { throw new CustomCommandExecutionError('guard'); },
+            handler: () => true,
+        });
+        expect(commandService.syncExecuteCommand('guard-error')).toBe(false);
+    });
+
+    it('keeps syncOnly collaboration notifications when a local guard rejects', () => {
+        const events: string[] = [];
+        commandService.registerCommand({
+            id: 'guarded-mutation',
+            type: CommandType.MUTATION,
+            canExecuteSync: () => false,
+            handler: () => {
+                events.push('handler');
+                return true;
+            },
+        });
+        commandService.onMutationExecutedForCollab(() => events.push('collab'));
+        expect(commandService.syncExecuteCommand('guarded-mutation', {}, { syncOnly: true })).toBe(true);
+        expect(events).toEqual(['collab']);
     });
 
     describe('Test "sequenceExecute" utils function', () => {

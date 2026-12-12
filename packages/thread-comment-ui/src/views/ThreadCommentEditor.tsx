@@ -76,10 +76,11 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
     const submittingRef = useRef(false);
     const mountedRef = useRef(true);
     const editorService = useDependency(IEditorService);
+    const initialBody = comment?.text;
     const editorRef = useRef<Editor>(null);
     const rootEditorId = type === UniverInstanceType.UNIVER_DOC ? DOCS_NORMAL_EDITOR_UNIT_ID_KEY : unitId;
     const [canSubmit, setCanSubmit] = useState(() => (
-        BuildTextUtils.transform.getPlainText(comment?.text?.dataStream ?? '')
+        BuildTextUtils.transform.getPlainText(initialBody?.dataStream ?? '')
     ));
 
     const keyboardEventConfig: IKeyboardEventConfig = useMemo(() => (
@@ -205,8 +206,10 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                     autoFocus={autoFocus}
                     keyboardEventConfig={keyboardEventConfig}
                     placeholder={localeService.t<LocaleKey>(placeholder)}
-                    initialValue={comment?.text && getSnapshot(comment.text)}
-                    onChange={(data) => setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''))}
+                    initialValue={initialBody && getSnapshot(initialBody)}
+                    onChange={(data) => {
+                        setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''));
+                    }}
                     onFocusChange={(isFocus) => isFocus && setEditing(isFocus)}
                     isSingle={false}
                     maxHeight={64}

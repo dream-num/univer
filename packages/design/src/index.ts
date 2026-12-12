@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+/**
+ * Styles are published separately as lib/index.css.
+ * @internal
+ */
 import './global.css';
 
 export { Accordion } from './components/accordion/Accordion';
@@ -149,6 +153,7 @@ export {
     TreeSelectionMode,
 } from './components/tree';
 export type { ITreeNodeProps, ITreeProps } from './components/tree';
+export { VirtualList } from './components/virtual-list/VirtualList';
 export {
     borderBottomClassName,
     borderClassName,

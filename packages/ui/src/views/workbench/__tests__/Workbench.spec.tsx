@@ -32,11 +32,14 @@ import {
     LifecycleService,
     LifecycleStages,
     LocaleService,
+    LocaleType,
     ThemeService,
     UniverInstanceService,
 } from '@univerjs/core';
+import designEnUS from '@univerjs/design/locale/en-US';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import enUS from '../../../locale/en-US';
 import { BuiltInUIPart, IUIPartsService, UIPartsService } from '../../../services/parts/parts.service';
 import { ISidebarService } from '../../../services/sidebar/sidebar.service';
 import { ThemeSwitcherService } from '../../../services/theme-switcher/theme-switcher.service';
@@ -59,15 +62,7 @@ describe('DesktopWorkbenchContent lifecycle', () => {
         };
         const injector = new Injector([
             [LifecycleService, { useValue: lifecycleService }],
-            [LocaleService, {
-                useValue: {
-                    direction$: of('ltr'),
-                    getDirection: () => 'ltr',
-                    getLocales: () => ({ design: {} }),
-                    localeChanged$: new Subject<void>(),
-                    t: (key: string) => key,
-                },
-            }],
+            [LocaleService],
             [ThemeService, {
                 useValue: {
                     currentTheme$: of({}),
@@ -93,6 +88,10 @@ describe('DesktopWorkbenchContent lifecycle', () => {
                 },
             }],
         ]);
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: { ...designEnUS, ...enUS } });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
         injector.get(IUIPartsService).registerComponent(BuiltInUIPart.FLOATING, () => FloatingMenuItem);
         const ConnectedWorkbench = connectInjector(DesktopWorkbenchContent, injector) as ComponentType<{
             mountContainer: HTMLElement;
@@ -148,5 +147,7 @@ describe('DesktopWorkbenchContent lifecycle', () => {
 
         expect(result.container.querySelector('[aria-busy="true"]')).toBeNull();
         expect(result.container.querySelector('[data-u-comp="workbench-layout"]')).not.toBeNull();
+        result.unmount();
+        injector.dispose();
     });
 });

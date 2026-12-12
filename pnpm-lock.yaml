@@ -622,6 +622,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@types/lodash-es':
+        specifier: ^4.17.12
+        version: 4.17.12
       '@univerjs/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -641,9 +644,6 @@ importers:
         specifier: ^1.0.2
         version: 1.0.2
     devDependencies:
-      '@types/lodash-es':
-        specifier: ^4.17.12
-        version: 4.17.12
       '@univerjs-infra/shared':
         specifier: workspace:*
         version: link:../../common/shared

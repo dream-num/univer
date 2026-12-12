@@ -90,6 +90,12 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
                         });
                         break;
                     }
+                    case UniverInstanceType.UNIVER_PDF: {
+                        this._univerInstanceService.getAllUnitsForType<UnitModel<{ resources?: IResources }>>(UniverInstanceType.UNIVER_PDF).forEach((pdf) => {
+                            loadHookResource(hook, pdf.getUnitId(), pdf.getSnapshot().resources, 'PDF');
+                        });
+                        break;
+                    }
                 }
             });
         };
@@ -134,6 +140,11 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
             })
         );
         this.disposeWithMe(
+            this._univerInstanceService.getTypeOfUnitAdded$<UnitModel<{ resources?: IResources }>>(UniverInstanceType.UNIVER_PDF).subscribe(({ unit }) => {
+                this._resourceManagerService.loadResources(unit.getUnitId(), unit.getSnapshot().resources);
+            })
+        );
+        this.disposeWithMe(
             this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET).subscribe((workbook) => {
                 this._resourceManagerService.unloadResources(workbook.getUnitId(), UniverInstanceType.UNIVER_SHEET);
             })
@@ -157,6 +168,11 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
         this.disposeWithMe(
             this._univerInstanceService.getTypeOfUnitDisposed$<UnitModel>(UniverInstanceType.UNIVER_BOARD).subscribe((board) => {
                 this._resourceManagerService.unloadResources(board.getUnitId(), UniverInstanceType.UNIVER_BOARD);
+            })
+        );
+        this.disposeWithMe(
+            this._univerInstanceService.getTypeOfUnitDisposed$<UnitModel>(UniverInstanceType.UNIVER_PDF).subscribe((pdf) => {
+                this._resourceManagerService.unloadResources(pdf.getUnitId(), UniverInstanceType.UNIVER_PDF);
             })
         );
     }

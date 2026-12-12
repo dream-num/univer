@@ -22,6 +22,7 @@ describe('normalizeThreadCommentContent', () => {
         expect(normalizeThreadCommentContent('First\nSecond')).toEqual({
             dataStream: 'First\rSecond\r\n',
         });
+        expect(normalizeThreadCommentContent('First\nSecond')).toEqual(normalizeThreadCommentContent('First\nSecond'));
     });
 
     it('preserves an existing rich-text document body', () => {

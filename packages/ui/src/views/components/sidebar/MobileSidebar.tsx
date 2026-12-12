@@ -35,16 +35,14 @@ type IMobileRenderedSidebarOptions = IRenderedSidebarOptions & Pick<IMobileSideb
 
 export function MobileSidebar() {
     const localeService = useDependency(LocaleService);
+    const currentLocale = useObservable(localeService.currentLocale$, localeService.getCurrentLocale());
     const sidebarService = useDependency(ISidebarService);
     const sidebarOptions = useObservable(sidebarService.sidebarOptions$) as IMobileSidebarMethodOptions | undefined;
     const layerRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
     const [snapOverride, setSnapOverride] = useState<{ id?: string; snap: MobileDrawerSnap } | null>(null);
-    const options = useMemo(
-        () => renderSidebarOptions(sidebarOptions) as IMobileRenderedSidebarOptions | null,
-        [sidebarOptions]
-    );
+    const options = useMemo(() => renderSidebarOptions(sidebarOptions) as IMobileRenderedSidebarOptions | null, [sidebarOptions, currentLocale]);
 
     useEffect(() => {
         if (options?.visible && options.layout !== 'canvas') {

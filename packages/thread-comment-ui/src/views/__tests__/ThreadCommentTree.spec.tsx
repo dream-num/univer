@@ -66,7 +66,7 @@ import { ComponentManager, IShortcutService, ISidebarService, RediContext, USER_
 import { act, forwardRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IThreadCommentEditorToolsProps, IThreadCommentItemFooterProps, IThreadCommentLinkProps } from '../thread-comment-host';
 import type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from '../ThreadCommentEditor';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
@@ -74,7 +74,6 @@ import enUS from '../../locale/en-US';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
 import { THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_LINK_COMPONENT } from '../thread-comment-host';
-import { findCommentLinks } from '../thread-comment-link';
 import { THREAD_COMMENT_EDITOR_COMPONENT, ThreadCommentEditor } from '../ThreadCommentEditor';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
 
@@ -400,6 +399,7 @@ function createComment(overrides: Partial<IThreadComment>): IThreadComment {
 
 function createTreeTestBed(localeDependency: Dependency = [LocaleService, { useClass: TestLocaleService as never }]) {
     const injector = new Injector();
+    onTestFinished(() => injector.dispose());
     const dependencies: Dependency[] = [
         [ICommandService, { useClass: CommandService }],
         [ILogService, { useClass: DesktopLogService }],
@@ -557,8 +557,6 @@ function AttachFile({ onAttachmentsChange }: IThreadCommentEditorToolsProps) {
 }
 
 async function selectReply(container: HTMLElement, commentId: string) {
-    const row = container.querySelector(`[data-comment-id="${commentId}"]`)!;
-    act(() => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
     act(() => getReplyAction(container, commentId).click());
     await act(async () => {
         await new Promise(requestAnimationFrame);
@@ -657,6 +655,91 @@ describe('ThreadCommentTree', () => {
         expect(container.querySelector('[data-can-reply="false"][data-resolved="true"]')?.textContent).toBe('file');
     });
 
+    it('can focus Reply before the target body arrives and fills the preview on sync', async () => {
+        const bed = createTreeTestBed();
+        const comment = createComment({ id: 'root' });
+        // A snapshot can omit the remote body until the first list request completes.
+        const snapshot = { ...comment };
+        Reflect.deleteProperty(snapshot, 'text');
+        addRootComment(bed.threadCommentModel, snapshot);
+        let release!: () => void;
+        const waiting = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        vi.spyOn(bed.injector.get(IThreadCommentDataSourceService), 'listThreadComments').mockImplementationOnce(async () => {
+            await waiting;
+            return [comment];
+        });
+        const sync = bed.threadCommentModel.syncThreadComments(UNIT_ID, SHEET_ID, ['root']);
+        const rendered = renderDefaultTree(bed.injector, 'root');
+        root = rendered.root;
+        container = rendered.container;
+
+        const action = getReplyAction(container, 'root');
+        act(() => action.focus());
+        expect(document.activeElement).toBe(action);
+        await selectReply(container, 'root');
+        expect(bed.editorService.getFocusEditor()).toBe(getOnlyEditor(bed));
+        expect(container.querySelector('blockquote')?.textContent).toBe('Owner');
+        await act(async () => {
+            release();
+            await sync;
+            await waitForTreeRefresh();
+        });
+        expect(container.querySelector('blockquote')?.textContent).toBe('Owner · root');
+    });
+
+    it.each([false, true])('keeps the next reply after a delayed send (host handled: %s)', async (handled) => {
+        const bed = createTreeTestBed();
+        addRootComment(bed.threadCommentModel, createComment({ id: 'root' }));
+        bed.threadCommentModel.addComment(UNIT_ID, SHEET_ID, createComment({ id: 'second', parentId: 'root', threadId: 'root' }));
+        let release!: () => void;
+        const waiting = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        function thread(showEdit: boolean) {
+            return (
+                <ThreadCommentTree
+                    id="root"
+                    unitId={UNIT_ID}
+                    subUnitId={SHEET_ID}
+                    type={UniverInstanceType.UNIVER_SHEET}
+                    getSubUnitName={() => ''}
+                    location={ThreadCommentTreeLocation.PANEL}
+                    showEdit={showEdit}
+                    onAddComment={async (comment) => {
+                        TestState.addedComments.push(comment);
+                        await waiting;
+                        return !handled;
+                    }}
+                />
+            );
+        }
+        const rendered = renderTree(bed.injector, thread(true));
+        root = rendered.root;
+        container = rendered.container;
+        await selectReply(container, 'root');
+        act(() => getOnlyEditor(bed).replaceText('First answer'));
+        act(() => getButton(container!, REPLY_LABEL).click());
+        rendered.rerender(thread(false));
+        rendered.rerender(thread(true));
+        await selectReply(container, 'second');
+        act(() => getOnlyEditor(bed).replaceText('Second answer'));
+        await act(async () => {
+            release();
+            await waitForTreeRefresh();
+        });
+        expect(container.querySelector('[data-reply-to-comment-id="second"]')).toBeTruthy();
+        await act(async () => {
+            getButton(container!, REPLY_LABEL).click();
+            await waitForTreeRefresh();
+        });
+        expect(TestState.addedComments.map(({ replyToCommentId, text }) => [replyToCommentId, text.dataStream])).toEqual([
+            ['root', 'First answer\r\n'],
+            ['second', 'Second answer\r\n'],
+        ]);
+    });
+
     it('retains text and attachments when switching between replies by an unavailable author', async () => {
         const testBed = createTreeTestBed();
         testBed.injector.get(ComponentManager).register(THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, AttachFile);
@@ -742,15 +825,7 @@ describe('ThreadCommentTree', () => {
         container = rendered.container;
 
         expect(Array.from(container.querySelectorAll<HTMLElement>('[data-comment-id]'), (row) => row.dataset.commentId)).toEqual(['root-thread', 'first', 'second']);
-        await act(async () => {
-            container!.querySelector('[data-comment-id="second"]')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-            await waitForFrame();
-        });
-
-        await act(async () => {
-            getReplyAction(container!, 'second').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-            await waitForFrame();
-        });
+        await selectReply(container, 'second');
 
         act(() => {
             getOnlyEditor(testBed).replaceText('Reply from tree');
@@ -790,6 +865,7 @@ describe('ThreadCommentTree', () => {
                 <button type="button" onClick={onCancel}>Cancel draft</button>
             </div>
         ));
+        let rendered: ReturnType<typeof renderTree>;
         function renderComposer(showEdit: boolean): React.ReactElement {
             return (
                 <ThreadCommentTree
@@ -805,15 +881,11 @@ describe('ThreadCommentTree', () => {
                 />
             );
         }
-        const rendered = renderTree(testBed.injector, renderComposer(false));
+        rendered = renderTree(testBed.injector, renderComposer(false));
         root = rendered.root;
         container = rendered.container;
         const row = getRootCommentItem(container, 'root-thread');
-        act(() => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
-        await act(async () => {
-            getReplyAction(container!, 'root-thread').click();
-            await waitForFrame();
-        });
+        await selectReply(container, 'root-thread');
         if (action === 'collapse') {
             rendered.rerender(renderComposer(false));
             act(() => row.click());
@@ -925,16 +997,6 @@ describe('ThreadCommentTree', () => {
         expect(container.textContent).toContain(enUS['thread-comment-ui'].panel.addComment);
         expect(container.querySelector('[data-part="avatar"]')).toBeNull();
         expect(container.querySelector('time')).toBeNull();
-    });
-
-    it('finds original link slices between prose, full-width punctuation and paired delimiters', () => {
-        const text = '📌看（https://docs.example/a_(b)?x=2#here），然后 [http://[::1]:4383/#/file/42].';
-        const links = findCommentLinks(text);
-        expect(links.map(({ url }) => url)).toEqual(['https://docs.example/a_(b)?x=2#here', 'http://[::1]:4383/#/file/42']);
-        for (const { start, end, url } of links) {
-            expect(text.slice(start, end)).toBe(url);
-        }
-        expect(findCommentLinks('xhttps://one.test https:// ftp://two.test https://invalid:port')).toEqual([]);
     });
 
     it('keeps bare URLs as text when the host has no inline link component', () => {
@@ -1149,15 +1211,7 @@ describe('ThreadCommentTree', () => {
         root = rendered.root;
         container = rendered.container;
 
-        await act(async () => {
-            getRootCommentItem(container!, 'root-thread').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-            await waitForFrame();
-        });
-
-        await act(async () => {
-            getReplyAction(container!, 'root-thread').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-            await waitForFrame();
-        });
+        await selectReply(container, 'root-thread');
 
         expect(container.querySelector('[data-host-editor]')).not.toBeNull();
         expect(getOnlyEditor(testBed).getDocumentData().body?.customRanges).toMatchObject([

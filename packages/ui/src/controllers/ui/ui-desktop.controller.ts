@@ -15,11 +15,10 @@
  */
 
 import type { IDisposable } from '@univerjs/core';
+import { Inject, Injector, IUniverInstanceService, LifecycleService } from '@univerjs/core';
+import { IRenderManagerService } from '@univerjs/engine-render';
 import type { IUniverUIConfig } from '../../config/config';
 import type { IWorkbenchOptions } from './ui.controller';
-import { Inject, Injector, IUniverInstanceService, LifecycleService, toDisposable } from '@univerjs/core';
-import { unmount } from '@univerjs/design';
-import { IRenderManagerService } from '@univerjs/engine-render';
 import { menuSchema } from '../../menu/schema';
 import { ILayoutService } from '../../services/layout/layout.service';
 import { IMenuManagerService } from '../../services/menu/menu-manager.service';
@@ -88,19 +87,7 @@ function bootstrap(
 
     const onRendered = (contentElement: HTMLElement) => callback(contentElement, mountContainer);
 
-    function render() {
-        mountDesktopWorkbench(injector, options, mountContainer, onRendered);
-    }
-
-    render();
-
-    return toDisposable(() => {
-        // https://github.com/facebook/react/issues/26031
-        // createRoot(<div />, mountContainer);
-        // setTimeout(() => createRoot(<div />, mountContainer), 200);
-        // setTimeout(() => unmount(mountContainer), 500);
-        unmount(mountContainer);
-    });
+    return mountDesktopWorkbench(injector, options, mountContainer, onRendered);
 }
 
 function createContainer(id: string): HTMLElement {

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Injector } from '@univerjs/core';
+import type { IDisposable, Injector } from '@univerjs/core';
 import type { IMobileKeyboardViewport } from '@univerjs/design';
 import type { ComponentType } from 'react';
 import { LifecycleService, LifecycleStages, LocaleService, ThemeService } from '@univerjs/core';
@@ -22,7 +22,6 @@ import {
     borderBottomClassName,
     clsx,
     ConfigProvider,
-    render,
     revealFocusedElementInMobileViewport,
 } from '@univerjs/design';
 import { connectInjector, useDependency } from '@wendellhu/redi/react-bindings';
@@ -39,6 +38,7 @@ import { MobileDrawerCoordinatorProvider } from '../components/mobile-drawer/Mob
 import { MobileSidebar } from '../components/sidebar/MobileSidebar';
 import { WorkbenchSkeleton } from '../components/workbench-skeleton/WorkbenchSkeleton';
 import { useWorkbenchPortalContainer } from '../hooks/layout';
+import { mountWorkbench } from '../workbench/react-host';
 import { MobileKeyboardInsetContext } from './mobile-keyboard-inset-context';
 import { MobileCanvasLayoutProvider } from './MobileCanvasLayout';
 
@@ -72,16 +72,17 @@ export function mountMobileWorkbench(
     options: IWorkbenchOptions,
     mountContainer: HTMLElement,
     onRendered: (contentElement: HTMLElement) => void
-): void {
+): IDisposable {
     const ConnectedApp = connectInjector(MobileWorkbench, injector) as ComponentType<IUniverAppProps>;
 
-    render(
+    return mountWorkbench(
         <ConnectedApp
             {...options}
             mountContainer={mountContainer}
             onRendered={onRendered}
         />,
-        mountContainer
+        mountContainer,
+        options.reactHost
     );
 }
 

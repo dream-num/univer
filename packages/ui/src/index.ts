@@ -232,3 +232,4 @@ export { ObjectPermissionPanelButton, openObjectPermissionPanel } from './views/
 export { ProgressBar } from './views/progress-bar/ProgressBar';
 export { DefaultUserInfo, USER_INFO_COMPONENT, UserInfo } from './views/user-info/UserInfo';
 export type { IUserInfoContext, IUserInfoData, IUserInfoProps } from './views/user-info/UserInfo';
+export { createReactHost } from './views/workbench/react-host';

@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
-import type { IFontConfig } from '../../services/font.service';
 import { createIdentifier } from '@univerjs/core';
+import type { IFontConfig } from '../../services/font.service';
+import type { ReactHostRenderer } from '../../views/workbench/react-host';
 
 export type RibbonType = 'collapsed' | 'simple' | 'classic' | 'grid';
 
 export interface IWorkbenchOptions {
     container?: string | HTMLElement;
+
+    /** Pass the renderer from createReactHost to inherit context from the surrounding React tree. */
+    reactHost?: ReactHostRenderer;
 
     /**
      * If Univer should make the header bar visible.

@@ -29,7 +29,7 @@ export type * from '@univerjs/docs-ui/facade';
 export type * from '@univerjs/network/facade';
 
 export interface IUniverDocsCorePresetConfig extends
-    Pick<IUniverUIConfig, 'container' | 'header' | 'footer' | 'toolbar' | 'ribbonType' | 'menu' | 'contextMenu' | 'disableAutoFocus'>,
+    Pick<IUniverUIConfig, 'container' | 'reactHost' | 'header' | 'footer' | 'toolbar' | 'ribbonType' | 'menu' | 'contextMenu' | 'disableAutoFocus'>,
     Pick<IUniverDocsUIConfig, 'toc'> {
     collaboration?: true;
 }
@@ -37,6 +37,7 @@ export interface IUniverDocsCorePresetConfig extends
 export function UniverDocsCorePreset(config: Partial<IUniverDocsCorePresetConfig> = {}): IPreset {
     const {
         container = 'app',
+        reactHost,
         header,
         footer,
         toolbar,
@@ -54,6 +55,7 @@ export function UniverDocsCorePreset(config: Partial<IUniverDocsCorePresetConfig
             UniverRenderEnginePlugin as any,
             [UniverUIPlugin, {
                 container,
+                reactHost,
                 header,
                 footer,
                 toolbar,

@@ -55,7 +55,7 @@ export type * from '@univerjs/sheets/facade';
 export type * from '@univerjs/ui/facade';
 
 export interface IUniverSheetsCorePresetConfig extends
-    Pick<IUniverUIConfig, 'container' | 'header' | 'toolbar' | 'ribbonType' | 'menu' | 'contextMenu' | 'disableAutoFocus' | 'customFontFamily'>,
+    Pick<IUniverUIConfig, 'container' | 'reactHost' | 'header' | 'toolbar' | 'ribbonType' | 'menu' | 'contextMenu' | 'disableAutoFocus' | 'customFontFamily'>,
     Pick<IUniverSheetsUIConfig, 'formulaBar' | 'footer'>,
     IUniverSheetsNumfmtConfig {
 
@@ -86,6 +86,7 @@ export interface IUniverSheetsCorePresetConfig extends
 export function UniverSheetsCorePreset(config: Partial<IUniverSheetsCorePresetConfig> = {}): IPreset {
     const {
         container = 'app',
+        reactHost,
         workerURL: workerSrc,
         header,
         footer,
@@ -114,6 +115,7 @@ export function UniverSheetsCorePreset(config: Partial<IUniverSheetsCorePresetCo
             UniverRenderEnginePlugin,
             [UniverUIPlugin, {
                 container,
+                reactHost,
                 header,
                 toolbar,
                 ribbonType,

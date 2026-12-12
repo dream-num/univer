@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { Injector } from '@univerjs/core';
+import type { IDisposable, Injector } from '@univerjs/core';
 import type { ComponentType } from 'react';
 import { IConfigService, LifecycleService, LifecycleStages, LocaleService, ThemeService } from '@univerjs/core';
-import { borderBottomClassName, clsx, ConfigContext, ConfigProvider, render } from '@univerjs/design';
+import { borderBottomClassName, clsx, ConfigContext, ConfigProvider } from '@univerjs/design';
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { map } from 'rxjs';
@@ -33,6 +33,7 @@ import { DesktopContextMenu } from '../components/context-menu/ContextMenu';
 import { Sidebar } from '../components/sidebar/Sidebar';
 import { WorkbenchSkeleton } from '../components/workbench-skeleton/WorkbenchSkeleton';
 import { useConfigValue, useWorkbenchPortalContainer } from '../hooks/layout';
+import { mountWorkbench } from './react-host';
 
 export interface IUniverWorkbenchProps extends IWorkbenchOptions {
     mountContainer: HTMLElement;
@@ -50,16 +51,17 @@ export function mountDesktopWorkbench(
     options: IWorkbenchOptions,
     mountContainer: HTMLElement,
     onRendered: (contentElement: HTMLElement) => void
-): void {
+): IDisposable {
     const ConnectedApp = connectInjector(DesktopWorkbench, injector) as ComponentType<IUniverWorkbenchProps>;
 
-    render(
+    return mountWorkbench(
         <ConnectedApp
             {...options}
             mountContainer={mountContainer}
             onRendered={onRendered}
         />,
-        mountContainer
+        mountContainer,
+        options.reactHost
     );
 }
 

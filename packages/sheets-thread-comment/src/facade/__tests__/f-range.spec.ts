@@ -15,20 +15,27 @@
  */
 
 import {
+    dateKit,
     ICommandService,
     ILogService,
     Injector,
     IUniverInstanceService,
     RichTextBuilder,
+    Univer,
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import { FormulaDataModel } from '@univerjs/engine-formula';
 import { AddCommentCommand, DeleteCommentTreeCommand, ThreadCommentModel } from '@univerjs/thread-comment';
 import { describe, expect, it, vi } from 'vitest';
 import { SheetsThreadCommentModel } from '../../models/sheets-thread-comment.model';
+import { UniverSheetsThreadCommentPlugin } from '../../plugin';
 import { FRangeSheetsThreadCommentMixin } from '../f-range';
 import { FTheadCommentBuilder } from '../f-thread-comment';
+import '@univerjs/sheets/facade';
+import '@univerjs/thread-comment/facade';
+import '../f-univer';
 
 function createComment(id: string, ref: string) {
     return {
@@ -46,6 +53,36 @@ function createComment(id: string, ref: string) {
 }
 
 describe('FRangeSheetsThreadCommentMixin', () => {
+    it('keeps replies from all three APIs in chronological order when a workbook is reopened', async () => {
+        const injector = new Injector([[Univer]]);
+        const univer = injector.get(Univer);
+        try {
+            univer.registerPlugin(UniverSheetsThreadCommentPlugin);
+            const api = FUniver.newAPI(univer.__getInjector());
+            const workbook = api.createWorkbook({ id: 'mixed-comments' });
+            const sheet = workbook.getActiveSheet();
+            const cell = sheet.getRange('A1');
+            const location = { unitId: workbook.getId(), subUnitId: sheet.getSheetId(), threadId: 'thread' };
+            const minute = dateKit('2026-01-01T12:34:00');
+            await cell.addCommentAsync('Root', { threadId: location.threadId });
+            await api.replyCommentAsync({ ...location, content: 'A', dateTime: minute.add(10, 'second').toDate() });
+            await cell.addCommentAsync('B', { dateTime: minute.add(45, 'second').toDate() });
+            const reply = api.newTheadComment()
+                .setContent({ dataStream: 'C\r\n' })
+                .setDateTime(minute.add(55, 'second').toDate());
+            await cell.getComment()!.replyAsync(reply);
+
+            const readReplies = () => api.getComments()[0].children.map((child) => child.text.dataStream.trim());
+            expect(readReplies()).toEqual(['A', 'B', 'C']);
+            const snapshot = workbook.save();
+            api.disposeUnit(location.unitId);
+            api.createWorkbook(snapshot);
+            expect(readReplies()).toEqual(['A', 'B', 'C']);
+        } finally {
+            injector.dispose();
+        }
+    });
+
     it('gets, adds, and clears comments through injected services', async () => {
         const commandService = { executeCommand: vi.fn(async () => true) };
         const comments = new Map([

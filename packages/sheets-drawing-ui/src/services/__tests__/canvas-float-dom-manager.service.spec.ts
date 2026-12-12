@@ -2599,11 +2599,15 @@ it('applies an owner move constraint before pointerup and commits preview bounds
 });
 
 it.each([
-    { grabbed: 'unlocked', unlockAt: 'never' },
-    { grabbed: 'locked', unlockAt: 'never' },
-    { grabbed: 'locked', unlockAt: 'mid-drag' },
-    { grabbed: 'locked', unlockAt: 'before-release' },
-])('persists both selected drawings when resizing the $grabbed drawing with remote unlock at $unlockAt', ({ grabbed, unlockAt }) => {
+    { grabbed: 'unlocked', handle: 'RB', remote: 'none', locked: true },
+    { grabbed: 'locked', handle: 'RB', remote: 'none', locked: true },
+    { grabbed: 'locked', handle: 'RB', remote: 'unlock midway', locked: false },
+    { grabbed: 'locked', handle: 'RB', remote: 'unlock before release', locked: false },
+    { grabbed: 'locked', handle: 'RB', remote: 'unlock then undo', locked: true },
+    { grabbed: 'locked', handle: 'RM', remote: 'unlock midway', locked: false },
+    { grabbed: 'locked', handle: 'RM', remote: 'unlock before release', locked: false },
+    { grabbed: 'unlocked', handle: 'RB', remote: 'move midway', locked: true },
+])('persists a mixed resize from $grabbed $handle with remote edit "$remote"', ({ grabbed, handle, remote, locked }) => {
     const drawingA: ISheetFloatDom = {
         ...applySheetDrawingPlacement(createAbsoluteChart('drawing-a', 'grid'), {
             kind: SheetDrawingAnchorType.None,
@@ -2650,45 +2654,54 @@ it.each([
 
     const grabbedRect = grabbed === 'locked' ? rectA : rectB;
     const controlGroup = bed.render.scene.getObject(`__SpreadsheetTransformer___${grabbedRect.oKey}`) as Group;
-    const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+    const anchor = controlGroup.getObjects().find((o) => o.oKey.includes(`__SpreadsheetTransformerResize${handle}__`))!;
     const startX = grabbedRect.left + grabbedRect.width;
-    const startY = grabbedRect.top + grabbedRect.height;
-    rbAnchor.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', startX, startY));
-    bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + 40, startY + 4));
-    const unlock = () => {
-        const op = bed.drawings.getBatchUpdateOp([{ ...drawingA, locks: { noChangeAspect: false } }]);
+    const startY = grabbedRect.top + grabbedRect.height * (handle === 'RM' ? 0.5 : 1);
+    const applyRemote = (op: IDrawingJsonUndo1, undo = false) => {
         expect(bed.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, {
             unitId: drawingA.unitId,
             subUnitId: drawingA.subUnitId,
-            op: op.redo,
+            op: undo ? op.undo : op.redo,
             objects: op.objects,
             type: DrawingApplyType.UPDATE,
         }, { fromCollab: true })).toBe(true);
     };
-    if (unlockAt === 'mid-drag') {
-        unlock();
+    const unlock = bed.drawings.getBatchUpdateOp([{ ...drawingA, locks: { noChangeAspect: false } }]);
+    anchor.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', startX, startY));
+    bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + 40, startY + 4));
+    if (remote === 'unlock midway') {
+        applyRemote(unlock);
+    } else if (remote === 'move midway') {
+        const moved = applySheetDrawingPlacement(drawingB, {
+            kind: SheetDrawingAnchorType.None,
+            left: 350,
+            top: 50,
+            width: 200,
+            height: 140,
+        });
+        applyRemote(bed.drawings.getBatchUpdateOp([moved]));
     }
     bed.render.scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', startX + 80, startY + 8));
-    if (unlockAt === 'before-release') {
-        unlock();
+    if (remote === 'unlock before release' || remote === 'unlock then undo') {
+        applyRemote(unlock);
+        if (remote === 'unlock then undo') {
+            applyRemote(unlock, true);
+        }
     }
     bed.render.scene.onPointerUp$.emitEvent(makeAnchorEvent('pointerup', startX + 80, startY + 8));
 
-    const persistedA = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'grid', drawingId: 'drawing-a' })!;
-    const persistedB = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'grid', drawingId: 'drawing-b' })!;
-    expect(persistedA.locks?.noChangeAspect).toBe(unlockAt === 'never');
-    expect(persistedA.transform!.width).toBeCloseTo(280, 1);
-    expect(persistedA.transform!.height).toBeCloseTo(unlockAt === 'never' ? 196 : 148, 1);
-    expect(persistedB.locks?.noChangeAspect).toBe(false);
-    expect(persistedB.transform!.width).toBeCloseTo(280, 1);
-    expect(persistedB.transform!.height).toBeCloseTo(148, 1);
-
     const saved = bed.save();
     const savedResource = JSON.parse(saved.resources!.find((item) => item.name === 'SHEET_DRAWING_PLUGIN')!.data) as Record<string, { data: Record<string, ISheetFloatDom> }>;
-    expect(savedResource.grid.data['drawing-a'].transform!.width).toBeCloseTo(280, 1);
-    expect(savedResource.grid.data['drawing-a'].transform!.height).toBeCloseTo(unlockAt === 'never' ? 196 : 148, 1);
-    expect(savedResource.grid.data['drawing-b'].transform!.width).toBeCloseTo(280, 1);
-    expect(savedResource.grid.data['drawing-b'].transform!.height).toBeCloseTo(148, 1);
+    const a = savedResource.grid.data['drawing-a'];
+    const b = savedResource.grid.data['drawing-b'];
+    expect(a.locks?.noChangeAspect).toBe(locked);
+    expect(b.locks?.noChangeAspect).toBe(false);
+    expect(a.transform!.width).toBeCloseTo(280, 1);
+    expect(b.transform!.width).toBeCloseTo(280, 1);
+    expect(b.transform!.left).toBeCloseTo(remote === 'move midway' ? 350 : 320, 1);
+    const freeHeight = handle === 'RM' ? 140 : 148;
+    expect(a.transform!.height).toBeCloseTo(locked ? 196 : freeHeight, 1);
+    expect(b.transform!.height).toBeCloseTo(freeHeight, 1);
 });
 
 it('preserves a custom Sheet FloatDOM render object factory keepRatio=false default across drag and lock undo', async () => {

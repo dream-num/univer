@@ -806,18 +806,18 @@ export class Transformer extends Disposable implements ITransformerConfig {
         if (!originState) {
             return;
         }
-        const corner = this._isCornerResize(type, isGroup);
-        // A remote lock update can restore the saved bounds between pointer events.
-        // Use the whole displacement for both corner modes, even when the mode changes.
-        const fromOrigin = corner && (!isCropper || keepRatio);
+        const { left, top, width, height, angle } = moveObject;
+        const proportional = keepRatio && this._isCornerResize(type, isGroup);
+        // A remote update can reset the preview between moves. Measure the resize from
+        // pointer-down while anchoring it at the object's current position.
+        const fromOrigin = proportional || (!isCropper && !isGroup);
         const { moveLeft, moveTop } = fromOrigin
             ? this._getMovePoint(x, y, moveObject, this._anchorOriginOffsetX, this._anchorOriginOffsetY)
             : this._getMovePoint(x, y, moveObject);
-        const { left = 0, top = 0, width = 0, height = 0 } = fromOrigin && !keepRatio ? originState : moveObject;
         originState.lastKeepRatio = keepRatio;
         let state: ITransformState = {};
 
-        if (corner && keepRatio) {
+        if (proportional) {
             switch (type) {
                 case TransformerManagerType.RESIZE_LT:
                     state = this._resizeLeftTop(moveObject, moveLeft, moveTop, originState);
@@ -833,10 +833,10 @@ export class Transformer extends Disposable implements ITransformerConfig {
                     break;
             }
         } else {
-            state = this._updateCloseKeepRatioState(type, left, top, width, height, moveLeft, moveTop);
+            state = this._updateCloseKeepRatioState(type, moveObject, moveLeft, moveTop, fromOrigin ? originState : moveObject);
         }
 
-        moveObject.transformByState(this._applyRotationForResult(state, { left, top, width, height }, moveObject.angle, isCropper));
+        moveObject.transformByState(this._applyRotationForResult(state, { left, top, width, height }, angle, isCropper));
     };
 
     private _getMovePoint(
@@ -895,43 +895,51 @@ export class Transformer extends Disposable implements ITransformerConfig {
         };
     }
 
-    private _updateCloseKeepRatioState(type: TransformerManagerType, left: number, top: number, width: number, height: number, moveLeft: number, moveTop: number) {
+    private _updateCloseKeepRatioState(
+        type: TransformerManagerType,
+        moveObject: BaseObject,
+        moveLeft: number,
+        moveTop: number,
+        startSize: IAbsoluteTransform
+    ) {
+        const { left, top, width, height } = moveObject;
+        const { width: startWidth = width, height: startHeight = height } = startSize;
         const state: ITransformState = { left, top, width, height };
 
         switch (type) {
             case TransformerManagerType.RESIZE_LT:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width - moveLeft);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height - moveTop);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth - moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight - moveTop);
                 state.left = left + width - state.width;
                 state.top = top + height - state.height;
                 break;
             case TransformerManagerType.RESIZE_CT:
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height - moveTop);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight - moveTop);
                 state.top = top + height - state.height;
                 break;
             case TransformerManagerType.RESIZE_RT:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width + moveLeft);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height - moveTop);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth + moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight - moveTop);
                 state.top = top + height - state.height;
                 break;
             case TransformerManagerType.RESIZE_LM:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width - moveLeft);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth - moveLeft);
                 state.left = left + width - state.width;
                 break;
             case TransformerManagerType.RESIZE_RM:
-                state.width = Math.max(MINI_WIDTH_LIMIT, moveLeft + width);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth + moveLeft);
                 break;
             case TransformerManagerType.RESIZE_LB:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width - moveLeft);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height + moveTop);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth - moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight + moveTop);
                 state.left = left + width - state.width;
                 break;
             case TransformerManagerType.RESIZE_CB:
-                state.height = Math.max(MINI_HEIGHT_LIMIT, moveTop + height);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight + moveTop);
                 break;
             case TransformerManagerType.RESIZE_RB:
-                state.width = Math.max(MINI_WIDTH_LIMIT, moveLeft + width);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, moveTop + height);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth + moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight + moveTop);
                 break;
         }
 
@@ -1152,12 +1160,15 @@ export class Transformer extends Disposable implements ITransformerConfig {
                         topScene.enableObjectsEvent();
                         topScene.resetCursor();
                         scrollTimer.dispose();
-                        // The last lock change may have arrived after the final pointer move.
+                        // A remote edit (including undo) can restore the saved size just before release.
                         if (!isCropper && this._moveBufferSkip) {
                             transformObjects.forEach((object) => {
+                                const start = this._startStateMap.get(object.oKey);
+                                if (!start || object instanceof Group) {
+                                    return;
+                                }
                                 const ratio = object.transformerConfig?.keepRatio ?? this.keepRatio;
-                                const lastRatio = this._startStateMap.get(object.oKey)?.lastKeepRatio;
-                                if (lastRatio !== ratio && this._isCornerResize(type, object instanceof Group)) {
+                                if (start.lastKeepRatio !== ratio || (start.width === object.width && start.height === object.height)) {
                                     this._moveFunc(object, type, this._startOffsetX, this._startOffsetY, ratio);
                                 }
                             });

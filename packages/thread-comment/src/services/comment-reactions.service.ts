@@ -81,13 +81,27 @@ export class ThreadCommentReactionService {
         const source = this._sources.dataSource;
         const unit = this._instances.getUnit(unitId);
         const viewer = this._users.getCurrentUser();
-        const result = change
-            ? await source?.setCommentReaction?.({ ...target, ...change })
-            : await source?.getCommentReactions?.(target);
+        // List refreshes replace comment objects. Only a removal ends the target's lifetime,
+        // even when the same IDs are subsequently reused in this unit.
+        let removed = false;
+        const subscription = this._model.commentUpdate$.subscribe((event) => {
+            if (event.type === 'delete' && event.unitId === unitId && event.subUnitId === subUnitId
+                && (event.payload.commentId === root.id || event.payload.commentId === commentId)) {
+                removed = true;
+            }
+        });
+        let result: IThreadCommentReactionResult | undefined;
+        try {
+            result = change
+                ? await source?.setCommentReaction?.({ ...target, ...change })
+                : await source?.getCommentReactions?.(target);
+        } finally {
+            subscription.unsubscribe();
+        }
         if (source !== this._sources.dataSource || viewer !== this._users.getCurrentUser()) {
             throw new Error('The comment viewer or data source changed during the request.');
         }
-        if (unit !== this._instances.getUnit(unitId) || root !== this._readable(target).root) {
+        if (removed || unit !== this._instances.getUnit(unitId) || root.id !== this._readable(target).root.id) {
             throw new Error('The comment unit or thread changed during the request.');
         }
         if (!result?.supported) {

@@ -224,16 +224,11 @@ describe('Test FDataValidationBuilder', () => {
         expect(deserializeListOptions('1,2,3')).toEqual(['1', '2', '3']);
     });
 
-    it('should build value in range', () => {
-        const activeSheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
-
-        // // A1 sets the number
-        const range1 = activeSheet!.getRange(0, 0, 1, 1)!;
-
-        const builder = new FDataValidationBuilder();
-        builder.requireValueInRange(range1);
+    it('builds a sheet-qualified list source without the internal workbook ID', () => {
+        const range = univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('A1');
+        const builder = univerAPI.newDataValidation().requireValueInRange(range);
         expect(builder.build().getCriteriaType()).toEqual(DataValidationType.LIST);
-        expect(builder.getCriteriaValues()).toEqual([undefined, '=[test]sheet1!A1', undefined]);
+        expect(builder.getCriteriaValues()).toEqual([undefined, '=sheet1!A1', undefined]);
     });
 
     it('copies configured rules and keeps user-facing validation options', () => {

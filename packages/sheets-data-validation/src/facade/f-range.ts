@@ -27,6 +27,7 @@ import {
 import { FRange } from '@univerjs/sheets/facade';
 import type { IDataValidationError } from './f-workbook';
 import { FDataValidation } from './f-data-validation';
+import { getValidationFormulaForWorkbook } from './f-data-validation-builder';
 
 /**
  * @ignore
@@ -193,11 +194,13 @@ export class FRangeSheetsDataValidationMixin extends FRange implements IFRangeSh
             return this;
         }
 
+        const unitId = this._workbook.getUnitId();
         const params: IAddSheetDataValidationCommandParams = {
-            unitId: this._workbook.getUnitId(),
+            unitId,
             subUnitId: this._worksheet.getSheetId(),
             rule: {
                 ...rule.rule,
+                formula1: getValidationFormulaForWorkbook(rule, unitId),
                 ranges: [this._range],
             },
         };

@@ -76,7 +76,7 @@ export class FWorkbookSheetsThreadCommentMixin extends FWorkbook implements IFWo
     }
 
     override getComments(): FThreadComment[] {
-        return this._threadCommentModel.getUnit(this._workbook.getUnitId()).map((i) => this._injector.createInstance(FThreadComment, i.root));
+        return this._threadCommentModel.getUnit(this._workbook.getUnitId()).map((i) => this._injector.createInstance(FThreadComment, i.root, undefined));
     }
 
     override clearComments(): Promise<boolean> {

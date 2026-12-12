@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Phản hồi',
             reply: 'Phản hồi',
+            cancelReply: 'Hủy trả lời bình luận này',
             cancel: 'Hủy',
             save: 'Lưu',
+            saveUnconfirmed: 'Chưa thể xác nhận bình luận đã được lưu. Bản nháp vẫn còn ở đây. Hệ thống sẽ không tự động thử lại. Hãy kiểm tra cuộc thảo luận trước khi thử lại.',
         },
         item: {
+            reply: 'Trả lời',
+            showOriginal: 'Xem bình luận gốc',
+            backToReply: 'Quay lại phản hồi',
+            deletedComment: 'Bình luận đã bị xóa',
             markResolved: 'Đánh dấu là đã giải quyết',
             markUnresolved: 'Đánh dấu là chưa giải quyết',
             edit: 'Chỉnh sửa',

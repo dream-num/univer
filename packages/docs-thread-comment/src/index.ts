@@ -17,6 +17,7 @@
 export {
     AddDocCommentDecorationMutation,
     CreateDocTextRangeCommentCommand,
+    executeDocTextRangeComment,
     prepareDocTextRangeComment,
 } from './commands/commands/create-doc-text-range-comment.command';
 export type {
@@ -26,5 +27,6 @@ export type {
     IPreparedDocTextRangeComment,
 } from './commands/commands/create-doc-text-range-comment.command';
 export { DEFAULT_DOC_SUBUNIT_ID } from './common/const';
+export { DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY } from './config/config';
 export type { IUniverDocsThreadCommentConfig } from './config/config';
 export { UniverDocsThreadCommentPlugin } from './plugin';

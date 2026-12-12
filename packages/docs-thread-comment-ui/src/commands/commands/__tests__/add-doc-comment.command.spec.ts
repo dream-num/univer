@@ -14,17 +14,35 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core';
+import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
-import { ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
-import { DocSelectionManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    ICommandService,
+    IConfigService,
+    Injector,
+    IPermissionService,
+    IUniverInstanceService,
+    JSONX,
+    TextXActionType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DocSelectionManagerService,
+    getDocumentParagraphPermissionObjectId,
+    RichTextEditingMutation,
+    setDocumentPermissionValue,
+    UniverDocsPlugin,
+} from '@univerjs/docs';
 import {
     AddDocCommentDecorationMutation,
     CreateDocTextRangeCommentCommand,
     DEFAULT_DOC_SUBUNIT_ID,
+    DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY,
 } from '@univerjs/docs-thread-comment';
 import { FDocument } from '@univerjs/docs/facade';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
+import { UnitAction } from '@univerjs/protocol';
 import {
     AddCommentMutation,
     IThreadCommentDataSourceService,
@@ -46,10 +64,16 @@ function createDocData(): IDocumentData {
         body: {
             dataStream: 'Hello world\r\n',
             textRuns: [],
-            paragraphs: [],
+            paragraphs: [{ startIndex: 11, paragraphId: 'greeting' }],
             sectionBreaks: [],
             customBlocks: [],
             customDecorations: [],
+        },
+        headers: {
+            'header-one': {
+                headerId: 'header-one',
+                body: { dataStream: 'Title\r\n', paragraphs: [{ startIndex: 5, paragraphId: 'title' }] },
+            },
         },
         documentStyle: {
             pageSize: {
@@ -80,7 +104,7 @@ function createComment(id = 'comment-1'): IThreadComment {
 }
 
 describe('AddDocCommentComment', () => {
-    let univer: Univer;
+    let container: Injector;
     let injector: Injector;
     let get: Injector['get'];
     let commandService: ICommandService;
@@ -91,12 +115,12 @@ describe('AddDocCommentComment', () => {
     }
 
     beforeEach(() => {
-        univer = new Univer();
+        container = new Injector([[Univer]]);
+        const univer = container.get(Univer);
+        univer.registerPlugin(UniverDocsPlugin);
         injector = univer.__getInjector();
         get = injector.get.bind(injector);
 
-        injector.add([DocSelectionManagerService]);
-        injector.add([DocStateEmitService]);
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
         injector.add([ThreadCommentModel]);
@@ -114,11 +138,10 @@ describe('AddDocCommentComment', () => {
         commandService.registerCommand(AddDocCommentDecorationMutation);
         commandService.registerCommand(AddCommentMutation);
         commandService.registerCommand(SetActiveCommentOperation);
-        commandService.registerCommand(RichTextEditingMutation);
     });
 
     afterEach(() => {
-        univer.dispose();
+        container.dispose();
     });
 
     it('adds a thread comment to an explicit document range and makes it active', async () => {
@@ -160,6 +183,160 @@ describe('AddDocCommentComment', () => {
             subUnitId: DEFAULT_DOC_SUBUNIT_ID,
             commentId: comment.id,
         });
+    });
+
+    it('requires server opt-in for a commenter and sends only an anchored root through the range facade', async () => {
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
+        const range = injector.createInstance(FDocument, document).getTextRange(0, 5);
+        const add = vi.spyOn(get(IThreadCommentDataSourceService), 'addComment');
+        const outgoing: string[] = [];
+        const listener = get(ICommandService).onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info.id);
+                expect(info.params).toMatchObject({ deriveDocumentCommentAnchor: true });
+            }
+        });
+        try {
+            expect(await range.createCommentAsync('No anchor provider')).toBe(false);
+            expect(add).not.toHaveBeenCalled();
+            expect(get(ThreadCommentModel).getAll()).toEqual([]);
+            get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+            expect(await range.createCommentAsync('', { attachments: ['file'], id: 'file-only' })).toBe(true);
+            expect(range.getComments()).toMatchObject([{ root: { id: 'file-only', attachments: ['file'] } }]);
+            expect(outgoing).toEqual([AddCommentMutation.id]);
+            setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, false);
+            expect(await range.createCommentAsync('Denied')).toBe(false);
+            expect(add).toHaveBeenCalledTimes(1);
+            expect(range.getComments()).toHaveLength(1);
+        } finally {
+            listener.dispose();
+        }
+    });
+
+    it('previews a commenter anchor and synchronizes only the range request', async () => {
+        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        const outgoing: Array<{ id: string; params?: object }> = [];
+        const listener = commandService.onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info);
+            }
+        });
+        const params = { unitId: DOC_ID, comment: createComment(), range: { startOffset: 1, endOffset: 5, collapsed: false } };
+        try {
+            setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, false);
+            expect(await commandService.executeCommand(AddDocCommentComment.id, params)).toBe(false);
+            setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+            expect(await commandService.executeCommand(AddDocCommentComment.id, params)).toBe(true);
+            expect(outgoing).toMatchObject([{ id: AddCommentMutation.id, params: { deriveDocumentCommentAnchor: true } }]);
+            expect(getDocBody()).toMatchObject({
+                dataStream: 'Hello world\r\n',
+                customDecorations: [{ id: params.comment.id, startIndex: 1, endIndex: 4 }],
+            });
+        } finally {
+            listener.dispose();
+        }
+    });
+
+    it.each(['ui', 'range'])('moves the pending %s anchor with remote edits and publishes just the derived root', async (entry) => {
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true }, { merge: true });
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
+        const doc = injector.createInstance(FDocument, document);
+        const outgoing: object[] = [];
+        const listener = commandService.onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info);
+            }
+        });
+        try {
+            vi.spyOn(get(IThreadCommentDataSourceService), 'addComment').mockImplementationOnce(async (comment) => {
+                commandService.syncExecuteCommand(RichTextEditingMutation.id, {
+                    unitId: DOC_ID,
+                    actions: JSONX.getInstance().editOp([
+                        { t: TextXActionType.INSERT, len: 2, body: { dataStream: 'AB' } },
+                        { t: TextXActionType.RETAIN, len: 5 },
+                        { t: TextXActionType.INSERT, len: 1, body: { dataStream: '!' } },
+                    ]),
+                    textRanges: null,
+                }, { fromCollab: true });
+                return { ...comment, threadId: comment.id };
+            });
+            const result = entry === 'ui'
+                ? await commandService.executeCommand(AddDocCommentComment.id, {
+                    unitId: DOC_ID,
+                    comment: createComment(),
+                    range: { startOffset: 0, endOffset: 5, collapsed: false },
+                })
+                : await doc.getTextRange(0, 5).createCommentAsync('Review', { id: 'comment-1' });
+            expect(result).toBe(true);
+            expect(getDocBody()).toMatchObject({
+                dataStream: 'ABHello! world\r\n',
+                customDecorations: [{ id: 'comment-1', startIndex: 2, endIndex: 6 }],
+            });
+            expect(doc.getTextRange(0, 2).getComments()).toEqual([]);
+            expect(doc.getTextRange(2, 7).getComments()).toHaveLength(1);
+            expect(outgoing).toMatchObject([{
+                id: AddCommentMutation.id,
+                params: { deriveDocumentCommentAnchor: true, comment: { startOffset: 2, endOffset: 7 } },
+            }]);
+        } finally {
+            listener.dispose();
+        }
+    });
+
+    it.each(['permission', 'deletion'])('discards only the newly saved root after an intervening %s change', async (change) => {
+        const source = get(IThreadCommentDataSourceService);
+        const cleanup = vi.spyOn(source, 'deleteComment');
+        vi.spyOn(source, 'addComment').mockImplementationOnce(async (comment) => {
+            if (change === 'permission') {
+                setDocumentPermissionValue(get(IPermissionService), DOC_ID, getDocumentParagraphPermissionObjectId('', 'greeting'), UnitAction.Edit, false);
+            } else {
+                commandService.syncExecuteCommand(RichTextEditingMutation.id, {
+                    unitId: DOC_ID,
+                    actions: JSONX.getInstance().editOp([{ t: TextXActionType.DELETE, len: 5 }]),
+                    textRanges: null,
+                }, { fromCollab: true });
+            }
+            return { ...comment, id: 'saved', threadId: 'saved-thread' };
+        });
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
+        const range = injector.createInstance(FDocument, document).getTextRange(0, 5);
+        expect(await range.createCommentAsync('Review')).toBe(false);
+        expect(cleanup).toHaveBeenCalledExactlyOnceWith(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, 'saved-thread', 'saved');
+        expect(get(ThreadCommentModel).getUnit(DOC_ID)).toEqual([]);
+        expect(getDocBody()?.customDecorations).toEqual([]);
+    });
+
+    it('does not delete a previously published root when the server reuses its ID', async () => {
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
+        const range = injector.createInstance(FDocument, document).getTextRange(0, 5);
+        expect(await range.createCommentAsync('Existing', { id: 'published' })).toBe(true);
+        const source = get(IThreadCommentDataSourceService);
+        const cleanup = vi.spyOn(source, 'deleteComment');
+        vi.spyOn(source, 'addComment').mockImplementationOnce(async (comment) => {
+            setDocumentPermissionValue(get(IPermissionService), DOC_ID, DOC_ID, UnitAction.Comment, false);
+            return { ...comment, id: 'published', threadId: 'published' };
+        });
+        expect(await range.createCommentAsync('Retry')).toBe(false);
+        expect(cleanup).not.toHaveBeenCalled();
+        expect(range.getComments()).toMatchObject([{ root: { id: 'published' } }]);
+    });
+
+    it('keeps a file-only editor comment in the selected header', async () => {
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
+        const doc = injector.createInstance(FDocument, document);
+        const header = doc.getTextRange(0, 5, 'header-one');
+        expect(await header.createCommentAsync('', { attachments: ['file'] })).toBe(true);
+        expect(header.getComments()).toMatchObject([{ root: { attachments: ['file'] } }]);
+        expect(doc.getTextRange(0, 5).getComments()).toEqual([]);
+        expect(getDocBody()?.customDecorations).toEqual([]);
     });
 
     it('uses the server-assigned id for the document anchor', async () => {

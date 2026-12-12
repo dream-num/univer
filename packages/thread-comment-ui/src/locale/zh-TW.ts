@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: '回覆',
             reply: '回覆',
+            cancelReply: '取消指定回覆',
             cancel: '取消',
             save: '儲存',
+            saveUnconfirmed: '無法確認評論是否已儲存。草稿已保留，不會自動重試。請先查看評論，再決定是否重試。',
         },
         item: {
+            reply: '回覆',
+            showOriginal: '查看原始留言',
+            backToReply: '返回回覆',
+            deletedComment: '已刪除的留言',
             markResolved: '標記為已解決',
             markUnresolved: '標記為未解決',
             edit: '編輯',

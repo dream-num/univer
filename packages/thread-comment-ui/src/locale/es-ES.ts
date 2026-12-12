@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Responde o añade a otros con @',
             reply: 'Comentar',
+            cancelReply: 'Cancelar respuesta al comentario',
             cancel: 'Cancelar',
             save: 'Guardar',
+            saveUnconfirmed: 'No se pudo confirmar el guardado. Tu borrador sigue aquí. No se reintentará automáticamente. Revisa el hilo antes de volver a intentarlo.',
         },
         item: {
+            reply: 'Responder',
+            showOriginal: 'Ver comentario original',
+            backToReply: 'Volver a la respuesta',
+            deletedComment: 'Comentario eliminado',
             markResolved: 'Marcar como resuelto',
             markUnresolved: 'Marcar como no resuelto',
             edit: 'Editar',

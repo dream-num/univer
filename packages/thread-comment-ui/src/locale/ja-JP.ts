@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: '返信または@で他のユーザーを追加',
             reply: '返信',
+            cancelReply: '返信先を解除',
             cancel: 'キャンセル',
             save: '保存',
+            saveUnconfirmed: 'コメントの保存を確認できませんでした。下書きは残っています。自動再試行は行いません。コメントを確認してから、必要に応じて再試行してください。',
         },
         item: {
+            reply: '返信',
+            showOriginal: '元のコメントを表示',
+            backToReply: '返信に戻る',
+            deletedComment: '削除されたコメント',
             markResolved: '解決済みにする',
             markUnresolved: '未解決にする',
             edit: '編集',

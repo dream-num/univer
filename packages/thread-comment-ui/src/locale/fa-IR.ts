@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'پاسخ یا اضافه کردن دیگران با @',
             reply: 'نظر',
+            cancelReply: 'لغو پاسخ به این نظر',
             cancel: 'انصراف',
             save: 'ذخیره',
+            saveUnconfirmed: 'ذخیره شدن نظر تأیید نشد. پیش‌نویس شما اینجا باقی می‌ماند. تلاش مجدد خودکار نیست. پیش از تلاش دوباره، نظرات را بررسی کنید.',
         },
         item: {
+            reply: 'پاسخ',
+            showOriginal: 'نمایش نظر اصلی',
+            backToReply: 'بازگشت به پاسخ',
+            deletedComment: 'نظر حذف\u200Cشده',
             markResolved: 'علامت‌گذاری به‌عنوان حل‌شده',
             markUnresolved: 'علامت‌گذاری به‌عنوان حل‌نشده',
             edit: 'ویرایش',

@@ -14,22 +14,22 @@
  * limitations under the License.
  */
 
+import type { IUniverDocsThreadCommentUIConfig } from '@univerjs/docs-thread-comment-ui';
 import type { IPreset } from '@univerjs/presets';
 import { UniverDocsThreadCommentUIPlugin } from '@univerjs/docs-thread-comment-ui';
 import { UniverThreadCommentUIPlugin } from '@univerjs/thread-comment-ui';
 
-export interface IUniverDocsThreadCommentPresetConfig {
-}
+export type IUniverDocsThreadCommentPresetConfig = Pick<IUniverDocsThreadCommentUIConfig, 'serverAddsCommentAnchor'>;
 
 /**
  * This preset add thread comment features into your application.
  *
  * @param {Partial<IUniverDocsThreadCommentPresetConfig>} config - The configuration object.
  */
-export function UniverDocsThreadCommentPreset(_config: Partial<IUniverDocsThreadCommentPresetConfig> = {}): IPreset {
+export function UniverDocsThreadCommentPreset(config: Partial<IUniverDocsThreadCommentPresetConfig> = {}): IPreset {
     const plugins: IPreset['plugins'] = [
         UniverThreadCommentUIPlugin,
-        UniverDocsThreadCommentUIPlugin,
+        config.serverAddsCommentAnchor ? [UniverDocsThreadCommentUIPlugin, config] : UniverDocsThreadCommentUIPlugin,
     ];
 
     return { plugins };

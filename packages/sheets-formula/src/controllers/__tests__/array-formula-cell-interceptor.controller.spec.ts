@@ -791,14 +791,19 @@ describe('ArrayFormulaCellInterceptorController insert-range occupancy', () => {
         expect(host.sheet.getRange('B2').getValue()).toBe(10);
     });
 
-    it('preserves a spill when the first insert rewrites its input without moving the anchor', async () => {
+    it.each([
+        { input: 'occupied', formula: '=SEQUENCE(B1)' },
+        { input: 'empty', formula: '=SEQUENCE(4+N(B1))' },
+    ])('preserves a spill when insertion rewrites an $input input without moving the anchor', async ({ input, formula }) => {
         const data = createWorkbookData();
         data.sheets.sheet1 = {
             id: 'sheet1',
             name: 'Sheet1',
             rowCount: 4,
             columnCount: 4,
-            cellData: { 0: { 0: { f: '=SEQUENCE(B1)' }, 1: { v: 4 }, 2: { f: '=SUM(A:A)' } } },
+            cellData: input === 'occupied'
+                ? { 0: { 0: { f: formula }, 1: { v: 4 }, 2: { f: '=SUM(A:A)' } } }
+                : { 0: { 0: { f: formula } } },
         };
         const host = createLiveFormulaHost(data);
         await host.initialCalculation;
@@ -812,7 +817,10 @@ describe('ArrayFormulaCellInterceptorController insert-range occupancy', () => {
         });
         expect(host.sheet.getMaxRows()).toBe(5);
         expect(host.sheet.getRange('A2:A5').getValues()).toEqual([[1], [2], [3], [4]]);
-        expect(host.sheet.getRange('D1').getValue()).toBe(10);
+        expect(host.sheet.getRange('A2').getFormula()).toBe(formula.replace('B1', 'C1'));
+        if (input === 'occupied') {
+            expect(host.sheet.getRange('D1').getValue()).toBe(10);
+        }
     });
 
     it('drops the pending spill when the moved formula is replaced before recalculation', async () => {

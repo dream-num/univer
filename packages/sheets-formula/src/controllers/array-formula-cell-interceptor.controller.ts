@@ -195,17 +195,7 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
         }
 
         // The sheet has moved but the calculation model still uses the old coordinates.
-        // An unmoved anchor can also lose its calculated range when its references are rewritten.
-        const { worksheet } = target;
-        const pending: IPendingSpill[] = [];
-        this._forEachSpill(worksheet, (range, cell) => {
-            pending.push({ range, f: cell.f ?? '', si: cell.si ?? undefined });
-        }, mutation);
-        if (pending.length) {
-            this._pendingSpills.set(worksheet, pending);
-        } else {
-            this._pendingSpills.delete(worksheet);
-        }
+        this._captureSpills(target.worksheet, mutation);
     }
 
     private _updatePendingSpills(params: ISetRangeValuesMutationParams) {
@@ -257,22 +247,20 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                         ? { ...range, endColumn: worksheet.getColumnCount() - 1 }
                         : { ...range, endRow: worksheet.getRowCount() - 1 };
                     let maxOccupied = lastOccupied ?? -1;
-                    this._forEachSpill(worksheet, (spill) => {
+                    // An empty band can rewrite references without emitting a move mutation.
+                    for (const { range: spill } of this._captureSpills(worksheet)) {
                         if (Rectangle.contains(band, cellToRange(spill.startRow, spill.startColumn))) {
                             maxOccupied = Math.max(maxOccupied, horizontal ? spill.endColumn : spill.endRow);
                         }
-                    });
+                    }
                     return next(maxOccupied);
                 },
             })
         );
     }
 
-    private _forEachSpill(
-        worksheet: Worksheet,
-        visit: (range: IRange, anchor: ICellData) => void,
-        mutation?: IMutationInfo<MutationsAffectRange>
-    ) {
+    private _captureSpills(worksheet: Worksheet, mutation?: IMutationInfo<MutationsAffectRange>): IPendingSpill[] {
+        const captured: IPendingSpill[] = [];
         const unitId = worksheet.getUnitId();
         const sheetId = worksheet.getSheetId();
         const ranges = this._formulaDataModel.getArrayFormulaRange()[unitId]?.[sheetId];
@@ -301,7 +289,7 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                 ? formulaSourceMatchesCell(pending, cell)
                 : this._hasVisibleArrayResult(cell, cells?.[startRow]?.[startColumn]);
             if (visible) {
-                visit(moved, cell);
+                captured.push({ range: moved, f: cell.f ?? '', si: cell.si ?? undefined });
             }
         };
 
@@ -318,6 +306,12 @@ export class ArrayFormulaCellInterceptorController extends Disposable {
                 }
             });
         }
+        if (captured.length) {
+            this._pendingSpills.set(worksheet, captured);
+        } else {
+            this._pendingSpills.delete(worksheet);
+        }
+        return captured;
     }
 
     private _hasVisibleArrayResult(rawAnchor: ICellData, arrayAnchorCell: Nullable<ICellData>): boolean {

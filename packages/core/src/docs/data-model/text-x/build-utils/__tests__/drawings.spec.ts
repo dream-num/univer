@@ -15,6 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { createTestBed } from '../../../../../services/__tests__/create-test-bed';
 import { PositionedObjectLayoutType } from '../../../../../types/interfaces/i-document-data';
 import { DrawingTypeEnum } from '../../../../../types/interfaces/i-drawing';
 import { DocumentDataModel } from '../../../document-data-model';
@@ -24,6 +25,58 @@ import { getRichTextEditPath } from '../../utils';
 import { addDrawing, getCustomBlockIdsInSelections, removeDrawingReferences } from '../drawings';
 
 describe('drawing build utils', () => {
+    it.each(['group', 'textBox', 'shared'] as const)('replaces a %s anchor without losing the drawing order', (mode) => {
+        const { univer } = createTestBed();
+        const drawing = {
+            unitId: 'doc-group',
+            subUnitId: 'doc-group',
+            drawingId: 'root',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: {
+                angle: 0,
+                positionH: { relativeFrom: 0, posOffset: 0 },
+                positionV: { relativeFrom: 0, posOffset: 0 },
+                size: { width: 100, height: 100 },
+            },
+        };
+        const child = { ...drawing, drawingId: 'child' };
+        const group = mode === 'group';
+        const shared = mode === 'shared';
+        const doc = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'doc-group',
+            body: {
+                dataStream: shared ? '\b\b\r\n' : '\b\r\n',
+                paragraphs: [{ startIndex: shared ? 2 : 1, paragraphId: 'body' }],
+                customBlocks: [{ startIndex: 0, blockId: 'root' }, ...(shared ? [{ startIndex: 1, blockId: 'child' }] : [])],
+            },
+            drawings: {
+                root: group ? { ...drawing, drawingType: DrawingTypeEnum.DRAWING_GROUP } : {
+                    ...drawing,
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    textBox: { body: { dataStream: '\b\r\n', customBlocks: [{ startIndex: 0, blockId: 'child' }] } },
+                },
+                child: group ? { ...child, groupId: 'root' } : child,
+            },
+            drawingsOrder: ['root', 'child'],
+        });
+        try {
+            const actions = addDrawing({
+                selection: { startOffset: 0, endOffset: 1, collapsed: false },
+                documentDataModel: doc,
+                drawings: [{ ...drawing, drawingId: 'new' }],
+            });
+            if (!actions) throw new Error('Missing drawing replacement');
+            doc.apply(actions);
+            const remaining = shared ? ['child', 'new'] : ['new'];
+            expect(doc.getDrawingsOrder()).toEqual(remaining);
+            expect(Object.keys(doc.getDrawings()!).sort()).toEqual(remaining);
+        } finally {
+            doc.dispose();
+            univer.dispose();
+        }
+    });
+
     it('deletes nested group descendants when their only document anchor is removed', () => {
         const drawing = {
             unitId: 'doc-group',

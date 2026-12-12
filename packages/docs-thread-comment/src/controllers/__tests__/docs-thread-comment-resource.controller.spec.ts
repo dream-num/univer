@@ -56,7 +56,7 @@ describe('DocsThreadCommentResourceController', () => {
 
     afterEach(() => univer?.dispose());
 
-    it.each(['accept', 'reject', 'missing', 'recreated', 'ambiguous', 'overlap', 'removed-before-undo', 'recreated-before-undo'] as const)('reviews a deleted Word comment reference and preserves independent comments (%s)', async (scenario) => {
+    it.each(['accept', 'reject', 'accept-text', 'reject-text', 'missing', 'recreated', 'ambiguous', 'overlap', 'removed-before-undo', 'recreated-before-undo'] as const)('reviews a deleted Word comment reference and preserves independent comments (%s)', async (scenario) => {
         univer = new Univer();
         univer.registerPlugin(UniverDocsThreadCommentPlugin);
         const unitId = 'review-comments';
@@ -82,6 +82,24 @@ describe('DocsThreadCommentResourceController', () => {
             body: { dataStream: 'The Anchor.\r\n', paragraphs: [{ startIndex: 11, paragraphId: 'para_main' }], sectionBreaks: [{ startIndex: 12, sectionId: 'section_main' }], customDecorations: [decoration], revisions: { [revisionId]: { kind: 'delete', author: { name: 'Editor' }, at: { offset: 10, bias: 'left' }, fragment: { dataStream: '' }, commentReferenceId: id, source: { part: 'word/document.xml', id: '25' } } } },
             resources: [{ name: DOC_UNIVER_THREAD_COMMENT_PLUGIN, data: JSON.stringify({ [DEFAULT_DOC_SUBUNIT_ID]: [comment] }) }],
         };
+        const split = scenario === 'accept-text' || scenario === 'reject-text';
+        if (split) {
+            const run = {
+                kind: 'delete' as const,
+                at: { offset: 10, bias: 'left' as const },
+                author: { name: 'Writer' },
+                date: '2026-01-01T00:00:00Z',
+            };
+            const revisions = data.body!.revisions!;
+            const reference = revisions[revisionId];
+            if (reference.kind !== 'delete') throw new Error('Expected a deleted reference');
+            data.body!.customDecorations = [];
+            data.body!.revisions = {
+                left: { ...run, order: 0, fragment: { dataStream: 'A' }, source: { part: 'word/document.xml', id: '24' } },
+                [revisionId]: { ...reference, order: 1 },
+                right: { ...run, order: 2, fragment: { dataStream: 'B' }, source: { part: 'word/document.xml', id: '26' } },
+            };
+        }
         univer.createUnit(UniverInstanceType.UNIVER_DOC, data);
         const injector = univer.__getInjector();
         injector.get(IUniverInstanceService).focusUnit(unitId);
@@ -93,6 +111,27 @@ describe('DocsThreadCommentResourceController', () => {
         const target = { unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID };
         const active = () => JSON.parse(doc.save().resources?.find((item) => item.name === DOC_UNIVER_THREAD_COMMENT_PLUGIN)?.data || '{}')[DEFAULT_DOC_SUBUNIT_ID] ?? [];
         expect(model.getThread(unitId, DEFAULT_DOC_SUBUNIT_ID, id)?.children).toHaveLength(1);
+        if (split) {
+            expect(doc.getTrackedChangeById(revisionId)!.reject()).toBe(true);
+            expect(active()).toHaveLength(1);
+            const remaining = doc.getTrackedChanges();
+            expect(remaining).toHaveLength(1);
+            expect(remaining[0].groupRevisionIds).toEqual(['left', 'right']);
+            const remove = scenario === 'accept-text';
+            expect(remaining[0][remove ? 'accept' : 'reject']()).toBe(true);
+            expect(doc.getTrackedChanges()).toHaveLength(0);
+            expect(active()).toHaveLength(remove ? 0 : 1);
+            if (remove) {
+                const saved = doc.save().resources!.find((item) => item.name === DOC_UNIVER_THREAD_COMMENT_PLUGIN)!;
+                expect(JSON.parse(saved.data).reviewArchive.default_doc[0].children[0].id).toBe('child');
+            }
+            expect(doc.undo()).toBe(true);
+            expect(active()[0].children[0].id).toBe('child');
+            expect(doc.getTrackedChanges()).toHaveLength(1);
+            expect(doc.redo()).toBe(true);
+            expect(active()).toHaveLength(remove ? 0 : 1);
+            return;
+        }
         if (scenario === 'reject') {
             expect(doc.getTrackedChanges()[0].reject()).toBe(true);
             expect(doc.getBody().customDecorations).toEqual([decoration]);

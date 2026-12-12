@@ -256,6 +256,8 @@ export function getDocumentEditTargetObjectIdsFromActions(
             return;
         }
         const textActions = edit.e;
+        // A decision and its inverse can change only revision records, without touching text.
+        const stableOffsets = textActions.every((action) => action.t === TextXActionType.RETAIN);
         let offset = 0;
         const addRange = (startOffset: number, endOffset: number): void => {
             getDocumentEditTargetObjectIds(documentDataModel, scopedSegment, { startOffset, endOffset })
@@ -276,8 +278,16 @@ export function getDocumentEditTargetObjectIdsFromActions(
                 addRange(offset, offset + action.len);
             }
             for (const update of action.revisionUpdates ?? []) {
-                if (update.revision?.kind !== 'format') continue;
-                for (const span of update.revision.spans) addRange(span.start, span.end);
+                const revision = update.revision;
+                if (!stableOffsets && revision?.kind !== 'format') continue;
+                if (!revision) {
+                    getDocumentRevisionTargetObjectIds(documentDataModel, scopedSegment, update.revisionId)
+                        .forEach((objectId) => result.add(objectId));
+                } else if ('at' in revision) {
+                    addRange(revision.at.offset, revision.at.offset);
+                } else {
+                    for (const span of revision.spans) addRange(span.start, span.end);
+                }
             }
             offset += action.len;
         });

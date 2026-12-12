@@ -130,19 +130,20 @@ export function removeDrawingsById(
         }
     }
     // Set iteration also visits newly discovered children, including nested text boxes and groups.
-    function expand(ids: Set<string>, keepAncestors: boolean) {
+    function expand(ids: Set<string>) {
         for (const id of ids) {
             for (const child of children.get(id) ?? []) ids.add(child);
             const parent = drawings[id]?.groupId;
-            if (keepAncestors && parent) ids.add(parent);
+            if (parent) ids.add(parent);
         }
     }
-    expand(removedIds, false);
+    // When the last independently anchored child goes away its group may also be unreferenced.
+    expand(removedIds);
     const kept = new Set(retained);
     for (const id of textBoxes) {
         if (!removedIds.has(id)) kept.add(id);
     }
-    expand(kept, true);
+    expand(kept);
     const blockIds = [...removedIds].filter((id) => !kept.has(id)).sort((left, right) => drawingOrder.indexOf(right) - drawingOrder.indexOf(left));
     const jsonX = JSONX.getInstance();
     const actions: JSONXActions[] = [];
@@ -223,9 +224,10 @@ export const addDrawing = (param: IAddDrawingParam) => {
         const dos = deleteSelectionTextX([selection], body, 0, null, false);
         textX.push(...dos);
 
-        const removedIds = new Set(getCustomBlockIdsInSelections(body, [selection]));
-        insertDrawingIndex -= drawingOrder.filter((id) => removedIds.has(id)).length;
-        for (const action of removeDrawingReferences(snapshot, [selection], body, segmentId)) {
+        const removals = removeDrawingReferences(snapshot, [selection], body, segmentId);
+        for (const action of removals) {
+            // A single anchor can own several entries in the drawing order.
+            if (Array.isArray(action) && action[footnote ? 2 : 0] === 'drawingsOrder') insertDrawingIndex--;
             if (action) {
                 rawActions.push(action);
             }

@@ -57,7 +57,9 @@ export function buildDocumentReviewMutation(
             ...(params.groupRevisionIds !== undefined ? { groupRevisionIds: params.groupRevisionIds } : {}),
         }
         : { kind: 'reply', revisionId, author, date, messageId: params.messageId ?? generateRandomId(), parentId: params.parentId, body: { dataStream: params.text } };
-    const actions = buildDocumentReviewActions(document, segmentId, submission);
+    const actions = buildDocumentReviewActions(document, segmentId, submission, (id) => {
+        if (submission.kind === 'decision') (submission.preserveCommentAnchors ??= []).push(id);
+    });
     if (actions) return { unitId, segmentId, actions, reviewSubmission: submission, textRanges: null, noNeedSetTextRange: true, debounce: false };
 }
 

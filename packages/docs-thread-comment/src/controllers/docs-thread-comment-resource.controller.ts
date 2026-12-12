@@ -70,7 +70,7 @@ export class DocsThreadCommentResourceController extends Disposable {
             toJson: (unitId) => {
                 const live = active.toJson(unitId);
                 const decisions = this._instances.getUnit<DocumentDataModel>(unitId, type)?.getSnapshot().review?.decisions;
-                if (!decisions || !Object.values(decisions).some((record) => record.result === 'accepted' && record.commentReferenceId)) return live;
+                if (!decisions || !Object.values(decisions).some((record) => record.commentReferenceId)) return live;
                 const hidden = archived.toJson(unitId);
                 return hidden === '{}' ? live : JSON.stringify({ ...JSON.parse(live), reviewArchive: JSON.parse(hidden) });
             },
@@ -91,14 +91,24 @@ export class DocsThreadCommentResourceController extends Disposable {
             const params = command.params as IRichTextEditingMutationParams;
             if (!params.reviewSubmission && !params.reviewReplay) return;
             const affected = new Set<string>();
+            const changed = new Set<string>();
             const cursor = JSON1.type.readCursor(params.actions);
             cursor.traverse(null, (component) => {
                 if (component.et !== TextX.id || !Array.isArray(component.e)) return;
                 const actions = component.e as Parameters<typeof getRevisionUpdates>[0];
                 for (const update of [...getRevisionUpdates(actions), ...getRevisionUpdates(actions, true)]) {
+                    changed.add(update.revisionId);
                     if (update.revision?.kind === 'delete' && update.revision.commentReferenceId) affected.add(update.revision.commentReferenceId);
                 }
             });
+            if (changed.size) {
+                const decisions = this._instances.getUnit<DocumentDataModel>(params.unitId, type)?.getSnapshot().review?.decisions;
+                for (const record of Object.values(decisions ?? {})) {
+                    if (record.result === 'rejected' && record.commentReferenceId && record.enclosingDeletionIds?.some((id) => changed.has(id))) {
+                        affected.add(record.commentReferenceId);
+                    }
+                }
+            }
             for (const id of affected) this._threadCommentModel.refreshThreadVisibility(params.unitId, DEFAULT_DOC_SUBUNIT_ID, id);
         }));
     }

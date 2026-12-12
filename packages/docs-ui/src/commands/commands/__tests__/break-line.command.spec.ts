@@ -408,6 +408,38 @@ describe('break line command', () => {
         }
     });
 
+    it.each(['accept', 'reject'] as const)('can %s Enter at the end of a checked item', async (decision) => {
+        univer.dispose();
+        const data = getStyledListDocumentData(DocumentFlavor.MODERN);
+        data.body!.paragraphs![0].bullet!.listType = PresetListType.CHECK_LIST_CHECKED;
+        const bed = createCommandTestBed(data);
+        univer = bed.univer;
+        get = bed.get;
+        commandService = get(ICommandService);
+        commandService.registerCommand(BreakLineCommand);
+        commandService.registerCommand(SetTextSelectionsOperation);
+        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
+        const selection = get(DocSelectionManagerService);
+        selection.__TEST_ONLY_setCurrentSelection({ unitId: data.id, subUnitId: data.id });
+        selection.__TEST_ONLY_add([{ startOffset: 1, endOffset: 1, collapsed: true, isActive: true, segmentId: '' }]);
+        const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(data.id, UniverInstanceType.UNIVER_DOC)!;
+        get(DocReviewService).setWriteMode(document, 'suggest');
+        expect(await commandService.executeCommand(BreakLineCommand.id)).toBe(true);
+        const ids = Object.keys(getBody()?.revisions ?? {});
+        expect(ids.length).toBeGreaterThan(0);
+        for (const revisionId of ids) {
+            expect(commandService.syncExecuteCommand(ReviewDocumentRevisionCommand.id, {
+                unitId: data.id,
+                revisionId,
+                kind: 'decision',
+                decision,
+            })).toBe(true);
+        }
+        expect(getParagraphs().map((paragraph) => paragraph.bullet?.listType)).toEqual(decision === 'accept'
+            ? [PresetListType.CHECK_LIST_CHECKED, PresetListType.CHECK_LIST]
+            : [PresetListType.CHECK_LIST_CHECKED]);
+    });
+
     it('splits a heading paragraph and resets heading style for the new paragraph', async () => {
         await commandService.executeCommand(BreakLineCommand.id);
 

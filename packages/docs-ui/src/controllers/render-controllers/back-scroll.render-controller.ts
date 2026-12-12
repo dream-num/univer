@@ -153,7 +153,7 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
         });
     }
 
-    scrollToRange(range: ITextRangeParam & { notifyOnWait?: boolean }, onResolved?: () => void): void {
+    scrollToRange(range: ITextRangeParam & { notifyOnWait?: boolean; reviewFragment?: { revisionId: string; offset: number } }, onResolved?: () => void): void {
         this._cancelPendingSelectionScroll();
         if (this._navigation) {
             this._clearExplicitRangeOwnership();
@@ -227,7 +227,7 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
         this._selectionBeforeExplicitRange = null;
     }
 
-    private _scrollToRange(range: ITextRangeParam, onResolved?: () => void): void {
+    private _scrollToRange(range: ITextRangeParam & { reviewFragment?: { revisionId: string; offset: number } }, onResolved?: () => void): void {
         const skeleton = this._docSkeletonManagerService.getSkeleton();
         if (!skeleton) {
             return;
@@ -237,12 +237,9 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
             return;
         }
         const { startOffset, segmentId, segmentPage } = range;
-        const anchorNodePosition = skeleton.findNodePositionByCharIndex(
-            startOffset,
-            true,
-            segmentId ?? '',
-            segmentPage ?? -1
-        );
+        const fragment = range.reviewFragment;
+        const position = fragment && skeleton.findNodePositionByRevision(fragment, true, segmentPage ?? -1);
+        const anchorNodePosition = position ?? skeleton.findNodePositionByCharIndex(startOffset, true, segmentId ?? '', segmentPage ?? -1);
         if (anchorNodePosition == null) {
             this._deferUnresolvedRange(skeleton, range, onResolved);
             return;

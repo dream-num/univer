@@ -35,8 +35,8 @@ import {
 } from '@univerjs/drawing';
 import { DRAWING_OBJECT_LAYER_INDEX, Image, Rect } from '@univerjs/engine-render';
 import { IGalleryService } from '@univerjs/ui';
+import { syncDrawingKeepRatio } from '../common/drawing-keep-ratio';
 import { insertGroupObject } from '../controllers/utils';
-import { syncDrawingKeepRatio } from '../utils/drawing-keep-ratio';
 import { OleObject } from '../views/ole/ole-object';
 import { DrawingImageClipService } from './drawing-image-clip.service';
 import { OleUIService } from './ole-ui.service';

@@ -67,7 +67,12 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import { disposeDrawingRenderObject, insertGroupObject, setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '@univerjs/drawing-ui';
+import {
+    disposeDrawingRenderObject,
+    insertGroupObject,
+    setDrawingDefaultKeepRatio,
+    syncDrawingKeepRatio,
+} from '@univerjs/drawing-ui';
 import {
     DEFAULT_TRANSFORMER_CONFIG,
     DRAWING_OBJECT_LAYER_INDEX,

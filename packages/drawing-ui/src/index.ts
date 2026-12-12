@@ -36,6 +36,7 @@ export {
     OpenImageCropOperation,
 } from './commands/operations/image-crop.operation';
 export { ImageResetSizeOperation } from './commands/operations/image-reset-size.operation';
+export { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from './common/drawing-keep-ratio';
 export type { IUniverDrawingUIConfig } from './config/config';
 export {
     disposeDrawingRenderObject,
@@ -62,7 +63,6 @@ export {
     svgImageFileToDataUrl,
     writeImageSourceToClipboard,
 } from './utils/clipboard-image';
-export { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from './utils/drawing-keep-ratio';
 export { getUpdateParams } from './utils/get-update-params';
 export { getImageCropRect } from './utils/image-crop-transform';
 export { ImageCropperObject } from './views/crop/image-cropper-object';

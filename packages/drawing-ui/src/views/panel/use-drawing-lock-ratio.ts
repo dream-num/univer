@@ -20,7 +20,7 @@ import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univ
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { getDrawingKeepRatio } from '../../utils/drawing-keep-ratio';
+import { getDrawingKeepRatio } from '../../common/drawing-keep-ratio';
 
 export function useDrawingLockRatio(drawingParam: IDrawingParam) {
     const instanceService = useDependency(IUniverInstanceService);

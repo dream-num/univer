@@ -24,8 +24,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '../../../common/drawing-keep-ratio';
 import enUS from '../../../locale/en-US';
-import { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from '../../../utils/drawing-keep-ratio';
 import { DrawingTransform } from '../DrawingTransform';
 import { MobileDrawingTransform } from '../MobileDrawingControls';
 

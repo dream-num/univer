@@ -46,8 +46,8 @@ import {
 import type { ISetDrawingAlignOperationParams } from '../commands/operations/drawing-align.operation';
 import { AlignType, SetDrawingAlignOperation } from '../commands/operations/drawing-align.operation';
 import { CloseImageCropOperation } from '../commands/operations/image-crop.operation';
+import { syncDrawingKeepRatio } from '../common/drawing-keep-ratio';
 import { ensureDrawingRenderLayer } from '../services/drawing-render.service';
-import { syncDrawingKeepRatio } from '../utils/drawing-keep-ratio';
 import { getUpdateParams } from '../utils/get-update-params';
 import { disposeDrawingRenderObject, getCurrentUnitInfo, insertGroupObject, syncGroupRotateEnabled } from './utils';
 

@@ -17,6 +17,7 @@
 import type {
     DocumentDataModel,
     ICustomRange,
+    IDocumentBody,
     IDocumentData,
     IExecutionOptions,
     IMutation,
@@ -221,16 +222,23 @@ function includeFootnoteCleanup(before: IDocumentData, actions: JSONXActions): J
     // TextX edits mutate their body. Isolate the cleanup preview, and only run it
     // for edits that can remove a reference; ordinary typing keeps the fast path.
     const after = JSONX.apply(Tools.deepClone(before), actions) as unknown as IDocumentData;
-    const remaining = new Set(after.body?.customRanges?.filter((range) => (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE))
-        .map((range) => range.properties?.noteId));
-    // Rejecting a tracked deletion puts its reference back into the active story.
-    for (const revision of Object.values(after.body?.revisions ?? {})) {
-        if ('fragment' in revision) {
-            for (const range of revision.fragment.customRanges ?? []) {
-                if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
-                    remaining.add(range.properties?.noteId);
-                }
+    const remaining = new Set<string>();
+    function collect(part: IDocumentBody): void {
+        for (const range of part.customRanges ?? []) {
+            if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
+                const id = range.properties?.noteId;
+                if (typeof id === 'string') remaining.add(id);
             }
+        }
+        for (const { noteType, noteId } of part.customBlocks ?? []) {
+            if (noteType && noteId) remaining.add(after.notes?.[noteId] ? noteId : `${noteType}-${noteId}`);
+        }
+    }
+    for (const story of [after, ...Object.values(after.headers ?? {}), ...Object.values(after.footers ?? {}), ...Object.values(after.notes ?? {})]) {
+        if (!story.body) continue;
+        collect(story.body);
+        for (const revision of Object.values(story.body.revisions ?? {})) {
+            if ('fragment' in revision) collect(revision.fragment);
         }
     }
     let cleanup: JSONXActions = null;

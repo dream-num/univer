@@ -300,6 +300,8 @@ export interface IDocumentReview {
         segmentId?: string;
         commentReferenceId?: string;
         commentReferenceSourceId?: string;
+        /** Word text runs originally separated by this point reference, in document order. */
+        enclosingDeletionIds?: [string, string];
         /** Source revision IDs resolved in the same visible Word card, stored on its leading entry. */
         groupRevisionIds?: string[];
     }>;

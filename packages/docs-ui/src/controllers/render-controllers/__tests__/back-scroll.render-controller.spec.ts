@@ -50,7 +50,7 @@ import { getAnchorBounding } from '../../../services/selection/text-range';
 import { DocBackScrollRenderController } from '../back-scroll.render-controller';
 import { MobileDocBackScrollRenderController } from '../mobile/back-scroll.render-controller';
 
-function createEditor() {
+function createEditor(withDeletions = false) {
     const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
     const injector = univer.__getInjector();
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
@@ -66,6 +66,10 @@ function createEditor() {
         id: 'back-scroll-test',
         body: {
             dataStream,
+            revisions: withDeletions ? {
+                first: { kind: 'delete', at: { offset: 0, bias: 'left' }, author: { name: 'Alice' }, fragment: { dataStream: 'first '.repeat(450) } },
+                second: { kind: 'delete', at: { offset: 0, bias: 'left' }, author: { name: 'Bob' }, fragment: { dataStream: 'other '.repeat(450) } },
+            } : undefined,
             paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
                 startIndex: match.index!,
                 paragraphId: `paragraph-${index}`,
@@ -223,6 +227,24 @@ describe('DocBackScrollRenderController', () => {
             editor.render.scene.onPointerDown$.emitEvent({ offsetX: 40, offsetY: 40, button: 0 } as IPointerEvent);
             await vi.advanceTimersByTimeAsync(20);
             expect(editor.viewport.viewportScrollY).toBe(1200);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it('reveals distinct pages for two long deletions at the same body offset', () => {
+        const editor = createEditor(true);
+        try {
+            const reveal = (revisionId: string) => {
+                const reviewFragment = { revisionId, offset: 0 };
+                expect(editor.skeleton.findNodePositionByRevision(reviewFragment, true)).toBeDefined();
+                editor.controller.scrollToRange({ startOffset: 0, endOffset: 0, collapsed: true, reviewFragment });
+                return editor.viewport.viewportScrollY;
+            };
+            const first = reveal('first');
+            const second = reveal('second');
+            expect(Math.abs(first - second)).toBeGreaterThan(400);
+            expect(reveal('first')).toBeCloseTo(first);
         } finally {
             editor.dispose();
         }

@@ -230,7 +230,7 @@ export class FDocument extends FBaseInitialable {
 
     /** Lists the original DOCX locations of items that require review in Word. */
     getReviewCompatibilityReport(): IDocumentReviewDiagnostic[] {
-        return Tools.deepClone(this._documentDataModel.getSnapshot().review?.compatibility ?? []);
+        return this._injector.get(DocReviewService).getCompatibilityReport(this._documentDataModel);
     }
 
     /** List pending review cards in document order, including cards intersecting the range. */
@@ -254,9 +254,9 @@ export class FDocument extends FBaseInitialable {
             const body = this.getBody(segmentId);
             const nested = getDocumentNestedInsertionContent(body);
             const selected = range && new Set(getDocumentTrackedChangeIds(body, range.startOffset, range.endOffset));
-            for (const [revisionId, members] of getDocumentReviewCardGroups(body)) {
+            for (const [revisionId, members] of getDocumentReviewCardGroups(body, this._documentDataModel.getSnapshot().review?.decisions)) {
                 if (selected && !members.some((id) => selected.has(id))) continue;
-                const content = getDocumentReviewCardContent(body, members, nested);
+                const content = getDocumentReviewCardContent(body, members, nested, this._documentDataModel.getSnapshot());
                 targets.push({ revisionId, segmentId, content, ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}) });
                 changes.push(this._trackedChangeHandle(body, segmentId, members, content, seenRevision));
             }
@@ -275,7 +275,7 @@ export class FDocument extends FBaseInitialable {
         const body = this.getBody(storyId);
         if (!body.revisions?.[revisionId]) return undefined;
         const members = [revisionId];
-        return this._trackedChangeHandle(body, storyId, members, getDocumentReviewCardContent(body, members), this._documentDataModel.getRev());
+        return this._trackedChangeHandle(body, storyId, members, getDocumentReviewCardContent(body, members, undefined, this._documentDataModel.getSnapshot()), this._documentDataModel.getRev());
     }
 
     private _trackedChangeHandle(body: IDocumentBody, segmentId: string, members: readonly string[], content: string, seenRevision: number): FDocumentTrackedChange {
@@ -307,7 +307,7 @@ export class FDocument extends FBaseInitialable {
             const latest = this._documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
             if (latest) {
                 const pending = members.filter((id) => latest.revisions?.[id]);
-                if (pending.length && (pending.length !== members.length || getDocumentReviewCardContent(latest, members) !== content)) {
+                if (pending.length && (pending.length !== members.length || getDocumentReviewCardContent(latest, members, undefined, this._documentDataModel.getSnapshot()) !== content)) {
                     throw new Error('Refresh the changed revision before reviewing it.');
                 }
             }

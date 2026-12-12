@@ -15,14 +15,11 @@
  */
 
 export * from './document-data-model';
-export { getDrawingTextId, getDrawingTextSegmentId, hydrateDocumentDrawingText } from './drawing-text';
 export { getEmptySnapshot as getDocsEmptySnapshot } from './empty-snapshot';
 export { JSON1, JSONX } from './json-x/json-x';
 export type { JSONXActions, JSONXPath } from './json-x/json-x';
 export * from './preset-list-type';
 export { replaceInDocumentBody } from './replacement';
-export { DocumentReviewView, getDocumentNestedInsertionContent, getDocumentReviewCardGroups, getDocumentReviewDecisionDependencies, getDocumentReviewedText, getDocumentReviewKind, getDocumentReviewTextRuns, getDocumentTrackedChangeIds, getDocumentTrackedChangeLocations, getDocumentTrackedChangesById, getFieldCodeReviewDependencies, getRemovableInsertionSpans, hasDocumentReviewData, isFormattingOnInsertedText, matchesDocumentReviewFilter } from './revision-text';
-export type { IDocumentReviewFilter, IDocumentReviewTextRun, IDocumentRevisionContentPart, IDocumentRevisionPosition, IDocumentTrackedChangeLocation } from './revision-text';
 export {
     ParagraphStyleBuilder,
     ParagraphStyleValue,
@@ -38,7 +35,7 @@ export type { IRichTextColumnsOptions, IRichTextRange } from './rich-text-builde
 export { DEFAULT_DOCUMENT_SUB_COMPONENT_ID } from './subdocument';
 export { ActionIterator } from './text-x/action-iterator';
 export { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './text-x/action-types';
-export type { IDeleteAction, IDocumentRevisionUpdate, IInsertAction, IRetainAction, TextXAction } from './text-x/action-types';
+export type { IDeleteAction, IInsertAction, IRetainAction, TextXAction } from './text-x/action-types';
 export {
     normalizeInsertedSectionIdsForDocument,
     normalizeTextRuns,
@@ -48,17 +45,8 @@ export { updateAttributeByDelete } from './text-x/apply-utils/delete-apply';
 export { updateAttributeByInsert } from './text-x/apply-utils/insert-apply';
 export * from './text-x/build-utils';
 export { getPlainText } from './text-x/build-utils/parse';
-export { buildDocumentRevisionDecision, deletesDocumentRevisionText, trackDocumentTextActions } from './text-x/document-revision';
-export { restoreFormatActions } from './text-x/format-revision';
-export { inheritDocumentHyperlink } from './text-x/hyperlink-revision';
-export { DocumentRevisionConflictError } from './text-x/rebase-deletion';
-export { captureDocumentRevisionAnchors } from './text-x/revision-update';
-export { getRevisionUpdates, withoutRevisionUpdates } from './text-x/revision-update';
-export { buildScopedMoveDecision } from './text-x/scoped-move';
 export { validateDocBodyStructure, validateDocumentStructure } from './text-x/structure-validator';
 export type { DocStructureIssueCode, IDocStructureIssue } from './text-x/structure-validator';
-export { getDeletedCellControlEffect, getMergedCellDeletionIds, getTableFormatPositions, getTableFormatRestorations, getTableProperty, getTableResizeGroups, isTableFormatProperty, isTableFormatRevision, projectRemovedTableCell } from './text-x/table-format-revision';
-export type { ITableFormatPositions, TableFormatTarget } from './text-x/table-format-revision';
 export { TextX } from './text-x/text-x';
 export type { TPriority } from './text-x/text-x';
 export {
@@ -77,5 +65,4 @@ export {
     normalizeBody,
     SliceBodyType,
 } from './text-x/utils';
-export { trackWordRunFormatting } from './text-x/word-run-format';
 export * from './types';

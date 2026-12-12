@@ -108,7 +108,9 @@ export function hasDocumentReviewMarkup(model: DocumentDataModel): boolean {
     if (cached?.version === version) return cached.present;
     const present = [snapshot.headers, snapshot.footers, snapshot.notes].some((stories) =>
         stories && Object.values(stories).some((story) => story.body.revisions)) ||
-        Object.values(snapshot.drawings ?? {}).some((drawing) => !!drawing.textBox?.body.revisions);
+        Object.values(snapshot.drawings ?? {}).some((drawing) => !!drawing.textBox?.body.revisions) ||
+        Object.values(snapshot.notes ?? {}).some((note) =>
+            Object.values(note.drawings ?? {}).some((drawing) => !!drawing.textBox?.body.revisions));
     storyMarkup.set(model, { version, present });
     return present;
 }

@@ -45,6 +45,7 @@ import { deserializeRangeWithSheetWithCache, ErrorType, ExternalFormulaUnitRefer
 import {
     ClearSelectionFormatCommand,
     InsertSheetMutation,
+    isValidFormulaSheetNames,
     RemoveSheetMutation,
     SetBorderCommand,
     SetRangeCustomMetadataCommand,
@@ -128,7 +129,8 @@ export class UpdateFormulaController extends Disposable {
                 if (command.id === SetRangeValuesMutation.id) {
                     const params = command.params as ISetRangeValuesMutationParams;
 
-                    if (shouldSkipFormulaUpdateForSetRangeValues(params, options)) {
+                    if (!isValidFormulaSheetNames(params.formulaSheetNames)
+                        || shouldSkipFormulaUpdateForSetRangeValues(params, options)) {
                         return;
                     }
 

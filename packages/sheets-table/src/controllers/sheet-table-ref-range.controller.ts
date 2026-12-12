@@ -415,7 +415,7 @@ export class SheetTableRefRangeController extends Disposable {
     }
 
     private _initCommandListener() {
-        this._commandService.onCommandExecuted((commandInfo) => {
+        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
             if (commandInfo.id === InsertRowMutation.id) {
                 const params = commandInfo.params as IInsertRowMutationParams;
                 const { unitId, subUnitId, range } = params;
@@ -466,6 +466,6 @@ export class SheetTableRefRangeController extends Disposable {
                     }
                 }
             }
-        });
+        }));
     }
 }

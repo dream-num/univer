@@ -67,28 +67,10 @@ export type {
     IDocsCustomBlockMutationParams,
     IEmbedDocsCustomBlockData,
 } from './embed-host-anchor';
-export { DocsLayoutWorkerCapabilityError, DocsLayoutWorkerClientService, UniverDocsLayoutWorkerPlugin } from './layout-worker';
+export { UniverDocsLayoutWorkerPlugin } from './layout-worker';
+export { DocsLayoutWorkerCapabilityError, DocsLayoutWorkerClientService } from './layout-worker/client';
 export type { IUniverDocsLayoutWorkerConfig } from './layout-worker/config/config';
-export type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerFontProbe, IDocsLayoutWorkerRuntime } from './layout-worker/protocol';
-export { UniverDocsPlugin } from './plugin';
-export { DocBlockMoveValidatorService } from './services/doc-block-move-validator.service';
-export type {
-    DocBlockMoveTransformer,
-    DocBlockMoveValidator,
-    IDocBlockMoveResult,
-    IDocBlockMoveTransformContext,
-    IDocBlockMoveValidationContext,
-} from './services/doc-block-move-validator.service';
-export { DocContentInsertService } from './services/doc-content-insert.service';
-export type { IDocContentInsertRange } from './services/doc-content-insert.service';
-export { DocInterceptorService } from './services/doc-interceptor/doc-interceptor.service';
-export { DOC_INTERCEPTOR_POINT } from './services/doc-interceptor/interceptor-const';
-export {
-    DocLayoutExecutorService,
-    DocLayoutExecutorState,
-    DocLayoutExecutorType,
-    DocLayoutSessionStatus,
-} from './services/doc-layout-executor.service';
+export { DocLayoutExecutorState, DocLayoutExecutorType, DocLayoutSessionStatus } from './layout-worker/protocol';
 export type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
@@ -106,12 +88,29 @@ export type {
     IDocLayoutPageResult,
     IDocLayoutPerformanceMetrics,
     IDocLayoutRecordPatch,
-    IDocLayoutStartOptions,
     IDocLayoutStartRequest,
     IDocLayoutStartResult,
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
-} from './services/doc-layout-executor.service';
+    IDocsLayoutWorkerCapabilities,
+    IDocsLayoutWorkerFontProbe,
+    IDocsLayoutWorkerRuntime,
+} from './layout-worker/protocol';
+export { UniverDocsPlugin } from './plugin';
+export { DocBlockMoveValidatorService } from './services/doc-block-move-validator.service';
+export type {
+    DocBlockMoveTransformer,
+    DocBlockMoveValidator,
+    IDocBlockMoveResult,
+    IDocBlockMoveTransformContext,
+    IDocBlockMoveValidationContext,
+} from './services/doc-block-move-validator.service';
+export { DocContentInsertService } from './services/doc-content-insert.service';
+export type { IDocContentInsertRange } from './services/doc-content-insert.service';
+export { DocInterceptorService } from './services/doc-interceptor/doc-interceptor.service';
+export { DOC_INTERCEPTOR_POINT } from './services/doc-interceptor/interceptor-const';
+export { DocLayoutExecutorService } from './services/doc-layout-executor.service';
+export type { IDocLayoutStartOptions } from './services/doc-layout-executor.service';
 export {
     DOC_SELECTION_OPTION_PRESERVE_CARET,
     DocSelectionManagerService,

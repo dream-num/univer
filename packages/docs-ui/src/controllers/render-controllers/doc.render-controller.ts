@@ -291,11 +291,12 @@ const MATERIALIZED_PAGE_WINDOW_SIZE = 5;
 function resolveMaterializedPageAxis(
     docsComponent: unknown,
     viewport: Nullable<Viewport>
-): { pageGap: number; vertical: boolean; viewportCenter: number } | null {
+): { pageGap: number; vertical: boolean; viewportCenter: number; drawEnd: number } | null {
     if (!(docsComponent instanceof Documents) || viewport == null) {
         return null;
     }
-    const viewBound = viewport.calcViewportInfo().viewBound;
+    const { viewBound, cacheBound } = viewport.calcViewportInfo();
+    const drawBound = cacheBound ?? viewBound;
     const {
         docsLeft,
         docsTop,
@@ -307,10 +308,30 @@ function resolveMaterializedPageAxis(
     return {
         pageGap: vertical ? pageMarginTop : pageMarginLeft,
         vertical,
+        drawEnd: vertical ? drawBound.bottom - docsTop : drawBound.right - docsLeft,
         viewportCenter: vertical
             ? (viewBound.top + viewBound.bottom) / 2 - docsTop
             : (viewBound.left + viewBound.right) / 2 - docsLeft,
     };
+}
+
+// At low zoom the canvas can extend beyond the materialized window. Walk only
+// from the center to the edge, including the first estimated page if visible.
+function getDrawEndPageIndex(
+    pages: IDocumentSkeletonPage[],
+    centerIndex: number,
+    centerStart: number,
+    axis: NonNullable<ReturnType<typeof resolveMaterializedPageAxis>>
+): number {
+    let start = centerStart;
+    for (let index = centerIndex; index < pages.length; index++) {
+        const page = pages[index];
+        start += (axis.vertical ? page.pageHeight : page.pageWidth) + axis.pageGap;
+        if (start > axis.drawEnd) {
+            return index;
+        }
+    }
+    return pages.length;
 }
 
 interface IDocLayoutViewportAnchor {
@@ -1147,7 +1168,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        this._recalculateSizeBySkeleton(skeleton, progress);
+        const sizeChange = this._recalculateSizeBySkeleton(skeleton, progress);
+        const shouldRedraw = applyResult == null || applyResult.shouldRedraw || sizeChange.widthChanged || sizeChange.heightChanged;
         if (progress.complete) {
             this._completeLayoutPresentation(
                 unitId,
@@ -1158,7 +1180,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 applyResult?.didReplaceProtectedPages === true
             );
         } else if (isInitialLayout) {
-            this._refreshPagePosition();
+            if (shouldRedraw) {
+                this._refreshPagePosition();
+            }
         } else if ((progress.didPublishAnchor && (
             refreshIncompleteAnchorSelection || this._docSelectionRenderService.hasPendingSelection
         )) || (publication != null &&
@@ -1174,7 +1198,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
 
         // Size, translation and content belong to one visual publication.
-        this._markDocumentRenderDirty();
+        if (shouldRedraw) {
+            this._markDocumentRenderDirty();
+        }
     }
 
     private _applyLayoutPublication(
@@ -1182,21 +1208,26 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         skeleton: DocumentSkeleton,
         publication: Parameters<DocumentSkeleton['applyLayoutPublication']>[0] | null | undefined,
         progress: IDocumentLayoutProgress
-    ): ReturnType<DocumentSkeleton['applyLayoutPublication']> | null {
+    ): { requiresFullPublication?: boolean; didReplaceProtectedPages: boolean; shouldRedraw: boolean } | null {
         if (publication == null) {
             return null;
         }
 
         const hydrationStartedAt = Tools.now();
         try {
-            const materializedPageRange = progress.mode === 'paginated'
-                ? this._resolveMaterializedPageRange(skeleton, progress.publishedPageCount)
+            const viewport = progress.mode === 'paginated'
+                ? this._getPageViewport(skeleton, progress.publishedPageCount)
                 : undefined;
+            const materializedPageRange = viewport?.range;
             const result = skeleton.applyLayoutPublication(publication, progress, materializedPageRange);
             if (result.requiresPageMaterialization && materializedPageRange) {
                 this._queueMaterializedPageRange(materializedPageRange);
             }
-            return result;
+            // The first changed page keeps its starting position. Later pages may shift.
+            const { requiresFullPublication, didReplaceProtectedPages, firstChangedPageIndex } = result;
+            const shouldRedraw = result.didAffectVisibleGeometry === true || viewport == null ||
+                (firstChangedPageIndex != null && firstChangedPageIndex <= viewport.drawEndPageIndex);
+            return { requiresFullPublication, didReplaceProtectedPages, shouldRedraw };
         } finally {
             this._docLayoutExecutorService.recordHydrationDuration(
                 unitId,
@@ -1602,7 +1633,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
     private _resolveViewportPageWindow(
         skeleton: DocumentSkeleton,
         publishedPageCount?: number
-    ): { startPageIndex: number; currentEndPageIndex: number; prefetchEndPageIndex: number } | undefined {
+    ): { startPageIndex: number; currentEndPageIndex: number; prefetchEndPageIndex: number; drawEndPageIndex: number } | undefined {
         if (this._context.unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
             return undefined;
         }
@@ -1624,6 +1655,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
             pageStart += pageExtent + pageGap;
         }
+        const drawEndPageIndex = getDrawEndPageIndex(pages, pageIndex, pageStart, pageAxis);
         const availablePageCount = Math.max(pages.length, publishedPageCount ?? 0);
         if (pageIndex >= pages.length && availablePageCount > pages.length) {
             const lastPage = pages[pages.length - 1];
@@ -1641,20 +1673,24 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             startPageIndex: Math.min(preferredStart, Math.max(0, availablePageCount - MATERIALIZED_PAGE_WINDOW_SIZE)),
             currentEndPageIndex: Math.min(prefetchEndPageIndex, availablePageCount - 1),
             prefetchEndPageIndex,
+            drawEndPageIndex,
         };
     }
 
-    private _resolveMaterializedPageRange(
+    private _getPageViewport(
         skeleton: DocumentSkeleton,
         publishedPageCount?: number
-    ): IDocumentLayoutPageRange | undefined {
+    ): { range: IDocumentLayoutPageRange; drawEndPageIndex: number } | undefined {
         const window = this._resolveViewportPageWindow(skeleton, publishedPageCount);
         if (window == null) {
             return undefined;
         }
         return {
-            startPageIndex: window.startPageIndex,
-            endPageIndex: window.currentEndPageIndex,
+            range: {
+                startPageIndex: window.startPageIndex,
+                endPageIndex: window.currentEndPageIndex,
+            },
+            drawEndPageIndex: window.drawEndPageIndex,
         };
     }
 
@@ -1891,7 +1927,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
             this._queueContinuousIdle(viewMain);
             const skeleton = this._docSkeletonManagerService.getSkeleton();
-            const range = skeleton == null ? undefined : this._resolveMaterializedPageRange(skeleton);
+            const range = skeleton == null ? undefined : this._getPageViewport(skeleton)?.range;
             if (range != null) {
                 this._queueMaterializedPageRange(range);
             }
@@ -2260,7 +2296,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const docBackground = components.get(DOCS_VIEW_KEY.BACKGROUND) as DocBackground;
         const pages = skeleton.getSkeletonData()?.pages;
         if (pages == null) {
-            return;
+            return { widthChanged: false, heightChanged: false };
         }
 
         const documentFlavor = this._context.unit.getSnapshot().documentStyle.documentFlavor;
@@ -2274,16 +2310,20 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             documentFlavor,
             layoutProgress
         );
-        // Page placement can make the scene wider than the document. Keep that
-        // placement when another continuous publication has the same content extent.
-        if (documentFlavor === DocumentFlavor.MODERN && docsComponent.width === width && docsComponent.height === height &&
-            docBackground.width === width && docBackground.height === height) {
-            return;
+        // Page placement can make the scene wider than the document.
+        const widthChanged = docsComponent.width !== width || docBackground.width !== width;
+        const heightChanged = docsComponent.height !== height || docBackground.height !== height;
+        if (!widthChanged && !heightChanged) {
+            return { widthChanged, heightChanged };
         }
         const sceneHeight = this._docPageLayoutService.resolveSceneHeight(height);
 
-        docsComponent.resize(width, height);
-        docBackground.resize(width, height);
+        if (docsComponent.width !== width || docsComponent.height !== height) {
+            docsComponent.resize(width, height);
+        }
+        if (docBackground.width !== width || docBackground.height !== height) {
+            docBackground.resize(width, height);
+        }
 
         const editorRenderConfig = this._editorService.getEditorRenderConfig(unitId);
         if (
@@ -2292,6 +2332,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         ) {
             scene.transformByState({ width, height: sceneHeight });
         }
+        return { widthChanged, heightChanged };
     }
 
     private _measureDocumentExtent(

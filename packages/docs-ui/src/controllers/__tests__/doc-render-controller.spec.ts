@@ -17,7 +17,12 @@
 // @vitest-environment jsdom
 
 import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
-import type { IDocumentLayoutStepResult, IDocumentSkeletonPage, IRenderContext } from '@univerjs/engine-render';
+import type {
+    Documents,
+    IDocumentLayoutStepResult,
+    IDocumentSkeletonPage,
+    IRenderContext,
+} from '@univerjs/engine-render';
 import {
     BooleanNumber,
     CustomDecorationType,
@@ -34,11 +39,12 @@ import {
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    SectionType,
     TextXActionType,
     ThemeService,
 } from '@univerjs/core';
 import { DocLayoutExecutorService, DocLayoutSessionStatus, DocSelectionManagerService, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
-import { DocumentSkeleton, DocumentViewModel, IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentSkeleton, DocumentViewModel, IRenderManagerService, PageLayoutType } from '@univerjs/engine-render';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import { BehaviorSubject, NEVER, Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -105,6 +111,7 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
             return {
                 docsLeft: 0,
                 docsTop: 0,
+                pageLayoutType: this.pageLayoutType,
                 pageMarginLeft: this.pageMarginLeft,
                 pageMarginTop: this.pageMarginTop,
             };
@@ -1852,6 +1859,123 @@ describe('doc render controller', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it.each([
+        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'placeholder' },
+        { direction: PageLayoutType.HORIZONTAL, visible: true, delivery: 'placeholder' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'placeholder' },
+        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'reuse' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'reuse' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'full' },
+    ])('repaints paper inside the draw bounds ($direction, visible=$visible, $delivery)', async ({ direction, visible, delivery }) => {
+        vi.useFakeTimers();
+        const injector = new Injector([[LocaleService]]);
+        const paragraph = 'Page\r';
+        const text = `${paragraph.repeat(11)}\n${paragraph.repeat(9)}\n`;
+        const vertical = direction === PageLayoutType.VERTICAL;
+        const model = injector.createInstance(DocumentDataModel, {
+            id: 'doc-unit',
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 600, height: 800 } },
+            body: {
+                dataStream: text,
+                paragraphs: [...text.matchAll(/\r/g)].map(({ index }, i) => ({
+                    paragraphId: String(i),
+                    startIndex: index!,
+                    paragraphStyle: { pageBreakBefore: i && i !== 11 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+                sectionBreaks: [
+                    { startIndex: paragraph.length * 11, sectionId: 'first' },
+                    {
+                        startIndex: text.length - 1,
+                        sectionId: 'second',
+                        sectionType: SectionType.NEXT_PAGE,
+                        pageSize: vertical ? { width: 500, height: 800 } : { width: 600, height: 700 },
+                    },
+                ],
+            },
+        });
+        const locale = injector.get(LocaleService);
+        const main = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, model), locale);
+        const worker = injector.createInstance(DocumentLayoutSession, model, locale);
+        const viewBound = { top: 0, bottom: 1000, left: 0, right: 800 };
+        const { controller, context, skeletonManager, layoutExecutorService, viewport } = createControllerFixture({
+            viewBound,
+            useWorker: true,
+            hasCompleteLayout: false,
+            initialSkeletonDataMissing: true,
+            publicationTarget: main,
+            layoutProgress: [{
+                estimatedPageCount: 20,
+                complete: false,
+                anchorReady: true,
+                didPublishAnchor: true,
+                interactionWindowComplete: true,
+                elapsedTime: 1,
+                publishedPageCount: 5,
+            }],
+        });
+        onTestFinished(() => {
+            controller.dispose();
+            worker.dispose();
+            main.dispose();
+            model.dispose();
+            injector.dispose();
+            vi.useRealTimers();
+        });
+        const generation = worker.start({ reason: 'initial' });
+        const range = { startPageIndex: 4, endPageIndex: 8 };
+        const packet = (count: number, requestedRange = range) => {
+            const { publication, progress } = worker.step(generation, Number.POSITIVE_INFINITY, undefined, requestedRange, {
+                maxMaterializedPages: count,
+                maxPlaceholderPages: count,
+            });
+            if (publication?.kind !== 'page' || publication.pages.length !== count) {
+                throw new Error('Expected a partial page publication');
+            }
+            return { publication, progress: { ...progress, estimatedPageCount: 20 } };
+        };
+        const first = packet(11);
+        // A full packet requested before scrolling can arrive outside the current window.
+        const second = packet(3, delivery === 'full' ? { startPageIndex: 11, endPageIndex: 15 } : range);
+        main.beginExternalLayout({ reason: 'initial' });
+        main.applyLayoutPublication(first.publication, first.progress, range);
+        if (delivery === 'reuse') {
+            // Reuse the first changed page from a previous delivery in this generation.
+            // The explicit pages that follow it are outside the draw bounds.
+            main.applyLayoutPublication({ ...second.publication, pages: second.publication.pages.slice(0, 1) }, {
+                ...second.progress,
+                publishedPageCount: 12,
+            }, range);
+            second.publication.pages = second.publication.pages.slice(1);
+            second.publication.reusedPages = [{ start: 11, end: 12, publicationRevision: second.progress.publicationRevision, offsetDelta: 1 }];
+            second.progress.publicationRevision++;
+        }
+        const background = context.components.get(DOCS_VIEW_KEY.BACKGROUND);
+        const mainComponent = context.mainComponent as Documents;
+        mainComponent.pageLayoutType = direction;
+        background.pageLayoutType = direction;
+        const dirty = vi.spyOn(background, 'makeDirty');
+        layoutExecutorService.startLayout.mockImplementation(async (identity) => {
+            // The viewport moved while the packet was in flight. Only the cache covers page 12 horizontally.
+            viewBound.bottom = visible ? 9_400 : 8_400;
+            if (!vertical) {
+                viewBound.right = 6_400;
+                viewport.calcViewportInfo.mockImplementation(() => ({ viewBound, cacheBound: { ...viewBound, right: 7_400 } }));
+            }
+            dirty.mockClear();
+            return {
+                status: DocLayoutSessionStatus.ACCEPTED,
+                step: { ...identity, modelRevision: 1, metricsRevision: 1, ...second },
+            };
+        });
+        layoutExecutorService.publishBacklog.mockImplementation(() => new Promise(() => {}));
+        skeletonManager.currentSkeletonBefore$.next(skeletonManager.getSkeleton());
+        await vi.advanceTimersByTimeAsync(200);
+        const page = main.getSkeletonData()!.pages[11];
+        expect(page.isMaterializationPlaceholder).toBe(true);
+        expect(vertical ? page.pageWidth : page.pageHeight).toBe(vertical ? 500 : 700);
+        expect(dirty.mock.calls.length > 0).toBe(visible);
     });
 
     function createPaginatedTestDocumentData(texts: string[]): IDocumentData {

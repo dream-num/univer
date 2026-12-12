@@ -38,15 +38,15 @@ import {
     setDocsCustomBlockRenderViewportProvider,
 } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../doc-layout-executor.service';
+import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../../layout-worker/protocol';
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
-import { UniverDocsPlugin } from '../../plugin';
 import {
-    DocLayoutExecutorService,
     DocLayoutExecutorState,
     DocLayoutExecutorType,
     DocLayoutSessionStatus,
-} from '../doc-layout-executor.service';
+} from '../../layout-worker/protocol';
+import { UniverDocsPlugin } from '../../plugin';
+import { DocLayoutExecutorService } from '../doc-layout-executor.service';
 
 function createDocumentData(id: string, documentFlavor: DocumentFlavor): IDocumentData {
     return {

@@ -19,7 +19,7 @@ import { FontCache } from '@univerjs/engine-render';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DocsLayoutWorkerClientService } from '../index';
+import { DocsLayoutWorkerClientService } from '../client';
 import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from '../protocol';
 
 class FakeWorker {

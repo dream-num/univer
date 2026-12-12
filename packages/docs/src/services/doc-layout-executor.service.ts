@@ -20,16 +20,12 @@ import type {
     IDisposable,
     IDocumentBody,
     IDocumentData,
-    ILanguagePack,
-    JSONXActions,
     Nullable,
 } from '@univerjs/core';
 import type {
     IDocsCustomBlockRenderViewport,
-    IDocumentLayoutPagePublication,
     IDocumentLayoutPageRange,
     IDocumentLayoutSessionStartOptions,
-    IDocumentLayoutStepResult,
 } from '@univerjs/engine-render';
 import {
     Disposable,
@@ -51,193 +47,43 @@ import {
 import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
+import type {
+    IDocLayoutCancelRequest,
+    IDocLayoutCreateSessionRequest,
+    IDocLayoutCustomRangePresentation,
+    IDocLayoutCustomRangePresentationContext,
+    IDocLayoutCustomRangePresentationEntry,
+    IDocLayoutCustomRangePresentationPatch,
+    IDocLayoutDisposeMountRequest,
+    IDocLayoutExecutor,
+    IDocLayoutExecutorStatus,
+    IDocLayoutMountIdentity,
+    IDocLayoutMutationProjection,
+    IDocLayoutPageRequest,
+    IDocLayoutPageResult,
+    IDocLayoutPerformanceMetrics,
+    IDocLayoutRecordPatch,
+    IDocLayoutStartRequest,
+    IDocLayoutStartResult,
+    IDocLayoutStepRequest,
+    IDocLayoutStepResult,
+} from '../layout-worker/protocol';
 import { RICH_TEXT_EDITING_MUTATION_ID } from '../commands/mutations/core-editing.mutation-id';
+import {
+    DocLayoutExecutorState,
+    DocLayoutSessionStatus,
+    DOCS_LAYOUT_MAX_MATERIALIZED_PAGES_PER_PUBLICATION,
+    DOCS_LAYOUT_MAX_PLACEHOLDER_PAGES_PER_PUBLICATION,
+    DOCS_LAYOUT_WORKER_BACKGROUND_BUDGET_MS,
+    DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS,
+} from '../layout-worker/protocol';
 import { createDocumentLayoutSnapshot } from './document-layout-snapshot';
-
-export enum DocLayoutExecutorType {
-    MAIN_THREAD = 'main-thread',
-    WORKER = 'worker',
-}
-
-export enum DocLayoutSessionStatus {
-    ACCEPTED = 'accepted',
-    NOT_FOUND = 'not-found',
-    RESNAPSHOT_REQUIRED = 'resnapshot-required',
-    SUPERSEDED = 'superseded',
-}
-
-export enum DocLayoutExecutorState {
-    UNREGISTERED = 'unregistered',
-    INITIALIZING = 'initializing',
-    ACTIVE = 'active',
-    RECOVERING = 'recovering',
-    FAILED = 'failed',
-}
-
-export interface IDocLayoutExecutorStatus {
-    state: DocLayoutExecutorState;
-    executor: DocLayoutExecutorType | null;
-    diagnostic: string | null;
-    recoveryUnitId: string | null;
-}
-
-export interface IDocLayoutPerformanceMetrics {
-    hydrationMs: number[];
-    mutationTransferMs: number[];
-    patchTransferMs: number[];
-    snapshotTransferMs: number[];
-}
-
-export interface IDocLayoutCreateSessionRequest {
-    normalFontLineHeights?: Record<string, number>;
-    unitId: string;
-    sessionEpoch: number;
-    snapshot: IDocumentData;
-    modelRevision: number;
-    locale: string;
-    localeData?: ILanguagePack;
-    direction: 'ltr' | 'rtl';
-}
-
-export interface IDocLayoutDisposeSessionRequest {
-    unitId: string;
-    sessionEpoch: number;
-}
-
-export interface IDocLayoutMutationProjection {
-    baseRevision: number;
-    modelRevision: number;
-    actions: JSONXActions;
-}
-
-export interface IDocLayoutMountIdentity {
-    unitId: string;
-    mountId: string;
-    mountEpoch: number;
-    viewportEpoch: number;
-}
-
-export interface IDocLayoutReferenceStories {
-    body: boolean;
-    headerFooter: boolean;
-}
-
-export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
-    materializedPageRange?: IDocumentLayoutPageRange;
-    protectedPageRange?: IDocumentLayoutPageRange;
-    referenceStories?: IDocLayoutReferenceStories;
-    normalFontLineHeights?: Record<string, number>;
-    metricsRevision: number;
-    baseRevision: number;
-    modelRevision: number;
-    supportsAppliedLayoutVersion?: boolean;
-    acknowledgedLayoutVersion?: string;
-    appliedLayoutVersion?: string;
-    mutations: IDocLayoutMutationProjection[];
-    reason: 'initial' | 'edit';
-    anchor?: number;
-    priorityAnchor?: number;
-    invalidation?: IDocumentLayoutSessionStartOptions['invalidation'];
-    modernPageWidth?: number;
-    modernHorizontalMargin?: number;
-    customBlockViewports?: Record<string, IDocsCustomBlockRenderViewport>;
-    customBlockViewportPatch?: IDocLayoutRecordPatch<IDocsCustomBlockRenderViewport>;
-    customRangePresentations?: IDocLayoutCustomRangePresentationEntry[];
-    customRangePresentationPatch?: IDocLayoutCustomRangePresentationPatch;
-    budgetMs: number;
-}
-
-export interface IDocLayoutRecordPatch<T> {
-    removals: string[];
-    upserts: Record<string, T>;
-}
-
-export interface IDocLayoutCustomRangePresentation {
-    active?: boolean;
-    glyphAscentEm?: number;
-    glyphDescentEm?: number;
-    glyphWidthEm?: number;
-    show?: boolean;
-}
-
-export interface IDocLayoutCustomRangePresentationEntry {
-    segmentId: string;
-    rangeId: string;
-    presentation: IDocLayoutCustomRangePresentation;
-}
-
-export interface IDocLayoutCustomRangePresentationPatch {
-    removals: Array<Pick<IDocLayoutCustomRangePresentationEntry, 'segmentId' | 'rangeId'>>;
-    upserts: IDocLayoutCustomRangePresentationEntry[];
-}
-
-export interface IDocLayoutCustomRangePresentationContext {
-    segmentId: string;
-    body: IDocumentBody;
-}
 
 type DocLayoutCustomRangePresentationProvider = (
     unitId: string,
     range: ICustomRange,
     context: IDocLayoutCustomRangePresentationContext
 ) => IDocLayoutCustomRangePresentation | null | undefined;
-
-export type IDocLayoutStartResult =
-    | { status: DocLayoutSessionStatus.ACCEPTED; step: IDocLayoutStepResult }
-    | { status: DocLayoutSessionStatus.NOT_FOUND }
-    | { status: DocLayoutSessionStatus.SUPERSEDED }
-    | { status: DocLayoutSessionStatus.RESNAPSHOT_REQUIRED; modelRevision: number };
-
-export interface IDocLayoutStepRequest extends IDocLayoutMountIdentity {
-    materializedPageRange?: IDocumentLayoutPageRange;
-    generation: number;
-    budgetMs: number;
-}
-
-export interface IDocLayoutPageRequest extends IDocLayoutMountIdentity {
-    pageIndex: number;
-}
-
-export interface IDocLayoutPageResult extends IDocLayoutMountIdentity {
-    modelRevision: number;
-    metricsRevision: number;
-    page: IDocumentLayoutPagePublication | null;
-}
-
-export interface IDocLayoutCancelRequest extends IDocLayoutMountIdentity {
-    generation?: number;
-}
-
-export type IDocLayoutDisposeMountRequest = IDocLayoutMountIdentity;
-
-export interface IDocLayoutStepResult extends IDocumentLayoutStepResult, IDocLayoutMountIdentity {
-    modelRevision: number;
-    metricsRevision: number;
-}
-
-export interface IDocLayoutExecutor {
-    /** Null while the Worker negotiates, undefined when no provider is available. */
-    readonly referenceLayoutId?: string | null;
-    readonly type: DocLayoutExecutorType;
-    /** When present, foreground layout must wait for the configured rendering and Worker fonts. */
-    readonly renderingFontsReady?: Promise<void>;
-    initialize(): Promise<void>;
-    recover(): Promise<void>;
-    /**
-     * Capture the request synchronously before returning. The source document model remains mutable
-     * while the returned promise tracks remote session creation.
-     */
-    createSession(request: IDocLayoutCreateSessionRequest): Promise<void>;
-    startLayout(request: IDocLayoutStartRequest): Promise<IDocLayoutStartResult>;
-    stepLayout(request: IDocLayoutStepRequest): Promise<IDocLayoutStepResult>;
-    publishBacklog(request: Omit<IDocLayoutStepRequest, 'budgetMs'>): Promise<IDocLayoutStepResult>;
-    getLayoutPage(request: IDocLayoutPageRequest): Promise<IDocLayoutPageResult>;
-    cancelLayout(request: IDocLayoutCancelRequest): Promise<void>;
-    getPerformanceMetrics(unitId: string): Promise<Omit<IDocLayoutPerformanceMetrics, 'hydrationMs'>>;
-    resetPerformanceMetrics(unitId: string): Promise<void>;
-    disposeLayoutMount(request: IDocLayoutDisposeMountRequest): Promise<void>;
-    disposeSession(request: IDocLayoutDisposeSessionRequest): Promise<void>;
-}
 
 function hasChangedFontPolicy(previous: IDocumentData['documentStyle'], current: IDocumentData['documentStyle']): boolean {
     return previous !== current && (previous.fontFamilyFallbacks !== current.fontFamilyFallbacks ||
@@ -404,6 +250,13 @@ export interface IDocLayoutStartOptions {
 }
 
 export class DocLayoutExecutorService extends Disposable {
+    static readonly workerForegroundBudgetMs = DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS;
+    static readonly workerBackgroundBudgetMs = DOCS_LAYOUT_WORKER_BACKGROUND_BUDGET_MS;
+    static readonly workerBackgroundPublicationLimits = Object.freeze({
+        maxMaterializedPages: DOCS_LAYOUT_MAX_MATERIALIZED_PAGES_PER_PUBLICATION,
+        maxPlaceholderPages: DOCS_LAYOUT_MAX_PLACEHOLDER_PAGES_PER_PUBLICATION,
+    });
+
     private static readonly _performanceSampleLimit = 2048;
     private _executor: Nullable<IDocLayoutExecutor> = null;
     private _executorReady: Promise<void> | null = null;

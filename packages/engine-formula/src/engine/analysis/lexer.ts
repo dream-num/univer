@@ -32,6 +32,14 @@ export class Lexer extends Disposable {
         @Inject(FormulaCacheService) private readonly _cacheService: FormulaCacheService
     ) {
         super();
+
+        if (this._definedNamesService.update$) {
+            this.disposeWithMe(
+                this._definedNamesService.update$.subscribe((event) => {
+                    this._cacheService.clearUnitCompiled(event.unitId);
+                })
+            );
+        }
     }
 
     treeBuilder(formulaString: string, transformSuffix = true, unitId?: Nullable<string>, refOffsetX = 0, refOffsetY = 0) {
@@ -52,9 +60,10 @@ export class Lexer extends Disposable {
         const cacheKey = injectDefinedNameParam == null
             ? formulaString
             : `${injectDefinedNameParam.unitId ?? ''}\0${injectDefinedNameParam.sheetId ?? ''}\0${refOffsetX}\0${refOffsetY}\0${formulaString}`;
+        const effectiveUnitId = injectDefinedNameParam?.unitId ?? unitId ?? this._formulaCurrentConfigService.getExecuteUnitId();
         if (isCacheable) {
             const lexerNode = this._cacheService.getLexerTree(cacheKey);
-            if (lexerNode && (!injectDefinedNameParam || !this._isDefinedNameDirty(formulaString, injectDefinedNameParam.unitId, lexerNode))) {
+            if (lexerNode && !this._isDefinedNameDirty(formulaString, effectiveUnitId, lexerNode)) {
                 return lexerNode;
             }
         }
@@ -85,10 +94,15 @@ export class Lexer extends Disposable {
     private _isDefinedNameDirty(formulaString: string, unitId: Nullable<string>, lexerNode: LexerNode): boolean {
         const definedNameMap = this._formulaCurrentConfigService.getDirtyDefinedNameMap();
         if (unitId != null && definedNameMap[unitId] != null) {
+            const upperFormula = formulaString.toUpperCase();
+            const definedNames = lexerNode.getDefinedNames();
             const names = Object.keys(definedNameMap[unitId]!);
             for (let i = 0, len = names.length; i < len; i++) {
-                const name = names[i];
-                if (formulaString.indexOf(name) > -1 || lexerNode.getDefinedNames().includes(name)) {
+                const upperName = names[i].toUpperCase();
+                if (upperName.length > 0 && (
+                    upperFormula.includes(upperName) ||
+                    definedNames.some((definedName) => definedName.toUpperCase() === upperName)
+                )) {
                     return true;
                 }
             }

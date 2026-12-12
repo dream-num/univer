@@ -440,5 +440,20 @@ describe('ActiveDirtyController', () => {
                 },
             },
         });
+
+        expect(getDirtyData(testBed, {
+            id: RemoveDefinedNameMutation.id,
+            params: {
+                unitId: 'test',
+                id: 'defined-1',
+                name: 'DIRTY_NAME',
+            },
+        } as ICommandInfo)).toEqual({
+            dirtyDefinedNameMap: {
+                test: {
+                    DIRTY_NAME: '',
+                },
+            },
+        });
     });
 });

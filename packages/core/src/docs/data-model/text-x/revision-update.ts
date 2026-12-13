@@ -223,8 +223,19 @@ export function transformRevisionAnchors(
     peer: TextXAction[],
     ownAfterPeer: TextXAction[],
     peerAfterOwn: TextXAction[],
-    ownFirst: boolean
+    ownFirst: boolean,
+    rebaseDecision = false
 ): IDocumentRevisionAnchor[] {
+    if (rebaseDecision) {
+        // A grouped decision can restore several fragments at one position. Move its
+        // explicit endpoints independently, without inheriting anchors from prior votes.
+        return getRevisionAnchors(own).map(({ id, bias, before, after }) => ({
+            id,
+            bias,
+            before: moveOffset(peer, before, bias),
+            after: moveOffset(peerAfterOwn, after, bias),
+        }));
+    }
     const left = new Map(getRevisionAnchors(own).map((item) => [item.id, item]));
     const right = new Map(getRevisionAnchors(peer).map((item) => [item.id, item]));
     const result: IDocumentRevisionAnchor[] = [];

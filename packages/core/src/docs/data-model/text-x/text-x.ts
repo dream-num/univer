@@ -66,6 +66,19 @@ import {
 import { transformBody } from './transform-utils';
 import { composeBody, getBodySlice, getBodySliceForTextXAction, isUselessRetainAction } from './utils';
 
+// Field undo values refer to the input document, so they move through the peer edit.
+function rebaseDecisionRanges(own: TextXAction[], peer: TextXAction[], transformed: TextXAction[]): void {
+    const ranges = own.flatMap((action) => action.t === TextXActionType.RETAIN ? action.oldRangeUpdates ?? [] : []);
+    if (!ranges.length) return;
+    for (const action of transformed) {
+        if (action.t === TextXActionType.RETAIN && action.rangeUpdates) {
+            const ids = new Set(action.rangeUpdates.map((update) => update.rangeId));
+            const previous = ranges.filter((update) => ids.has(update.rangeId));
+            if (previous.length) action.oldRangeUpdates = moveRangeUpdates(previous, peer, true);
+        }
+    }
+}
+
 function onlyHasDataStream(body: IDocumentBody) {
     return Object.keys(body).length === 1;
 }
@@ -520,8 +533,15 @@ export class TextX {
                 if (!peer || update.revision === null) return true;
                 return peer.revision !== null && priority === 'left';
             });
-            const after = TextX.transform(first, second, textPriority);
+            const rebaseDecision = !!ownDecision && !second.some((action) =>
+                action.t === TextXActionType.RETAIN ? action.rangeUpdates?.length : action.valueRangeId);
+            // Slicing an intact Word fragment loses paragraph identity flags and empty
+            // collections that the server expects when rebuilding a review decision.
+            const after = rebaseDecision && !getRangeUpdates(first).length
+                ? TextX._transform(second, first, opposite, false, true)
+                : TextX.transform(first, second, textPriority);
             const peerAfterOwn = TextX.transform(second, first, opposite);
+            if (rebaseDecision) rebaseDecisionRanges(first, second, after);
             const moved = updates.filter((u) => !splits || !splits.left.includes(u)).flatMap((update) => splitDeletionAtInput(update, second, peers, after) ??
                 moveRevisionUpdates([rebaseCapturedDeletion(update, second, priority === 'left').update], peerAfterOwn));
             if (splits) moved.push(...mergeDeletionSplits(splits, after, peerAfterOwn));
@@ -566,7 +586,7 @@ export class TextX {
                     ? after.filter((a) => a.len || a.t !== TextXActionType.INSERT || Object.entries(a.body).some(([key, value]) =>
                         key !== 'dataStream' && value != null && !(Array.isArray(value) && !value.length)))
                     : after, moved, old.length ? old : undefined),
-                transformRevisionAnchors(thisActions, otherActions, after, peerAfterOwn, priority === 'left')
+                transformRevisionAnchors(thisActions, otherActions, after, peerAfterOwn, priority === 'left', rebaseDecision)
             );
         }
         const thisUpdates = getRangeUpdates(thisActions);
@@ -595,11 +615,14 @@ export class TextX {
     }
 
     // otherActions is the actions to be transformed.
-    static _transform(thisActions: TextXAction[], otherActions: TextXAction[], priority: TPriority = 'right', rangeAnchorAffinity = false): TextXAction[] {
+    static _transform(thisActions: TextXAction[], otherActions: TextXAction[], priority: TPriority = 'right', rangeAnchorAffinity = false, preserveWholeBodies = false): TextXAction[] {
         const thisValues = getValueRangeIds(thisActions);
         const conflicts = new Set(Array.from(getValueRangeIds(otherActions)).filter((id) => thisValues.has(id)));
         const thisIter = new ActionIterator(conflicts.size && priority === 'right' ? withoutValueRangeMetadata(thisActions, conflicts) : thisActions);
-        const otherIter = new ActionIterator(conflicts.size && priority === 'left' ? withoutValueRangeMetadata(otherActions, conflicts) : otherActions);
+        const otherIter = new ActionIterator(
+            conflicts.size && priority === 'left' ? withoutValueRangeMetadata(otherActions, conflicts) : otherActions,
+            preserveWholeBodies
+        );
 
         const textX = new TextX();
 

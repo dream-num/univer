@@ -183,8 +183,7 @@ function getDeletionSlices(body: IDocumentBody, anchors: ReturnType<typeof getDe
     return slices;
 }
 
-function buildDeletion(body: IDocumentBody, start: number, end: number, offset: number, order: number, author: IDocumentRevisionAuthor, date: string): { revision: IDocumentDeleteRevision; captured: NonNullable<IDocumentRevisionUpdate['captured']> } | undefined {
-    const fragment = getBodySliceForTextXAction(body, start, end, false);
+function excludeEnclosingRanges(fragment: IDocumentBody, body: IDocumentBody, start: number, end: number): void {
     // The surviving field keeps its own boundaries when just its display text is deleted.
     if (fragment.customRanges?.length) {
         const enclosing = new Set(body.customRanges?.filter((range) =>
@@ -193,6 +192,11 @@ function buildDeletion(body: IDocumentBody, start: number, end: number, offset: 
             body.dataStream[range.endIndex] === DataStreamTreeTokenType.CUSTOM_RANGE_END).map((range) => range.rangeId));
         fragment.customRanges = fragment.customRanges.filter((range) => !enclosing.has(range.rangeId));
     }
+}
+
+function buildDeletion(body: IDocumentBody, start: number, end: number, offset: number, order: number, author: IDocumentRevisionAuthor, date: string): { revision: IDocumentDeleteRevision; captured: NonNullable<IDocumentRevisionUpdate['captured']> } | undefined {
+    const fragment = getBodySliceForTextXAction(body, start, end, false);
+    excludeEnclosingRanges(fragment, body, start, end);
     const owned: ISourceSpan[] = [];
     const sourceSpans: ISourceSpan[] = [];
     let removed = 0;
@@ -684,5 +688,14 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
     }
     if (reject && actions.length) actions = updateReviewedFieldCaches(body, actions, 'at' in revision ? revision : undefined);
     const invertibleText = TextX.makeInvertible(actions, { ...body, revisions: undefined });
+    // Undo restores the field result inside its existing field and content control.
+    let source = 0;
+    for (const action of invertibleText) {
+        if (action.t === TextXActionType.INSERT) continue;
+        if (action.t === TextXActionType.DELETE && action.body?.customRanges?.length) {
+            excludeEnclosingRanges(action.body, body, source, source + action.len);
+        }
+        source += action.len;
+    }
     return captureDocumentRevisionAnchors(body, appendRevisionUpdates(invertibleText, updates));
 }

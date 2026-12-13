@@ -278,6 +278,80 @@ describe('tracked document text', () => {
         expect(body.dataStream).toBe('交付期为三十天。\r\n');
     });
 
+    it('rebases a restored Word fragment without inheriting the previous decision anchor', () => {
+        const body: IDocumentBody = {
+            dataStream: 'abc\r\n',
+            revisions: {
+                deleted: {
+                    kind: 'delete',
+                    author: { name: 'Alice' },
+                    at: { offset: 1, bias: 'left' },
+                    fragment: { dataStream: '30', paragraphs: [], customBlocks: [], sectionBreaks: [], tables: [] },
+                },
+            },
+        };
+        const decision = buildDocumentRevisionDecision(body, 'deleted', 'reject');
+        const peer = insert(2, 'C');
+        peer.push({ t: TextXActionType.RETAIN, len: 0, revisionAnchors: [{ id: 'deleted', bias: 'left', before: 1, after: 1 }] });
+        const rebased = TextX.transform(decision, peer, 'right');
+        TextX.apply(body, peer);
+        expect(rebased).toEqual(buildDocumentRevisionDecision(body, 'deleted', 'reject'));
+        expect(TextX.apply(body, rebased).dataStream).toBe('a30bCc\r\n');
+    });
+
+    it('undoes a rejected field result without inserting its surviving field and control twice', () => {
+        const ranges = [CustomRangeType.FIELD, CustomRangeType.SDT].map((rangeType, index) => ({
+            rangeType,
+            rangeId: String(index),
+            startIndex: 0,
+            endIndex: 4,
+        }));
+        const body: IDocumentBody = {
+            dataStream: '\x1FABC\x1E\r\n',
+            customRanges: ranges.map((range) => ({ ...range })),
+            revisions: { result: { kind: 'insert', spans: [{ start: 1, end: 4 }], author: { name: 'Alice' } } },
+        };
+        const decision = buildDocumentRevisionDecision(body, 'result', 'reject');
+        const undo = TextX.invert(TextX.makeInvertible(decision, body));
+        TextX.apply(body, decision);
+        expect(body.dataStream).toBe('\x1F\x1E\r\n');
+        TextX.apply(body, undo);
+        expect(body.dataStream).toBe('\x1FABC\x1E\r\n');
+        expect(body.customRanges).toEqual(ranges);
+    });
+
+    it('moves the original and replacement field values when typing precedes a decision', () => {
+        const range = { startIndex: 4, endIndex: 8, rangeType: CustomRangeType.FIELD, rangeId: 'ref' };
+        const previous = { ...range, properties: { instruction: 'CITATION A' } };
+        const decision: TextXAction[] = [
+            { t: TextXActionType.RETAIN, len: 0, rangeUpdates: [{ rangeId: 'ref', range }], oldRangeUpdates: [{ rangeId: 'ref', range: previous }] },
+            { t: TextXActionType.RETAIN, len: 0, revisionUpdates: [{ revisionId: 'code', revision: null, decision: 'reject' }] },
+        ];
+        const rebased = TextX.transform(decision, insert(1, 'abc'), 'right');
+        expect(rebased[0]).toMatchObject({
+            rangeUpdates: [{ range: { startIndex: 7, endIndex: 11 } }],
+            oldRangeUpdates: [{ range: { ...previous, startIndex: 7, endIndex: 11 } }],
+        });
+        expect(previous.startIndex).toBe(4);
+    });
+
+    it.each([
+        { edit: insert(1, 'XY'), shift: 2 },
+        { edit: remove(0, 1), shift: -1 },
+        { edit: [...insert(0, 'XY'), ...remove(0, 1)], shift: 1 },
+    ])('moves both endpoints of an explicitly ordered group by $shift after a peer edit', ({ edit, shift }) => {
+        const decision: TextXAction[] = [
+            ...insert(2, 'abc'),
+            { t: TextXActionType.RETAIN, len: 0, revisionUpdates: [{ revisionId: 'group', revision: null, decision: 'reject' }] },
+            { t: TextXActionType.RETAIN, len: 0, revisionAnchors: [{ id: 'sibling', bias: 'left', before: 2, after: 3 }] },
+        ];
+        expect(TextX.transform(decision, edit, 'right')).toContainEqual({
+            t: TextXActionType.RETAIN,
+            len: 0,
+            revisionAnchors: [{ id: 'sibling', bias: 'left', before: 2 + shift, after: 3 + shift }],
+        });
+    });
+
     it('normalizes a tracked replacement at its original deletion anchor', () => {
         const body: IDocumentBody = { dataStream: 'ABC\r\n' };
         const replacement = track(body, [...insert(1, '123'), { t: TextXActionType.DELETE, len: 1 }], 'A');

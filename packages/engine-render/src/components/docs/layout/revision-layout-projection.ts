@@ -26,11 +26,13 @@ import type {
     ITextRun,
     ITextStyle,
     JSONXActions,
+    TextXAction,
     ThemeService,
 } from '@univerjs/core';
 import {
     BooleanNumber,
     ColorKit,
+    DocumentFlavor,
     getBodySliceForTextXAction,
     getDeletedCellControlEffect,
     getDocumentReviewTextRuns,
@@ -269,6 +271,37 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
     if (original.footers) document.footers = projectStories(original.footers);
     if (original.notes) document.notes = projectStories(original.notes, true);
     if (layouts.size) return { document, layouts };
+}
+
+export function getReviewPaginationInput(document: IDocumentData): IDocumentData | undefined {
+    const { body, review: _review, rev: _rev, settings, ...resources } = document;
+    // The publication copy owns the body flow only. Repeated stories and
+    // anchored objects also have mutable maps outside that graph.
+    if (!body || document.documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL ||
+        body.blockRanges?.length || body.tables?.length || body.customBlocks?.length || body.customRanges?.length ||
+        [document.headers, document.footers, document.notes, document.drawings].some((items) => items && Object.keys(items).length)) {
+        return;
+    }
+    // The projected body is already a private copy. Audit decisions and the
+    // collaboration revision do not affect line geometry.
+    return { ...Tools.deepClone(resources), settings: { ...settings, zoomRatio: settings?.zoomRatio ?? 1 }, body };
+}
+
+export function getReviewEditAnchor(before: IDocumentBody, after: IDocumentBody): number {
+    if (before.dataStream !== after.dataStream) {
+        let start = 0;
+        while (before.dataStream[start] === after.dataStream[start]) start++;
+        return start;
+    }
+    // Accepting inserted text or rejecting a deletion may only change its ink.
+    const oldRuns = before.textRuns ?? [];
+    const newRuns = after.textRuns ?? [];
+    for (let i = 0; i < Math.max(oldRuns.length, newRuns.length); i++) {
+        if (!Tools.diffValue(oldRuns[i], newRuns[i])) {
+            return Math.min(oldRuns[i]?.st ?? Infinity, newRuns[i]?.st ?? Infinity);
+        }
+    }
+    return 0;
 }
 
 export function markReviewStories(model: DocumentDataModel, skeleton: IDocumentSkeletonCached, expanded: boolean): void {
@@ -514,6 +547,45 @@ function markFormattingRuns(runs: IDocumentReviewTextRun[], revisions: NonNullab
     return result;
 }
 
+/**
+ * Inline deletions in plain text only shift paragraph and section terminators.
+ * Assemble their display text once instead of copying the full stream per mark.
+ * Rich fragments and structural edits still need TextX's metadata transforms.
+ */
+function projectInlineDeletions(body: IDocumentBody, actions: TextXAction[], offsets: number[]): boolean {
+    if (actions.length < 2 || Object.keys(body).some((key) => key !== 'dataStream' && key !== 'paragraphs' && key !== 'sectionBreaks')) return false;
+
+    const parts: string[] = [];
+    let cursor = 0;
+    for (const action of actions) {
+        if (action.t === TextXActionType.RETAIN && !action.body) {
+            parts.push(body.dataStream.slice(cursor, cursor + action.len));
+            cursor += action.len;
+        } else if (action.t === TextXActionType.INSERT) {
+            // Slices can contain optional keys explicitly set to undefined.
+            if (/[\r\n]/.test(action.body.dataStream) ||
+                Object.entries(action.body).some(([key, value]) => key !== 'dataStream' && value != null)) {
+                return false;
+            }
+            parts.push(action.body.dataStream);
+        } else {
+            return false;
+        }
+    }
+    parts.push(body.dataStream.slice(cursor));
+    body.dataStream = parts.join('');
+    // A removed fragment shares the following character's model offset.
+    // Its paragraph or section mark is the last display position at that offset.
+    for (const entries of [body.paragraphs, body.sectionBreaks]) {
+        let shift = 0;
+        for (const entry of entries ?? []) {
+            while (offsets[entry.startIndex + shift + 1] <= entry.startIndex) shift++;
+            entry.startIndex += shift;
+        }
+    }
+    return true;
+}
+
 /** Insert removed fragments into an ephemeral rich body before normal shaping and pagination. */
 export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentReviewView, decorate = true, documentColors?: ReadonlyMap<string, string>, appearance?: IDocumentRevisionAppearance): IDocumentRevisionLayout | undefined {
     if (!body.revisions || (view !== 'allMarkup' && view !== 'original' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) return;
@@ -591,7 +663,8 @@ export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentR
     }
     if (modelOffset < body.dataStream.length) edits.delete(body.dataStream.length - modelOffset);
     offsets[displayed] = body.dataStream.length;
-    TextX.apply(projected, edits.serialize());
+    const actions = edits.serialize();
+    if (!projectInlineDeletions(projected, actions, offsets)) TextX.apply(projected, actions);
     if (marks.length) {
         TextX.apply(projected, [{ t: TextXActionType.RETAIN, len: displayed, body: { dataStream: '', textRuns: marks } }]);
     }

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Injector, Univer } from '@univerjs/core';
+import type { Injector, Univer, Workbook } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import { ICommandService } from '@univerjs/core';
 import { FormulaDataModel } from '@univerjs/engine-formula';
@@ -47,6 +47,8 @@ function createControllerTestBed(editLocation = createEditLocation()) {
     let injector: Injector;
     const renderContext = {
         unitId: 'test',
+        // The skeleton manager follows the workbook active sheet, so the context has to reference the real workbook.
+        unit: undefined as unknown as Workbook,
         scene: {
             onTransformChange$: {
                 subscribeEvent: () => ({ dispose: vi.fn() }),
@@ -67,6 +69,7 @@ function createControllerTestBed(editLocation = createEditLocation()) {
             { useFactory: createFormulaEditorShowController },
         ],
     ]);
+    renderContext.unit = testBed.sheet;
     activeUniver = testBed.univer;
     injector = testBed.univer.__getInjector();
     testBed.sheet.addWorksheet('sheet2', 1, { id: 'sheet2', name: 'Sheet2', cellData: {} });
@@ -166,6 +169,44 @@ describe('FormulaEditorShowController', () => {
             );
 
         expect(result).toBeNull();
+    });
+
+    it('distinguishes the editable spill formula from its result cells', () => {
+        const testBed = createControllerTestBed();
+        const worksheet = testBed.sheet.getSheetBySheetId('sheet1')!;
+        testBed.commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 0: { 3: { f: '=A1:B10' } } },
+        });
+        testBed.formulaDataModel.setArrayFormulaRange({
+            test: { sheet1: { 0: { 3: { startRow: 0, startColumn: 3, endRow: 9, endColumn: 4 } } } },
+        });
+        testBed.formulaDataModel.setArrayFormulaCellData({
+            test: { sheet1: { 0: { 3: { v: 1 } }, 1: { 3: { v: 2 } } } },
+        });
+
+        const intercept = testBed.sheetInterceptorService.writeCellInterceptor.fetchThroughInterceptors(BEFORE_CELL_EDIT);
+        for (const row of [0, 1]) {
+            const cellValue = { v: row + 1, isInArrayFormulaRange: true };
+            const result = intercept(
+                cellValue,
+                {
+                    row,
+                    col: 3,
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    worksheet,
+                    workbook: testBed.sheet,
+                    origin: worksheet.getCellRaw(row, 3),
+                }
+            );
+
+            expect(result).toMatchObject({ f: '=A1:B10', isInArrayFormulaRange: row !== 0 });
+            expect(cellValue).toEqual({ v: row + 1, isInArrayFormulaRange: true });
+            expect(worksheet.getCellDocumentModelWithFormula(result!, row, 3)?.documentModel?.getBody()?.dataStream)
+                .toBe('=A1:B10\r\n');
+        }
     });
 
     it('refreshes when the current cell becomes a spill cell', async () => {

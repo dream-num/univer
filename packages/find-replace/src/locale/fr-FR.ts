@@ -18,7 +18,7 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'find-replace': {
-        toolbar: 'Rechercher & Remplacer',
+        toolbar: 'Rechercher & remplacer',
         mobile: {
             settings: 'Paramètres de recherche et de remplacement',
             'settings-title': 'Paramètres de recherche et de remplacement',

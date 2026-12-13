@@ -15,9 +15,10 @@
  */
 
 import type { ICommand } from '@univerjs/core';
+import { CommandType, ICommandService, IUndoRedoService, JSON1, sequenceExecute } from '@univerjs/core';
+import { IDrawingManagerService } from '@univerjs/drawing';
+import { SheetInterceptorService, SheetSkeletonService } from '@univerjs/sheets';
 import type { ISheetDrawingPlacementInput } from '../../services/sheet-drawing-placement';
-import { CommandType, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
-import { SheetSkeletonService } from '@univerjs/sheets';
 import { applySheetDrawingPlacement } from '../../services/sheet-drawing-placement';
 import { ISheetDrawingService, SheetDrawingAnchorType } from '../../services/sheet-drawing.service';
 import { DrawingApplyType, SetDrawingApplyMutation } from '../mutations/set-drawing-apply.mutation';
@@ -40,8 +41,11 @@ export const SetSheetDrawingPlacementCommand: ICommand<ISetSheetDrawingPlacement
             return false;
         }
 
+        if (!accessor.get(IDrawingManagerService).canExecuteCommand({ id: SetSheetDrawingPlacementCommand.id, params })) {
+            return false;
+        }
+
         const commandService = accessor.get(ICommandService);
-        const undoRedoService = accessor.get(IUndoRedoService);
         const drawingService = accessor.get(ISheetDrawingService);
         const skeleton = params.drawings.every(({ placement }) => placement.kind === SheetDrawingAnchorType.None)
             ? undefined
@@ -58,32 +62,50 @@ export const SetSheetDrawingPlacementCommand: ICommand<ISetSheetDrawingPlacement
             }
             updatedDrawings.push(applySheetDrawingPlacement(drawing, placement, skeleton));
         }
-        const drawingOp = drawingService.getBatchUpdateOp(updatedDrawings);
-        const { unitId, subUnitId, undo, redo, objects } = drawingOp;
+        const intercepted = accessor.get(SheetInterceptorService).onCommandExecute({
+            id: SetSheetDrawingPlacementCommand.id,
+            params,
+        });
+        const { unitId, subUnitId, objects, ...batch } = drawingService.getBatchUpdateOp(updatedDrawings);
+        let { undo, redo } = batch;
+        for (const drawing of updatedDrawings) {
+            const original = drawingService.getDrawingByParam(drawing)!;
+            if (original.anchorType === drawing.anchorType) continue;
+            // Changing mode reinterprets marker origins, even when an index
+            // such as zero happens to be numerically unchanged.
+            for (const endpoint of ['from', 'to'] as const) {
+                for (const axis of ['row', 'column'] as const) {
+                    const before = original.axisAlignSheetTransform?.[endpoint]?.[axis];
+                    const after = drawing.axisAlignSheetTransform?.[endpoint]?.[axis];
+                    if (before === undefined || after === undefined) continue;
+                    const path = [unitId, subUnitId, 'data', drawing.drawingId, 'axisAlignSheetTransform', endpoint, axis];
+                    redo = JSON1.type.compose(redo, JSON1.replaceOp(path, after, after));
+                    undo = JSON1.type.compose(undo, JSON1.replaceOp(path, before, before));
+                }
+            }
+        }
         const redoMutations = [
+            ...(intercepted.preRedos ?? []),
             {
                 id: SetDrawingApplyMutation.id,
                 params: { unitId, subUnitId, op: redo, objects, type: DrawingApplyType.UPDATE },
             },
             { id: ClearSheetDrawingTransformerOperation.id, params: [unitId] },
+            ...intercepted.redos,
         ];
         const undoMutations = [
+            ...(intercepted.preUndos ?? []),
             {
                 id: SetDrawingApplyMutation.id,
                 params: { unitId, subUnitId, op: undo, objects, type: DrawingApplyType.UPDATE },
             },
             { id: ClearSheetDrawingTransformerOperation.id, params: [unitId] },
+            ...intercepted.undos,
         ];
-        const result = sequenceExecute(redoMutations, commandService);
-        if (!result.result) {
+        if (!sequenceExecute(redoMutations, commandService).result) {
             return false;
         }
-
-        undoRedoService.pushUndoRedo({
-            unitID: unitId,
-            undoMutations,
-            redoMutations,
-        });
+        accessor.get(IUndoRedoService).pushUndoRedo({ unitID: unitId, redoMutations, undoMutations });
         return true;
     },
 };

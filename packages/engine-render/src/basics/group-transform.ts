@@ -18,6 +18,12 @@ import type { IGroupBaseBound, ITransformState, Nullable } from '@univerjs/core'
 import { offsetRotationAxis } from './offset-rotation-axis';
 import { Vector2 } from './vector2';
 
+function isMajorAxisSwapped(angle: number): boolean {
+    const normalizedAngle = ((angle % 360) + 360) % 360;
+    return (normalizedAngle >= 45 && normalizedAngle < 135)
+        || (normalizedAngle >= 225 && normalizedAngle < 315);
+}
+
 export function getGroupState(parentLeft: number, parentTop: number, objectStates: ITransformState[]) {
     let groupLeft = Number.MAX_SAFE_INTEGER;
     let groupTop = Number.MAX_SAFE_INTEGER;
@@ -53,11 +59,12 @@ export function getDrawingGroupState(parentLeft: number, parentTop: number, obje
     let groupBottom = Number.MIN_SAFE_INTEGER;
 
     objectStates.forEach((o) => {
-        const { left = 0, top = 0, width = 0, height = 0 } = o;
-        groupLeft = Math.min(groupLeft, left);
-        groupTop = Math.min(groupTop, top);
-        groupRight = Math.max(groupRight, left + width);
-        groupBottom = Math.max(groupBottom, top + height);
+        const { left = 0, top = 0, width = 0, height = 0, angle = 0 } = o;
+        const bound = getRotatedBoundInGroup({ left, top, width, height }, angle);
+        groupLeft = Math.min(groupLeft, bound.left);
+        groupTop = Math.min(groupTop, bound.top);
+        groupRight = Math.max(groupRight, bound.left + bound.width);
+        groupBottom = Math.max(groupBottom, bound.top + bound.height);
     });
 
     const groupWidth = groupRight - groupLeft;
@@ -115,15 +122,19 @@ export function transformObjectOutOfGroup(
     let mappedWidth = width;
     let mappedHeight = height;
 
-    if (baseBound && baseBound.width > 0 && baseBound.height > 0) {
+    if (baseBound) {
         const parentBound: IGroupBaseBound = {
             left: groupLeft,
             top: groupTop,
             width: groupOriginWidth,
             height: groupOriginHeight,
         };
-        const objectBound: IGroupBaseBound = { left, top, width, height };
-        const mapped = getRenderTransformBaseOnParentBound(baseBound, parentBound, objectBound);
+        const mapped = mapChildBoundInDrawingGroup(
+            baseBound,
+            parentBound,
+            { left, top, width, height },
+            angle
+        );
         mappedLeft = mapped.left;
         mappedTop = mapped.top;
         mappedWidth = mapped.width;
@@ -193,15 +204,51 @@ export function getRenderTransformBaseOnParentBound(baseBound: IGroupBaseBound, 
     const { left, top, width, height } = baseBound;
     const { left: parentLeft, top: parentTop, width: parentWidth, height: parentHeight } = parentBound;
 
-    const objectRelativeLeft = parentLeft + (objectBound.left - left) / width * parentWidth;
-    const objectRelativeTop = parentTop + (objectBound.top - top) / height * parentHeight;
-    const objectRelativeWidth = objectBound.width / width * parentWidth;
-    const objectRelativeHeight = objectBound.height / height * parentHeight;
+    const scaleX = width === 0 ? 1 : parentWidth / width;
+    const scaleY = height === 0 ? 1 : parentHeight / height;
+    const baseCenterX = left + width / 2;
+    const baseCenterY = top + height / 2;
+    const parentCenterX = parentLeft + parentWidth / 2;
+    const parentCenterY = parentTop + parentHeight / 2;
+    const objectCenterX = objectBound.left + objectBound.width / 2;
+    const objectCenterY = objectBound.top + objectBound.height / 2;
+
+    const objectRelativeWidth = objectBound.width * scaleX;
+    const objectRelativeHeight = objectBound.height * scaleY;
+    const objectRelativeCenterX = parentCenterX + (objectCenterX - baseCenterX) * scaleX;
+    const objectRelativeCenterY = parentCenterY + (objectCenterY - baseCenterY) * scaleY;
+
     return {
-        left: objectRelativeLeft,
-        top: objectRelativeTop,
+        left: objectRelativeCenterX - objectRelativeWidth / 2,
+        top: objectRelativeCenterY - objectRelativeHeight / 2,
         width: objectRelativeWidth,
         height: objectRelativeHeight,
+    };
+}
+
+/**
+ * Map a child's unrotated bound from a drawing group's `baseBound` space to `parentBound` space,
+ * applying Excel's major-axis switching when the child's rotation is closer to 90° / 270°.
+ */
+export function mapChildBoundInDrawingGroup(
+    baseBound: IGroupBaseBound,
+    parentBound: IGroupBaseBound,
+    objectBound: IGroupBaseBound,
+    angle: number = 0
+): IGroupBaseBound {
+    const rotatedBound = getRotatedBoundInGroup(objectBound, angle);
+    const mappedRotatedBound = getRenderTransformBaseOnParentBound(baseBound, parentBound, rotatedBound);
+    const swapsAxes = isMajorAxisSwapped(angle);
+    const mappedCenterX = mappedRotatedBound.left + mappedRotatedBound.width / 2;
+    const mappedCenterY = mappedRotatedBound.top + mappedRotatedBound.height / 2;
+    const width = swapsAxes ? mappedRotatedBound.height : mappedRotatedBound.width;
+    const height = swapsAxes ? mappedRotatedBound.width : mappedRotatedBound.height;
+
+    return {
+        left: mappedCenterX - width / 2,
+        top: mappedCenterY - height / 2,
+        width,
+        height,
     };
 }
 
@@ -218,26 +265,19 @@ export function getRenderTransformBaseOnParentBound(baseBound: IGroupBaseBound, 
  * @param angle - The rotation angle in degrees
  */
 export function getRotatedBoundInGroup(bound: IGroupBaseBound, angle: number): IGroupBaseBound {
-    const normalizedAngle = ((angle % 360) + 360) % 360;
+    if (!isMajorAxisSwapped(angle)) {
+        return {
+            left: bound.left,
+            top: bound.top,
+            width: bound.width,
+            height: bound.height,
+        };
+    }
 
     const cx = bound.left + bound.width / 2;
     const cy = bound.top + bound.height / 2;
-
-    const isHorizontalLike =
-        (normalizedAngle >= 315 || normalizedAngle < 45) ||
-        (normalizedAngle >= 135 && normalizedAngle < 225);
-
-    let width: number;
-    let height: number;
-
-    if (isHorizontalLike) {
-        width = bound.width;
-        height = bound.height;
-    } else {
-        // Major axis switch: swap width/height
-        width = bound.height;
-        height = bound.width;
-    }
+    const width = bound.height;
+    const height = bound.width;
 
     return {
         left: cx - width / 2,

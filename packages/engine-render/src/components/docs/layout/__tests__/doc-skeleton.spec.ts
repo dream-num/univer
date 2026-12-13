@@ -15,9 +15,8 @@
  */
 
 import type { IDocumentData, IParagraph } from '@univerjs/core';
-import type { IDocumentLayoutSnapshot } from '../../document-layout-presentation';
-import type { IDocumentLayoutPageGeometryPublication } from '../document-layout-publication';
 import {
+    AlignTypeV,
     BooleanNumber,
     ColumnLayoutType,
     ColumnResponsiveType,
@@ -33,10 +32,13 @@ import {
     HorizontalAlign,
     LocaleService,
     LocaleType,
+    NamedStyleType,
+    NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PageOrientType,
     PositionedObjectLayoutType,
+    PRESET_LIST_TYPE,
     PresetListType,
     SectionType,
     SpacingRule,
@@ -46,20 +48,30 @@ import {
     TableTextWrapType,
     TabStopAlignment,
     TabStopLeader,
+    TextX,
+    Tools,
     Univer,
     VerticalAlignmentType,
     WrapStrategy,
     WrapTextType,
 } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IDocumentLayoutSnapshot } from '../../document-layout-presentation';
+import type { IDocumentLayoutPageGeometryPublication } from '../document-layout-publication';
 import { DocumentSkeletonPageType, GlyphType, PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
 import { Vector2 } from '../../../../basics/vector2';
 import { setDocsCustomBlockRenderViewportProvider } from '../../custom-block-render-viewport';
 import { registerDocumentLayoutPresentation } from '../../document-layout-presentation';
+import { registerDocumentReferenceLayoutResolver } from '../../document-reference-layout';
 import { setDocsTableRenderViewportProvider } from '../../table-render-viewport';
 import { DocumentViewModel } from '../../view-model/document-view-model';
+import {
+    createDocumentLayoutTestBed,
+    createParagraphLayoutTestBed,
+    createUnequalColumnTableTestBed,
+} from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
-import { serializeDocumentSkeletonPage } from '../document-layout-page-patch';
+import { hydrateDocumentSkeletonPageMaterializationPlaceholder, serializeDocumentSkeletonContinuousBlock, serializeDocumentSkeletonPage } from '../document-layout-page-patch';
 import { Hyphen } from '../hyphenation/hyphen';
 import { Lang } from '../hyphenation/lang';
 import { PATTERN_LOADERS } from '../hyphenation/pattern-loaders.gen';
@@ -316,6 +328,7 @@ describe('doc skeleton', () => {
             univer.dispose();
         }
     });
+
     it('keeps the surviving line baseline when a deleted paragraph contributes its final mark', () => {
         const univer = new Univer();
         const localeService = univer.__getInjector().get(LocaleService);
@@ -1083,7 +1096,8 @@ describe('doc skeleton', () => {
             actualBoundingBoxAscent: 15,
             actualBoundingBoxDescent: 4,
         });
-        const dataModel = new DocumentDataModel({
+        const univer = new Univer();
+        const dataModel = univer.__getInjector().createInstance(DocumentDataModel, {
             id: 'drawingml-runtime-layout',
             body: {
                 dataStream: 'a b\r\n',
@@ -1098,7 +1112,7 @@ describe('doc skeleton', () => {
             documentStyle: { pageSize: { width: 300, height: 300 } },
         });
         const snapshot = structuredClone(dataModel.getSnapshot());
-        const univer = new Univer();
+
         const locale = univer.__getInjector().get(LocaleService);
         const skeleton = DocumentSkeleton.create(new DocumentViewModel(dataModel), locale);
         const firstLine = () => skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines[0];
@@ -1398,6 +1412,165 @@ describe('doc skeleton', () => {
         vi.restoreAllMocks();
         Reflect.set(FontCache, '_context', null);
         FontCache.invalidateMetrics(() => true);
+    });
+
+    it.each([GridType.LINES, GridType.LINES_AND_CHARS])('keeps Word header and footer outside the body grid (%s)', (gridType) => {
+        mockCanvasTextMetrics();
+        const story = (text: string) => ({
+            dataStream: `${text}\n`,
+            paragraphs: [...text.matchAll(/\r/g)].map((match) => ({
+                startIndex: match.index!,
+                paragraphId: `p-${match.index}`,
+                paragraphStyle: {
+                    lineSpacing: 1,
+                    spacingRule: SpacingRule.AUTO,
+                    snapToGrid: BooleanNumber.TRUE,
+                },
+            })),
+            sectionBreaks: [{ startIndex: text.length, sectionId: 'section' }],
+        });
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'word-story-grid',
+            body: {
+                ...story('Body\rGrid\r'),
+                sectionBreaks: [{
+                    startIndex: 'Body\rGrid\r'.length,
+                    sectionId: 'body',
+                    gridType,
+                    linePitch: 40,
+                    charSpace: 20,
+                    defaultHeaderId: 'header',
+                    defaultFooterId: 'footer',
+                }],
+            },
+            headers: { header: { headerId: 'header', body: story('Header\rText\r') } },
+            footers: { footer: { footerId: 'footer', body: story('Footer\rText\r') } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginTop: 50,
+                marginBottom: 50,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+                textStyle: { ff: 'Arial', fs: 7.5 },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkStoryLayout = () => {
+            const data = skeleton.getSkeletonData()!;
+            const [page] = data.pages;
+            expect(page.marginTop).toBe(50);
+            expect(page.marginBottom).toBe(50);
+            expect(page.sections[0].columns[0].lines[1].top).toBe(40);
+            for (const story of [data.skeHeaders.get('header'), data.skeFooters.get('footer')]) {
+                const [area] = story!.values();
+                expect(area.sections[0].columns[0].lines).toHaveLength(2);
+                expect(area.height).toBeLessThan(30);
+            }
+        };
+        checkStoryLayout();
+        completeIncrementalLayout(skeleton);
+        checkStoryLayout();
+    });
+
+    it.each([TabStopAlignment.CENTER, TabStopAlignment.END])('fits text after an overrun Word tab stop (%s)', (alignment) => {
+        mockCanvasTextMetrics();
+        const text = 'XXXX\tRating';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'overrun-tab-stop',
+            body: {
+                dataStream: `${text}\r\n`,
+                paragraphs: [{
+                    startIndex: text.length,
+                    paragraphId: 'tab',
+                    paragraphStyle: { tabStops: [{ offset: 45, alignment }] },
+                }],
+                sectionBreaks: [{ startIndex: text.length + 1, sectionId: 'section' }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                defaultTabStop: 28,
+                pageSize: { width: 126, height: 300 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkTabLayout = () => {
+            const lines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            expect(lines).toHaveLength(1);
+            const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+            expect(glyphs.filter((glyph) => glyph.glyphType === GlyphType.TAB).map((glyph) => glyph.width)).toEqual([0]);
+            expect(glyphs.map((glyph) => glyph.content).join('')).toBe(`${text}\r`);
+        };
+        checkTabLayout();
+        completeIncrementalLayout(skeleton);
+        checkTabLayout();
+    });
+
+    it.each([
+        { spacingRule: SpacingRule.AUTO, lineSpacing: 3, bodyHeight: 85, expectedPage: 0 },
+        { spacingRule: SpacingRule.AUTO, lineSpacing: 3, bodyHeight: 62, expectedPage: 1 },
+        { spacingRule: SpacingRule.EXACT, lineSpacing: 80, bodyHeight: 85, expectedPage: 1 },
+    ])('fits the visible bottom of a Word grid line ($spacingRule/$bodyHeight)', ({ spacingRule, lineSpacing, bodyHeight, expectedPage }) => {
+        mockCanvasTextMetrics();
+        const first = 'First\r';
+        const second = 'Date\r';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'grid-trailing-leading',
+            body: {
+                dataStream: `${first}${second}\n`,
+                paragraphs: [{
+                    startIndex: first.length - 1,
+                    paragraphId: 'first',
+                    paragraphStyle: { spacingRule: SpacingRule.AUTO, lineSpacing: 1 },
+                }, {
+                    startIndex: first.length + second.length - 1,
+                    paragraphId: 'date',
+                    paragraphStyle: { spacingRule, lineSpacing },
+                }],
+                sectionBreaks: [{
+                    startIndex: first.length + second.length,
+                    sectionId: 'section',
+                    gridType: GridType.LINES,
+                    linePitch: 24,
+                }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: bodyHeight + 40 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const checkPagination = () => {
+            const pages = skeleton.getSkeletonData()!.pages;
+            const line = pages[expectedPage]?.sections[0].columns[0].lines.find((item) =>
+                item.paragraphIndex === first.length + second.length - 1);
+            expect(line).toBeDefined();
+            expect(pages).toHaveLength(expectedPage + 1);
+            if (spacingRule === SpacingRule.AUTO) {
+                expect(line!.lineHeight).toBeCloseTo(72);
+                expect(line!.paddingTop).toBeCloseTo(line!.paddingBottom);
+            }
+        };
+        checkPagination();
+        completeIncrementalLayout(skeleton);
+        checkPagination();
     });
 
     it.each([0, 12])('reserves Word header and footer text flow including trailing spacing (%s px)', (spaceAfter) => {
@@ -2226,6 +2399,18 @@ describe('doc skeleton', () => {
                 expect(caret.page).toBe(1);
                 expect(skeleton.findBodyPageIndexByCharIndex(continuationIndex)).toBe(1);
                 expect(skeleton.findCharIndexByPosition(caret)).toBe(continuationIndex);
+
+                const pages = skeleton.getSkeletonData()!.pages;
+                const originals = pages.slice();
+                const expected = Array.from(dataStream, (_, index) => skeleton.findBodyPageIndexByCharIndex(index));
+                try {
+                    for (const [i, page] of originals.entries()) {
+                        pages[i] = hydrateDocumentSkeletonPageMaterializationPlaceholder(serializeDocumentSkeletonPage(page));
+                    }
+                    expect(Array.from(dataStream, (_, index) => skeleton.findBodyPageIndexByCharIndex(index))).toEqual(expected);
+                } finally {
+                    pages.splice(0, pages.length, ...originals);
+                }
             }
             expect(normalizeSkeleton(incremental.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(synchronous.getSkeletonData()!.pages));
         } finally {
@@ -2641,6 +2826,39 @@ describe('doc skeleton', () => {
         expect(docViewModel.dispose).toHaveBeenCalled();
     });
 
+    it.each([true, false])('retains the current page until its authoritative Worker update (projected: %s)', (hasProjection) => {
+        const { injector } = createParagraphLayoutTestBed('30', {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+
+        const skeleton = injector.get(DocumentSkeleton);
+        const progress = completeIncrementalLayout(skeleton);
+        const data = skeleton.getSkeletonData()!;
+        const original = data.pages[0];
+        const publication: IDocumentLayoutPageGeometryPublication = {
+            kind: 'page',
+            left: data.left,
+            top: data.top,
+            st: data.st,
+            resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+            pages: [{ pageIndex: 0, page: { ...serializeDocumentSkeletonPage(original), pageWidth: 329 } }],
+        };
+        skeleton.beginExternalLayout({
+            reason: 'edit',
+            protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0, releaseOnReferenceProjection: true },
+        });
+        const partial = { ...progress, complete: false, paginationRevision: 0 };
+        skeleton.applyLayoutPublication(publication, partial);
+        expect(data.pages[0]).toBe(original);
+        if (hasProjection) {
+            const projected = { pageIndex: 0, page: { ...publication.pages[0].page, pageWidth: 331 } };
+            skeleton.applyLayoutPublication({ ...publication, pages: [projected] }, { ...partial, paginationRevision: 1 });
+            expect(data.pages[0].pageWidth).toBe(331);
+        }
+        skeleton.applyLayoutPublication({ ...publication, pages: [] }, progress);
+        expect(data.pages[0].pageWidth).toBe(hasProjection ? 331 : 329);
+    });
+
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('does not count retained geometry as published Worker progress (flavor: %s)', (documentFlavor) => {
         const univer = new Univer();
         const model = createDocumentModelWithStyle('Retained paragraph.\r'.repeat(30), {});
@@ -2668,6 +2886,81 @@ describe('doc skeleton', () => {
         skeleton.dispose();
         model.dispose();
         univer.dispose();
+    });
+
+    it('publishes new sections beyond the retained Main interaction window before completion', () => {
+        const univer = new Univer();
+        const content = `Modern paragraph across imported pages.${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.PAGE_BREAK}`.repeat(40);
+        const model = createDocumentModelWithStyle(content, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
+        model.updateDocumentDataPageSize(240, 180);
+        model.getBody()!.sectionBreaks![0].pageSize = { width: 240, height: 180 };
+        const localeService = univer.__getInjector().get(LocaleService);
+        const main = DocumentSkeleton.create(new DocumentViewModel(model), localeService);
+        const worker = DocumentSkeleton.create(new DocumentViewModel(model), localeService);
+        try {
+            const mainGeneration = main.startIncrementalLayout({ reason: 'initial', anchor: 0 });
+            let mainProgress = main.stepIncrementalLayout(mainGeneration, 0);
+            for (let step = 0; step < 100 && !mainProgress.didPublishAnchor; step++) {
+                mainProgress = main.stepIncrementalLayout(mainGeneration, 0);
+            }
+            expect(mainProgress.didPublishAnchor).toBe(true);
+            const retainedPage = main.getSkeletonData()!.pages[0];
+            const initialSectionCount = retainedPage.sections.length;
+            const protectedLine = retainedPage.sections[0].columns[0].lines[0];
+            const protectedEnd = protectedLine.ed;
+            const protectedGeometry = {
+                st: protectedLine.st,
+                ed: protectedLine.ed,
+                top: protectedLine.top,
+                lineHeight: protectedLine.lineHeight,
+            };
+            main.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: { mode: 'continuous', startOffset: 0, endOffset: protectedEnd },
+            });
+            const workerGeneration = worker.startIncrementalLayout({ reason: 'initial' });
+            let snapshot: ReturnType<typeof serializeDocumentSkeletonContinuousBlock>['snapshot'] | null = null;
+            let publishedNewSection = false;
+            let complete = false;
+            for (let step = 0; step < 1000; step++) {
+                const progress = worker.stepIncrementalLayout(workerGeneration, 0);
+                if (!progress.didPublish) {
+                    continue;
+                }
+                const data = worker.getSkeletonData()!;
+                const serialized = serializeDocumentSkeletonContinuousBlock(data.pages[0], snapshot);
+                snapshot = serialized.snapshot;
+                expect(() => main.applyLayoutPublication({
+                    kind: 'block',
+                    left: data.left,
+                    top: data.top,
+                    st: data.st,
+                    ed: data.ed,
+                    block: serialized.block,
+                    resources: { reset: step === 0, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                }, progress)).not.toThrow();
+                if (!progress.complete) {
+                    const visible = main.getSkeletonData()!.pages[0];
+                    expect(visible.sections[0].columns[0].lines[0]).toMatchObject(protectedGeometry);
+                    publishedNewSection ||= visible.sections.slice(initialSectionCount).some((section) =>
+                        section.columns.some((column) => column.lines.some((line) => line.ed > protectedEnd))
+                    );
+                } else {
+                    complete = true;
+                    break;
+                }
+            }
+            expect(publishedNewSection).toBe(true);
+            expect(complete).toBe(true);
+            expect(serializeDocumentSkeletonPage(main.getSkeletonData()!.pages[0]))
+                .toEqual(serializeDocumentSkeletonPage(worker.getSkeletonData()!.pages[0]));
+        } finally {
+            main.dispose();
+            worker.dispose();
+            model.dispose();
+            univer.dispose();
+        }
     });
 
     it('hit-tests imported sections throughout a modern page while Worker layout is pending', () => {
@@ -3595,7 +3888,9 @@ describe('doc skeleton', () => {
         const univer = new Univer();
         const localeService = univer.__getInjector().get(LocaleService);
         const T = DataStreamTreeTokenType;
-        const cellText = 'A long table cell keeps flowing across physical pages. '.repeat(80);
+        const tableId = 'body-table';
+        // Traditional layout treats unmarked column breaks as soft line breaks.
+        const cellText = Array.from({ length: 12 }, (_, index) => `Table cell line ${index + 1}.`).join(T.COLUMN_BREAK);
         const tableStream = [
             T.TABLE_START,
             T.TABLE_ROW_START,
@@ -3615,18 +3910,26 @@ describe('doc skeleton', () => {
             body: {
                 dataStream,
                 paragraphs: [
-                    { startIndex: cellParagraphIndex, paragraphId: 'cell-paragraph' },
+                    {
+                        startIndex: cellParagraphIndex,
+                        paragraphId: 'cell-paragraph',
+                        paragraphStyle: {
+                            spacingRule: SpacingRule.EXACT,
+                            lineSpacing: 20,
+                            snapToGrid: BooleanNumber.FALSE,
+                        },
+                    },
                     { startIndex: dataStream.length - 2, paragraphId: 'trailing-paragraph' },
                 ],
                 sectionBreaks: [
                     { sectionId: 'cell-section', startIndex: cellParagraphIndex + 1 },
                     { sectionId: 'body-section', startIndex: dataStream.length - 1 },
                 ],
-                tables: [{ startIndex: 0, endIndex: tableStream.length, tableId: 'body-table' }],
+                tables: [{ startIndex: 0, endIndex: tableStream.length, tableId }],
             },
             tableSource: {
-                'body-table': {
-                    tableId: 'body-table',
+                [tableId]: {
+                    tableId,
                     align: TableAlignmentType.CENTER,
                     indent: { v: 0 },
                     textWrap: TableTextWrapType.NONE,
@@ -3657,9 +3960,29 @@ describe('doc skeleton', () => {
             },
         };
 
-        expectIncrementalSkeletonToEqualSynchronous(snapshot, localeService, Math.floor(cellText.length / 2));
+        const synchronous = DocumentSkeleton.create(
+            new DocumentViewModel(new DocumentDataModel(structuredClone(snapshot))),
+            localeService
+        );
+        const incremental = DocumentSkeleton.create(
+            new DocumentViewModel(new DocumentDataModel(structuredClone(snapshot))),
+            localeService
+        );
+        try {
+            synchronous.calculate();
+            const expected = synchronous.getSkeletonData()!;
+            const tablePages = expected.pages.filter((page) =>
+                [...page.skeTables.values()].some((table) => table.tableSource.tableId === tableId)
+            );
+            expect(tablePages.length).toBeGreaterThan(1);
 
-        univer.dispose();
+            completeIncrementalLayout(incremental, Math.floor(cellText.length / 2));
+            expect(normalizeSkeleton(incremental.getSkeletonData())).toEqual(normalizeSkeleton(expected));
+        } finally {
+            incremental.dispose();
+            synchronous.dispose();
+            univer.dispose();
+        }
     });
 
     it('publishes a traditional first-open layout one stable page at a time', () => {
@@ -4766,6 +5089,106 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
+    it('keeps successive foreground edits on the displayed page while pagination is pending', () => {
+        const metrics = mockCanvasTextMetrics();
+        const nextPages = Array.from({ length: 8 }, (_, i) => `Following page ${i}`);
+        const createBed = (text: string) => {
+            const content = ['Heading', text, ...nextPages].join('\r');
+            return createParagraphLayoutTestBed(content, {
+                body: {
+                    paragraphs: Array.from(content.matchAll(/\r|$/g), ({ index }, i) => ({
+                        startIndex: index,
+                        paragraphStyle: { pageBreakBefore: i >= 2 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 260, height: 260 } },
+            });
+        };
+        let text = 'Edit here';
+        const bed = createBed(text);
+
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const oldPageEnd = skeleton.getSkeletonData()!.pages[0].ed;
+            let caret = 'Heading\r'.length + text.length;
+            for (const phrase of ['第一段输入的文字', '继续输入并换行']) {
+                const start = caret;
+                text += phrase;
+                caret += phrase.length;
+                bed.viewModel.reset(createBed(text).dataModel);
+                const generation = skeleton.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: start,
+                    priorityAnchor: caret,
+                    invalidation: { oldStart: start, oldEnd: start, newEnd: caret },
+                    reuseUnaffectedTail: false,
+                });
+                const progress = skeleton.stepIncrementalLayout(generation, 0);
+                expect(progress).toMatchObject({ anchorReady: true, complete: false });
+                expect(caret).toBeGreaterThan(oldPageEnd);
+                expect(skeleton.findNodePositionByCharIndex(caret, true)?.page).toBe(0);
+            }
+        } finally {
+            metrics.mockRestore();
+        }
+    });
+
+    it.each(['x', '你'])('rebuilds a continued paragraph from its first page for an inline edit (%s)', (replacement) => {
+        const metrics = mockCanvasTextMetrics();
+        const paragraph = 'alpha beta '.repeat(10);
+        const count = 12;
+        const createBed = (text: string) => createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: Array.from(text.matchAll(/\r|$/g), ({ index }) => ({ startIndex: index })),
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 240 },
+            },
+        });
+        const content = Array.from({ length: count }, () => paragraph).join('\r');
+        const before = createBed(content);
+        const skeleton = DocumentSkeleton.create(before.viewModel, before.injector.get(LocaleService));
+        try {
+            skeleton.calculate();
+            const pages = skeleton.getSkeletonData()!.pages;
+            const pageIndex = pages.findIndex((page, index) => index > 0 &&
+                page.sections[0].columns[0].lines[0].paragraphIndex === pages[index - 1].sections[0].columns[0].lines.at(-1)?.paragraphIndex &&
+                page.sections[0].columns[0].lines[0].paragraphIndex < page.ed);
+            expect(pageIndex).toBeGreaterThan(0);
+            const offset = pages[pageIndex].sections[0].columns[0].lines[0].st + 1;
+            const removed = replacement === '你' ? 2 : 0;
+            const after = createBed(content.slice(0, offset) + replacement + content.slice(offset + removed));
+            before.viewModel.reset(after.dataModel);
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: offset,
+                priorityAnchor: offset + 1,
+                reuseUnaffectedTail: false,
+                invalidation: { oldStart: offset, oldEnd: offset + removed, newEnd: offset + 1 },
+            });
+            let progress = skeleton.stepIncrementalLayout(generation, 0);
+            for (let i = 0; i < count && !progress.anchorReady; i++) {
+                progress = skeleton.stepIncrementalLayout(generation, 0);
+            }
+            expect(progress.anchorReady).toBe(true);
+            const canonical = DocumentSkeleton.create(after.viewModel, after.injector.get(LocaleService));
+            try {
+                canonical.calculate();
+                for (const index of [pageIndex - 1, pageIndex]) {
+                    expect(normalizeSkeleton(skeleton.getSkeletonData()!.pages[index]))
+                        .toEqual(normalizeSkeleton(canonical.getSkeletonData()!.pages[index]));
+                }
+            } finally {
+                canonical.dispose();
+            }
+        } finally {
+            skeleton.dispose();
+            metrics.mockRestore();
+        }
+    });
+
     it.each([
         { paragraphCount: 20, anchorPageIndex: 0, firstParagraph: true, horizontalAlign: HorizontalAlign.LEFT },
         { paragraphCount: 300, anchorPageIndex: 0, firstParagraph: true, horizontalAlign: HorizontalAlign.LEFT },
@@ -5187,7 +5610,7 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
-    it('DOCX golden e2e keeps a nested table in the outer cell skeleton', () => {
+    it.each([false, true])('lays out a nested table in its containing cell (percentage: %s)', (percentage) => {
         const measureSpy = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string) => ({
             width: text.length * 8,
             fontBoundingBoxAscent: 8,
@@ -5215,7 +5638,7 @@ describe('doc skeleton', () => {
             }],
             tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }],
         });
-        const documentModel = new DocumentDataModel({
+        const { injector } = createParagraphLayoutTestBed('', {
             id: 'nested-table-skeleton',
             body: {
                 dataStream,
@@ -5226,11 +5649,18 @@ describe('doc skeleton', () => {
                 sectionBreaks: [{ sectionId: 'body', startIndex: dataStream.length - 1 }],
             },
             tableSource: {
-                outer: table('outer', 280),
-                inner: table('inner', 240),
+                outer: { ...table('outer', 280), cellMargin: { start: { v: 8 }, end: { v: 16 } } },
+                inner: {
+                    ...table('inner', 240),
+                    ...(percentage && {
+                        size: { type: TableSizeType.SPECIFIED, width: { u: NumberUnitType.PERCENT, v: 50 } },
+                        cellMargin: { start: { v: 5 }, end: { v: 10 } },
+                    }),
+                },
             },
             documentStyle: {
                 documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '14' },
                 pageSize: { width: 320, height: 400 },
                 marginTop: 20,
                 marginBottom: 20,
@@ -5238,9 +5668,7 @@ describe('doc skeleton', () => {
                 marginRight: 20,
             },
         });
-        const univer = new Univer();
-        const localeService = univer.__getInjector().get(LocaleService);
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(documentModel), localeService);
+        const skeleton = injector.get(DocumentSkeleton);
 
         skeleton.calculate();
 
@@ -5251,13 +5679,129 @@ describe('doc skeleton', () => {
         const outerCellLines = outerCell!.sections[0].columns[0].lines;
         const innerAnchorLine = outerCellLines.find((line) => line.paragraphIndex === innerStart + inner.length);
         const innerSkeleton = outerCell!.skeTables.get('inner')!;
+        expect(innerSkeleton.width).toBeCloseTo(percentage ? 128 : 240);
         expect(innerAnchorLine?.lineHeight).toBe(0);
         expect(innerAnchorLine?.top).toBeCloseTo(innerSkeleton.top + innerSkeleton.height);
         expect(outerCellLines.filter((line) => line !== innerAnchorLine).every((line) => line.lineHeight > 0)).toBe(true);
-
-        skeleton.dispose();
-        univer.dispose();
         measureSpy.mockRestore();
+    });
+
+    it.each([false, true].flatMap((incremental) =>
+        [DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN].map((documentFlavor) => ({ incremental, documentFlavor }))
+    ))('completes the body after a floating picture triggers a cell retry ($incremental, $documentFlavor)', ({ incremental, documentFlavor }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const cellText = `Before the picture\r${T.CUSTOM_BLOCK}After the picture\r`;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${cellText}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${tableStream}\rBody tail must remain visible.\r\n`;
+        const model = new DocumentDataModel({
+            id: 'cell-retry-body-tail',
+            body: {
+                dataStream,
+                customBlocks: [{ startIndex: dataStream.indexOf(T.CUSTOM_BLOCK), blockId: 'picture' }],
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({ startIndex: match.index!, paragraphId: `p${index}` })),
+                tables: [{ tableId: 'table', startIndex: 0, endIndex: tableStream.length }],
+                sectionBreaks: [{ sectionId: 'body', startIndex: dataStream.length - 1 }],
+            },
+            drawings: {
+                picture: {
+                    drawingId: 'picture',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    unitId: 'cell-retry-body-tail',
+                    subUnitId: 'cell-retry-body-tail',
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    docTransform: {
+                        angle: 0,
+                        size: { width: 40, height: 20 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 0 },
+                    },
+                },
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 240 } },
+                    tableRows: [{ tableCells: [{}], trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AT_LEAST } }],
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 240 } } }],
+                },
+            },
+            documentStyle: {
+                documentFlavor,
+                pageSize: { width: 320, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const univer = new Univer();
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
+        if (incremental) {
+            completeIncrementalLayout(skeleton);
+        } else {
+            skeleton.calculate();
+        }
+        const pages = skeleton.getSkeletonData()!.pages;
+        expect(pages[pages.length - 1].ed).toBe(dataStream.length - 1);
+        expect(skeleton.findNodePositionByCharIndex(dataStream.indexOf('Body tail'))).not.toBeNull();
+        skeleton.dispose();
+        model.dispose();
+        univer.dispose();
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('restarts an earlier page when a floating picture follows a page break (%s)', (documentFlavor) => {
+        mockCanvasTextMetrics();
+        const dataStream = 'Before\r\v\b\rAfter the picture.\rBody tail.\r\n';
+        const model = new DocumentDataModel({
+            id: 'cross-page-float-retry',
+            documentStyle: {
+                documentFlavor,
+                pageSize: { width: 500, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({ startIndex: match.index!, paragraphId: `p${index}` })),
+                sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
+                customBlocks: [{ startIndex: dataStream.indexOf('\b'), blockId: 'picture' }],
+            },
+            drawings: {
+                picture: {
+                    ...createSkeletonDrawing('picture', 'cross-page-float-retry').drawingOrigin,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    docTransform: {
+                        angle: 0,
+                        size: { width: 300, height: 188 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.LINE, posOffset: 0 },
+                    },
+                },
+            },
+        });
+        const univer = new Univer();
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
+        try {
+            completeIncrementalLayout(skeleton);
+            const pages = skeleton.getSkeletonData()!.pages;
+            expect(pages[pages.length - 1].ed).toBe(dataStream.length - 1);
+            expect(skeleton.findNodePositionByCharIndex(dataStream.indexOf('Body tail'))).not.toBeNull();
+        } finally {
+            skeleton.dispose();
+            model.dispose();
+            univer.dispose();
+        }
     });
 
     it.each([false, true])('sizes an inline-picture cell independently of its large paragraph mark (incremental=%s)', (incremental) => {
@@ -5426,6 +5970,286 @@ describe('doc skeleton', () => {
         measureSpy.mockRestore();
     });
 
+    it.each([false, true].flatMap((incremental) => [false, true].map((movesColumn) => ({ incremental, movesColumn }))))(
+        'centers a percentage table in its destination column using the narrowest column for width (incremental: $incremental, moves: $movesColumn)',
+        ({ incremental, movesColumn }) => {
+            mockCanvasTextMetrics();
+            const T = DataStreamTreeTokenType;
+            const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+            const table = `${T.TABLE_START}${row}${T.TABLE_END}`;
+            const beforeTable = movesColumn ? 'First column\rSecond line\rThird line\r' : '';
+            const tableEnd = beforeTable.length + table.length;
+            const dataStream = movesColumn
+                ? `${beforeTable}${table}\r\n`
+                : `${table}\r${T.COLUMN_BREAK}Right column\r\n`;
+            const { injector } = createParagraphLayoutTestBed('', {
+                id: 'column-percentage-table',
+                body: {
+                    dataStream,
+                    customRanges: movesColumn
+                        ? undefined
+                        : [{
+                            startIndex: table.length + 1,
+                            endIndex: table.length + 1,
+                            rangeId: 'column-break',
+                            rangeType: CustomRangeType.CUSTOM,
+                            wholeEntity: true,
+                            properties: { breakType: 'column' },
+                        }],
+                    paragraphs: [...dataStream.matchAll(/\r/g)].filter((match) => match.index !== tableEnd).map((match) => ({
+                        startIndex: match.index!,
+                        paragraphId: `p-${match.index}`,
+                    })),
+                    sectionBreaks: [
+                        { startIndex: dataStream.indexOf('\n'), sectionId: 'cell' },
+                        {
+                            startIndex: dataStream.length - 1,
+                            sectionId: 'columns',
+                            columnProperties: [{ width: 100, paddingEnd: 20 }, { width: 160, paddingEnd: 0 }],
+                        },
+                    ],
+                    tables: [{ tableId: 'table', startIndex: beforeTable.length, endIndex: tableEnd }],
+                },
+                tableSource: {
+                    table: {
+                        tableId: 'table',
+                        align: TableAlignmentType.CENTER,
+                        indent: { v: 0 },
+                        textWrap: TableTextWrapType.NONE,
+                        position: {
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                        },
+                        dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                        size: { type: TableSizeType.SPECIFIED, width: { v: 103.88, u: NumberUnitType.PERCENT } },
+                        tableRows: [{
+                            tableCells: [{}],
+                            cantSplit: BooleanNumber.TRUE,
+                            trHeight: { val: { v: 80 }, hRule: TableRowHeightRule.EXACT },
+                        }],
+                        tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 103.88 } } }],
+                    },
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 320, height: movesColumn ? 125 : 240 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+            });
+            const skeleton = injector.get(DocumentSkeleton);
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const [page] = skeleton.getSkeletonData()!.pages;
+            const layout = page.skeTables.get('table')!;
+            const [, rightColumn] = page.sections[0].columns;
+            expect(layout.width).toBeCloseTo(103.88);
+            if (movesColumn) {
+                expect(layout.top).toBe(0);
+                expect(layout.left).toBeCloseTo(rightColumn.left + (rightColumn.width - layout.width) / 2);
+                return;
+            }
+            expect(layout.left).toBeCloseTo(-1.94);
+            expect(page.marginLeft + layout.left).toBeGreaterThan(0);
+            expect(layout.left + layout.width).toBeLessThan(rightColumn.left);
+            const firstLine = rightColumn.lines[0];
+            expect(firstLine.top).toBe(0);
+            expect(firstLine.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('')).toContain('Right column');
+        }
+    );
+
+    it.each([
+        { columnWidths: [100, 160] },
+        { columnWidths: [100, 120, 160] },
+    ])('completes incremental layout for a multi-row percentage table across unequal columns ($columnWidths)', ({ columnWidths }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const { injector } = createUnequalColumnTableTestBed({
+            columnWidths,
+            heights: [80, 80, 80],
+            beforeTable: 'First column\rSecond line\rThird line\r',
+            pageHeight: 125,
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const snapshotSlices = () => skeleton.getSkeletonData()!.pages.map((page) => [...page.skeTables.values()].map((item) => ({
+                tableId: item.tableId,
+                width: Math.round(item.width * 100) / 100,
+                left: Math.round(item.left * 100) / 100,
+                rowCount: item.rows.length,
+            })));
+            skeleton.calculate();
+            const syncSlices = snapshotSlices();
+            expect(syncSlices.flat().reduce((sum, slice) => sum + slice.rowCount, 0)).toBe(3);
+
+            skeleton.makeDirty(true);
+            const generation = skeleton.startIncrementalLayout({ reason: 'initial', anchor: 0 });
+            let complete = false;
+            for (let step = 0; step < 200; step++) {
+                const progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+                if (progress.complete) {
+                    complete = true;
+                    break;
+                }
+            }
+            expect(complete).toBe(true);
+            expect(snapshotSlices()).toEqual(syncSlices);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [1, 2].map((columnCount) => ({ incremental, columnCount }))))('continues after the current inline table slice ($incremental/$columnCount columns)', ({ incremental, columnCount }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const rowStream = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        const tableStream = `${T.TABLE_START}${rowStream}${rowStream}${T.TABLE_END}`;
+        const dataStream = `${tableStream}${T.PARAGRAPH}After${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: 'unequal-inline-table-slices',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{ startIndex, paragraphId: `p-${startIndex}` }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK
+                    ? [{
+                        startIndex,
+                        sectionId: `s-${startIndex}`,
+                        ...(startIndex === dataStream.length - 1 && columnCount === 2
+                            ? { columnProperties: [{ width: 220, paddingEnd: 20 }, { width: 220, paddingEnd: 0 }] }
+                            : {}),
+                    }]
+                    : []),
+                tables: [{ tableId: 'table', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableRows: [180, 40].map((height) => ({
+                        cantSplit: BooleanNumber.TRUE,
+                        tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                        trHeight: { val: { v: height }, hRule: TableRowHeightRule.EXACT },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 500, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
+        if (incremental) {
+            completeIncrementalLayout(skeleton);
+        } else {
+            skeleton.calculate();
+        }
+        const pages = skeleton.getSkeletonData()!.pages;
+        expect(pages).toHaveLength(columnCount === 1 ? 2 : 1);
+        expect([...pages[0].skeTables.values()][0].height).toBe(180);
+        const lastPage = pages[pages.length - 1];
+        const lastTable = [...lastPage.skeTables.values()].find((table) => table.height === 40)!;
+        expect(lastTable.height).toBe(40);
+        const lines = lastPage.sections.flatMap((section) => section.columns.flatMap((column) => column.lines));
+        const blankLine = lines.find((line) => line.paragraphIndex === tableStream.length)!;
+        const followingLine = lines.find((line) => line.paragraphIndex === dataStream.length - 2)!;
+        expect(blankLine.top).toBeCloseTo(lastTable.top + lastTable.height);
+        expect(followingLine.top).toBeCloseTo(blankLine.top + blankLine.lineHeight);
+        skeleton.dispose();
+        univer.dispose();
+    });
+
+    it.each([false, true])('keeps tables before authored breaks clear of following modern content (incremental: %s)', (incremental) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const cell = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cover${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        const tableStream = `${T.TABLE_START}${cell}${T.TABLE_END}`;
+        const dataStream = `${tableStream}${T.PARAGRAPH}${tableStream}${T.PARAGRAPH}${T.PAGE_BREAK}Contents${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const contentsIndex = dataStream.lastIndexOf(T.PARAGRAPH);
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: 'modern-floating-cover',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{ startIndex, paragraphId: `p-${startIndex}` }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK
+                    ? [{ startIndex, sectionId: `s-${startIndex}` }]
+                    : []),
+                tables: [
+                    { tableId: 'cover', startIndex: 0, endIndex: tableStream.length },
+                    { tableId: 'details', startIndex: tableStream.length + 1, endIndex: tableStream.length * 2 + 1 },
+                ],
+            },
+            tableSource: Object.fromEntries(['cover', 'details'].map((tableId, index) => [tableId, {
+                tableId,
+                align: TableAlignmentType.START,
+                indent: { v: 0 },
+                textWrap: index === 0 ? TableTextWrapType.WRAP : TableTextWrapType.NONE,
+                overlap: BooleanNumber.FALSE,
+                dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                position: {
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 },
+                },
+                size: { type: TableSizeType.SPECIFIED, width: { v: 600 } },
+                tableRows: [{
+                    tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 600 } } }],
+                    trHeight: { val: { v: index === 0 ? 500 : 120 }, hRule: TableRowHeightRule.EXACT },
+                }],
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 600 } } }],
+            }])),
+            documentStyle: {
+                documentFlavor: DocumentFlavor.MODERN,
+                pageSize: { width: 960, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
+        if (incremental) {
+            completeIncrementalLayout(skeleton);
+        } else {
+            skeleton.calculate();
+        }
+        const pages = skeleton.getSkeletonData()!.pages;
+        expect(pages).toHaveLength(1);
+        const page = pages[0];
+        const cover = page.skeTables.get('cover')!;
+        const details = page.skeTables.get('details')!;
+        expect(details.top).toBeGreaterThanOrEqual(cover.top + cover.height);
+        const contentsSection = page.sections.find((section) => section.columns.some((column) =>
+            column.lines.some((line) => line.paragraphIndex === contentsIndex)))!;
+        const contentsLine = contentsSection.columns.flatMap((column) => column.lines)
+            .find((line) => line.paragraphIndex === contentsIndex)!;
+        expect(contentsSection.top + contentsLine.top).toBeGreaterThanOrEqual(details.top + details.height);
+        expect(page.height).toBeGreaterThanOrEqual(contentsSection.top + contentsLine.top + contentsLine.lineHeight);
+        skeleton.dispose();
+        univer.dispose();
+    });
+
     it.each(['', 'Following paragraph', '\rFollowing paragraph'].flatMap((followingText) =>
         [TableRowHeightRule.EXACT, TableRowHeightRule.AT_LEAST].flatMap((hRule) =>
             [false, true].flatMap((incremental) =>
@@ -5470,6 +6294,7 @@ describe('doc skeleton', () => {
                         },
                         dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
                         size: { type: TableSizeType.SPECIFIED, width: { v: 320 } },
+                        cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
                         tableRows: rowHeights.map((height) => ({
                             tableCells: [
                                 { size: { type: TableSizeType.SPECIFIED, width: { v: 320 } } },
@@ -5517,115 +6342,6 @@ describe('doc skeleton', () => {
             univer.dispose();
         }
     );
-
-    it.each([false, true].flatMap((incremental) => [
-        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 0, padding: 0 },
-        { incremental, contextual: false, spaceBefore: 0, lastSpace: 12, height: 64, textTops: [0, 32], borderWidth: 0, padding: 0 },
-        { incremental, contextual: true, spaceBefore: 0, lastSpace: 12, height: 52, textTops: [0, 20], borderWidth: 0, padding: 0 },
-        { incremental, contextual: true, spaceBefore: 8, lastSpace: 12, height: 60, textTops: [8, 28], borderWidth: 0, padding: 0 },
-        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: 0 },
-        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: 8 },
-        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: null },
-    ].flatMap((testCase) => (testCase.borderWidth === 4 && testCase.padding === 0 ? [600, 60] : [600])
-        .map((pageHeight) => ({ ...testCase, pageHeight })))))('matches Word cell paragraph spacing (incremental: $incremental, contextual: $contextual, before: $spaceBefore, after: $lastSpace, border: $borderWidth, padding: $padding, page: $pageHeight)', ({ incremental, contextual, spaceBefore, lastSpace, height, textTops, borderWidth, padding, pageHeight }) => {
-        // Protobuf JSON omits numeric zero values in imported margin units.
-        const verticalPadding = padding === null ? JSON.parse('{}') : { v: padding };
-        const T = DataStreamTreeTokenType;
-        const cellStream = `${T.TABLE_CELL_START}A${T.PARAGRAPH}B${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`;
-        const rowStream = `${T.TABLE_ROW_START}${cellStream}${T.TABLE_ROW_END}`;
-        const tableStream = `${T.TABLE_START}${rowStream}${rowStream}${T.TABLE_END}`;
-        const dataStream = `${tableStream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
-        const univer = new Univer();
-        const model = new DocumentDataModel({
-            id: 'contextual-table-spacing',
-            body: {
-                dataStream,
-                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
-                    ? [{
-                        startIndex,
-                        paragraphId: `p-${startIndex}`,
-                        styleId: 'List',
-                        paragraphStyle: {
-                            spacingRule: SpacingRule.EXACT,
-                            lineSpacing: 20,
-                            contextualSpacing: contextual ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-                            spaceAbove: { v: spaceBefore },
-                            spaceBelow: { v: dataStream[startIndex - 1] === 'A' ? 12 : lastSpace },
-                        },
-                    }]
-                    : []),
-                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK
-                    ? [{
-                        startIndex,
-                        sectionId: `s-${startIndex}`,
-                    }]
-                    : []),
-                tables: [{ tableId: 'list-table', startIndex: 0, endIndex: tableStream.length }],
-            },
-            tableSource: {
-                'list-table': {
-                    tableId: 'list-table',
-                    align: TableAlignmentType.START,
-                    indent: { v: 0 },
-                    textWrap: TableTextWrapType.NONE,
-                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
-                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
-                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
-                    tableRows: [0, 1].map(() => ({
-                        tableCells: [{
-                            borderTop: { width: { v: borderWidth }, color: { rgb: '#000000' } },
-                            borderBottom: { width: { v: borderWidth }, color: { rgb: '#000000' } },
-                        }],
-                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
-                    })),
-                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
-                    cellMargin: { top: verticalPadding, bottom: verticalPadding, start: { v: 0 }, end: { v: 0 } },
-                },
-            },
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 400, height: pageHeight },
-                marginTop: 0,
-                marginBottom: 0,
-                marginLeft: 0,
-                marginRight: 0,
-            },
-        });
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
-        try {
-            if (incremental) {
-                completeIncrementalLayout(skeleton);
-            } else {
-                skeleton.calculate();
-            }
-            const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
-            const rowHeight = height + borderWidth + (padding ?? 0) * 2;
-            expect(tables.map((table) => ({ height: table.height, rows: table.rows.map((row) => ({ index: row.index, height: row.height })) })))
-                .toEqual(pageHeight === 60
-                    ? [0, 1].map((index) => ({ height: rowHeight + borderWidth, rows: [{ index, height: rowHeight }] }))
-                    : [{ height: rowHeight * 2 + borderWidth, rows: [0, 1].map((index) => ({ index, height: rowHeight })) }]);
-            for (const table of tables) {
-                // Word reserves the outer halves outside the first/last row centreline.
-                expect(table.height).toBe(rowHeight * table.rows.length + borderWidth);
-                expect(table.height).toBeLessThanOrEqual(pageHeight);
-                expect(table.rows.map((row) => row.top)).toEqual(table.rows.map((_, index) => borderWidth / 2 + rowHeight * index));
-            }
-            expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1]);
-            for (const row of tables.flatMap((table) => table.rows)) {
-                expect(row.height).toBe(rowHeight);
-                const cell = row.cells[0];
-                expect(cell.height).toBe(height);
-                expect(cell.marginTop).toBe((padding ?? 0) + borderWidth / 2);
-                expect(cell.marginBottom).toBe((padding ?? 0) + borderWidth / 2);
-                const lines = cell.sections[0].columns[0].lines;
-                expect(lines.map((line) => line.top + line.marginTop)).toEqual(textTops);
-                expect(lines.map((line) => line.spaceBelowApply)).toEqual([contextual ? 0 : 12, lastSpace]);
-            }
-        } finally {
-            skeleton.dispose();
-            univer.dispose();
-        }
-    });
 
     it.each([
         { top: 3, bottom: 3, padding: 0, pageHeight: 200, insets: [[1.5, 1.5], [1.5, 1.5]] },
@@ -5713,7 +6429,7 @@ describe('doc skeleton', () => {
                         const traditional = documentFlavor === DocumentFlavor.TRADITIONAL;
                         const [above, below] = traditional ? insets[row.index] : [0, 0];
                         const contentHeight = (row.index === 0 ? 60 : 40) + above + below;
-                        const minimumHeight = minimum + (traditional ? above + below - padding * 2 : 0);
+                        const minimumHeight = minimum + (traditional ? above + below : 0);
                         expect(row.height).toBe(Math.max(contentHeight, minimumHeight));
                         for (const [col, cell] of row.cells.entries()) {
                             expect(cell.pageHeight).toBe(row.height);
@@ -5731,150 +6447,61 @@ describe('doc skeleton', () => {
         }
     });
 
-    it.each([false, true].flatMap((incremental) => [
-        ...[0, 40, 50, 80].map((minimum) => ({ incremental, minimum, repeatHeader: false, lineCount: 4 })),
-        ...[4, 8].map((lineCount) => ({ incremental, minimum: 0, repeatHeader: true, lineCount })),
-    ]))('reserves row minimum and continuation headers when splitting ($incremental/$minimum/$repeatHeader/$lineCount)', ({ incremental, minimum, repeatHeader, lineCount }) => {
-        mockCanvasTextMetrics();
+    it('resolves a blank continuation to the editable paragraph in its own cell', () => {
         const T = DataStreamTreeTokenType;
-        const rows = ['Before\r', Array.from({ length: lineCount }, (_, index) => `Line ${index + 1}\r`).join('')];
-        const stream = `${T.TABLE_START}${rows.map((text) => `${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
-        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
-        const univer = new Univer();
-        const model = new DocumentDataModel({
-            id: 'row-start-minimum',
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 300, height: 60 },
-                marginTop: 0,
-                marginBottom: 0,
-                marginLeft: 0,
-                marginRight: 0,
-                paragraphLineGapDefault: 0,
-            },
+        const cells = ['', `${'Text\r'.repeat(15)}End`].map((text) => `${T.TABLE_CELL_START + text}\r\n${T.TABLE_CELL_END}`);
+        const table = T.TABLE_START + T.TABLE_ROW_START + cells.join('') + T.TABLE_ROW_END + T.TABLE_END;
+        const stream = `Lead\r${table}\rAfter\r\n`;
+        const { injector } = createParagraphLayoutTestBed('Lead', {
             body: {
-                dataStream,
-                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
-                    ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: {
-                        lineSpacing: 20,
-                        spacingRule: SpacingRule.EXACT,
-                        widowControl: BooleanNumber.FALSE,
-                        spaceAbove: { v: 0 },
-                        spaceBelow: { v: 0 },
-                    } }]
-                    : []),
-                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
-                tables: [{ tableId: 'minimum', startIndex: 0, endIndex: stream.length }],
+                dataStream: stream,
+                paragraphs: Array.from(stream).flatMap((v, i) => v === '\r' ? [{ startIndex: i, paragraphId: String(i), paragraphStyle: { lineSpacing: 20, spacingRule: SpacingRule.EXACT, widowControl: BooleanNumber.FALSE } }] : []),
+                sectionBreaks: Array.from(stream).flatMap((v, i) => v === '\n' ? [{ startIndex: i, sectionId: String(i) }] : []),
+                tables: [{ tableId: 'split', startIndex: 5, endIndex: 5 + table.length }],
             },
-            tableSource: {
-                minimum: {
-                    tableId: 'minimum',
-                    align: TableAlignmentType.START,
-                    indent: { v: 0 },
-                    textWrap: TableTextWrapType.NONE,
-                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
-                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
-                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
-                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
-                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
-                    tableRows: rows.map((_, index) => ({
-                        cantSplit: BooleanNumber.FALSE,
-                        repeatHeaderRow: repeatHeader && index === 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-                        tableCells: [{}],
-                        trHeight: { val: { v: index === 0 ? 0 : minimum }, hRule: TableRowHeightRule.AT_LEAST },
-                    })),
-                },
-            },
+            tableSource: { split: {
+                tableId: 'split',
+                align: TableAlignmentType.START,
+                indent: { v: 0 },
+                textWrap: TableTextWrapType.NONE,
+                size: { type: TableSizeType.SPECIFIED, width: { v: 160 } },
+                tableColumns: [80, 80].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
+                tableRows: [{ cantSplit: BooleanNumber.FALSE, trHeight: { hRule: TableRowHeightRule.AUTO, val: { v: 0 } }, tableCells: [{}, {}] }],
+            } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 220, height: 120 } },
         });
-        const before = JSON.stringify(model.getSnapshot());
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), univer.__getInjector().get(LocaleService));
-        try {
-            if (incremental) {
-                completeIncrementalLayout(skeleton);
-            } else {
-                skeleton.calculate();
-            }
-            const fragments = skeleton.getSkeletonData()!.pages.flatMap((page, pageIndex) => [...page.skeTables.values()]
-                .flatMap((table) => table.rows.filter((row) => row.index === 1).map((row) => ({ page: pageIndex, height: row.height }))));
-            if (repeatHeader) {
-                expect(fragments).toEqual(Array.from({ length: lineCount / 2 }, (_, page) => ({ page, height: 40 })));
-                const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
-                expect(tables).toHaveLength(lineCount / 2);
-                for (const [index, table] of tables.entries()) {
-                    expect(table.rows.map((row) => row.index)).toEqual([0, 1]);
-                    expect(table.height).toBe(60);
-                    if (index > 0) {
-                        expect(table.rows[0].isRepeatRow).toBe(true);
-                    }
-                }
-                const cellText = tables.flatMap((table) => table.rows[1].cells.flatMap((cell) => cell.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content))))))).join('');
-                expect(cellText).toBe(rows[1]);
-            } else {
-                expect(fragments).toEqual(minimum === 50
-                    ? [{ page: 1, height: 60 }, { page: 2, height: 50 }]
-                    : [{ page: 0, height: 40 }, { page: 1, height: Math.min(60, Math.max(40, minimum)) }]);
-            }
-            expect(JSON.stringify(model.getSnapshot())).toBe(before);
-        } finally {
-            skeleton.dispose();
-            univer.dispose();
-        }
-    });
 
-    it('keeps multi-column table hit-testing and logical caret indices aligned', () => {
-        const T = DataStreamTreeTokenType;
-        const texts = [['East', 'Name', '123456789', 'east@example.test'], ['Bank', 'Other', '987654321', 'bank@example.test']];
-        const stream = `${T.TABLE_START}${texts.map((row) => `${T.TABLE_ROW_START}${row.map((text) => `${T.TABLE_CELL_START}${text}${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`).join('')}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
-        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
-        const widths = [113.4, 94.46666666666664, 151.2, 300.2];
-        const univer = new Univer();
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel({
-            id: 'multi-column-table-caret',
-            body: {
-                dataStream,
-                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: { lineSpacing: 16, spacingRule: SpacingRule.EXACT } }] : []),
-                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
-                tables: [{ tableId: 'contacts', startIndex: 0, endIndex: stream.length }],
-            },
-            tableSource: {
-                contacts: {
-                    tableId: 'contacts',
-                    align: TableAlignmentType.START,
-                    indent: { v: 0 },
-                    textWrap: TableTextWrapType.NONE,
-                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
-                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
-                    size: { type: TableSizeType.SPECIFIED, width: { v: widths.reduce((sum, width) => sum + width, 0) } },
-                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 7.2 }, end: { v: 7.2 } },
-                    tableColumns: widths.map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
-                    tableRows: texts.map((row) => ({ tableCells: row.map(() => ({})), trHeight: { val: { v: 16 }, hRule: TableRowHeightRule.EXACT } })),
-                },
-            },
-            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 794, height: 1123 }, marginLeft: 53, marginRight: 53, marginTop: 87, marginBottom: 73 },
-        })), univer.__getInjector().get(LocaleService));
-        try {
-            skeleton.calculate();
-            const page = skeleton.getSkeletonData()!.pages[0];
-            const table = page.skeTables.get('contacts')!;
-            for (const [rowIndex, row] of table.rows.entries()) {
-                for (const [columnIndex, cell] of row.cells.entries()) {
-                    const section = cell.sections[0];
-                    const column = section.columns[0];
-                    const line = column.lines[0];
-                    const divide = line.divides[0];
-                    const glyph = divide.glyphGroup[1];
-                    const x = page.marginLeft + table.left + cell.left + cell.marginLeft + column.left + divide.left + divide.paddingLeft + glyph.left + glyph.width / 4;
-                    const y = page.marginTop + table.top + row.top + cell.marginTop + section.top + line.top + line.lineHeight / 2;
-                    const hit = skeleton.findNodeByCoord(new Vector2(x, y), PageLayoutType.VERTICAL, 0, 0);
-                    expect(hit?.node === glyph, `cell ${rowIndex},${columnIndex}`).toBe(true);
-                    const position = skeleton.findPositionByGlyph(hit!.node, hit!.segmentPage)!;
-                    expect(skeleton.findCharIndexByPosition({ ...position, isBack: true })).toBe(dataStream.indexOf(texts[rowIndex][columnIndex]) + 1);
-                }
-            }
-        } finally {
-            skeleton.dispose();
-            univer.dispose();
-        }
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const pages = skeleton.getSkeletonData()!.pages;
+        const owner = [...pages[0].skeTables.values()][0].rows[0].cells[0];
+        const index = pages.findIndex((p, i) => i > 0 && p.skeTables.size > 0);
+        expect(index).toBeGreaterThan(0);
+        const page = pages[index];
+        const fragment = [...page.skeTables.values()][0];
+        const cell = fragment.rows[0].cells[0];
+        expect(cell.sections.flatMap((section) => section.columns.flatMap((column) => column.lines))).toHaveLength(0);
+        const x = page.marginLeft + fragment.left + cell.left + cell.pageWidth / 2;
+        const y = pages.slice(0, index).reduce((height, p) => height + p.pageHeight, 0) +
+            page.marginTop + fragment.top + fragment.rows[0].top + cell.pageHeight / 2;
+        const point = Vector2.FromArray([x, y]);
+        const hit = skeleton.findNodeByCoord(point, PageLayoutType.VERTICAL, 0, 0);
+        expect(hit?.node).toBe(owner.sections[0].columns[0].lines[0].divides[0].glyphGroup[0]);
+        expect(hit?.node.parent?.st).toBe(stream.indexOf(T.TABLE_CELL_START) + 1);
+        const firstTable = [...pages[0].skeTables.values()][0];
+        const firstPoint = Vector2.FromArray([
+            pages[0].marginLeft + firstTable.left + owner.left + owner.pageWidth / 2,
+            pages[0].marginTop + firstTable.top + firstTable.rows[0].top + owner.pageHeight / 2,
+        ]);
+        pages[0].isLayoutPlaceholder = true;
+        const pointer = { strict: false, segmentId: '', segmentPage: -1, resolveRetainedCaret: true };
+        expect(skeleton.findNodeByCoord(firstPoint, PageLayoutType.VERTICAL, 0, 0, pointer)?.caretOffset).toBe(stream.indexOf(T.TABLE_CELL_START) + 1);
+        owner.emptyCellParagraphId = 'replaced-paragraph';
+        expect(skeleton.findNodeByCoord(firstPoint, PageLayoutType.VERTICAL, 0, 0, pointer)).toBeNull();
+        pages[0].isLayoutPlaceholder = false;
+        // With no materialized owner the surrounding paragraph must not receive the click.
+        owner.sections = [];
+        expect(skeleton.findNodeByCoord(point, PageLayoutType.VERTICAL, 0, 0)).toBeNull();
     });
 
     it.each([0, 30])('places the caret in the topmost overlapping table, including its blank padding (%i)', (frontPadding) => {
@@ -7231,49 +7858,6 @@ describe('doc skeleton', () => {
         measureSpy.mockRestore();
     });
 
-    it('DOCX golden e2e preserves physical page parity when an even-and-odd section restarts numbering', () => {
-        const first = `First${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
-        const second = `Second${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
-        const univer = new Univer();
-        const localeService = univer.__getInjector().get(LocaleService);
-        const documentModel = new DocumentDataModel({
-            id: 'section-page-number-parity',
-            body: {
-                dataStream: `${first}${second}`,
-                paragraphs: [
-                    { startIndex: first.length - 2, paragraphId: 'first-paragraph' },
-                    { startIndex: first.length + second.length - 2, paragraphId: 'second-paragraph' },
-                ],
-                sectionBreaks: [
-                    { sectionId: 'first-section', startIndex: first.length - 1 },
-                    {
-                        sectionId: 'second-section',
-                        startIndex: first.length + second.length - 1,
-                        sectionType: SectionType.NEXT_PAGE,
-                        pageNumberStart: 1,
-                        evenAndOddHeaders: 1,
-                    },
-                ],
-            },
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 320, height: 400 },
-                marginTop: 20,
-                marginBottom: 20,
-                marginLeft: 20,
-                marginRight: 20,
-            },
-        });
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(documentModel), localeService);
-
-        skeleton.calculate();
-
-        expect(skeleton.getSkeletonData()?.pages.map(({ pageNumber }) => pageNumber)).toEqual([1, 2, 1]);
-
-        skeleton.dispose();
-        univer.dispose();
-    });
-
     it('starts a continuous section on a new page when its physical page changes', () => {
         const first = `First${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
         const second = `Second${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
@@ -7605,5 +8189,3213 @@ describe('doc skeleton', () => {
 
         skeleton.dispose();
         univer.dispose();
+    });
+
+    it.each(['header', 'footer'] as const)('retains %s ownership through overlapping table position lookups', (kind) => {
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, { id: 'overlapping-story-tables', body: { dataStream: 'A\r\n' } });
+        const view = univer.__getInjector().createInstance(DocumentViewModel, model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        const body = createPage(DocumentSkeletonPageType.BODY, 0);
+        const stories = (['header', 'footer'] as const).map((name, index) => {
+            const story = createPage(name === 'header' ? DocumentSkeletonPageType.HEADER : DocumentSkeletonPageType.FOOTER, 100);
+            story.page.segmentId = `${name}-seg`;
+            const cell = createPage(DocumentSkeletonPageType.CELL, 7 + index * 2, 'shared-table');
+            const row = { cells: [cell.page], parent: undefined as unknown };
+            const table = { tableId: 'shared-table', rows: [row], parent: story.page };
+            row.parent = table;
+            cell.page.parent = row;
+            story.page.skeTables.set('shared-table', table);
+            return { story, cell };
+        });
+        const data = {
+            pages: [body.page],
+            skeHeaders: new Map([['header-seg', new Map([[200, stories[0].story.page]])]]),
+            skeFooters: new Map([['footer-seg', new Map([[200, stories[1].story.page]])]]),
+        };
+        Reflect.set(skeleton, '_skeletonData', data);
+        body.page.parent = data;
+        for (const { story } of stories) {
+            story.page.parent = data;
+        }
+        const { cell } = stories[kind === 'header' ? 0 : 1];
+        try {
+            const fromGlyph = skeleton.findPositionByGlyph(cell.glyphs.glyphA, 0)!;
+            const fromOffset = skeleton.findNodePositionByCharIndex(cell.page.st + 1, true, `${kind}-seg`, 0)!;
+            for (const position of [fromGlyph, fromOffset]) {
+                expect(position.segmentId).toBe(`${kind}-seg`);
+                expect(skeleton.findGlyphByPosition({ ...position, isBack: true })).toBe(cell.glyphs.glyphA);
+                expect(skeleton.findCharIndexByPosition({ ...position, isBack: true })).toBe(cell.page.st + 1);
+            }
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { cached: '1', rendered: '103AI', width: 200 },
+        { cached: '1', rendered: '103AI '.repeat(10).trim(), width: 100 },
+        { cached: '', rendered: '103AI', width: 200 },
+    ])('resolves the leading caret of expanded reference text ($cached, $width)', ({ cached, rendered, width }) => {
+        const metrics = mockCanvasTextMetrics();
+        const start = DataStreamTreeTokenType.CUSTOM_RANGE_START;
+        const end = DataStreamTreeTokenType.CUSTOM_RANGE_END;
+        const dataStream = `${start}${cached}${end}\r\n`;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'expanded-reference-source-boundaries',
+            body: {
+                dataStream,
+                paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: 'reference' }],
+                sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section' }],
+                customRanges: [{
+                    rangeId: 'reference',
+                    rangeType: CustomRangeType.FIELD,
+                    startIndex: 0,
+                    endIndex: cached.length + 1,
+                    properties: { fieldType: 'REF', instruction: 'REF target', cachedResult: cached },
+                }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width, height: 2000 },
+                marginTop: 10,
+                marginBottom: 10,
+                marginLeft: 10,
+                marginRight: 10,
+            },
+        });
+        const before = JSON.stringify(model.getSnapshot());
+        const registration = registerDocumentReferenceLayoutResolver(model, {
+            hasReferences: () => true,
+            project: (document) => document.body!.dataStream === `${start}${rendered}${end}\r\n`
+                ? undefined
+                : {
+                    ...document,
+                    body: TextX.apply(Tools.deepClone(document.body!), new TextX()
+                        .retain(1)
+                        .delete(cached.length)
+                        .insert(rendered.length, { dataStream: rendered })
+                        .serialize()),
+                },
+        });
+        const view = univer.__getInjector().createInstance(DocumentViewModel, model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const position = skeleton.findNodePositionByCharIndex(1, true)!;
+            expect(position).toBeDefined();
+            const page = skeleton.getSkeletonData()!.pages[position.page];
+            const line = page.sections[position.section].columns[position.column].lines[position.line];
+            expect(line.divides[position.divide].glyphGroup[position.glyph].content).toBe('1');
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            registration.dispose();
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+            metrics.mockRestore();
+        }
+    });
+
+    it.each(['footnote', 'endnote'] as const)('preserves measured %s ranges when reference results change the layout', (kind) => {
+        const metrics = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const start = DataStreamTreeTokenType.CUSTOM_RANGE_START;
+        const end = DataStreamTreeTokenType.CUSTOM_RANGE_END;
+        const dataStream = `${start}1${end}\uFFFC\r\n`;
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'projected-note-formula',
+            body: {
+                dataStream,
+                paragraphs: [{ startIndex: 4, paragraphId: 'body' }],
+                sectionBreaks: [{ startIndex: 5, sectionId: 'body' }],
+                customRanges: [
+                    { startIndex: 0, endIndex: 2, rangeId: 'field', rangeType: CustomRangeType.FIELD, properties: { fieldType: 'REF' } },
+                    { startIndex: 3, endIndex: 3, rangeId: 'note', rangeType: kind === 'footnote' ? CustomRangeType.FOOTNOTE : CustomRangeType.ENDNOTE, wholeEntity: true, properties: { noteId: 'note' } },
+                ],
+            },
+            notes: { note: {
+                noteId: 'note',
+                type: kind,
+                body: {
+                    dataStream: 'abc\r\n',
+                    paragraphs: [{ startIndex: 3, paragraphId: 'note' }],
+                    sectionBreaks: [{ startIndex: 4, sectionId: 'note' }],
+                    customRanges: [{ startIndex: 0, endIndex: 2, rangeId: 'formula', rangeType: CustomRangeType.CUSTOM, wholeEntity: true }],
+                },
+            } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 240, height: 300 },
+                marginTop: 10,
+                marginBottom: 10,
+                marginLeft: 10,
+                marginRight: 10,
+            },
+        });
+        const before = JSON.stringify(model.getSnapshot());
+        const view = univer.__getInjector().createInstance(DocumentViewModel, model);
+        const noteView = view.getNoteTreeMap().get('note')!;
+        const interception = noteView.registerCustomRangeInterceptor({
+            getCustomRange: (index) => {
+                const range = noteView.getCustomRangeRaw(index);
+                return range && { ...range, show: false, glyphAscentEm: 1, glyphDescentEm: 0.2, glyphWidthEm: 2 };
+            },
+            getCustomDecoration: (index) => noteView.getCustomDecorationRaw(index),
+        });
+        const registration = registerDocumentReferenceLayoutResolver(model, {
+            hasReferences: () => true,
+            project: (document) => document.body!.dataStream === `${start}12${end}\uFFFC\r\n`
+                ? undefined
+                : {
+                    ...document,
+                    body: TextX.apply(Tools.deepClone(document.body!), new TextX().retain(1).delete(1).insert(2, { dataStream: '12' }).serialize()),
+                },
+        });
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const glyphs = skeleton.getSkeletonData()!.pages.flatMap((page) => page.notes ?? []).filter((note) => note.noteId === 'note').flatMap((note) => note.page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup)))));
+            expect(glyphs.find((glyph) => glyph.raw === 'abc')).toMatchObject({ content: '\u200B', count: 3, glyphType: GlyphType.PLACEHOLDER });
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            registration.dispose();
+            interception.dispose();
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+            metrics.mockRestore();
+        }
+    });
+
+    it('reuses a completed synchronous layout until it is invalidated', () => {
+        const univer = new Univer();
+        const model = createPresentationModel({
+            id: 'completed-synchronous-layout',
+            body: {
+                dataStream: 'A\r\n',
+                paragraphs: [{ startIndex: 1, paragraphId: 'completed-layout-paragraph' }],
+                sectionBreaks: [{ startIndex: 2, sectionId: 'completed-layout-section' }],
+            },
+            documentStyle: { pageSize: { width: 200, height: 200 } },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        const notifications: boolean[] = [];
+        const subscription = skeleton.dirty$.subscribe(() => notifications.push(skeleton.dirty));
+        try {
+            skeleton.calculate();
+            const complete = skeleton.getSkeletonData();
+            expect(skeleton.dirty).toBe(false);
+            skeleton.calculate();
+            expect(skeleton.getSkeletonData()).toBe(complete);
+            expect(notifications).toEqual([false]);
+            skeleton.makeDirty(true);
+            skeleton.calculate();
+            expect(skeleton.getSkeletonData()).not.toBe(complete);
+            expect(skeleton.dirty).toBe(false);
+            expect(notifications).toEqual([false, false]);
+        } finally {
+            subscription.unsubscribe();
+            skeleton.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each(['header', 'footer'] as const)('retains paragraph borders in %s layout publications', (storyType) => {
+        const univer = new Univer();
+        const border = { color: { rgb: '#000000' }, width: 2 / 3, padding: 4 / 3, dashStyle: DashStyleType.SOLID };
+        const body = { dataStream: 'Header\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'story', paragraphStyle: { borderBottom: border, spaceAbove: { v: 8 } } }], sectionBreaks: [{ startIndex: 7, sectionId: 'story-section' }] };
+        const snapshot: IDocumentData = {
+            id: 'story-paragraph-border',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }], sectionBreaks: [{ startIndex: 5, sectionId: 'body-section' }] },
+            headers: storyType === 'header' ? { header: { headerId: 'header', body } } : {},
+            footers: storyType === 'footer' ? { footer: { footerId: 'footer', body } } : {},
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 600 },
+                marginTop: 90,
+                marginBottom: 90,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 30,
+                marginFooter: 30,
+                defaultHeaderId: storyType === 'header' ? 'header' : undefined,
+                defaultFooterId: storyType === 'footer' ? 'footer' : undefined,
+                textStyle: { ff: 'Times New Roman', fs: 10 },
+            },
+        };
+        const model = univer.__getInjector().createInstance(DocumentDataModel, snapshot);
+        const source = JSON.stringify(model.getSnapshot());
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        const storyLines = () => {
+            const data = skeleton.getSkeletonData()!;
+            const stories = storyType === 'header' ? data.skeHeaders : data.skeFooters;
+            return [...stories.get(storyType)!.values()][0].sections.flatMap((section) => section.columns.flatMap((column) => column.lines));
+        };
+        try {
+            skeleton.calculate();
+            expect(storyLines().at(-1)?.borderBottom).toEqual(border);
+            completeIncrementalLayout(skeleton);
+            expect(storyLines().at(-1)?.borderBottom).toEqual(border);
+            expect(JSON.stringify(model.getSnapshot())).toBe(source);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each((['header', 'footer'] as const).flatMap((storyType) => [40, 80].map((marginLeft) => ({ storyType, marginLeft }))))('positions page-anchored PAGE frames without displacing following text ($storyType/$marginLeft)', ({ storyType, marginLeft }) => {
+        mockCanvasTextMetrics(9, 6);
+        const univer = new Univer();
+        const body = {
+            dataStream: '\u001F1\u001E\rHeader label\r\n',
+            paragraphs: [3, 16].map((startIndex, index) => ({
+                startIndex,
+                paragraphId: `story-${index}`,
+                paragraphStyle: {
+                    spacingRule: SpacingRule.EXACT,
+                    lineSpacing: 16,
+                    spaceAbove: { v: 0 },
+                    spaceBelow: { v: 0 },
+                    ...(index === 0
+                        ? { paragraphFrame: {
+                            wrap: 'none',
+                            horizontalAnchor: 'page',
+                            verticalAnchor: 'text',
+                            x: '10380',
+                            yAlign: 'top',
+                        } }
+                        : {}),
+                },
+            })),
+            customRanges: [{
+                rangeId: 'page-number',
+                rangeType: CustomRangeType.FIELD,
+                startIndex: 0,
+                endIndex: 2,
+                properties: { fieldType: 'PAGE', instruction: ' PAGE ', cachedResult: '1' },
+            }],
+            sectionBreaks: [{ startIndex: 17, sectionId: 'story-section' }],
+        };
+        const snapshot: IDocumentData = {
+            id: 'page-anchored-reference-frame',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }], sectionBreaks: [{ startIndex: 5, sectionId: 'body-section' }] },
+            ...(storyType === 'header'
+                ? { headers: { story: { headerId: 'story', body } } }
+                : { footers: { story: { footerId: 'story', body } } }),
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 800, height: 600 },
+                marginTop: 40,
+                marginBottom: 40,
+                marginLeft,
+                marginRight: 40,
+                marginHeader: 20,
+                marginFooter: 20,
+                ...(storyType === 'header' ? { defaultHeaderId: 'story' } : { defaultFooterId: 'story' }),
+                textStyle: { ff: 'Arial', fs: 9 },
+            },
+        };
+        const model = univer.__getInjector().createInstance(DocumentDataModel, snapshot);
+        const original = JSON.stringify(model.getSnapshot());
+        const locale = univer.__getInjector().get(LocaleService);
+        locale.setLocale(LocaleType.EN_US);
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), locale);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const key = storyType === 'header' ? page.headerLayoutKey! : page.footerLayoutKey!;
+            const story = (storyType === 'header' ? data.skeHeaders : data.skeFooters).get('story')!.get(key)!;
+            const [frame, label] = story.sections[0].columns[0].lines;
+            expect(label.top).toBe(0);
+            expect(frame.top).toBe(label.top);
+            expect(story.height).toBe(16);
+            expect(frame.divides[0].left).toBeCloseTo(10380 / 15 - marginLeft, 8);
+            expect(skeleton.findNodeByCharIndex(1, 'story', 0)?.content).toBe('1');
+            const top = storyType === 'header' ? story.marginTop : 600 - story.height - story.marginBottom;
+            const hit = skeleton.findNodeByCoord(Vector2.create(10380 / 15 + 3, top + 8), PageLayoutType.VERTICAL, 0, 0);
+            expect(hit?.segmentId).toBe('story');
+            expect(hit?.node.content).toBe('1');
+            expect(JSON.stringify(model.getSnapshot())).toBe(original);
+            const geometry = normalizeSkeleton(story);
+            completeIncrementalLayout(skeleton);
+            const updated = skeleton.getSkeletonData()!;
+            const updatedPage = updated.pages[0];
+            const updatedKey = storyType === 'header' ? updatedPage.headerLayoutKey! : updatedPage.footerLayoutKey!;
+            expect(normalizeSkeleton((storyType === 'header' ? updated.skeHeaders : updated.skeFooters).get('story')!.get(updatedKey))).toEqual(geometry);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each((['header', 'footer'] as const).flatMap((storyType) => [0, 4, 8, 12, 16].flatMap((spaceBefore) => [false, true].map((prefix) => ({ storyType, spaceBefore, prefix })))))('preserves Word frame anchor spacing and later flow spacing ($storyType/$spaceBefore/$prefix)', ({ storyType, spaceBefore, prefix }) => {
+        mockCanvasTextMetrics(9, 6);
+        const univer = new Univer({ locale: LocaleType.EN_US });
+        const text = `${(prefix ? ['1', 'Prefix', 'Label'] : ['1', 'Label']).join('\r')}\r`;
+        const body = {
+            dataStream: `${text}\n`,
+            paragraphs: [...text.matchAll(/\r/g)].map((match, index) => ({
+                startIndex: match.index!,
+                paragraphId: `story-${index}`,
+                paragraphStyle: {
+                    spacingRule: SpacingRule.EXACT,
+                    lineSpacing: 16,
+                    spaceAbove: { v: match.index === text.length - 1 ? spaceBefore : 0 },
+                    spaceBelow: { v: 0 },
+                    ...(index === 0
+                        ? { paragraphFrame: {
+                            wrap: 'none',
+                            horizontalAnchor: 'page',
+                            verticalAnchor: 'text',
+                            x: '10380',
+                            yAlign: 'top',
+                        } }
+                        : {}),
+                },
+            })),
+            sectionBreaks: [{ startIndex: text.length, sectionId: 'story-section' }],
+        };
+        const snapshot: IDocumentData = {
+            id: 'frame-anchor-spacing',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }], sectionBreaks: [{ startIndex: 5, sectionId: 'body-section' }] },
+            ...(storyType === 'header'
+                ? { headers: { story: { headerId: 'story', body } } }
+                : { footers: { story: { footerId: 'story', body } } }),
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 800, height: 600 },
+                marginTop: 40,
+                marginBottom: 40,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 20,
+                marginFooter: 20,
+                ...(storyType === 'header' ? { defaultHeaderId: 'story' } : { defaultFooterId: 'story' }),
+                textStyle: { ff: 'Arial', fs: 9 },
+            },
+        };
+        const model = univer.__getInjector().createInstance(DocumentDataModel, snapshot);
+        const original = JSON.stringify(model.getSnapshot());
+        const viewModel = univer.__getInjector().createInstance(DocumentViewModel, model);
+        const skeleton = DocumentSkeleton.create(viewModel, univer.__getInjector().get(LocaleService));
+        const storyGeometry = () => {
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const key = (storyType === 'header' ? page.headerLayoutKey : page.footerLayoutKey) ?? page.pageWidth;
+            const story = (storyType === 'header' ? data.skeHeaders : data.skeFooters).get('story')!.get(key)!;
+            return { story, lines: story.sections[0].columns[0].lines };
+        };
+        try {
+            skeleton.calculate();
+            const { story, lines } = storyGeometry();
+            const label = lines[lines.length - 1];
+            // Word controls consume up to 6 pt at the frame anchor, but retain later flow spacing.
+            const labelTop = prefix ? 16 + spaceBefore : Math.max(0, spaceBefore - 8);
+            expect(lines[0].top).toBe(0);
+            expect(label.marginTop).toBe(spaceBefore);
+            expect(label.top + label.marginTop).toBe(labelTop);
+            expect(story.height).toBe(labelTop + 16);
+            expect(JSON.stringify(model.getSnapshot())).toBe(original);
+            const geometry = normalizeSkeleton(story);
+            completeIncrementalLayout(skeleton);
+            expect(normalizeSkeleton(storyGeometry().story)).toEqual(geometry);
+        } finally {
+            skeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it('moves a traditional body line when its text exceeds the page edge by less than two pixels', () => {
+        mockCanvasTextMetrics();
+        const univer = new Univer();
+        const snapshot: IDocumentData = {
+            id: 'word-body-edge-overflow',
+            body: {
+                dataStream: 'A\rB\rC\r\n',
+                paragraphs: [1, 3, 5].map((startIndex) => ({ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: {
+                    spacingRule: SpacingRule.AUTO,
+                    lineSpacing: 1.5,
+                    snapToGrid: BooleanNumber.FALSE,
+                    spaceAbove: { v: 0 },
+                    spaceBelow: { v: 0 },
+                } })),
+                sectionBreaks: [{ startIndex: 6, sectionId: 'section' }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 24.5 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+                textStyle: { ff: 'Word body-edge regression', fs: 11 },
+            },
+        };
+        const model = univer.__getInjector().createInstance(DocumentDataModel, snapshot);
+        const original = JSON.stringify(model.getSnapshot());
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const { pages } = skeleton.getSkeletonData()!;
+            expect(pages).toHaveLength(3);
+            for (const page of pages) {
+                const lines = page.sections[0].columns[0].lines;
+                expect(lines).toHaveLength(1);
+                expect(lines[0].top + lines[0].contentHeight).toBeLessThanOrEqual(24.5);
+            }
+            const expected = normalizeSkeleton(skeleton.getSkeletonData());
+            completeIncrementalLayout(skeleton);
+            expect(normalizeSkeleton(skeleton.getSkeletonData())).toEqual(expected);
+            expect(JSON.stringify(model.getSnapshot())).toBe(original);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.CENTER, vAlign: VerticalAlignmentType.CENTER },
+        { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM },
+        { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM, vAlign: VerticalAlignmentType.BOTTOM },
+    ])('aligns floating drawings once an automatic row has a final height ($relativeFrom/$align)', ({ relativeFrom, align, vAlign }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const firstCell = `${T.TABLE_CELL_START}${T.CUSTOM_BLOCK}Anchor\r\n${T.TABLE_CELL_END}`;
+        const secondCell = `${T.TABLE_CELL_START}One\rTwo\rThree\rFour\r\n${T.TABLE_CELL_END}`;
+        const table = `${T.TABLE_START}${T.TABLE_ROW_START}${firstCell}${secondCell}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${table}\r\n`;
+        const bed = createParagraphLayoutTestBed('', {
+            drawings: {
+                cell: {
+                    ...createSkeletonDrawing('cell', 'test-doc').drawingOrigin,
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        size: { width: 24, height: 12 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom, align },
+                        angle: 0,
+                    },
+                },
+            },
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)]
+                    .filter(({ index }) => index !== table.length)
+                    .map(({ index }) => ({ startIndex: index, paragraphId: `p-${index}` })),
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map(({ index }) => ({ startIndex: index, sectionId: `s-${index}` })),
+                tables: [{ tableId: 'table', startIndex: 0, endIndex: table.length }],
+                customBlocks: [{ startIndex: dataStream.indexOf(T.CUSTOM_BLOCK), blockId: 'cell' }],
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.COLUMN }, positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 320 } },
+                    tableColumns: [0, 1].map(() => ({ size: { type: TableSizeType.SPECIFIED, width: { v: 160 } } })),
+                    tableRows: [{
+                        tableCells: [{ vAlign, margin: { top: { v: 4 }, bottom: { v: 6 }, start: { v: 0 }, end: { v: 0 } } }, {}],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 600, height: 800 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const verify = () => {
+            const [page] = skeleton.getSkeletonData()!.pages;
+            const cell = page.skeTables.get('table')!.rows[0].cells[0];
+            const cellDrawing = cell.skeDrawings.get('cell')!;
+            expect(cell.marginTop).toBeGreaterThan(cell.originMarginTop);
+            const bottom = cell.pageHeight - 12;
+            let expectedTop = bottom;
+            if (relativeFrom === ObjectRelativeFromV.MARGIN) {
+                expectedTop = align === AlignTypeV.BOTTOM
+                    ? bottom - cell.originMarginBottom
+                    : (bottom + cell.originMarginTop - cell.originMarginBottom) / 2;
+            }
+            expect(cell.marginTop + cellDrawing.aTop).toBeCloseTo(expectedTop);
+        };
+        skeleton.calculate();
+        verify();
+        skeleton.makeDirty(true);
+        completeIncrementalLayout(skeleton);
+        verify();
+    });
+
+    it.each([
+        { align: AlignTypeV.TOP, physicalTop: 112 },
+        { align: AlignTypeV.CENTER, physicalTop: 522 },
+        { align: AlignTypeV.BOTTOM, physicalTop: 932 },
+    ])('places header and footer drawings at the physical page margins ($align)', ({ align, physicalTop }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const story = (drawingId: string) => ({
+            dataStream: '\bAnchor\r\n',
+            paragraphs: [{ startIndex: 7, paragraphId: 'anchor' }],
+            customBlocks: [{ startIndex: 0, blockId: drawingId }],
+        });
+        const drawing = (drawingId: string) => ({
+            unitId: 'story-margin-anchor',
+            subUnitId: drawingId,
+            drawingId,
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            layoutType: PositionedObjectLayoutType.WRAP_NONE,
+            docTransform: {
+                size: { width: 24, height: 12 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, align },
+                angle: 0,
+            },
+        });
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'story-margin-anchor',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 816, height: 1056 },
+                marginLeft: 96,
+                marginRight: 96,
+                marginTop: 112,
+                marginBottom: 112,
+                marginHeader: 40,
+                marginFooter: 48,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+            headers: { header: { headerId: 'header', body: story('header') } },
+            footers: { footer: { footerId: 'footer', body: story('footer') } },
+            drawings: { header: drawing('header'), footer: drawing('footer') },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const header = data.skeHeaders.get('header')!.get(page.headerLayoutKey ?? page.pageWidth)!;
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(header.marginTop + header.skeDrawings.get('header')!.aTop).toBeCloseTo(physicalTop);
+            expect(footerOrigin + footer.skeDrawings.get('footer')!.aTop).toBeCloseTo(physicalTop);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it('re-flows multi-line footer text around a bottom-margin wrapped drawing', () => {
+        const measureSpy = mockCanvasTextMetrics();
+        const footerStream = '\bLine1\rLine2\rLine3\rLine4\r\n';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'footer-wrap-margin-bottom',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginLeft: 40,
+                marginRight: 40,
+                marginTop: 50,
+                marginBottom: 50,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultFooterId: 'footer',
+            },
+            footers: {
+                footer: {
+                    footerId: 'footer',
+                    body: {
+                        dataStream: footerStream,
+                        paragraphs: [...footerStream.matchAll(/\r/g)].map((match) => ({
+                            startIndex: match.index!,
+                            paragraphId: `fp-${match.index}`,
+                            paragraphStyle: {
+                                spacingRule: SpacingRule.EXACT,
+                                lineSpacing: 16,
+                                spaceAbove: { v: 0 },
+                                spaceBelow: { v: 0 },
+                            },
+                        })),
+                        customBlocks: [{ startIndex: 0, blockId: 'footer-box' }],
+                    },
+                },
+            },
+            drawings: {
+                'footer-box': {
+                    unitId: 'footer-wrap-margin-bottom',
+                    subUnitId: 'footer-box',
+                    drawingId: 'footer-box',
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 100, height: 40 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, align: AlignTypeV.BOTTOM },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const drawing = footer.skeDrawings.get('footer-box')!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(footerOrigin + drawing.aTop + drawing.height).toBeCloseTo(page.pageHeight - page.originMarginBottom);
+
+            const firstLine = footer.sections[0].columns[0].lines[0];
+            const textDivide = firstLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'L'))!;
+            expect(textDivide).toBeDefined();
+            expect(textDivide.left).toBeGreaterThanOrEqual(100);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it.each([
+        { story: 'header', height: 0 },
+        { story: 'footer', height: 0 },
+        { story: 'header', height: 12 },
+        { story: 'footer', height: 12 },
+    ])('keeps $story column anchors independent of paragraph indentation with drawing height $height', ({ story, height }) => {
+        mockCanvasTextMetrics();
+        const univer = new Univer();
+        try {
+            for (const [indent, hanging] of [[0, 0], [48, 0], [48, 48], [96, 0], [96, 96]]) {
+                const model = univer.__getInjector().createInstance(DocumentDataModel, {
+                    id: 'story-column-anchor',
+                    body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+                    documentStyle: {
+                        documentFlavor: DocumentFlavor.TRADITIONAL,
+                        pageSize: { width: 816, height: 1056 },
+                        marginLeft: 96,
+                        marginRight: 96,
+                        marginTop: 112,
+                        marginBottom: 112,
+                        marginHeader: 40,
+                        marginFooter: 40,
+                        defaultHeaderId: story === 'header' ? 'story' : undefined,
+                        defaultFooterId: story === 'footer' ? 'story' : undefined,
+                    },
+                    [story === 'header' ? 'headers' : 'footers']: {
+                        story: {
+                            [story === 'header' ? 'headerId' : 'footerId']: 'story',
+                            body: {
+                                dataStream: '\bAnchor\r\n',
+                                paragraphs: [{ startIndex: 7, paragraphId: 'anchor', paragraphStyle: { indentStart: { v: indent }, hanging: { v: hanging } } }],
+                                customBlocks: [{ startIndex: 0, blockId: 'rule' }],
+                            },
+                        },
+                    },
+                    drawings: { rule: {
+                        unitId: 'story-column-anchor',
+                        subUnitId: 'story',
+                        drawingId: 'rule',
+                        drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                        layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                        docTransform: {
+                            size: { width: 624, height },
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 24 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                            angle: 0,
+                        },
+                    } },
+                });
+                const view = univer.__getInjector().createInstance(DocumentViewModel, model);
+                const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+                const before = JSON.stringify(model.getSnapshot());
+                try {
+                    for (let pass = 0; pass < 2; pass++) {
+                        skeleton.makeDirty(true);
+                        skeleton.calculate();
+                        const data = skeleton.getSkeletonData()!;
+                        const page = data.pages[0];
+                        const resources = story === 'header' ? data.skeHeaders : data.skeFooters;
+                        const key = story === 'header' ? page.headerLayoutKey : page.footerLayoutKey;
+                        const part = resources.get('story')!.get(key ?? page.pageWidth)!;
+                        const drawing = part.skeDrawings.get('rule')!;
+                        // Word COM places the 24px column offset at physical x=120 for every indent.
+                        expect(drawing.aLeft + page.marginLeft).toBe(120);
+                        expect(drawing.blockAnchorLeft).toBe(0);
+                    }
+                    expect(JSON.stringify(model.getSnapshot())).toBe(before);
+                } finally {
+                    skeleton.dispose();
+                    view.dispose();
+                    model.dispose();
+                }
+            }
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('retains every paragraph of a repeated header across a section break', () => {
+        mockCanvasTextMetrics(11, 8);
+        const univer = new Univer();
+        const dataStream = 'FIRST BODY PAGE\rSECOND BODY PAGE\r\nTHIRD BODY PAGE\rFOURTH BODY PAGE\r\n';
+        const header = 'DEFAULT=\u001FLOCKED\u001E\rARABIC=\u001FLOCKED\u001E\rTAIL\r\n';
+        const starts = [...header.matchAll(/\u001F/g)].map((match) => match.index);
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'multi-paragraph-section-header',
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
+                    paragraphId: `p${index}`,
+                    startIndex: match.index,
+                    paragraphStyle: { pageBreakBefore: index % 2 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match, index) => ({
+                    startIndex: match.index,
+                    sectionId: `s${index}`,
+                    pageNumberStart: index ? 28 : 6,
+                    pageNumberFormat: index ? 'lowerLetter' : 'lowerRoman',
+                })),
+            },
+            headers: { header: { headerId: 'header', body: {
+                dataStream: header,
+                paragraphs: [...header.matchAll(/\r/g)].map((match, index) => ({ paragraphId: `h${index}`, startIndex: match.index })),
+                customRanges: starts.map((startIndex, index) => ({ rangeId: `f${index}`, rangeType: CustomRangeType.FIELD, startIndex, endIndex: startIndex + 7, properties: { fieldType: 'PAGE', instruction: index ? 'PAGE \\*ARABIC' : 'PAGE' } })),
+            } } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 600, height: 800 }, marginTop: 200, marginBottom: 50, marginLeft: 50, marginRight: 50, marginHeader: 10, defaultHeaderId: 'header', textStyle: { ff: 'Arial', fs: 11 } },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            expect(data.pages).toHaveLength(4);
+            const labels = ['vi', 'vii', 'bb', 'cc'];
+            for (const [index, page] of data.pages.entries()) {
+                const story = data.skeHeaders.get('header')!.get(page.headerLayoutKey!)!;
+                const lines = story.sections.flatMap((section) => section.columns.flatMap((column) => column.lines));
+                expect(lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content)).join('').replace(/[\u001E\u001F\r\n]/g, '')))
+                    .toEqual([`DEFAULT=${labels[index]}`, `ARABIC=${index < 2 ? index + 6 : index + 26}`, 'TAIL']);
+            }
+        } finally {
+            skeleton.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { pages: 9, start: 1, restart: false, format: 'decimal', width: 40, lines: 1 },
+        { pages: 10, start: 1, restart: false, format: 'decimal', width: 40, lines: 2 },
+        { pages: 2, start: 9, restart: false, format: 'decimal', width: 40, lines: 2 },
+        { pages: 18, start: 1, restart: true, format: 'decimal', width: 40, lines: 1 },
+        { pages: 9, start: 1, restart: false, format: 'lowerRoman', width: 56, lines: 2 },
+    ])('reserves the widest printed PAGE value for the shared Word header (%j)', ({ pages, start, restart, format, width, lines }) => {
+        mockCanvasTextMetrics(11, 8);
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        locale.setLocale(LocaleType.EN_US);
+        const content = restart ? `${'B\r'.repeat(9)}\n${'B\r'.repeat(9)}\n` : `${'B\r'.repeat(pages)}\n`;
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'shared-header-page-width',
+            body: {
+                dataStream: content,
+                paragraphs: [...content.matchAll(/\r/g)].map((match, index) => ({
+                    paragraphId: `body-${index}`,
+                    startIndex: match.index!,
+                    paragraphStyle: { pageBreakBefore: index && !(restart && index === 9) ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+                sectionBreaks: restart
+                    ? [{ startIndex: 18, sectionId: 'first', pageNumberStart: 1 }, { startIndex: content.length - 1, sectionId: 'second', pageNumberStart: 1, sectionType: SectionType.NEXT_PAGE }]
+                    : [{ startIndex: content.length - 1, sectionId: 'only', pageNumberStart: start, pageNumberFormat: format }],
+            },
+            headers: { header: { headerId: 'header', body: {
+                dataStream: 'x \u001F197\u001E z\r\n',
+                paragraphs: [{ paragraphId: 'header-text', startIndex: 9 }],
+                sectionBreaks: [{ sectionId: 'header-section', startIndex: 10 }],
+                customRanges: [{ rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: 2, endIndex: 6, properties: { fieldType: 'PAGE' } }],
+            } } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                pageSize: { width: width + 32, height: 400 },
+                marginLeft: 16,
+                marginRight: 16,
+                marginTop: 60,
+                marginBottom: 60,
+                marginHeader: 5,
+                defaultHeaderId: 'header',
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+        });
+        const before = JSON.stringify(model.getSnapshot());
+        const viewModel = univer.__getInjector().createInstance(DocumentViewModel, model);
+        const skeleton = DocumentSkeleton.create(viewModel, locale);
+        const incrementalModel = univer.__getInjector().createInstance(DocumentDataModel, Tools.deepClone(model.getSnapshot()));
+        const incrementalViewModel = univer.__getInjector().createInstance(DocumentViewModel, incrementalModel);
+        const incremental = DocumentSkeleton.create(incrementalViewModel, locale);
+        try {
+            skeleton.calculate();
+            const generation = incremental.startIncrementalLayout();
+            let steps = 0;
+            while (!incremental.stepIncrementalLayout(generation, 8, 1).complete) {
+                expect(++steps).toBeLessThan(200);
+            }
+            expect(normalizeSkeleton(incremental.getSkeletonData())).toEqual(normalizeSkeleton(skeleton.getSkeletonData()));
+            const data = skeleton.getSkeletonData()!;
+            expect(data.pages).toHaveLength(pages);
+            for (const page of data.pages) {
+                const header = data.skeHeaders.get('header')!.get(page.headerLayoutKey!)!;
+                expect(header.sections.flatMap((section) => section.columns.flatMap((column) => column.lines))).toHaveLength(lines);
+            }
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            incremental.dispose();
+            incrementalViewModel.dispose();
+            incrementalModel.dispose();
+            skeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each<{ firstPageNumber: number; table: boolean; pageNumberFormat?: string; expected?: [string, string]; instruction?: string; locked?: boolean }>([
+        { firstPageNumber: 9, table: false },
+        { firstPageNumber: 99, table: false },
+        { firstPageNumber: 99, table: true },
+        { firstPageNumber: 7, table: false, pageNumberFormat: 'lowerRoman', expected: ['vii', 'viii'] },
+        { firstPageNumber: 7, table: true, pageNumberFormat: 'lowerRoman', expected: ['vii', 'viii'] },
+        { firstPageNumber: 26, table: false, pageNumberFormat: 'upperLetter', expected: ['Z', 'AA'] },
+        { firstPageNumber: 7, table: false, instruction: 'PAGE \\*roman', expected: ['vii', 'viii'] },
+        { firstPageNumber: 7, table: true, pageNumberFormat: 'lowerRoman', expected: ['vii', 'viii'], locked: true },
+    ])('shares PAGE line fitting at $firstPageNumber (table=$table) while retaining per-page text and final counts', ({ firstPageNumber, table, pageNumberFormat, expected, instruction, locked }) => {
+        mockCanvasTextMetrics(11, 8);
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        locale.setLocale(LocaleType.EN_US);
+        const T = DataStreamTreeTokenType;
+        const text = 'x \u001F9\u001E z\r\n';
+        const story = table ? `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}\r\n` : text;
+        const offset = table ? 3 : 0;
+        const labels = expected ?? [String(firstPageNumber), String(firstPageNumber + 1)];
+        const contentWidth = (labels[0].length + 4) * 8;
+        const snapshot: IDocumentData = {
+            id: 'page-fields-layout',
+            tableSource: table
+                ? { table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: contentWidth } },
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                    tableRows: [{ tableCells: [{}], trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO } }],
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: contentWidth } } }],
+                } }
+                : undefined,
+            body: { dataStream: 'A\rB\r\n', paragraphs: [
+                { paragraphId: 'p1', startIndex: 1 },
+                { paragraphId: 'p2', startIndex: 3, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+            ] },
+            headers: { header: { headerId: 'header', body: {
+                dataStream: story,
+                paragraphs: [...story.matchAll(/\r/g)].map((match, index) => ({ paragraphId: `hp-${index}`, startIndex: match.index })),
+                sectionBreaks: [...story.matchAll(/\n/g)].map((match, index) => ({ sectionId: `hs-${index}`, startIndex: match.index })),
+                tables: table ? [{ tableId: 'table', startIndex: 0, endIndex: story.length - 2 }] : [],
+                customRanges: [{ rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: offset + 2, endIndex: offset + 4, wholeEntity: false, properties: { fieldType: 'PAGE', instruction, locked: locked ? BooleanNumber.TRUE : BooleanNumber.FALSE } }],
+            } } },
+            footers: { footer: { footerId: 'footer', body: {
+                dataStream: '\u001F999\u001E\r\n',
+                paragraphs: [{ paragraphId: 'fp', startIndex: 5 }],
+                customRanges: [{ rangeId: 'count', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 4, wholeEntity: false, properties: { fieldType: 'NUMPAGES', locked: locked ? BooleanNumber.TRUE : BooleanNumber.FALSE } }],
+            } } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                pageNumberStart: firstPageNumber,
+                pageNumberFormat,
+                pageSize: { width: contentWidth + 32, height: 400 },
+                marginLeft: 16,
+                marginRight: 16,
+                marginTop: 60,
+                marginBottom: 60,
+                marginHeader: 5,
+                marginFooter: 5,
+                textStyle: { ff: 'Arial', fs: 11 },
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+        };
+        const main = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, snapshot)), locale);
+        const incremental = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, snapshot)), locale);
+        try {
+            main.calculate();
+            const generation = incremental.startIncrementalLayout();
+            let steps = 0;
+            while (!incremental.stepIncrementalLayout(generation, 8, 1).complete) {
+                expect(++steps).toBeLessThan(100);
+            }
+            expect(normalizeSkeleton(incremental.getSkeletonData())).toEqual(normalizeSkeleton(main.getSkeletonData()));
+            const data = main.getSkeletonData()!;
+            expect(data.pages).toHaveLength(2);
+            const pages = data.pages.map((page) => data.skeHeaders.get('header')!.get(page.headerLayoutKey!)!);
+            expect(pages[0]).not.toBe(pages[1]);
+            const textPages = table ? pages.map((page) => [...page.skeTables.values()][0].rows[0].cells[0]) : pages;
+            const lines = textPages.map((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+            expect(lines[0]).toHaveLength(2);
+            expect(lines[1]).toHaveLength(2);
+            const glyphs = textPages.map((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup)))));
+            const first = glyphs[0].find((glyph) => glyph.content === labels[0])!;
+            expect(first).toBeDefined();
+            expect(first.fieldLayoutContent).toBe(labels[1]);
+            const next = glyphs[1].find((glyph) => glyph.content === labels[1])!;
+            expect(next).toBeDefined();
+            expect(next.width).toBe(first.width);
+            expect(main.findNodeByCharIndex(offset + 3, 'header', 1)?.content).toBe(labels[1]);
+            for (const page of data.pages) {
+                const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey!)!;
+                const contents = footer.sections[0].columns[0].lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content))).join('');
+                expect(contents.replace(/[\u001E\u001F\r]/g, '')).toBe('2');
+            }
+        } finally {
+            main.dispose();
+            incremental.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each(['header', 'footer'] as const)('publishes completed %s decorations before body pagination finishes', (story) => {
+        mockCanvasTextMetrics(11, 8);
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        const content = Array.from({ length: 80 }, (_, index) => `Body paragraph ${index}\r`).join('');
+        const border = { color: { rgb: '#000000' }, width: 2 / 3, padding: 4 / 3, dashStyle: DashStyleType.SOLID };
+        const body = {
+            dataStream: 'Rule\r\n',
+            paragraphs: [{ paragraphId: 'rule', startIndex: 4, paragraphStyle: { borderTop: border, shading: { backgroundColor: { rgb: '#DDDDDD' } } } }],
+        };
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'early-story-decoration',
+            body: { dataStream: `${content}\n`, paragraphs: [...content.matchAll(/\r/g)].map((match, index) => ({ paragraphId: `body-${index}`, startIndex: match.index })) },
+            headers: story === 'header' ? { story: { headerId: 'story', body } } : undefined,
+            footers: story === 'footer' ? { story: { footerId: 'story', body } } : undefined,
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 200 },
+                marginLeft: 20,
+                marginRight: 20,
+                marginTop: 40,
+                marginBottom: 40,
+                marginHeader: 5,
+                marginFooter: 5,
+                textStyle: { ff: 'Arial', fs: 11 },
+                defaultHeaderId: story === 'header' ? 'story' : undefined,
+                defaultFooterId: story === 'footer' ? 'story' : undefined,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), locale);
+        try {
+            const generation = skeleton.startIncrementalLayout();
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            let steps = 0;
+            while (!skeleton.getSkeletonData()?.pages.length && !progress.complete) {
+                expect(++steps).toBeLessThan(100);
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+            expect(progress.complete).toBe(false);
+            const data = skeleton.getSkeletonData()!;
+            const stories = story === 'header' ? data.skeHeaders : data.skeFooters;
+            const page = stories.get('story')!.values().next().value!;
+            const line = page.sections[0].columns[0].lines[0];
+            expect(line.borderTop).toEqual(border);
+            expect(line.backgroundColor).toEqual({ rgb: '#DDDDDD' });
+            const published = serializeDocumentSkeletonPage(page);
+            expect(published.sections[0].columns[0].lines[0].borderTop).toEqual(border);
+        } finally {
+            skeleton.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('skips cold hyphenation dictionaries when document defaults suppress them (%s)', (documentFlavor) => {
+        mockCanvasTextMetrics(12);
+        const univer = new Univer();
+        const content = 'Este documento contiene información sobre la configuración y la administración de los servicios.';
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'inherited-hyphenation-suppression',
+            body: {
+                dataStream: `${content}\r\n`,
+                paragraphs: [{ startIndex: content.length, paragraphId: 'inherited-hyphenation-paragraph' }],
+                sectionBreaks: [{ startIndex: content.length + 1, sectionId: 'inherited-hyphenation-section' }],
+            },
+            documentStyle: {
+                documentFlavor,
+                pageSize: { width: 500, height: 600 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 12 },
+                autoHyphenation: BooleanNumber.TRUE,
+                defaultParagraphStyle: { suppressHyphenation: BooleanNumber.TRUE },
+            },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        const hyphen = univer.__getInjector().createInstance(Hyphen);
+        (skeleton as unknown as { _hyphen: Hyphen })._hyphen = hyphen;
+        const loader = vi.spyOn(PATTERN_LOADERS, Lang.Es);
+        try {
+            const before = JSON.stringify(model.getSnapshot());
+            const generation = skeleton.startIncrementalLayout({ waitForHyphenationPatterns: true });
+            skeleton.stepIncrementalLayout(generation, 8);
+            expect(loader).not.toHaveBeenCalled();
+            completeIncrementalLayout(skeleton);
+            expect(skeleton.getSkeletonData()?.pages.length).toBeGreaterThan(0);
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            loader.mockRestore();
+            skeleton.dispose();
+            hyphen.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) =>
+        [60, 80].map((firstRowHeight) => ({ incremental, firstRowHeight }))))('keeps a caption before the first slice when its entire table moves to another page ($incremental/$firstRowHeight)', ({ incremental, firstRowHeight }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        const T = DataStreamTreeTokenType;
+        const prefix = 'Prefix\rHeading\rTabulka 8\r';
+        const table = `${T.TABLE_START}${['First', 'Second'].map((text) =>
+            `${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`
+        ).join('')}${T.TABLE_END}`;
+        const dataStream = `${prefix}${table}\r\n`;
+        const snapshot: Partial<IDocumentData> = {
+            id: 'caption-before-first-table-slice',
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
+                    startIndex: match.index,
+                    paragraphId: `p-${index}`,
+                    paragraphStyle: {
+                        spacingRule: SpacingRule.EXACT,
+                        lineSpacing: index === 0 ? 60 : 10,
+                        snapToGrid: BooleanNumber.FALSE,
+                        ...([1, 2].includes(index) ? { keepNext: BooleanNumber.TRUE } : {}),
+                    },
+                })),
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match, index) => ({ startIndex: match.index, sectionId: `s-${index}` })),
+                tables: [{ tableId: 'table', startIndex: prefix.length, endIndex: prefix.length + table.length }],
+            },
+            tableSource: { table: {
+                tableId: 'table',
+                align: TableAlignmentType.START,
+                indent: { v: 0 },
+                textWrap: TableTextWrapType.NONE,
+                position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                size: { type: TableSizeType.SPECIFIED, width: { v: 80 } },
+                cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                tableRows: [firstRowHeight, 40].map((height) => ({
+                    tableCells: [{}],
+                    cantSplit: BooleanNumber.TRUE,
+                    trHeight: { val: { v: height }, hRule: TableRowHeightRule.EXACT },
+                })),
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 80 } } }],
+            } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 120, height: 100 },
+                marginTop: 10,
+                marginBottom: 10,
+                marginLeft: 10,
+                marginRight: 10,
+            },
+        };
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, snapshot)), localeService);
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const pages = skeleton.getSkeletonData()!.pages;
+            expect(pages).toHaveLength(3);
+            const first = skeleton.findNodePositionByCharIndex(dataStream.indexOf('First'))!;
+            const second = skeleton.findNodePositionByCharIndex(dataStream.indexOf('Second'))!;
+            expect(first.page).toBe(1);
+            expect(second.page).toBe(2);
+            for (const text of ['Heading', 'Tabulka 8']) {
+                const index = dataStream.indexOf(text);
+                const position = skeleton.findNodePositionByCharIndex(index)!;
+                expect(position?.page).toBe(firstRowHeight === 60 ? first.page : 0);
+                expect(skeleton.findCharIndexByPosition(position)).toBe(index);
+            }
+            expect([...pages[first.page].skeTables.values()][0].top).toBeCloseTo(firstRowHeight === 60 ? 20 : 0);
+            expect([...pages[second.page].skeTables.values()][0].top).toBeCloseTo(0);
+        } finally {
+            skeleton.dispose();
+            measureSpy.mockRestore();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [false, true].flatMap((paginated) => [
+        ...[undefined, 0, 6].flatMap((spacing) => [0, 1, 3].map((padding) => ({ spacing, padding, overrides: undefined }))),
+        { spacing: 6, padding: 1, overrides: [[3, 0], [0, 5]] },
+        { spacing: 6, padding: 1, overrides: [[3, 5], [0, 0]] },
+    ].map((testCase) => ({ incremental, paginated, ...testCase })))))('includes Word cell margins in minimum row height: %j', ({ incremental, paginated, spacing, padding, overrides }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const cellStream = `${T.TABLE_CELL_START}A${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`;
+        const rowStream = `${T.TABLE_ROW_START}${cellStream.repeat(2)}${T.TABLE_ROW_END}`;
+        const tableStream = `${T.TABLE_START}${rowStream.repeat(3)}${T.TABLE_END}`;
+        const dataStream = `${tableStream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        // Word COM bibliography controls: 50px minimum, 2px borders, independent
+        // top/bottom maxima (including when they belong to different cells).
+        const verticalPadding = overrides ? 8 : padding * 2;
+        const rowHeight = 50 + verticalPadding + (spacing == null ? 2 : 4 + spacing * 2);
+        const outerHeight = spacing == null ? 2 : (spacing + 2) * 2;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'word-minimum-row-margins',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{
+                        startIndex,
+                        paragraphId: `p-${startIndex}`,
+                        paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 20 },
+                    }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK
+                    ? [{ startIndex, sectionId: `s-${startIndex}` }]
+                    : []),
+                tables: [{ tableId: 'table', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    ...(spacing == null ? {} : { cellSpacing: { v: spacing } }),
+                    cellMargin: { top: { v: padding }, bottom: { v: padding }, start: { v: 0 }, end: { v: 0 } },
+                    tableColumns: [0, 1].map(() => ({ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } })),
+                    tableRows: [0, 1, 2].map(() => ({
+                        tableCells: [0, 1].map((column) => ({
+                            ...(overrides
+                                ? { margin: {
+                                    top: { v: overrides[column][0] },
+                                    bottom: { v: overrides[column][1] },
+                                    start: { v: 0 },
+                                    end: { v: 0 },
+                                } }
+                                : {}),
+                            borderTop: { width: { v: 2 }, color: { rgb: '#000000' } },
+                            borderBottom: { width: { v: 2 }, color: { rgb: '#000000' } },
+                        })),
+                        trHeight: { val: { v: 50 }, hRule: TableRowHeightRule.AT_LEAST },
+                        cantSplit: BooleanNumber.TRUE,
+                    })),
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 300, height: paginated ? rowHeight * 2 + outerHeight + 1 : 1000 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+            },
+        });
+
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.setLocale(LocaleType.EN_US);
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), localeService);
+        const before = JSON.stringify(model.getSnapshot());
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
+            expect(tables.map((table) => table.rows.length)).toEqual(paginated ? [2, 1] : [3]);
+            expect(tables.flatMap((table) => table.rows.map((row) => row.height))).toEqual([rowHeight, rowHeight, rowHeight]);
+            expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1, 2]);
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [99, 100, 101].map((height) => ({ incremental, height }))))('matches the Word cell boundary without overflowing a fragment ($incremental/$height)', ({ incremental, height }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const rows = ['Before\r', 'Line1\vLine2\vLine3\vLine4\r'];
+        const stream = `${T.TABLE_START}${rows.map((text) => `${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
+        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'cell-fit-boundary',
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 300, height }, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, paragraphLineGapDefault: 0 },
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: { lineSpacing: 20, spacingRule: SpacingRule.EXACT, widowControl: BooleanNumber.FALSE } }] : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
+                tables: [{ tableId: 'fit', startIndex: 0, endIndex: stream.length }],
+            },
+            tableSource: {
+                fit: {
+                    tableId: 'fit',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                    tableRows: rows.map((_, index) => ({ cantSplit: BooleanNumber.FALSE, tableCells: [{}], trHeight: { val: { v: index === 0 ? 21 : 0 }, hRule: index === 0 ? TableRowHeightRule.EXACT : TableRowHeightRule.AUTO } })),
+                },
+            },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const lines = skeleton.getSkeletonData()!.pages.flatMap((page, pageIndex) => [...page.skeTables.values()].flatMap((table) => table.rows.filter((row) => row.index === 1).flatMap((row) => row.cells.flatMap((cell) => cell.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.map((line) => ({ page: pageIndex + 1, text: line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content)).join('') }))))))));
+            expect(lines.filter((line) => line.text.startsWith('Line')).map((line) => line.page)).toEqual(height === 101 ? [1, 1, 1, 1] : [1, 1, 1, 2]);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 0, padding: 0 },
+        { incremental, contextual: false, spaceBefore: 0, lastSpace: 12, height: 64, textTops: [0, 32], borderWidth: 0, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 12, height: 52, textTops: [0, 20], borderWidth: 0, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 8, lastSpace: 12, height: 60, textTops: [8, 28], borderWidth: 0, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: 8 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: null },
+    ].flatMap((testCase) => (testCase.borderWidth === 4 && testCase.padding === 0 ? [600, 60] : [600])
+        .flatMap((pageHeight) => (testCase.contextual && testCase.spaceBefore === 0 && testCase.lastSpace === 0 && testCase.padding === 0
+            ? [undefined, 0, ...(pageHeight === 600 ? [6] : [])]
+            : [undefined])
+            .map((cellSpacing) => ({ ...testCase, pageHeight, cellSpacing }))))))('matches Word cell paragraph spacing (incremental: $incremental, contextual: $contextual, before: $spaceBefore, after: $lastSpace, border: $borderWidth, padding: $padding, page: $pageHeight, cell gap: $cellSpacing)', ({ incremental, contextual, spaceBefore, lastSpace, height, textTops, borderWidth, padding, pageHeight, cellSpacing }) => {
+        // Protobuf JSON omits numeric zero values in imported margin units.
+        const verticalPadding = padding === null ? JSON.parse('{}') : { v: padding };
+        const T = DataStreamTreeTokenType;
+        const cellStream = `${T.TABLE_CELL_START}A${T.PARAGRAPH}B${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`;
+        const rowStream = `${T.TABLE_ROW_START}${cellStream}${T.TABLE_ROW_END}`;
+        const tableStream = `${T.TABLE_START}${rowStream}${rowStream}${T.TABLE_END}`;
+        const dataStream = `${tableStream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'contextual-table-spacing',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{
+                        startIndex,
+                        paragraphId: `p-${startIndex}`,
+                        styleId: 'List',
+                        paragraphStyle: {
+                            spacingRule: SpacingRule.EXACT,
+                            lineSpacing: 20,
+                            contextualSpacing: contextual ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                            spaceAbove: { v: spaceBefore },
+                            spaceBelow: { v: dataStream[startIndex - 1] === 'A' ? 12 : lastSpace },
+                        },
+                    }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK
+                    ? [{
+                        startIndex,
+                        sectionId: `s-${startIndex}`,
+                    }]
+                    : []),
+                tables: [{ tableId: 'list-table', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                'list-table': {
+                    tableId: 'list-table',
+                    ...(cellSpacing == null ? {} : { cellSpacing: { v: cellSpacing } }),
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    tableRows: [0, 1].map(() => ({
+                        tableCells: [{
+                            borderTop: { width: { v: borderWidth }, color: { rgb: '#000000' } },
+                            borderBottom: { width: { v: borderWidth }, color: { rgb: '#000000' } },
+                        }],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    })),
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    cellMargin: { top: verticalPadding, bottom: verticalPadding, start: { v: 0 }, end: { v: 0 } },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: pageHeight },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        const before = JSON.stringify(model.getSnapshot());
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
+            const separated = cellSpacing != null;
+            const rowHeight = height + borderWidth * (separated ? 2 : 1) + (padding ?? 0) * 2 + (cellSpacing ?? 0) * 2;
+            const outerHeight = separated ? (cellSpacing + borderWidth) * 2 : borderWidth;
+            expect(tables.map((table) => ({ height: table.height, rows: table.rows.map((row) => ({ index: row.index, height: row.height })) })))
+                .toEqual(pageHeight === 60
+                    ? [0, 1].map((index) => ({ height: rowHeight + outerHeight, rows: [{ index, height: rowHeight }] }))
+                    : [{ height: rowHeight * 2 + outerHeight, rows: [0, 1].map((index) => ({ index, height: rowHeight })) }]);
+            for (const table of tables) {
+                // Word reserves the outer halves outside the first/last row centreline.
+                expect(table.height).toBe(rowHeight * table.rows.length + outerHeight);
+                expect(table.height).toBeLessThanOrEqual(pageHeight);
+                expect(table.rows.map((row) => row.top)).toEqual(table.rows.map((_, index) => outerHeight / 2 + rowHeight * index));
+            }
+            expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1]);
+            for (const row of tables.flatMap((table) => table.rows)) {
+                expect(row.height).toBe(rowHeight);
+                const cell = row.cells[0];
+                expect(cell.height).toBe(height);
+                const inset = (padding ?? 0) + (separated ? cellSpacing + borderWidth : borderWidth / 2);
+                expect(cell.marginTop).toBe(inset);
+                expect(cell.marginBottom).toBe(inset);
+                const lines = cell.sections[0].columns[0].lines;
+                expect(lines.map((line) => line.top + line.marginTop)).toEqual(textTops);
+                expect(lines.map((line) => line.spaceBelowApply)).toEqual([contextual ? 0 : 12, lastSpace]);
+            }
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [
+        { pageHeight: 74, spaceAfter: 12, firstEnd: 72, labelHeight: 32, cellSpacing: 6, split: true },
+        { pageHeight: 90, spaceAfter: 12, firstEnd: 72, labelHeight: 32, cellSpacing: 6, split: true },
+        { pageHeight: 90, spaceAfter: 120, firstEnd: 90, labelHeight: 50, cellSpacing: 6, split: true },
+        { pageHeight: 70, spaceAfter: 12, firstEnd: 58, labelHeight: 32, cellSpacing: 6, split: false },
+        { pageHeight: 50, spaceAfter: 12, firstEnd: 34, labelHeight: 32, cellSpacing: 0, split: false },
+        { pageHeight: 52, spaceAfter: 12, firstEnd: 34, labelHeight: 32, cellSpacing: 0, split: false },
+    ].map((testCase) => ({ incremental, ...testCase }))))('fits completed and split cell paragraphs at the page edge ($incremental/$pageHeight/$spaceAfter/$cellSpacing/$split)', ({ incremental, pageHeight, spaceAfter, firstEnd, labelHeight, cellSpacing, split }) => {
+        const metrics = mockCanvasTextMetrics(11, 8);
+        const T = DataStreamTreeTokenType;
+        const row = `${T.TABLE_ROW_START}${['N', split ? 'AAAA BBBB' : 'AAAA'].map((text) => `${T.TABLE_CELL_START}${text}${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`).join('')}${T.TABLE_ROW_END}`;
+        const tableStream = `${T.TABLE_START}${row}${T.TABLE_END}`;
+        const dataStream = `Lead${T.PARAGRAPH}${tableStream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const noBorder = { color: { rgb: 'transparent' }, width: { v: 0 } };
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'cell-trailing-space-at-page-edge',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{
+                        startIndex,
+                        paragraphId: `p-${startIndex}`,
+                        paragraphStyle: { lineSpacing: 20, spacingRule: SpacingRule.EXACT, snapToGrid: BooleanNumber.FALSE, widowControl: BooleanNumber.FALSE, keepLines: BooleanNumber.FALSE, spaceBelow: { v: startIndex === 4 ? 0 : spaceAfter } },
+                    }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
+                tables: [{ tableId: 'edge', startIndex: 5, endIndex: 5 + tableStream.length }],
+            },
+            tableSource: { edge: {
+                tableId: 'edge',
+                align: TableAlignmentType.START,
+                indent: { v: 0 },
+                textWrap: TableTextWrapType.NONE,
+                position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                size: { type: TableSizeType.SPECIFIED, width: { v: 100 } },
+                cellSpacing: { v: cellSpacing },
+                cellMargin: { start: { v: 1 }, end: { v: 1 }, top: { v: 1 }, bottom: { v: 1 } },
+                tableColumns: [40, 60].map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
+                tableRows: [{ cantSplit: BooleanNumber.FALSE, trHeight: { hRule: TableRowHeightRule.AUTO, val: { v: 0 } }, tableCells: [0, 1].map(() => ({ borderTop: noBorder, borderBottom: noBorder, borderLeft: noBorder, borderRight: noBorder })) }],
+            } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 100, height: pageHeight }, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, textStyle: { ff: 'Arial', fs: 11 } },
+        });
+        const view = univer.__getInjector().createInstance(DocumentViewModel, model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        const before = JSON.stringify(model.getSnapshot());
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const fragments = skeleton.getSkeletonData()!.pages.flatMap((page, pageIndex) => [...page.skeTables.values()].map((table) => ({ pageIndex, table })));
+            expect(fragments.map((fragment) => fragment.pageIndex)).toEqual(split ? [0, 1] : [1]);
+            const first = fragments[0].table;
+            expect(first.top + first.height).toBeCloseTo(firstEnd);
+            expect(first.rows[0].cells[0].height).toBeCloseTo(labelHeight);
+            const authorLines = first.rows[0].cells[1].sections[0].columns[0].lines;
+            expect(authorLines).toHaveLength(1);
+            expect(first.rows[0].top).toBe(cellSpacing);
+            if (split) {
+                expect(fragments[1].table.rows[0].cells[1].sections[0].columns[0].lines).toHaveLength(1);
+                expect(fragments[1].table.rows[0].top).toBe(0);
+            }
+            expect(first.rows[0].cells[0].sections[0].columns[0].lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.raw))).join('')).toContain('N');
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            univer.dispose();
+            metrics.mockRestore();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [
+        ...[0, 40, 50, 80].map((minimum) => ({ incremental, minimum, repeatHeader: false, lineCount: 4 })),
+        ...[4, 8].map((lineCount) => ({ incremental, minimum: 0, repeatHeader: true, lineCount })),
+    ].flatMap((testCase) => (testCase.repeatHeader ? [undefined, 6] : [undefined]).map((cellSpacing) => ({ ...testCase, cellSpacing })))))('reserves row minimum and continuation headers when splitting ($incremental/$minimum/$repeatHeader/$lineCount/$cellSpacing)', ({ incremental, minimum, repeatHeader, lineCount, cellSpacing }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const rows = ['Before\r', Array.from({ length: lineCount }, (_, index) => `Line ${index + 1}\r`).join('')];
+        const stream = `${T.TABLE_START}${rows.map((text) => `${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
+        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'row-start-minimum',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 300, height: 60 + (cellSpacing ?? 0) * 6 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+                paragraphLineGapDefault: 0,
+            },
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: {
+                        lineSpacing: 20,
+                        spacingRule: SpacingRule.EXACT,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                    } }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
+                tables: [{ tableId: 'minimum', startIndex: 0, endIndex: stream.length }],
+            },
+            tableSource: {
+                minimum: {
+                    tableId: 'minimum',
+                    ...(cellSpacing == null ? {} : { cellSpacing: { v: cellSpacing } }),
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                    tableRows: rows.map((_, index) => ({
+                        cantSplit: BooleanNumber.FALSE,
+                        repeatHeaderRow: repeatHeader && index === 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                        tableCells: [{}],
+                        trHeight: { val: { v: index === 0 ? 0 : minimum }, hRule: TableRowHeightRule.AT_LEAST },
+                    })),
+                },
+            },
+        });
+        const before = JSON.stringify(model.getSnapshot());
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const fragments = skeleton.getSkeletonData()!.pages.flatMap((page, pageIndex) => [...page.skeTables.values()]
+                .flatMap((table) => table.rows.filter((row) => row.index === 1).map((row) => ({ page: pageIndex, height: row.height }))));
+            if (repeatHeader) {
+                expect(fragments).toEqual(Array.from({ length: lineCount / 2 }, (_, page) => ({ page, height: 40 + (cellSpacing ?? 0) * 2 })));
+                const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
+                expect(tables).toHaveLength(lineCount / 2);
+                for (const [index, table] of tables.entries()) {
+                    expect(table.rows.map((row) => row.index)).toEqual([0, 1]);
+                    expect(table.height).toBe(60 + (cellSpacing ?? 0) * (index < tables.length - 1 ? 5 : 6));
+                    expect(table.rows[0].top).toBe(cellSpacing ?? 0);
+                    if (index > 0) {
+                        expect(table.rows[0].isRepeatRow).toBe(true);
+                    }
+                }
+                const cellText = tables.flatMap((table) => table.rows[1].cells.flatMap((cell) => cell.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content))))))).join('');
+                expect(cellText).toBe(rows[1]);
+            } else {
+                expect(fragments).toEqual(minimum === 50
+                    ? [{ page: 1, height: 60 }, { page: 2, height: 50 }]
+                    : [{ page: 0, height: 40 }, { page: 1, height: Math.min(60, Math.max(40, minimum)) }]);
+            }
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([undefined, 6])('keeps multi-column table hit-testing and logical caret indices aligned (cell spacing: %s)', (cellSpacing) => {
+        const T = DataStreamTreeTokenType;
+        const texts = [['East', 'Name', '123456789', 'east@example.test'], ['Bank', 'Other', '987654321', 'bank@example.test']];
+        const stream = `${T.TABLE_START}${texts.map((row) => `${T.TABLE_ROW_START}${row.map((text) => `${T.TABLE_CELL_START}${text}${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`).join('')}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
+        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const widths = [113.4, 94.46666666666664, 151.2, 300.2];
+        const univer = new Univer();
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'multi-column-table-caret',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: { lineSpacing: 16, spacingRule: SpacingRule.EXACT } }] : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
+                tables: [{ tableId: 'contacts', startIndex: 0, endIndex: stream.length }],
+            },
+            tableSource: {
+                contacts: {
+                    tableId: 'contacts',
+                    ...(cellSpacing == null ? {} : { cellSpacing: { v: cellSpacing } }),
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: widths.reduce((sum, width) => sum + width, 0) } },
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 7.2 }, end: { v: 7.2 } },
+                    tableColumns: widths.map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
+                    tableRows: texts.map((row) => ({ tableCells: row.map(() => ({})), trHeight: { val: { v: 16 }, hRule: TableRowHeightRule.EXACT } })),
+                },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 794, height: 1123 }, marginLeft: 53, marginRight: 53, marginTop: 87, marginBottom: 73 },
+        })), univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const table = page.skeTables.get('contacts')!;
+            for (const [rowIndex, row] of table.rows.entries()) {
+                for (const [columnIndex, cell] of row.cells.entries()) {
+                    const section = cell.sections[0];
+                    const column = section.columns[0];
+                    const line = column.lines[0];
+                    const divide = line.divides[0];
+                    const glyph = divide.glyphGroup[1];
+                    const x = page.marginLeft + table.left + cell.left + cell.marginLeft + column.left + divide.left + divide.paddingLeft + glyph.left + glyph.width / 4;
+                    const y = page.marginTop + table.top + row.top + cell.marginTop + section.top + line.top + line.lineHeight / 2;
+                    const hit = skeleton.findNodeByCoord(new Vector2(x, y), PageLayoutType.VERTICAL, 0, 0);
+                    expect(hit?.node === glyph, `cell ${rowIndex},${columnIndex}`).toBe(true);
+                    const position = skeleton.findPositionByGlyph(hit!.node, hit!.segmentPage)!;
+                    expect(skeleton.findCharIndexByPosition({ ...position, isBack: true })).toBe(dataStream.indexOf(texts[rowIndex][columnIndex]) + 1);
+                }
+            }
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((sliced) => [undefined, 7].map((restart) => ({ sliced, restart }))))(
+        'selects the section first-page stories with continuing or restarted numbering ($sliced/$restart)',
+        ({ sliced, restart }) => {
+            mockCanvasTextMetrics();
+            const first = `Cover${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+            const second = `Second${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.PAGE_BREAK}${DataStreamTreeTokenType.PARAGRAPH}Third${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+            const dataStream = first + second;
+            const story = (text: string) => ({
+                dataStream: `${text}\r\n`,
+                paragraphs: [{ startIndex: text.length, paragraphId: `${text}-paragraph` }],
+                sectionBreaks: [{ startIndex: text.length + 1, sectionId: `${text}-section` }],
+            });
+            const univer = new Univer();
+            const localeService = univer.__getInjector().get(LocaleService);
+            const documentModel = univer.__getInjector().createInstance(DocumentDataModel, {
+                id: 'continued-section-first-page-stories',
+                body: {
+                    dataStream,
+                    paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({
+                        startIndex: match.index!,
+                        paragraphId: `paragraph-${index}`,
+                    })),
+                    sectionBreaks: [
+                        { sectionId: 'cover', startIndex: first.length - 1 },
+                        {
+                            sectionId: 'content',
+                            startIndex: dataStream.length - 1,
+                            sectionType: SectionType.NEXT_PAGE,
+                            ...(restart == null ? {} : { pageNumberStart: restart }),
+                            useFirstPageHeaderFooter: BooleanNumber.TRUE,
+                            firstPageHeaderId: 'first-header',
+                            firstPageFooterId: 'first-footer',
+                        },
+                    ],
+                },
+                headers: {
+                    'default-header': { headerId: 'default-header', body: story('Default header') },
+                    'first-header': { headerId: 'first-header', body: story('Section first header') },
+                },
+                footers: {
+                    'default-footer': { footerId: 'default-footer', body: story('Default footer') },
+                    'first-footer': { footerId: 'first-footer', body: story('Section first footer') },
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageNumberStart: 9,
+                    defaultHeaderId: 'default-header',
+                    defaultFooterId: 'default-footer',
+                    pageSize: { width: 320, height: 400 },
+                    marginTop: 40,
+                    marginBottom: 40,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+            });
+            const snapshot = Tools.deepClone(documentModel.getSnapshot());
+            const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, documentModel), localeService);
+            try {
+                if (sliced) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
+                }
+                const start = restart ?? 10;
+                const assertStories = () => {
+                    const pages = skeleton.getSkeletonData()!.pages;
+                    expect(pages.map((page) => page.pageNumber)).toEqual([9, start, start + 1]);
+                    expect(pages.slice(1).map((page) => [page.headerId, page.footerId, page.pageNumberStart])).toEqual([
+                        ['first-header', 'first-footer', start],
+                        ['default-header', 'default-footer', start],
+                    ]);
+                };
+                assertStories();
+                for (const anchor of [first.length + 6, dataStream.length - 2]) {
+                    completeIncrementalLayout(skeleton, anchor);
+                    assertStories();
+                }
+                expect(documentModel.getSnapshot()).toEqual(snapshot);
+            } finally {
+                skeleton.dispose();
+                documentModel.dispose();
+                univer.dispose();
+            }
+        }
+    );
+
+    // Word COM: PAGEREF on the shared page stays 9. The next page is 10, 1, or 6
+    // when the continuous section continues numbering, restarts at 0, or restarts at 5.
+    it.each([false, true].flatMap((sliced) => [undefined, 0, 5].flatMap((restart) => [false, true].flatMap((overflow) => [undefined, SectionType.CONTINUOUS, SectionType.NEXT_PAGE].map((followingSection) => ({ sliced, restart, overflow, followingSection }))))))(
+        'continues the restarted counter after a section shares its first physical page ($sliced/$restart/$overflow/$followingSection)',
+        ({ sliced, restart, overflow, followingSection }) => {
+            mockCanvasTextMetrics();
+            const first = 'Cover\r\n';
+            const shared = followingSection == null ? '' : 'Shared section\r\n';
+            const second = `Section start\r${overflow ? 'Filler\r'.repeat(25) : followingSection === SectionType.NEXT_PAGE ? '' : '\f\r'}Next page\r\n`;
+            const dataStream = first + shared + second;
+            const univer = new Univer();
+            const injector = univer.__getInjector();
+            const model = injector.createInstance(DocumentDataModel, {
+                id: 'continuous-section-restarted-counter',
+                body: {
+                    dataStream,
+                    paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({ startIndex: match.index, paragraphId: `paragraph-${index}` })),
+                    sectionBreaks: [
+                        { startIndex: first.length - 1, sectionId: 'cover', pageNumberStart: 9 },
+                        ...(followingSection == null ? [] : [{ startIndex: first.length + shared.length - 1, sectionId: 'shared', sectionType: SectionType.CONTINUOUS, ...(restart == null ? {} : { pageNumberStart: restart }) }]),
+                        { startIndex: dataStream.length - 1, sectionId: 'body', sectionType: followingSection ?? SectionType.CONTINUOUS, ...(followingSection != null || restart == null ? {} : { pageNumberStart: restart }) },
+                    ],
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 320, height: 400 }, marginTop: 20, marginBottom: 20, marginLeft: 20, marginRight: 20, textStyle: { fs: 20 } },
+            });
+            const snapshot = Tools.deepClone(model.getSnapshot());
+            const skeleton = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, model), injector.get(LocaleService));
+            const assertPages = () => {
+                const pages = skeleton.getSkeletonData()!.pages;
+                expect(pages.length).toBeGreaterThan(1);
+                expect(pages[0]).toMatchObject({ sectionId: 'cover', pageNumber: 9 });
+                expect(pages.slice(1).map((page) => [page.sectionId, page.pageNumber])).toEqual(pages.slice(1).map((_, index) => ['body', (restart ?? 9) + index + 1]));
+            };
+            try {
+                if (sliced) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
+                }
+                assertPages();
+                for (const anchor of [first.length + 1, dataStream.length - 2]) {
+                    completeIncrementalLayout(skeleton, anchor);
+                    assertPages();
+                }
+                expect(model.getSnapshot()).toEqual(snapshot);
+            } finally {
+                skeleton.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        }
+    );
+
+    it.each([false, true].flatMap((sliced) => [undefined, 5].map((restart) => ({ sliced, restart }))))(
+        'inherits continuous-section counters on footnote-only continuations ($sliced/$restart)',
+        ({ sliced, restart }) => {
+            mockCanvasTextMetrics(11, 5);
+            const first = 'Cover\r\n';
+            const shared = restart == null ? '' : 'Shared section\r\n';
+            const dataStream = `${first}${shared}Section note\uFFFC\r\n`;
+            const referenceIndex = dataStream.indexOf('\uFFFC');
+            const noteStream = `${'Continuation note.\r'.repeat(50)}\n`;
+            const univer = new Univer();
+            const injector = univer.__getInjector();
+            const model = injector.createInstance(DocumentDataModel, {
+                id: 'continuous-section-footnote-counter',
+                body: {
+                    dataStream,
+                    paragraphs: Array.from(dataStream.matchAll(/\r/g), (match, index) => ({ startIndex: match.index, paragraphId: `paragraph-${index}` })),
+                    sectionBreaks: [
+                        { startIndex: first.length - 1, sectionId: 'cover', pageNumberStart: 9 },
+                        ...(restart == null ? [] : [{ startIndex: first.length + shared.length - 1, sectionId: 'shared', sectionType: SectionType.CONTINUOUS, pageNumberStart: restart }]),
+                        { startIndex: dataStream.length - 1, sectionId: 'body', sectionType: SectionType.CONTINUOUS },
+                    ],
+                    customRanges: [{ startIndex: referenceIndex, endIndex: referenceIndex, rangeId: 'note', rangeType: CustomRangeType.FOOTNOTE, wholeEntity: true, properties: { noteId: 'note' } }],
+                },
+                notes: { note: { noteId: 'note', type: 'footnote', body: {
+                    dataStream: noteStream,
+                    paragraphs: Array.from(noteStream.matchAll(/\r/g), (match, index) => ({ startIndex: match.index, paragraphId: `note-${index}` })),
+                    sectionBreaks: [{ startIndex: noteStream.length - 1, sectionId: 'note' }],
+                } } },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 320, height: 400 }, marginTop: 20, marginBottom: 20, marginLeft: 20, marginRight: 20 },
+            });
+            const snapshot = Tools.deepClone(model.getSnapshot());
+            const skeleton = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, model), injector.get(LocaleService));
+            const assertPages = () => {
+                const pages = skeleton.getSkeletonData()!.pages;
+                expect(pages.length).toBeGreaterThan(1);
+                expect(pages[0]).toMatchObject({ sectionId: 'cover', pageNumber: 9 });
+                expect(pages.slice(1).map((page) => [page.sectionId, page.pageNumber])).toEqual(pages.slice(1).map((_, index) => ['body', (restart ?? 9) + index + 1]));
+                expect(pages.slice(1).every((page) => page.notes?.some((note) => note.continued))).toBe(true);
+                expect(pages.slice(1).flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)))).toHaveLength(0);
+            };
+            try {
+                if (sliced) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
+                }
+                assertPages();
+                for (const anchor of [first.length + 1, dataStream.length - 2]) {
+                    completeIncrementalLayout(skeleton, anchor);
+                    assertPages();
+                }
+                expect(model.getSnapshot()).toEqual(snapshot);
+            } finally {
+                skeleton.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        }
+    );
+
+    it.each([false, true])('applies continuous-section page numbering to an empty explicit-break page (sliced=%s)', (sliced) => {
+        const first = `Cover${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.PAGE_BREAK}${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+        const second = `Question presented${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        const documentModel = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'continuous-section-after-page-break',
+            body: {
+                dataStream: `${first}${second}`,
+                paragraphs: [
+                    { startIndex: 5, paragraphId: 'cover' },
+                    { startIndex: first.length - 2, paragraphId: 'page-boundary' },
+                    { startIndex: first.length + second.length - 2, paragraphId: 'question' },
+                ],
+                sectionBreaks: [
+                    { sectionId: 'cover-section', startIndex: first.length - 1 },
+                    {
+                        sectionId: 'front-matter',
+                        startIndex: first.length + second.length - 1,
+                        sectionType: SectionType.CONTINUOUS,
+                        pageNumberStart: 1,
+                        pageNumberFormat: 'lowerRoman',
+                    },
+                ],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const snapshot = Tools.deepClone(documentModel.getSnapshot());
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, documentModel), localeService);
+        if (sliced) {
+            completeIncrementalLayout(skeleton);
+        } else {
+            skeleton.calculate();
+        }
+        const pages = skeleton.getSkeletonData()!.pages;
+        expect(pages).toHaveLength(2);
+        expect(pages[0]).toMatchObject({ sectionId: 'cover-section', pageNumber: 1 });
+        expect(pages[1]).toMatchObject({ sectionId: 'front-matter', pageNumber: 1, pageNumberFormat: 'lowerRoman' });
+        expect(documentModel.getSnapshot()).toEqual(snapshot);
+        skeleton.dispose();
+        documentModel.dispose();
+        univer.dispose();
+    });
+
+    it.each([
+        { sliced: false, sectionType: SectionType.NEXT_PAGE },
+        { sliced: true, sectionType: SectionType.NEXT_PAGE },
+        { sliced: false, sectionType: SectionType.ODD_PAGE },
+        { sliced: true, sectionType: SectionType.ODD_PAGE },
+    ])('leaves section parity filler pages completely blank ($sectionType, sliced=$sliced)', ({ sliced, sectionType }) => {
+        const first = `First${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+        const second = `Second${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        const documentModel = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'section-page-number-parity',
+            body: {
+                dataStream: `${first}${second}`,
+                paragraphs: [
+                    { startIndex: first.length - 2, paragraphId: 'first-paragraph' },
+                    { startIndex: first.length + second.length - 2, paragraphId: 'second-paragraph' },
+                ],
+                sectionBreaks: [
+                    { sectionId: 'first-section', startIndex: first.length - 1 },
+                    {
+                        sectionId: 'second-section',
+                        startIndex: first.length + second.length - 1,
+                        sectionType,
+                        pageNumberStart: sectionType === SectionType.NEXT_PAGE ? 1 : undefined,
+                    },
+                ],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 400 },
+                evenAndOddHeaders: BooleanNumber.TRUE,
+                defaultHeaderId: 'header',
+                evenPageHeaderId: 'header',
+                defaultFooterId: 'footer',
+                evenPageFooterId: 'footer',
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+            headers: { header: { headerId: 'header', body: { dataStream: 'Header\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'header-p' }] } } },
+            footers: { footer: { footerId: 'footer', body: { dataStream: 'Footer\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'footer-p' }] } } },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, documentModel), localeService);
+
+        if (sliced) {
+            completeIncrementalLayout(skeleton);
+        } else {
+            skeleton.calculate();
+        }
+
+        const pages = skeleton.getSkeletonData()!.pages;
+        expect(pages.map(({ pageNumber }) => pageNumber)).toEqual([1, 2, sectionType === SectionType.NEXT_PAGE ? 1 : 3]);
+        expect(pages[0]).toMatchObject({ headerId: 'header', footerId: 'footer' });
+        expect(pages[2]).toMatchObject({ headerId: 'header', footerId: 'footer' });
+        expect(pages[1].headerId).toBeFalsy();
+        expect(pages[1].footerId).toBeFalsy();
+        expect(pages[1].sections.flatMap((section) => section.columns.flatMap((column) => column.lines))).toHaveLength(0);
+
+        skeleton.dispose();
+        univer.dispose();
+    });
+
+    it.each([{ firstPageNumber: 9, table: false }, { firstPageNumber: 99, table: false }, { firstPageNumber: 99, table: true }])('lays out repeated page fields at $firstPageNumber (table=$table) with per-page geometry and a final page count', ({ firstPageNumber, table }) => {
+        mockCanvasTextMetrics(11, 8);
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        locale.setLocale(LocaleType.EN_US);
+        const T = DataStreamTreeTokenType;
+        const text = 'x \u001F9\u001E z\r\n';
+        const story = table ? `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}\r\n` : text;
+        const offset = table ? 3 : 0;
+        const contentWidth = (String(firstPageNumber).length + 4) * 8;
+        const snapshot: IDocumentData = {
+            id: 'page-fields-layout',
+            tableSource: table
+                ? { table: {
+                    tableId: 'table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: contentWidth } },
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                    tableRows: [{ tableCells: [{}], trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO } }],
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: contentWidth } } }],
+                } }
+                : undefined,
+            body: { dataStream: 'A\rB\r\n', paragraphs: [
+                { paragraphId: 'p1', startIndex: 1 },
+                { paragraphId: 'p2', startIndex: 3, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+            ] },
+            headers: { header: { headerId: 'header', body: {
+                dataStream: story,
+                paragraphs: [...story.matchAll(/\r/g)].map((match, index) => ({ paragraphId: `hp-${index}`, startIndex: match.index })),
+                sectionBreaks: [...story.matchAll(/\n/g)].map((match, index) => ({ sectionId: `hs-${index}`, startIndex: match.index })),
+                tables: table ? [{ tableId: 'table', startIndex: 0, endIndex: story.length - 2 }] : [],
+                customRanges: [{ rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: offset + 2, endIndex: offset + 4, wholeEntity: false, properties: { fieldType: 'PAGE' } }],
+            } } },
+            footers: { footer: { footerId: 'footer', body: {
+                dataStream: '\u001F999\u001E\r\n',
+                paragraphs: [{ paragraphId: 'fp', startIndex: 5 }],
+                customRanges: [{ rangeId: 'count', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 4, wholeEntity: false, properties: { fieldType: 'NUMPAGES' } }],
+            } } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageNumberStart: firstPageNumber,
+                pageSize: { width: contentWidth + 32, height: 400 },
+                marginLeft: 16,
+                marginRight: 16,
+                marginTop: 60,
+                marginBottom: 60,
+                marginHeader: 5,
+                marginFooter: 5,
+                textStyle: { ff: 'Arial', fs: 11 },
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+        };
+        const main = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, snapshot)), locale);
+        const incremental = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, snapshot)), locale);
+        try {
+            main.calculate();
+            const generation = incremental.startIncrementalLayout();
+            let steps = 0;
+            while (!incremental.stepIncrementalLayout(generation, 8, 1).complete) {
+                expect(++steps).toBeLessThan(100);
+            }
+            expect(normalizeSkeleton(incremental.getSkeletonData())).toEqual(normalizeSkeleton(main.getSkeletonData()));
+            const data = main.getSkeletonData()!;
+            expect(data.pages).toHaveLength(2);
+            const pages = data.pages.map((page) => data.skeHeaders.get('header')!.get(page.headerLayoutKey!)!);
+            expect(pages[0]).not.toBe(pages[1]);
+            const textPages = table ? pages.map((page) => [...page.skeTables.values()][0].rows[0].cells[0]) : pages;
+            const lines = textPages.map((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+            expect(lines[0]).toHaveLength(1);
+            expect(lines[1]).toHaveLength(2);
+            const glyphs = textPages.map((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup)))));
+            expect(glyphs[0].find((glyph) => glyph.content === String(firstPageNumber))).toBeDefined();
+            const next = glyphs[1].find((glyph) => glyph.content === String(firstPageNumber + 1))!;
+            expect(next).toBeDefined();
+            expect(next.width).toBeGreaterThan(glyphs[0].find((glyph) => glyph.content === String(firstPageNumber))!.width);
+            expect(main.findNodeByCharIndex(offset + 3, 'header', 1)?.content).toBe(String(firstPageNumber + 1));
+            for (const page of data.pages) {
+                const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey!)!;
+                const contents = footer.sections[0].columns[0].lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content))).join('');
+                expect(contents.replace(/[\u001E\u001F\r]/g, '')).toBe('2');
+            }
+        } finally {
+            main.dispose();
+            incremental.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 0, padding: 0 },
+        { incremental, contextual: false, spaceBefore: 0, lastSpace: 12, height: 64, textTops: [0, 32], borderWidth: 0, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 12, height: 52, textTops: [0, 20], borderWidth: 0, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 8, lastSpace: 12, height: 60, textTops: [8, 28], borderWidth: 0, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: 0 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: 8 },
+        { incremental, contextual: true, spaceBefore: 0, lastSpace: 0, height: 40, textTops: [0, 20], borderWidth: 4, padding: null },
+    ].flatMap((testCase) => (testCase.borderWidth === 4 && testCase.padding === 0 ? [600, 60] : [600])
+        .map((pageHeight) => ({ ...testCase, pageHeight })))))('matches Word cell paragraph spacing (incremental: $incremental, contextual: $contextual, before: $spaceBefore, after: $lastSpace, border: $borderWidth, padding: $padding, page: $pageHeight)', ({ incremental, contextual, spaceBefore, lastSpace, height, textTops, borderWidth, padding, pageHeight }) => {
+        // Protobuf JSON omits numeric zero values in imported margin units.
+        const verticalPadding = padding === null ? JSON.parse('{}') : { v: padding };
+        const T = DataStreamTreeTokenType;
+        const cellStream = `${T.TABLE_CELL_START}A${T.PARAGRAPH}B${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`;
+        const rowStream = `${T.TABLE_ROW_START}${cellStream}${T.TABLE_ROW_END}`;
+        const tableStream = `${T.TABLE_START}${rowStream}${rowStream}${T.TABLE_END}`;
+        const dataStream = `${tableStream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'contextual-table-spacing',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{
+                        startIndex,
+                        paragraphId: `p-${startIndex}`,
+                        styleId: 'List',
+                        paragraphStyle: {
+                            spacingRule: SpacingRule.EXACT,
+                            lineSpacing: 20,
+                            contextualSpacing: contextual ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                            spaceAbove: { v: spaceBefore },
+                            spaceBelow: { v: dataStream[startIndex - 1] === 'A' ? 12 : lastSpace },
+                        },
+                    }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK
+                    ? [{
+                        startIndex,
+                        sectionId: `s-${startIndex}`,
+                    }]
+                    : []),
+                tables: [{ tableId: 'list-table', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                'list-table': {
+                    tableId: 'list-table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    tableRows: [0, 1].map(() => ({
+                        tableCells: [{
+                            borderTop: { width: { v: borderWidth }, color: { rgb: '#000000' } },
+                            borderBottom: { width: { v: borderWidth }, color: { rgb: '#000000' } },
+                        }],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    })),
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    cellMargin: { top: verticalPadding, bottom: verticalPadding, start: { v: 0 }, end: { v: 0 } },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: pageHeight },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
+            const rowHeight = height + borderWidth + (padding ?? 0) * 2;
+            expect(tables.map((table) => ({ height: table.height, rows: table.rows.map((row) => ({ index: row.index, height: row.height })) })))
+                .toEqual(pageHeight === 60
+                    ? [0, 1].map((index) => ({ height: rowHeight + borderWidth, rows: [{ index, height: rowHeight }] }))
+                    : [{ height: rowHeight * 2 + borderWidth, rows: [0, 1].map((index) => ({ index, height: rowHeight })) }]);
+            for (const table of tables) {
+                // Word reserves the outer halves outside the first/last row centreline.
+                expect(table.height).toBe(rowHeight * table.rows.length + borderWidth);
+                expect(table.height).toBeLessThanOrEqual(pageHeight);
+                expect(table.rows.map((row) => row.top)).toEqual(table.rows.map((_, index) => borderWidth / 2 + rowHeight * index));
+            }
+            expect(tables.flatMap((table) => table.rows.map((row) => row.index))).toEqual([0, 1]);
+            for (const row of tables.flatMap((table) => table.rows)) {
+                expect(row.height).toBe(rowHeight);
+                const cell = row.cells[0];
+                expect(cell.height).toBe(height);
+                expect(cell.marginTop).toBe((padding ?? 0) + borderWidth / 2);
+                expect(cell.marginBottom).toBe((padding ?? 0) + borderWidth / 2);
+                const lines = cell.sections[0].columns[0].lines;
+                expect(lines.map((line) => line.top + line.marginTop)).toEqual(textTops);
+                expect(lines.map((line) => line.spaceBelowApply)).toEqual([contextual ? 0 : 12, lastSpace]);
+            }
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true].flatMap((incremental) => [
+        ...[0, 40, 50, 80].map((minimum) => ({ incremental, minimum, repeatHeader: false, lineCount: 4 })),
+        ...[4, 8].map((lineCount) => ({ incremental, minimum: 0, repeatHeader: true, lineCount })),
+    ]))('reserves row minimum and continuation headers when splitting ($incremental/$minimum/$repeatHeader/$lineCount)', ({ incremental, minimum, repeatHeader, lineCount }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const rows = ['Before\r', Array.from({ length: lineCount }, (_, index) => `Line ${index + 1}\r`).join('')];
+        const stream = `${T.TABLE_START}${rows.map((text) => `${T.TABLE_ROW_START}${T.TABLE_CELL_START}${text}${T.SECTION_BREAK}${T.TABLE_CELL_END}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
+        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const univer = new Univer();
+        const model = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'row-start-minimum',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 300, height: 60 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+                paragraphLineGapDefault: 0,
+            },
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH
+                    ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: {
+                        lineSpacing: 20,
+                        spacingRule: SpacingRule.EXACT,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                    } }]
+                    : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
+                tables: [{ tableId: 'minimum', startIndex: 0, endIndex: stream.length }],
+            },
+            tableSource: {
+                minimum: {
+                    tableId: 'minimum',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                    tableRows: rows.map((_, index) => ({
+                        cantSplit: BooleanNumber.FALSE,
+                        repeatHeaderRow: repeatHeader && index === 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                        tableCells: [{}],
+                        trHeight: { val: { v: index === 0 ? 0 : minimum }, hRule: TableRowHeightRule.AT_LEAST },
+                    })),
+                },
+            },
+        });
+        const before = JSON.stringify(model.getSnapshot());
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, model), univer.__getInjector().get(LocaleService));
+        try {
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+            const fragments = skeleton.getSkeletonData()!.pages.flatMap((page, pageIndex) => [...page.skeTables.values()]
+                .flatMap((table) => table.rows.filter((row) => row.index === 1).map((row) => ({ page: pageIndex, height: row.height }))));
+            if (repeatHeader) {
+                expect(fragments).toEqual(Array.from({ length: lineCount / 2 }, (_, page) => ({ page, height: 40 })));
+                const tables = skeleton.getSkeletonData()!.pages.flatMap((page) => [...page.skeTables.values()]);
+                expect(tables).toHaveLength(lineCount / 2);
+                for (const [index, table] of tables.entries()) {
+                    expect(table.rows.map((row) => row.index)).toEqual([0, 1]);
+                    expect(table.height).toBe(60);
+                    if (index > 0) {
+                        expect(table.rows[0].isRepeatRow).toBe(true);
+                    }
+                }
+                const cellText = tables.flatMap((table) => table.rows[1].cells.flatMap((cell) => cell.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content))))))).join('');
+                expect(cellText).toBe(rows[1]);
+            } else {
+                expect(fragments).toEqual(minimum === 50
+                    ? [{ page: 1, height: 60 }, { page: 2, height: 50 }]
+                    : [{ page: 0, height: 40 }, { page: 1, height: Math.min(60, Math.max(40, minimum)) }]);
+            }
+            expect(JSON.stringify(model.getSnapshot())).toBe(before);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it('keeps multi-column table hit-testing and logical caret indices aligned', () => {
+        const T = DataStreamTreeTokenType;
+        const texts = [['East', 'Name', '123456789', 'east@example.test'], ['Bank', 'Other', '987654321', 'bank@example.test']];
+        const stream = `${T.TABLE_START}${texts.map((row) => `${T.TABLE_ROW_START}${row.map((text) => `${T.TABLE_CELL_START}${text}${T.PARAGRAPH}${T.SECTION_BREAK}${T.TABLE_CELL_END}`).join('')}${T.TABLE_ROW_END}`).join('')}${T.TABLE_END}`;
+        const dataStream = `${stream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const widths = [113.4, 94.46666666666664, 151.2, 300.2];
+        const univer = new Univer();
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'multi-column-table-caret',
+            body: {
+                dataStream,
+                paragraphs: Array.from(dataStream).flatMap((token, startIndex) => token === T.PARAGRAPH ? [{ startIndex, paragraphId: `p-${startIndex}`, paragraphStyle: { lineSpacing: 16, spacingRule: SpacingRule.EXACT } }] : []),
+                sectionBreaks: Array.from(dataStream).flatMap((token, startIndex) => token === T.SECTION_BREAK ? [{ startIndex, sectionId: `s-${startIndex}` }] : []),
+                tables: [{ tableId: 'contacts', startIndex: 0, endIndex: stream.length }],
+            },
+            tableSource: {
+                contacts: {
+                    tableId: 'contacts',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: widths.reduce((sum, width) => sum + width, 0) } },
+                    cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 7.2 }, end: { v: 7.2 } },
+                    tableColumns: widths.map((width) => ({ size: { type: TableSizeType.SPECIFIED, width: { v: width } } })),
+                    tableRows: texts.map((row) => ({ tableCells: row.map(() => ({})), trHeight: { val: { v: 16 }, hRule: TableRowHeightRule.EXACT } })),
+                },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 794, height: 1123 }, marginLeft: 53, marginRight: 53, marginTop: 87, marginBottom: 73 },
+        })), univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const table = page.skeTables.get('contacts')!;
+            for (const [rowIndex, row] of table.rows.entries()) {
+                for (const [columnIndex, cell] of row.cells.entries()) {
+                    const section = cell.sections[0];
+                    const column = section.columns[0];
+                    const line = column.lines[0];
+                    const divide = line.divides[0];
+                    const glyph = divide.glyphGroup[1];
+                    const x = page.marginLeft + table.left + cell.left + cell.marginLeft + column.left + divide.left + divide.paddingLeft + glyph.left + glyph.width / 4;
+                    const y = page.marginTop + table.top + row.top + cell.marginTop + section.top + line.top + line.lineHeight / 2;
+                    const hit = skeleton.findNodeByCoord(new Vector2(x, y), PageLayoutType.VERTICAL, 0, 0);
+                    expect(hit?.node === glyph, `cell ${rowIndex},${columnIndex}`).toBe(true);
+                    const position = skeleton.findPositionByGlyph(hit!.node, hit!.segmentPage)!;
+                    expect(skeleton.findCharIndexByPosition({ ...position, isBack: true })).toBe(dataStream.indexOf(texts[rowIndex][columnIndex]) + 1);
+                }
+            }
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it('DOCX golden e2e preserves physical page parity when an even-and-odd section restarts numbering', () => {
+        const first = `First${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+        const second = `Second${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        const documentModel = univer.__getInjector().createInstance(DocumentDataModel, {
+            id: 'section-page-number-parity',
+            body: {
+                dataStream: `${first}${second}`,
+                paragraphs: [
+                    { startIndex: first.length - 2, paragraphId: 'first-paragraph' },
+                    { startIndex: first.length + second.length - 2, paragraphId: 'second-paragraph' },
+                ],
+                sectionBreaks: [
+                    { sectionId: 'first-section', startIndex: first.length - 1 },
+                    {
+                        sectionId: 'second-section',
+                        startIndex: first.length + second.length - 1,
+                        sectionType: SectionType.NEXT_PAGE,
+                        pageNumberStart: 1,
+                        evenAndOddHeaders: 1,
+                    },
+                ],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = DocumentSkeleton.create(univer.__getInjector().createInstance(DocumentViewModel, documentModel), localeService);
+
+        skeleton.calculate();
+
+        expect(skeleton.getSkeletonData()?.pages.map(({ pageNumber }) => pageNumber)).toEqual([1, 2, 1]);
+
+        skeleton.dispose();
+        univer.dispose();
+    });
+
+    it.each([false, true])('breaks the 8-paragraph SimSun grid repro at exact font-size boundaries (incremental: %s)', (incremental) => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        const buildRepro = (usableHeightPt: number, lastFontSize: number) => {
+            const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const paragraphs: IParagraph[] = [];
+            const textRuns = [];
+            let offset = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const end = offset + lines[i].length;
+                paragraphs.push({
+                    startIndex: end,
+                    paragraphId: `p-${i + 1}`,
+                    paragraphStyle: {
+                        lineSpacing: 1,
+                        spacingRule: SpacingRule.AUTO,
+                        snapToGrid: BooleanNumber.TRUE,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                        tabStops: [{ offset: 240 / 0.75, alignment: TabStopAlignment.END }],
+                    },
+                });
+                textRuns.push({
+                    st: offset,
+                    ed: end + 1,
+                    ts: { ff: 'SimSun', fs: i === lines.length - 1 ? lastFontSize : (i % 3 === 0 ? 12 : 9) },
+                });
+                offset = end + 1;
+            }
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs,
+                    textRuns,
+                    sectionBreaks: [{
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'grid-section',
+                        gridType: GridType.LINES,
+                        linePitch: 16.3 / 0.75,
+                    }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300 / 0.75, height: 240 / 0.75 },
+                    marginTop: 30 / 0.75,
+                    marginBottom: (210 - usableHeightPt) / 0.75,
+                    marginLeft: 25 / 0.75,
+                    marginRight: 25 / 0.75,
+                    textStyle: { ff: 'SimSun', fs: 9 },
+                },
+            });
+        };
+
+        try {
+            const cases: ReadonlyArray<readonly [number, number, readonly number[]]> = [
+                [9, 128.05, [7, 1]],
+                [9, 128.1, [8]],
+                [11, 129.35, [7, 1]],
+                [11, 129.4, [8]],
+            ];
+            for (const [lastFontSize, usableHeightPt, expectedPageLines] of cases) {
+                const bed = buildRepro(usableHeightPt, lastFontSize);
+                const skeleton = bed.injector.get(DocumentSkeleton);
+                if (incremental) {
+                    completeIncrementalLayout(skeleton);
+                } else {
+                    skeleton.calculate();
+                }
+                const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                    page.sections.reduce((sum, section) =>
+                        sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                );
+                expect(pageLineCounts).toEqual(expectedPageLines);
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it.each([false, true])('matches Word 1-twip page-fit thresholds for AT_LEAST spacing on a document grid (incremental: %s)', (incremental) => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        interface IAtLeastGridCase {
+            minPt: number;
+            snapToGrid: BooleanNumber;
+            mixedRuns?: boolean;
+            failPt: number;
+            fitPt: number;
+        }
+
+        const buildAtLeastRepro = (usableHeightPt: number, item: IAtLeastGridCase) => {
+            const lines = Array.from({ length: 8 }, (_, index) => `示例项目 ${index + 1}\t${index + 1}`);
+            const dataStream = `${lines.join('\r')}\r\n`;
+            const paragraphs: IParagraph[] = [];
+            const textRuns = [];
+            let offset = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const end = offset + lines[i].length;
+                const isLast = i === lines.length - 1;
+                paragraphs.push({
+                    startIndex: end,
+                    paragraphId: `p-${i + 1}`,
+                    paragraphStyle: {
+                        lineSpacing: isLast ? item.minPt / 0.75 : 1,
+                        spacingRule: isLast ? SpacingRule.AT_LEAST : SpacingRule.AUTO,
+                        snapToGrid: isLast ? item.snapToGrid : BooleanNumber.TRUE,
+                        widowControl: BooleanNumber.FALSE,
+                        spaceAbove: { v: 0 },
+                        spaceBelow: { v: 0 },
+                        tabStops: [{ offset: 240 / 0.75, alignment: TabStopAlignment.END }],
+                    },
+                });
+                if (isLast && item.mixedRuns) {
+                    const splitAt = offset + 3;
+                    textRuns.push(
+                        { st: offset, ed: splitAt, ts: { ff: 'SimSun', fs: 9 } },
+                        { st: splitAt, ed: end + 1, ts: { ff: 'SimSun', fs: 12 } }
+                    );
+                } else {
+                    textRuns.push({
+                        st: offset,
+                        ed: end + 1,
+                        ts: { ff: 'SimSun', fs: isLast ? 9 : (i % 3 === 0 ? 12 : 9) },
+                    });
+                }
+                offset = end + 1;
+            }
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs,
+                    textRuns,
+                    sectionBreaks: [{
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'grid-section',
+                        gridType: GridType.LINES,
+                        linePitch: 16.3 / 0.75,
+                    }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300 / 0.75, height: 240 / 0.75 },
+                    marginTop: 30 / 0.75,
+                    marginBottom: (210 - usableHeightPt) / 0.75,
+                    marginLeft: 25 / 0.75,
+                    marginRight: 25 / 0.75,
+                    textStyle: { ff: 'SimSun', fs: 9 },
+                },
+            });
+        };
+
+        try {
+            const cases: ReadonlyArray<IAtLeastGridCase> = [
+                { minPt: 10, snapToGrid: BooleanNumber.TRUE, failPt: 128.05, fitPt: 128.1 },
+                { minPt: 16, snapToGrid: BooleanNumber.TRUE, failPt: 128.05, fitPt: 128.1 },
+                { minPt: 20, snapToGrid: BooleanNumber.TRUE, failPt: 131.75, fitPt: 131.8 },
+                { minPt: 30, snapToGrid: BooleanNumber.TRUE, failPt: 141.75, fitPt: 141.8 },
+                { minPt: 35, snapToGrid: BooleanNumber.TRUE, failPt: 146.75, fitPt: 146.8 },
+                { minPt: 16, snapToGrid: BooleanNumber.FALSE, failPt: 130.05, fitPt: 130.1 },
+                { minPt: 20, snapToGrid: BooleanNumber.TRUE, mixedRuns: true, failPt: 133.7, fitPt: 133.75 },
+            ];
+            for (const item of cases) {
+                for (const [usableHeightPt, expectedPageLines] of [[item.failPt, [7, 1]], [item.fitPt, [8]]] as const) {
+                    const bed = buildAtLeastRepro(usableHeightPt, item);
+                    const skeleton = bed.injector.get(DocumentSkeleton);
+                    if (incremental) {
+                        completeIncrementalLayout(skeleton);
+                    } else {
+                        skeleton.calculate();
+                    }
+                    const pageLineCounts = skeleton.getSkeletonData()!.pages.map((page) =>
+                        page.sections.reduce((sum, section) =>
+                            sum + section.columns.reduce((colSum, col) => colSum + col.lines.length, 0), 0)
+                    );
+                    expect(pageLineCounts).toEqual(expectedPageLines);
+                }
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it('keeps natural top leading inside the body margin for non-grid multiple auto line spacing', () => {
+        Reflect.set(FontCache, '_context', null);
+        FontCache.invalidateMetrics(() => true);
+        const metrics = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+            font: '',
+            measureText(this: CanvasRenderingContext2D, text: string) {
+                const size = this.font.match(/([\d.]+)(px|pt)/);
+                const em = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 12;
+                return {
+                    width: text.length * em * 0.5,
+                    fontBoundingBoxAscent: em * 220 / 256,
+                    fontBoundingBoxDescent: em * 36 / 256,
+                    actualBoundingBoxAscent: em * 220 / 256,
+                    actualBoundingBoxDescent: em * 36 / 256,
+                };
+            },
+        } as unknown as CanvasRenderingContext2D);
+
+        const buildDoc = (usableHeightPx: number) => {
+            const dataStream = 'First\rSecond\r\n';
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs: [
+                        {
+                            startIndex: 5,
+                            paragraphId: 'p1',
+                            paragraphStyle: { lineSpacing: 1, spacingRule: SpacingRule.AUTO, snapToGrid: BooleanNumber.FALSE },
+                        },
+                        {
+                            startIndex: 12,
+                            paragraphId: 'p2',
+                            paragraphStyle: { lineSpacing: 2, spacingRule: SpacingRule.AUTO, snapToGrid: BooleanNumber.FALSE },
+                        },
+                    ],
+                    textRuns: [{ st: 0, ed: dataStream.length, ts: { ff: 'SimSun', fs: 12 } }],
+                    sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 's1' }],
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 300, height: usableHeightPx + 40 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                    textStyle: { ff: 'SimSun', fs: 12 },
+                },
+            });
+        };
+
+        try {
+            // 12pt SimSun: contentHeight = 16px, normalLineHeight = 20.8px (fontLeading = 4.8px).
+            // Line 1 takes 20.8px; line 2 needs 20.8px (including natural top & bottom leading),
+            // NOT just contentHeight (16px). Threshold is 41.6px.
+            for (const [usableHeightPx, expectedPages] of [[40, 2], [42, 1]] as const) {
+                const bed = buildDoc(usableHeightPx);
+                const skeleton = bed.injector.get(DocumentSkeleton);
+                skeleton.calculate();
+                expect(skeleton.getSkeletonData()!.pages).toHaveLength(expectedPages);
+            }
+        } finally {
+            metrics.mockRestore();
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        }
+    });
+
+    it('moves a short paragraph-anchored wrapped table whole to column 2 after existing column 1 text', () => {
+        mockCanvasTextMetrics();
+        const bed = createUnequalColumnTableTestBed({
+            columnWidths: [100, 160],
+            beforeTable: 'First\rSecond\rThird\rFourth\r',
+            pageHeight: 150,
+            heights: [40, 40],
+            textWrap: TableTextWrapType.WRAP,
+            align: TableAlignmentType.START,
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const [page] = skeleton.getSkeletonData()!.pages;
+        const tables = [...page.skeTables.values()];
+        expect(tables).toHaveLength(1);
+        expect(tables[0].height).toBe(80);
+        expect(tables[0].left).toBeGreaterThanOrEqual(120);
+    });
+
+    it.each([
+        { relativeFromH: ObjectRelativeFromH.PAGE, mode: '15', expectedWidth: 60 },
+        { relativeFromH: ObjectRelativeFromH.MARGIN, mode: '15', expectedWidth: 60 },
+        { relativeFromH: ObjectRelativeFromH.PAGE, mode: '14', expectedWidth: 69 },
+        { relativeFromH: ObjectRelativeFromH.MARGIN, mode: '14', expectedWidth: 69 },
+    ])('uses the section percentage basis for a wrapped table ($relativeFromH, Word mode $mode)', ({ relativeFromH, mode, expectedWidth }) => {
+        mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const dataStream = `${tableStream}\r\n`;
+        const bed = createParagraphLayoutTestBed('', {
+            body: {
+                dataStream,
+                paragraphs: [{ startIndex: tableStream.indexOf('\r'), paragraphId: 'cell-p' }],
+                sectionBreaks: [
+                    { startIndex: tableStream.indexOf('\n'), sectionId: 'cell-s' },
+                    {
+                        startIndex: dataStream.length - 1,
+                        sectionId: 'body-s',
+                        columnProperties: [
+                            { width: 160, paddingEnd: 20 },
+                            { width: 100, paddingEnd: 0 },
+                        ],
+                    },
+                ],
+                tables: [{ tableId: 'wide-float', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                'wide-float': {
+                    tableId: 'wide-float',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.WRAP,
+                    position: {
+                        positionH: { relativeFrom: relativeFromH, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    cellMargin: { start: { v: 5 }, end: { v: 10 } },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 60, u: NumberUnitType.PERCENT } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 100 } } }],
+                    tableRows: [{
+                        tableCells: [{}],
+                        trHeight: { val: { v: 40 }, hRule: TableRowHeightRule.EXACT },
+                    }],
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: mode },
+                pageSize: { width: 320, height: 240 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const table = skeleton.getSkeletonData()!.pages[0].skeTables.get('wide-float')!;
+        expect(table.width).toBeCloseTo(expectedWidth);
+    });
+});
+
+describe('modern heading collapse', () => {
+    it('retains the visible layout until a fold generation fills the viewport, including interrupted reversals', () => {
+        const univer = new Univer();
+        const content = Array.from({ length: 100 }, (_, index) => `Paragraph ${index} fills the document.\r`).join('');
+        const model = createDocumentModelWithStyle(content, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
+        model.getBody()!.paragraphs = [...content.matchAll(/\r/g)].map((match, index) => ({ startIndex: match.index, paragraphId: `paragraph-${index}` }));
+        const paragraphs = model.getBody()!.paragraphs!;
+        paragraphs[40].paragraphStyle = { namedStyleType: NamedStyleType.HEADING_1 };
+        paragraphs[60].paragraphStyle = { namedStyleType: NamedStyleType.HEADING_1 };
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        skeleton.calculate();
+        const baseline = skeleton.getSkeletonData()!;
+        const baselineGeometry = normalizeSkeleton(baseline);
+        const minimumPublicationHeight = baseline.pages[0].height * 0.65;
+        try {
+            for (const collapsed of [true, false, true, false]) {
+                paragraphs[40].headingCollapsed = collapsed;
+                view.reset(model);
+                const previous = skeleton.getSkeletonData();
+                const generation = skeleton.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: paragraphs[40].startIndex,
+                    minimumPublicationHeight,
+                });
+                let published = false;
+                for (let step = 0; step < 150; step++) {
+                    const progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+                    if (!progress.didPublish) {
+                        expect(skeleton.getSkeletonData()).toBe(previous);
+                    } else {
+                        published = true;
+                        expect(progress.anchorReady).toBe(true);
+                        expect(progress.complete).toBe(false);
+                        expect(skeleton.getSkeletonData()!.pages[0].height).toBeGreaterThanOrEqual(minimumPublicationHeight);
+                        expect(skeleton.findNodePositionByCharIndex(paragraphs[60].startIndex - 1)).toBeDefined();
+                        break;
+                    }
+                }
+                expect(published).toBe(true);
+                skeleton.cancelIncrementalLayout(generation);
+            }
+            completeIncrementalLayout(skeleton, paragraphs[40].startIndex);
+            expect(normalizeSkeleton(skeleton.getSkeletonData())).toEqual(baselineGeometry);
+        } finally {
+            skeleton.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('omits folded content from geometry and preserves model offsets (incremental: %s)', (incremental) => {
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        const model = new DocumentDataModel({
+            id: 'fold-layout',
+            documentStyle: { documentFlavor: DocumentFlavor.MODERN, pageSize: { width: 400, height: Number.POSITIVE_INFINITY } },
+            body: {
+                dataStream: 'Parent\rChild\rHidden text\rPeer\rTail\r\n',
+                paragraphs: [
+                    { startIndex: 6, paragraphId: 'parent', headingCollapsed: true, paragraphStyle: { namedStyleType: NamedStyleType.HEADING_1 } },
+                    { startIndex: 12, paragraphId: 'child', headingCollapsed: true, paragraphStyle: { namedStyleType: NamedStyleType.HEADING_2 } },
+                    { startIndex: 24, paragraphId: 'hidden' },
+                    { startIndex: 29, paragraphId: 'peer', paragraphStyle: { namedStyleType: NamedStyleType.HEADING_1 } },
+                    { startIndex: 34, paragraphId: 'tail' },
+                ],
+                sectionBreaks: [{ startIndex: 35, sectionId: 'section' }],
+            },
+        });
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, locale);
+        const layout = () => {
+            if (incremental) {
+                completeIncrementalLayout(skeleton, 6);
+            } else {
+                skeleton.calculate();
+            }
+        };
+        try {
+            layout();
+            const paragraphs = () => skeleton.getSkeletonData()!.pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.map((line) => line.paragraphIndex))));
+            expect(paragraphs()).toEqual([6, 29, 34]);
+            expect(skeleton.findNodePositionByCharIndex(15)).toBeUndefined();
+            expect(skeleton.findNodeByCharIndex(25)?.content).toBe('P');
+            const collapsedHeight = skeleton.getSkeletonData()!.pages[0].height;
+            model.getBody()!.paragraphs![0].headingCollapsed = false;
+            view.reset(model);
+            skeleton.makeDirty(true);
+            layout();
+            expect(paragraphs()).toEqual([6, 12, 29, 34]);
+            expect(skeleton.findNodePositionByCharIndex(15)).toBeUndefined();
+            model.getBody()!.paragraphs![1].headingCollapsed = false;
+            view.reset(model);
+            skeleton.makeDirty(true);
+            layout();
+            expect(paragraphs()).toEqual([6, 12, 24, 29, 34]);
+            expect(skeleton.findNodePositionByCharIndex(15)).toBeDefined();
+            expect(skeleton.getSkeletonData()!.pages[0].height).toBeGreaterThan(collapsedHeight);
+            if (incremental) {
+                model.getBody()!.paragraphs![0].headingCollapsed = true;
+                view.reset(model);
+                const generation = skeleton.startIncrementalLayout({ reason: 'edit', anchor: 6 });
+                skeleton.stepIncrementalLayout(generation, 0, 1);
+                skeleton.cancelIncrementalLayout(generation);
+                completeIncrementalLayout(skeleton, 6);
+                expect(paragraphs()).toEqual([6, 29, 34]);
+            }
+            expect(model.getBody()!.dataStream).toBe('Parent\rChild\rHidden text\rPeer\rTail\r\n');
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('hides whole tables and columns without treating their headings as outer boundaries (%s)', (incremental) => {
+        const T = DataStreamTreeTokenType;
+        const prefix = 'Heading\r';
+        const table = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const columns = `${T.COLUMN_GROUP_START}${T.COLUMN_START}Left\r${T.COLUMN_END}${T.COLUMN_START}Right\r${T.COLUMN_END}${T.COLUMN_GROUP_END}`;
+        const dataStream = `${prefix}${table}\r${columns}Peer\rTail\r\n`;
+        const peerOffset = dataStream.indexOf('Peer');
+        const paragraphs = [...dataStream.matchAll(/\r/g)].map((match, index) => ({
+            startIndex: match.index,
+            paragraphId: `block-p${index}`,
+            headingCollapsed: index === 0,
+            paragraphStyle: match.index === 7 || match.index === peerOffset + 4 || index === 1
+                ? { namedStyleType: NamedStyleType.HEADING_1 }
+                : undefined,
+        }));
+        const model = new DocumentDataModel({
+            id: 'fold-blocks',
+            documentStyle: { documentFlavor: DocumentFlavor.MODERN, pageSize: { width: 400, height: Number.POSITIVE_INFINITY } },
+            body: {
+                dataStream,
+                paragraphs,
+                sectionBreaks: [...dataStream.matchAll(/\n/g)].map((match, index) => ({ startIndex: match.index, sectionId: `block-s${index}` })),
+                tables: [{ tableId: 'table', startIndex: prefix.length, endIndex: prefix.length + table.length }],
+                columnGroups: [{ columnGroupId: 'columns', startIndex: prefix.length + table.length + 1, endIndex: prefix.length + table.length + columns.length, columns: [{ columnId: 'left', widthRatio: 1 }, { columnId: 'right', widthRatio: 1 }] }],
+            },
+            tableSource: { table: {
+                tableId: 'table',
+                align: TableAlignmentType.START,
+                indent: { v: 0 },
+                textWrap: TableTextWrapType.NONE,
+                position: { positionH: { relativeFrom: ObjectRelativeFromH.PAGE }, positionV: { relativeFrom: ObjectRelativeFromV.PAGE } },
+                dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                size: { type: TableSizeType.SPECIFIED, width: { v: 80 } },
+                cellMargin: { top: { v: 0 }, bottom: { v: 0 }, start: { v: 0 }, end: { v: 0 } },
+                tableRows: [{ tableCells: [{}], trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO } }],
+                tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 80 } } }],
+            } },
+        });
+        const univer = new Univer();
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        const layout = () => {
+            if (incremental) {
+                completeIncrementalLayout(skeleton, 7);
+            } else {
+                skeleton.makeDirty(true);
+                skeleton.calculate();
+            }
+        };
+        try {
+            layout();
+            expect(skeleton.getSkeletonData()!.pages.every((page) => page.skeTables.size === 0 && page.skeColumnGroups.size === 0)).toBe(true);
+            expect(skeleton.findNodeByCharIndex(peerOffset)?.content).toBe('P');
+            model.getBody()!.paragraphs![0].headingCollapsed = false;
+            view.reset(model);
+            layout();
+            expect(skeleton.getSkeletonData()!.pages.some((page) => page.skeTables.size === 1)).toBe(true);
+            expect(skeleton.getSkeletonData()!.pages.some((page) => page.skeColumnGroups.size === 1)).toBe(true);
+            expect(model.getBody()!.dataStream).toBe(dataStream);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+        }
+    });
+
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.UNSPECIFIED])('ignores stored folds outside modern mode (%s)', (documentFlavor) => {
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: 'traditional-fold',
+            documentStyle: { documentFlavor, pageSize: { width: 400, height: 600 } },
+            body: { dataStream: 'A\rB\r\n', paragraphs: [
+                { paragraphId: 'a', startIndex: 1, headingCollapsed: true, paragraphStyle: { namedStyleType: NamedStyleType.HEADING_1 } },
+                { paragraphId: 'b', startIndex: 3 },
+            ] },
+        });
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            expect(skeleton.findNodePositionByCharIndex(2)).toBeDefined();
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+});
+
+describe('layout style sharing and incremental rollback', () => {
+    it('shares glyph style objects across body, table cells, and headers while keeping distinct and edited styles isolated', () => {
+        const T = DataStreamTreeTokenType;
+        const rowCount = 12;
+        const bodyPrefix = 'Cell\r'.repeat(4);
+        const cellText = 'Cell\r\n';
+        let tableStream = `${T.TABLE_START}`;
+        const cellParagraphs: Array<{ startIndex: number; paragraphId: string }> = [];
+        const cellSections: Array<{ startIndex: number; sectionId: string }> = [];
+        let boldCellStart = -1;
+        for (let r = 0; r < rowCount; r++) {
+            tableStream += `${T.TABLE_ROW_START}${T.TABLE_CELL_START}`;
+            const contentStart = bodyPrefix.length + tableStream.length;
+            if (r === 5) {
+                boldCellStart = contentStart;
+            }
+            tableStream += cellText;
+            cellParagraphs.push({ startIndex: contentStart + 4, paragraphId: `cell-p-${r}` });
+            cellSections.push({ startIndex: contentStart + 5, sectionId: `cell-s-${r}` });
+            tableStream += `${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        }
+        tableStream += T.TABLE_END;
+        const dataStream = `${bodyPrefix}${tableStream}\r\n`;
+        const bodyParagraphs = Array.from({ length: 4 }, (_, i) => ({ startIndex: (i + 1) * 5 - 1, paragraphId: `body-p-${i}` }));
+
+        const univer = new Univer();
+        const model = new DocumentDataModel({
+            id: 'shared-glyph-style-pool',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 420, height: 900 },
+                marginTop: 40,
+                marginBottom: 40,
+                marginLeft: 40,
+                marginRight: 40,
+                marginHeader: 16,
+                defaultHeaderId: 'h1',
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+            headers: {
+                h1: {
+                    headerId: 'h1',
+                    body: {
+                        dataStream: 'Cell\r\n',
+                        paragraphs: [{ startIndex: 4, paragraphId: 'h1-p0' }],
+                        sectionBreaks: [{ startIndex: 5, sectionId: 'h1-s0' }],
+                    },
+                },
+            },
+            body: {
+                dataStream,
+                paragraphs: [
+                    ...bodyParagraphs,
+                    ...cellParagraphs,
+                    { startIndex: bodyPrefix.length + tableStream.length, paragraphId: 'tail-p' },
+                ],
+                sectionBreaks: [
+                    ...cellSections,
+                    { startIndex: dataStream.length - 1, sectionId: 'body' },
+                ],
+                textRuns: [{ st: boldCellStart, ed: boldCellStart + 4, ts: { fs: 18 } }],
+                tables: [{ tableId: 't1', startIndex: bodyPrefix.length, endIndex: bodyPrefix.length + tableStream.length }],
+            },
+            tableSource: {
+                t1: {
+                    tableId: 't1',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 200 } },
+                    tableRows: Array.from({ length: rowCount }, () => ({
+                        tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 200 } } }],
+                },
+            },
+        });
+        const view = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(view, univer.__getInjector().get(LocaleService));
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const firstPage = data.pages[0];
+            const bodyFirstGlyphs = firstPage.sections[0].columns[0].lines
+                .slice(0, 4)
+                .map((line) => line.divides[0].glyphGroup[0]);
+            const table = firstPage.skeTables.get('t1')!;
+            const defaultCellGlyphs = table.rows
+                .filter((_, index) => index !== 5)
+                .map((row) => row.cells[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0]);
+            const distinctCellGlyph = table.rows[5].cells[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+            const headerPage = [...data.skeHeaders.get('h1')!.values()][0];
+            const headerGlyph = headerPage.sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+
+            expect(new Set(bodyFirstGlyphs.map((glyph) => glyph.fontStyle)).size).toBe(1);
+            expect(new Set(defaultCellGlyphs.map((glyph) => glyph.fontStyle)).size).toBe(1);
+            expect(defaultCellGlyphs[0].fontStyle).toBe(bodyFirstGlyphs[0].fontStyle);
+            expect(headerGlyph.fontStyle).toBe(bodyFirstGlyphs[0].fontStyle);
+            expect(distinctCellGlyph.fontStyle).not.toBe(bodyFirstGlyphs[0].fontStyle);
+            expect(distinctCellGlyph.fontStyle?.fontSize).toBe(18);
+
+            // In-place document style mutation must not reuse stale cached styles on the next pass.
+            model.getSnapshot().documentStyle.textStyle = { ff: 'Arial', fs: 16 };
+            skeleton.makeDirty(true);
+            skeleton.calculate();
+            const updatedBodyGlyph = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+            const updatedCellGlyph = skeleton.getSkeletonData()!.pages[0].skeTables.get('t1')!.rows[0].cells[0].sections[0].columns[0].lines[0].divides[0].glyphGroup[0];
+            expect(updatedBodyGlyph.fontStyle?.fontSize).toBe(16);
+            expect(updatedCellGlyph.fontStyle).toBe(updatedBodyGlyph.fontStyle);
+        } finally {
+            skeleton.dispose();
+            view.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
+    it('matches synchronous layout when an incremental sliced table spans slices and rolls back paragraph configs', () => {
+        const T = DataStreamTreeTokenType;
+        const rowCount = 16;
+        const listId = PresetListType.ORDER_LIST;
+        const bullet = { listType: PresetListType.ORDER_LIST, listId, nestingLevel: 0 };
+        const intro = 'Intro paragraph one\rIntro paragraph two\r';
+        let tableStream = `${T.TABLE_START}`;
+        const cellParagraphs: Array<{
+            startIndex: number;
+            paragraphId: string;
+            bullet?: typeof bullet;
+            paragraphStyle: { spaceBelow: { v: number } };
+        }> = [];
+        const cellSections: Array<{ startIndex: number; sectionId: string }> = [];
+        for (let r = 0; r < rowCount; r++) {
+            tableStream += `${T.TABLE_ROW_START}${T.TABLE_CELL_START}`;
+            const start = intro.length + tableStream.length;
+            const cellBody = `Row ${r} line A\rRow ${r} line B\r\n`;
+            tableStream += cellBody;
+            cellParagraphs.push(
+                { startIndex: start + `Row ${r} line A`.length, paragraphId: `c-${r}-0`, bullet, paragraphStyle: { spaceBelow: { v: 6 } } },
+                { startIndex: start + cellBody.length - 2, paragraphId: `c-${r}-1`, paragraphStyle: { spaceBelow: { v: 4 } } }
+            );
+            cellSections.push({ startIndex: start + cellBody.length - 1, sectionId: `cs-${r}` });
+            tableStream += `${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        }
+        tableStream += T.TABLE_END;
+        const tail = 'After table paragraph\r';
+        const dataStream = `${intro}${tableStream}\r${tail}\n`;
+
+        const createSnapshot = (): IDocumentData => ({
+            id: 'incremental-sliced-table-rollback',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 220 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { ff: 'Arial', fs: 11 },
+            },
+            lists: {
+                [PresetListType.ORDER_LIST]: PRESET_LIST_TYPE[PresetListType.ORDER_LIST],
+            },
+            body: {
+                dataStream,
+                paragraphs: [
+                    { startIndex: 'Intro paragraph one'.length, paragraphId: 'intro-0', bullet, paragraphStyle: { spaceBelow: { v: 10 } } },
+                    { startIndex: intro.length - 1, paragraphId: 'intro-1', paragraphStyle: { spaceBelow: { v: 10 } } },
+                    ...cellParagraphs,
+                    { startIndex: intro.length + tableStream.length, paragraphId: 'table-anchor', bullet, paragraphStyle: { spaceBelow: { v: 8 } } },
+                    { startIndex: intro.length + tableStream.length + tail.length, paragraphId: 'tail-p', bullet, paragraphStyle: { spaceAbove: { v: 12 } } },
+                ],
+                sectionBreaks: [
+                    ...cellSections,
+                    { startIndex: dataStream.length - 1, sectionId: 'body' },
+                ],
+                tables: [{ tableId: 't-slice', startIndex: intro.length, endIndex: intro.length + tableStream.length }],
+            },
+            tableSource: {
+                't-slice': {
+                    tableId: 't-slice',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 240 } },
+                    tableRows: Array.from({ length: rowCount }, () => ({
+                        tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 240 } } }],
+                        trHeight: { val: { v: 0 }, hRule: TableRowHeightRule.AUTO },
+                    })),
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 240 } } }],
+                },
+            },
+        });
+
+        const getLineBulletText = (line: { divides: Array<{ glyphGroup: Array<{ glyphType: GlyphType; content: string }> }> }) =>
+            line.divides[0]?.glyphGroup.find((glyph) => glyph.glyphType === GlyphType.LIST)?.content;
+        const summarizePages = (skeleton: DocumentSkeleton) => skeleton.getSkeletonData()!.pages.map((page) => ({
+            st: page.st,
+            ed: page.ed,
+            lines: page.sections.flatMap((section) =>
+                section.columns.flatMap((column) =>
+                    column.lines.map((line) => ({
+                        paragraphIndex: line.paragraphIndex,
+                        bulletSymbol: getLineBulletText(line),
+                        top: Math.round(line.top * 100) / 100,
+                        lineHeight: Math.round(line.lineHeight * 100) / 100,
+                        spaceBelowApply: Math.round(line.spaceBelowApply * 100) / 100,
+                    }))
+                )
+            ),
+            tables: [...page.skeTables.values()].map((table) => ({
+                top: Math.round(table.top * 100) / 100,
+                height: Math.round(table.height * 100) / 100,
+                rowCount: table.rows.length,
+                rowHeights: table.rows.map((row) => Math.round(row.height * 100) / 100),
+                cellBullets: table.rows.map((row) =>
+                    row.cells[0].sections[0].columns[0].lines.map((line) => getLineBulletText(line))
+                ),
+            })),
+        }));
+
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        const syncModel = new DocumentDataModel(createSnapshot());
+        const syncView = new DocumentViewModel(syncModel);
+        const syncSkeleton = DocumentSkeleton.create(syncView, locale);
+        const incModel = new DocumentDataModel(createSnapshot());
+        const incView = new DocumentViewModel(incModel);
+        const incSkeleton = DocumentSkeleton.create(incView, locale);
+        try {
+            syncSkeleton.calculate();
+
+            const generation = incSkeleton.startIncrementalLayout({ reason: 'initial' });
+            let steps = 0;
+            let progress = incSkeleton.stepIncrementalLayout(generation, 0, 1);
+            while (!progress.complete && steps < 200) {
+                progress = incSkeleton.stepIncrementalLayout(generation, 0, 1);
+                steps++;
+            }
+            expect(progress.complete).toBe(true);
+            expect(steps).toBeGreaterThan(2);
+            expect(incSkeleton.getSkeletonData()!.pages.length).toBeGreaterThan(1);
+            const syncSummary = summarizePages(syncSkeleton);
+            const incSummary = summarizePages(incSkeleton);
+            const syncBodyBullets = syncSummary.flatMap((page) => page.lines.map((line) => line.bulletSymbol)).filter(Boolean);
+            expect(syncBodyBullets.length).toBeGreaterThanOrEqual(2);
+            expect(incSummary).toEqual(syncSummary);
+        } finally {
+            syncSkeleton.dispose();
+            incSkeleton.dispose();
+            syncView.dispose();
+            incView.dispose();
+            syncModel.dispose();
+            incModel.dispose();
+            univer.dispose();
+        }
     });
 });

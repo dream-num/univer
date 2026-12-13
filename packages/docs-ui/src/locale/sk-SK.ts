@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Prilepiť špeciálne',
             title: 'Možnosti prilepenia',
             source: 'Zachovať zdrojové formátovanie',
             destination: 'Prispôsobiť cieľovému formátovaniu',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Zbaliť nástroje',
         },
         layout: {
+            locating: 'Vyhľadáva sa cieľ. Po dokončení jeho rozloženia sa naň automaticky presuniete.',
+            targetMissing: 'Cieľ odkazu sa nenašiel.',
             progress: 'Rozkladá sa dokument…',
+            updating: 'Aktualizuje sa rozloženie…',
+            editedProgress: 'Upravuje sa rozloženie zmeneného dokumentu…',
             recovering: 'Obnovuje sa rozloženie dokumentu…',
         },
         toolbar: {
+            zoom: 'Priblíženie',
+            fullscreen: 'Celá obrazovka',
             font: 'Písmo',
             fontSize: 'Veľkosť písma',
             bold: 'Tučné',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Dolný index',
             superscript: 'Horný index',
             underline: 'Podčiarknutie',
+            underlineStyle: {
+                single: 'Jednoduché',
+                double: 'Dvojité',
+                dotted: 'Bodkované',
+                dashed: 'Čiarkované',
+                heavyDash: 'Hrubé čiarkované',
+                heavyDashDot: 'Hrubé bodkočiarkované',
+                thick: 'Hrubé',
+                wave: 'Vlnité',
+                doubleWave: 'Dvojité vlnité',
+            },
             textColor: {
                 main: 'Farba textu',
             },
@@ -88,11 +106,11 @@ const locale: typeof enUS = {
             pageSetup: 'Nastavenie stránky',
             breaks: 'Zlomy',
             columnBreak: 'Zlom stĺpca',
-            sectionBreakNextPage: 'Zlom sekcie (Nasledujúca strana)',
-            sectionBreakContinuous: 'Zlom sekcie (Priebežný)',
-            sectionBreakNextColumn: 'Zlom sekcie (Nasledujúci stĺpec)',
-            sectionBreakEvenPage: 'Zlom sekcie (Párna strana)',
-            sectionBreakOddPage: 'Zlom sekcie (Nepárna strana)',
+            sectionBreakNextPage: 'Zlom sekcie (nasledujúca strana)',
+            sectionBreakContinuous: 'Zlom sekcie (priebežný)',
+            sectionBreakNextColumn: 'Zlom sekcie (nasledujúci stĺpec)',
+            sectionBreakEvenPage: 'Zlom sekcie (párna strana)',
+            sectionBreakOddPage: 'Zlom sekcie (nepárna strana)',
             heading: {
                 tooltip: 'Nadpis',
                 normal: 'Normálny text',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Odstrániť tabuľku',
         },
         headerFooter: {
+            navigation: 'Navigácia',
+            options: 'Možnosti',
+            position: 'Poloha',
+            refreshFields: 'Aktualizovať polia',
+            pageNumber: 'Číslo strany',
+            currentPage: 'Aktuálna strana',
+            totalPages: 'Celkový počet strán',
+            dateTime: 'Dátum a čas',
+            updateAutomatically: 'Aktualizovať automaticky',
+            insertFailed: 'Dokument sa zmenil alebo ho nemožno upraviť. Zatvorte dialóg a skúste to znova.',
+            goToHeader: 'Prejsť na hlavičku',
+            goToFooter: 'Prejsť na pätu',
+
             linkToPrevious: 'Prepojiť s predchádzajúcim',
             header: 'Hlavička',
             footer: 'Päta',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Nastavenia sekcie',
             },
             paragraphSetting: {
+                wordWrap: 'Povoliť zalamovanie textu v latinke v strede slova',
                 alignment: 'Zarovnanie',
                 indentation: 'Odsadenie',
                 left: 'Vľavo',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Zmenšiť odsadenie',
             defaultTextColor: 'Predvolená farba textu',
             noBackground: 'Bez pozadia',
+        },
+        heading: {
+            collapse: 'Zbaliť',
+            expand: 'Rozbaliť',
         },
         'page-settings': {
             'document-setting': 'Nastavenia dokumentu',

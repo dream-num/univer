@@ -15,17 +15,21 @@
  */
 
 import type { Workbook } from '@univerjs/core';
-import type { Subscription } from 'rxjs';
 import { Disposable, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { ISheetRowFilteredService } from '@univerjs/engine-formula';
-import { getSheetCommandTarget, INTERCEPTOR_POINT, SheetInterceptorService, ZebraCrossingCacheController } from '@univerjs/sheets';
+import {
+    getSheetCommandTarget,
+    SheetInterceptorService,
+    ZebraCrossingCacheController,
+} from '@univerjs/sheets';
 import { filter, switchMap } from 'rxjs';
 import { TableManager } from '../models/table-manager';
 
-export class TableFilterController extends Disposable {
-    private readonly _tableFilteredOutRows = new Map<string, Set<number>>();
+const EMPTY_ROW_SET: ReadonlySet<number> = new Set();
 
-    private _subscription: Subscription | null = null;
+export class TableFilterController extends Disposable {
+    private readonly _tableFilteredOutRows = new Map<string, Map<string, Set<number>>>();
+
     constructor(
         @Inject(TableManager) private _tableManager: TableManager,
         @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
@@ -47,11 +51,14 @@ export class TableFilterController extends Disposable {
     }
 
     initTableHiddenRowIntercept() {
-        this.disposeWithMe(this._sheetInterceptorService.intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+        this.disposeWithMe(this._sheetInterceptorService.interceptRowFiltered({
             // Priority must be higher than sheet filtering, because filtering has no next, and those below filtering will not trigger interceptor
             priority: 100,
+            mayFilterRows: (unitId, subUnitId) => this._getTableFilteredOutRows(unitId, subUnitId).size > 0,
             handler: (filtered, rowLocation, next) => {
-                if (filtered) return true;
+                if (filtered) {
+                    return true;
+                }
                 const isTableFiltered = this._getTableFilteredOutRows(rowLocation.unitId, rowLocation.subUnitId).has(rowLocation.row);
                 return isTableFiltered ? true : next(isTableFiltered);
             },
@@ -59,7 +66,7 @@ export class TableFilterController extends Disposable {
     }
 
     private _initFilteredOutRows() {
-        this._tableManager.tableInitStatus$.pipe(
+        this.disposeWithMe(this._tableManager.tableInitStatus$.pipe(
             filter((initialized) => initialized),
             switchMap(() => {
                 return this._univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET);
@@ -74,13 +81,17 @@ export class TableFilterController extends Disposable {
             }
             const { unitId, subUnitId } = target;
             this._refreshTableFilteredOutRows(unitId, subUnitId);
-        });
+        }));
     }
 
     registerFilterChangeEvent() {
+        this.disposeWithMe(this._tableManager.tableDelete$.subscribe(({ unitId, subUnitId }) => {
+            this._refreshTableFilteredOutRows(unitId, subUnitId);
+            this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, subUnitId);
+        }));
         this.disposeWithMe(
             this._tableManager.tableFilterChanged$.subscribe((event) => {
-                const { unitId, subUnitId, tableId } = event;
+                const { unitId, subUnitId, tableId, oldSubUnitId } = event;
                 const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
                 const worksheet = workbook?.getSheetBySheetId(subUnitId);
                 const table = this._tableManager.getTable(unitId, tableId);
@@ -94,6 +105,10 @@ export class TableFilterController extends Disposable {
                 this._refreshTableFilteredOutRows(unitId, subUnitId);
 
                 this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, subUnitId);
+                if (oldSubUnitId && oldSubUnitId !== subUnitId) {
+                    this._refreshTableFilteredOutRows(unitId, oldSubUnitId);
+                    this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, oldSubUnitId);
+                }
             })
         );
     }
@@ -111,23 +126,25 @@ export class TableFilterController extends Disposable {
             }
         });
 
-        this._tableFilteredOutRows.set(this._getSheetKey(unitId, subUnitId), filteredOutRows);
-    }
-
-    private _getTableFilteredOutRows(unitId: string, subUnitId: string): Set<number> {
-        const key = this._getSheetKey(unitId, subUnitId);
-        if (!this._tableFilteredOutRows.has(key)) {
-            this._refreshTableFilteredOutRows(unitId, subUnitId);
+        let rowsBySubUnit = this._tableFilteredOutRows.get(unitId);
+        if (!rowsBySubUnit) {
+            rowsBySubUnit = new Map();
+            this._tableFilteredOutRows.set(unitId, rowsBySubUnit);
         }
-        return this._tableFilteredOutRows.get(key) ?? new Set();
+        rowsBySubUnit.set(subUnitId, filteredOutRows);
     }
 
-    private _getSheetKey(unitId: string, subUnitId: string): string {
-        return `${unitId}|${subUnitId}`;
+    private _getTableFilteredOutRows(unitId: string, subUnitId: string): ReadonlySet<number> {
+        const rows = this._tableFilteredOutRows.get(unitId)?.get(subUnitId);
+        if (rows) {
+            return rows;
+        }
+        this._refreshTableFilteredOutRows(unitId, subUnitId);
+        return this._tableFilteredOutRows.get(unitId)?.get(subUnitId) ?? EMPTY_ROW_SET;
     }
 
     override dispose(): void {
         super.dispose();
-        this._subscription?.unsubscribe();
+        this._tableFilteredOutRows.clear();
     }
 }

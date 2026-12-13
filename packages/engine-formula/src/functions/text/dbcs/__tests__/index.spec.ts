@@ -14,57 +14,24 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Dbcs } from '../index';
 
-describe('Test dbcs function', () => {
-    const testFunction = new Dbcs(FUNCTION_NAMES_TEXT.DBCS);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null, 'Univer表格シート繁體한국인'], [0, 100, 'abc', 'test', -3, { error: ErrorType.NAME }, null]]],
+        expected: [['1', ' ', '1.23', 'TRUE', 'FALSE', '', 'Univer表格シート繁體한국인'], ['0', '100', 'abc', 'test', '-3', { error: ErrorType.NAME }, '']],
+    },
+    { label: 'Value is array', args: [[['univer']]], expected: 'univer' },
+    { label: 'Value is normal', args: ['abc'], expected: 'abc' },
+];
 
-    describe('Dbcs', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create('abc');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual('ａｂｃ');
-        });
-
-        it('Value is array', () => {
-            const text = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null, 'Univer表格シート繁體한국인'],
-                    [0, '100', 'abc', 'test', -3, ErrorType.NAME, null],
-
-                ]),
-                rowCount: 2,
-                columnCount: 7,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['１', '　', '１．２３', 'ＴＲＵＥ', 'ＦＡＬＳＥ', '', 'Ｕｎｉｖｅｒ表格シート繁體한국인'],
-                ['０', '１００', 'ａｂｃ', 'ｔｅｓｔ', '－３', ErrorType.NAME, ''],
-            ]);
-
-            const text2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['univer'],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual('ｕｎｉｖｅｒ');
-        });
+describe('DBCS', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.DBCS, testCase);
     });
 });

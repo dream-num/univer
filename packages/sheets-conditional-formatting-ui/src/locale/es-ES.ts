@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Detener si es verdadero',
             createRule: 'Crear regla',
             clear: 'Borrar todas las reglas',
             range: 'Aplicar rango',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: 'La condición no puede estar vacía',
             formulaError: 'Fórmula incorrecta',
             rangeError: 'Selección incorrecta',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'El rango está protegido y no tienes permiso para establecer estilos. Para establecer estilos, contacta al creador.',
-            },
         },
     },
 };

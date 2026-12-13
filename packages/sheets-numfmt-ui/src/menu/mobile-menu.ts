@@ -16,23 +16,16 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
+import type { Observable } from 'rxjs';
 import {
     DEFAULT_TEXT_FORMAT_EXCEL,
-    fromCallback,
-    ICommandService,
-    isDefaultFormat,
-    isPatternEqualWithoutDecimal,
-    IUniverInstanceService,
+    getCurrencySymbolByLocale,
     LocaleService,
     RegionService,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
     RangeProtectionPermissionEditPoint,
-    RemoveNumfmtMutation,
-    SetNumfmtMutation,
-    SheetsSelectionsService,
     WorkbookEditablePermission,
     WorksheetEditPermission,
     WorksheetSetCellStylePermission,
@@ -40,25 +33,25 @@ import {
 import {
     AddDecimalCommand,
     CURRENCYFORMAT,
-    DATEFMTLISG,
-    getCurrencySymbolByLocale,
+    getDefaultDateFormat,
     NUMBERFORMAT,
     SetCurrencyCommand,
     SetPercentCommand,
     SubtractDecimalCommand,
 } from '@univerjs/sheets-numfmt';
-import { deriveStateFromActiveSheet$, getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
+import { getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
-import { filter, merge, Observable } from 'rxjs';
+import { combineLatest, distinctUntilChanged, map } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { SetMobileNumfmtCommand } from '../commands/commands/set-mobile-numfmt.command';
 import { MENU_OPTIONS } from './number-format-options';
+import { getCurrentNumfmtPattern$, getNumberFormatLabelKey } from './numfmt-menu-util';
 
 export const MOBILE_NUMFMT_MENU_ID = 'sheet.menu.mobile.numfmt';
 export const MOBILE_CUSTOM_NUMFMT_COMPONENT = 'sheets-numfmt-ui.mobile.custom-format';
 
 export interface IMobileNumberFormatMenuConfig {
     kind: 'number-format';
-    title: LocaleKey;
     commandId: string;
     detailTitle: LocaleKey;
     customTitle: LocaleKey;
@@ -81,8 +74,8 @@ export interface IMobileNumberFormatMenuConfig {
     customPatterns: string[];
 }
 
-export function createMobileNumberFormatMenuConfig(currencySymbol: string): IMobileNumberFormatMenuConfig {
-    const detailOptions: IMobileNumberFormatMenuConfig['detailOptions'] = MENU_OPTIONS(currencySymbol)
+export function createMobileNumberFormatMenuConfig(currencySymbol: string, region?: string): IMobileNumberFormatMenuConfig {
+    const detailOptions: IMobileNumberFormatMenuConfig['detailOptions'] = MENU_OPTIONS(currencySymbol, region)
         .slice(0, -1)
         .map((item) => item === '|'
             ? { divider: true }
@@ -91,7 +84,6 @@ export function createMobileNumberFormatMenuConfig(currencySymbol: string): IMob
 
     return {
         kind: 'number-format',
-        title: 'sheets-numfmt-ui.title',
         commandId: SetMobileNumfmtCommand.id,
         detailTitle: 'sheets-numfmt-ui.moreFmt',
         customTitle: 'sheets-numfmt-ui.customFormat',
@@ -99,7 +91,7 @@ export function createMobileNumberFormatMenuConfig(currencySymbol: string): IMob
         quickOptions: [
             { label: 'sheets-numfmt-ui.percent', commandId: SetPercentCommand.id },
             { label: 'sheets-numfmt-ui.currency', commandId: SetCurrencyCommand.id },
-            { label: 'sheets-numfmt-ui.date', commandId: SetMobileNumfmtCommand.id, value: 'yyyy-mm-dd;@' },
+            { label: 'sheets-numfmt-ui.date', commandId: SetMobileNumfmtCommand.id, value: region ? `${getDefaultDateFormat(region)};@` : 'yyyy-mm-dd;@' },
             {
                 label: 'sheets-numfmt-ui.text',
                 commandId: SetMobileNumfmtCommand.id,
@@ -113,7 +105,6 @@ export function createMobileNumberFormatMenuConfig(currencySymbol: string): IMob
         detailOptions,
         customPatterns: [...new Set([
             ...CURRENCYFORMAT.map((item) => item.suffix(currencySymbol)),
-            ...DATEFMTLISG.map((item) => item.suffix),
             ...NUMBERFORMAT.map((item) => item.suffix),
         ])],
     };
@@ -121,55 +112,20 @@ export function createMobileNumberFormatMenuConfig(currencySymbol: string): IMob
 
 export function FactoryMobileOtherMenuItem(
     accessor: IAccessor
-): IMenuSelectorItem<LocaleKey, string> & { mobileNumberFormat: IMobileNumberFormatMenuConfig } {
-    const univerInstanceService = accessor.get(IUniverInstanceService);
-    const commandService = accessor.get(ICommandService);
+): IMenuSelectorItem<LocaleKey, string> & { mobileNumberFormat: IMobileNumberFormatMenuConfig; mobileNumberFormat$: Observable<IMobileNumberFormatMenuConfig> } {
     const localeService = accessor.get(LocaleService);
     const regionService = accessor.get(RegionService);
-    const selectionManagerService = accessor.get(SheetsSelectionsService);
-    const commandList = [RemoveNumfmtMutation.id, SetNumfmtMutation.id];
-    const value$ = deriveStateFromActiveSheet$(
-        univerInstanceService,
-        '',
-        ({ workbook, worksheet }) => new Observable((subscribe) =>
-            merge(
-                selectionManagerService.selectionMoveEnd$,
-                regionService.currentRegion$,
-                fromCallback(commandService.onCommandExecuted.bind(commandService)).pipe(
-                    filter(([commandInfo]) => commandList.includes(commandInfo.id))
-                )
-            ).subscribe(() => {
-                const selection = selectionManagerService.getCurrentSelections()?.[0];
-                if (!selection) {
-                    return;
-                }
-
-                const { startRow, startColumn } = selection.range;
-                const numfmtValue = workbook.getStyles().get(worksheet.getCell(startRow, startColumn)?.s)?.n;
-                const pattern = numfmtValue?.pattern;
-                const currencySymbol = getCurrencySymbolByLocale(regionService.getCurrentRegion());
-                let value = localeService.t<LocaleKey>('sheets-numfmt-ui.general');
-
-                if (isDefaultFormat(pattern)) {
-                    subscribe.next(value);
-                    return;
-                }
-
-                if (pattern) {
-                    const item = MENU_OPTIONS(currencySymbol)
-                        .filter((option) => typeof option === 'object' && option.pattern)
-                        .find((option) => isPatternEqualWithoutDecimal(
-                            pattern,
-                            (option as { pattern: string }).pattern
-                        ));
-                    value = item && typeof item === 'object' && item.pattern
-                        ? localeService.t<LocaleKey>(item.label)
-                        : localeService.t<LocaleKey>('sheets-numfmt-ui.moreFmt');
-                }
-
-                subscribe.next(value);
-            })
-        )
+    const readConfig = () => createMobileNumberFormatMenuConfig(
+        getCurrencySymbolByLocale(regionService.getCurrentRegion()),
+        regionService.getExplicitRegion()
+    );
+    const value$ = combineLatest([
+        getCurrentNumfmtPattern$(accessor),
+        regionService.currentRegion$,
+        localeService.currentLocale$,
+    ]).pipe(
+        map(([pattern, region]) => localeService.t<LocaleKey>(getNumberFormatLabelKey(pattern, getCurrencySymbolByLocale(region)))),
+        distinctUntilChanged()
     );
 
     return {
@@ -185,8 +141,9 @@ export function FactoryMobileOtherMenuItem(
             worksheetTypes: [WorksheetSetCellStylePermission, WorksheetEditPermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
         }),
-        mobileNumberFormat: createMobileNumberFormatMenuConfig(
-            getCurrencySymbolByLocale(regionService.getCurrentRegion())
-        ),
+        mobileNumberFormat$: regionService.currentRegion$.pipe(map(readConfig)),
+        get mobileNumberFormat() {
+            return readConfig();
+        },
     };
 }

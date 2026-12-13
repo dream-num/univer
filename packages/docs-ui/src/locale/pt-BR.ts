@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Colar especial',
             title: 'Opções de colagem',
             source: 'Manter formatação original',
             destination: 'Usar formatação de destino',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Recolher ferramentas',
         },
         layout: {
+            locating: 'Localizando o destino. Você irá até ele assim que o layout estiver pronto.',
+            targetMissing: 'O destino do link não foi encontrado.',
             progress: 'Formatando o documento…',
+            updating: 'Atualizando o layout…',
+            editedProgress: 'Formatando o documento editado…',
             recovering: 'Restaurando o layout do documento…',
         },
         toolbar: {
+            zoom: 'Zoom',
+            fullscreen: 'Tela cheia',
             font: 'Fonte',
             fontSize: 'Tamanho da fonte',
             bold: 'Negrito',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Subscrito',
             superscript: 'Sobrescrito',
             underline: 'Sublinhado',
+            underlineStyle: {
+                single: 'Simples',
+                double: 'Duplo',
+                dotted: 'Pontilhado',
+                dashed: 'Tracejado',
+                heavyDash: 'Tracejado grosso',
+                heavyDashDot: 'Traço e ponto grosso',
+                thick: 'Grosso',
+                wave: 'Ondulado',
+                doubleWave: 'Ondulado duplo',
+            },
             textColor: {
                 main: 'Cor do texto',
             },
@@ -88,11 +106,11 @@ const locale: typeof enUS = {
             pageSetup: 'Configurar página',
             breaks: 'Quebras',
             columnBreak: 'Quebra de coluna',
-            sectionBreakNextPage: 'Quebra de seção (Próxima página)',
-            sectionBreakContinuous: 'Quebra de seção (Contínua)',
-            sectionBreakNextColumn: 'Quebra de seção (Próxima coluna)',
-            sectionBreakEvenPage: 'Quebra de seção (Página par)',
-            sectionBreakOddPage: 'Quebra de seção (Página ímpar)',
+            sectionBreakNextPage: 'Quebra de seção (próxima página)',
+            sectionBreakContinuous: 'Quebra de seção (contínua)',
+            sectionBreakNextColumn: 'Quebra de seção (próxima coluna)',
+            sectionBreakEvenPage: 'Quebra de seção (página par)',
+            sectionBreakOddPage: 'Quebra de seção (página ímpar)',
             heading: {
                 tooltip: 'Título',
                 normal: 'Texto normal',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Excluir tabela',
         },
         headerFooter: {
+            navigation: 'Navegação',
+            options: 'Opções',
+            position: 'Posição',
+            refreshFields: 'Atualizar campos',
+            pageNumber: 'Número da página',
+            currentPage: 'Página atual',
+            totalPages: 'Total de páginas',
+            dateTime: 'Data e hora',
+            updateAutomatically: 'Atualizar automaticamente',
+            insertFailed: 'O documento mudou ou não pode ser editado. Feche esta caixa de diálogo e tente novamente.',
+            goToHeader: 'Ir para o cabeçalho',
+            goToFooter: 'Ir para o rodapé',
+
             linkToPrevious: 'Vincular ao anterior',
             header: 'Cabeçalho',
             footer: 'Rodapé',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Configurações da seção',
             },
             paragraphSetting: {
+                wordWrap: 'Permitir quebra de texto latino no meio de uma palavra',
                 alignment: 'Alinhamento',
                 indentation: 'Recuo',
                 left: 'Esquerda',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Diminuir recuo',
             defaultTextColor: 'Cor de texto padrão',
             noBackground: 'Sem plano de fundo',
+        },
+        heading: {
+            collapse: 'Recolher',
+            expand: 'Expandir',
         },
         'page-settings': {
             'document-setting': 'Configuração do documento',

@@ -17,13 +17,14 @@
 import type { ImageSourceType } from '../services/image-io/image-io.service';
 import type { IResources } from '../services/resource-manager/type';
 import type { IObjectArrayPrimitiveType, IObjectMatrixPrimitiveType, Nullable } from '../shared';
-import type { BooleanNumber } from '../types/enum';
 import type { DateSystem } from '../types/enum/date-system';
-import type { LocaleType } from '../types/enum/locale-type';
-import type { IDocumentData } from '../types/interfaces';
+import type { SheetTypes } from '../types/enum/sheet-types';
+import type { BooleanNumber } from '../types/enum/text-style';
 import type { ICellCustomRender } from '../types/interfaces/i-cell-custom-render';
+import type { IDocumentData } from '../types/interfaces/i-document-data';
 import type { IStyleData } from '../types/interfaces/i-style-data';
-import { CellValueType } from '../types/enum';
+import type { IWorkbookCalculationSettings } from './calculation-settings';
+import { CellValueType } from '../types/enum/text-style';
 
 /**
  * Snapshot of a workbook.
@@ -53,10 +54,16 @@ export interface IWorkbookData {
     /**
      * Locale of the document.
      */
-    locale: LocaleType;
+    locale: string;
 
     /** Date serial system used by this workbook. Missing values mean Excel 1900. */
     dateSystem?: DateSystem;
+
+    /**
+     * Calculation settings shared by all worksheets in this workbook and persisted in its snapshot.
+     * Optional for compatibility with older snapshots; omitted settings use the defaults with iterative calculation disabled.
+     */
+    calculationSettings?: IWorkbookCalculationSettings;
 
     /**
      * Style references.
@@ -114,6 +121,9 @@ export interface IWorksheetBackgroundImage {
  * Snapshot of a worksheet.
  */
 export interface IWorksheetData {
+    /** Sheet kind. Historical snapshots without this field use SheetTypes.GRID. */
+    type?: SheetTypes;
+
     /**
      * Id of the worksheet. This should be unique and immutable across the lifecycle of the worksheet.
      */
@@ -137,6 +147,8 @@ export interface IWorksheetData {
     rowCount: number;
     columnCount: number;
     zoomRatio: number;
+    /** CHART view mode: omitted historical snapshots use fixed zoom; TRUE continuously fits the primary chart. */
+    zoomToFit?: BooleanNumber;
     scrollTop: number;
     scrollLeft: number;
     defaultColumnWidth: number;
@@ -174,6 +186,10 @@ export interface IWorksheetData {
     /** Image tiled behind the worksheet grid. It is not included when printing. */
     backgroundImage?: IWorksheetBackgroundImage;
 
+    /**
+     * Right-to-left sheet view flag, persisted with the worksheet snapshot for file and collaboration round-trips.
+     * Chart Sheet drawing placement reads it; grid rendering does not currently mirror the sheet.
+     */
     rightToLeft: BooleanNumber;
 
     /**
@@ -598,9 +614,6 @@ export type IColumnStartEndData = [startColumn: number, endColumn: number] | num
  *  row:[0,1],
  *  column:[0,1]
  * }
- *todo
-
- true false 枚举
  * means "A1:B2"
  */
 export interface IRangeArrayData {

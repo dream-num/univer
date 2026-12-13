@@ -23,13 +23,6 @@ import type {
     Nullable,
     Workbook,
 } from '@univerjs/core';
-import type {
-    IInsertSheetMutationParams,
-    IRemoveSheetMutationParams,
-} from '../../basics/interfaces/mutation-interface';
-import type { IUniverSheetsConfig } from '../../config/config';
-import type { LocaleKey } from '../../locale/types';
-import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import {
     cloneWorksheetData,
     CommandType,
@@ -41,6 +34,13 @@ import {
     LocaleService,
     sequenceExecute,
 } from '@univerjs/core';
+import type {
+    IInsertSheetMutationParams,
+    IRemoveSheetMutationParams,
+} from '../../basics/interfaces/mutation-interface';
+import type { IUniverSheetsConfig } from '../../config/config';
+import type { LocaleKey } from '../../locale/types';
+import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import { defaultLargeSheetOperationConfig, SHEETS_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { SheetLazyExecuteScheduleService } from '../../services/lazy-execute-schedule.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
@@ -142,6 +142,7 @@ export interface ICopySheetCommandParams {
 
 export interface ICopySheetCommandInterceptorParams extends ICopySheetCommandParams {
     targetSubUnitId: string;
+    targetSubUnitName: string;
     copyContext: Map<string, unknown>;
 }
 
@@ -205,6 +206,7 @@ function buildCopySheetMutations(
             index: sheetIndex + 1,
             sheet: sheetConfigWithFirstChunk,
             unitId,
+            isCopy: true,
         };
 
         // Remaining mutations will be scheduled for idle execution
@@ -215,6 +217,7 @@ function buildCopySheetMutations(
             index: sheetIndex + 1,
             sheet: config,
             unitId,
+            isCopy: true,
         };
     }
 
@@ -226,7 +229,13 @@ function buildCopySheetMutations(
     const copyContext = new Map<string, unknown>();
     const intercepted = sheetInterceptorService.onCommandExecute({
         id: COPY_SHEET_COMMAND_ID,
-        params: { unitId, subUnitId, targetSubUnitId: config.id, copyContext } satisfies ICopySheetCommandInterceptorParams,
+        params: {
+            unitId,
+            subUnitId,
+            targetSubUnitId: config.id,
+            targetSubUnitName: config.name,
+            copyContext,
+        } satisfies ICopySheetCommandInterceptorParams,
     });
 
     // Redos only include InsertSheetMutation (with first chunk), remaining mutations are scheduled

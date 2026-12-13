@@ -14,8 +14,11 @@
  * limitations under the License.
  */
 
-import type { ICellData, IDocumentData, IRange, Nullable, Worksheet } from '@univerjs/core';
+import type { ICellData, ICellInterceptor, IDocumentData, IRange, Nullable, Worksheet } from '@univerjs/core';
 import { CellValueType, Range, regexp } from '@univerjs/core';
+
+const SPLIT_RANGE_TEXT_INTERCEPTOR_KEY = 'sheets.split-range-text';
+const isSemanticCellInterceptor = (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly;
 
 /**
  * The default delimiter to split the text.
@@ -197,7 +200,12 @@ export function splitRangeText(sheet: Worksheet, range: IRange, delimiter?: Spli
 
     // collect delimiter and text values
     for (let i = startRow; i <= endRow; i++) {
-        const cell = sheet.getCell(i, startColumn);
+        const cell = sheet.getCellWithFilteredInterceptors(
+            i,
+            startColumn,
+            SPLIT_RANGE_TEXT_INTERCEPTOR_KEY,
+            isSemanticCellInterceptor
+        );
         const cellString = cellValueToString(cell);
         textList.push(cellString);
         if (delimiterCounter) {

@@ -14,31 +14,32 @@
  * limitations under the License.
  */
 
-import { Daverage } from './daverage';
-import { Dcount } from './dcount';
-import { Dcounta } from './dcounta';
-import { Dget } from './dget';
-import { Dmax } from './dmax';
-import { Dmin } from './dmin';
-import { Dproduct } from './dproduct';
-import { Dstdev } from './dstdev';
-import { Dstdevp } from './dstdevp';
-import { Dsum } from './dsum';
-import { Dvar } from './dvar';
-import { Dvarp } from './dvarp';
+import type { FunctionDefinition } from '../base-function';
+import { DaverageFunction } from './daverage';
+import { DcountFunction } from './dcount';
+import { DcountaFunction } from './dcounta';
+import { DgetFunction } from './dget';
+import { DmaxFunction } from './dmax';
+import { DminFunction } from './dmin';
+import { DproductFunction } from './dproduct';
+import { DstdevFunction } from './dstdev';
+import { DstdevpFunction } from './dstdevp';
+import { DsumFunction } from './dsum';
+import { DvarFunction } from './dvar';
+import { DvarpFunction } from './dvarp';
 import { FUNCTION_NAMES_DATABASE } from './function-names';
 
-export const functionDatabase = [
-    [Daverage, FUNCTION_NAMES_DATABASE.DAVERAGE],
-    [Dcount, FUNCTION_NAMES_DATABASE.DCOUNT],
-    [Dcounta, FUNCTION_NAMES_DATABASE.DCOUNTA],
-    [Dget, FUNCTION_NAMES_DATABASE.DGET],
-    [Dmax, FUNCTION_NAMES_DATABASE.DMAX],
-    [Dmin, FUNCTION_NAMES_DATABASE.DMIN],
-    [Dproduct, FUNCTION_NAMES_DATABASE.DPRODUCT],
-    [Dstdev, FUNCTION_NAMES_DATABASE.DSTDEV],
-    [Dstdevp, FUNCTION_NAMES_DATABASE.DSTDEVP],
-    [Dsum, FUNCTION_NAMES_DATABASE.DSUM],
-    [Dvar, FUNCTION_NAMES_DATABASE.DVAR],
-    [Dvarp, FUNCTION_NAMES_DATABASE.DVARP],
+export const functionDatabase: FunctionDefinition[] = [
+    [DaverageFunction, FUNCTION_NAMES_DATABASE.DAVERAGE],
+    [DcountFunction, FUNCTION_NAMES_DATABASE.DCOUNT],
+    [DcountaFunction, FUNCTION_NAMES_DATABASE.DCOUNTA],
+    [DgetFunction, FUNCTION_NAMES_DATABASE.DGET],
+    [DmaxFunction, FUNCTION_NAMES_DATABASE.DMAX],
+    [DminFunction, FUNCTION_NAMES_DATABASE.DMIN],
+    [DproductFunction, FUNCTION_NAMES_DATABASE.DPRODUCT],
+    [DstdevFunction, FUNCTION_NAMES_DATABASE.DSTDEV],
+    [DstdevpFunction, FUNCTION_NAMES_DATABASE.DSTDEVP],
+    [DsumFunction, FUNCTION_NAMES_DATABASE.DSUM],
+    [DvarFunction, FUNCTION_NAMES_DATABASE.DVAR],
+    [DvarpFunction, FUNCTION_NAMES_DATABASE.DVARP],
 ];

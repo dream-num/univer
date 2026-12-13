@@ -20,6 +20,7 @@ import {
     AdjustHeightDoubleIcon,
     AdjustWidthDoubleIcon,
     AlignBottomIcon,
+    AlignTextBothIcon,
     AlignTopIcon,
     AllBorderIcon,
     AutoHeightDoubleIcon,
@@ -41,6 +42,8 @@ import {
     DeleteColumnDoubleIcon,
     DeleteIcon,
     DeleteRowDoubleIcon,
+    DistributedAlignIcon,
+    DocPasteOptionsIcon,
     DownBorderDoubleIcon,
     DownloadImageIcon,
     EyeIcon,
@@ -99,6 +102,7 @@ import {
     VerticalIntegrationIcon,
     VerticalTextIcon,
     WriteIcon,
+    ZoomInIcon,
 } from '@univerjs/icons';
 
 export const sheetsUIIcons: IconMap = {
@@ -106,6 +110,7 @@ export const sheetsUIIcons: IconMap = {
     AdjustHeightDoubleIcon,
     AdjustWidthDoubleIcon,
     AlignBottomIcon,
+    AlignTextBothIcon,
     AlignTopIcon,
     AllBorderIcon,
     AutoHeightDoubleIcon,
@@ -127,6 +132,8 @@ export const sheetsUIIcons: IconMap = {
     DeleteColumnDoubleIcon,
     DeleteIcon,
     DeleteRowDoubleIcon,
+    DistributedAlignIcon,
+    DocPasteOptionsIcon,
     DownBorderDoubleIcon,
     DownloadImageIcon,
     EyeIcon,
@@ -185,4 +192,5 @@ export const sheetsUIIcons: IconMap = {
     VerticalIntegrationIcon,
     VerticalTextIcon,
     WriteIcon,
+    ZoomInIcon,
 };

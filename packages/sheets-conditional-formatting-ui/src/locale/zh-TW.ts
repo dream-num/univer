@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: '若為真則停止',
             createRule: '新增規則',
             clear: '清空所有規則',
             range: '應用範圍',
@@ -168,11 +169,6 @@ const locale: typeof enUS = {
             notBlank: '條件不能為空',
             rangeError: '選區錯誤',
             formulaError: '公式錯誤',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: '該範圍已被保護，目前無設定樣式權限。如需設定樣式，請聯絡建立者。 ',
-            },
         },
     },
 };

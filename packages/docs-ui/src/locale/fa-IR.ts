@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'چسباندن ویژه',
             title: 'گزینه‌های چسباندن',
             source: 'حفظ قالب‌بندی مبدأ',
             destination: 'تطبیق با قالب‌بندی مقصد',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'جمع کردن ابزارها',
         },
         layout: {
+            locating: 'در حال یافتن مقصد. پس از آماده شدن صفحه‌آرایی، به آنجا منتقل می‌شوید.',
+            targetMissing: 'مقصد پیوند پیدا نشد.',
             progress: 'در حال صفحه‌آرایی سند…',
+            updating: 'در حال به‌روزرسانی صفحه‌آرایی…',
+            editedProgress: 'در حال صفحه‌آرایی سند ویرایش‌شده…',
             recovering: 'در حال بازیابی صفحه‌آرایی سند…',
         },
         toolbar: {
+            zoom: 'بزرگ‌نمایی',
+            fullscreen: 'تمام‌صفحه',
             font: 'فونت',
             fontSize: 'اندازه فونت',
             bold: 'پررنگ',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'زیرنویس',
             superscript: 'بالانویس',
             underline: 'خط‌کشی',
+            underlineStyle: {
+                single: 'تکی',
+                double: 'دوتایی',
+                dotted: 'نقطه‌چین',
+                dashed: 'خط‌چین',
+                heavyDash: 'خط‌چین ضخیم',
+                heavyDashDot: 'خط و نقطهٔ ضخیم',
+                thick: 'ضخیم',
+                wave: 'موج‌دار',
+                doubleWave: 'موج‌دار دوتایی',
+            },
             textColor: {
                 main: 'رنگ متن',
             },
@@ -82,7 +100,7 @@ const locale: typeof enUS = {
             alignLeft: 'تراز چپ',
             alignCenter: 'تراز وسط',
             alignRight: 'تراز راست',
-            alignJustify: 'توجیه',
+            alignJustify: 'تراز دوطرفه',
             horizontalLine: 'خط افقی',
             headerFooter: 'هدر و فوتر',
             pageSetup: 'تنظیمات صفحه',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'حذف جدول',
         },
         headerFooter: {
+            navigation: 'پیمایش',
+            options: 'گزینه‌ها',
+            position: 'موقعیت',
+            refreshFields: 'به‌روزرسانی فیلدها',
+            pageNumber: 'شماره صفحه',
+            currentPage: 'صفحه فعلی',
+            totalPages: 'تعداد کل صفحات',
+            dateTime: 'تاریخ و زمان',
+            updateAutomatically: 'به‌روزرسانی خودکار',
+            insertFailed: 'سند تغییر کرده یا قابل ویرایش نیست. این پنجره را ببندید و دوباره تلاش کنید.',
+            goToHeader: 'رفتن به سرصفحه',
+            goToFooter: 'رفتن به پاصفحه',
+
             linkToPrevious: 'پیوند به قبلی',
             header: 'هدر',
             footer: 'فوتر',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'تنظیمات بخش',
             },
             paragraphSetting: {
+                wordWrap: 'اجازه شکستن متن لاتین در میانهٔ کلمه',
                 alignment: 'تراز',
                 indentation: 'تورفتگی',
                 left: 'چپ',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'کاهش تورفتگی',
             defaultTextColor: 'رنگ پیش‌فرض متن',
             noBackground: 'بدون پس‌زمینه',
+        },
+        heading: {
+            collapse: 'جمع کردن',
+            expand: 'باز کردن',
         },
         'page-settings': {
             'document-setting': 'تنظیمات سند',

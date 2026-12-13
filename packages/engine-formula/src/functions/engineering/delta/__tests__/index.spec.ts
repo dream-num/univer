@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DeltaFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Delta } from '../index';
 
 describe('Test delta function', () => {
-    const testFunction = new Delta(FUNCTION_NAMES_ENGINEERING.DELTA);
+    let testFunction: InstanceType<typeof DeltaFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.DELTA);
+    });
 
     describe('Delta', () => {
         it('Value is normal number', () => {
@@ -83,7 +89,10 @@ describe('Test delta function', () => {
             });
             const number2 = NumberValueObject.create(4);
             const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0, 0, 0, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, 0, 0, ErrorType.VALUE, 0, ErrorType.NAME],
+            ]);
         });
     });
 });

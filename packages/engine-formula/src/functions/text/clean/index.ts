@@ -14,44 +14,9 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { textCleanup } from '../excel-text-serialization';
 
-export class Clean extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(text: BaseValueObject): BaseValueObject {
-        if (text.isArray()) {
-            const resultArray = (text as ArrayValueObject).mapValue((textObject) => this._handleSingleObject(textObject));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
-        }
-
-        return this._handleSingleObject(text);
-    }
-
-    private _handleSingleObject(text: BaseValueObject): BaseValueObject {
-        if (text.isError() || text.isBoolean() || text.isNumber()) {
-            return text;
-        }
-
-        if (text.isNull()) {
-            return StringValueObject.create('');
-        }
-
-        const textValue = `${text.getValue()}`;
-
-        // eslint-disable-next-line no-control-regex
-        const result = textValue.replace(/[\0-\x1F]/g, '');
-
-        return StringValueObject.create(result);
-    }
-}
+// eslint-disable-next-line no-control-regex
+export const Clean: Ctor<BaseFunction> = textCleanup((text) => text.replace(/[\x00-\x1F\x80-\x9F]/g, ''));

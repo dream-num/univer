@@ -14,29 +14,37 @@
  * limitations under the License.
  */
 
+import type { IWorkbookData, Workbook } from '@univerjs/core';
+import type { IPointerEvent } from '@univerjs/engine-render';
+import { EventSubject, IPermissionService, Univer, UniverInstanceType } from '@univerjs/core';
+import { IRenderManagerService } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
-import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import {
+    INTERCEPTOR_POINT,
+    SheetInterceptorService,
+    SheetSkeletonService,
+    WorkbookEditablePermission,
+    WorksheetEditPermission,
+} from '@univerjs/sheets';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SheetSkeletonManagerService } from '../../services/sheet-skeleton-manager.service';
 import { CellCustomRenderController } from '../cell-custom-render.controller';
 
-function createEventSubject() {
-    const subscribers = new Set<(evt: any) => void>();
+const testUnivers: Univer[] = [];
+afterEach(() => testUnivers.splice(0).forEach((univer) => univer.dispose()));
 
-    return {
-        subscribeEvent: vi.fn((handler: (evt: any) => void) => {
-            subscribers.add(handler);
-            const unsubscribe = vi.fn(() => subscribers.delete(handler));
-
-            return { dispose: unsubscribe, unsubscribe };
-        }),
-        emit: (evt: any) => subscribers.forEach((handler) => handler(evt)),
-    };
-}
-
-function createController(options?: { editable?: boolean; selectionEditable?: boolean }) {
-    const pointerDown$ = createEventSubject();
-    const pointerMove$ = createEventSubject();
+function createController(options?: {
+    editable?: boolean;
+    selectionEditable?: boolean;
+    clearProjectionOnPointerDown?: boolean;
+}) {
+    const univer = new Univer();
+    testUnivers.push(univer);
+    const injector = univer.__getInjector();
+    const pointerDown$ = new EventSubject<IPointerEvent>();
+    const pointerMove$ = new EventSubject<IPointerEvent>();
     const renderA = {
+        drawWith: vi.fn(),
         zIndex: 1,
         isHit: vi.fn(() => true),
         onPointerDown: vi.fn(),
@@ -44,65 +52,94 @@ function createController(options?: { editable?: boolean; selectionEditable?: bo
         onPointerLeave: vi.fn(),
     };
     const renderB = {
+        drawWith: vi.fn(),
         zIndex: 2,
         isHit: vi.fn(() => false),
         onPointerEnter: vi.fn(),
         onPointerLeave: vi.fn(),
     };
-    const cellData = {
-        customRender: [renderB, renderA],
-        selectionProtection: [{ [UnitAction.Edit]: options?.selectionEditable ?? true }],
-    };
-    const worksheet = {
-        getSheetId: vi.fn(() => 'sheet-1'),
-        getMergedCell: vi.fn(() => null),
-        getCell: vi.fn(() => cellData),
-        getComposedCellStyleByCellData: vi.fn(() => ({ fs: 12 })),
-    };
-    const skeleton = {
-        worksheet,
-        getCellIndexByOffset: vi.fn(() => ({ row: 1, column: 2 })),
-        getCellWithCoordByIndex: vi.fn(() => ({ startX: 10, startY: 20 })),
-    };
-    const currentSkeleton$ = new Subject<any>();
     const spreadsheet = {
         onPointerDown$: pointerDown$,
         onPointerMove$: pointerMove$,
     };
     const scene = {
-        getActiveViewportByCoord: vi.fn(() => ({ viewportScrollX: 5, viewportScrollY: 6 })),
-        getAncestorScale: vi.fn(() => ({ scaleX: 2, scaleY: 2 })),
+        onTransformChange$: new EventSubject(),
+        getActiveViewportByCoord: () => ({ viewportScrollX: 0, viewportScrollY: 0 }),
+        getAncestorScale: () => ({ scaleX: 1, scaleY: 1 }),
     };
-    const controller = new CellCustomRenderController(
-        {
-            unitId: 'unit-1',
-            unit: { getActiveSheet: vi.fn(() => worksheet) },
-        } as any,
-        {
-            currentSkeleton$,
-            getCurrentParam: vi.fn(() => ({ skeleton })),
-        } as any,
-        {
-            getRenderUnitById: vi.fn(() => ({ mainComponent: spreadsheet, scene })),
-        } as any,
-        {
-            composePermission: vi.fn(() => [{ value: options?.editable ?? true }]),
-        } as any
-    );
-
-    return { controller, pointerDown$, pointerMove$, renderA, renderB, currentSkeleton$, skeleton, worksheet };
+    injector.add([IRenderManagerService, { useValue: {
+        getRenderUnitById: () => ({ mainComponent: spreadsheet, scene }),
+    } as never }]);
+    injector.add([SheetInterceptorService]);
+    injector.add([SheetSkeletonService]);
+    const interceptors = injector.get(SheetInterceptorService);
+    injector.get(SheetSkeletonService);
+    interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+        handler: (cell, _location, next) => {
+            const displayCell = {
+                ...cell,
+                customRender: [renderB, renderA],
+                selectionProtection: [{ [UnitAction.Edit]: options?.selectionEditable ?? true }],
+            };
+            return next(displayCell);
+        },
+    });
+    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+        id: 'unit-1',
+        sheetOrder: ['sheet-1'],
+        sheets: { 'sheet-1': { id: 'sheet-1', rowCount: 4, columnCount: 4, cellData: { 0: { 0: { v: 10 } } } } },
+    });
+    const context = { unitId: workbook.getUnitId(), unit: workbook, scene };
+    injector.add([SheetSkeletonManagerService, {
+        useFactory: function createSkeletonManager() {
+            return injector.createInstance(SheetSkeletonManagerService, context as never);
+        },
+    }]);
+    const skeletons = injector.get(SheetSkeletonManagerService);
+    skeletons.setCurrent({ sheetId: 'sheet-1' });
+    const skeleton = skeletons.getCurrentSkeleton()!;
+    const permissionService = injector.get(IPermissionService);
+    const workbookPermission = new WorkbookEditablePermission('unit-1');
+    workbookPermission.value = options?.editable ?? true;
+    permissionService.addPermissionPoint(workbookPermission);
+    permissionService.addPermissionPoint(new WorksheetEditPermission('unit-1', 'sheet-1'));
+    if (options?.clearProjectionOnPointerDown) {
+        skeletons.setProjection('sheet-1', { isRowFiltered: (row) => row === 0, getCell: () => undefined });
+        pointerDown$.subscribeEvent(() => skeletons.setProjection('sheet-1', undefined));
+    }
+    injector.add([CellCustomRenderController, {
+        useFactory: function createRenderController() {
+            return injector.createInstance(CellCustomRenderController, context as never);
+        },
+    }]);
+    return {
+        injector,
+        pointerDown$,
+        pointerMove$,
+        renderA,
+        renderB,
+        skeletons,
+        event: {
+            offsetX: skeleton.rowHeaderWidth + 5,
+            offsetY: skeleton.columnHeaderHeight + 5,
+        } as IPointerEvent,
+    };
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe('CellCustomRenderController', () => {
     it('dispatches pointer events to hit custom renderers when sheet and cell are editable', async () => {
-        const { controller, pointerDown$, pointerMove$, renderA, renderB } = createController();
+        vi.useFakeTimers();
+        const { injector, pointerDown$, pointerMove$, renderA, renderB, event } = createController();
+        const controller = injector.get(CellCustomRenderController);
 
-        pointerDown$.emit({ offsetX: 20, offsetY: 30 });
-        pointerMove$.emit({ offsetX: 20, offsetY: 30 });
-        await new Promise((resolve) => setTimeout(resolve, 35));
+        pointerDown$.emitEvent(event);
+        pointerMove$.emitEvent(event);
+        await vi.advanceTimersByTimeAsync(35);
         renderA.isHit.mockReturnValue(false);
-        pointerMove$.emit({ offsetX: 200, offsetY: 300 });
-        await new Promise((resolve) => setTimeout(resolve, 35));
+        pointerMove$.emitEvent(event);
+        await vi.advanceTimersByTimeAsync(35);
 
         expect(renderA.onPointerDown).toHaveBeenCalled();
         expect(renderA.onPointerEnter).toHaveBeenCalled();
@@ -114,13 +151,35 @@ describe('CellCustomRenderController', () => {
 
     it('does not dispatch pointer down when workbook or protected cell is not editable', () => {
         const nonEditable = createController({ editable: false });
-        nonEditable.pointerDown$.emit({ offsetX: 20, offsetY: 30 });
+        nonEditable.injector.get(CellCustomRenderController);
+        nonEditable.pointerDown$.emitEvent(nonEditable.event);
         expect(nonEditable.renderA.onPointerDown).not.toHaveBeenCalled();
-        nonEditable.controller.dispose();
 
         const protectedCell = createController({ selectionEditable: false });
-        protectedCell.pointerDown$.emit({ offsetX: 20, offsetY: 30 });
+        protectedCell.injector.get(CellCustomRenderController);
+        protectedCell.pointerDown$.emitEvent(protectedCell.event);
         expect(protectedCell.renderA.onPointerDown).not.toHaveBeenCalled();
-        protectedCell.controller.dispose();
+    });
+
+    it('uses the pane display data for custom renderer hit testing and pointer callbacks', () => {
+        const bed = createController();
+        const skeleton = bed.skeletons.getCurrentSkeleton()!;
+        bed.skeletons.setProjection('sheet-1', {
+            isRowFiltered: () => false,
+            getCell: (row, col) => ({ ...skeleton.worksheet.getCell(row, col), v: 25 }),
+        });
+        bed.injector.get(CellCustomRenderController);
+        bed.pointerDown$.emitEvent(bed.event);
+        expect(bed.renderA.isHit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ data: expect.objectContaining({ v: 25 }) }));
+        expect(bed.renderA.onPointerDown).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ v: 25 }) }), bed.event);
+    });
+
+    it('uses the live skeleton when an earlier pointer handler clears the display projection', () => {
+        const bed = createController({ clearProjectionOnPointerDown: true });
+        bed.injector.get(CellCustomRenderController);
+        expect(bed.skeletons.hasProjection('sheet-1')).toBe(true);
+        expect(() => bed.pointerDown$.emitEvent(bed.event)).not.toThrow();
+        expect(bed.skeletons.hasProjection('sheet-1')).toBe(false);
+        expect(bed.renderA.onPointerDown).toHaveBeenCalledWith(expect.objectContaining({ row: 0, col: 0 }), bed.event);
     });
 });

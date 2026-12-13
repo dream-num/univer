@@ -26,11 +26,24 @@ function isStringArray(value: unknown): value is string[] {
     return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-function isSnapshotComment(value: unknown, allowChildren = true): value is IThreadComment {
+// Repair legacy JSON before validation. A malformed file ID must not hide the rest of its thread.
+function normalizeSnapshotFields(comment: Record<string, unknown>) {
+    if (typeof comment.dT !== 'string') {
+        comment.dT = '';
+    }
+    if (comment.attachments !== undefined) {
+        comment.attachments = Array.isArray(comment.attachments)
+            ? comment.attachments.filter((id) => typeof id === 'string' && id.trim())
+            : [];
+    }
+}
+
+function parseSnapshotComment(value: unknown, allowChildren = true): value is IThreadComment {
     if (!value || typeof value !== 'object') {
         return false;
     }
     const comment = value as Record<string, unknown>;
+    normalizeSnapshotFields(comment);
     return typeof comment.id === 'string'
         && comment.id.length > 0
         && typeof comment.threadId === 'string'
@@ -38,11 +51,10 @@ function isSnapshotComment(value: unknown, allowChildren = true): value is IThre
         && (typeof comment.ref === 'string' || (!allowChildren && comment.ref === undefined))
         && (comment.authorName === undefined || typeof comment.authorName === 'string')
         && (comment.text === undefined || isThreadCommentDocumentBody(comment.text))
-        && (comment.attachments === undefined || isStringArray(comment.attachments))
         && (comment.mentions === undefined || isStringArray(comment.mentions))
         && (!allowChildren || comment.children === undefined || (
             Array.isArray(comment.children)
-            && comment.children.every((child) => isSnapshotComment(child, false))
+            && comment.children.every((child) => parseSnapshotComment(child, false))
         ));
 }
 
@@ -80,7 +92,7 @@ export function createThreadCommentResourceHook(
                 }
                 return Object.fromEntries(Object.entries(value).flatMap(([subUnitId, comments]) => (
                     Array.isArray(comments)
-                        ? [[subUnitId, comments.filter((comment) => isSnapshotComment(comment))]]
+                        ? [[subUnitId, comments.filter((comment) => parseSnapshotComment(comment))]]
                         : []
                 )));
             } catch {

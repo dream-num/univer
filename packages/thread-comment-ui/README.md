@@ -8,9 +8,9 @@
 
 ## Package Overview
 
-| Package | UMD global | CSS | Locales | Facade entry |
-| --- | --- | :---: | :---: | :---: |
-| `@univerjs/thread-comment-ui` | `UniverThreadCommentUi` | Yes | Yes | No |
+| Package | UMD global | CSS | Locales | Facade entry | Worker entry |
+| --- | --- | :---: | :---: | :---: | :---: |
+| `@univerjs/thread-comment-ui` | `UniverThreadCommentUi` | Yes | Yes | No | No |
 
 ## Installation
 
@@ -20,9 +20,9 @@ pnpm add @univerjs/thread-comment-ui
 npm install @univerjs/thread-comment-ui
 ```
 
-Keep all `@univerjs/*` packages on the same version.
-
 ## Usage
+
+Start with the [integration setup](https://docs.univer.ai/) for your document type, including its required plugins, styles, and locale resources. The snippet below assumes that setup is complete.
 
 ```ts
 import '@univerjs/thread-comment-ui/lib/index.css';
@@ -37,6 +37,10 @@ univer.registerPlugin(UniverThreadCommentUIPlugin);
 ## Integration Notes
 
 Product-specific packages such as `@univerjs/sheets-thread-comment-ui` and `@univerjs/docs-thread-comment-ui` build on this shared UI layer.
+
+Register optional host components with `univerAPI.registerComponent` before opening a comment view. `THREAD_COMMENT_EDITOR_TOOLS_COMPONENT` supplies the default editor with draft attachment selection, pending-upload state, and text insertion at its caret. It also works when a host editor forwards its props and reply ref to `ThreadCommentEditor`. `THREAD_COMMENT_ITEM_FOOTER_COMPONENT` renders below each saved root or reply and receives its IDs, attachment resource IDs, resolution state, and reply permission. A footer can query viewer-specific reactions through the thread-comment Facade and refresh when `CommentReactionsChanged` identifies its row.
+
+Register `THREAD_COMMENT_LINK_COMPONENT` with a component that accepts `IThreadCommentLinkProps` to render inline links in saved comments and their reply previews. The component receives the original URL, its visible label and the IDs of the source comment, thread, unit and subunit. It can resolve a file name for the current reader and should stop link clicks from activating the comment. The default view renders explicit hyperlinks and leaves plain URLs as text. Hosts can use `findCommentLinks(text)` on pasted plain text to match the same HTTP and HTTPS URLs. Each match gives the original URL and its UTF-16 slice boundaries, with an exclusive end.
 
 ## Resources
 

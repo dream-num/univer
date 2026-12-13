@@ -17,14 +17,16 @@
 import type { IGroupBaseBound, ITransformState } from '@univerjs/core';
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ICellOverGridPosition } from '@univerjs/sheets';
+import { DrawingTypeEnum } from '@univerjs/core';
+import { getGroupState, getTransformBoundingBox, precisionTo } from '@univerjs/engine-render';
+import { convertPositionSheetOverGridToAbsolute } from '@univerjs/sheets';
 import type {
     ISheetDrawing,
     ISheetDrawingPosition,
     ISheetFloatDom,
     ISheetImage,
 } from './sheet-drawing.service';
-import { convertPositionCellToSheetOverGrid, convertPositionSheetOverGridToAbsolute } from '@univerjs/sheets';
-import { transformToAxisAlignPosition, transformToDrawingPosition } from '../basics/transform-position';
+import { isDrawingAxisSwapped, transformToAxisAlignPosition, transformToDrawingPosition } from '../basics/transform-position';
 import {
     SheetDrawingAnchorType,
 } from './sheet-drawing.service';
@@ -35,11 +37,11 @@ import {
 export interface ISheetDrawingOneCellPlacement {
     /** Placement discriminator. */
     kind: SheetDrawingAnchorType.Position;
-    /** Zero-based anchor cell and pixel offsets from its top-left corner. */
+    /** Start marker of the Excel-aligned rectangle, with zero-based cell coordinates. */
     from: ICellOverGridPosition;
-    /** Drawing width in pixels. */
+    /** Fixed, unrotated drawing width in pixels. */
     width: number;
-    /** Drawing height in pixels. */
+    /** Fixed, unrotated drawing height in pixels. */
     height: number;
 }
 
@@ -49,9 +51,9 @@ export interface ISheetDrawingOneCellPlacement {
 export interface ISheetDrawingTwoCellPlacement {
     /** Placement discriminator. */
     kind: SheetDrawingAnchorType.Both;
-    /** Zero-based start cell and pixel offsets. */
+    /** Start marker of the Excel-aligned rectangle, with zero-based cell coordinates. */
     from: ICellOverGridPosition;
-    /** Zero-based end cell and pixel offsets. */
+    /** End marker of the Excel-aligned rectangle, with zero-based cell coordinates. */
     to: ICellOverGridPosition;
 }
 
@@ -95,7 +97,89 @@ export interface ISheetDrawingPlacementByBounds {
  */
 export type ISheetDrawingPlacementInput = ISheetDrawingPlacement | ISheetDrawingPlacementByBounds;
 
-export function getSheetDrawingPlacement(drawing: ISheetDrawing): ISheetDrawingPlacement {
+const PLACEMENT_ERROR = {
+    CELL_INVALID: 'SHEET_DRAWING_PLACEMENT_CELL_INVALID',
+    EXTENT_INVALID: 'SHEET_DRAWING_PLACEMENT_EXTENT_INVALID',
+    KIND_INVALID: 'SHEET_DRAWING_PLACEMENT_KIND_INVALID',
+    POSITION_INVALID: 'SHEET_DRAWING_PLACEMENT_POSITION_INVALID',
+} as const;
+
+interface ISheetDrawingPlacementFailure {
+    ok: false;
+    reason: typeof PLACEMENT_ERROR[keyof typeof PLACEMENT_ERROR];
+    details?: Record<string, unknown>;
+}
+
+type SheetDrawingPlacementRefreshResult = { ok: true; drawing: ISheetDrawing } | ISheetDrawingPlacementFailure;
+
+export function getSheetDrawingPositionAnchorField(drawing: ISheetDrawing): 'axisAlignSheetTransform' | 'sheetTransform' {
+    const axis = drawing.axisAlignSheetTransform;
+    const from = axis?.from;
+    if (!from || validateCellPosition(from)) return 'sheetTransform';
+    // Old snapshots could retain a corrupt axis cache with an invalid
+    // endpoint and a negative offset in the sheet interior (#5842).
+    if (axis.to && validateCellPosition(axis.to)
+        && ((from.row > 0 && from.rowOffset < 0) || (from.column > 0 && from.columnOffset < 0))) {
+        return 'sheetTransform';
+    }
+    return 'axisAlignSheetTransform';
+}
+
+function getAxisAlignedDrawingPosition(drawing: ISheetDrawing, usesImportedMarkers = false): ISheetDrawingPosition | undefined {
+    if (usesImportedMarkers) {
+        return drawing.axisAlignSheetTransform ?? drawing.sheetTransform;
+    }
+    if (drawing.anchorType === SheetDrawingAnchorType.Both || getSheetDrawingPositionAnchorField(drawing) === 'axisAlignSheetTransform') {
+        return drawing.axisAlignSheetTransform;
+    }
+}
+
+/** Reconstruct the unrotated coordinates expected by legacy drawing APIs. */
+export function getLegacySheetDrawingPosition(drawing: ISheetDrawing, skeleton: SpreadsheetSkeleton): ISheetDrawingPosition {
+    const transform = getSheetDrawingTransformWithOrientation(drawing);
+    const position = transformToDrawingPosition(transform, skeleton);
+    const anchorType = drawing.anchorType ?? SheetDrawingAnchorType.Position;
+    if (anchorType !== SheetDrawingAnchorType.None && !isDrawingAxisSwapped(transform.angle)) {
+        const anchor = drawing.axisAlignSheetTransform;
+        if (anchor?.from) position.from = { ...anchor.from };
+        if (anchorType === SheetDrawingAnchorType.Both && anchor?.to) position.to = { ...anchor.to };
+    }
+    return position;
+}
+
+/** Whether a drawing's geometry is anchored to worksheet cells rather than absolute or group-relative coordinates. */
+export function isCellAnchoredSheetDrawing(
+    drawing: Pick<ISheetDrawing, 'groupId' | 'anchorType'>
+): boolean {
+    return !drawing.groupId && drawing.anchorType !== SheetDrawingAnchorType.None;
+}
+
+/** Convert old position and orientation fields at the drawing model boundary. */
+export function normalizeSheetDrawing<T extends ISheetDrawing>(drawing: T, skeleton?: SpreadsheetSkeleton): T {
+    const { sheetTransform, axisAlignSheetTransform, ...model } = drawing;
+    const axisHasOrientation = axisAlignSheetTransform && Object.keys(axisAlignSheetTransform).some((key) => key !== 'from' && key !== 'to');
+    if (!sheetTransform && !axisHasOrientation) return drawing;
+
+    const transform = getSheetDrawingTransformWithOrientation(drawing);
+    if (skeleton && isCellAnchoredSheetDrawing(drawing)) {
+        const result = tryRefreshSheetDrawingPlacement({ ...drawing, transform }, skeleton);
+        if (!result.ok) return drawing;
+        return {
+            ...model,
+            transform: result.drawing.transform,
+            axisAlignSheetTransform: result.drawing.axisAlignSheetTransform,
+        } as T;
+    }
+
+    const markers = axisAlignSheetTransform ?? sheetTransform;
+    if (!markers || (!axisAlignSheetTransform && isCellAnchoredSheetDrawing(drawing))) {
+        // The sheet may not have installed its layout yet.
+        return { ...drawing, transform };
+    }
+    return { ...model, transform, axisAlignSheetTransform: { from: markers.from, to: markers.to } } as T;
+}
+
+export function getSheetDrawingPlacement(drawing: ISheetDrawing, skeleton?: SpreadsheetSkeleton): ISheetDrawingPlacement {
     const anchorType = drawing.anchorType ?? SheetDrawingAnchorType.Position;
     if (anchorType === SheetDrawingAnchorType.None) {
         return {
@@ -107,19 +191,21 @@ export function getSheetDrawingPlacement(drawing: ISheetDrawing): ISheetDrawingP
         };
     }
 
+    const current = skeleton && !getAxisAlignedDrawingPosition(drawing) ? normalizeSheetDrawing(drawing, skeleton) : drawing;
+    const position = getAxisAlignedDrawingPosition(current) ?? current.sheetTransform ?? current.axisAlignSheetTransform;
     if (anchorType === SheetDrawingAnchorType.Both) {
         return {
             kind: SheetDrawingAnchorType.Both,
-            from: { ...drawing.sheetTransform.from },
-            to: { ...drawing.sheetTransform.to },
+            from: { ...position.from },
+            to: { ...position.to },
         };
     }
 
     return {
         kind: SheetDrawingAnchorType.Position,
-        from: { ...drawing.sheetTransform.from },
-        width: drawing.transform?.width ?? 0,
-        height: drawing.transform?.height ?? 0,
+        from: { ...position.from },
+        width: current.transform?.width ?? 0,
+        height: current.transform?.height ?? 0,
     };
 }
 
@@ -143,17 +229,160 @@ export function applySheetDrawingPlacement(
     input: ISheetDrawingPlacementInput,
     skeleton?: SpreadsheetSkeleton
 ): ISheetDrawing {
-    const placement = normalizeSheetDrawingPlacement(input, skeleton);
+    const requiresArea = requiresDrawingArea(drawing);
+    const placement = normalizePlacement(input, skeleton, requiresArea);
 
-    if (placement.kind === SheetDrawingAnchorType.None) {
-        const transform = withExistingTransform(drawing.transform, placement);
-        const sheetTransform = absoluteSheetTransform(placement, drawing.sheetTransform);
-        return {
+    return resolveSheetDrawingPlacement(drawing, placement, skeleton, !('bounds' in input));
+}
+
+/** Place a batch at the logical start corner of a Chart Sheet, preserving its relative geometry. */
+export function transformDrawingsToChartSheet(
+    drawings: readonly ISheetDrawing[],
+    chartSheetBounds: IGroupBaseBound,
+    rightToLeft: boolean
+): ISheetDrawing[] | null {
+    if (validateBounds(chartSheetBounds, true)) {
+        return null;
+    }
+    if (!drawings.length) {
+        return [];
+    }
+    const bounds: IGroupBaseBound[] = [];
+    for (const drawing of drawings) {
+        const state = drawing.transform;
+        if (!state || validateBounds(state as IGroupBaseBound, requiresDrawingArea(drawing))
+            || [state.angle, state.skewX, state.skewY, state.scaleX, state.scaleY]
+                .some((value) => value !== undefined && !Number.isFinite(value))) {
+            return null;
+        }
+        bounds.push(getTransformBoundingBox(state));
+    }
+    const group = getGroupState(0, 0, bounds);
+    const scale = Math.min(1, group.width ? chartSheetBounds.width / group.width : 1, group.height ? chartSheetBounds.height / group.height : 1);
+    const left = rightToLeft ? chartSheetBounds.left + chartSheetBounds.width - group.width * scale : chartSheetBounds.left;
+    return drawings.map((drawing) => applySheetDrawingPlacement(drawing, {
+        kind: SheetDrawingAnchorType.None,
+        left: left + (drawing.transform!.left! - group.left) * scale,
+        top: chartSheetBounds.top + (drawing.transform!.top! - group.top) * scale,
+        width: drawing.transform!.width! * scale,
+        height: drawing.transform!.height! * scale,
+    }));
+}
+
+/** Refresh layout-derived geometry without changing the drawing's anchor semantics. */
+export function refreshSheetDrawingPlacement(drawing: ISheetDrawing, skeleton: SpreadsheetSkeleton): ISheetDrawing {
+    const result = tryRefreshSheetDrawingPlacement(drawing, skeleton);
+    if (!result.ok) {
+        throw createPlacementError(result);
+    }
+    return result.drawing;
+}
+
+/** Validate authoritative markers; a one-cell endpoint can be rebuilt from its fixed extent. */
+export function validateSheetDrawingPlacement(drawing: ISheetDrawing): ISheetDrawingPlacementFailure | undefined {
+    if (!drawing || typeof drawing !== 'object') {
+        return { ok: false, reason: PLACEMENT_ERROR.KIND_INVALID };
+    }
+    if (!isCellAnchoredSheetDrawing(drawing)) {
+        return;
+    }
+    const anchorType = drawing.anchorType ?? SheetDrawingAnchorType.Position;
+    if (anchorType !== SheetDrawingAnchorType.Position && anchorType !== SheetDrawingAnchorType.Both) {
+        return { ok: false, reason: PLACEMENT_ERROR.KIND_INVALID };
+    }
+    if (anchorType === SheetDrawingAnchorType.Position) {
+        return validateCellPosition(drawing[getSheetDrawingPositionAnchorField(drawing)]?.from)
+            ?? validateExtent(drawing.transform?.width ?? 0, drawing.transform?.height ?? 0, requiresDrawingArea(drawing));
+    }
+    const markers = drawing.axisAlignSheetTransform ?? drawing.sheetTransform;
+    return validateCellPosition(markers?.from) ?? validateCellPosition(markers?.to);
+}
+
+/** Expected snapshot errors are results; unexpected calculation failures are caught by the task owner. */
+export function tryRefreshSheetDrawingPlacement(drawing: ISheetDrawing, skeleton: SpreadsheetSkeleton): SheetDrawingPlacementRefreshResult {
+    const deriveFixedExtent = drawing && (drawing.anchorType ?? SheetDrawingAnchorType.Position) === SheetDrawingAnchorType.Position && isUnprojectedImage(drawing);
+    const failure = validateSheetDrawingPlacement(deriveFixedExtent ? { ...drawing, anchorType: SheetDrawingAnchorType.Both } : drawing);
+    if (failure) {
+        return failure;
+    }
+    if (!isCellAnchoredSheetDrawing(drawing)) {
+        return { ok: true, drawing };
+    }
+
+    const resolvesBoth = deriveFixedExtent || drawing.anchorType === SheetDrawingAnchorType.Both;
+    const axisAnchor = getAxisAlignedDrawingPosition(drawing, resolvesBoth && isUnprojectedImage(drawing));
+    const anchor = axisAnchor ?? drawing.sheetTransform!;
+    const placement = resolvesBoth
+        ? { kind: SheetDrawingAnchorType.Both as const, from: anchor.from, to: anchor.to }
+        : {
+            kind: SheetDrawingAnchorType.Position as const,
+            from: anchor.from,
+            width: drawing.transform?.width ?? 0,
+            height: drawing.transform?.height ?? 0,
+        };
+    const resolved = resolveSheetDrawingPlacement(drawing, placement, skeleton, Boolean(axisAnchor));
+    // A valid two-cell drawing can temporarily collapse when its cells are hidden.
+    const extentFailure = validateExtent(resolved.transform?.width ?? 0, resolved.transform?.height ?? 0, requiresDrawingArea(drawing), !deriveFixedExtent);
+    if (extentFailure) {
+        return extentFailure;
+    }
+    return {
+        ok: true,
+        drawing: {
             ...drawing,
+            sheetTransform: undefined,
+            transform: resolved.transform,
+            axisAlignSheetTransform: resolved.axisAlignSheetTransform,
+        },
+    };
+}
+
+function requiresDrawingArea(drawing: ISheetDrawing): boolean {
+    return drawing.drawingType === DrawingTypeEnum.DRAWING_IMAGE || drawing.drawingType === DrawingTypeEnum.DRAWING_DOM;
+}
+
+// XLSX can store the initial rectangle solely as two markers, even with
+// editAs="oneCell". An all-zero pixel cache identifies that form.
+function isUnprojectedImage(drawing: ISheetDrawing): boolean {
+    const { transform, drawingType } = drawing;
+    return drawingType === DrawingTypeEnum.DRAWING_IMAGE
+        && transform?.left === 0 && transform.top === 0 && transform.width === 0 && transform.height === 0;
+}
+
+/** Preserve cell orientation when an imported pixel cache is incomplete. */
+export function getSheetDrawingTransformWithOrientation(drawing: ISheetDrawing): ITransformState {
+    const transform: ITransformState = { ...drawing.transform };
+    if (drawing.groupId) {
+        return transform;
+    }
+    for (const key of ['angle', 'flipX', 'flipY', 'skewX', 'skewY'] as const) {
+        if (drawing.anchorType === SheetDrawingAnchorType.None && transform[key] !== undefined) {
+            continue;
+        }
+        const legacy = drawing.sheetTransform?.[key] ?? drawing.axisAlignSheetTransform?.[key];
+        const legacySupplied = drawing.sheetTransform?.[key] !== undefined;
+        if (legacy !== undefined && (legacySupplied ? legacy || transform[key] !== undefined : legacy && transform[key] === undefined)) {
+            Object.assign(transform, { [key]: legacy });
+        }
+    }
+    return transform;
+}
+
+function resolveSheetDrawingPlacement(
+    drawing: ISheetDrawing,
+    placement: ISheetDrawingPlacement,
+    skeleton: SpreadsheetSkeleton | undefined,
+    usesAxisMarkers: boolean
+): ISheetDrawing {
+    const existingTransform = getSheetDrawingTransformWithOrientation(drawing);
+    const { sheetTransform: _legacy, ...model } = drawing;
+    if (placement.kind === SheetDrawingAnchorType.None) {
+        const transform = withExistingTransform(existingTransform, placement);
+        return {
+            ...model,
             anchorType: SheetDrawingAnchorType.None,
             transform,
-            sheetTransform,
-            axisAlignSheetTransform: sheetTransform,
+            axisAlignSheetTransform: absoluteSheetTransform(placement),
         };
     }
 
@@ -162,43 +391,81 @@ export function applySheetDrawingPlacement(
     }
 
     if (placement.kind === SheetDrawingAnchorType.Position) {
-        const converted = convertPositionCellToSheetOverGrid(
-            drawing.unitId,
-            drawing.subUnitId,
-            placement.from,
-            placement.width,
-            placement.height,
-            skeleton
-        );
-        const sheetTransform = withExistingSheetTransform(drawing.sheetTransform, converted.sheetTransform);
-        const transform = withExistingTransform(drawing.transform, converted.transform);
+        const { width, height } = placement;
+        const origin = projectCellMarker(placement.from, skeleton);
+        // The Excel marker is the start of the major-axis rectangle. Recover
+        // the unrotated origin without re-anchoring when the sheet layout changes.
+        const swapped = isDrawingAxisSwapped(existingTransform.angle);
+        if (usesAxisMarkers && swapped) {
+            origin.left = precisionTo(origin.left + (height - width) / 2, 6);
+            origin.top = precisionTo(origin.top + (width - height) / 2, 6);
+        }
+        const transform = withExistingTransform(existingTransform, {
+            ...origin,
+            width,
+            height,
+        });
+        const axis = transformToAxisAlignPosition(transform, skeleton);
         return {
-            ...drawing,
+            ...model,
             anchorType: SheetDrawingAnchorType.Position,
-            sheetTransform,
             transform,
-            axisAlignSheetTransform: transformToAxisAlignPosition(transform, skeleton),
+            axisAlignSheetTransform: {
+                from: { ...(usesAxisMarkers || !swapped ? placement.from : axis.from) },
+                to: axis.to,
+            },
         };
     }
 
-    const sheetTransform = withExistingSheetTransform(drawing.sheetTransform, {
-        from: placement.from,
-        to: placement.to,
-    });
-    const bounds = convertPositionSheetOverGridToAbsolute(
-        drawing.unitId,
-        drawing.subUnitId,
-        sheetTransform,
-        skeleton
-    );
-    const transform = withExistingTransform(drawing.transform, bounds);
-    return {
-        ...drawing,
-        anchorType: SheetDrawingAnchorType.Both,
-        sheetTransform,
-        transform,
-        axisAlignSheetTransform: transformToAxisAlignPosition(transform, skeleton),
+    // Excel's two-cell anchor follows the nearest major axis of a rotated
+    // drawing. Refresh that rectangle, then recover the unrotated render box.
+    const swapped = isDrawingAxisSwapped(existingTransform.angle);
+    const from = projectCellMarker(placement.from, skeleton);
+    const to = projectCellMarker(placement.to, skeleton);
+    // Keep sub-pixel anchor precision. Rounding the axis box to tenths before
+    // swapping its axes causes repeated refreshes to change the drawing size.
+    const bounds = {
+        left: from.left,
+        top: from.top,
+        width: precisionTo(to.left - from.left, 6),
+        height: precisionTo(to.top - from.top, 6),
     };
+    let transform = withExistingTransform(existingTransform, bounds);
+    if (usesAxisMarkers && swapped) {
+        transform = {
+            ...transform,
+            left: precisionTo(bounds.left + bounds.width / 2 - bounds.height / 2, 6),
+            top: precisionTo(bounds.top + bounds.height / 2 - bounds.width / 2, 6),
+            width: bounds.height,
+            height: bounds.width,
+        };
+    }
+    const markers = usesAxisMarkers || !swapped ? placement : transformToAxisAlignPosition(transform, skeleton);
+    return {
+        ...model,
+        anchorType: SheetDrawingAnchorType.Both,
+        transform,
+        axisAlignSheetTransform: { from: { ...markers.from }, to: { ...markers.to } },
+    };
+}
+
+function projectCellMarker(position: ICellOverGridPosition, skeleton: SpreadsheetSkeleton): { left: number; top: number } {
+    const cell = skeleton.getNoMergeCellWithCoordByIndex(position.row, position.column);
+    const { worksheet } = skeleton;
+    // Position-to-marker conversion stores any off-grid extent in the final cell.
+    const lastColumn = position.column === worksheet.getColumnCount() - 1;
+    const lastRow = position.row === worksheet.getRowCount() - 1;
+    return {
+        left: precisionTo(cell.startX + projectCellOffset(position.columnOffset, cell.endX - cell.startX, lastColumn), 6),
+        top: precisionTo(cell.startY + projectCellOffset(position.rowOffset, cell.endY - cell.startY, lastRow), 6),
+    };
+}
+
+function projectCellOffset(offset: number, extent: number, isLastCell: boolean): number {
+    if (extent === 0) {
+        return 0;
+    }
+    return isLastCell ? offset : Math.min(offset, extent);
 }
 
 /**
@@ -209,10 +476,18 @@ export function normalizeSheetDrawingPlacement(
     input: ISheetDrawingPlacementInput,
     skeleton?: SpreadsheetSkeleton
 ): ISheetDrawingPlacement {
+    return normalizePlacement(input, skeleton, false);
+}
+
+function normalizePlacement(
+    input: ISheetDrawingPlacementInput,
+    skeleton: SpreadsheetSkeleton | undefined,
+    requiresArea: boolean
+): ISheetDrawingPlacement {
     if (!('bounds' in input)) {
-        validatePlacement(input);
+        assertValidPlacement(validatePlacement(input, requiresArea));
         if (input.kind === SheetDrawingAnchorType.Both && skeleton) {
-            validateBounds(convertPositionSheetOverGridToAbsolute(
+            assertValidPlacement(validateBounds(convertPositionSheetOverGridToAbsolute(
                 skeleton.worksheet.getUnitId(),
                 skeleton.worksheet.getSheetId(),
                 {
@@ -220,12 +495,12 @@ export function normalizeSheetDrawingPlacement(
                     to: input.to,
                 },
                 skeleton
-            ));
+            ), requiresArea));
         }
         return input;
     }
 
-    validateBounds(input.bounds);
+    assertValidPlacement(validateBounds(input.bounds, requiresArea));
     if (input.kind === SheetDrawingAnchorType.None) {
         return {
             kind: SheetDrawingAnchorType.None,
@@ -253,18 +528,7 @@ export function normalizeSheetDrawingPlacement(
         };
     }
 
-    throw new Error('SHEET_DRAWING_PLACEMENT_KIND_INVALID');
-}
-
-function withExistingSheetTransform(
-    current: ISheetDrawingPosition,
-    placement: Pick<ISheetDrawingPosition, 'from' | 'to'>
-): ISheetDrawingPosition {
-    return {
-        ...current,
-        from: { ...placement.from },
-        to: { ...placement.to },
-    };
+    throw new Error(PLACEMENT_ERROR.KIND_INVALID);
 }
 
 function withExistingTransform(
@@ -280,12 +544,8 @@ function withExistingTransform(
     };
 }
 
-function absoluteSheetTransform(
-    placement: ISheetDrawingAbsolutePlacement,
-    current: ISheetDrawingPosition
-): ISheetDrawingPosition {
+function absoluteSheetTransform(placement: ISheetDrawingAbsolutePlacement): ISheetDrawingPosition {
     return {
-        ...current,
         from: {
             column: 0,
             columnOffset: placement.left,
@@ -301,39 +561,35 @@ function absoluteSheetTransform(
     };
 }
 
-function validatePlacement(placement: ISheetDrawingPlacement): void {
+function validatePlacement(placement: ISheetDrawingPlacement, requiresArea: boolean): ISheetDrawingPlacementFailure | undefined {
     if (placement.kind === SheetDrawingAnchorType.Position) {
-        validateCellPosition(placement.from);
-        validateExtent(placement.width, placement.height);
-        return;
+        return validateCellPosition(placement.from) ?? validateExtent(placement.width, placement.height, requiresArea);
     }
 
     if (placement.kind === SheetDrawingAnchorType.Both) {
-        validateCellPosition(placement.from);
-        validateCellPosition(placement.to);
-        return;
+        return validateCellPosition(placement.from) ?? validateCellPosition(placement.to);
     }
 
     if (placement.kind === SheetDrawingAnchorType.None) {
         if (!Number.isFinite(placement.left) || !Number.isFinite(placement.top)) {
-            throw new TypeError('SHEET_DRAWING_PLACEMENT_POSITION_INVALID');
+            return { ok: false, reason: PLACEMENT_ERROR.POSITION_INVALID };
         }
-        validateExtent(placement.width, placement.height);
-        return;
+        return validateExtent(placement.width, placement.height, requiresArea);
     }
 
-    throw new Error('SHEET_DRAWING_PLACEMENT_KIND_INVALID');
+    return { ok: false, reason: PLACEMENT_ERROR.KIND_INVALID };
 }
 
-function validateBounds(bounds: IGroupBaseBound): void {
-    if (!Number.isFinite(bounds.left) || !Number.isFinite(bounds.top)) {
-        throw new TypeError('SHEET_DRAWING_PLACEMENT_POSITION_INVALID');
+function validateBounds(bounds: IGroupBaseBound, requiresArea: boolean): ISheetDrawingPlacementFailure | undefined {
+    if (!bounds || !Number.isFinite(bounds.left) || !Number.isFinite(bounds.top)) {
+        return { ok: false, reason: PLACEMENT_ERROR.POSITION_INVALID };
     }
-    validateExtent(bounds.width, bounds.height);
+    return validateExtent(bounds.width, bounds.height, requiresArea);
 }
 
-function validateCellPosition(position: ICellOverGridPosition): void {
+function validateCellPosition(position: ICellOverGridPosition | undefined): ISheetDrawingPlacementFailure | undefined {
     if (
+        !position ||
         !Number.isInteger(position.row) ||
         !Number.isInteger(position.column) ||
         position.row < 0 ||
@@ -341,12 +597,26 @@ function validateCellPosition(position: ICellOverGridPosition): void {
         !Number.isFinite(position.rowOffset) ||
         !Number.isFinite(position.columnOffset)
     ) {
-        throw new Error('SHEET_DRAWING_PLACEMENT_CELL_INVALID');
+        return { ok: false, reason: PLACEMENT_ERROR.CELL_INVALID };
     }
 }
 
-function validateExtent(width: number, height: number): void {
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-        throw new Error('SHEET_DRAWING_PLACEMENT_EXTENT_INVALID');
+function validateExtent(width: number, height: number, requiresArea: boolean, allowCollapsed = false): ISheetDrawingPlacementFailure | undefined {
+    // Horizontal and vertical lines have a zero bounding-box extent on one axis;
+    // this is independent of stroke width. Images and floating DOM still require area.
+    const hasInvalidZeroExtent = !allowCollapsed && (requiresArea ? width === 0 || height === 0 : width === 0 && height === 0);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 0 || height < 0 || hasInvalidZeroExtent) {
+        return { ok: false, reason: PLACEMENT_ERROR.EXTENT_INVALID, details: { width, height } };
     }
+}
+
+function assertValidPlacement(failure: ISheetDrawingPlacementFailure | undefined): void {
+    if (failure) {
+        throw createPlacementError(failure);
+    }
+}
+
+function createPlacementError(failure: ISheetDrawingPlacementFailure): Error {
+    const error = failure.reason === PLACEMENT_ERROR.POSITION_INVALID ? new TypeError(failure.reason) : new Error(failure.reason);
+    return Object.assign(error, failure.details);
 }

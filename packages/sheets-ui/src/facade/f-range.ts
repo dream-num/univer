@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICellWithCoord, IDisposable, ISelectionCell, Nullable } from '@univerjs/core';
+import type { ICellWithCoord, IDisposable, INeedCheckDisposable, Injector, ISelectionCell, Nullable } from '@univerjs/core';
 import type { ISelectionStyle, ISheetLocation } from '@univerjs/sheets';
 import type { ICanvasPopup, ICellAlert, IDropdownParam } from '@univerjs/sheets-ui';
 import type { ComponentType } from '@univerjs/ui';
@@ -23,6 +23,7 @@ import { IRenderManagerService } from '@univerjs/engine-render';
 import { CellAlertManagerService, IMarkSelectionService, ISheetCellDropdownManagerService, ISheetClipboardService, SheetCanvasPopManagerService, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { FRange } from '@univerjs/sheets/facade';
 import { ComponentManager } from '@univerjs/ui';
+import { skip } from 'rxjs';
 
 export interface IFComponentKey {
     /**
@@ -92,7 +93,8 @@ interface IFRangeSheetsUIMixin {
 
     /**
      * Attach a popup to the start cell of current range.
-     * If current worksheet is not active, the popup will not be shown.
+     * The popup is shown only while the current worksheet is active; it is removed when another
+     * worksheet becomes active and attached again when the current worksheet becomes active again.
      * Be careful to manager the detach disposable object, if not dispose correctly, it might memory leaks.
      * @param {IFCanvasPopup} popup The popup to attach
      * @returns {Nullable<IDisposable>} The disposable object to detach the popup, if the popup is not attached, return `null`.
@@ -154,6 +156,8 @@ interface IFRangeSheetsUIMixin {
 
     /**
      * Attach a DOM popup to the current range.
+     * The popup is shown only while the current worksheet is active; it is removed when another
+     * worksheet becomes active and attached again when the current worksheet becomes active again.
      * @param {IFCanvasPopup} popup The popup to attach.
      * @returns {Nullable<IDisposable>} A disposable that detaches the popup, or `null` if the popup cannot be attached.
      * @example
@@ -276,20 +280,25 @@ class FRangeSheetsUIMixin extends FRange implements IFRangeSheetsUIMixin {
 
         const { key, disposableCollection } = transformComponentKey(popup, this._injector.get(ComponentManager));
         const sheetsPopupService = this._injector.get(SheetCanvasPopManagerService);
-        const disposePopup = sheetsPopupService.attachPopupToCell(
-            this._range.startRow,
-            this._range.startColumn,
-            { ...popup, componentKey: key },
-            this.getUnitId(),
-            this._worksheet.getSheetId()
-        );
-        if (disposePopup) {
-            disposableCollection.add(disposePopup);
-            return disposableCollection;
+        const attached = attachSheetBoundPopup({
+            injector: this._injector,
+            unitId: this.getUnitId(),
+            subUnitId: this._worksheet.getSheetId(),
+            attach: () => sheetsPopupService.attachPopupToCell(
+                this._range.startRow,
+                this._range.startColumn,
+                { ...popup, componentKey: key },
+                this.getUnitId(),
+                this._worksheet.getSheetId()
+            ),
+            disposableCollection,
+        });
+        if (!attached) {
+            disposableCollection.dispose();
+            return null;
         }
 
-        disposableCollection.dispose();
-        return null;
+        return disposableCollection;
     }
 
     override attachAlertPopup(alert: Omit<ICellAlert, 'location'>): IDisposable {
@@ -337,19 +346,24 @@ class FRangeSheetsUIMixin extends FRange implements IFRangeSheetsUIMixin {
 
         const { key, disposableCollection } = transformComponentKey(popup, this._injector.get(ComponentManager));
         const sheetsPopupService = this._injector.get(SheetCanvasPopManagerService);
-        const disposePopup = sheetsPopupService.attachRangePopup(
-            this._range,
-            { ...popup, componentKey: key },
-            this.getUnitId(),
-            this._worksheet.getSheetId()
-        );
-        if (disposePopup) {
-            disposableCollection.add(disposePopup);
-            return disposableCollection;
+        const attached = attachSheetBoundPopup({
+            injector: this._injector,
+            unitId: this.getUnitId(),
+            subUnitId: this._worksheet.getSheetId(),
+            attach: () => sheetsPopupService.attachRangePopup(
+                this._range,
+                { ...popup, componentKey: key },
+                this.getUnitId(),
+                this._worksheet.getSheetId()
+            ),
+            disposableCollection,
+        });
+        if (!attached) {
+            disposableCollection.dispose();
+            return null;
         }
 
-        disposableCollection.dispose();
-        return null;
+        return disposableCollection;
     }
 
     override highlight(style?: Nullable<Partial<ISelectionStyle>>, primary?: Nullable<ISelectionCell>): IDisposable {
@@ -373,6 +387,49 @@ class FRangeSheetsUIMixin extends FRange implements IFRangeSheetsUIMixin {
 FRange.extend(FRangeSheetsUIMixin);
 declare module '@univerjs/sheets/facade' {
     interface FRange extends IFRangeSheetsUIMixin { }
+}
+
+/**
+ * A facade popup belongs to the worksheet it was attached to: it is detached while another worksheet is
+ * active and attached again when its own worksheet becomes current. `currentSkeleton$` is used because it
+ * fires after the worksheet's scroll offset has been restored, which the popup anchor depends on.
+ * @returns `false` when the popup cannot be attached at all.
+ */
+function attachSheetBoundPopup(params: {
+    injector: Injector;
+    unitId: string;
+    subUnitId: string;
+    attach: () => Nullable<INeedCheckDisposable>;
+    disposableCollection: DisposableCollection;
+}): boolean {
+    const { injector, unitId, subUnitId, attach, disposableCollection } = params;
+    const popup = attach();
+    if (!popup) {
+        return false;
+    }
+
+    let current: Nullable<INeedCheckDisposable> = popup;
+    disposableCollection.add(toDisposable(() => {
+        current?.dispose();
+        current = null;
+    }));
+
+    const render = injector.get(IRenderManagerService).getRenderUnitById(unitId);
+    if (!render) {
+        return true;
+    }
+
+    disposableCollection.add(render.with(SheetSkeletonManagerService).currentSkeleton$.pipe(skip(1)).subscribe((skeletonParam) => {
+        // `null` means the render switched to a chart sheet, which is another sheet as well.
+        if (skeletonParam?.sheetId === subUnitId) {
+            current = current ?? attach();
+        } else {
+            current?.dispose();
+            current = null;
+        }
+    }));
+
+    return true;
 }
 
 /**

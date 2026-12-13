@@ -14,34 +14,40 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imcos } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imcos } from '../index';
 
 describe('Test imcos function', () => {
-    const testFunction = new Imcos(FUNCTION_NAMES_ENGINEERING.IMCOS);
+    let testFunction: Imcos;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMCOS);
+    });
 
     describe('Imcos', () => {
         it('Value is normal number', () => {
             const inumber = StringValueObject.create('5+12i');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe('23083.6899151345+78034.7601517635i');
+            expect(result.getValue()).toBe('23083.6899151345+78034.7601517634i');
         });
 
         it('Value is large numbers', () => {
             const inumber = NumberValueObject.create(25698432);
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(-0.993968497433099);
+            expect(result.getValue()).toBe('-0.993968497433054');
         });
 
         it('Value is number string', () => {
             const inumber = StringValueObject.create('1.5');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(0.0707372016677029);
+            expect(result.getValue()).toBe('0.0707372016677029');
         });
 
         it('Value is normal string', () => {
@@ -69,7 +75,7 @@ describe('Test imcos function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(1);
+            expect(result.getValue()).toBe('1');
         });
 
         it('Value is error', () => {
@@ -92,7 +98,10 @@ describe('Test imcos function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['0.54030230586814', ErrorType.NUM, '0.334237727124503', ErrorType.VALUE, ErrorType.VALUE, '1'],
+                ['1', '0.862318872287684', '-0.695563326462902', ErrorType.NUM, '-0.989992496600445', ErrorType.NAME],
+            ]);
         });
     });
 });

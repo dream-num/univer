@@ -20,8 +20,10 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_FINANCIAL } from '../function-names';
 
-export class Dollarde extends BaseFunction {
+class DollardeScalar extends BaseFunction {
     override minParams = 2;
 
     override maxParams = 2;
@@ -36,7 +38,7 @@ export class Dollarde extends BaseFunction {
         const [fractionalDollarObject, fractionObject] = variants as BaseValueObject[];
 
         const fractionalDollarValue = +fractionalDollarObject.getValue();
-        let fractionValue = Math.floor(+fractionObject.getValue());
+        const fractionValue = Math.floor(+fractionObject.getValue());
 
         if (Number.isNaN(fractionalDollarValue) || Number.isNaN(fractionValue)) {
             return ErrorValueObject.create(ErrorType.VALUE);
@@ -50,19 +52,13 @@ export class Dollarde extends BaseFunction {
             return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
         }
 
-        fractionValue = Number.parseInt(`${fractionValue}`, 10);
+        return NumberValueObject.create(this._convert(fractionalDollarValue, fractionValue));
+    }
 
-        // Compute integer part
-        let result = Number.parseInt(`${fractionalDollarValue}`, 10);
-
-        // Add decimal part
-        result += ((fractionalDollarValue % 1) * 10 ** Math.ceil(Math.log(fractionValue) / Math.LN10)) / fractionValue;
-
-        // Round result
-        const power = 10 ** (Math.ceil(Math.log(fractionValue) / Math.LN2) + 1);
-
-        result = Math.round(result * power) / power;
-
-        return NumberValueObject.create(result);
+    protected _convert(value: number, fraction: number): number {
+        const integer = Math.trunc(value);
+        return integer + ((value - integer) * 10 ** Math.ceil(Math.log10(fraction))) / fraction;
     }
 }
+
+export class ExcelDollarde extends numericArrayFunction(DollardeScalar, FUNCTION_NAMES_FINANCIAL.DOLLARDE) {}

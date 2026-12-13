@@ -14,16 +14,16 @@
  * limitations under the License.
  */
 
+import { DocumentFlavor } from '@univerjs/core';
 import type { IDocumentSkeletonPage } from '../../basics/i-document-skeleton-cached';
 import type { IViewportInfo } from '../../basics/vector2';
 import type { UniverRenderingContext } from '../../context';
 import type { IPathProps } from '../../shape';
 import type { IDocumentsConfig } from './doc-component';
 import type { DocumentSkeleton } from './layout/doc-skeleton';
-import { DocumentFlavor } from '@univerjs/core';
 import { Path, Rect } from '../../shape';
 import { DocComponent } from './doc-component';
-import { Liquid } from './liquid';
+import { getDocPageCenterOffset, Liquid } from './liquid';
 
 const PAGE_STROKE_COLOR = 'gray.200';
 const PAGE_FILL_COLOR = 'gray.0';
@@ -110,11 +110,12 @@ export class DocBackground extends DocComponent {
 
         // broadcasting the pageTop and pageLeft for each page in the document with multiple pages.
         let pageTop = 0;
-        let pageLeft = 0;
+        let pageOffsetX = 0;
 
         for (let i = 0, len = pages.length; i < len; i++) {
             const page = pages[i];
 
+            const pageLeft = pageOffsetX + getDocPageCenterOffset(page, this.pageAlignmentWidth);
             if (this.isSkipByDiffBounds(page, pageTop, pageLeft, bounds)) {
                 const { x, y } = this._drawLiquid.translatePage(
                     page,
@@ -122,7 +123,7 @@ export class DocBackground extends DocComponent {
                     this.pageMarginLeft,
                     this.pageMarginTop
                 );
-                pageLeft += x;
+                pageOffsetX += x;
                 pageTop += y;
 
                 continue;
@@ -213,11 +214,11 @@ export class DocBackground extends DocComponent {
                 this.pageMarginTop
             );
 
-            pageLeft += x;
+            pageOffsetX += x;
             pageTop += y;
         }
 
-        this._drawPaginatedPlaceholderPages(ctx, pages[pages.length - 1], pageLeft, pageTop, bounds);
+        this._drawPaginatedPlaceholderPages(ctx, pages[pages.length - 1], pageOffsetX, pageTop, bounds);
     }
 
     private _drawWorkspaceBackground(ctx: UniverRenderingContext, fill: string, bounds?: IViewportInfo) {
@@ -251,12 +252,12 @@ export class DocBackground extends DocComponent {
     ): void {
         const progress = this.getSkeleton()?.getLayoutProgress?.();
         const publishedPageCount = this.getSkeleton()?.getSkeletonData()?.pages.length ?? progress?.pageCount ?? 0;
-        if (progress == null || progress.complete || progress.estimatedPageCount <= publishedPageCount) {
+        if (templatePage == null || progress == null || progress.complete || progress.estimatedPageCount <= publishedPageCount) {
             return;
         }
 
         const visibleBound = bounds?.cacheBound ?? bounds?.viewBound;
-        let pageLeft = initialPageLeft;
+        let pageLeft = initialPageLeft + getDocPageCenterOffset(templatePage, this.pageAlignmentWidth);
         let pageTop = initialPageTop;
 
         for (let pageIndex = publishedPageCount; pageIndex < progress.estimatedPageCount; pageIndex++) {
@@ -334,7 +335,14 @@ export class DocBackground extends DocComponent {
 
         const visibleBound = bounds?.cacheBound ?? bounds?.viewBound;
         const startX = page.marginLeft;
-        const startY = Math.max(page.marginTop, page.height + 20);
+        // Page height sums section content. The painted tail also includes the page margin and gaps between sections.
+        const lastSection = page.sections[page.sections.length - 1];
+        const bodyBottom = Math.max(page.height, lastSection ? lastSection.top + lastSection.height : 0);
+        const startY = page.marginTop + bodyBottom + 20;
+        if (visibleBound && startY > visibleBound.bottom) {
+            return;
+        }
+
         const width = Math.max(80, page.pageWidth - page.marginLeft - page.marginRight);
         const visibleBottom = visibleBound?.bottom ?? startY + 320;
         this._drawSkeletonLines(ctx, startX, startY, width, Math.max(160, visibleBottom - startY), bounds);

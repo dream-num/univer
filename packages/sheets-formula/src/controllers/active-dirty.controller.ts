@@ -30,6 +30,7 @@ import type {
     ISetRangeValuesMutationParams,
     ISetRowHiddenMutationParams,
     ISetRowVisibleMutationParams,
+    ISetWorksheetOrderMutationParams,
 } from '@univerjs/sheets';
 import {
     Disposable,
@@ -56,6 +57,10 @@ import {
     SetRowHiddenMutation,
     SetRowVisibleMutation,
     SetStyleCommand,
+    SetWorkbookCalculationSettingsMutation,
+    SetWorksheetColumnCountMutation,
+    SetWorksheetOrderMutation,
+    SetWorksheetRowCountMutation,
 } from '@univerjs/sheets';
 
 export class ActiveDirtyController extends Disposable {
@@ -81,12 +86,23 @@ export class ActiveDirtyController extends Disposable {
                 return !options?.onlyLocal &&
                     params.trigger !== SetStyleCommand.id &&
                     params.trigger !== SetBorderCommand.id &&
-                    params.trigger !== ClearSelectionFormatCommand.id;
+                    params.trigger !== ClearSelectionFormatCommand.id &&
+                    !isVisualStyleChange(params);
             },
             getDirtyData: (command: ICommandInfo) => {
                 const params = command.params as ISetRangeValuesMutationParams;
                 return {
                     dirtyRanges: this._getSetRangeValuesMutationDirtyRange(params),
+                };
+            },
+        });
+
+        this._activeDirtyManagerService.register(SetWorkbookCalculationSettingsMutation.id, {
+            commandId: SetWorkbookCalculationSettingsMutation.id,
+            getDirtyData: (command: ICommandInfo) => {
+                const { unitId } = command.params as { unitId: string };
+                return {
+                    dirtyIterationUnits: [unitId],
                 };
             },
         });
@@ -166,6 +182,15 @@ export class ActiveDirtyController extends Disposable {
     }
 
     private _initialRowAndColumn() {
+        for (const mutation of [SetWorksheetRowCountMutation, SetWorksheetColumnCountMutation]) {
+            this._activeDirtyManagerService.register(mutation.id, {
+                commandId: mutation.id,
+                getDirtyData: (command: ICommandInfo) => ({
+                    dirtyReferenceUnits: [(command.params as { unitId: string }).unitId],
+                }),
+            });
+        }
+
         this._activeDirtyManagerService.register(RemoveRowMutation.id, {
             commandId: RemoveRowMutation.id,
             getDirtyData: (command: ICommandInfo) => {
@@ -257,6 +282,13 @@ export class ActiveDirtyController extends Disposable {
     }
 
     private _initialSheet() {
+        this._activeDirtyManagerService.register(SetWorksheetOrderMutation.id, {
+            commandId: SetWorksheetOrderMutation.id,
+            getDirtyData: (command: ICommandInfo) => {
+                const { unitId, fromOrder, toOrder } = command.params as ISetWorksheetOrderMutationParams;
+                return { dirtyReferenceUnits: fromOrder === toOrder ? [] : [unitId] };
+            },
+        });
         this._activeDirtyManagerService.register(RemoveSheetMutation.id, {
             commandId: RemoveSheetMutation.id,
             getDirtyData: (command: ICommandInfo) => {
@@ -540,4 +572,17 @@ export class ActiveDirtyController extends Disposable {
 
         return dirtyRanges;
     }
+}
+
+// A number format can change the stored value type and the result of CELL("format", ...).
+function isVisualStyleChange({ cellValue, isOverrideStyle }: ISetRangeValuesMutationParams): boolean {
+    if (!cellValue || isOverrideStyle) return false;
+    let visualOnly = true;
+    new ObjectMatrix(cellValue).forValue((_row, _column, cell) => {
+        if (!cell?.s || typeof cell.s !== 'object' || 'n' in cell.s || Object.keys(cell).length !== 1) {
+            visualOnly = false;
+            return false;
+        }
+    });
+    return visualOnly;
 }

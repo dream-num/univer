@@ -16,9 +16,9 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import type { IMenuItem, MenuConfig } from './menu';
 import { createIdentifier, Disposable, IConfigService, Inject, Injector, merge } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IMenuItem, MenuConfig } from './menu';
 import { mergeMenuConfigs } from '../../common/menu-merge-configs';
 import {
     ContextMenuGroup,
@@ -53,6 +53,8 @@ export interface IRibbonGridLayout {
     showLabel?: boolean;
     /** Width in pixels. */
     width?: number;
+    /** Width used before the ribbon moves this group into More. */
+    minWidth?: number;
     /** Icon size in pixels. */
     iconSize?: number;
 }
@@ -91,6 +93,8 @@ export type MenuSchemaType = {
     order?: number;
     replace?: boolean;
     menuItemFactory?: (accessor: IAccessor) => IMenuItem;
+    /** Extend the registered item before applying application menu configuration. */
+    customizeMenuItem?: (accessor: IAccessor, item: IMenuItem) => IMenuItem;
     headerActionMenuItemFactory?: (accessor: IAccessor) => IMenuItem;
     title?: string;
     contextual?: boolean;
@@ -114,18 +118,23 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 title: 'ui.ribbon.start',
                 [RibbonStartGroup.HISTORY]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.clipboard',
                 },
                 [RibbonStartGroup.FORMAT]: {
                     order: 1,
+                    title: 'ui.ribbon.groups.font',
                 },
                 [RibbonStartGroup.LAYOUT]: {
                     order: 2,
+                    title: 'ui.ribbon.groups.layout',
                 },
                 [RibbonStartGroup.NUMBER]: {
                     order: 3,
+                    title: 'ui.ribbon.groups.number',
                 },
                 [RibbonStartGroup.OTHERS]: {
                     order: 4,
+                    title: 'ui.ribbon.groups.tools',
                 },
             },
             [RibbonPosition.INSERT]: {
@@ -133,15 +142,19 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 title: 'ui.ribbon.insert',
                 [RibbonInsertGroup.EDIT]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.editing',
                 },
                 [RibbonInsertGroup.MEDIA]: {
                     order: 1,
+                    title: 'ui.ribbon.groups.media',
                 },
                 [RibbonInsertGroup.CELL]: {
                     order: 2,
+                    title: 'ui.ribbon.groups.cells',
                 },
                 [RibbonInsertGroup.OTHERS]: {
                     order: 3,
+                    title: 'ui.ribbon.groups.tools',
                 },
             },
             [RibbonPosition.FORMULAS]: {
@@ -149,9 +162,11 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 title: 'ui.ribbon.formulas',
                 [RibbonFormulasGroup.BASIC]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.formulas',
                 },
                 [RibbonFormulasGroup.OTHERS]: {
                     order: 1,
+                    title: 'ui.ribbon.groups.tools',
                 },
             },
             [RibbonPosition.DATA]: {
@@ -159,15 +174,23 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 title: 'ui.ribbon.data',
                 [RibbonDataGroup.FORMULAS]: {
                     order: 0,
-                },
-                [RibbonDataGroup.RULES]: {
-                    order: 1,
+                    title: 'ui.ribbon.groups.formulas',
                 },
                 [RibbonDataGroup.ORGANIZATION]: {
+                    order: 1,
+                    title: 'ui.ribbon.groups.organization',
+                },
+                [RibbonDataGroup.RULES]: {
                     order: 2,
+                    title: 'ui.ribbon.groups.rules',
+                },
+                [RibbonDataGroup.ANALYSIS]: {
+                    order: 3,
+                    title: 'ui.ribbon.groups.analysis',
                 },
                 [RibbonDataGroup.OTHERS]: {
-                    order: 3,
+                    order: 4,
+                    title: 'ui.ribbon.groups.tools',
                 },
             },
             [RibbonPosition.VIEW]: {
@@ -175,12 +198,15 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 title: 'ui.ribbon.view',
                 [RibbonViewGroup.DISPLAY]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.display',
                 },
                 [RibbonViewGroup.VISIBILITY]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.visibility',
                 },
                 [RibbonViewGroup.OTHERS]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.tools',
                 },
             },
             [RibbonPosition.OTHERS]: {
@@ -188,6 +214,7 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 title: 'ui.ribbon.others',
                 [RibbonOthersGroup.OTHERS]: {
                     order: 0,
+                    title: 'ui.ribbon.groups.tools',
                 },
             },
         },
@@ -371,7 +398,10 @@ export class MenuManagerService extends Disposable implements IMenuManagerServic
                 continue;
             }
 
-            const item: IMenuItem | undefined = value.menuItemFactory ? this._injector.invoke(value.menuItemFactory) : undefined;
+            const baseItem: IMenuItem | undefined = value.menuItemFactory ? this._injector.invoke(value.menuItemFactory) : undefined;
+            const item = baseItem && value.customizeMenuItem
+                ? this._injector.invoke<IMenuItem>((accessor) => value.customizeMenuItem(accessor, baseItem))
+                : baseItem;
             const config = menuConfig?.[item?.id ?? key];
             const menuItem: Partial<IMenuSchema> = {
                 key,

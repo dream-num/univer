@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Pegado especial',
             title: 'Opciones de pegado',
             source: 'Mantener formato de origen',
             destination: 'Adaptar al formato de destino',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Contraer herramientas',
         },
         layout: {
+            locating: 'Buscando el destino. Irás a él cuando esté maquetado.',
+            targetMissing: 'No se encontró el destino del enlace.',
             progress: 'Maquetando el documento…',
+            updating: 'Actualizando la maquetación…',
+            editedProgress: 'Maquetando el documento modificado…',
             recovering: 'Restaurando el diseño del documento…',
         },
         toolbar: {
+            zoom: 'Zoom',
+            fullscreen: 'Pantalla completa',
             font: 'Fuente',
             fontSize: 'Tamaño de fuente',
             bold: 'Negrita',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Subíndice',
             superscript: 'Superíndice',
             underline: 'Subrayado',
+            underlineStyle: {
+                single: 'Sencillo',
+                double: 'Doble',
+                dotted: 'Punteado',
+                dashed: 'De guiones',
+                heavyDash: 'De guiones gruesos',
+                heavyDashDot: 'De puntos y guiones gruesos',
+                thick: 'Grueso',
+                wave: 'Ondulado',
+                doubleWave: 'Ondulado doble',
+            },
             textColor: {
                 main: 'Color de texto',
             },
@@ -88,11 +106,11 @@ const locale: typeof enUS = {
             pageSetup: 'Configuración de página',
             breaks: 'Saltos',
             columnBreak: 'Salto de columna',
-            sectionBreakNextPage: 'Salto de sección (Página siguiente)',
-            sectionBreakContinuous: 'Salto de sección (Continuo)',
-            sectionBreakNextColumn: 'Salto de sección (Columna siguiente)',
-            sectionBreakEvenPage: 'Salto de sección (Página par)',
-            sectionBreakOddPage: 'Salto de sección (Página impar)',
+            sectionBreakNextPage: 'Salto de sección (página siguiente)',
+            sectionBreakContinuous: 'Salto de sección (continuo)',
+            sectionBreakNextColumn: 'Salto de sección (columna siguiente)',
+            sectionBreakEvenPage: 'Salto de sección (página par)',
+            sectionBreakOddPage: 'Salto de sección (página impar)',
             heading: {
                 tooltip: 'Encabezado',
                 normal: 'Texto normal',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Eliminar tabla',
         },
         headerFooter: {
+            navigation: 'Navegación',
+            options: 'Opciones',
+            position: 'Posición',
+            refreshFields: 'Actualizar campos',
+            pageNumber: 'Número de página',
+            currentPage: 'Página actual',
+            totalPages: 'Total de páginas',
+            dateTime: 'Fecha y hora',
+            updateAutomatically: 'Actualizar automáticamente',
+            insertFailed: 'El documento ha cambiado o no se puede editar. Cierre este diálogo e inténtelo de nuevo.',
+            goToHeader: 'Ir al encabezado',
+            goToFooter: 'Ir al pie de página',
+
             linkToPrevious: 'Vincular al anterior',
             header: 'Encabezado',
             footer: 'Pie de página',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Configuración de sección',
             },
             paragraphSetting: {
+                wordWrap: 'Permitir ajuste de línea con división de palabra en el texto latino',
                 alignment: 'Alineación',
                 indentation: 'Sangría',
                 left: 'Izquierda',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Disminuir sangría',
             defaultTextColor: 'Color de texto predeterminado',
             noBackground: 'Sin fondo',
+        },
+        heading: {
+            collapse: 'Contraer',
+            expand: 'Expandir',
         },
         'page-settings': {
             'document-setting': 'Configuración de documento',

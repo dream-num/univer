@@ -15,11 +15,11 @@
  */
 
 import type { IDocumentBody, Injector, IParagraph, IParagraphStyle } from '@univerjs/core';
-import type { FDocument } from './f-document';
-import type { IFDocumentTextRange } from './utils';
-import { getParagraphContentStartOffset, ICommandService, IPermissionService, PresetListType, regexp, RESTORE_INSERTED_PARAGRAPH_IDS, UpdateDocsAttributeType } from '@univerjs/core';
+import { getParagraphContentStartOffset, ICommandService, IPermissionService, PresetListType, regexp, resolveDocumentParagraphBullet, RESTORE_INSERTED_PARAGRAPH_IDS, UpdateDocsAttributeType } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
 import { getDocumentParagraphParentPermissionObjectIds, getDocumentParagraphPermissionObjectId, UpdateDocumentParagraphStyleCommand } from '@univerjs/docs';
+import type { FDocument } from './f-document';
+import type { IFDocumentTextRange } from './utils';
 import { FDocumentObjectPermission } from './f-document-permission';
 import { FDocumentTextRange } from './f-document-text-range';
 import { buildPlainTextInsertBody, replaceBodyRange, retainBodyRange } from './utils';
@@ -300,6 +300,7 @@ export class FDocumentParagraph extends FBaseInitialable {
 
     /**
      * Replace this paragraph's plain text.
+     * To edit formatted text in place, use `findText(...)` and call `replaceText` on the match.
      * @param {string} text The replacement text. Do not include the paragraph break.
      * @returns {boolean} `true` if the paragraph text was replaced.
      * @example
@@ -415,7 +416,7 @@ export class FDocumentParagraph extends FBaseInitialable {
      */
     isListItem(): boolean {
         const { paragraph } = this.getInfo();
-        return Boolean(paragraph.bullet);
+        return Boolean(resolveDocumentParagraphBullet(this._document.getDocumentDataModel().getSnapshot(), paragraph));
     }
 
     /**
@@ -430,7 +431,7 @@ export class FDocumentParagraph extends FBaseInitialable {
      */
     isTask(): boolean {
         const { paragraph } = this.getInfo();
-        const listType = paragraph.bullet?.listType;
+        const listType = resolveDocumentParagraphBullet(this._document.getDocumentDataModel().getSnapshot(), paragraph)?.listType;
         return listType === PresetListType.CHECK_LIST || listType === PresetListType.CHECK_LIST_CHECKED;
     }
 
@@ -455,7 +456,7 @@ export class FDocumentParagraph extends FBaseInitialable {
         }
 
         const { paragraph, endOffset } = this.getInfo();
-        const bullet = paragraph.bullet!;
+        const bullet = paragraph.bullet;
 
         const updateBody: IDocumentBody = {
             dataStream: '',

@@ -20,7 +20,7 @@ import emojiLocale from './emoji-locale/id-ID.generated';
 const locale: typeof enUS = {
     ui: {
         clearFormatting: 'Hapus pemformatan',
-        formatPainter: 'Salin Format',
+        formatPainter: 'Salin format',
         accessibility: {
             menu: 'Menu',
             zoom: 'Zoom',
@@ -117,7 +117,7 @@ const locale: typeof enUS = {
             heading: {
                 normal: 'Normal',
                 title: 'Judul',
-                subTitle: 'Sub Judul',
+                subTitle: 'Sub judul',
                 1: 'Judul 1',
                 2: 'Judul 2',
                 3: 'Judul 3',
@@ -138,7 +138,23 @@ const locale: typeof enUS = {
             viewDesc: 'Ganti mode tampilan dan sesuaikan efek tampilan.',
             others: 'Lainnya',
             othersDesc: 'Fungsi dan pengaturan lainnya.',
-            more: 'Lebih Banyak',
+            more: 'Lebih banyak',
+            groups: {
+                clipboard: 'Papan klip',
+                font: 'Font',
+                layout: 'Perataan dan tata letak',
+                number: 'Format angka',
+                tools: 'Alat',
+                editing: 'Pengeditan',
+                media: 'Media',
+                cells: 'Sel',
+                formulas: 'Rumus',
+                rules: 'Aturan',
+                organization: 'Penataan data',
+                analysis: 'Analisis data',
+                display: 'Tampilan',
+                visibility: 'Visibilitas',
+            },
         },
         fontFamily: {
             'not-supported': 'Font tidak ditemukan di sistem, menggunakan font default.',
@@ -152,10 +168,10 @@ const locale: typeof enUS = {
             cut: 'Potong',
             copy: 'Salin',
             paste: 'Tempel',
-            'shortcut-panel': 'Alihkan Panel Pintasan',
+            'shortcut-panel': 'Alihkan panel pintasan',
         },
-        'common-edit': 'Pintasan Edit Umum',
-        'toggle-shortcut-panel': 'Alihkan Panel Pintasan',
+        'common-edit': 'Pintasan edit umum',
+        'toggle-shortcut-panel': 'Alihkan panel pintasan',
         navigation: {
             back: 'Kembali',
             previous: 'Sebelumnya',
@@ -171,14 +187,14 @@ const locale: typeof enUS = {
         },
         clipboard: {
             authentication: {
-                title: 'Izin Ditolak',
+                title: 'Izin ditolak',
                 content: 'Izinkan Univer untuk mengakses clipboard Anda.',
             },
         },
         rangeSelector: {
             cancel: 'Batal',
         },
-        'global-shortcut': 'Pintasan Global',
+        'global-shortcut': 'Pintasan global',
         row: 'Baris',
         column: 'Kolom',
     },

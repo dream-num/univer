@@ -15,9 +15,9 @@
  */
 
 import type { ICommandInfo, IExecutionOptions } from '@univerjs/core';
-import type { IDirtyConversionManagerParams } from '../active-dirty-manager.service';
-import { CommandType, ICommandService, Univer } from '@univerjs/core';
+import { CommandType, CustomCommandExecutionError, ICommandService, Univer } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IDirtyConversionManagerParams } from '../active-dirty-manager.service';
 import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationStartMutation,
@@ -26,12 +26,14 @@ import {
 } from '../../commands/mutations/set-formula-calculation.mutation';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from '../active-dirty-manager.service';
 import { FormulaCalculationTriggerService } from '../formula-calculation-trigger.service';
+import { FormulaCalculationSessionService } from '../formula/formula-calculation-session.service';
 import { FormulaExecutedStateType } from '../runtime.service';
 
-function createTestBed(start = true) {
+function createTestBed(start = true, firstStart?: Promise<boolean>) {
     const univer = new Univer();
     const injector = univer.__getInjector();
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([FormulaCalculationTriggerService]);
     const executed: Array<{ id: string; params: unknown; options: unknown }> = [];
     const activeDirtyManagerService = injector.get(IActiveDirtyManagerService);
@@ -40,6 +42,7 @@ function createTestBed(start = true) {
     for (const id of [SetFormulaCalculationStartMutation.id, SetFormulaCalculationStopMutation.id]) {
         commandService.registerCommand({ id, type: CommandType.MUTATION, handler: (_accessor, params, options) => {
             executed.push({ id, params, options });
+            if (id === SetFormulaCalculationStartMutation.id && executed.length === 1 && firstStart) return firstStart;
             return true;
         } });
     }
@@ -51,6 +54,7 @@ function createTestBed(start = true) {
 
     return {
         service,
+        session: injector.get(FormulaCalculationSessionService),
         executed,
         conversions,
         emit: (command: ICommandInfo, options?: IExecutionOptions) => {
@@ -67,6 +71,84 @@ describe('FormulaCalculationTriggerService', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    it('batches reference context changes and preserves explicit full calculation on restart', async () => {
+        const bed = createTestBed();
+        bed.conversions.set('structure', {
+            commandId: 'structure',
+            getDirtyData: (command) => command.params as ReturnType<IDirtyConversionManagerParams['getDirtyData']>,
+        });
+        try {
+            bed.emit({ id: 'structure', params: { dirtyReferenceUnits: ['first'] } });
+            bed.emit({ id: 'structure', params: { dirtyReferenceUnits: ['first', 'second'] } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(bed.executed[0].params).toMatchObject({ dirtyReferenceUnits: ['first', 'second'], forceCalculation: false, dirtyRanges: [] });
+            bed.emit({ id: SetTriggerFormulaCalculationStartMutation.id, params: { forceCalculation: true } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(bed.executed[1].id).toBe(SetFormulaCalculationStopMutation.id);
+            bed.emit({ id: SetFormulaCalculationNotificationMutation.id, params: { functionsExecutedState: FormulaExecutedStateType.STOP_EXECUTION } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(bed.executed[2].params).toMatchObject({ dirtyReferenceUnits: ['first', 'second'], forceCalculation: true });
+        } finally { bed.service.dispose(); }
+    });
+
+    it('batches iteration settings changes and preserves them when restarting an active calculation', async () => {
+        const bed = createTestBed();
+        bed.conversions.set('iteration-settings', {
+            commandId: 'iteration-settings',
+            getDirtyData: (command) => command.params as ReturnType<IDirtyConversionManagerParams['getDirtyData']>,
+        });
+        try {
+            bed.emit({ id: 'iteration-settings', params: { dirtyIterationUnits: ['first'] } });
+            bed.emit({ id: 'iteration-settings', params: { dirtyIterationUnits: ['first', 'second'] } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(bed.executed[0].params).toMatchObject({ dirtyIterationUnits: ['first', 'second'], dirtyRanges: [] });
+            bed.emit({ id: SetTriggerFormulaCalculationStartMutation.id, params: { dirtyRanges: [{
+                unitId: 'first',
+                sheetId: 'sheet',
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            }] } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(bed.executed[1].id).toBe(SetFormulaCalculationStopMutation.id);
+            bed.emit({ id: SetFormulaCalculationNotificationMutation.id, params: {
+                functionsExecutedState: FormulaExecutedStateType.STOP_EXECUTION,
+            } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(bed.executed[2].params).toMatchObject({ dirtyIterationUnits: ['first', 'second'] });
+        } finally {
+            bed.service.dispose();
+        }
+    });
+
+    it('does not debounce reconstructed snapshot inputs and resumes for subsequent local edits', async () => {
+        const testBed = createTestBed();
+        try {
+            testBed.service.runWithoutTriggering(() => testBed.emit({
+                id: SetTriggerFormulaCalculationStartMutation.id,
+                params: { forceCalculation: true },
+            }));
+            await vi.advanceTimersByTimeAsync(10);
+            expect(testBed.executed).toEqual([]);
+            expect(() => testBed.service.runWithoutTriggering(() => {
+                throw new Error('load failed');
+            })).toThrow('load failed');
+            testBed.emit({
+                id: SetTriggerFormulaCalculationStartMutation.id,
+                params: { dirtyRanges: [{ unitId: 'unit', sheetId: 'sheet', range: {
+                    startRow: 0,
+                    endRow: 0,
+                    startColumn: 1,
+                    endColumn: 1,
+                } }] },
+            });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(testBed.executed).toHaveLength(1);
+            expect(testBed.executed[0].params).toMatchObject({ dirtyRanges: [{ unitId: 'unit' }] });
+            expect(testBed.executed[0].params).not.toHaveProperty('preserveCircularUnits');
+        } finally {
+            testBed.service.dispose();
+        }
     });
 
     it('batches formula registrations without changing payloads or completed session maps', async () => {
@@ -281,6 +363,52 @@ describe('FormulaCalculationTriggerService', () => {
             },
         });
         testBed.service.dispose();
+    });
+
+    it.each([
+        { error: new CustomCommandExecutionError('cancelled'), elapsed: 10, remaining: 10 },
+        { error: new Error('rejected'), elapsed: 10, remaining: 10 },
+        { error: new Error('rejected'), elapsed: 5, remaining: 5 },
+    ])('preserves a later edit when the first start is $error.message after $elapsed ms', async ({ error, elapsed, remaining }) => {
+        let failStart!: (error: Error) => void;
+        const firstStart = new Promise<boolean>((_, reject) => {
+            failStart = reject;
+        });
+        const bed = createTestBed(true, firstStart);
+        const edit = (row: number) => bed.emit({
+            id: SetTriggerFormulaCalculationStartMutation.id,
+            params: { dirtyRanges: [{
+                unitId: 'unit',
+                sheetId: 'sheet',
+                range: { startRow: row, endRow: row, startColumn: 0, endColumn: 0 },
+            }] },
+        });
+        try {
+            edit(0);
+            await vi.advanceTimersByTimeAsync(10);
+            edit(1);
+            let settled = false;
+            const read = bed.session.waitForLatestApplied().then(() => {
+                settled = true;
+            });
+            await vi.advanceTimersByTimeAsync(elapsed);
+            failStart(error);
+            // Keep an existing debounce deadline, or schedule the edit if it has already been flushed.
+            await vi.advanceTimersByTimeAsync(remaining);
+            expect(settled).toBe(false);
+            expect(bed.executed).toHaveLength(2);
+            expect(bed.executed[1]).toMatchObject({
+                id: SetFormulaCalculationStartMutation.id,
+                params: { dirtyRanges: [{ range: { startRow: 1 } }] },
+            });
+            bed.emit({
+                id: SetFormulaCalculationNotificationMutation.id,
+                params: { functionsExecutedState: FormulaExecutedStateType.SUCCESS },
+            });
+            await read;
+        } finally {
+            bed.service.dispose();
+        }
     });
 
     it('honors conversion trigger predicates before scheduling', async () => {

@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: '形式を選択して貼り付け',
             title: '貼り付けのオプション',
             source: '元の書式を保持',
             destination: '貼り付け先の書式に合わせる',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'ツールを折りたたむ',
         },
         layout: {
+            locating: 'リンク先を特定しています。レイアウトが整い次第、自動的に移動します。',
+            targetMissing: 'リンク先が見つかりません。',
             progress: 'ドキュメントをレイアウトしています…',
+            updating: 'レイアウトを更新しています…',
+            editedProgress: '編集後のドキュメントをレイアウトしています…',
             recovering: 'ドキュメントのレイアウトを復元しています…',
         },
         toolbar: {
+            zoom: 'ズーム',
+            fullscreen: '全画面表示',
             font: 'フォント',
             fontSize: 'フォントサイズ',
             bold: '太字',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '下付き文字',
             superscript: '上付き文字',
             underline: '下線',
+            underlineStyle: {
+                single: '一重線',
+                double: '二重線',
+                dotted: '点線',
+                dashed: '破線',
+                heavyDash: '太い破線',
+                heavyDashDot: '太い一点鎖線',
+                thick: '太線',
+                wave: '波線',
+                doubleWave: '二重波線',
+            },
             textColor: {
                 main: '文字の色',
             },
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: '表を削除',
         },
         headerFooter: {
+            navigation: '移動',
+            options: 'オプション',
+            position: '位置',
+            refreshFields: 'フィールドを更新',
+            pageNumber: 'ページ番号',
+            currentPage: '現在のページ',
+            totalPages: '総ページ数',
+            dateTime: '日付と時刻',
+            updateAutomatically: '自動更新',
+            insertFailed: '文書が変更されたか編集できません。ダイアログを閉じて再試行してください。',
+            goToHeader: 'ヘッダーに移動',
+            goToFooter: 'フッターに移動',
+
             linkToPrevious: '前と同じ',
             header: 'ヘッダー',
             footer: 'フッター',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'セクション設定',
             },
             paragraphSetting: {
+                wordWrap: '英単語の途中で改行する',
                 alignment: '配置',
                 indentation: 'インデント',
                 left: '左',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'インデントを減らす',
             defaultTextColor: 'デフォルトの文字色',
             noBackground: '背景なし',
+        },
+        heading: {
+            collapse: '折りたたむ',
+            expand: '展開する',
         },
         'page-settings': {
             'document-setting': '文書設定',

@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Dừng nếu đúng',
             createRule: 'Tạo quy tắc mới',
             clear: 'Xóa tất cả quy tắc',
             range: 'Phạm vi áp dụng',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: 'Điều kiện không được để trống',
             formulaError: 'Lỗi công thức',
             rangeError: 'Lựa chọn không hợp lệ',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Phạm vi này đã được bảo vệ, hiện không có quyền thiết lập kiểu. Nếu cần thiết lập kiểu, vui lòng liên hệ với người tạo.',
-            },
         },
     },
 };

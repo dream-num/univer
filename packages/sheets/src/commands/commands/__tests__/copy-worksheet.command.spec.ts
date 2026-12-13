@@ -15,12 +15,14 @@
  */
 
 import type { Injector, Univer, Workbook, Worksheet } from '@univerjs/core';
-import { ICommandService, IConfigService, IUniverInstanceService, LocaleService, LocaleType, RedoCommand, UndoCommand, UniverInstanceType } from '@univerjs/core';
+import { BooleanNumber, ICommandService, IConfigService, IUniverInstanceService, LocaleService, LocaleType, RedoCommand, SheetTypes, UndoCommand, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ICopySheetCommandInterceptorParams } from '../copy-worksheet.command';
 import { SHEETS_PLUGIN_CONFIG_KEY } from '../../../config/config';
 import enUS from '../../../locale/en-US';
 import zhCN from '../../../locale/zh-CN';
 import { SheetLazyExecuteScheduleService } from '../../../services/lazy-execute-schedule.service';
+import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { CopyWorksheetEndMutation } from '../../mutations/copy-worksheet-end.mutation';
 import { InsertSheetMutation } from '../../mutations/insert-sheet.mutation';
 import { RemoveSheetMutation } from '../../mutations/remove-sheet.mutation';
@@ -51,11 +53,39 @@ describe('Test copy worksheet commands', () => {
         commandService.registerCommand(RemoveSheetCommand);
         commandService.registerCommand(RemoveSheetMutation);
 
-        get(LocaleService).load({ zhCN, enUS });
+        get(LocaleService).load({ 'zh-CN': zhCN, 'en-US': enUS });
     });
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it.each([undefined, BooleanNumber.FALSE, BooleanNumber.TRUE])('retains optional worksheet fit metadata %s through the real copy command and history', async (zoomToFit) => {
+        const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+        workbook.addWorksheet('fit-field', 1, {
+            id: 'fit-field',
+            name: 'Fit field',
+            type: SheetTypes.CHART,
+            zoomRatio: 0.75,
+            ...(zoomToFit === undefined ? {} : { zoomToFit }),
+        });
+        const beforeIds = new Set(workbook.getSheetOrders());
+        expect(await commandService.executeCommand(CopySheetCommand.id, { unitId: workbook.getUnitId(), subUnitId: 'fit-field' })).toBe(true);
+        const copiedId = workbook.getSheetOrders().find((id) => !beforeIds.has(id))!;
+        const assertCopy = () => {
+            const snapshot = workbook.getSheetBySheetId(copiedId)!.getSnapshot();
+            expect(snapshot.zoomRatio).toBe(0.75);
+            if (zoomToFit === undefined) {
+                expect(snapshot).not.toHaveProperty('zoomToFit');
+            } else {
+                expect(snapshot.zoomToFit).toBe(zoomToFit);
+            }
+        };
+        assertCopy();
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(workbook.getSheetBySheetId(copiedId)).toBeUndefined();
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        assertCopy();
     });
 
     describe('copy sheet', () => {
@@ -121,6 +151,33 @@ describe('Test copy worksheet commands', () => {
                 workbook.addWorksheet('sheet1-copy', 0, { name: 'Sheet1 (Copy)' });
 
                 expect(getCopyUniqueSheetName(workbook, localeService, name)).toBe('Sheet1 (Copy2)');
+            });
+
+            it('provides the generated sheet id and name to copy interceptors', async () => {
+                const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+                const interceptedParams: ICopySheetCommandInterceptorParams[] = [];
+                get(SheetInterceptorService).interceptCommand({
+                    getMutations: (commandInfo) => {
+                        if (commandInfo.id === CopySheetCommand.id) {
+                            interceptedParams.push(commandInfo.params as ICopySheetCommandInterceptorParams);
+                        }
+                        return { redos: [], undos: [] };
+                    },
+                });
+
+                expect(commandService.syncExecuteCommand(CopySheetCommand.id, {
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                })).toBeTruthy();
+
+                const copiedSheet = workbook.getSheets()[1];
+                expect(interceptedParams).toHaveLength(1);
+                expect(interceptedParams[0]).toMatchObject({
+                    unitId: 'test',
+                    subUnitId: 'sheet1',
+                    targetSubUnitId: copiedSheet.getSheetId(),
+                    targetSubUnitName: copiedSheet.getName(),
+                });
             });
 
             it('split large sheet copy should schedule remaining mutations and disable redo', async () => {

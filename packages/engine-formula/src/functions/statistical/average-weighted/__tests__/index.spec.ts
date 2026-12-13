@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { AverageWeighted } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NullValueObject, NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { AverageWeighted } from '../index';
 
 describe('Test averageWeighted function', () => {
-    const testFunction = new AverageWeighted(FUNCTION_NAMES_STATISTICAL.AVERAGE_WEIGHTED);
+    let testFunction: AverageWeighted;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.AVERAGE_WEIGHTED);
+    });
 
     describe('AverageWeighted', () => {
         it('Value is normal', () => {

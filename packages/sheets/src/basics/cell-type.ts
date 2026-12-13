@@ -124,15 +124,3 @@ export function checkCellValueType(v: Nullable<CellValue>, type: Nullable<CellVa
 
     return CellValueType.FORCE_STRING;
 }
-
-export function getCellTypeByPattern(cell: ICellData, pattern: string) {
-    if (cell.t === CellValueType.FORCE_STRING) {
-        return CellValueType.FORCE_STRING;
-    }
-
-    if (isTextFormat(pattern)) {
-        return CellValueType.STRING;
-    }
-
-    return checkCellValueType(cell.v, cell.t);
-}

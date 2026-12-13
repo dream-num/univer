@@ -18,8 +18,23 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-formula-ui': {
+        calculation: {
+            circularTitle: 'Referência circular',
+            title: 'Opções de cálculo',
+            enable: 'Habilitar cálculo iterativo',
+            iterations: 'Iterações máximas (1–{0})',
+            change: 'Alteração máxima',
+            workbook: 'As configurações se aplicam à pasta de trabalho atual.',
+            invalidIterations: 'O número máximo de iterações deve ser um inteiro de 1 a {0}.',
+            invalidChange: 'A alteração máxima deve ser um número positivo e finito.',
+            cancel: 'Cancelar',
+            confirm: 'OK',
+            circular: 'Esta fórmula contém uma referência circular. Abra as opções de cálculo para habilitar o cálculo iterativo.',
+            action: 'Cálculo iterativo',
+        },
+
         shortcut: {
-            'quick-sum': 'Soma Rápida',
+            'quick-sum': 'Soma rápida',
             'toggle-show-formulas': 'Mostrar fórmulas',
         },
         showFormulas: {
@@ -28,7 +43,7 @@ const locale: typeof enUS = {
 
         insert: {
             tooltip: 'Funções',
-            common: 'Funções Comuns',
+            common: 'Funções comuns',
         },
         prompt: {
             helpExample: 'EXEMPLO',
@@ -54,11 +69,11 @@ const locale: typeof enUS = {
 
         functionType: {
             financial: 'Financeira',
-            date: 'Data e Hora',
-            math: 'Matemática e Trigonométrica',
+            date: 'Data e hora',
+            math: 'Matemática e trigonométrica',
             statistical: 'Estatística',
-            lookup: 'Procura e Referência',
-            database: 'Banco de Dados',
+            lookup: 'Procura e referência',
+            database: 'Banco de dados',
             text: 'Texto',
             logical: 'Lógica',
             information: 'Informação',
@@ -68,15 +83,15 @@ const locale: typeof enUS = {
             web: 'Web',
             array: 'Matriz',
             univer: 'Univer',
-            user: 'Definida pelo Usuário',
-            definedname: 'Nome Definido',
+            user: 'Definida pelo usuário',
+            definedname: 'Nome definido',
         },
         moreFunctions: {
             confirm: 'Confirmar',
             prev: 'Anterior',
             next: 'Próxima',
             searchFunctionPlaceholder: 'Pesquisar função',
-            allFunctions: 'Todas as Funções',
+            allFunctions: 'Todas as funções',
             syntax: 'SINTAXE',
         },
         mobileFunction: {
@@ -89,12 +104,13 @@ const locale: typeof enUS = {
             close: 'Fechar',
         },
         operation: {
-            copyFormulaOnly: 'Copiar Apenas Fórmula',
-            pasteFormula: 'Colar Fórmula',
+            copyFormulaOnly: 'Copiar apenas fórmula',
+            pasteFormula: 'Colar fórmula',
         },
 
         rangeSelector: {
             title: 'Selecionar um intervalo de dados',
+            removeRange: 'Remover intervalo {0}',
             addAnotherRange: 'Adicionar intervalo',
             buttonTooltip: 'Selecionar intervalo de dados',
             placeHolder: 'Selecione o intervalo ou digite.',

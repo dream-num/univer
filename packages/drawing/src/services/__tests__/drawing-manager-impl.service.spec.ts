@@ -17,7 +17,6 @@
 import type { IDrawingParam, IDrawingSearch } from '@univerjs/core';
 import { BooleanNumber, DrawingTypeEnum, Injector, JSON1 } from '@univerjs/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { DrawingManagerService, UnitDrawingService } from '../drawing-manager-impl.service';
 
 const unitId = 'unit';
@@ -463,6 +462,7 @@ describe('UnitDrawingService', () => {
             transform: { left: 1, top: 2 } as NonNullable<IDrawingParam['transform']>,
             transforms: [{ left: 3, top: 4 } as NonNullable<IDrawingParam['transform']>] as NonNullable<IDrawingParam['transforms']>,
             isMultiTransform: BooleanNumber.TRUE,
+            selectable: false,
             behindText: true,
             hidden: true,
         } as Partial<IDrawingParam>);
@@ -473,6 +473,7 @@ describe('UnitDrawingService', () => {
             transform: { left: 1, top: 2 },
             transforms: [{ left: 3, top: 4 }],
             isMultiTransform: BooleanNumber.TRUE,
+            selectable: false,
             behindText: true,
             hidden: true,
         });
@@ -483,6 +484,30 @@ describe('UnitDrawingService', () => {
         service.focusDrawing(null);
         expect(focused.at(-1)).toEqual([]);
         expect(service.getFocusDrawings()).toEqual([]);
+    });
+
+    it('refreshes cell anchors with pixel bounds and retains them when a later refresh omits them', () => {
+        const from = { row: 1, column: 2, rowOffset: 0, columnOffset: 0 };
+        const drawing = {
+            ...createDrawing('a', { transform: { left: 160, top: 20, width: 320, height: 40 } }),
+            sheetTransform: { from, to: { ...from, row: 3, column: 6 } },
+            axisAlignSheetTransform: { from, to: { ...from, row: 3, column: 6 } },
+        };
+        service.applyJson1(unitId, subUnitId, service.getBatchAddOp([drawing]).redo);
+        const refreshed = {
+            ...drawing,
+            sheetTransform: { from, to: { ...from, row: 3, column: 10 } },
+            axisAlignSheetTransform: { from, to: { ...from, row: 3, column: 10 } },
+        };
+
+        service.refreshTransform([refreshed]);
+        expect(service.getDrawingByParam(createSearch('a'))).toMatchObject(refreshed);
+
+        service.refreshTransform([createDrawing('a', { transform: { ...drawing.transform, left: 200 } })]);
+        expect(service.getDrawingByParam(createSearch('a'))).toMatchObject({
+            ...refreshed,
+            transform: { ...drawing.transform, left: 200 },
+        });
     });
 
     it('does not add omitted multi-transform fields during a transform refresh', () => {

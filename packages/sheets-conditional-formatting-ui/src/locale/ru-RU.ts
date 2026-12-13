@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Остановить, если истина',
             createRule: 'Создать правило',
             clear: 'Очистить все правила',
             range: 'Применить диапазон',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: 'Условие не может быть пустым',
             formulaError: 'Ошибка формулы',
             rangeError: 'Некорректный выбор',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Диапазон защищен, и у вас нет разрешения на установку стилей. Для установки стилей свяжитесь с создателем.',
-            },
         },
     },
 };

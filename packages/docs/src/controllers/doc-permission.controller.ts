@@ -15,6 +15,20 @@
  */
 
 import type { DocumentDataModel, ICommandInfo, IExecutionOptions } from '@univerjs/core';
+import {
+    CustomCommandExecutionError,
+    DeleteDirection,
+    Disposable,
+    ErrorService,
+    ICommandService,
+    Inject,
+    Injector,
+    IPermissionService,
+    IUniverInstanceService,
+    ObjectPermissionService,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { UnitAction, UnitObject } from '@univerjs/protocol';
 import type {
     IDeleteTextCommandParams,
     IInsertTextCommandParams,
@@ -34,20 +48,6 @@ import type {
     IUpdateDocumentSectionCommandParams,
 } from '../commands/commands/update-document-section.command';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
-import {
-    CustomCommandExecutionError,
-    DeleteDirection,
-    Disposable,
-    ErrorService,
-    ICommandService,
-    Inject,
-    Injector,
-    IPermissionService,
-    IUniverInstanceService,
-    ObjectPermissionService,
-    UniverInstanceType,
-} from '@univerjs/core';
-import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../commands/commands/core-editing.command';
 import { CreateHeaderFooterCommand } from '../commands/commands/create-header-footer.command';
 import { SetDocumentPermissionCommand } from '../commands/commands/set-document-permission.command';
@@ -70,6 +70,7 @@ import {
     getDocumentEntityPermissionObjectId,
     getDocumentPermissionValue,
     getDocumentSectionPermissionObjectId,
+    hasDocumentObjectEditPoints,
 } from '../services/permission/document-permission';
 import {
     getDocumentDrawingSegmentId,
@@ -154,6 +155,10 @@ export class DocPermissionController extends Disposable {
             UniverInstanceType.UNIVER_DOC
         );
         if (!documentDataModel) {
+            return;
+        }
+        if (getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
+            !hasDocumentObjectEditPoints(this._permissionService, unitId)) {
             return;
         }
         const targetObjectIds = this._resolveTargetObjectIds(documentDataModel, commandInfo);

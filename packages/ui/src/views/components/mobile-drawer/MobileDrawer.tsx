@@ -15,7 +15,6 @@
  */
 
 import type { AriaRole, PointerEvent, ReactNode, RefObject, TouchEvent } from 'react';
-import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
 import {
     clsx,
     MobileOverlayContext,
@@ -24,6 +23,7 @@ import {
     useMobileKeyboardViewportLayout,
 } from '@univerjs/design';
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MobilePanelLayout } from '../../mobile-workbench/MobileCanvasLayout';
 import { useMobileCanvasPanel, useMobileOverlayRegistration } from '../../mobile-workbench/MobileCanvasLayout';
 import { MobileDrawerCoordinatorContext } from './MobileDrawerCoordinator';
 
@@ -42,6 +42,7 @@ function assignDrawerRef<T>(ref: MobileDrawerRef<T> | undefined, element: T | nu
 
 const MOBILE_DRAWER_COMPACT_PERCENT = 40;
 const MOBILE_DRAWER_EXPANDED_PERCENT = 80;
+const MOBILE_DIALOG_MAX_PERCENT = 60;
 const MobileDrawerLayoutContext = createContext<MobilePanelLayout>('modal');
 
 export function resolveMobileDrawerRelease(params: {
@@ -77,7 +78,10 @@ export function MobileDrawer(props: {
     footer?: ReactNode;
     role?: AriaRole;
     ariaLabel?: string;
+    ariaLabelledBy?: string;
     layout?: MobilePanelLayout;
+    autoHeight?: boolean;
+    keyboard?: boolean;
 }) {
     const {
         snap,
@@ -98,7 +102,10 @@ export function MobileDrawer(props: {
         footer,
         role,
         ariaLabel,
+        ariaLabelledBy,
         layout: requestedLayout,
+        autoHeight = false,
+        keyboard = true,
     } = props;
     const coordinator = useContext(MobileDrawerCoordinatorContext);
     const registerDrawer = coordinator?.register;
@@ -153,6 +160,10 @@ export function MobileDrawer(props: {
         ? MOBILE_DRAWER_COMPACT_PERCENT
         : MOBILE_DRAWER_EXPANDED_PERCENT);
     const keyboardLayout = useMobileKeyboardViewportLayout(panelElementRef);
+    const footerAboveKeyboard = layout === 'modal' && !!footer ? keyboardLayout : null;
+    const contentMaxHeight = keyboardLayout
+        ? `min(${MOBILE_DIALOG_MAX_PERCENT}${viewportHeightUnit}, ${keyboardLayout.availableHeight}px)`
+        : `${MOBILE_DIALOG_MAX_PERCENT}${viewportHeightUnit}`;
 
     useLayoutEffect(() => {
         if (!registerDrawer || !unregisterDrawer) {
@@ -171,6 +182,24 @@ export function MobileDrawer(props: {
 
         layer.toggleAttribute('hidden', !active);
     }, [active, layerRef]);
+
+    useLayoutEffect(() => {
+        const panel = panelElementRef.current;
+        if (!active || layout !== 'modal' || role !== 'dialog' || !panel) {
+            return;
+        }
+        const owner = panel.ownerDocument;
+        const opener = owner.activeElement;
+        if (!panel.contains(opener)) {
+            panel.focus({ preventScroll: true });
+        }
+        return () => {
+            if (opener instanceof HTMLElement && opener.isConnected &&
+                (owner.activeElement === owner.body || panel.contains(owner.activeElement))) {
+                opener.focus({ preventScroll: true });
+            }
+        };
+    }, [active, layout, role]);
 
     function beginDrag(clientY: number) {
         dragRef.current = {
@@ -290,75 +319,102 @@ export function MobileDrawer(props: {
                     ref={setPanelRef}
                     hidden={!active}
                     role={role}
+                    tabIndex={layout === 'modal' && role === 'dialog' ? -1 : undefined}
+                    onKeyDown={(event) => {
+                        const panel = event.currentTarget;
+                        if (!active || role !== 'dialog' || event.defaultPrevented ||
+                            event.nativeEvent.isComposing || !(event.target instanceof Element) ||
+                            event.target.closest('[role="dialog"]') !== panel) {
+                            return;
+                        }
+                        if (event.key === 'Escape' && keyboard) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onClose();
+                        } else if (event.key === 'Tab' && layout === 'modal') {
+                            const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+                                'button, input, select, textarea, a[href], [contenteditable="true"], [tabindex]'
+                            )).filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') &&
+                                control.getClientRects().length > 0 && getComputedStyle(control).visibility !== 'hidden');
+                            const first = controls[0] ?? panel;
+                            const last = controls[controls.length - 1] ?? panel;
+                            if (event.shiftKey ? event.target === first || event.target === panel : event.target === last) {
+                                event.preventDefault();
+                                (event.shiftKey ? last : first).focus();
+                            }
+                        }
+                    }}
                     aria-modal={(layout === 'modal' && role === 'dialog') || undefined}
                     aria-label={ariaLabel}
+                    aria-labelledby={ariaLabelledBy}
                     data-u-comp={componentName}
                     data-snap={snap}
-                // Small form text triggers iOS focus zoom. Keep this local to mobile
-                // drawers, without overriding document/contenteditable text styles.
                     className={clsx(`
                       univer-absolute univer-inset-x-0 univer-bottom-0 univer-z-20 univer-flex univer-flex-col
-                      univer-overflow-hidden univer-rounded-t-[24px] univer-bg-gray-50 univer-shadow-2xl
+                      univer-overflow-hidden univer-rounded-t-3xl univer-bg-gray-50 univer-shadow-2xl
                       univer-transition-[height] univer-duration-200
+                      motion-reduce:univer-transition-none
                       dark:!univer-bg-gray-900
-                      [&_input]:!univer-text-base
-                      [&_select]:!univer-text-base
-                      [&_textarea]:!univer-text-base
                     `, 'univer-pointer-events-auto', dragPercent != null && '!univer-transition-none', panelClassName)}
                     style={{
-                        height: `${drawerPercent}${viewportHeightUnit}`,
+                        height: autoHeight ? 'auto' : `${drawerPercent}${viewportHeightUnit}`,
+                        maxHeight: autoHeight ? contentMaxHeight : footerAboveKeyboard?.availableHeight,
+                        bottom: autoHeight ? keyboardLayout?.bottom : footerAboveKeyboard?.bottom,
                         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
                     }}
                 >
                     <div
-                        className="
-                          univer-relative univer-flex univer-h-14 univer-shrink-0 univer-items-end univer-bg-gray-0
+                        className={clsx(`
+                          univer-relative univer-flex univer-shrink-0 univer-items-end univer-bg-gray-0
                           dark:!univer-bg-gray-800
-                        "
+                        `, autoHeight ? 'univer-h-12' : 'univer-h-14')}
                     >
-                        <button
-                            type="button"
-                            aria-label={snap === 'compact' ? expandLabel : collapseLabel}
-                            className={clsx(resetButtonClassName, `
-                              univer-absolute univer-left-1/2 univer-top-0 univer-z-10 univer-flex univer-h-6
-                              univer-w-16 -univer-translate-x-1/2 univer-touch-none univer-items-center
-                              univer-justify-center
-                            `)}
-                            style={{ touchAction: 'none' }}
-                            onPointerDown={handlePointerDown}
-                            onPointerMove={handlePointerMove}
-                            onPointerUp={handlePointerUp}
-                            onPointerCancel={handlePointerCancel}
-                            onTouchStart={handleTouchStart}
-                            onTouchMove={handleTouchMove}
-                            onTouchEnd={handleTouchEnd}
-                            onTouchCancel={handleTouchCancel}
-                            onClick={() => {
-                                if (suppressHandleClickRef.current) {
-                                    suppressHandleClickRef.current = false;
-                                    return;
-                                }
-                                onSnapChange(snap === 'compact' ? 'expanded' : 'compact');
-                            }}
-                        >
-                            <span
-                                className="
-                                  univer-h-1 univer-w-10 univer-rounded-full univer-bg-gray-300
-                                  dark:!univer-bg-gray-600
-                                "
-                            />
-                        </button>
+                        {!autoHeight && (
+                            <button
+                                type="button"
+                                aria-label={snap === 'compact' ? expandLabel : collapseLabel}
+                                className={clsx(resetButtonClassName, `
+                                  univer-absolute univer-left-1/2 univer-top-0 univer-z-10 univer-flex univer-h-6
+                                  univer-w-16 -univer-translate-x-1/2 univer-touch-none univer-items-center
+                                  univer-justify-center
+                                `)}
+                                style={{ touchAction: 'none' }}
+                                onPointerDown={handlePointerDown}
+                                onPointerMove={handlePointerMove}
+                                onPointerUp={handlePointerUp}
+                                onPointerCancel={handlePointerCancel}
+                                onTouchStart={handleTouchStart}
+                                onTouchMove={handleTouchMove}
+                                onTouchEnd={handleTouchEnd}
+                                onTouchCancel={handleTouchCancel}
+                                onClick={() => {
+                                    if (suppressHandleClickRef.current) {
+                                        suppressHandleClickRef.current = false;
+                                        return;
+                                    }
+                                    onSnapChange(snap === 'compact' ? 'expanded' : 'compact');
+                                }}
+                            >
+                                <span
+                                    className="
+                                      univer-h-1 univer-w-10 univer-rounded-full univer-bg-gray-300
+                                      dark:!univer-bg-gray-600
+                                    "
+                                />
+                            </button>
+                        )}
                         {header}
                     </div>
                     <div
                         ref={contentRef}
                         className={clsx(
-                            'univer-flex-1 univer-overflow-y-auto univer-overflow-x-hidden univer-p-3',
+                            'univer-overflow-y-auto univer-overflow-x-hidden univer-p-3',
+                            autoHeight ? 'univer-min-h-0 univer-flex-initial' : 'univer-flex-1',
                             scrollbarClassName,
                             contentClassName
                         )}
                         style={{
-                            paddingBottom: keyboardLayout
+                            paddingBottom: !autoHeight && !footerAboveKeyboard && keyboardLayout
                                 ? `calc(0.75rem + ${keyboardLayout.bottom}px)`
                                 : undefined,
                         }}

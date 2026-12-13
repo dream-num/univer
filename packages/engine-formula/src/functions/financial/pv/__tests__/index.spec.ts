@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Pv } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Pv } from '../index';
 
 describe('Test pv function', () => {
-    const testFunction = new Pv(FUNCTION_NAMES_FINANCIAL.NPER);
+    let testFunction: Pv;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.PV);
+    });
 
     describe('Pv', () => {
         it('Value is normal', () => {
@@ -39,6 +44,30 @@ describe('Test pv function', () => {
             const type2 = NumberValueObject.create(1);
             const result2 = testFunction.calculate(rate, nper, pmt, fv, type2);
             expect(getObjectValue(result2, true)).toBe(-6017566.01568624);
+        });
+
+        it('preserves Excel integer-period compounding before loan balance cancellation', () => {
+            const result = testFunction.calculate(
+                NumberValueObject.create(0.05 / 12),
+                NumberValueObject.create(4),
+                NumberValueObject.create(-3000)
+            );
+            expect(result.getValue()).toBe(11876.03412150258);
+        });
+
+        it.each([
+            [0.05 / 12, -4, 1, -12227.199031605747],
+            [0.05 / 12, 1.5, 0, 4377.29766121263],
+            [0, 4, 1, 11900],
+        ])('preserves negative, fractional and zero-rate Excel cases: %s, %s', (rate, periods, type, expected) => {
+            const result = testFunction.calculate(
+                NumberValueObject.create(rate),
+                NumberValueObject.create(periods),
+                NumberValueObject.create(-3000),
+                NumberValueObject.create(100),
+                NumberValueObject.create(type)
+            );
+            expect(result.getValue()).toBe(expected);
         });
 
         it('Value is error', () => {

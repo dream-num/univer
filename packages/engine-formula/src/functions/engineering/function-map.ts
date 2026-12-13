@@ -14,33 +14,34 @@
  * limitations under the License.
  */
 
-import { Besseli } from './besseli';
-import { Besselj } from './besselj';
-import { Besselk } from './besselk';
-import { Bessely } from './bessely';
-import { Bin2dec } from './bin2dec';
-import { Bin2hex } from './bin2hex';
-import { Bin2oct } from './bin2oct';
+import type { FunctionDefinition } from '../base-function';
+import { ExcelBesseli } from './besseli';
+import { ExcelBesselj } from './besselj';
+import { ExcelBesselk } from './besselk';
+import { ExcelBessely } from './bessely';
+import { Bin2decFunction } from './bin2dec';
+import { Bin2hexFunction } from './bin2hex';
+import { Bin2octFunction } from './bin2oct';
 import { Bitand } from './bitand';
 import { Bitlshift } from './bitlshift';
 import { Bitor } from './bitor';
 import { Bitrshift } from './bitrshift';
 import { Bitxor } from './bitxor';
-import { Complex } from './complex';
+import { ComplexFunction } from './complex';
 import { Convert } from './convert';
-import { Dec2bin } from './dec2bin';
-import { Dec2hex } from './dec2hex';
-import { Dec2oct } from './dec2oct';
-import { Delta } from './delta';
-import { Erf } from './erf';
-import { ErfPrecise } from './erf-precise';
-import { Erfc } from './erfc';
+import { Dec2binFunction } from './dec2bin';
+import { Dec2hexFunction } from './dec2hex';
+import { Dec2octFunction } from './dec2oct';
+import { DeltaFunction } from './delta';
+import { ExcelErf } from './erf';
+import { ErfPreciseFunction } from './erf-precise';
+import { ExcelErfc } from './erfc';
 import { ErfcPrecise } from './erfc-precise';
 import { FUNCTION_NAMES_ENGINEERING } from './function-names';
-import { Gestep } from './gestep';
-import { Hex2bin } from './hex2bin';
-import { Hex2dec } from './hex2dec';
-import { Hex2oct } from './hex2oct';
+import { GestepFunction } from './gestep';
+import { Hex2binFunction } from './hex2bin';
+import { Hex2decFunction } from './hex2dec';
+import { Hex2octFunction } from './hex2oct';
 import { Imabs } from './imabs';
 import { Imaginary } from './imaginary';
 import { Imargument } from './imargument';
@@ -55,8 +56,8 @@ import { Imdiv } from './imdiv';
 import { Imexp } from './imexp';
 import { Imln } from './imln';
 import { Imlog } from './imlog';
-import { Imlog2 } from './imlog2';
 import { Imlog10 } from './imlog10';
+import { Imlog2 } from './imlog2';
 import { Impower } from './impower';
 import { Improduct } from './improduct';
 import { Imreal } from './imreal';
@@ -69,37 +70,37 @@ import { Imsub } from './imsub';
 import { Imsum } from './imsum';
 import { Imtan } from './imtan';
 import { Imtanh } from './imtanh';
-import { Oct2bin } from './oct2bin';
-import { Oct2dec } from './oct2dec';
-import { Oct2hex } from './oct2hex';
+import { Oct2binFunction } from './oct2bin';
+import { Oct2decFunction } from './oct2dec';
+import { Oct2hexFunction } from './oct2hex';
 
-export const functionEngineering = [
-    [Besseli, FUNCTION_NAMES_ENGINEERING.BESSELI],
-    [Besselj, FUNCTION_NAMES_ENGINEERING.BESSELJ],
-    [Besselk, FUNCTION_NAMES_ENGINEERING.BESSELK],
-    [Bessely, FUNCTION_NAMES_ENGINEERING.BESSELY],
-    [Bin2dec, FUNCTION_NAMES_ENGINEERING.BIN2DEC],
-    [Bin2hex, FUNCTION_NAMES_ENGINEERING.BIN2HEX],
-    [Bin2oct, FUNCTION_NAMES_ENGINEERING.BIN2OCT],
+export const functionEngineering: FunctionDefinition[] = [
+    [ExcelBesseli, FUNCTION_NAMES_ENGINEERING.BESSELI],
+    [ExcelBesselj, FUNCTION_NAMES_ENGINEERING.BESSELJ],
+    [ExcelBesselk, FUNCTION_NAMES_ENGINEERING.BESSELK],
+    [ExcelBessely, FUNCTION_NAMES_ENGINEERING.BESSELY],
+    [Bin2decFunction, FUNCTION_NAMES_ENGINEERING.BIN2DEC],
+    [Bin2hexFunction, FUNCTION_NAMES_ENGINEERING.BIN2HEX],
+    [Bin2octFunction, FUNCTION_NAMES_ENGINEERING.BIN2OCT],
     [Bitand, FUNCTION_NAMES_ENGINEERING.BITAND],
     [Bitlshift, FUNCTION_NAMES_ENGINEERING.BITLSHIFT],
     [Bitor, FUNCTION_NAMES_ENGINEERING.BITOR],
     [Bitrshift, FUNCTION_NAMES_ENGINEERING.BITRSHIFT],
     [Bitxor, FUNCTION_NAMES_ENGINEERING.BITXOR],
-    [Complex, FUNCTION_NAMES_ENGINEERING.COMPLEX],
+    [ComplexFunction, FUNCTION_NAMES_ENGINEERING.COMPLEX],
     [Convert, FUNCTION_NAMES_ENGINEERING.CONVERT],
-    [Dec2bin, FUNCTION_NAMES_ENGINEERING.DEC2BIN],
-    [Dec2hex, FUNCTION_NAMES_ENGINEERING.DEC2HEX],
-    [Dec2oct, FUNCTION_NAMES_ENGINEERING.DEC2OCT],
-    [Delta, FUNCTION_NAMES_ENGINEERING.DELTA],
-    [Erf, FUNCTION_NAMES_ENGINEERING.ERF],
-    [ErfPrecise, FUNCTION_NAMES_ENGINEERING.ERF_PRECISE],
-    [Erfc, FUNCTION_NAMES_ENGINEERING.ERFC],
+    [Dec2binFunction, FUNCTION_NAMES_ENGINEERING.DEC2BIN],
+    [Dec2hexFunction, FUNCTION_NAMES_ENGINEERING.DEC2HEX],
+    [Dec2octFunction, FUNCTION_NAMES_ENGINEERING.DEC2OCT],
+    [DeltaFunction, FUNCTION_NAMES_ENGINEERING.DELTA],
+    [ExcelErf, FUNCTION_NAMES_ENGINEERING.ERF],
+    [ErfPreciseFunction, FUNCTION_NAMES_ENGINEERING.ERF_PRECISE],
+    [ExcelErfc, FUNCTION_NAMES_ENGINEERING.ERFC],
     [ErfcPrecise, FUNCTION_NAMES_ENGINEERING.ERFC_PRECISE],
-    [Gestep, FUNCTION_NAMES_ENGINEERING.GESTEP],
-    [Hex2bin, FUNCTION_NAMES_ENGINEERING.HEX2BIN],
-    [Hex2dec, FUNCTION_NAMES_ENGINEERING.HEX2DEC],
-    [Hex2oct, FUNCTION_NAMES_ENGINEERING.HEX2OCT],
+    [GestepFunction, FUNCTION_NAMES_ENGINEERING.GESTEP],
+    [Hex2binFunction, FUNCTION_NAMES_ENGINEERING.HEX2BIN],
+    [Hex2decFunction, FUNCTION_NAMES_ENGINEERING.HEX2DEC],
+    [Hex2octFunction, FUNCTION_NAMES_ENGINEERING.HEX2OCT],
     [Imabs, FUNCTION_NAMES_ENGINEERING.IMABS],
     [Imaginary, FUNCTION_NAMES_ENGINEERING.IMAGINARY],
     [Imargument, FUNCTION_NAMES_ENGINEERING.IMARGUMENT],
@@ -128,7 +129,7 @@ export const functionEngineering = [
     [Imsum, FUNCTION_NAMES_ENGINEERING.IMSUM],
     [Imtan, FUNCTION_NAMES_ENGINEERING.IMTAN],
     [Imtanh, FUNCTION_NAMES_ENGINEERING.IMTANH],
-    [Oct2bin, FUNCTION_NAMES_ENGINEERING.OCT2BIN],
-    [Oct2dec, FUNCTION_NAMES_ENGINEERING.OCT2DEC],
-    [Oct2hex, FUNCTION_NAMES_ENGINEERING.OCT2HEX],
+    [Oct2binFunction, FUNCTION_NAMES_ENGINEERING.OCT2BIN],
+    [Oct2decFunction, FUNCTION_NAMES_ENGINEERING.OCT2DEC],
+    [Oct2hexFunction, FUNCTION_NAMES_ENGINEERING.OCT2HEX],
 ];

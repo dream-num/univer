@@ -16,11 +16,11 @@
 
 import type { IAccessor, Workbook } from '@univerjs/core';
 import type { IMenuButtonItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import { ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
 import { map, merge, Observable, startWith } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { ToggleShowFormulasOperation } from '../commands/operations/toggle-show-formulas.operation';
 import { SheetsShowFormulasService } from '../services/show-formulas.service';
 

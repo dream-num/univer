@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'Chuyển đổi lọc',
         },
         permission: {
-            filterErr: 'Bạn không có quyền sử dụng bộ lọc.',
+            filterErr: 'Phạm vi được bảo vệ và bạn không có quyền lọc. Để lọc, vui lòng liên hệ với người tạo.',
         },
         panel: {
             'clear-filter': 'Xóa lọc',
@@ -49,9 +49,11 @@ const locale: typeof enUS = {
             'filter-only': 'Chỉ lọc',
             'search-placeholder': 'Sử dụng khoảng trắng để tách các từ khóa',
             'select-all': 'Chọn tất cả',
+            'clear-selection': 'Bỏ chọn tất cả',
+            'selection-count': 'Đã chọn {0}/{1}',
             'input-values-placeholder': 'Vui lòng nhập',
-            or: 'hoặc',
-            and: 'và',
+            or: 'HOẶC',
+            and: 'VÀ',
             empty: '(Trống)',
             '?': 'Sử dụng ? để đại diện cho một ký tự',
             '*': 'Sử dụng * để đại diện cho nhiều ký tự',

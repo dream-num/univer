@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: '선택하여 붙여넣기',
             title: '붙여넣기 옵션',
             source: '원본 서식 유지',
             destination: '대상 서식에 맞추기',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: '도구 접기',
         },
         layout: {
+            locating: '이동할 위치를 찾고 있습니다. 레이아웃이 준비되면 자동으로 이동합니다.',
+            targetMissing: '링크 대상을 찾을 수 없습니다.',
             progress: '문서 레이아웃을 처리하는 중…',
+            updating: '레이아웃 업데이트 중…',
+            editedProgress: '수정된 문서의 레이아웃을 처리하는 중…',
             recovering: '문서 레이아웃을 복구하는 중…',
         },
         toolbar: {
+            zoom: '확대/축소',
+            fullscreen: '전체 화면',
             font: '글꼴',
             fontSize: '글꼴 크기',
             bold: '굵게',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '아래 첨자',
             superscript: '위 첨자',
             underline: '밑줄',
+            underlineStyle: {
+                single: '한 줄',
+                double: '두 줄',
+                dotted: '점선',
+                dashed: '파선',
+                heavyDash: '굵은 파선',
+                heavyDashDot: '굵은 일점쇄선',
+                thick: '굵은 실선',
+                wave: '물결선',
+                doubleWave: '이중 물결선',
+            },
             textColor: {
                 main: '글자 색상',
             },
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: '표 삭제',
         },
         headerFooter: {
+            navigation: '탐색',
+            options: '옵션',
+            position: '위치',
+            refreshFields: '필드 업데이트',
+            pageNumber: '페이지 번호',
+            currentPage: '현재 페이지',
+            totalPages: '전체 페이지 수',
+            dateTime: '날짜 및 시간',
+            updateAutomatically: '자동 업데이트',
+            insertFailed: '문서가 변경되었거나 편집할 수 없습니다. 대화 상자를 닫고 다시 시도하세요.',
+            goToHeader: '머리글로 이동',
+            goToFooter: '바닥글로 이동',
+
             linkToPrevious: '이전 항목에 연결',
             header: '머리글',
             footer: '바닥글',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: '구역 설정',
             },
             paragraphSetting: {
+                wordWrap: '영어 단어 잘림 허용',
                 alignment: '정렬',
                 indentation: '들여쓰기',
                 left: '왼쪽',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: '들여쓰기 줄이기',
             defaultTextColor: '기본 텍스트 색상',
             noBackground: '배경 없음',
+        },
+        heading: {
+            collapse: '접기',
+            expand: '펼치기',
         },
         'page-settings': {
             'document-setting': '문서 설정',

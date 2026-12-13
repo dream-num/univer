@@ -15,8 +15,24 @@
  */
 
 import type { ITable, Nullable } from '@univerjs/core';
-import type { DocumentSkeleton, IDocsTableRenderViewport, IDocumentOffsetConfig, IDocumentSkeletonPage, IDocumentSkeletonRow, IDocumentSkeletonTable, INodePosition, IPoint } from '@univerjs/engine-render';
-import { DocumentSkeletonPageType, documentSkeletonTableIterator, getDocsTableRenderViewport, getPageFromPath, getTableIdAndSliceIndex, Liquid } from '@univerjs/engine-render';
+import type {
+    DocumentSkeleton,
+    IDocsTableRenderViewport,
+    IDocumentOffsetConfig,
+    IDocumentSkeletonPage,
+    IDocumentSkeletonRow,
+    IDocumentSkeletonTable,
+    INodePosition,
+    IPoint,
+} from '@univerjs/engine-render';
+import {
+    DocumentSkeletonPageType,
+    documentSkeletonTableIterator,
+    getDocsTableRenderViewport,
+    getPageFromPath,
+    getTableIdAndSliceIndex,
+    Liquid,
+} from '@univerjs/engine-render';
 import { compareNodePositionLogic, pushToPoints } from './convert-text-range';
 
 // The anchor and focus need to be in the same table,
@@ -294,6 +310,7 @@ export class NodePositionConvertToRectRange {
         const unitId = getDocumentUnitId(docSkeleton);
         const sourceTableId = getTableIdAndSliceIndex(tableId).tableId;
         const nestedTableContexts = documentSkeletonTableIterator(pages, {
+            pageAlignmentWidth: this._documentOffsetConfig.pageAlignmentWidth,
             docsLeft: this._documentOffsetConfig.docsLeft ?? 0,
             docsTop: this._documentOffsetConfig.docsTop ?? 0,
             pageMarginTop,
@@ -314,6 +331,7 @@ export class NodePositionConvertToRectRange {
 
         for (let p = skipPageIndex; p < pages.length; p++) {
             const page = pages[p];
+            this._liquid.alignPage(page, this._documentOffsetConfig.pageAlignmentWidth);
             this._liquid.translatePagePadding(page);
             const { skeTables } = page;
 
@@ -681,8 +699,8 @@ function getCellPageFromPositionPath(
 
     const { headerId, footerId, pageWidth } = rootPage;
     const segmentPages = [
-        headerId == null ? null : skeletonData.skeHeaders.get(headerId)?.get(pageWidth),
-        footerId == null ? null : skeletonData.skeFooters.get(footerId)?.get(pageWidth),
+        headerId == null ? null : skeletonData.skeHeaders.get(headerId)?.get(rootPage.headerLayoutKey ?? pageWidth),
+        footerId == null ? null : skeletonData.skeFooters.get(footerId)?.get(rootPage.footerLayoutKey ?? pageWidth),
     ];
 
     for (const segmentPage of segmentPages) {

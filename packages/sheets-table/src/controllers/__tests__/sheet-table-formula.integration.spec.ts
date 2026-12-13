@@ -14,21 +14,19 @@
  * limitations under the License.
  */
 
-import type { Dependency, ICellData, IWorkbookData, Nullable, UnitModel, Workbook } from '@univerjs/core';
+import type { Dependency, ICellData, Injector, IWorkbookData, Nullable, UnitModel, Workbook } from '@univerjs/core';
 import type { BaseAstNode, BaseFunction, IUnitData } from '@univerjs/engine-formula';
 import type { IRender } from '@univerjs/engine-render';
+import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
     CellValueType,
     ICommandService,
     ILogService,
-    Inject,
-    Injector,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
     LogLevel,
     ObjectMatrix,
-    Plugin,
     RANGE_TYPE,
     RedoCommand,
     set,
@@ -37,72 +35,52 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import {
-    ActiveDirtyManagerService,
-    AstRootNodeFactory,
-    AstTreeBuilder,
-    CalculateFormulaService,
-    DefinedNamesService,
-    FormulaCurrentConfigService,
-    FormulaDataModel,
-    FormulaDependencyGenerator,
-    FormulaRuntimeService,
-    FormulaUnitReferenceResolver,
-    functionMath,
-    FunctionNodeFactory,
-    FunctionService,
-    generateExecuteAstNodeData,
-    getObjectValue,
-    HyperlinkEngineFormulaService,
-    IActiveDirtyManagerService,
-    ICalculateFormulaService,
-    IDefinedNamesService,
-    IFormulaCurrentConfigService,
-    IFormulaDependencyGenerator,
-    IFormulaExternalReferenceDataLoader,
-    IFormulaRuntimeService,
-    IFormulaUnitReferenceResolver,
-    IFunctionService,
-    IHyperlinkEngineFormulaService,
-    Interpreter,
-    IOtherFormulaManagerService,
-    ISheetRowFilteredService,
-    ISuperTableService,
-    LambdaNodeFactory,
-    LambdaParameterNodeFactory,
-    Lexer,
-    LexerNode,
-    LexerTreeBuilder,
-    NoopFormulaExternalReferenceDataLoader,
-    OperatorNodeFactory,
-    OtherFormulaManagerService,
-    PrefixNodeFactory,
-    ReferenceNodeFactory,
-    RemoveSuperTableMutation,
-    SetArrayFormulaDataMutation,
-    SetFormulaDataMutation,
-    SetSuperTableMutation,
-    SheetRowFilteredService,
-    SuffixNodeFactory,
-    SuperTableService,
-    UnionNodeFactory,
-    ValueNodeFactory,
-} from '@univerjs/engine-formula';
+import { AstRootNodeFactory, AstTreeBuilder, CalculateFormulaService, FormulaCurrentConfigService, FormulaDataModel, FormulaDependencyGenerator, FormulaResultService, FormulaRuntimeService, FormulaUnitReferenceResolver, functionMath, FunctionNodeFactory, generateExecuteAstNodeData, getObjectValue, ICalculateFormulaService, IFormulaCurrentConfigService, IFormulaDependencyGenerator, IFormulaExternalReferenceDataLoader, IFormulaRuntimeService, IFormulaUnitReferenceResolver, IFunctionService, Interpreter, IOtherFormulaManagerService, LambdaNodeFactory, LambdaParameterNodeFactory, Lexer, LexerNode, LexerTreeBuilder, NoopFormulaExternalReferenceDataLoader, OperatorNodeFactory, OtherFormulaManagerService, PrefixNodeFactory, ReferenceNodeFactory, RemoveSuperTableMutation, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetSuperTableMutation, SuffixNodeFactory, UnionNodeFactory, UniverFormulaEnginePlugin, ValueNodeFactory } from '@univerjs/engine-formula';
 import { Engine, IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
-import { InsertColMutation, InsertRowMutation, MoveRangeCommand, MoveRangeMutation, RangeProtectionRuleModel, RefRangeService, RemoveColByRangeCommand, RemoveColCommand, RemoveColMutation, RemoveRowByRangeCommand, RemoveRowCommand, RemoveRowMutation, SetRangeValuesCommand, SetRangeValuesMutation, SheetInterceptorService, SheetSkeletonService, SheetsSelectionsService, WorkbookPermissionService, WorksheetPermissionService, WorksheetProtectionPointModel, WorksheetProtectionRuleModel } from '@univerjs/sheets';
+import {
+    InsertColMutation,
+    InsertRowMutation,
+    MoveRangeCommand,
+    MoveRangeMutation,
+    RangeProtectionRuleModel,
+    RefRangeService,
+    RemoveColByRangeCommand,
+    RemoveColCommand,
+    RemoveColMutation,
+    RemoveRowByRangeCommand,
+    RemoveRowCommand,
+    RemoveRowMutation,
+    SetRangeValuesCommand,
+    SetRangeValuesMutation,
+    SetSelectionsOperation,
+    SheetInterceptorService,
+    SheetSkeletonService,
+    SheetsSelectionsService,
+    WorkbookPermissionService,
+    WorksheetPermissionService,
+    WorksheetProtectionPointModel,
+    WorksheetProtectionRuleModel,
+} from '@univerjs/sheets';
 import { UpdateFormulaController } from '@univerjs/sheets-formula';
 import enUS from '@univerjs/sheets/locale/en-US';
 import zhCN from '@univerjs/sheets/locale/zh-CN';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
 import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
-import { SheetTableInsertColumnAtCommand, SheetTableRemoveColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
+import {
+    SheetTableInsertColumnAtCommand,
+    SheetTableRemoveColCommand,
+    SheetTableRemoveColumnAtCommand,
+} from '../../commands/commands/sheet-table-row-col.command';
 import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../../commands/mutations/delete-sheet-table.mutation';
+import { MoveSheetTableMutation } from '../../commands/mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../commands/mutations/set-sheet-table.mutation';
+import { getCalculatedColumnFillMutation } from '../../commands/utils/calculated-column';
 import { TableManager } from '../../models/table-manager';
 import { SheetTableService } from '../../services/table.service';
 import { SheetTableFormulaController } from '../sheet-table-formula.controller';
+import { SheetTableMoveController } from '../sheet-table-move.controller';
 import { SheetTableRefRangeController } from '../sheet-table-ref-range.controller';
 
 interface ITestBed {
@@ -122,33 +100,23 @@ function createFacadeTestBed(workbookData: IWorkbookData, dependencies: Dependen
     const univer = new Univer();
     const injector = univer.__getInjector();
 
-    class TestPlugin extends Plugin {
+    class TestPlugin extends UniverFormulaEnginePlugin {
         static override pluginName = 'test-plugin';
         static override type = UniverInstanceType.UNIVER_SHEET;
 
-        constructor(
-            _config: undefined,
-            @Inject(Injector) override readonly _injector: Injector
-        ) {
-            super();
-        }
-
         override onStarting(): void {
+            super.onStarting();
             const injector = this._injector;
             injector.add([SheetsSelectionsService]);
             injector.add([SheetInterceptorService]);
-            injector.add([IFunctionService, { useClass: FunctionService }]);
             injector.add([IRenderManagerService, { useClass: RenderManagerServiceTestBed }]);
             injector.add([SheetSkeletonService]);
-            injector.add([FormulaDataModel]);
-            injector.add([LexerTreeBuilder]);
             injector.add([RefRangeService]);
             injector.add([WorksheetPermissionService]);
             injector.add([WorkbookPermissionService]);
             injector.add([WorksheetProtectionPointModel]);
             injector.add([RangeProtectionRuleModel]);
             injector.add([WorksheetProtectionRuleModel]);
-            injector.add([IDefinedNamesService, { useClass: DefinedNamesService }]);
 
             dependencies.forEach((d) => injector.add(d));
 
@@ -156,16 +124,18 @@ function createFacadeTestBed(workbookData: IWorkbookData, dependencies: Dependen
             this._injector.get(WorkbookPermissionService);
             this._injector.get(WorksheetPermissionService);
         }
+
+        override onReady(): void {}
     }
 
-    injector.get(LocaleService).load({ zhCN, enUS });
+    injector.get(LocaleService).load({ 'zh-CN': zhCN, 'en-US': enUS });
 
     const themeService = injector.get(ThemeService);
     const theme = themeService.getCurrentTheme();
     const newTheme = set(theme, 'gray.1000', '#35322b');
     themeService.setTheme(newTheme);
 
-    univer.registerPlugin(TestPlugin);
+    univer.registerPlugin(TestPlugin, { notExecuteFormula: true });
 
     const sheet = univer.createUnit<IWorkbookData, UnitModel<IWorkbookData>>(UniverInstanceType.UNIVER_SHEET, workbookData);
     injector.get(IUniverInstanceService).focusUnit('test');
@@ -251,16 +221,14 @@ function createWorkbookData(): IWorkbookData {
 
 function createControllerTestBed() {
     const dependencies: Dependency[] = [
+        [FormulaResultService],
         [ICalculateFormulaService, { useClass: CalculateFormulaService }],
-        [IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }],
         [Lexer],
         [IFormulaCurrentConfigService, { useClass: FormulaCurrentConfigService }],
         [IFormulaUnitReferenceResolver, { useClass: FormulaUnitReferenceResolver }],
         [IFormulaExternalReferenceDataLoader, { useClass: NoopFormulaExternalReferenceDataLoader }],
-        [IHyperlinkEngineFormulaService, { useClass: HyperlinkEngineFormulaService }],
         [IFormulaRuntimeService, { useClass: FormulaRuntimeService }],
         [IOtherFormulaManagerService, { useClass: OtherFormulaManagerService }],
-        [ISheetRowFilteredService, { useClass: SheetRowFilteredService }],
         [IFormulaDependencyGenerator, { useClass: FormulaDependencyGenerator }],
         [Interpreter],
         [AstTreeBuilder],
@@ -274,10 +242,10 @@ function createControllerTestBed() {
         [SuffixNodeFactory],
         [UnionNodeFactory],
         [ValueNodeFactory],
-        [ISuperTableService, { useClass: SuperTableService }],
         [TableManager],
         [SheetTableService],
         [SheetTableFormulaController],
+        [SheetTableMoveController],
         [SheetTableRefRangeController],
         [UpdateFormulaController],
     ];
@@ -341,6 +309,8 @@ describe('Sheet table formula integration', () => {
         commandService.registerCommand(RemoveColCommand);
         commandService.registerCommand(MoveRangeCommand);
         commandService.registerCommand(MoveRangeMutation);
+        commandService.registerCommand(MoveSheetTableMutation);
+        commandService.registerCommand(SetSelectionsOperation);
         commandService.registerCommand(RemoveRowByRangeCommand);
         commandService.registerCommand(RemoveColByRangeCommand);
         commandService.registerCommand(RemoveRowMutation);
@@ -362,6 +332,7 @@ describe('Sheet table formula integration', () => {
         commandService.registerCommand(SetArrayFormulaDataMutation);
 
         testBed.injector.get(SheetTableFormulaController);
+        testBed.injector.get(SheetTableMoveController);
         testBed.injector.get(SheetTableRefRangeController);
         testBed.injector.get(UpdateFormulaController);
 
@@ -428,12 +399,71 @@ describe('Sheet table formula integration', () => {
         testBed?.univer.dispose();
     });
 
+    it.each(['sheet1', 'sheet2'])('preserves structured references and calculated column anchors when moving to %s', async (sheetId) => {
+        const manager = testBed.injector.get(TableManager);
+        const table = manager.getTableById('test', 'orders-table')!;
+        expect(await commandService.executeCommand(SetSheetTableCommand.id, {
+            unitId: 'test',
+            tableId: table.getId(),
+            calculatedColumn: { columnId: 'tax-column', formula: '=SUM(B2,B2)' },
+        })).toBe(true);
+        const before = table.toJSON();
+        const range = { startRow: 10, endRow: 13, startColumn: 5, endColumn: 7 };
+        expect(await commandService.executeCommand(MoveRangeCommand.id, {
+            fromUnitId: 'test',
+            fromSubUnitId: 'sheet1',
+            fromRange: table.getRange(),
+            toUnitId: 'test',
+            toSubUnitId: sheetId,
+            toRange: range,
+        })).toBe(true);
+        expect(table.getSubunitId()).toBe(sheetId);
+        expect(table.getRange()).toEqual(range);
+        expect(table.getTableInfo().columns.map((column) => column.id)).toEqual(before.columns.map((column) => column.id));
+        expect(getCellFormula(sheetId, 11, 7)).toBe('=SUM(G12,G12)');
+        expect(table.getColumn('tax-column')!.formula).toBe('=SUM(G12,G12)');
+        expect(calculate('=SUM(Orders[amount])', 5, 4, 'sheet1')).toBe(60);
+        expect(calculateCellFormula('test', sheetId, 11, 7)).toBe(20);
+        expect(calculateCellFormula('test', sheetId, 12, 7)).toBe(40);
+        expect(calculateCellFormula('test', sheetId, 13, 7)).toBe(60);
+        expect(getCellFormula('sheet1', 5, 4)).toBe('=SUM(Orders[amount])');
+        const moved = table.toJSON();
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(table.toJSON()).toEqual(before);
+        expect(table.getSubunitId()).toBe('sheet1');
+        expect(calculateCellFormula('test', 'sheet1', 1, 2)).toBe(20);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(table.toJSON()).toEqual(moved);
+        expect(calculateCellFormula('test', sheetId, 11, 7)).toBe(20);
+        const fill = getCalculatedColumnFillMutation(table, 'test', sheetId, 14, 14, () => testBed.injector.get(LexerTreeBuilder));
+        expect(fill).toBeDefined();
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: sheetId,
+            cellValue: { 14: { 6: { v: 40 } } },
+        });
+        commandService.syncExecuteCommand(fill!.id, fill!.params);
+        expect(getCellFormula(sheetId, 14, 7)).toBe('=SUM(G15,G15)');
+        expect(calculateCellFormula('test', sheetId, 14, 7)).toBe(80);
+    });
+
     it('should sync table formulas when a table is renamed, undone, and redone', async () => {
+        let tableParams: unknown;
+        const listener = commandService.onCommandExecuted((command) => {
+            if (command.id === SetSuperTableMutation.id) {
+                tableParams = command.params;
+            }
+        });
         expect(await commandService.executeCommand(SetSheetTableCommand.id, {
             unitId: 'test',
             tableId: 'orders-table',
             name: 'Sales',
         })).toBe(true);
+        listener.dispose();
+
+        const wireParams = JSON.parse(JSON.stringify(tableParams));
+        expect(wireParams.reference.titleMap).toEqual({ product: 0, amount: 1, tax: 2 });
+        expect(commandService.syncExecuteCommand(SetSuperTableMutation.id, wireParams)).toBe(true);
 
         expect(getFormula('test', 'sheet1', 5, 4)).toBe('=SUM(Sales[amount])');
         expect(getCellFormula('sheet1', 5, 4)).toBe('=SUM(Sales[amount])');
@@ -721,6 +751,181 @@ describe('Sheet table formula integration', () => {
         expect(getFormula('test', 'sheet1', 5, 4)).toBe('=SUM(#REF!)');
         expect(getCellFormula('sheet1', 5, 4)).toBe('=SUM(#REF!)');
         expect(calculate('=SUM(#REF!)', 5, 4)).toBe('#REF!');
+    });
+
+    it.each(['worksheet', 'table'])('restores the original mixed-case reference only on undo of a %s column deletion', async (source) => {
+        const target = { unitId: 'test', subUnitId: 'sheet1', tableId: 'orders-table' };
+        const original = '=SUM(Orders[AMOUNT])';
+        const external = '=SUM([remote]!Orders[AMOUNT])';
+        const read = () => [getCellFormula('sheet2', 3, 0), calculateCellFormula('test', 'sheet2', 3, 0)];
+        const fields = () => testBed.injector.get(TableManager).getTableById('test', target.tableId)!.getTableInfo().columns;
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet2',
+            cellValue: { 3: { 0: { f: original }, 1: { f: external } } },
+        })).toBe(true);
+        const originalId = fields()[1].id;
+        expect(read()).toEqual([original, 60]);
+
+        const removed = source === 'worksheet'
+            ? await commandService.executeCommand(RemoveColByRangeCommand.id, {
+                ...target,
+                range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+            })
+            : await commandService.executeCommand(SheetTableRemoveColumnAtCommand.id, { ...target, index: 1 });
+        expect(removed).toBe(true);
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+        expect(getCellFormula('sheet2', 3, 1)).toBe(external);
+
+        expect(await commandService.executeCommand(SetSheetTableCommand.id, {
+            ...target,
+            rowColOperation: {
+                operationType: 'insert',
+                rowColType: 'column',
+                index: 2,
+                count: 1,
+                columnsJson: [{ id: 'replacement-amount', displayName: 'amount' }],
+            },
+        })).toBe(true);
+        expect(fields()[2].id).toBe('replacement-amount');
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(fields()[1].id).toBe(originalId);
+        expect(read()).toEqual([original, 60]);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual(['=SUM(#REF!)', '#REF!']);
+    });
+
+    it('combines A1 and table references when a worksheet column is removed and restored', async () => {
+        const sheet = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        const original = ['=SEQUENCE(4,1,C2,1)', '=C2+SUM(Orders[amount])', '=C2+SUM(Orders[tax])'];
+        const removed = ['=SEQUENCE(4,1,B2,1)', '=B2+SUM(#REF!)', '=B2+SUM(Orders[tax])'];
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 8: { 4: { f: original[0] }, 5: { f: original[1] }, 6: { f: original[2] } } },
+        });
+        const read = (column: number) => [0, 1, 2].map((offset) => sheet.getCell(8, column + offset)?.f);
+        expect(await commandService.executeCommand(RemoveColByRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+        })).toBe(true);
+        expect(read(3)).toEqual(removed);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read(4)).toEqual(original);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read(3)).toEqual(removed);
+    });
+
+    it.each([
+        { start: 1, end: 1, headers: ['product', 'tax'], expected: ['=SUM(#REF!,Other[amount])', '=SUM(Orders,Other[tax])'] },
+        { start: 1, end: 2, headers: ['product'], expected: ['=SUM(#REF!,#REF!)', '=SUM(Orders,Other[tax])'] },
+        { start: 0, end: 2, headers: undefined, expected: ['=SUM(#REF!,#REF!)', '=SUM(#REF!,Other[tax])'] },
+    ])('maps deleted worksheet columns $start through $end to each table by header', async ({ start, end, headers, expected }) => {
+        const original = ['=SUM(Orders[amount],Other[amount])', '=SUM(Orders,Other[tax])'];
+        commandService.syncExecuteCommand(AddSheetTableMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            tableId: 'other-table',
+            name: 'Other',
+            range: { startRow: 10, endRow: 13, startColumn: 2, endColumn: 4 },
+            header: ['amount', 'region', 'tax'],
+            options: { columns: [
+                { id: 'a', displayName: 'amount' },
+                { id: 'r', displayName: 'region' },
+                { id: 't', displayName: 'tax' },
+            ] },
+        });
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet2',
+            cellValue: { 8: { 0: { f: original[0] }, 1: { f: original[1] } } },
+        });
+        const read = () => [getCellFormula('sheet2', 8, 0), getCellFormula('sheet2', 8, 1)];
+        const manager = testBed.injector.get(TableManager);
+        const readHeaders = () => manager.getTableById('test', 'orders-table')?.getTableInfo().columns.map((column) => column.displayName);
+        const workbook = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+        workbook.setActiveSheet(workbook.getSheetBySheetId('sheet2')!);
+        expect(await commandService.executeCommand(RemoveColByRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 19, startColumn: start, endColumn: end },
+        })).toBe(true);
+        expect(read()).toEqual(expected);
+        expect(readHeaders()).toEqual(headers);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(original);
+        expect(readHeaders()).toEqual(['product', 'amount', 'tax']);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual(expected);
+        expect(readHeaders()).toEqual(headers);
+    });
+
+    it.each([
+        { start: 1, end: 1, notification: SheetTableRemoveColCommand.id, expected: '=Sheet1!C2+SUM(#REF!)' },
+        { start: 0, end: 2, notification: DeleteSheetTableCommand.id, expected: '=Sheet1!A2+SUM(#REF!)' },
+    ])('notifies table observers and rewrites each formula once when deleting columns $start to $end', async ({ start, end, notification, expected }) => {
+        const original = '=Sheet1!D2+SUM(Orders[amount])';
+        const manager = testBed.injector.get(TableManager);
+        const fields = () => manager.getTableById('test', 'orders-table')?.getTableInfo().columns.map((col) => col.id);
+        const originalFields = fields();
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet2',
+            cellValue: { 9: { 0: { f: original } } },
+        });
+        const onTable = vi.fn();
+        testBed.injector.get(SheetInterceptorService).interceptCommand({
+            getMutations: (command) => {
+                if (command.id === notification) {
+                    onTable(command.params, fields());
+                }
+                return { undos: [], redos: [] };
+            },
+        });
+        const writes: string[] = [];
+        commandService.onCommandExecuted((command, options) => {
+            if (command.id === SetRangeValuesMutation.id && !options?.fromFormula) {
+                const { subUnitId, cellValue } = command.params as ISetRangeValuesMutationParams;
+                const formula = cellValue?.[9]?.[0]?.f;
+                if (subUnitId === 'sheet2' && formula) writes.push(formula);
+            }
+        });
+        const range = { startRow: 0, endRow: 19, startColumn: start, endColumn: end };
+        expect(await commandService.executeCommand(RemoveColByRangeCommand.id, { unitId: 'test', subUnitId: 'sheet1', range })).toBe(true);
+        expect(onTable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            tableId: 'orders-table',
+            tableName: 'Orders',
+            ...(notification === SheetTableRemoveColCommand.id ? { removedColumnNames: ['amount'], range } : {}),
+        }), originalFields);
+        expect(writes).toEqual([expected]);
+        expect(getCellFormula('sheet2', 9, 0)).toBe(expected);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(fields()).toEqual(originalFields);
+        expect(getCellFormula('sheet2', 9, 0)).toBe(original);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(writes).toEqual([expected, original, expected]);
+        expect(getCellFormula('sheet2', 9, 0)).toBe(expected);
+    });
+
+    it('uses the current headers on consecutive worksheet column deletions', async () => {
+        const removeB = () => commandService.executeCommand(RemoveColByRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 0, endRow: 19, startColumn: 1, endColumn: 1 },
+        });
+        const read = () => getCellFormula('sheet2', 4, 0);
+        expect(await removeB()).toBe(true);
+        expect(read()).toBe('=SUM(#REF!,Orders[tax])');
+        expect(await removeB()).toBe(true);
+        expect(read()).toBe('=SUM(#REF!,#REF!)');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toBe('=SUM(#REF!,Orders[tax])');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toBe('=SUM(Orders[amount],Orders[tax])');
     });
 
     it('should rewrite formulas when a referenced table is renamed', async () => {

@@ -19,26 +19,55 @@
 import type { IDisposable, IDocumentData, ITextRangeParam } from '@univerjs/core';
 import type { Mock } from 'vitest';
 import {
+    awaitTime,
+    createInternalEditorID,
     DataStreamTreeTokenType,
     DisposableCollection,
     DOC_RANGE_TYPE,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
+    DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentDataModel,
     DocumentFlavor,
     EventSubject,
+    ICommandService,
+    LocaleService,
+    LocaleType,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocLayoutExecutorService, DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
-import { DeviceType, GlyphType, NORMAL_TEXT_SELECTION_PLUGIN_STYLE, PointerInput, RenderUnit } from '@univerjs/engine-render';
-import { ILayoutService } from '@univerjs/ui';
+import {
+    DocLayoutExecutorService,
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+    DocStateEmitService,
+    InsertTextCommand,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
+import {
+    CanvasColorService,
+    DeviceType,
+    GlyphType,
+    ICanvasColorService,
+    IRenderManagerService,
+    NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+    PointerInput,
+    RenderManagerService,
+    RenderUnit,
+} from '@univerjs/engine-render';
+import { DesktopLayoutService, ILayoutService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IMEInputCommand } from '../../../commands/commands/ime-input.command';
+import { DocIMEInputController } from '../../../controllers/render-controllers/doc-ime-input.controller';
+import { DocInputController } from '../../../controllers/render-controllers/doc-input.controller';
 import {
     EMBED_INTERACTION_BOUNDARY_OWNER_ATTRIBUTE,
     EmbedInteractionBoundaryService,
     EmbedRuntimeFocusCoordinator,
 } from '../../doc-embed-integration.service';
+import { DocIMEInputManagerService } from '../../doc-ime-input-manager.service';
+import { DocMenuStyleService } from '../../doc-menu-style.service';
 import { MobileDocSelectionRenderService } from '../../mobile/doc-selection-render.service';
 import { DocSelectionRenderService } from '../doc-selection-render.service';
 import { TextRange } from '../text-range';
@@ -350,12 +379,16 @@ function createRealSelectionRenderService(options: {
     documentData?: IDocumentData;
     embedInteractionBoundaryService?: Partial<EmbedInteractionBoundaryService>;
     embedRuntimeFocusCoordinator?: EmbedRuntimeFocusCoordinator;
+    layoutMounted?: boolean;
     mainComponent?: unknown;
     mobile?: boolean;
     scene?: unknown;
     unitId?: string;
 } = {}) {
     TestLayoutService.reset();
+    if (options.layoutMounted === false) {
+        TestLayoutService.root.remove();
+    }
     TestDocSkeletonManagerService.reset();
     const univer = new Univer();
     const injector = univer.__getInjector();
@@ -401,6 +434,301 @@ function createRealSelectionRenderService(options: {
         univer,
     };
 }
+
+function createCompositionInputTestBed() {
+    const univer = new Univer();
+    const injector = univer.__getInjector();
+    injector.add([DocSelectionManagerService]);
+    injector.add([DocLayoutExecutorService]);
+    injector.add([DocStateEmitService]);
+    injector.add([DocMenuStyleService]);
+    injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+    injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+    injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: {} });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
+    const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+        id: 'composition-input',
+        body: { dataStream: '\r\n', paragraphs: [{ paragraphId: 'composition-paragraph', startIndex: 0 }] },
+        documentStyle: {},
+    });
+    const renderManager = injector.get(IRenderManagerService);
+    const registrations = [
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocSkeletonManagerService]),
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocSelectionRenderService]),
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocIMEInputManagerService]),
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocIMEInputController]),
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocInputController]),
+    ];
+    const render = renderManager.createRender(doc.getUnitId());
+    const service = render.with(DocSelectionRenderService);
+    const commands = injector.get(ICommandService);
+    for (const command of [IMEInputCommand, InsertTextCommand, RichTextEditingMutation]) {
+        registrations.push(commands.registerCommand(command));
+    }
+    const manager = injector.get(DocSelectionManagerService);
+    manager.__TEST_ONLY_setCurrentSelection({ unitId: doc.getUnitId(), subUnitId: doc.getUnitId() });
+    manager.__TEST_ONLY_add([{ startOffset: 0, endOffset: 0, collapsed: true, isActive: true }]);
+    render.with(DocSkeletonManagerService).getSkeleton().beginExternalLayout({ reason: 'edit' });
+
+    return {
+        doc,
+        input: service.inputElement,
+        dispatch(event: Event, content?: string) {
+            service.replaceDocRanges(manager.getSelectionInfo()!.textRanges);
+            if (content !== undefined) {
+                service.inputElement.textContent = content;
+            }
+            service.inputElement.dispatchEvent(event);
+        },
+        disposeRender() {
+            renderManager.removeRender(doc.getUnitId());
+        },
+        dispose() {
+            for (const registration of registrations) {
+                registration.dispose();
+            }
+            univer.dispose();
+        },
+    };
+}
+
+describe('DocSelectionRenderService composition input transactions', () => {
+    it.each(['中', '中文'])('commits a same-turn composition update and end as %s', async (finalText) => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionupdate', { data: '中' }), '中');
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: finalText }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: finalText }), finalText);
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: finalText }));
+            await awaitTime(0);
+
+            expect(bed.doc.getBody()?.dataStream).toBe(`${finalText}\r\n`);
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('replaces successive composition updates delivered in the same turn', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            for (const text of ['中', '中文', '中文']) {
+                bed.dispatch(new CompositionEvent('compositionupdate', { data: text }), text);
+            }
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it.each([
+        { previousFinal: '中文', expected: '中文新内容\r\n' },
+        { previousFinal: '', expected: '新内容\r\n' },
+    ])('keeps a new composition when the previous end "$previousFinal" is still settling', async ({ previousFinal, expected }) => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionupdate', { data: '中' }), '中');
+            bed.dispatch(new CompositionEvent('compositionend', { data: previousFinal }), previousFinal);
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionupdate', { data: '新' }), '新');
+            await awaitTime(0);
+            bed.dispatch(new CompositionEvent('compositionend', { data: '新内容' }), '新内容');
+            await awaitTime(0);
+
+            expect(bed.doc.getBody()?.dataStream).toBe(expected);
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('commits Firefox composition once when its final input follows compositionend', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中文' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中文' }), '中文');
+            await awaitTime(0);
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文\r\n');
+            expect(bed.input.textContent).toBe('');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('preserves composing DOM when input is delivered before compositionend', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionupdate', { data: '中文' }), '中文');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中文' }));
+            bed.dispatch(new InputEvent('input', {
+                inputType: 'insertCompositionText',
+                data: '中文',
+                isComposing: true,
+            }), '中文');
+            expect(bed.input.textContent).toBe('中文');
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }));
+            await awaitTime(0);
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文\r\n');
+            expect(bed.input.textContent).toBe('');
+
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中文' }), '中文');
+            expect(bed.doc.getBody()?.dataStream).toBe('中文中文\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it.each(['insertText', 'insertCompositionText'])('keeps identical text in a new %s transaction', async (inputType) => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new InputEvent('beforeinput', { inputType, data: '中文' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+
+            bed.dispatch(new InputEvent('beforeinput', { inputType, data: '中文' }));
+            bed.dispatch(new InputEvent('input', { inputType, data: '中文' }), '中文');
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文中文\r\n');
+            expect(bed.input.textContent).toBe('');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('keeps normal input when the browser does not deliver beforeinput', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中文' }), '中文');
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文中文\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('rolls back canceled composition and accepts identical text in the next input', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionupdate', { data: '中' }), '中');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '' }), '');
+            await awaitTime(0);
+            expect(bed.doc.getBody()?.dataStream).toBe('\r\n');
+
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中' }), '中');
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('keeps different input text and consumes the previous composition transaction', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中' }), '中');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '文' }), '文');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中' }), '中');
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文中\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('keeps paste input with identical data and a different input type', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中文' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('input', { inputType: 'insertFromPaste', data: '中文' }), '中文');
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文中文\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it.each(['deleteContentBackward', 'historyUndo', 'historyRedo'])(
+        'consumes the pending transaction when %s input intervenes',
+        async (inputType) => {
+            const bed = createCompositionInputTestBed();
+            try {
+                bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+                bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中文' }));
+                bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+                await awaitTime(0);
+                bed.dispatch(new InputEvent('input', { inputType, data: null }), '');
+                bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中文' }), '中文');
+
+                expect(bed.doc.getBody()?.dataStream).toBe('中文中文\r\n');
+            } finally {
+                bed.dispose();
+            }
+        }
+    );
+
+    it('clears an unconsumed input transaction when the next composition starts', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中文' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+            bed.dispatch(new InputEvent('input', { inputType: 'insertCompositionText', data: '中文' }), '中文');
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文中文中文\r\n');
+        } finally {
+            bed.dispose();
+        }
+    });
+
+    it('cannot apply a trailing composition input after its render unit is disposed', async () => {
+        const bed = createCompositionInputTestBed();
+        try {
+            bed.dispatch(new CompositionEvent('compositionstart', { data: '' }));
+            bed.dispatch(new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '中文' }));
+            bed.dispatch(new CompositionEvent('compositionend', { data: '中文' }), '中文');
+            await awaitTime(0);
+            bed.disposeRender();
+            bed.input.textContent = '中文';
+            bed.input.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: '中文' }));
+
+            expect(bed.doc.getBody()?.dataStream).toBe('中文\r\n');
+            expect(bed.input.isConnected).toBe(false);
+        } finally {
+            bed.dispose();
+        }
+    });
+});
 
 describe('doc selection render service internals', () => {
     beforeEach(() => {
@@ -734,8 +1062,30 @@ describe('doc selection render service internals', () => {
         expect(service._rangeList).toEqual([cursorRange]);
     });
 
-    it('keeps the rendered caret when its replacement page is not resolved yet', () => {
-        const { service } = createService();
+    it('keeps the rendered caret when its replacement page is not resolved yet', ({ onTestFinished }) => {
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        injector.add([DocSelectionManagerService]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+        const doc = univer.createUnit(UniverInstanceType.UNIVER_DOC, {
+            id: 'unresolved-caret',
+            body: { dataStream: 'Caret\r\n', paragraphs: [{ paragraphId: 'p', startIndex: 5 }] },
+        });
+        const render = injector.createInstance(RenderUnit, {
+            engine: {} as never,
+            scene: { getViewports: () => [], getEngine: () => null, enableObjectsEvent: () => {} } as never,
+            isMainScene: true,
+            unit: doc,
+        });
+        render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService]]);
+        onTestFinished(() => {
+            render.dispose();
+            univer.dispose();
+        });
+        const subject = render.with(DocSelectionRenderService);
+        const service = subject as unknown as IServiceHarness;
+        const publish = vi.spyOn(service._textSelectionInner$, 'next');
         const currentCaret = createTextRange({
             collapsed: true,
             startOffset: 34,
@@ -757,7 +1107,7 @@ describe('doc selection render service internals', () => {
         expect(service._rangeList).toEqual([currentCaret]);
         expect(currentCaret.dispose).not.toHaveBeenCalled();
         expect(unresolvedCaret.dispose).toHaveBeenCalledTimes(1);
-        expect(service._textSelectionInner$.next).not.toHaveBeenCalled();
+        expect(publish).not.toHaveBeenCalled();
     });
 
     it('deactivates structural carets when document ranges contain a visible selection', () => {
@@ -939,15 +1289,16 @@ describe('doc selection render service internals', () => {
 });
 
 describe('DocSelectionRenderService', () => {
-    it.each(['', 'note'])('uses the logical caret in segment "%s" while replacement layout is pending', (segmentId) => {
-        TestLayoutService.reset();
+    it.each(['', 'note', 'header', 'footer'])('uses the logical caret in segment "%s" while replacement layout is pending', (segmentId) => {
         const univer = new Univer();
         const injector = univer.__getInjector();
         injector.add([DocSelectionManagerService]);
         injector.add([DocLayoutExecutorService]);
-        injector.add([ILayoutService, { useClass: TestLayoutService as never }]);
+        injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
         const doc = univer.createUnit(UniverInstanceType.UNIVER_DOC, {
             id: 'pending-input',
+            headers: { header: { headerId: 'header', body: { dataStream: 'Header\r\n', paragraphs: [{ paragraphId: 'hp', startIndex: 6 }] } } },
+            footers: { footer: { footerId: 'footer', body: { dataStream: 'Footer\r\n', paragraphs: [{ paragraphId: 'fp', startIndex: 6 }] } } },
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
             body: { dataStream: 'Body\r\n', paragraphs: [{ paragraphId: 'p', startIndex: 4 }] },
             notes: { note: { type: 'footnote' as const, noteId: 'note', body: {
@@ -964,6 +1315,7 @@ describe('DocSelectionRenderService', () => {
         render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService]]);
         try {
             const service = render.with(DocSelectionRenderService);
+            service.setSegment(segmentId);
             render.with(DocSkeletonManagerService).getSkeleton().beginExternalLayout({ reason: 'edit' });
             const manager = injector.get(DocSelectionManagerService);
             manager.__TEST_ONLY_setCurrentSelection({ unitId: 'pending-input', subUnitId: 'pending-input' });
@@ -1097,6 +1449,34 @@ describe('DocSelectionRenderService', () => {
         expect(document.activeElement).not.toBe(input);
     });
 
+    it.each(['double', 'triple'] as const)('keeps the caret placed in a retained empty cell on %s click', (placement) => {
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService();
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        const manager = univer.__getInjector().get(DocSelectionManagerService);
+        manager.__TEST_ONLY_add([{ startOffset: 2, endOffset: 2, collapsed: true, isActive: true }]);
+        const selection = manager.getSelectionInfo()!;
+        const state = service as unknown as {
+            _pendingSelection: typeof selection;
+            _findNodeByCoord: (x: number, y: number, options: { resolveRetainedCaret?: boolean }) => unknown;
+        };
+        state._pendingSelection = selection;
+        state._findNodeByCoord = (_x, _y, options) => options.resolveRetainedCaret ? { node: { raw: '\r' }, caretOffset: 2 } : null;
+        const received = vi.fn();
+        const subscription = service.onInput$.subscribe((event) => received(event.activeRange?.startOffset));
+        cleanup.push(() => subscription.unsubscribe());
+        service.focus();
+        const event = { offsetX: 10, offsetY: 10, button: 0 } as never;
+        if (placement === 'double') {
+            service.__handleDblClick(event);
+        } else {
+            service.__handleTripleClick(event);
+        }
+        input.textContent = 'A';
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'A' }));
+        expect(received).toHaveBeenCalledWith(2);
+        expect(document.activeElement).toBe(input);
+    });
+
     it('keeps the editable input inside the Univer layout root and registers it as an app container', () => {
         const { renderUnit, service, univer } = createRealSelectionRenderService();
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
@@ -1123,6 +1503,67 @@ describe('DocSelectionRenderService', () => {
         service.focus();
 
         expect(hostPageScrolled).toBe(false);
+    });
+
+    it.each([DOCS_NORMAL_EDITOR_UNIT_ID_KEY, DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY])(
+        'avoids redundant native focus for mobile sheet editor %s while allowing refocus',
+        (unitId) => {
+            const { input, renderUnit, service, univer } = createRealSelectionRenderService({ unitId, mobile: true });
+            const focusSpy = vi.spyOn(input, 'focus');
+            cleanup.push(() => focusSpy.mockRestore(), () => renderUnit.dispose(), () => univer.dispose());
+
+            service.focus();
+            service.focus();
+
+            expect(document.activeElement).toBe(input);
+            expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+
+            service.blur();
+            service.focus();
+
+            expect(document.activeElement).toBe(input);
+            expect(focusSpy).toHaveBeenCalledTimes(2);
+
+            const otherInput = document.createElement('input');
+            document.body.appendChild(otherInput);
+            otherInput.focus();
+            service.focus();
+
+            expect(document.activeElement).toBe(input);
+            expect(focusSpy).toHaveBeenCalledTimes(3);
+        }
+    );
+
+    it.each([
+        { unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, mobile: false },
+        { unitId: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, mobile: false },
+        { unitId: 'selection-render-doc', mobile: true },
+    ])('preserves native focus behavior outside mobile sheet editors: %s', (options) => {
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService(options);
+        const focusSpy = vi.spyOn(input, 'focus');
+        cleanup.push(() => focusSpy.mockRestore(), () => renderUnit.dispose(), () => univer.dispose());
+
+        service.focus();
+        service.focus();
+
+        expect(document.activeElement).toBe(input);
+        expect(focusSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['focus', 'sync'] as const)('keeps %s inside a modal after its layout mounts late', (action) => {
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService({ layoutMounted: false });
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        expect(service.selectionContainer.parentElement).toBe(document.body);
+
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        dialog.appendChild(TestLayoutService.root);
+        document.body.appendChild(dialog);
+
+        service[action]();
+
+        expect(document.activeElement).toBe(input);
+        expect(dialog.contains(document.activeElement)).toBe(true);
     });
 
     it('does not steal focus back from an embedded runtime during selection sync', () => {
@@ -1431,6 +1872,68 @@ describe('DocSelectionRenderService', () => {
         expect(document.activeElement).toBe(input);
     });
 
+    it.each([
+        { geometry: false, retainedEditor: false },
+        { geometry: false, retainedEditor: true },
+        { geometry: true, retainedEditor: false },
+        { geometry: true, retainedEditor: true },
+    ])('preserves external frame focus during passive selection refresh: %j', ({ geometry, retainedEditor }) => {
+        const frame = document.createElement('iframe');
+        document.body.appendChild(frame);
+        const ownerDocument = frame.contentDocument!;
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService({
+            scene: {
+                getViewports: () => geometry ? [{ getAbsoluteVector: () => ({ x: 30, y: 40 }) }] : [],
+                getEngine: () => ({ name: 'engine' }),
+            },
+        });
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        ownerDocument.body.appendChild(TestLayoutService.root);
+        if (geometry) {
+            (service as unknown as { _rangeList: TextRange[] })._rangeList = [{
+                isActive: () => true,
+                getAnchor: () => ({ left: 12, top: 20, visible: true }),
+                dispose: vi.fn(),
+            } as never];
+        }
+        if (retainedEditor) {
+            input.focus();
+        }
+        const peerInput = document.createElement('div');
+        peerInput.tabIndex = -1;
+        document.body.appendChild(peerInput);
+        peerInput.focus();
+        vi.spyOn(ownerDocument, 'hasFocus').mockReturnValue(false);
+        const focus = vi.spyOn(input, 'focus');
+
+        expect(service.canFocusing).toBe(false);
+        service.sync();
+        if (geometry) {
+            expect(service.selectionContainer.style.left).toBe('30px');
+            expect(service.selectionContainer.style.top).toBe('40px');
+        }
+        service.activate(12, 34);
+
+        expect(document.activeElement).toBe(peerInput);
+        expect(focus).not.toHaveBeenCalled();
+        expect(service.selectionContainer.style.left).toBe('12px');
+        expect(service.selectionContainer.style.top).toBe('34px');
+
+        service.activate(12, 34, true);
+        expect(focus).toHaveBeenCalledOnce();
+        expect(ownerDocument.activeElement).toBe(input);
+    });
+
+    it('retains top-level focus recovery when the browser window is inactive', () => {
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService();
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+        service.sync();
+
+        expect(document.activeElement).toBe(input);
+    });
+
     it('publishes hidden editor input, paste, focus, and blur events with the typed content', () => {
         const { input, renderUnit, service, univer } = createRealSelectionRenderService();
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
@@ -1525,6 +2028,41 @@ describe('DocSelectionRenderService', () => {
     });
 
     it.each([
+        { unitId: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, offset: 0, expected: 0 },
+        { unitId: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, offset: 1, expected: undefined },
+        { unitId: 'selection-render-doc', offset: 0, expected: undefined },
+    ])('uses only a valid empty formula-bar caret before geometry is ready ($unitId, $offset)', ({ unitId, offset, expected }) => {
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService({
+            documentData: {
+                id: unitId,
+                body: { dataStream: '\r\n', paragraphs: [{ startIndex: 0, paragraphId: 'empty-editor-paragraph' }] },
+                documentStyle: {},
+            },
+        });
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        const manager = univer.__getInjector().get(DocSelectionManagerService);
+        manager.replaceSelectionInfoWithoutRefresh({
+            textRanges: [{ startOffset: offset, endOffset: offset, collapsed: true, isActive: true }],
+            rectRanges: [],
+            segmentId: '',
+            segmentPage: -1,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+            isEditing: true,
+        }, { unitId, subUnitId: unitId });
+        const received: Array<{ content?: string; offset?: number }> = [];
+        const subscription = service.onInput$.subscribe((config) => received.push({
+            content: config.content,
+            offset: config.activeRange?.startOffset,
+        }));
+        cleanup.push(() => subscription.unsubscribe());
+
+        input.textContent = '=';
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, data: '=', inputType: 'insertText' }));
+
+        expect(received).toEqual([{ content: '=', offset: expected }]);
+    });
+
+    it.each([
         { mobile: false, unitId: 'selection-render-doc' },
         { mobile: true, unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY },
     ])('preserves automatic input focus outside mobile standalone docs ($mobile, $unitId)', (options) => {
@@ -1565,6 +2103,57 @@ describe('DocSelectionRenderService', () => {
         service.sync();
         expect(service.isFocusing).toBe(true);
         expect(focus).not.toHaveBeenCalled();
+    });
+
+    describe.each([false, true])('mobile internal editor blur with visual viewport=%s', (hasVisualViewport) => {
+        it.each([
+            DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+            DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+            `${DOCS_COMMENT_EDITOR_UNIT_ID_KEY}_PANEL_unit-1_sheet-1_comment-1`,
+            createInternalEditorID('RICH_TEXT_EDITOR-range-selector'),
+        ])('publishes native blur immediately after editing in %s', (unitId) => {
+            const originalVisualViewport = window.visualViewport;
+            const visualViewport = Object.assign(new EventTarget(), {
+                height: 900,
+                offsetTop: 0,
+                offsetLeft: 0,
+                width: 430,
+            });
+            Object.defineProperty(window, 'visualViewport', {
+                configurable: true,
+                value: hasVisualViewport ? visualViewport : undefined,
+            });
+            cleanup.push(() => Object.defineProperty(window, 'visualViewport', {
+                configurable: true,
+                value: originalVisualViewport,
+            }));
+
+            const { input, renderUnit, service, univer } = createRealSelectionRenderService({ unitId, mobile: true });
+            cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+            const onBlur = vi.fn();
+            const subscription = service.onBlur$.subscribe(onBlur);
+            cleanup.push(() => subscription.unsubscribe());
+
+            for (let cycle = 0; cycle < 3; cycle++) {
+                service.replaceDocRanges([], true);
+                service.focus();
+                expect(service.isEditing).toBe(true);
+                expect(service.isFocusing).toBe(true);
+                visualViewport.height = 500;
+                visualViewport.dispatchEvent(new Event('resize'));
+
+                input.blur();
+
+                expect(service.isFocusing).toBe(false);
+                expect(service.isEditing).toBe(false);
+                expect(onBlur).toHaveBeenCalledTimes(cycle + 1);
+
+                // Keyboard dismissal must not publish the same native blur a second time.
+                visualViewport.height = 900;
+                visualViewport.dispatchEvent(new Event('resize'));
+                expect(onBlur).toHaveBeenCalledTimes(cycle + 1);
+            }
+        });
     });
 
     it('keeps mobile edit mode active without closing a newly focused keyboard', () => {
@@ -1703,7 +2292,6 @@ describe('DocSelectionRenderService', () => {
         });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
 
-        input.tabIndex = 0;
         input.focus();
         expect(document.activeElement).toBe(input);
         input.blur();
@@ -1841,7 +2429,13 @@ describe('DocSelectionRenderService', () => {
         ]);
     });
 
-    it('selects the current word on double click and the paragraph on triple click', () => {
+    it.each([
+        { unitId: 'word-selection-doc', glyphIndex: 7, word: '6:11' },
+        { unitId: 'word-selection-doc', glyphIndex: 11, word: null },
+        { unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, glyphIndex: 0, word: '0:5' },
+        { unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY, glyphIndex: 11, word: '6:11' },
+        { unitId: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, glyphIndex: 11, word: '6:11' },
+    ])('selects the nearest sheet-editor word on double click ($unitId, glyph=$glyphIndex)', ({ unitId, glyphIndex, word }) => {
         const viewport = {
             transformVector2SceneCoord: () => ({ x: 8, y: 12 }),
             getAbsoluteVector: () => ({ x: 16, y: 24 }),
@@ -1864,46 +2458,42 @@ describe('DocSelectionRenderService', () => {
                 pageMarginTop: 0,
             }),
         };
-        const { renderUnit, service, univer } = createRealSelectionRenderService({ mainComponent, scene });
+        const { renderUnit, service, univer } = createRealSelectionRenderService({
+            mainComponent,
+            scene,
+            documentData: {
+                id: unitId,
+                body: { dataStream: 'Hello world\r\n', paragraphs: [{ startIndex: 11, paragraphId: 'word-selection-paragraph' }] },
+                documentStyle: {},
+            },
+        });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
         const column = { lines: [] as unknown[] };
-        const line = { paragraphIndex: 5, st: 0, parent: column, divides: [] as unknown[] };
+        const line = { paragraphIndex: 11, st: 0, parent: column, divides: [] as unknown[] };
         const divide = { parent: line, glyphGroup: [] as Array<{ content: string; count: number; glyphType: GlyphType; parent?: unknown }> };
         const glyphs: Array<{ content: string; count: number; glyphType: GlyphType; parent?: unknown }> = [];
-        for (const content of ['H', 'e', 'l', 'l', 'o']) {
+        for (const content of 'Hello world\r') {
             glyphs.push({ content, count: 1, glyphType: GlyphType.WORD, parent: divide });
         }
         divide.glyphGroup = glyphs;
         line.divides = [divide];
         column.lines = [line];
-        (service as unknown as { _findNodeByCoord: () => unknown })._findNodeByCoord = () => ({ node: glyphs[1], ratioX: 0.4, segmentPage: -1 });
-        const wordRange = {
-            ...createTextRange({ isActive: vi.fn(() => true) }),
-            startOffset: 0,
-            endOffset: 5,
-            collapsed: false,
-            rangeType: DOC_RANGE_TYPE.TEXT,
-            segmentId: '',
-            segmentPage: -1,
-            direction: 'forward',
-            startNodePosition: null,
-            endNodePosition: null,
-        };
-        const paragraphRange = {
-            ...createTextRange({ isActive: vi.fn(() => true) }),
-            startOffset: 0,
-            endOffset: 5,
-            collapsed: false,
-            rangeType: DOC_RANGE_TYPE.TEXT,
-            segmentId: '',
-            segmentPage: -1,
-            direction: 'forward',
-            startNodePosition: null,
-            endNodePosition: null,
-        };
-        getRangeListFromCharIndexMock
-            .mockReturnValueOnce({ textRanges: [wordRange], rectRanges: [] })
-            .mockReturnValueOnce({ textRanges: [paragraphRange], rectRanges: [] });
+        (service as unknown as { _findNodeByCoord: () => unknown })._findNodeByCoord = () => ({ node: glyphs[glyphIndex], ratioX: 0.4, segmentPage: -1 });
+        getRangeListFromCharIndexMock.mockImplementation((startOffset, endOffset) => ({
+            textRanges: [{
+                ...createTextRange({ isActive: vi.fn(() => true) }),
+                startOffset,
+                endOffset,
+                collapsed: startOffset === endOffset,
+                rangeType: DOC_RANGE_TYPE.TEXT,
+                segmentId: '',
+                segmentPage: -1,
+                direction: 'forward',
+                startNodePosition: null,
+                endNodePosition: null,
+            }],
+            rectRanges: [],
+        }));
         const selections: string[] = [];
         const subscription = service.textSelectionInner$.subscribe((selection) => {
             if (!selection) {
@@ -1918,7 +2508,7 @@ describe('DocSelectionRenderService', () => {
         service.__handleDblClick({ offsetX: 10, offsetY: 12 } as never);
         service.__handleTripleClick({ offsetX: 10, offsetY: 12 } as never);
 
-        expect(selections).toEqual(['0:5', '0:5']);
+        expect(selections).toEqual(word ? [word, '0:11'] : ['0:11']);
     });
 
     it('moves the hidden editor to the active visible selection when syncing canvas selection to DOM input', () => {
@@ -2093,9 +2683,16 @@ describe('DocSelectionRenderService', () => {
         expect(container.style.top).toBe('10px');
     });
 
-    it('commits a dragged text selection when the pointer is released', () => {
+    it.each([
+        { drag: true, top: -30, reveal: false },
+        { drag: false, top: -30, reveal: true },
+        { drag: false, top: -5, reveal: false },
+        { drag: false, top: 100, reveal: false },
+    ])('commits the pointer selection and reveals only a fully hidden caret ($drag, $top)', ({ drag, top, reveal }) => {
         vi.spyOn(TextRange.prototype as unknown as Record<'_anchorBlink', () => void>, '_anchorBlink').mockImplementation(() => {});
         vi.spyOn(TextRange.prototype, 'refresh').mockImplementation(() => {});
+        const anchor = vi.spyOn(TextRange.prototype, 'getAnchor').mockReturnValue({ top, height: 16 } as never);
+        cleanup.push(() => anchor.mockRestore());
         const pointerMove$ = new TestRenderEvent<{ offsetX: number; offsetY: number }>();
         const pointerUp$ = new TestRenderEvent<Record<string, never>>();
         const disableObjectsEvent = vi.fn();
@@ -2103,7 +2700,7 @@ describe('DocSelectionRenderService', () => {
         const clearSelectedObjects = vi.fn();
         const setCursor = vi.fn();
         const scene = {
-            getViewports: () => [],
+            getViewports: () => [{ calcViewportInfo: () => ({ viewBound: { top: 0, bottom: 500 } }) }],
             getEngine: () => ({ name: 'engine' }),
             findViewportByPosToScene: () => ({
                 top: 0,
@@ -2145,6 +2742,7 @@ describe('DocSelectionRenderService', () => {
         };
         (service as unknown as { _findNodeByCoord: () => unknown })._findNodeByCoord = () => ({
             node: { streamType: DataStreamTreeTokenType.LETTER },
+            caretOffset: 2,
             segmentId: '',
             segmentPage: -1,
         });
@@ -2173,15 +2771,17 @@ describe('DocSelectionRenderService', () => {
         cleanup.push(() => subscription.unsubscribe());
 
         service.blur();
-        service.__onPointDown({ offsetX: 10, offsetY: 10, button: 0 } as never, false);
-        pointerMove$.emit({ offsetX: 20, offsetY: 20 });
+        const revealCaret = vi.fn();
+        service.__onPointDown({ offsetX: 10, offsetY: 10, button: 0 } as never, false, revealCaret);
+        if (drag) pointerMove$.emit({ offsetX: 20, offsetY: 20 });
         pointerUp$.emit({});
 
         expect(disableObjectsEvent).toHaveBeenCalledTimes(1);
         expect(enableObjectsEvent).toHaveBeenCalledTimes(1);
         expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
-        expect(setCursor).toHaveBeenCalledWith('text');
-        expect(selections.at(-1)).toBe('2:6');
+        if (drag) expect(setCursor).toHaveBeenCalledWith('text');
+        expect(selections.at(-1)).toBe(drag ? '2:6' : '2:2');
+        expect(revealCaret).toHaveBeenCalledTimes(reveal ? 1 : 0);
         expect(service.isFocusing).toBe(false);
     });
 
@@ -2237,6 +2837,76 @@ describe('DocSelectionRenderService', () => {
         expect(pointerCancel$.observed).toBe(false);
     });
 
+    it.each([
+        DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+        DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+        `${DOCS_COMMENT_EDITOR_UNIT_ID_KEY}_PANEL_unit-1_sheet-1_comment-1`,
+        createInternalEditorID('RICH_TEXT_EDITOR-range-selector'),
+    ])(
+        'keeps the initial mobile internal editor caret visible before typing in %s',
+        (unitId) => {
+            const { input, service, renderUnit, univer } = createRealSelectionRenderService({ unitId, mobile: true });
+            cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+            const range = createTextRange({
+                collapsed: true,
+                startOffset: 0,
+                endOffset: 0,
+                isActive: vi.fn(() => true),
+            });
+            const anchor = range.getAnchor()!;
+            anchor.show.mockImplementation(() => {
+                anchor.visible = true;
+            });
+            anchor.hide.mockImplementation(() => {
+                anchor.visible = false;
+            });
+            range.activate.mockImplementation(() => anchor.show());
+            cursorConvertToTextRangeMock.mockReturnValue(range);
+
+            // Editor.setSelectionRanges publishes a non-editing selection when opening internal editors.
+            service.addDocRanges([{ startOffset: 0, endOffset: 0 }], false, { shouldFocus: false });
+            service.focus();
+
+            expect(document.activeElement).toBe(input);
+            expect(service.isEditing).toBe(false);
+            expect(anchor.visible).toBe(true);
+
+            range.refresh.mockImplementation(() => anchor.hide());
+            service.refreshRanges();
+
+            expect(anchor.visible).toBe(true);
+            expect(mobileSelectionVisualsMock.show).not.toHaveBeenCalled();
+        }
+    );
+
+    it('keeps the standalone mobile doc caret hidden until entering edit mode', () => {
+        const { service, renderUnit, univer } = createRealSelectionRenderService({ mobile: true });
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        const range = createTextRange({
+            collapsed: true,
+            startOffset: 0,
+            endOffset: 0,
+            isActive: vi.fn(() => true),
+        });
+        const anchor = range.getAnchor()!;
+        anchor.show.mockImplementation(() => {
+            anchor.visible = true;
+        });
+        anchor.hide.mockImplementation(() => {
+            anchor.visible = false;
+        });
+        range.activate.mockImplementation(() => anchor.show());
+        cursorConvertToTextRangeMock.mockReturnValue(range);
+
+        service.addDocRanges([{ startOffset: 0, endOffset: 0 }], false, { shouldFocus: false });
+
+        expect(anchor.visible).toBe(false);
+
+        service.enterEditing();
+
+        expect(anchor.visible).toBe(true);
+    });
+
     it('shows mobile range controls only for the active non-editing selection', () => {
         const { service, renderUnit, univer } = createRealSelectionRenderService({ mainComponent: {}, mobile: true });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
@@ -2290,13 +2960,13 @@ describe('DocSelectionRenderService', () => {
                 }),
             }),
         };
-        const mainComponent = {
-            getOffsetConfig: () => ({
-                documentTransform,
-                pageMarginLeft: 9,
-                pageMarginTop: 11,
-            }),
+        const offsetConfig = {
+            documentTransform,
+            pageAlignmentWidth: 900,
+            pageMarginLeft: 9,
+            pageMarginTop: 11,
         };
+        const mainComponent = { getOffsetConfig: () => offsetConfig };
         const { renderUnit, service, univer } = createRealSelectionRenderService({ mainComponent, scene });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
         TestDocSkeletonManagerService.skeleton = {
@@ -2317,9 +2987,7 @@ describe('DocSelectionRenderService', () => {
 
         expect(findNodeByCoord).toHaveBeenCalledWith(
             transformedPoint,
-            0,
-            9,
-            11,
+            offsetConfig,
             {
                 strict: true,
                 segmentId: 'header-1',
@@ -2336,9 +3004,7 @@ describe('DocSelectionRenderService', () => {
         service.setCursorManually(12, 18, true, false, { strict: false });
         expect(findNodeByCoord).toHaveBeenCalledWith(
             transformedPoint,
-            0,
-            9,
-            11,
+            offsetConfig,
             {
                 strict: false,
                 segmentId: 'header-1',

@@ -1,4 +1,4 @@
-import type { ICellData, IDocumentBody, IWorkbookData, IWorksheetData, LocaleType } from '@univerjs/core';
+import type { ICellData, IDocumentBody, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import {
     BaselineOffset,
     BooleanNumber,
@@ -17,7 +17,6 @@ import {
     VerticalAlign,
     WrapStrategy,
 } from '@univerjs/core';
-
 import { createGeneratedSvg } from '../generated-svg';
 
 type CellMatrix = NonNullable<IWorksheetData['cellData']>;
@@ -828,7 +827,8 @@ function createCommentBody(id: string, text: string): IDocumentBody {
     const dataStream = `${text}\r\n`;
     return {
         dataStream,
-        paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: `${id}-paragraph` }],
+        textRuns: [],
+        paragraphs: [{ startIndex: dataStream.length - 2, paragraphId: `para_${id}` }],
         sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: `${id}-section` }],
     };
 }
@@ -1085,7 +1085,7 @@ function createStyles(): IWorkbookData['styles'] {
 }
 
 export function createSheetFixture(
-    locale: LocaleType,
+    locale: string,
     direction: 'ltr' | 'rtl',
     zoomRatio: number = 1
 ): IWorkbookData {

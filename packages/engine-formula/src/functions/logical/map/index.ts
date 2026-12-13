@@ -64,14 +64,18 @@ export class Map extends BaseFunction {
             }
         }
 
+        if ((
+            !lambda?.acceptsArity(_variants.length) ||
+            ((maxRowLength > 1 || maxColumnLength > 1) &&
+                _variants.some((value) => !value.isReferenceObject() && !value.isArray()))
+        )) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+
         const resultArray = this._getResultArray(_variants, lambda as LambdaValueObjectObject, maxRowLength, maxColumnLength);
 
         if (resultArray instanceof ErrorValueObject) {
             return resultArray;
-        }
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return resultArray[0][0];
         }
 
         return ArrayValueObject.create({

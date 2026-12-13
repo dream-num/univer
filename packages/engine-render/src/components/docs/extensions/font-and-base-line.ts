@@ -15,11 +15,11 @@
  */
 
 import type { IDocTextFill, IDocTextFillGradientStop, IScale, TabStopLeader } from '@univerjs/core';
+import { BaselineOffset, BooleanNumber } from '@univerjs/core';
 import type { IDocumentSkeletonGlyph } from '../../../basics/i-document-skeleton-cached';
 import type { IBoundRectNoAngle } from '../../../basics/vector2';
 import type { UniverRenderingContext } from '../../../context';
 import type { IDrawInfo } from '../../extension';
-import { BaselineOffset, BooleanNumber } from '@univerjs/core';
 import { cjk } from '../../../basics/cjk-regexp';
 import { COLOR_BLACK_RGB } from '../../../basics/const';
 import { resolveGlowEffect, resolveOuterShadowEffect } from '../../../basics/drawing-effect';
@@ -44,8 +44,6 @@ export class FontAndBaseLine extends docExtension {
     override uKey = UNIQUE_KEY;
 
     override Z_INDEX = DOC_EXTENSION_Z_INDEX;
-
-    private _preFontColor = '';
 
     /**
      * ctx.font = val;  then ctx.font is not exactly the same as val
@@ -89,11 +87,16 @@ export class FontAndBaseLine extends docExtension {
             return;
         }
 
-        if (ctx.fontKerning != null) {
-            ctx.fontKerning = fontStyle?.fontKerning ?? 'auto';
+        const currentKerning = ctx.fontKerning;
+        const fontKerning = fontStyle?.fontKerning ?? 'auto';
+        if (currentKerning != null && currentKerning !== fontKerning) {
+            ctx.fontKerning = fontKerning;
         }
 
         if (!textStyle) {
+            if (this.extensionOffset.autoTextColor) {
+                ctx.fillStyle = this.extensionOffset.autoTextColor;
+            }
             this._fillText(ctx, glyph, spanPointWithFont);
             return;
         }
@@ -107,7 +110,7 @@ export class FontAndBaseLine extends docExtension {
         }
 
         const { cl: colorStyle, pos: position, va: baselineOffset, textFill, glow, outerShadow } = textStyle;
-        const fontColor = getColorStyleForCanvas(colorStyle) || COLOR_BLACK_RGB;
+        const fontColor = getColorStyleForCanvas(colorStyle) ?? this.extensionOffset.autoTextColor ?? COLOR_BLACK_RGB;
 
         if (this.extensionOffset.renderConfig?.applyTextPosition === BooleanNumber.TRUE
             && typeof position === 'number' && Number.isFinite(position)) {
@@ -131,15 +134,18 @@ export class FontAndBaseLine extends docExtension {
             return;
         }
 
+        if (!textFill && !glow && !outerShadow) {
+            ctx.fillStyle = fontColor;
+            this._fillText(ctx, glyph, spanPointWithFont);
+            return;
+        }
+
         const drawText = () => {
             if (this._fillTextWithTextFill(ctx, glyph, spanPointWithFont, textFill, fontColor)) {
                 return;
             }
 
-            if (fontColor && this._preFontColor !== fontColor) {
-                ctx.fillStyle = fontColor;
-            }
-
+            ctx.fillStyle = fontColor;
             this._fillText(ctx, glyph, spanPointWithFont);
         };
         if (!glow && !outerShadow) {
@@ -447,7 +453,7 @@ export class FontAndBaseLine extends docExtension {
         const isVertical = vertexAngle === VERTICAL_DEG && centerAngle === VERTICAL_DEG;
         const horizontalScale = getTextHorizontalScale(glyph.ts?.sa);
 
-        if (isVertical && !cjk.hasCJK(content)) {
+        if (isVertical && !renderConfig?.stackedText && !cjk.hasCJK(content)) {
             ctx.save();
             ctx.translate(spanStartPoint.x + centerPoint.x, spanStartPoint.y + centerPoint.y);
             ctx.rotate(Math.PI / 2);
@@ -475,7 +481,7 @@ export class FontAndBaseLine extends docExtension {
             } else {
                 let x_offset = 0;
                 let y_offset = 0;
-                if (isVertical) {
+                if (isVertical && !renderConfig?.stackedText) {
                     const fontHeight = glyph.bBox.aba - glyph.bBox.abd;
                     x_offset = (glyph.width - glyph.bBox.width) / 2;
                     y_offset = -(glyph.width - fontHeight) / 2;
@@ -656,10 +662,6 @@ export class FontAndBaseLine extends docExtension {
             default:
                 return '';
         }
-    }
-
-    override clearCache() {
-        this._preFontColor = '';
     }
 }
 

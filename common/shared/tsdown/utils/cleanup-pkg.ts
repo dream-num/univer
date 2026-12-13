@@ -1,9 +1,9 @@
-/* eslint-disable max-lines-per-function */
-import type { IPackageJson } from '../types.ts';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import sortKeys from 'sort-keys';
 import * as ts from 'typescript';
+import type { IPackageJson } from '../types.ts';
 import { peerDepsMap } from '../data/peer-deps.ts';
 
 type StringMap = Record<string, string>;
@@ -359,6 +359,7 @@ function deriveDependencyGroups(packageDir: string, packageJson: IPackageJson): 
 function applyPublishManifest(pkg: CleanupPackageJson, packageDir: string) {
     const hasLocales = fs.existsSync(path.resolve(packageDir, 'src/locale'));
     const hasFacade = fs.existsSync(path.resolve(packageDir, 'src/facade/index.ts'));
+    const hasWorker = fs.existsSync(path.resolve(packageDir, 'src/worker.ts'));
 
     pkg.publishConfig = {
         access: 'public',
@@ -380,6 +381,15 @@ function applyPublishManifest(pkg: CleanupPackageJson, packageDir: string) {
 
     pkg.exports ||= {};
 
+    if (hasWorker) {
+        pkg.exports['./worker'] = './src/worker.ts';
+        pkg.publishConfig.exports['./worker'] = {
+            import: './lib/es/worker.js',
+            require: './lib/cjs/worker.js',
+            types: './lib/types/worker.d.ts',
+        };
+    }
+
     if (hasLocales) {
         pkg.exports['./locale/*'] = './src/locale/*.ts';
         pkg.publishConfig.exports['./locale/*'] = {
@@ -397,6 +407,10 @@ function applyPublishManifest(pkg: CleanupPackageJson, packageDir: string) {
             types: './lib/types/facade/index.d.ts',
         };
         pkg.publishConfig.exports['./lib/facade'] = pkg.publishConfig.exports['./facade'];
+    }
+
+    if (pkg.exports['./compat/*'] === './compat/*') {
+        pkg.publishConfig.exports['./compat/*'] = './compat/*';
     }
 
     pkg.publishConfig.exports['./lib/*'] = './lib/*';
@@ -423,7 +437,18 @@ function readJsonFile<T>(filePath: string): T {
 }
 
 function writeJsonFile(filePath: string, value: unknown) {
-    fs.writeFileSync(filePath, `${JSON.stringify(value, null, 4)}\n`);
+    const content = `${JSON.stringify(value, null, 4)}\n`;
+    if (fs.readFileSync(filePath, 'utf8') === content) {
+        return;
+    }
+
+    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
+    try {
+        fs.writeFileSync(temporaryPath, content);
+        fs.renameSync(temporaryPath, filePath);
+    } finally {
+        fs.rmSync(temporaryPath, { force: true });
+    }
 }
 
 export function cleanupPackageJson(packageDir: string, packageJson: IPackageJson) {

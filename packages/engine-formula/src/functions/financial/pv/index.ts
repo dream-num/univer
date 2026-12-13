@@ -17,12 +17,14 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
+import { calculateCompoundingTerm } from '../../../basics/financial';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { getCurrencyFormat } from '../../../engine/utils/numfmt-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { MIN_NORMAL } from '../excel-annuity';
 
 export class Pv extends BaseFunction {
     override minParams = 3;
@@ -78,9 +80,13 @@ export class Pv extends BaseFunction {
             let typeValue = +_typeObject.getValue();
             typeValue = typeValue ? 1 : 0;
 
+            const term = calculateCompoundingTerm(rateValue, nperValue);
+            const domainError = this._domainError(rateValue, nperValue, term);
+            if (domainError) return ErrorValueObject.create(domainError);
+
             const result = rateValue === 0
                 ? -pmtValue * nperValue - fvValue
-                : (((1 - (1 + rateValue) ** nperValue) / rateValue) * pmtValue * (1 + rateValue * typeValue) - fvValue) / (1 + rateValue) ** nperValue;
+                : (((1 - term) / rateValue) * pmtValue * (1 + rateValue * typeValue) - fvValue) / term;
 
             if (Number.isNaN(result) || !Number.isFinite(result)) {
                 return ErrorValueObject.create(ErrorType.NUM);
@@ -98,5 +104,10 @@ export class Pv extends BaseFunction {
         }
 
         return resultArray;
+    }
+
+    protected _domainError(rate: number, periods: number, term: number): ErrorType | undefined {
+        if (rate === -1) return periods === 0 ? ErrorType.NUM : ErrorType.DIV_BY_ZERO;
+        return Math.abs(term) < MIN_NORMAL ? ErrorType.DIV_BY_ZERO : undefined;
     }
 }

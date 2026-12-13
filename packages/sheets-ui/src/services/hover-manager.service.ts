@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 
-import type { ICellWithCoord, ICustomRange, IDocDrawingBase, IParagraph, IPosition, Nullable, Workbook, Worksheet } from '@univerjs/core';
+import type {
+    ICellWithCoord,
+    ICustomRange,
+    IDocDrawingBase,
+    IParagraph,
+    IPosition,
+    Nullable,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
 import type {
     IBoundRectNoAngle,
     IDocumentSkeletonDrawing,
@@ -130,7 +139,7 @@ export class HoverManagerService extends Disposable {
     private _currentCell$ = new BehaviorSubject<Nullable<IHoverCellPosition>>(null);
     private _currentRichText$ = new BehaviorSubject<Nullable<IHoverRichTextInfo>>(null);
     private _currentClickedCell$ = new Subject<IHoverRichTextInfo>();
-    private _currentDbClickedCell$ = new Subject<IHoverRichTextInfo>();
+    private _currentDbClickedCell$ = new Subject<IHoverRichTextInfo & ICellWithEvent>();
 
     private _currentCellWithEvent$ = new Subject<Nullable<ICellWithEvent>>();
     private _currentPointerDownCell$ = new Subject<ICellPosWithEvent>();
@@ -175,7 +184,6 @@ export class HoverManagerService extends Disposable {
     // Notify when hovering over different cells and different custom range or bullet
     currentRichText$ = this._currentRichText$.pipe(
         distinctUntilChanged(
-            // eslint-disable-next-line complexity
             (pre, aft) => (
                 pre?.location?.unitId === aft?.location?.unitId
                 && pre?.location?.subUnitId === aft?.location?.subUnitId
@@ -290,7 +298,7 @@ export class HoverManagerService extends Disposable {
         }));
     }
 
-    private _getCalcDeps(unitId: string) {
+    private _getCalcDeps(unitId: string, renderId?: string) {
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!workbook) {
             return null;
@@ -301,8 +309,8 @@ export class HoverManagerService extends Disposable {
             return null;
         }
 
-        const currentRender = this._renderManagerService.getRenderUnitById(workbook.getUnitId());
-        if (!currentRender) return null;
+        const currentRender = this._renderManagerService.getRenderUnitById(renderId ?? workbook.getUnitId());
+        if (!currentRender || (renderId && currentRender.unitId !== unitId)) return null;
         const skeletonParam = currentRender.with(SheetSkeletonManagerService).getSkeletonParam(worksheet.getSheetId());
         if (!skeletonParam) return null;
 
@@ -392,8 +400,8 @@ export class HoverManagerService extends Disposable {
         };
     }
 
-    private _calcActiveRowHeader(unitId: string, offsetX: number, offsetY: number) {
-        const deps = this._getCalcDeps(unitId);
+    private _calcActiveRowHeader(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
@@ -412,8 +420,8 @@ export class HoverManagerService extends Disposable {
         return { unitId, index, subUnitId: worksheet.getSheetId() };
     }
 
-    private _calcActiveColHeader(unitId: string, offsetX: number, offsetY: number) {
-        const deps = this._getCalcDeps(unitId);
+    private _calcActiveColHeader(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
@@ -432,8 +440,8 @@ export class HoverManagerService extends Disposable {
         return { unitId, index, subUnitId: worksheet.getSheetId() };
     }
 
-    triggerPointerDown(unitId: string, event: IPointerEvent | IMouseEvent) {
-        const deps = this._getCalcDeps(unitId);
+    triggerPointerDown(unitId: string, event: IPointerEvent | IMouseEvent, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
@@ -451,8 +459,8 @@ export class HoverManagerService extends Disposable {
         }
     }
 
-    triggerPointerUp(unitId: string, event: IPointerEvent | IMouseEvent) {
-        const deps = this._getCalcDeps(unitId);
+    triggerPointerUp(unitId: string, event: IPointerEvent | IMouseEvent, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
@@ -468,8 +476,8 @@ export class HoverManagerService extends Disposable {
         }
     }
 
-    triggerMouseMove(unitId: string, event: IPointerEvent | IMouseEvent) {
-        const deps = this._getCalcDeps(unitId);
+    triggerMouseMove(unitId: string, event: IPointerEvent | IMouseEvent, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
@@ -499,8 +507,8 @@ export class HoverManagerService extends Disposable {
      * @param offsetX
      * @param offsetY
      */
-    triggerClick(unitId: string, offsetX: number, offsetY: number) {
-        const deps = this._getCalcDeps(unitId);
+    triggerClick(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
@@ -514,70 +522,76 @@ export class HoverManagerService extends Disposable {
         }
     }
 
-    triggerDbClick(unitId: string, offsetX: number, offsetY: number) {
-        const deps = this._getCalcDeps(unitId);
+    triggerDbClick(unitId: string, event: IPointerEvent | IMouseEvent, renderId?: string) {
+        const deps = this._getCalcDeps(unitId, renderId);
         if (!deps) {
             return;
         }
         const { currentRender, workbook, worksheet, skeletonParam } = deps;
-        const activeCell = this._calcActiveCell(currentRender, workbook, worksheet, skeletonParam, offsetX, offsetY);
+        const activeCell = this._calcActiveCell(currentRender, workbook, worksheet, skeletonParam, event.offsetX, event.offsetY);
         if (activeCell) {
             this._currentDbClickedCell$.next({
                 ...activeCell,
                 location: getLocationBase(activeCell.location),
+                event,
             });
         }
+    }
+
+    triggerMouseLeave() {
+        // Interactive rich-text popups manage their own hover lifetime.
+        this._currentCell$.next(null);
     }
 
     triggerScroll() {
         this._currentCell$.next(null);
     }
 
-    triggerRowHeaderClick(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY);
+    triggerRowHeaderClick(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentRowHeaderClick$.next(pos);
     }
 
-    triggerColHeaderClick(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY);
+    triggerColHeaderClick(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentColHeaderClick$.next(pos);
     }
 
-    triggerRowHeaderDbClick(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY);
+    triggerRowHeaderDbClick(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentRowHeaderDbClick$.next(pos);
     }
 
-    triggerColHeaderDbClick(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY);
+    triggerColHeaderDbClick(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentColHeaderDbClick$.next(pos);
     }
 
-    triggerRowHeaderMouseMove(unitId: string, offsetX: number, offsetY: number) {
-        this._currentHoveredRowHeader$.next(this._calcActiveRowHeader(unitId, offsetX, offsetY));
+    triggerRowHeaderMouseMove(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        this._currentHoveredRowHeader$.next(this._calcActiveRowHeader(unitId, offsetX, offsetY, renderId));
     }
 
-    triggerColHeaderMouseMove(unitId: string, offsetX: number, offsetY: number) {
-        this._currentHoveredColHeader$.next(this._calcActiveColHeader(unitId, offsetX, offsetY));
+    triggerColHeaderMouseMove(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        this._currentHoveredColHeader$.next(this._calcActiveColHeader(unitId, offsetX, offsetY, renderId));
     }
 
-    triggerRowHeaderPoniterDown(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY);
+    triggerRowHeaderPoniterDown(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentRowHeaderPointerDown$.next(pos);
     }
 
-    triggerColHeaderPoniterDown(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY);
+    triggerColHeaderPoniterDown(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentColHeaderPointerDown$.next(pos);
     }
 
-    triggerRowHeaderPoniterUp(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY);
+    triggerRowHeaderPoniterUp(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveRowHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentRowHeaderPointerUp$.next(pos);
     }
 
-    triggerColHeaderPoniterUp(unitId: string, offsetX: number, offsetY: number) {
-        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY);
+    triggerColHeaderPoniterUp(unitId: string, offsetX: number, offsetY: number, renderId?: string) {
+        const pos = this._calcActiveColHeader(unitId, offsetX, offsetY, renderId);
         pos && this._currentColHeaderPointerUp$.next(pos);
     }
 }

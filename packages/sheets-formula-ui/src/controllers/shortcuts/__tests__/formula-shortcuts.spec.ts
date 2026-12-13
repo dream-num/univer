@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { IInsertFunctionOperationParams } from '../../../commands/operations/insert-function.operation';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
 import { describe, expect, it, vi } from 'vitest';
+import type { IInsertFunctionOperationParams } from '../../../commands/operations/insert-function.operation';
 import { ReferenceAbsoluteOperation } from '../../../commands/operations/reference-absolute.operation';
 
 const whenSheetEditorActivatedMock = vi.fn();

@@ -304,7 +304,7 @@ describe('DocDrawingTextWrap', () => {
         expect(currentDrawing(testBed).distT).toBe(15);
 
         await act(async () => {
-            view.getByRole('button', { name: 'Top and Bottom' }).click();
+            view.getByRole('button', { name: 'Top and bottom' }).click();
         });
         expect(currentDrawing(testBed).layoutType).toBe(PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM);
         expect(view.queryByRole('button', { name: 'Right only' })).toBeNull();
@@ -341,11 +341,11 @@ describe('DocDrawingTextWrap', () => {
             docTransform: {
                 positionH: {
                     relativeFrom: ObjectRelativeFromH.PAGE,
-                    posOffset: 24,
+                    posOffset: 0,
                 },
                 positionV: {
                     relativeFrom: ObjectRelativeFromV.PAGE,
-                    posOffset: 114,
+                    posOffset: 0,
                 },
             },
         });
@@ -369,11 +369,11 @@ describe('DocDrawingTextWrap', () => {
             docTransform: {
                 positionH: {
                     relativeFrom: ObjectRelativeFromH.PAGE,
-                    posOffset: 24,
+                    posOffset: 0,
                 },
                 positionV: {
                     relativeFrom: ObjectRelativeFromV.PAGE,
-                    posOffset: 114,
+                    posOffset: 0,
                 },
             },
         });
@@ -401,11 +401,11 @@ describe('DocDrawingTextWrap', () => {
             docTransform: {
                 positionH: {
                     relativeFrom: ObjectRelativeFromH.PAGE,
-                    posOffset: 24,
+                    posOffset: 0,
                 },
                 positionV: {
                     relativeFrom: ObjectRelativeFromV.PAGE,
-                    posOffset: 114,
+                    posOffset: 0,
                 },
             },
         });

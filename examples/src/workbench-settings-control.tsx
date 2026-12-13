@@ -1,6 +1,10 @@
 import type { IDropdownMenuProps } from '@univerjs/design';
+import { LOCALE_META } from '@univerjs/core';
+import { Button, ConfigProvider, DropdownMenu, render, unmount } from '@univerjs/design';
+import { MoreDownIcon } from '@univerjs/icons';
 import type {
     IWorkbenchSettings,
+    WorkbenchDevice,
     WorkbenchDirection,
     WorkbenchLocale,
     WorkbenchRegion,
@@ -9,12 +13,9 @@ import type {
     WorkbenchUIChromeMode,
     WorkbenchZoomRatio,
 } from './workbench-settings';
-import { Button, ConfigProvider, DropdownMenu, render, unmount } from '@univerjs/design';
-
-import { MoreDownIcon } from '@univerjs/icons';
 import {
+    WORKBENCH_DEVICES,
     WORKBENCH_DIRECTIONS,
-    WORKBENCH_LOCALE_META,
     WORKBENCH_LOCALES,
     WORKBENCH_REGIONS,
     WORKBENCH_RIBBON_TYPES,
@@ -23,27 +24,7 @@ import {
     WORKBENCH_ZOOM_RATIOS,
 } from './workbench-settings';
 
-const LOCALE_LABELS = {
-    arSA: 'العربية',
-    caES: 'Català',
-    deDE: 'Deutsch',
-    enUS: 'English',
-    esES: 'Español',
-    faIR: 'فارسی',
-    frFR: 'Français',
-    idID: 'Bahasa Indonesia',
-    itIT: 'Italiano',
-    jaJP: '日本語',
-    koKR: '한국어',
-    plPL: 'Polski',
-    ptBR: 'Português (Brasil)',
-    ruRU: 'Русский',
-    skSK: 'Slovenčina',
-    viVN: 'Tiếng Việt',
-    zhCN: '简体中文',
-    zhHK: '繁體中文（香港）',
-    zhTW: '繁體中文',
-} satisfies Record<WorkbenchLocale, string>;
+const DEVICE_LABELS = { desktop: 'Desktop', mobile: 'Mobile' } satisfies Record<WorkbenchDevice, string>;
 
 const THEME_LABELS = {
     blue: 'Blue',
@@ -63,26 +44,28 @@ const RIBBON_TYPE_LABELS = {
 } satisfies Record<WorkbenchRibbonType, string>;
 
 const REGION_LABELS = {
-    arSA: 'Saudi Arabia',
+    'ar-SA': 'Saudi Arabia',
     auto: 'Follow language',
-    caES: 'Catalonia (Spain)',
-    deDE: 'Germany',
-    enUS: 'United States',
-    esES: 'Spain',
-    faIR: 'Iran',
-    frFR: 'France',
-    idID: 'Indonesia',
-    itIT: 'Italy',
-    jaJP: 'Japan',
-    koKR: 'South Korea',
-    plPL: 'Poland',
-    ptBR: 'Brazil',
-    ruRU: 'Russia',
-    skSK: 'Slovakia',
-    viVN: 'Vietnam',
-    zhCN: 'China',
-    zhHK: 'Hong Kong',
-    zhTW: 'Taiwan',
+    'ca-ES': 'Catalonia (Spain)',
+    'de-DE': 'Germany',
+    'en-US': 'United States',
+    'es-419': 'Latin America',
+    'es-ES': 'Spain',
+    'fa-IR': 'Iran',
+    'fr-FR': 'France',
+    'id-ID': 'Indonesia',
+    'it-IT': 'Italy',
+    'ja-JP': 'Japan',
+    'ko-KR': 'South Korea',
+    'pl-PL': 'Poland',
+    'pt-BR': 'Brazil',
+    'ru-RU': 'Russia',
+    'sk-SK': 'Slovakia',
+    'sr-Latn-RS': 'Serbia (Latin script)',
+    'vi-VN': 'Vietnam',
+    'zh-CN': 'China',
+    'zh-HK': 'Hong Kong',
+    'zh-TW': 'Taiwan',
 } satisfies Record<WorkbenchRegion, string>;
 
 const UI_CHROME_LABELS = {
@@ -93,6 +76,7 @@ const UI_CHROME_LABELS = {
 
 interface IWorkbenchSettingsControlProps {
     settings: IWorkbenchSettings;
+    onDeviceChange: (device: WorkbenchDevice) => Promise<void>;
     onLocaleChange: (locale: WorkbenchLocale) => Promise<void>;
     onRegionChange: (region: WorkbenchRegion) => Promise<void>;
     onDirectionChange: (direction: WorkbenchDirection) => Promise<void>;
@@ -108,6 +92,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
     const {
         settings,
         onDarkModeChange,
+        onDeviceChange,
         onDirectionChange,
         onLocaleChange,
         onRegionChange,
@@ -129,8 +114,23 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
 
     const items: IDropdownMenuProps['items'] = [
         {
+            type: 'item',
+            children: renderSettingLabel('Device', 'Restarts example'),
+            disabled: true,
+        },
+        {
+            type: 'radio',
+            value: settings.device,
+            options: WORKBENCH_DEVICES.map((value) => ({
+                value,
+                label: DEVICE_LABELS[value],
+            })),
+            onSelect: (value) => onDeviceChange(value as WorkbenchDevice),
+        },
+        { type: 'separator' },
+        {
             type: 'subItem',
-            children: renderSettingLabel('Language', LOCALE_LABELS[settings.locale]),
+            children: renderSettingLabel('Language', LOCALE_META[settings.locale].name),
             options: [{
                 type: 'radio',
                 value: settings.locale,
@@ -138,10 +138,10 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                     value,
                     label: (
                         <span
-                            dir={WORKBENCH_LOCALE_META[value].direction}
-                            lang={WORKBENCH_LOCALE_META[value].tag}
+                            dir={LOCALE_META[value].direction}
+                            lang={LOCALE_META[value].tag}
                         >
-                            {LOCALE_LABELS[value]}
+                            {LOCALE_META[value].name}
                         </span>
                     ),
                 })),
@@ -156,7 +156,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 value: settings.region,
                 options: WORKBENCH_REGIONS.map((value) => ({
                     value,
-                    label: REGION_LABELS[value],
+                    label: value === 'auto' ? REGION_LABELS[value] : `${REGION_LABELS[value]} (${value})`,
                 })),
                 onSelect: (value) => onRegionChange(value as WorkbenchRegion),
             }],

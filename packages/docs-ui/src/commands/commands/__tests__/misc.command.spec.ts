@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, ICommand, IDisposable, IDocumentData, Injector, Univer } from '@univerjs/core';
 import type { IConfirmPartMethodOptions, ISidebarMethodOptions } from '@univerjs/ui';
-import type { IAutoFormat } from '../../../services/doc-auto-format.service';
 import {
     awaitTime,
     BooleanNumber,
@@ -27,10 +26,12 @@ import {
     DeleteDirection,
     Direction,
     Disposable,
+    DocStyleType,
     DocumentFlavor,
     HorizontalAlign,
     ICommandService,
     IConfirmService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -60,6 +61,7 @@ import { DocumentEditArea, DocumentSkeleton, GlyphType, IRenderManagerService } 
 import { ISidebarService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IAutoFormat } from '../../../services/doc-auto-format.service';
 import { DocMoveCursorController } from '../../../controllers/doc-move-cursor.controller';
 import { DocParagraphSettingController } from '../../../controllers/doc-paragraph-setting.controller';
 import { DocBackScrollRenderController } from '../../../controllers/render-controllers/back-scroll.render-controller';
@@ -90,7 +92,6 @@ import {
 import {
     CloseHeaderFooterCommand,
     CoreHeaderFooterCommand,
-    OpenHeaderFooterPanelCommand,
 } from '../doc-header-footer.command';
 import { HorizontalLineCommand, InsertHorizontalLineBellowCommand } from '../doc-horizontal-line.command';
 import { DocPageSetupCommand } from '../doc-page-setup.command';
@@ -922,7 +923,7 @@ describe('misc document commands', () => {
                 expect.objectContaining({ startOffset: 10, endOffset: 11 }),
                 expect.objectContaining({ startOffset: 14, endOffset: 15 }),
             ],
-            options: { wholeDocument: true },
+            options: { wholeDocument: true, preserveInputStyle: false },
         }));
 
         subscription.unsubscribe();
@@ -1355,6 +1356,30 @@ describe('misc document commands', () => {
         expect(getBody()?.paragraphs).toHaveLength(1);
     });
 
+    it('removes inherited numbering and joins the current paragraphs while their layout is unavailable', async () => {
+        const doc = createMultiParagraphDoc();
+        doc.styles = { numbered: { name: 'Numbered heading', type: DocStyleType.paragraph, bullet: { listId: 'heading-list' } } };
+        for (const paragraph of doc.body!.paragraphs!) {
+            paragraph.styleId = 'numbered';
+        }
+        ({ univer, get } = createCommandTestBed(doc));
+        commandService = get(ICommandService);
+        commandService.registerCommand(DeleteLeftCommand);
+        commandService.registerCommand(UpdateTextCommand);
+        commandService.registerCommand(MergeTwoParagraphCommand);
+        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
+        setCollapsedSelection(6);
+        const manager = get(DocSkeletonManagerService) as unknown as { getSkeleton: () => unknown };
+        manager.getSkeleton = () => ({ findNodeByCharIndex: () => null });
+
+        expect(await commandService.executeCommand(DeleteLeftCommand.id)).toBe(true);
+        expect(getBody()?.paragraphs?.[0].bullet).toBeUndefined();
+        expect(getBody()?.paragraphs?.[1].bullet).toBeNull();
+        expect(getBody()?.dataStream).toBe('Title\rBody\r\n');
+        expect(await commandService.executeCommand(DeleteLeftCommand.id)).toBe(true);
+        expect(getBody()?.dataStream).toBe('TitleBody\r\n');
+    });
+
     it('turns a list paragraph into an indented paragraph when Backspace is pressed at its first glyph', async () => {
         ({ univer, get } = createCommandTestBed(createListParagraphDoc()));
         commandService = get(ICommandService);
@@ -1650,6 +1675,9 @@ describe('misc document commands', () => {
         });
 
         expect(getDoc()?.getSnapshot().settings?.zoomRatio).toBe(1.5);
+        const undo = get(IUndoRedoService).pitchTopUndoElement()!.undoMutations[0];
+        await commandService.executeCommand(undo.id, undo.params);
+        expect(getDoc()?.zoomRatio).toBe(1);
         expect(await commandService.executeCommand(SetDocZoomRatioCommand.id, {
             documentId: 'missing-doc',
             zoomRatio: 0.8,
@@ -2081,66 +2109,21 @@ describe('misc document commands', () => {
         expect(await commandService.executeCommand(CloseHeaderFooterCommand.id)).toBe(false);
     });
 
-    it('opens and closes the header footer sidebar panel through commands and operations', async () => {
+    it('opens and closes the legacy header footer sidebar through its operation', async () => {
         ({ univer, get } = createCommandTestBed(createHeaderFooterDoc(), [
             [ISidebarService, { useClass: TestSidebarService }],
         ]));
         loadTestLocale();
         commandService = get(ICommandService);
-        commandService.registerCommand(OpenHeaderFooterPanelCommand);
-        commandService.registerCommand(CoreHeaderFooterCommand);
-        commandService.registerCommand(CreateHeaderFooterCommand);
-        commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
         commandService.registerCommand(SidebarDocHeaderFooterPanelOperation);
-
         const sidebarService = get(ISidebarService) as TestSidebarService;
-        const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
-        const mutableRender = render as unknown as {
-            with: (dependency: unknown) => unknown;
-        };
-        const skeletonManager = get(DocSkeletonManagerService) as unknown as {
-            getSkeleton: () => unknown;
-            getViewModel: () => { getEditArea: () => DocumentEditArea; setEditArea: (area: DocumentEditArea) => void };
-        };
-        skeletonManager.getSkeleton = () => ({
-            getSkeletonData: () => ({
-                pages: [{ pageNumber: 1, pageNumberStart: 1 }],
-            }),
-        });
-        let segment = '';
-        let segmentPage = -1;
-        const selectionRenderService = {
-            getSegment: () => segment,
-            setSegment: (next: string) => {
-                segment = next;
-            },
-            getSegmentPage: () => segmentPage,
-            setSegmentPage: (next: number) => {
-                segmentPage = next;
-            },
-        };
-        const originalWith = mutableRender.with.bind(mutableRender);
-        mutableRender.with = (dependency: unknown) => {
-            if (dependency === DocSkeletonManagerService) {
-                return skeletonManager;
-            }
-            if (dependency === DocSelectionRenderService) {
-                return selectionRenderService;
-            }
-            return originalWith(dependency);
-        };
 
-        expect(await commandService.executeCommand(OpenHeaderFooterPanelCommand.id)).toBe(true);
+        expect(await commandService.executeCommand(SidebarDocHeaderFooterPanelOperation.id, { value: 'open' })).toBe(true);
         expect(sidebarService.visible).toBe(true);
-        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.HEADER);
-        expect(segmentPage).toBe(0);
-        expect(segment).not.toBe('');
-        expect(getDoc()?.getSnapshot().documentStyle.defaultHeaderId).toBe(segment);
         expect(sidebarService.options).toEqual(expect.objectContaining({
             width: 400,
             children: { label: COMPONENT_DOC_HEADER_FOOTER_PANEL },
         }));
-
         expect(await commandService.executeCommand(SidebarDocHeaderFooterPanelOperation.id, { value: 'close' })).toBe(true);
         expect(sidebarService.visible).toBe(false);
     });

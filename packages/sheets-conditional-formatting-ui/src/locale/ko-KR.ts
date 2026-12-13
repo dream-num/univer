@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '≤',
         },
         panel: {
+            stopIfTrue: '참이면 중지',
             createRule: '규칙 만들기',
             clear: '모든 규칙 지우기',
             range: '적용 범위',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: '조건을 비울 수 없습니다.',
             formulaError: '잘못된 수식입니다.',
             rangeError: '잘못된 선택 영역입니다.',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: '해당 범위는 보호되어 있어 스타일 지정 권한이 없습니다. 스타일을 변경하려면 작성자에게 문의하세요.',
-            },
         },
     },
 };

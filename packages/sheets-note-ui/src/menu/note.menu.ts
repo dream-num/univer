@@ -14,37 +14,51 @@
  * limitations under the License.
  */
 
-import type { IAccessor } from '@univerjs/core';
+import type { IAccessor, Nullable } from '@univerjs/core';
+import type { ISheetNote } from '@univerjs/sheets-note';
 import type { IMenuButtonItem } from '@univerjs/ui';
 import type { Observable } from 'rxjs';
-import type { LocaleKey } from '../locale/types';
 import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import {
-    getSheetCommandTarget,
     SheetsSelectionsService,
     WorkbookEditablePermission,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
-import { SheetDeleteNoteCommand, SheetsNoteModel, SheetToggleNotePopupCommand } from '@univerjs/sheets-note';
-import { getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
+import {
+    SHEET_NOTE_EDIT_PERMISSIONS,
+    SheetDeleteNoteCommand,
+    SheetsNoteModel,
+    SheetToggleNotePopupCommand,
+} from '@univerjs/sheets-note';
+import { deriveStateFromActiveSheet$, getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
-import { combineLatest, map } from 'rxjs';
+import { combineLatest, distinctUntilChanged, map, merge, startWith } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { AddNotePopupOperation } from '../commands/operations/add-note-popup.operation';
 
 export const SHEET_NOTE_CONTEXT_MENU_ID = 'sheet.menu.note';
 
-function getHasNote$(accessor: IAccessor): Observable<boolean> {
+function getSelectedNoteLocation(selections: SheetsSelectionsService) {
+    const sheet = selections.currentSelectionParam;
+    const primary = selections.getCurrentLastSelection()?.primary;
+    if (!sheet || !primary) return;
+
+    return { unitId: sheet.unitId, sheetId: sheet.sheetId, row: primary.startRow, col: primary.startColumn };
+}
+
+function getSelectedNote$(accessor: IAccessor): Observable<Nullable<ISheetNote>> {
     const sheetsSelectionsService = accessor.get(SheetsSelectionsService);
     const univerInstanceService = accessor.get(IUniverInstanceService);
-    return sheetsSelectionsService.selectionMoveEnd$.pipe(map(() => {
-        const selection = sheetsSelectionsService.getCurrentLastSelection();
-        if (!selection?.primary) return false;
-        const target = getSheetCommandTarget(univerInstanceService);
-        if (!target) return false;
-        const { actualColumn, actualRow } = selection.primary;
-        const noteModel = accessor.get(SheetsNoteModel);
-        return Boolean(noteModel.getNote(target.unitId, target.subUnitId, { row: actualRow, col: actualColumn }));
-    }));
+    const noteModel = accessor.get(SheetsNoteModel);
+
+    return deriveStateFromActiveSheet$<Nullable<ISheetNote>>(univerInstanceService, null, () =>
+        merge(sheetsSelectionsService.selectionChanged$, noteModel.change$).pipe(
+            startWith(null),
+            map(() => {
+                const location = getSelectedNoteLocation(sheetsSelectionsService);
+                return location && noteModel.getNote(location.unitId, location.sheetId, location);
+            })
+        ));
 }
 
 export function sheetNoteContextMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
@@ -55,35 +69,38 @@ export function sheetNoteContextMenuFactory(accessor: IAccessor): IMenuButtonIte
         icon: 'AddNoteIcon',
         hidden$: combineLatest([
             getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
-            getHasNote$(accessor),
-        ]).pipe(map(([hidden, hasNote]) => hidden || hasNote)),
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission],
-        }),
+            getSelectedNote$(accessor),
+        ]).pipe(map(([hidden, note]) => hidden || !!note)),
+        disabled$: getCurrentRangeDisable$(accessor, SHEET_NOTE_EDIT_PERMISSIONS),
         commandId: AddNotePopupOperation.id,
     };
 }
 
 export function sheetDeleteNoteMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
+    const selections = accessor.get(SheetsSelectionsService);
     return {
         id: SheetDeleteNoteCommand.id,
+        params: () => getSelectedNoteLocation(selections),
         type: MenuItemType.BUTTON,
         title: 'sheets-note-ui.rightClick.deleteNote',
         icon: 'DeleteNoteIcon',
-        hidden$: getHasNote$(accessor).pipe(map((hasNote) => !hasNote)),
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission],
-        }),
+        hidden$: getSelectedNote$(accessor).pipe(map((note) => !note), distinctUntilChanged()),
+        disabled$: getCurrentRangeDisable$(accessor, SHEET_NOTE_EDIT_PERMISSIONS),
     };
 }
 export function sheetNoteToggleMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
+    const selectedNote$ = getSelectedNote$(accessor);
+
     return {
         id: SheetToggleNotePopupCommand.id,
         type: MenuItemType.BUTTON,
         title: 'sheets-note-ui.rightClick.toggleNote',
         icon: 'HideNoteIcon',
-        hidden$: getHasNote$(accessor).pipe(map((hasNote) => !hasNote)),
+        activated$: selectedNote$.pipe(map((note) => note?.show === true), distinctUntilChanged()),
+        hidden$: selectedNote$.pipe(map((note) => !note), distinctUntilChanged()),
+        disabled$: getCurrentRangeDisable$(accessor, {
+            workbookTypes: [WorkbookEditablePermission],
+            worksheetTypes: [WorksheetEditPermission],
+        }),
     };
 }

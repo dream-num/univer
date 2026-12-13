@@ -15,6 +15,7 @@
  */
 
 import type { BaseCellValue, BaseDataModel, IBaseCellData, IBaseSnapshot, ICellData, IFieldSnapshot, IObjectArrayPrimitiveType, IObjectMatrixPrimitiveType, IRange, IRowData, ITableSnapshot, IUnitRange, Nullable, Workbook } from '@univerjs/core';
+import { BooleanNumber, CellValueType, createBaseFormulaTableNameMap, Disposable, FormulaType, getBaseFormulaTableName, Inject, isFormulaId, isFormulaString, IUniverInstanceService, ObjectMatrix, Optional, RANGE_TYPE, Styles, UniverInstanceType } from '@univerjs/core';
 import type {
     IArrayFormulaRangeType,
     IArrayFormulaUnitCellType,
@@ -32,10 +33,13 @@ import type {
     IUnitStylesData,
 } from '../basics/common';
 import type { IImageFormulaInfo } from '../engine/value-object/primitive-object';
-import { BooleanNumber, CellValueType, createBaseFormulaTableNameMap, Disposable, getBaseFormulaTableName, Inject, isFormulaId, isFormulaString, IUniverInstanceService, ObjectMatrix, RANGE_TYPE, Styles, UniverInstanceType } from '@univerjs/core';
+import type { ICircularReference } from '../services/runtime.service';
+import type { IFormulaDataSnapshot } from './formula-data-snapshot';
 import { copyUnitData } from '../basics/runtime';
+import { formulaSourceMatchesCell } from '../basics/stale-formula-result';
 import { LexerTreeBuilder } from '../engine/analysis/lexer-tree-builder';
 import { deserializeRangeWithSheet } from '../engine/utils/reference';
+import { ISheetRowFilteredService } from '../services/sheet-row-filtered.service';
 import { clearArrayFormulaCellDataByCell, updateFormulaDataByCellValue } from './utils/formula-data-util';
 
 export interface IRangeChange {
@@ -43,7 +47,107 @@ export interface IRangeChange {
     newCell: IRange | null;
 }
 
+const COMPACT_FORMULA_CHUNK_SIZE = 4096;
+const SNAPSHOT_OUTPUT_METHODS = [
+    'getMatrix',
+    'forValue',
+    'setValue',
+    'getRowOrCreate',
+    'getRow',
+    'realDeleteValue',
+    '_setOriginValue',
+].map((name) => [name, Object.getOwnPropertyDescriptor(ObjectMatrix.prototype, name)?.value] as const);
+
+interface ICompactFormulaChunk {
+    coordinates: Uint32Array;
+    formulas: string[];
+}
+
+type CompactFormulaData = Record<string, Record<string, ICompactFormulaChunk[]>>;
+
+function materializeCompactFormulaSheet(
+    chunks: ICompactFormulaChunk[],
+    matrix: IObjectMatrixPrimitiveType<Nullable<IFormulaDataItem>>
+): void {
+    let previousRow: number | undefined;
+    let row: Record<number, Nullable<IFormulaDataItem>> | undefined;
+    // Numeric coordinates retain their enumeration order while consumed chunks can be released.
+    while (chunks.length > 0) {
+        const chunk = chunks.pop()!;
+        for (let index = chunk.formulas.length - 1; index >= 0; index--) {
+            const rowNumber = chunk.coordinates[index * 2];
+            if (previousRow !== rowNumber) {
+                if (row) Object.setPrototypeOf(row, Object.prototype);
+                row = Object.create(null);
+                matrix[rowNumber] = row!;
+                previousRow = rowNumber;
+            }
+            row![chunk.coordinates[index * 2 + 1]] = { f: chunk.formulas[index] };
+        }
+    }
+    // Captured coordinates were own data properties before any later prototype setters.
+    if (row) Object.setPrototypeOf(row, Object.prototype);
+}
+
+class CompactFormulaDataSnapshot implements IFormulaDataSnapshot {
+    constructor(
+        private _data: IFormulaData,
+        private _compactData: CompactFormulaData | undefined
+    ) {}
+
+    materialize(): IFormulaData {
+        const compactData = this._compactData;
+        if (compactData) {
+            for (const unitId in compactData) {
+                for (const sheetId in compactData[unitId]) {
+                    materializeCompactFormulaSheet(compactData[unitId][sheetId], this._data[unitId]![sheetId]!);
+                }
+            }
+            this._compactData = undefined;
+        }
+        return this._data;
+    }
+}
+
+function supportsCompactFormulaSnapshot(model: FormulaDataModel, isProxy?: (value: unknown) => boolean): boolean {
+    if (
+        isProxy?.(model) || Object.getPrototypeOf(model) !== FormulaDataModel.prototype ||
+        Object.getPrototypeOf(ObjectMatrix.prototype) !== Object.prototype
+    ) {
+        return false;
+    }
+    for (let index = 0; index < SNAPSHOT_MODEL_METHODS.length; index++) {
+        const name = SNAPSHOT_MODEL_METHODS[index][0];
+        const method = SNAPSHOT_MODEL_METHODS[index][1];
+        if (
+            typeof method !== 'function' || Object.prototype.hasOwnProperty.call(model, name) ||
+            Object.getOwnPropertyDescriptor(FormulaDataModel.prototype, name)?.value !== method
+        ) {
+            return false;
+        }
+    }
+    // Compact output replaces ordinary DTO writes, not customized output-matrix behavior.
+    for (let index = 0; index < SNAPSHOT_OUTPUT_METHODS.length; index++) {
+        const name = SNAPSHOT_OUTPUT_METHODS[index][0];
+        const method = SNAPSHOT_OUTPUT_METHODS[index][1];
+        if (typeof method !== 'function' || Object.getOwnPropertyDescriptor(ObjectMatrix.prototype, name)?.value !== method) return false;
+    }
+    const prototypeKeys = Object.getOwnPropertyNames(Object.prototype);
+    for (let index = 0; index < prototypeKeys.length; index++) {
+        const key = prototypeKeys[index];
+        if (
+            !Number.isNaN(Number(key)) || key === 'f' || key === 'si' ||
+            Object.getOwnPropertyDescriptor(Object.prototype, key)?.enumerable
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
 export class FormulaDataModel extends Disposable {
+    private _circularReferences = new Map<string, ICircularReference>();
+
     private _formulaIdMapData: IFormulaIdMapData = Object.create(null);
 
     private _arrayFormulaRange: IArrayFormulaRangeType = Object.create(null);
@@ -54,17 +158,46 @@ export class FormulaDataModel extends Disposable {
 
     constructor(
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
-        @Inject(LexerTreeBuilder) private readonly _lexerTreeBuilder: LexerTreeBuilder
+        @Inject(LexerTreeBuilder) private readonly _lexerTreeBuilder: LexerTreeBuilder,
+        @Optional(ISheetRowFilteredService) private readonly _sheetRowFilteredService?: ISheetRowFilteredService
     ) {
         super();
+
+        this.disposeWithMe(
+            this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET).subscribe((workbook) => {
+                for (const [key, cell] of this._circularReferences) {
+                    if (cell.unitId === workbook.getUnitId()) {
+                        this._circularReferences.delete(key);
+                    }
+                }
+            })
+        );
     }
 
     override dispose() {
         super.dispose();
+        this._circularReferences.clear();
         this._formulaIdMapData = Object.create(null);
         this._arrayFormulaRange = Object.create(null);
         this._arrayFormulaCellData = Object.create(null);
         this._unitImageFormulaData = Object.create(null);
+    }
+
+    setCircularReferences(cells: ICircularReference[]): void {
+        this._circularReferences.clear();
+        for (const cell of cells) {
+            this._circularReferences.set(JSON.stringify([cell.unitId, cell.sheetId, cell.row, cell.column]), { ...cell });
+        }
+    }
+
+    getCircularReferences(unitId: string): ICircularReference[] {
+        return Array.from(this._circularReferences.values())
+            .filter((cell) => cell.unitId === unitId)
+            .map((cell) => ({ ...cell }));
+    }
+
+    isCircularReference(unitId: string, sheetId: string, row: number, column: number): boolean {
+        return this._circularReferences.has(JSON.stringify([unitId, sheetId, row, column]));
     }
 
     clearPreviousArrayFormulaCellData(clearArrayFormulaCellData: IRuntimeUnitDataType) {
@@ -169,12 +302,17 @@ export class FormulaDataModel extends Disposable {
     }
 
     getFormulaData(): IFormulaData {
+        return this._collectFormulaData();
+    }
+
+    private _collectFormulaData(compactData?: CompactFormulaData): IFormulaData {
         const formulaData: IFormulaData = Object.create(null);
         const allSheets = this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET);
         for (let i = 0; i < allSheets.length; i++) {
             const workbook = allSheets[i];
             const unitId = workbook.getUnitId();
             formulaData[unitId] = Object.create(null);
+            if (compactData) compactData[unitId] = Object.create(null);
 
             const worksheets = workbook.getSheets();
             for (let j = 0; j < worksheets.length; j++) {
@@ -182,8 +320,25 @@ export class FormulaDataModel extends Disposable {
                 const cellMatrix = worksheet.getCellMatrix();
                 const sheetId = worksheet.getSheetId();
 
+                const previousChunks = compactData?.[unitId][sheetId];
+                if (previousChunks) {
+                    materializeCompactFormulaSheet(previousChunks, formulaData[unitId]![sheetId]!);
+                    delete compactData![unitId][sheetId];
+                }
                 this._initSheetArrayFormulaData(unitId, sheetId, cellMatrix);
-                this.initSheetFormulaData(formulaData, unitId, sheetId, cellMatrix);
+                if (compactData) {
+                    const compact = !Object.prototype.hasOwnProperty.call(formulaData[unitId]!, sheetId);
+                    const result = buildSheetFormulaData(formulaData, unitId, sheetId, cellMatrix, compact);
+                    this._formulaIdMapData[unitId] ??= Object.create(null);
+                    this._formulaIdMapData[unitId]![sheetId] = result.formulaIdMap;
+                    if (result.compactChunks) {
+                        compactData[unitId][sheetId] = result.compactChunks;
+                    } else {
+                        delete compactData[unitId][sheetId];
+                    }
+                } else {
+                    this.initSheetFormulaData(formulaData, unitId, sheetId, cellMatrix);
+                }
             }
         }
 
@@ -193,6 +348,7 @@ export class FormulaDataModel extends Disposable {
             const snapshot = base.getSnapshot();
             const unitId = base.getUnitId();
             formulaData[unitId] = Object.create(null);
+            if (compactData) delete compactData[unitId];
 
             const tables = Object.values(snapshot.tables);
             const formulaTableNames = createBaseFormulaTableNameMap(snapshot);
@@ -238,6 +394,18 @@ export class FormulaDataModel extends Disposable {
         }
 
         return formulaData;
+    }
+
+    /**
+     * Internal calculation-engine capture; customized model methods retain the eager DTO path.
+     * Reuse ordinary model traversal and metadata preparation, deferring per-formula DTO objects where possible.
+     * The optional classifier is retained for cooperating engines that reject a proxied model before capture.
+     */
+    tryCreateFormulaDataSnapshot(isProxy?: (value: unknown) => boolean): IFormulaDataSnapshot | undefined {
+        if (!supportsCompactFormulaSnapshot(this, isProxy)) return undefined;
+        const compactData: CompactFormulaData = Object.create(null);
+        const formulaData = this._collectFormulaData(compactData);
+        return new CompactFormulaDataSnapshot(formulaData, compactData);
     }
 
     initSheetFormulaData(
@@ -305,6 +473,21 @@ export class FormulaDataModel extends Disposable {
 
     getArrayFormulaCellData() {
         return this._arrayFormulaCellData;
+    }
+
+    /**
+     * Whether the formula captured before evaluation still identifies the live cell.
+     * A missing workbook is treated as a match so results are not dropped blindly.
+     */
+    matchesFormulaSource(unitId: string, sheetId: string, row: number, column: number, source: Pick<IFormulaDataItem, 'f' | 'si'>): boolean {
+        const worksheet = this._univerInstanceService
+            .getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
+            ?.getSheetBySheetId(sheetId);
+        if (!worksheet) {
+            return true;
+        }
+
+        return formulaSourceMatchesCell(source, worksheet.getCellRaw(row, column));
     }
 
     setArrayFormulaCellData(value: IArrayFormulaUnitCellType) {
@@ -497,14 +680,17 @@ export class FormulaDataModel extends Disposable {
 
                 const startRow = 0;
                 const endRow = sheet.getRowCount() - 1;
-                const sheetRowData: IObjectArrayPrimitiveType<Partial<IRowData> & { filtered?: boolean }> = Object.create(null);
+                const sheetRowData: IObjectArrayPrimitiveType<Partial<IRowData> & { filtered?: boolean; subtotalFiltered?: boolean }> = Object.create(null);
 
                 for (let i = startRow; i <= endRow; i++) {
                     if (!sheet.getRowVisible(i)) {
-                        sheetRowData[i] = {
-                            hd: BooleanNumber.TRUE,
-                            ...(sheet.getRowFiltered(i) ? { filtered: true } : {}),
-                        };
+                        const row: NonNullable<typeof sheetRowData[number]> = { hd: BooleanNumber.TRUE };
+                        sheetRowData[i] = row;
+                        if (sheet.getRowFiltered(i)) {
+                            row.filtered = true;
+                        } else if (this._sheetRowFilteredService?.getRowFiltered(unitId, sheetId, i, true)) {
+                            row.subtotalFiltered = true;
+                        }
                     }
                 }
 
@@ -756,8 +942,48 @@ export class FormulaDataModel extends Disposable {
      * @returns
      */
     getFormulaDirtyRanges(): IUnitRange[] {
-        const formulaData = this.getFormulaData();
+        // Customized models keep their formula DTO authoritative.
+        if (!supportsCompactFormulaSnapshot(this)) {
+            return this._getFormulaDirtyRangesFromData(this.getFormulaData());
+        }
 
+        const dirtyRanges: IUnitRange[] = [];
+        const workbooks = this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        for (let i = 0; i < workbooks.length; i++) {
+            const workbook = workbooks[i];
+            const unitId = workbook.getUnitId();
+            const worksheets = workbook.getSheets();
+            for (let j = 0; j < worksheets.length; j++) {
+                const worksheet = worksheets[j];
+                const sheetId = worksheet.getSheetId();
+                const cellMatrix = worksheet.getCellMatrix();
+
+                const formulaIdMap: Record<string, IFormulaIdMap> = Object.create(null);
+                // Resolve followers against all anchors, including anchors after their followers.
+                this._initSheetArrayFormulaData(unitId, sheetId, cellMatrix, formulaIdMap);
+                const columnRanges: IColumnRowRanges = Object.create(null);
+                cellMatrix.forValue((row, column, cell) => {
+                    const formulaString = cell?.f || '';
+                    const formulaId = cell?.si || '';
+                    const checkFormulaString = isFormulaString(formulaString);
+                    const hasSharedAnchor = isFormulaId(formulaId) && formulaIdMap[formulaId] !== undefined;
+                    if (!(checkFormulaString || hasSharedAnchor) || (cell?.v !== undefined && cell?.v !== null)) {
+                        return;
+                    }
+                    pushContinuousRow(columnRanges, row, column);
+                });
+                if (!this._formulaIdMapData[unitId]) {
+                    this._formulaIdMapData[unitId] = Object.create(null);
+                }
+                this._formulaIdMapData[unitId]![sheetId] = formulaIdMap;
+                pushColumnDirtyRanges(dirtyRanges, unitId, sheetId, columnRanges);
+            }
+        }
+
+        return dirtyRanges;
+    }
+
+    private _getFormulaDirtyRangesFromData(formulaData: IFormulaData): IUnitRange[] {
         const dirtyRanges: IUnitRange[] = [];
 
         for (const unitId in formulaData) {
@@ -779,7 +1005,7 @@ export class FormulaDataModel extends Disposable {
                 if (!sheetInstance) continue;
 
                 // Object to store continuous cell ranges by column
-                const columnRanges: { [column: number]: { startRow: number; endRow: number }[] } = Object.create(null);
+                const columnRanges: IColumnRowRanges = Object.create(null);
 
                 for (const rowStr of Object.keys(sheet)) {
                     const row = Number(rowStr);
@@ -795,53 +1021,34 @@ export class FormulaDataModel extends Disposable {
 
                         if (!(isFormula && noValue)) continue;
 
-                        if (!columnRanges[column]) columnRanges[column] = [];
-
-                        const lastRange = columnRanges[column].slice(-1)[0];
-
-                        // If the current row is continuous with the last range, extend endRow
-                        if (lastRange && lastRange.endRow === row - 1) {
-                            lastRange.endRow = row;
-                        } else {
-                            // Otherwise, start a new range
-                            columnRanges[column].push({ startRow: row, endRow: row });
-                        }
+                        pushContinuousRow(columnRanges, row, column);
                     }
                 }
 
-                // Convert collected column ranges to IUnitRange format
-                for (const column in columnRanges) {
-                    const currentColumnRanges = columnRanges[column];
-                    for (let i = 0; i < currentColumnRanges.length; i++) {
-                        const range = currentColumnRanges[i];
-                        dirtyRanges.push({
-                            unitId,
-                            sheetId,
-                            range: {
-                                rangeType: RANGE_TYPE.NORMAL,
-                                startRow: range.startRow,
-                                endRow: range.endRow, // Use endRow as the inclusive end row
-                                startColumn: Number(column),
-                                endColumn: Number(column),
-                            },
-                        });
-                    }
-                }
+                pushColumnDirtyRanges(dirtyRanges, unitId, sheetId, columnRanges);
             }
         }
 
         return dirtyRanges;
     }
 
-    private _initSheetArrayFormulaData(unitId: string, sheetId: string, cellMatrix: ObjectMatrix<Nullable<ICellData>>) {
+    private _initSheetArrayFormulaData(
+        unitId: string,
+        sheetId: string,
+        cellMatrix: ObjectMatrix<Nullable<ICellData>>,
+        formulaIdMap?: Record<string, IFormulaIdMap>
+    ) {
         let arrayFormulaRangeMatrix: Nullable<ObjectMatrix<IRange>>;
         let arrayFormulaCellDataMatrix: Nullable<ObjectMatrix<Nullable<ICellData>>>;
         const formulaIds = new Set<string>();
 
-        cellMatrix.forValue((_, __, cell) => {
+        cellMatrix.forValue((row, column, cell) => {
             const formulaId = cell?.si;
-            if (isFormulaString(cell?.f) && isFormulaId(formulaId)) {
-                formulaIds.add(String(formulaId));
+            const formula = cell?.f;
+            if (isFormulaString(formula) && isFormulaId(formulaId)) {
+                const id = String(formulaId);
+                formulaIds.add(id);
+                if (formulaIdMap) formulaIdMap[id] = { f: formula!, r: row, c: column };
             }
         });
 
@@ -866,6 +1073,7 @@ export class FormulaDataModel extends Disposable {
                 range.endRow === row &&
                 range.startColumn === column &&
                 range.endColumn === column &&
+                cell?.ft !== FormulaType.ARRAY &&
                 !isArrayConstantFormula(formula)
             ) {
                 return true;
@@ -892,7 +1100,7 @@ export class FormulaDataModel extends Disposable {
                     }
 
                     const rangeCell = cellMatrix.getValue(r, c);
-                    if (rangeCell != null) {
+                    if (rangeCell != null && rangeCell.v !== undefined) {
                         arrayFormulaCellDataMatrix.setValue(r, c, { ...rangeCell });
                     }
                 }
@@ -908,11 +1116,56 @@ export class FormulaDataModel extends Disposable {
     }
 }
 
+const SNAPSHOT_MODEL_METHODS = ['getFormulaData', 'initSheetFormulaData', '_initSheetArrayFormulaData'].map((name) =>
+    [name, Object.getOwnPropertyDescriptor(FormulaDataModel.prototype, name)?.value] as const
+);
+
+interface IColumnRowRanges {
+    [column: number]: { startRow: number; endRow: number }[];
+}
+
+function pushContinuousRow(columnRanges: IColumnRowRanges, row: number, column: number): void {
+    if (!columnRanges[column]) {
+        columnRanges[column] = [];
+    }
+
+    const ranges = columnRanges[column];
+    const lastRange = ranges[ranges.length - 1];
+
+    // Extend the previous range when this row continues it; otherwise start a new range.
+    if (lastRange && lastRange.endRow === row - 1) {
+        lastRange.endRow = row;
+    } else {
+        ranges.push({ startRow: row, endRow: row });
+    }
+}
+
+function pushColumnDirtyRanges(dirtyRanges: IUnitRange[], unitId: string, sheetId: string, columnRanges: IColumnRowRanges): void {
+    for (const column in columnRanges) {
+        const ranges = columnRanges[column];
+        for (let i = 0; i < ranges.length; i++) {
+            const range = ranges[i];
+            dirtyRanges.push({
+                unitId,
+                sheetId,
+                range: {
+                    rangeType: RANGE_TYPE.NORMAL,
+                    startRow: range.startRow,
+                    endRow: range.endRow, // Use endRow as the inclusive end row
+                    startColumn: Number(column),
+                    endColumn: Number(column),
+                },
+            });
+        }
+    }
+}
+
 function buildSheetFormulaData(
     formulaData: IFormulaData,
     unitId: string,
     sheetId: string,
-    cellMatrix: ObjectMatrix<Nullable<ICellData>>
+    cellMatrix: ObjectMatrix<Nullable<ICellData>>,
+    compact = false
 ) {
     const unitData = Object.assign(
         Object.create(null),
@@ -925,6 +1178,9 @@ function buildSheetFormulaData(
 
     const formulaIdMap: Record<string, IFormulaIdMap> = Object.create(null); // Connect the formula and ID
     const sheetFormulaDataMatrix = new ObjectMatrix<Nullable<IFormulaDataItem>>(unitData[sheetId]);
+    let compactChunks: ICompactFormulaChunk[] | undefined = compact ? [] : undefined;
+    let previousRow = -1;
+    let previousColumn = -1;
 
     cellMatrix.forValue((r, c, cell) => {
         const formulaString = cell?.f || '';
@@ -932,6 +1188,35 @@ function buildSheetFormulaData(
 
         const checkFormulaString = isFormulaString(formulaString);
         const checkFormulaId = isFormulaId(formulaId);
+
+        if (compactChunks) {
+            const ordinaryFormula = typeof formulaString === 'string' && formulaId === '';
+            const orderedCoordinates = r > previousRow || (r === previousRow && c > previousColumn);
+            if (
+                ordinaryFormula && orderedCoordinates &&
+                Number.isInteger(r) && r >= 0 && r <= 0xFFFF_FFFF &&
+                Number.isInteger(c) && c >= 0 && c <= 0xFFFF_FFFF
+            ) {
+                previousRow = r;
+                previousColumn = c;
+                if (checkFormulaString) {
+                    let chunk = compactChunks[compactChunks.length - 1];
+                    if (!chunk || chunk.formulas.length * 2 === chunk.coordinates.length) {
+                        const size = compactChunks.length === 0 ? 128 : COMPACT_FORMULA_CHUNK_SIZE;
+                        chunk = { coordinates: new Uint32Array(size * 2), formulas: [] };
+                        compactChunks.push(chunk);
+                    }
+                    const index = chunk.formulas.length;
+                    chunk.coordinates[index * 2] = r;
+                    chunk.coordinates[index * 2 + 1] = c;
+                    chunk.formulas.push(formulaString);
+                }
+                return;
+            }
+            // Continue from captured values; rereading the source would repeat getters and callbacks.
+            materializeCompactFormulaSheet(compactChunks, sheetFormulaDataMatrix.getMatrix());
+            compactChunks = undefined;
+        }
 
         if (checkFormulaString && checkFormulaId) {
             sheetFormulaDataMatrix.setValue(r, c, { f: formulaString, si: formulaId });
@@ -944,29 +1229,39 @@ function buildSheetFormulaData(
         }
     });
 
-    sheetFormulaDataMatrix.forValue((r, c, cell) => {
-        const formulaString = cell?.f || '';
-        const formulaId = cell?.si || '';
+    if (
+        compactChunks &&
+        (Object.getPrototypeOf(String.prototype) !== Object.prototype || Symbol.toStringTag in String.prototype)
+    ) {
+        materializeCompactFormulaSheet(compactChunks, sheetFormulaDataMatrix.getMatrix());
+        compactChunks = undefined;
+    }
 
-        if (isFormulaId(formulaId) && !isFormulaString(formulaString)) {
-            const formulaInfo = formulaIdMap[formulaId];
-            if (formulaInfo) {
-                const x = c - formulaInfo.c;
-                const y = r - formulaInfo.r;
-                const f = formulaInfo.f;
-                sheetFormulaDataMatrix.setValue(r, c, {
-                    f,
-                    si: formulaId,
-                    x,
-                    y,
-                });
-            } else {
-                // If the formula ID is not found in the formula ID map, delete the formula ID.
-                // Prevent IDs without corresponding formulas from appearing
-                sheetFormulaDataMatrix.realDeleteValue(r, c);
+    if (!compactChunks) {
+        sheetFormulaDataMatrix.forValue((r, c, cell) => {
+            const formulaString = cell?.f || '';
+            const formulaId = cell?.si || '';
+
+            if (isFormulaId(formulaId) && !isFormulaString(formulaString)) {
+                const formulaInfo = formulaIdMap[formulaId];
+                if (formulaInfo) {
+                    const x = c - formulaInfo.c;
+                    const y = r - formulaInfo.r;
+                    const f = formulaInfo.f;
+                    sheetFormulaDataMatrix.setValue(r, c, {
+                        f,
+                        si: formulaId,
+                        x,
+                        y,
+                    });
+                } else {
+                    // If the formula ID is not found in the formula ID map, delete the formula ID.
+                    // Prevent IDs without corresponding formulas from appearing
+                    sheetFormulaDataMatrix.realDeleteValue(r, c);
+                }
             }
-        }
-    });
+        });
+    }
 
     const newSheetFormulaData = sheetFormulaDataMatrix.getMatrix(); // Don't use clone, otherwise it will cause performance problems
 
@@ -977,6 +1272,7 @@ function buildSheetFormulaData(
             },
         },
         formulaIdMap,
+        compactChunks,
     };
 }
 

@@ -16,13 +16,18 @@
 
 import type { IDisposable, IRange, Nullable } from '@univerjs/core';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
+import { Disposable, ICommandService, Inject, isValidRange, sequenceExecuteAsync, toDisposable } from '@univerjs/core';
+import { deserializeRangeWithSheet, serializeRange } from '@univerjs/engine-formula';
+import {
+    handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests,
+    handleDefaultRangeChangeWithEffectRefCommandsSkipNoInterests,
+    RefRangeService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import type { IAddHyperLinkMutationParams } from '../commands/mutations/add-hyper-link.mutation';
 import type { IRemoveHyperLinkMutationParams } from '../commands/mutations/remove-hyper-link.mutation';
 import type { IUpdateHyperLinkMutationParams, IUpdateHyperLinkRefMutationParams } from '../commands/mutations/update-hyper-link.mutation';
 import type { ISheetHyperLink } from '../types/interfaces/i-hyper-link';
-import { Disposable, ICommandService, Inject, isValidRange, sequenceExecuteAsync, toDisposable } from '@univerjs/core';
-import { deserializeRangeWithSheet, serializeRange } from '@univerjs/engine-formula';
-import { handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests, handleDefaultRangeChangeWithEffectRefCommandsSkipNoInterests, RefRangeService, SheetsSelectionsService } from '@univerjs/sheets';
 import { AddHyperLinkMutation } from '../commands/mutations/add-hyper-link.mutation';
 import { RemoveHyperLinkMutation } from '../commands/mutations/remove-hyper-link.mutation';
 import { UpdateHyperLinkMutation, UpdateHyperLinkRefMutation } from '../commands/mutations/update-hyper-link.mutation';
@@ -69,7 +74,7 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                     params: {
                         unitId,
                         subUnitId,
-                        link,
+                        link: { ...link },
                     } as IAddHyperLinkMutationParams,
                 }],
             };
@@ -151,7 +156,7 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
         this._watchDisposableMap.delete(id);
     }
 
-    private _registerRange(unitId: string, id: string, payload: string, silent = false) {
+    private _registerRange(unitId: string, hostSheetId: string, id: string, payload: string, silent = false) {
         if (payload.startsWith('#')) {
             const search = new URLSearchParams(payload.slice(1));
             // range, gid, rangeid
@@ -162,11 +167,26 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
             };
 
             if (searchObj.range && searchObj.gid) {
-                const subUnitId = searchObj.gid;
+                const targetSheetId = searchObj.gid;
+                const updatedPayload = (next: Nullable<IRange>) => {
+                    const fields = new URLSearchParams(payload.slice(1));
+                    fields.set('range', next ? serializeRange(next) : ERROR_RANGE);
+                    return `#${fields.toString()}`;
+                };
                 const range = deserializeRangeWithSheet(searchObj.range).range;
 
                 if (isValidRange(range) && searchObj.range !== ERROR_RANGE) {
                     const handleRangeChange = (commandInfo: EffectRefRangeParams) => {
+                        // Deleting the host already captures the complete old link. A separate URL
+                        // mutation would target a missing link on one side of undo/redo.
+                        const link = this._hyperLinkModel.getHyperLink(unitId, hostSheetId, id);
+                        if (link && hostSheetId === targetSheetId) {
+                            const host = { startRow: link.row, endRow: link.row, startColumn: link.column, endColumn: link.column };
+                            const moved = handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests(host, commandInfo, { selectionManagerService: this._selectionManagerService });
+                            if (Array.isArray(moved) && !moved.length) {
+                                return { redos: [], undos: [] };
+                            }
+                        }
                         const resultRange = handleDefaultRangeChangeWithEffectRefCommandsSkipNoInterests(range, commandInfo, { selectionManagerService: this._selectionManagerService });
                         if (resultRange && serializeRange(resultRange) === serializeRange(range)) {
                             return {
@@ -180,10 +200,10 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                                 id: UpdateHyperLinkMutation.id,
                                 params: {
                                     unitId,
-                                    subUnitId,
+                                    subUnitId: hostSheetId,
                                     id,
                                     payload: {
-                                        payload: `#gid=${subUnitId}&range=${resultRange ? serializeRange(resultRange) : 'err'}`,
+                                        payload: updatedPayload(resultRange),
                                     },
                                 } as IUpdateHyperLinkMutationParams,
                             }],
@@ -191,7 +211,7 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                                 id: UpdateHyperLinkMutation.id,
                                 params: {
                                     unitId,
-                                    subUnitId,
+                                    subUnitId: hostSheetId,
                                     id,
                                     payload: {
                                         payload,
@@ -200,12 +220,12 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                             }],
                         };
                     };
-                    this._rangeDisableMap.set(id, this._refRangeService.registerRefRange(range, handleRangeChange, unitId, subUnitId));
+                    this._rangeDisableMap.set(id, this._refRangeService.registerRefRange(range, handleRangeChange, unitId, targetSheetId));
 
                     if (!silent) {
-                        this._rangeWatcherMap.set(id, this._refRangeService.watchRange(unitId, subUnitId, range, (before, after) => {
-                            this._hyperLinkModel.updateHyperLink(unitId, subUnitId, id, {
-                                payload: `#gid=${subUnitId}&range=${after ? serializeRange(after) : 'err'}`,
+                        this._rangeWatcherMap.set(id, this._refRangeService.watchRange(unitId, targetSheetId, range, (before, after) => {
+                            this._hyperLinkModel.updateHyperLink(unitId, hostSheetId, id, {
+                                payload: updatedPayload(after),
                             }, true);
                         }, true));
                     }
@@ -236,7 +256,7 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                 links.forEach((link) => {
                     this._registerPosition(unitId, subUnitId, link);
                     this._watchPosition(unitId, subUnitId, link);
-                    this._registerRange(unitId, link.id, link.payload);
+                    this._registerRange(unitId, subUnitId, link.id, link.payload);
                 });
             });
         });
@@ -249,7 +269,7 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                     case 'add': {
                         this._registerPosition(option.unitId, option.subUnitId, option.payload);
                         this._watchPosition(option.unitId, option.subUnitId, option.payload);
-                        this._registerRange(option.unitId, option.payload.id, option.payload.payload);
+                        this._registerRange(option.unitId, option.subUnitId, option.payload.id, option.payload.payload);
                         break;
                     }
                     case 'remove': {
@@ -291,7 +311,7 @@ export class SheetsHyperLinkRefRangeController extends Disposable {
                             this._unwatchRange(option.id);
                         }
                         this._unregisterRange(option.id);
-                        this._registerRange(option.unitId, option.id, option.payload.payload, option.silent);
+                        this._registerRange(option.unitId, option.subUnitId, option.id, option.payload.payload, option.silent);
                         break;
                     }
                 }

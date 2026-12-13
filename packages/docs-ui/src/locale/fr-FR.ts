@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Collage spécial',
             title: 'Options de collage',
             source: 'Conserver la mise en forme source',
             destination: 'Adapter à la mise en forme de destination',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Réduire les outils',
         },
         layout: {
+            locating: 'Recherche du passage en cours. Il s’affichera dès que sa mise en page sera prête.',
+            targetMissing: 'La cible du lien est introuvable.',
             progress: 'Mise en page du document…',
+            updating: 'Mise à jour de la mise en page…',
+            editedProgress: 'Mise en page du document modifié…',
             recovering: 'Restauration de la mise en page du document…',
         },
         toolbar: {
+            zoom: 'Zoom',
+            fullscreen: 'Plein écran',
             font: 'Police',
             fontSize: 'Taille de la police',
             bold: 'Gras',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Indice',
             superscript: 'Exposant',
             underline: 'Souligné',
+            underlineStyle: {
+                single: 'Simple',
+                double: 'Double',
+                dotted: 'Pointillé',
+                dashed: 'Tirets',
+                heavyDash: 'Tirets épais',
+                heavyDashDot: 'Traits et points épais',
+                thick: 'Épais',
+                wave: 'Ondulé',
+                doubleWave: 'Double ondulé',
+            },
             textColor: {
                 main: 'Couleur du texte',
             },
@@ -88,11 +106,11 @@ const locale: typeof enUS = {
             pageSetup: 'Paramètres de page',
             breaks: 'Sauts',
             columnBreak: 'Saut de colonne',
-            sectionBreakNextPage: 'Saut de section (Page suivante)',
-            sectionBreakContinuous: 'Saut de section (Continu)',
-            sectionBreakNextColumn: 'Saut de section (Colonne suivante)',
-            sectionBreakEvenPage: 'Saut de section (Page paire)',
-            sectionBreakOddPage: 'Saut de section (Page impaire)',
+            sectionBreakNextPage: 'Saut de section (page suivante)',
+            sectionBreakContinuous: 'Saut de section (continu)',
+            sectionBreakNextColumn: 'Saut de section (colonne suivante)',
+            sectionBreakEvenPage: 'Saut de section (page paire)',
+            sectionBreakOddPage: 'Saut de section (page impaire)',
             heading: {
                 tooltip: 'Titre',
                 normal: 'Texte normal',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Supprimer le tableau',
         },
         headerFooter: {
+            navigation: 'Navigation',
+            options: 'Options',
+            position: 'Position',
+            refreshFields: 'Mettre à jour les champs',
+            pageNumber: 'Numéro de page',
+            currentPage: 'Page actuelle',
+            totalPages: 'Nombre total de pages',
+            dateTime: 'Date et heure',
+            updateAutomatically: 'Mettre à jour automatiquement',
+            insertFailed: 'Le document a changé ou ne peut pas être modifié. Fermez cette boîte de dialogue et réessayez.',
+            goToHeader: 'Aller à l’en-tête',
+            goToFooter: 'Aller au pied de page',
+
             linkToPrevious: 'Lier au précédent',
             header: 'En-tête',
             footer: 'Pied de page',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Paramètres de section',
             },
             paragraphSetting: {
+                wordWrap: 'Autoriser la césure en milieu de mot pour le texte en caractères latins',
                 alignment: 'Alignement',
                 indentation: 'Retrait',
                 left: 'Gauche',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Diminuer le retrait',
             defaultTextColor: 'Couleur de texte par défaut',
             noBackground: 'Aucun arrière-plan',
+        },
+        heading: {
+            collapse: 'Réduire',
+            expand: 'Développer',
         },
         'page-settings': {
             'document-setting': 'Paramètres du document',

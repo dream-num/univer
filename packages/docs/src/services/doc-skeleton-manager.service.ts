@@ -17,18 +17,21 @@
 import type { DocumentDataModel, Nullable } from '@univerjs/core';
 import type { IRenderContext, IRenderModule } from '@univerjs/engine-render';
 import {
+    DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+    DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
+    IConfigService,
     Inject,
     isInternalEditorID,
     IUniverInstanceService,
     LocaleService,
     RxDisposable,
+    SHEET_TEXT_LINE_GAP,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation } from '@univerjs/engine-render';
-import { BehaviorSubject, takeUntil } from 'rxjs';
+import { DocumentSkeleton, DocumentViewModel, getDocumentLayoutPresentation, SheetCellDocumentViewModel } from '@univerjs/engine-render';
+import { BehaviorSubject, Subject, takeUntil } from 'rxjs';
 import { DocLayoutExecutorService } from './doc-layout-executor.service';
-
 /**
  * This service is for document build and manage doc skeletons. It also manages
  * DocumentViewModels.
@@ -36,6 +39,9 @@ import { DocLayoutExecutorService } from './doc-layout-executor.service';
 export class DocSkeletonManagerService extends RxDisposable implements IRenderModule {
     private _skeleton: DocumentSkeleton;
     private _docViewModel: DocumentViewModel;
+
+    private readonly _layoutRequested$ = new Subject<void>();
+    readonly layoutRequested$ = this._layoutRequested$.asObservable();
 
     private readonly _currentSkeleton$ = new BehaviorSubject<Nullable<DocumentSkeleton>>(null);
     readonly currentSkeleton$ = this._currentSkeleton$.asObservable();
@@ -51,7 +57,8 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
         private readonly _context: Pick<IRenderContext<DocumentDataModel>, 'type' | 'unit' | 'unitId'>,
         @Inject(LocaleService) private readonly _localeService: LocaleService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
-        @Inject(DocLayoutExecutorService) private readonly _docLayoutExecutorService: DocLayoutExecutorService
+        @Inject(DocLayoutExecutorService) private readonly _docLayoutExecutorService: DocLayoutExecutorService,
+        @IConfigService private readonly _configService: IConfigService
     ) {
         super();
 
@@ -69,14 +76,9 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
     override dispose(): void {
         super.dispose();
 
+        this._layoutRequested$.complete();
         this._currentSkeletonBefore$.complete();
         this._currentSkeleton$.complete();
-        // this._currentViewModel$.complete();
-
-        // this._docViewModel?.dispose();
-
-        //@ts-ignore
-        // delete this._docViewModel;
     }
 
     getSkeleton(): DocumentSkeleton {
@@ -97,7 +99,18 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
         return this._docLayoutExecutorService.getExecutor() != null &&
             !isInternalEditorID(this._context.unitId) &&
             !getDocumentLayoutPresentation(this._context.unit) &&
+            (this._docLayoutExecutorService.supportsReferenceLayout(this._context.unit) ||
+                this._docLayoutExecutorService.getPendingReferenceLayout(this._context.unit) != null) &&
             (documentFlavor === DocumentFlavor.TRADITIONAL || documentFlavor === DocumentFlavor.MODERN);
+    }
+
+    requestLayout(): void {
+        this._skeleton.makeDirty(true);
+        if (this.supportsIncrementalLayout()) {
+            this._layoutRequested$.next();
+        } else {
+            this.recalculate();
+        }
     }
 
     recalculate(): DocumentSkeleton {
@@ -153,10 +166,16 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
     }
 
     private _buildSkeleton(documentViewModel: DocumentViewModel) {
-        return DocumentSkeleton.create(documentViewModel, this._localeService);
+        const isSheetEditor = this._context.unitId === DOCS_NORMAL_EDITOR_UNIT_ID_KEY ||
+            this._context.unitId === DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY;
+        return DocumentSkeleton.create(documentViewModel, this._localeService, {
+            lineGap: isSheetEditor ? this._configService.getConfig<number>(SHEET_TEXT_LINE_GAP) : undefined,
+        });
     }
 
     private _buildDocViewModel(documentDataModel: DocumentDataModel) {
-        return new DocumentViewModel(documentDataModel);
+        return this._context.unitId === DOCS_NORMAL_EDITOR_UNIT_ID_KEY || this._context.unitId === DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY
+            ? new SheetCellDocumentViewModel(documentDataModel)
+            : new DocumentViewModel(documentDataModel);
     }
 }

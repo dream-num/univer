@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Chooserows } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Chooserows } from '../index';
 
 describe('Test chooserows function', () => {
-    const testFunction = new Chooserows(FUNCTION_NAMES_LOOKUP.CHOOSEROWS);
+    let testFunction: Chooserows;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction<Chooserows>(FUNCTION_NAMES_LOOKUP.CHOOSEROWS);
+    });
 
     describe('Chooserows', () => {
         it('Value is normal', async () => {
@@ -82,7 +87,7 @@ describe('Test chooserows function', () => {
 
             const rowNum6 = ArrayValueObject.create('{1;2}');
             const resultObject6 = testFunction.calculate(array, rowNum6);
-            expect(getObjectValue(resultObject6)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(resultObject6)).toStrictEqual([[1, 2, 3], [2, 3, 4]]);
         });
     });
 });

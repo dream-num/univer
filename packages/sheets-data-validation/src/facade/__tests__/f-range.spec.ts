@@ -32,10 +32,13 @@ import {
     SetFormulaCalculationStartMutation,
     SetOtherFormulaMutation,
 } from '@univerjs/engine-formula';
+import { SetRangeValuesMutation } from '@univerjs/sheets';
 import {
     AddSheetDataValidationCommand,
     ClearRangeDataValidationCommand,
+    DATA_VALIDATION_PLUGIN_NAME,
     DataValidationCustomFormulaService,
+    DataValidationFormulaService,
     RemoveSheetDataValidationCommand,
     UpdateSheetDataValidationOptionsCommand,
     UpdateSheetDataValidationRangeCommand,
@@ -112,6 +115,76 @@ describe('Test FRange', () => {
         expect(activeSheet?.getDataValidations().length).toEqual(2);
     });
 
+    it('qualifies list sources only when the target belongs to another workbook', () => {
+        const otherSheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const other = otherSheet.getRange('B2:B5');
+        const workbook = univerAPI.createWorkbook({
+            id: 'wb-demo',
+            sheetOrder: ['orders', 'dict'],
+            sheets: {
+                orders: { id: 'orders', name: 'Orders', rowCount: 10, columnCount: 5, cellData: {} },
+                dict: { id: 'dict', name: "Bob's List", rowCount: 10, columnCount: 5, cellData: {} },
+            },
+        }, { makeCurrent: false });
+        const orders = workbook.getSheetByName('Orders')!;
+        const source = workbook.getSheetByName("Bob's List")!.getRange('A2:A6');
+        const rule = univerAPI.newDataValidation().requireValueInRange(source).copy().build();
+        const target = orders.getRange('B2:B5');
+        target.setDataValidation(rule);
+        other.setDataValidation(rule);
+
+        expect(target.getDataValidation()?.getCriteriaValues()).toEqual([undefined, "='Bob''s List'!A2:A6", undefined]);
+        expect(other.getDataValidation()?.rule.formula1).toBe("='[wb-demo]Bob''s List'!A2:A6");
+        expect(rule.rule.formula1).toBe("='Bob''s List'!A2:A6");
+
+        const multiple = univerAPI.newDataValidation().requireValueInRange(orders.getRange('D2:D6'), true).build();
+        orders.getRange('C2:C5').setDataValidation(multiple);
+        const snapshot = workbook.save();
+        const resource = snapshot.resources?.find((item) => item.name === DATA_VALIDATION_PLUGIN_NAME);
+        expect(JSON.parse(resource!.data).orders).toEqual([
+            expect.objectContaining({ type: DataValidationType.LIST, formula1: "='Bob''s List'!A2:A6" }),
+            expect.objectContaining({ type: DataValidationType.LIST_MULTIPLE, formula1: '=Orders!D2:D6' }),
+        ]);
+
+        univerAPI.disposeUnit(workbook.getId());
+        const reloaded = univerAPI.createWorkbook(snapshot, { makeCurrent: false }).getSheetByName('Orders')!;
+        other.setDataValidation(null);
+        other.setDataValidation(reloaded.getRange('B2').getDataValidation()!);
+        expect(other.getDataValidation()?.rule.formula1).toBe("='[wb-demo]Bob''s List'!A2:A6");
+
+        const copied = reloaded.getRange('C2').getDataValidation()!.copy().build();
+        const otherTarget = otherSheet.getRange('C2:C5').setDataValidation(copied);
+        expect(otherTarget.getDataValidation()?.rule.formula1).toBe("='[wb-demo]Orders'!D2:D6");
+        expect(reloaded.getRange('C2').getDataValidation()?.rule.formula1).toBe('=Orders!D2:D6');
+    });
+
+    it.each([
+        ["='Dict'!$A$2:$A$6", "='[wb-demo]Dict'!$A$2:$A$6"],
+        ["='[third]Dict'!A2:A6", "='[third]Dict'!A2:A6"],
+        ['=OFFSET(Dict!A2,0,0,5,1)', '=OFFSET(Dict!A2,0,0,5,1)'],
+    ])('preserves the source of a stored list formula %s across workbooks', (formula1, expected) => {
+        const target = univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('B2');
+        const source = univerAPI.createWorkbook({
+            id: 'wb-demo',
+            sheetOrder: ['dict'],
+            sheets: { dict: { id: 'dict', name: 'Dict', rowCount: 10, columnCount: 5, cellData: {} } },
+            resources: [{
+                name: DATA_VALIDATION_PLUGIN_NAME,
+                data: JSON.stringify({
+                    dict: [{
+                        uid: 'dropdown',
+                        type: DataValidationType.LIST,
+                        formula1,
+                        ranges: [{ startRow: 1, endRow: 4, startColumn: 1, endColumn: 1 }],
+                    }],
+                }),
+            }],
+        });
+        const applied = source.getSheetByName('Dict')!.getRange('B2').getDataValidation()!;
+        target.setDataValidation(applied.copy().build());
+        expect(target.getDataValidation()?.rule.formula1).toBe(expected);
+    });
+
     it('manages an applied validation rule from a range facade', async () => {
         const activeSheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
         const sourceRange = activeSheet.getRange(0, 0, 2, 1);
@@ -164,6 +237,32 @@ describe('Test FRange', () => {
         expect(targetRange.getDataValidations()).toEqual([]);
     });
 
+    it.each([DataValidationType.LIST, DataValidationType.LIST_MULTIPLE])('validates every cell against the same %s source', async (type) => {
+        const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const target = { unitId: 'test', subUnitId: sheet.getSheetId() };
+        commandService.registerCommand(SetRangeValuesMutation);
+        commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            ...target,
+            cellValue: {
+                9: { 2: { v: 'Red' }, 3: { v: 'Red' } },
+                10: { 2: { v: 'Red' }, 3: { v: 'Green' } },
+                11: { 2: { v: 'Gold' }, 3: { v: 'Blue' } },
+                12: { 3: { v: 'Gold' } },
+            },
+        });
+        for (const formula1 of ['=D10:D12', '=$D$10:$D$12']) {
+            const range = sheet.getRange('C10:C12');
+            const rule = { uid: 'dropdown', type, formula1, ranges: [range.getRange()] };
+            commandService.syncExecuteCommand(AddSheetDataValidationCommand.id, { ...target, rule });
+            const id = get(DataValidationFormulaService).getRuleFormulaInfo(target.unitId, target.subUnitId, rule.uid)![0]!.id;
+            await commandService.executeCommand(SetFormulaCalculationResultMutation.id, {
+                unitOtherData: { [target.unitId]: { [target.subUnitId]: { [id]: { 0: { 0: [[{ v: 'Red' }], [{ v: 'Green' }], [{ v: 'Blue' }]] } } } } },
+            });
+            expect(await range.getValidatorStatus()).toEqual([[DataValidationStatus.VALID, DataValidationStatus.VALID, DataValidationStatus.INVALID]]);
+            range.setDataValidation(null);
+        }
+    });
+
     it('resolves onCalculationResultApplied after data-validation custom formula results are emitted', async () => {
         const workbook = univerAPI.getActiveWorkbook()!;
         const activeSheet = workbook.getActiveSheet();
@@ -182,9 +281,8 @@ describe('Test FRange', () => {
         const registeredFormula = customFormulaService.getRuleFormulaInfo(unitId, subUnitId, rule.rule.uid);
         expect(registeredFormula?.formula).toBe('=A1>0');
 
-        const waitForResult = formula.onCalculationResultApplied();
-
         await commandService.executeCommand(SetFormulaCalculationStartMutation.id, {}, { onlyLocal: true });
+        const waitForResult = formula.onCalculationResultApplied();
         await commandService.executeCommand(SetFormulaCalculationNotificationMutation.id, {
             stageInfo: {
                 stage: FormulaExecuteStageType.START_CALCULATION,

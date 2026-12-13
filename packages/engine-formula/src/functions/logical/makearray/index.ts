@@ -30,13 +30,13 @@ export class Makearray extends BaseFunction {
     override maxParams = 3;
 
     override calculate(...variants: BaseValueObject[]) {
-        const row = this.getIndexNumValue(variants[0]);
+        const row = this._getDimension(variants[0]);
 
         if (typeof row !== 'number') {
             return row;
         }
 
-        const column = this.getIndexNumValue(variants[1]);
+        const column = this._getDimension(variants[1]);
 
         if (typeof column !== 'number') {
             return column;
@@ -47,6 +47,9 @@ export class Makearray extends BaseFunction {
         }
 
         const lambda = variants[2] as LambdaValueObjectObject;
+        if (!lambda.acceptsArity(2)) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
 
         const result: Array<Array<BaseValueObject | AsyncObject>> = [];
 
@@ -58,7 +61,11 @@ export class Makearray extends BaseFunction {
                 let value = lambda.execute(NumberValueObject.create(r + 1), NumberValueObject.create(c + 1));
 
                 if (value.isArray()) {
-                    value = (value as ArrayValueObject).get(0, 0) as BaseValueObject;
+                    const output = value as ArrayValueObject;
+                    if ((output.getRowCount() > 1 || output.getColumnCount() > 1)) {
+                        return ErrorValueObject.create(ErrorType.CALC);
+                    }
+                    value = output.get(0, 0) as BaseValueObject;
                 }
 
                 result[r][c] = value;
@@ -70,5 +77,20 @@ export class Makearray extends BaseFunction {
 
     override isAsync(): boolean {
         return true;
+    }
+
+    private _getDimension(value: BaseValueObject): number | BaseValueObject {
+        const scalar = value.isArray() ? (value as ArrayValueObject).getFirstCell() : value;
+        if (scalar.isError()) {
+            return scalar;
+        }
+        const dimension = this.getIndexNumValue(scalar);
+        if (typeof dimension !== 'number' || !Number.isFinite(dimension) || dimension < 1) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        if (!Number.isInteger(dimension)) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        return Math.floor(dimension);
     }
 }

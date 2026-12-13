@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Inhalte einfügen',
             title: 'Einfügeoptionen',
             source: 'Ursprüngliche Formatierung beibehalten',
             destination: 'Zielformatierung übernehmen',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Werkzeuge einklappen',
         },
         layout: {
+            locating: 'Die Zielstelle wird gesucht. Sobald sie gesetzt ist, springen Sie automatisch dorthin.',
+            targetMissing: 'Das Linkziel wurde nicht gefunden.',
             progress: 'Dokument wird formatiert…',
+            updating: 'Layout wird aktualisiert…',
+            editedProgress: 'Geändertes Dokument wird formatiert…',
             recovering: 'Dokumentlayout wird wiederhergestellt…',
         },
         toolbar: {
+            zoom: 'Zoom',
+            fullscreen: 'Vollbild',
             font: 'Schriftart',
             fontSize: 'Schriftgröße',
             bold: 'Fett',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Tiefgestellt',
             superscript: 'Hochgestellt',
             underline: 'Unterstrichen',
+            underlineStyle: {
+                single: 'Einfach',
+                double: 'Doppelt',
+                dotted: 'Gepunktet',
+                dashed: 'Gestrichelt',
+                heavyDash: 'Dick gestrichelt',
+                heavyDashDot: 'Dick strichpunktiert',
+                thick: 'Dick',
+                wave: 'Gewellt',
+                doubleWave: 'Doppelt gewellt',
+            },
             textColor: {
                 main: 'Textfarbe',
             },
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Tabelle löschen',
         },
         headerFooter: {
+            navigation: 'Navigation',
+            options: 'Optionen',
+            position: 'Position',
+            refreshFields: 'Felder aktualisieren',
+            pageNumber: 'Seitenzahl',
+            currentPage: 'Aktuelle Seite',
+            totalPages: 'Gesamtseitenzahl',
+            dateTime: 'Datum und Uhrzeit',
+            updateAutomatically: 'Automatisch aktualisieren',
+            insertFailed: 'Das Dokument wurde geändert oder kann nicht bearbeitet werden. Schließen Sie den Dialog und versuchen Sie es erneut.',
+            goToHeader: 'Zur Kopfzeile',
+            goToFooter: 'Zur Fußzeile',
+
             linkToPrevious: 'Mit vorheriger verknüpfen',
             header: 'Kopfzeile',
             footer: 'Fußzeile',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Abschnittseinstellungen',
             },
             paragraphSetting: {
+                wordWrap: 'Textumbruch in der Mitte eines Wortes für westlichen Text zulassen',
                 alignment: 'Ausrichtung',
                 indentation: 'Einzug',
                 left: 'Links',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Einzug verkleinern',
             defaultTextColor: 'Standardtextfarbe',
             noBackground: 'Kein Hintergrund',
+        },
+        heading: {
+            collapse: 'Einklappen',
+            expand: 'Ausklappen',
         },
         'page-settings': {
             'document-setting': 'Dokumenteneinstellung',

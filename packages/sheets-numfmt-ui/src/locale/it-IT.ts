@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: 'Il formato data presenta i valori di serie data e ora come valori di data.',
         negType: 'Tipo numero negativo',
         generalDes: 'Il formato generale non contiene alcun formato numerico specifico.',
-        thousandthPercentileDes: 'Il formato percentuale è utilizzato per la rappresentazione di numeri ordinari. I formati monetari e contabilità forniscono un formato specializzato per i calcoli di valore monetario.',
+        thousandthPercentileDes: 'Mostra i numeri con un separatore delle migliaia.',
         addDecimal: 'Aumenta cifre decimali',
         subtractDecimal: 'Diminuisci cifre decimali',
         customFormat: 'Formato personalizzato',

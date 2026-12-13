@@ -210,3 +210,13 @@ export type IFunctionNames =
     | FUNCTION_NAMES_TEXT
     | FUNCTION_NAMES_UNIVER
     | FUNCTION_NAMES_WEB;
+
+export function normalizeFunctionToken(token: string): string {
+    for (const prefix of ['_XLFN.', '_XLWS.', '_XLETA.']) {
+        if (token.startsWith(prefix)) {
+            return token.slice(prefix.length);
+        }
+    }
+
+    return token;
+}

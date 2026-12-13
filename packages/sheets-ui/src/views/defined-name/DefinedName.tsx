@@ -17,12 +17,12 @@
 import type { Workbook, Worksheet } from '@univerjs/core';
 import type { IDefinedNamesServiceParam } from '@univerjs/engine-formula';
 import type { ChangeEvent, KeyboardEvent } from 'react';
-import type { IScrollToCellCommandParams } from '../../commands/commands/set-scroll.command';
 import {
     debounce,
     generateRandomId,
     ICommandService,
     IUniverInstanceService,
+    SheetTypes,
     ThemeService,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -46,8 +46,9 @@ import {
     WorkbookEditablePermission,
 } from '@univerjs/sheets';
 import { ILayoutService, useDependency, useObservable } from '@univerjs/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { map, startWith } from 'rxjs';
+import type { IScrollToCellCommandParams } from '../../commands/commands/set-scroll.command';
 import { ScrollToCellCommand } from '../../commands/commands/set-scroll.command';
 import { genNormalSelectionStyle } from '../../services/selection/const';
 import {
@@ -55,11 +56,10 @@ import {
     getAbsoluteRefStringFromSelection,
     resolveDefinedNameBoxAction,
 } from '../../services/utils/defined-name-utils';
+import { useActiveWorkbook, useActiveWorksheet } from '../hook';
 import { DefinedNameOverlay } from './DefinedNameOverlay';
 
 export function DefinedName({ disable }: { disable: boolean }) {
-    const [rangeString, setRangeString] = useState('');
-    const [inputValue, setInputValue] = useState('');
     const definedNamesService = useDependency(IDefinedNamesService);
     const commandService = useDependency(ICommandService);
     const univerInstanceService = useDependency(IUniverInstanceService);
@@ -70,12 +70,35 @@ export function DefinedName({ disable }: { disable: boolean }) {
     const layoutService = useDependency(ILayoutService);
     const sheetPermissionCheckController = useDependency(SheetPermissionCheckController);
 
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+    const workbook = useActiveWorkbook()!;
+    const worksheet = useActiveWorksheet(workbook);
+    const isGridSheet = !!worksheet && (worksheet.getConfig().type ?? SheetTypes.GRID) === SheetTypes.GRID;
+    const disabled = disable || !isGridSheet;
     const unitId = workbook?.getUnitId();
+    const sheetId = worksheet?.getSheetId();
     const themeService = useDependency(ThemeService);
 
+    const readCurrentRange = useCallback(() => {
+        const currentWorkbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        const currentSheet = currentWorkbook?.getActiveSheet();
+        const currentRange = definedNamesService.getCurrentRange();
+        if (!currentWorkbook || !currentSheet
+            || currentRange.unitId !== currentWorkbook.getUnitId() || currentRange.sheetId !== currentSheet.getSheetId()) {
+            return;
+        }
+
+        const selections = selectionManagerService.getCurrentSelections();
+        const absoluteRef = getAbsoluteRefStringFromSelection(currentWorkbook, selections, lexerTreeBuilder);
+        const definedName = definedNamesService.getDefinedNameByRefString(currentWorkbook.getUnitId(), absoluteRef);
+        return definedName?.name ?? definedNamesService.getCurrentRangeForString();
+    }, [definedNamesService, lexerTreeBuilder, selectionManagerService, univerInstanceService]);
+
+    // The non-replaying range event may precede mounting the name box.
+    const [rangeString, setRangeString] = useState(() => readCurrentRange() ?? '');
+    const [inputValue, setInputValue] = useState(rangeString);
     const [open, setOpen] = useState(false);
     const [isInputEvent, setIsInputEvent] = useState(false);
+    const nameBoxRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
     const getDefinedNameMap = () => {
@@ -108,7 +131,9 @@ export function DefinedName({ disable }: { disable: boolean }) {
         const subUnitId = worksheet.getSheetId();
 
         getSelections(worksheet, refString).then((selections) => {
-            if (!selections) return;
+            if (!selections) {
+                return;
+            }
 
             commandService.executeCommand(SetSelectionsOperation.id, {
                 unitId,
@@ -131,27 +156,25 @@ export function DefinedName({ disable }: { disable: boolean }) {
     );
 
     useEffect(() => {
-        const subscription = definedNamesService.currentRange$.subscribe(() => {
-            const selections = selectionManagerService.getCurrentSelections();
-            const absoluteRef = getAbsoluteRefStringFromSelection(workbook, selections, lexerTreeBuilder);
-            const definedName = definedNamesService.getDefinedNameByRefString(unitId, absoluteRef);
-
-            if (definedName) {
-                setRangeString(definedName.name);
-                setInputValue(definedName.name);
-            } else {
-                const range = definedNamesService.getCurrentRangeForString();
+        const refreshRange = (clearMissing = false) => {
+            const range = readCurrentRange() ?? (clearMissing ? '' : undefined);
+            if (range !== undefined) {
+                // eslint-disable-next-line react/set-state-in-effect -- Reconcile the external snapshot after subscribing.
                 setRangeString(range);
+                // eslint-disable-next-line react/set-state-in-effect -- Keep the input synchronized with the external snapshot.
                 setInputValue(range);
             }
-        });
+        };
+        const subscription = definedNamesService.currentRange$.subscribe(() => refreshRange());
+        // Cover an update between the initial render and the subscription.
+        refreshRange(true);
 
         return () => {
             subscription.unsubscribe();
         };
-    }, [definedNamesService, lexerTreeBuilder, selectionManagerService, unitId, workbook]);
+    }, [definedNamesService, readCurrentRange, unitId, sheetId, workbook]);
 
-    const handleDefinedNamesList = debounce((value: string) => {
+    const handleDefinedNamesList = useMemo(() => debounce((value: string) => {
         const hasMatch = definedNames.find((i) => i.name.toLowerCase().includes(value.toLowerCase()));
 
         if (hasMatch && !open) {
@@ -159,15 +182,27 @@ export function DefinedName({ disable }: { disable: boolean }) {
         } else if (!hasMatch && open) {
             setOpen(false);
         }
-    }, 100);
+    }, 100), [definedNames, open]);
+
+    useEffect(() => () => handleDefinedNamesList.cancel(), [handleDefinedNamesList, isGridSheet]);
+
+    useEffect(() => {
+        const subscription = workbook?.activeSheet$.subscribe(() => setOpen(false));
+        return () => subscription?.unsubscribe();
+    }, [workbook]);
 
     function handleChangeSelection(e: ChangeEvent<HTMLInputElement>) {
+        if (disabled) {
+            return;
+        }
         const value = e.target.value.trim();
         setInputValue(value);
         setIsInputEvent(true);
 
         if (!value) {
-            if (open) setOpen(false);
+            if (open) {
+                setOpen(false);
+            }
             return;
         }
 
@@ -175,6 +210,9 @@ export function DefinedName({ disable }: { disable: boolean }) {
     }
 
     function confirm() {
+        if (disabled) {
+            return false;
+        }
         const formulaOrRefString = getAbsoluteRefStringFromSelection(workbook, selectionManagerService.getCurrentSelections(), lexerTreeBuilder);
         const action = resolveDefinedNameBoxAction({
             inputValue,
@@ -238,7 +276,9 @@ export function DefinedName({ disable }: { disable: boolean }) {
     }
 
     function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-        if (disable) return;
+        if (disabled) {
+            return;
+        }
 
         if (e.key === 'Enter') {
             const handled = confirm();
@@ -259,7 +299,9 @@ export function DefinedName({ disable }: { disable: boolean }) {
     }
 
     async function getSelections(worksheet: Worksheet, formulaOrRefString: string) {
-        if (!worksheet) return;
+        if (!worksheet) {
+            return;
+        }
 
         const unitRange = deserializeRangeWithSheet(formulaOrRefString.trim());
 
@@ -284,7 +326,13 @@ export function DefinedName({ disable }: { disable: boolean }) {
 
     return (
         <div
+            ref={nameBoxRef}
             data-u-comp="defined-name"
+            onMouseDown={(e) => {
+                if (disabled) {
+                    e.preventDefault();
+                }
+            }}
             className={`
               univer-relative univer-box-border univer-flex univer-h-full univer-w-24 univer-border-r-gray-200
               univer-py-1.5 univer-transition-all
@@ -298,23 +346,30 @@ export function DefinedName({ disable }: { disable: boolean }) {
                   focus:univer-outline-none
                   dark:!univer-border-r-gray-700 dark:!univer-text-gray-0
                 `, borderRightClassName, {
-                    'univer-cursor-not-allowed': disable,
+                    'univer-cursor-not-allowed': disabled,
                 })}
                 type="text"
-                value={inputValue}
+                disabled={disabled}
+                value={isGridSheet ? inputValue : ''}
                 onChange={handleChangeSelection}
                 onKeyDown={handleKeyDown}
                 onBlur={() => setIsInputEvent(false)}
             />
 
             <Dropdown
+                align="start"
+                anchorRef={nameBoxRef}
                 overlay={(
                     <div className="univer-z-[1001]">
-                        <DefinedNameOverlay search={inputValue} isInputEvent={isInputEvent} />
+                        <DefinedNameOverlay
+                            search={inputValue}
+                            isInputEvent={isInputEvent}
+                            onClose={() => setOpen(false)}
+                        />
                     </div>
                 )}
-                disabled={disable}
-                open={open}
+                disabled={disabled}
+                open={!disabled && open}
                 onOpenChange={setOpen}
                 onOpenAutoFocus={(e) => e.preventDefault()}
             >
@@ -326,7 +381,7 @@ export function DefinedName({ disable }: { disable: boolean }) {
                       dark:!univer-text-gray-0
                       dark:hover:!univer-bg-gray-800
                     `, {
-                        'univer-cursor-not-allowed univer-text-gray-300 hover:univer-bg-transparent dark:!univer-text-gray-700': disable,
+                        'univer-cursor-not-allowed univer-text-gray-300 hover:univer-bg-transparent dark:!univer-text-gray-700': disabled,
                     })}
                 >
                     <MoreDownIcon />

@@ -31,11 +31,29 @@
  */
 
 import type { ISelectionWithStyle } from '@univerjs/sheets';
-import { IUniverInstanceService } from '@univerjs/core';
-import { IExclusiveRangeService, SheetsSelectionsService } from '@univerjs/sheets';
-import { BehaviorSubject } from 'rxjs';
-import { describe, expect, it } from 'vitest';
-import { getCurrentExclusiveRangeInterest$ } from '../menu-util';
+import {
+    FOCUSING_COMMON_DRAWINGS,
+    ICommandService,
+    IContextService,
+    IPermissionService,
+    IUniverInstanceService,
+    UserManagerService,
+} from '@univerjs/core';
+import {
+    IExclusiveRangeService,
+    RangeProtectionRuleModel,
+    RemoveSheetMutation,
+    SheetsSelectionsService,
+    WorkbookEditablePermission,
+    WorkbookPermissionService,
+    WorksheetEditPermission,
+    WorksheetPermissionService,
+    WorksheetProtectionRuleModel,
+} from '@univerjs/sheets';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
+import { getCurrentExclusiveRangeInterest$, getCurrentRangeDisable$, getWorkbookPermissionDisable$ } from '../menu-util';
 
 describe('getCurrentExclusiveRangeInterest$', () => {
     it('uses the current sheet selections when the active sheet changes', () => {
@@ -74,6 +92,75 @@ describe('getCurrentExclusiveRangeInterest$', () => {
         activeSheet$.next(worksheets.regular);
 
         expect(states[states.length - 1]).toBe(false);
+        subscription.unsubscribe();
+    });
+});
+
+describe('getCurrentRangeDisable$', () => {
+    it('resumes menu permissions on the next sheet when drawing focus clears during removal', async () => {
+        const { univer, sheet: workbook, get } = createCommandTestBed();
+        onTestFinished(() => univer.dispose());
+        const removedSheet = workbook.getSheetByIndex(0)!;
+        workbook.setActiveSheet(removedSheet);
+        workbook.addWorksheet('remaining', 1, { id: 'remaining', name: 'Remaining' });
+        get(WorkbookPermissionService);
+        get(WorksheetPermissionService);
+        const commands = get(ICommandService);
+        commands.registerCommand(RemoveSheetMutation);
+        const context = get(IContextService);
+        context.setContextValue(FOCUSING_COMMON_DRAWINGS, true);
+        // The chart sidebar clears focus before the menu receives the same sheet disposal event.
+        const panel = workbook.sheetDisposed$.subscribe(() => context.setContextValue(FOCUSING_COMMON_DRAWINGS, false));
+        onTestFinished(() => panel.unsubscribe());
+
+        const disabled$ = getCurrentRangeDisable$(univer.__getInjector(), { worksheetTypes: [WorksheetEditPermission] });
+        let disabled: boolean | undefined;
+        const errors: unknown[] = [];
+        const menu = disabled$.subscribe({
+            next: (value) => { disabled = value; },
+            error: (error) => errors.push(error),
+        });
+        onTestFinished(() => menu.unsubscribe());
+        expect(disabled).toBe(true);
+
+        commands.syncExecuteCommand(RemoveSheetMutation.id, {
+            unitId: workbook.getUnitId(),
+            subUnitId: removedSheet.getSheetId(),
+        });
+        expect(errors).toEqual([]);
+        expect(await firstValueFrom(disabled$)).toBe(true);
+        workbook.setActiveSheet(workbook.getSheetBySheetId('remaining')!);
+        expect(disabled).toBe(false);
+    });
+});
+
+describe('getWorkbookPermissionDisable$', () => {
+    it('only checks the supplied workbook permission points', () => {
+        const permission$ = new BehaviorSubject([{ value: true }]);
+        const permissionService = { composePermission$: vi.fn(() => permission$) };
+        const workbook$ = new BehaviorSubject({ getUnitId: () => 'unit-1' });
+        const worksheetProtectionRuleModel = { getRule: vi.fn(() => ({ permissionId: 'permission-1' })) };
+        const rangeProtectionRuleModel = { getSubunitRuleList: vi.fn(() => [{ permissionId: 'permission-1' }]) };
+        const services = new Map<unknown, unknown>([
+            [IUniverInstanceService, { getCurrentTypeOfUnit$: () => workbook$ }],
+            [UserManagerService, { currentUser$: new BehaviorSubject(null) }],
+            [IPermissionService, permissionService],
+            [WorksheetProtectionRuleModel, worksheetProtectionRuleModel],
+            [RangeProtectionRuleModel, rangeProtectionRuleModel],
+        ]);
+        const accessor = { get: (token: unknown) => services.get(token) } as never;
+
+        const states: boolean[] = [];
+        const subscription = getWorkbookPermissionDisable$(accessor, [WorkbookEditablePermission])
+            .subscribe((state) => states.push(state));
+
+        expect(states[states.length - 1]).toBe(false);
+        expect(worksheetProtectionRuleModel.getRule).not.toHaveBeenCalled();
+        expect(rangeProtectionRuleModel.getSubunitRuleList).not.toHaveBeenCalled();
+
+        permission$.next([{ value: false }]);
+
+        expect(states[states.length - 1]).toBe(true);
         subscription.unsubscribe();
     });
 });

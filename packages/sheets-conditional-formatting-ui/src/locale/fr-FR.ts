@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Interrompre si vrai',
             createRule: 'Créer une règle',
             clear: 'Effacer toutes les règles',
             range: 'Appliquer la plage',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: 'La condition ne peut pas être vide',
             rangeError: 'Plage invalide',
             formulaError: 'Formule incorrecte',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'La plage est protégée, et vous n\'avez pas la permission de définir les styles. Pour définir les styles, veuillez contacter le créateur.',
-            },
         },
     },
 };

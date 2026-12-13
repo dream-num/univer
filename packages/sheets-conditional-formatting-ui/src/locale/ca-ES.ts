@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Atura si és cert',
             createRule: 'Crea regla',
             clear: 'Esborra totes les regles',
             range: 'Aplica rang',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: 'La condició no pot estar buida',
             formulaError: 'Fórmula incorrecta',
             rangeError: 'Selecció incorrecta',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'L\'interval està protegit i no teniu permís per establir estils. Per establir estils, contacteu amb el creador.',
-            },
         },
     },
 };

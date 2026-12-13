@@ -14,18 +14,18 @@
  * limitations under the License.
  */
 
-import type { ICommand } from '../../command/command.service';
-import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ICommand } from '../../command/command.service';
 import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '../../../common/const';
 import { Injector } from '../../../common/di';
+import { UniverInstanceType } from '../../../common/unit';
 import { DocumentDataModel } from '../../../docs/data-model/document-data-model';
 import { Univer } from '../../../univer';
 import { CommandService, CommandType, ICommandService } from '../../command/command.service';
 import { ConfigService, IConfigService } from '../../config/config.service';
-import { EDITOR_ACTIVATED, FOCUSING_FX_BAR_EDITOR, FOCUSING_SHEET } from '../../context/context';
+import { EDITOR_ACTIVATED, FOCUSING_FX_BAR_EDITOR, FOCUSING_SHAPE_TEXT_EDITOR, FOCUSING_SHEET } from '../../context/context';
 import { ContextService, IContextService } from '../../context/context.service';
-import { IUniverInstanceService } from '../../instance/instance.service';
+import { IUniverInstanceService, UniverInstanceService } from '../../instance/instance.service';
 import { DesktopLogService, ILogService, LogLevel } from '../../log/log.service';
 import {
     DEFAULT_UNDO_REDO_HISTORY_LIMIT,
@@ -70,6 +70,26 @@ describe('unit-specific undo redo status', () => {
             expect(historyService.getUndoRedoStatus(child.getUnitId())).toEqual({ undos: 0, redos: 0 });
             expect(historyService.getUndoRedoStatus(host.getUnitId())).toEqual({ undos: 1, redos: 0 });
             expect(instanceService.getFocusedUnit()).toBe(host);
+            historyService.pushUndoRedo({ unitID: child.getUnitId(), undoMutations: [{ id: MUTATION_ID, params: {} }], redoMutations: [{ id: MUTATION_ID, params: {} }] });
+            historyService.pushUndoRedo({ unitID: child.getUnitId(), undoMutations: [{ id: MUTATION_ID, params: {} }], redoMutations: [{ id: MUTATION_ID, params: {} }] });
+            instanceService.focusUnit(child.getUnitId());
+            historyService.popUndoToRedo();
+            instanceService.focusUnit(host.getUnitId());
+            const oldGroup = historyService.beginUndoRedoGroup(child.getUnitId(), 'old-group');
+            expect(instanceService.disposeUnit(child.getUnitId())).toBe(true);
+            expect(historyService.getUndoRedoStatus(child.getUnitId())).toEqual({ undos: 0, redos: 0 });
+            const replacement = injector.createInstance(DocumentDataModel, { id: child.getUnitId() });
+            instanceService.__addUnit(replacement);
+            instanceService.focusUnit(replacement.getUnitId());
+            expect(injector.get(ICommandService).syncExecuteCommand(UndoCommandId)).toBe(false);
+            expect(injector.get(ICommandService).syncExecuteCommand(RedoCommandId)).toBe(false);
+            const replacementGroup = historyService.beginUndoRedoGroup(replacement.getUnitId(), 'new-group');
+            historyService.pushUndoRedo({ unitID: replacement.getUnitId(), undoMutations: [{ id: MUTATION_ID, params: {} }], redoMutations: [{ id: MUTATION_ID, params: {} }] });
+            oldGroup.dispose();
+            historyService.pushUndoRedo({ unitID: replacement.getUnitId(), undoMutations: [{ id: MUTATION_ID, params: {} }], redoMutations: [{ id: MUTATION_ID, params: {} }] });
+            replacementGroup.dispose();
+            expect(historyService.getUndoRedoStatus(replacement.getUnitId())).toEqual({ undos: 1, redos: 0 });
+            expect(historyService.getUndoRedoStatus(host.getUnitId())).toEqual({ undos: 1, redos: 0 });
         } finally {
             subscription.unsubscribe();
             univer.dispose();
@@ -77,20 +97,69 @@ describe('unit-specific undo redo status', () => {
     });
 });
 
-class FocusedUnit {
-    constructor(private readonly _unitId: string) {}
+describe('shape editor undo routing', () => {
+    it.each([UniverInstanceType.UNIVER_DOC, UniverInstanceType.UNIVER_SHEET])(
+        'uses the active shape history and returns to host history after editing in unit type %s',
+        (hostType) => {
+            const univer = new Univer();
+            const injector = univer.__getInjector();
+            const host = univer.createUnit(hostType, { id: 'host' });
+            const editor = univer.createUnit(UniverInstanceType.UNIVER_DOC, { id: 'shape-editor' });
+            const instances = injector.get(IUniverInstanceService);
+            const context = injector.get(IContextService);
+            const history = injector.get(IUndoRedoService);
+            const commands = injector.get(ICommandService);
+            const mutations: string[] = [];
+            commands.registerCommand({
+                id: MUTATION_ID,
+                type: CommandType.MUTATION,
+                handler: (_accessor, params?: { label: string }) => {
+                    mutations.push(params!.label);
+                    return true;
+                },
+            });
+            try {
+                instances.focusUnit(host.getUnitId());
+                instances.setCurrentUnitForType(editor.getUnitId());
+                for (const unitID of [host.getUnitId(), editor.getUnitId(), DOCS_NORMAL_EDITOR_UNIT_ID_KEY, DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY]) {
+                    history.pushUndoRedo({
+                        unitID,
+                        undoMutations: [{ id: MUTATION_ID, params: { label: `${unitID}-undo` } }],
+                        redoMutations: [{ id: MUTATION_ID, params: { label: `${unitID}-redo` } }],
+                    });
+                }
+                context.setContextValue(EDITOR_ACTIVATED, true);
+                context.setContextValue(FOCUSING_SHAPE_TEXT_EDITOR, true);
+                // Shape text takes precedence over the sheet editor and formula-bar contexts.
+                for (const formulaBarFocused of [false, true]) {
+                    context.setContextValue(FOCUSING_FX_BAR_EDITOR, formulaBarFocused);
+                    expect(history.pitchTopUndoElement()?.unitID).toBe(editor.getUnitId());
+                    expect(commands.syncExecuteCommand(UndoCommandId)).toBe(true);
+                    expect(history.pitchTopRedoElement()?.unitID).toBe(editor.getUnitId());
+                    expect(commands.syncExecuteCommand(RedoCommandId)).toBe(true);
+                }
+                expect(mutations).toEqual(['shape-editor-undo', 'shape-editor-redo', 'shape-editor-undo', 'shape-editor-redo']);
+                expect(history.getUndoRedoStatus(host.getUnitId())).toEqual({ undos: 1, redos: 0 });
+                expect(instances.getFocusedUnit()).toBe(host);
 
-    getUnitId() {
-        return this._unitId;
-    }
-}
+                context.setContextValue(EDITOR_ACTIVATED, false);
+                expect(history.pitchTopUndoElement()?.unitID).toBe(host.getUnitId());
+                context.setContextValue(FOCUSING_SHAPE_TEXT_EDITOR, false);
+                expect(commands.syncExecuteCommand(UndoCommandId)).toBe(true);
+                expect(commands.syncExecuteCommand(RedoCommandId)).toBe(true);
+                expect(mutations.slice(-2)).toEqual(['host-undo', 'host-redo']);
+            } finally {
+                univer.dispose();
+            }
+        }
+    );
+});
 
 describe('LocalUndoRedoService', () => {
     let injector: Injector;
     let commandService: ICommandService;
     let contextService: ContextService;
     let logService: DesktopLogService;
-    let focused$: BehaviorSubject<FocusedUnit | null>;
     let undoRedoService: LocalUndoRedoService;
     let mutationLog: string[];
 
@@ -106,16 +175,11 @@ describe('LocalUndoRedoService', () => {
         logService = injector.get(ILogService) as DesktopLogService;
         logService.setLogLevel(LogLevel.SILENT);
 
-        focused$ = new BehaviorSubject<FocusedUnit | null>(new FocusedUnit('unit-1'));
-        class TestUniverInstanceService {
-            focused$ = focused$.asObservable();
-
-            getFocusedUnit() {
-                return focused$.value;
-            }
-        }
-
-        injector.add([IUniverInstanceService, { useClass: TestUniverInstanceService as never }]);
+        injector.add([IUniverInstanceService, { useClass: UniverInstanceService }]);
+        const instanceService = injector.get(IUniverInstanceService);
+        const document = injector.createInstance(DocumentDataModel, { id: 'unit-1' });
+        instanceService.__addUnit(document);
+        instanceService.focusUnit(document.getUnitId());
         injector.add([IUndoRedoService, { useClass: LocalUndoRedoService }]);
         undoRedoService = injector.get(IUndoRedoService) as LocalUndoRedoService;
 
@@ -131,10 +195,7 @@ describe('LocalUndoRedoService', () => {
     });
 
     afterEach(() => {
-        undoRedoService.dispose();
-        focused$.complete();
-        logService.dispose();
-        contextService.dispose();
+        injector.dispose();
     });
 
     it('should push undo items, clear redo stack and expose focused status', () => {

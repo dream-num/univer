@@ -28,6 +28,9 @@ export interface IDirtyConversionManagerParams {
     commandId: string;
     shouldTrigger?: (command: ICommandInfo, options?: IExecutionOptions) => boolean;
     getDirtyData: (command: ICommandInfo) => {
+        dirtyCalculationRegion?: boolean;
+        dirtyIterationUnits?: string[];
+        dirtyReferenceUnits?: string[];
         forceCalculation?: boolean;
         dirtyRanges?: IUnitRange[];
         dirtyNameMap?: IDirtyUnitSheetNameMap;

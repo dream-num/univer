@@ -15,10 +15,25 @@
  */
 
 import type { IFreeze, Injector, IWorkbookData, Univer, Workbook } from '@univerjs/core';
+import {
+    ICommandService,
+    IUniverInstanceService,
+    RANGE_TYPE,
+    RedoCommand,
+    UndoCommand,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { deserializeRangeWithSheet } from '@univerjs/engine-formula';
+import { IRenderManagerService } from '@univerjs/engine-render';
+import {
+    CancelFrozenCommand,
+    getPrimaryForRange,
+    SetFrozenMutation,
+    SetSelectionsOperation,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IScrollStateWithSearchParam } from '../../../services/scroll-manager.service';
-import { ICommandService, IUniverInstanceService, RANGE_TYPE, UniverInstanceType } from '@univerjs/core';
-import { CancelFrozenCommand, SheetsSelectionsService } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SheetScrollManagerService } from '../../../services/scroll-manager.service';
 import {
     SetColumnFrozenCommand,
@@ -126,6 +141,41 @@ describe('Test commands used for change selections', () => {
             expect(config?.startRow === 2 && config.startColumn === 2).toBeTruthy();
         });
 
+        it('returns false when the freeze mutation is rejected', async () => {
+            select(2, 2, 2, 2, 2, 2, false, false);
+            const mutation = vi.spyOn(SetFrozenMutation, 'handler').mockReturnValue(false);
+
+            expect(await commandService.executeCommand(SetSelectionFrozenCommand.id)).toBe(false);
+            expect(mutation).toHaveBeenCalledTimes(1);
+
+            mutation.mockRestore();
+        });
+
+        it.each(['D12', '$D$12', 'D12:F15'])('freezes a parsed reference %s and supports undo and redo', async (reference) => {
+            const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+            const worksheet = workbook.getActiveSheet();
+            const { range } = deserializeRangeWithSheet(reference);
+            const originalFreeze = { ...worksheet.getFreeze() };
+            commandService.syncExecuteCommand(SetSelectionsOperation.id, {
+                unitId: workbook.getUnitId(),
+                subUnitId: worksheet.getSheetId(),
+                selections: [{ range, primary: getPrimaryForRange(range, worksheet), style: null }],
+            });
+
+            expect(selectionManagerService.getCurrentLastSelectionPrimaryCell()).toMatchObject({
+                actualRow: 11,
+                actualColumn: 3,
+            });
+            await expect(commandService.executeCommand(SetSelectionFrozenCommand.id)).resolves.toBe(true);
+            const expectedFreeze = { startRow: 11, startColumn: 3, xSplit: 3, ySplit: 11 };
+            expect(getFreeze()).toEqual(expectedFreeze);
+
+            await commandService.executeCommand(UndoCommand.id);
+            expect(getFreeze()).toEqual(originalFreeze);
+            await commandService.executeCommand(RedoCommand.id);
+            expect(getFreeze()).toEqual(expectedFreeze);
+        });
+
         it('Should keep default freeze config when selection is invalid', async () => {
             await commandService.executeCommand(CancelFrozenCommand.id);
 
@@ -186,6 +236,29 @@ describe('Test commands used for change selections', () => {
             expect(config?.startRow).toBe(-1);
             expect(config?.startColumn).toBe(7);
             expect(config?.xSplit).toBe(1);
+        });
+
+        it('freezes the first row using the focused pane scroll and supports undo and redo', async () => {
+            const injector = univer!.__getInjector();
+            const renderManager = get(IRenderManagerService);
+            const primary = renderManager.getRenderUnitById('test')!;
+            const child = injector.createChild();
+            child.add([SheetScrollManagerService, { useFactory: function createScrollManager() {
+                return child.createInstance(SheetScrollManagerService, { ...primary, unit: get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)! });
+            } }]);
+            const scroll = child.get(SheetScrollManagerService);
+            scroll.setSearchParam(searchParam);
+            scroll.setValidScrollState({ ...searchParam, sheetViewStartRow: 10, sheetViewStartColumn: 4, offsetX: 0, offsetY: 0 });
+            renderManager.addRender('right-pane', { ...primary, renderId: 'right-pane', with: child.get.bind(child) });
+            renderManager.focusRender!('right-pane');
+            const original = { ...getFreeze() };
+            await expect(commandService.executeCommand(SetFirstRowFrozenCommand.id)).resolves.toBe(true);
+            expect(getFreeze()).toMatchObject({ startRow: 11, ySplit: 1 });
+            await commandService.executeCommand(UndoCommand.id);
+            expect(getFreeze()).toEqual(original);
+            await commandService.executeCommand(RedoCommand.id);
+            expect(getFreeze()).toMatchObject({ startRow: 11, ySplit: 1 });
+            child.dispose();
         });
 
         it('Should not freeze when the whole sheet is selected', async () => {

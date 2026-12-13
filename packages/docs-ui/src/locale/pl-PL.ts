@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Wklej specjalnie',
             title: 'Opcje wklejania',
             source: 'Zachowaj formatowanie źródłowe',
             destination: 'Dopasuj formatowanie docelowe',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Zwiń narzędzia',
         },
         layout: {
+            locating: 'Trwa wyszukiwanie celu. Przejdziesz do niego, gdy układ będzie gotowy.',
+            targetMissing: 'Nie znaleziono miejsca docelowego łącza.',
             progress: 'Układanie dokumentu…',
+            updating: 'Aktualizowanie układu…',
+            editedProgress: 'Układanie zmodyfikowanego dokumentu…',
             recovering: 'Przywracanie układu dokumentu…',
         },
         toolbar: {
+            zoom: 'Powiększenie',
+            fullscreen: 'Pełny ekran',
             font: 'Czcionka',
             fontSize: 'Rozmiar czcionki',
             bold: 'Pogrubienie',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Indeks dolny',
             superscript: 'Indeks górny',
             underline: 'Podkreślenie',
+            underlineStyle: {
+                single: 'Pojedyncze',
+                double: 'Podwójne',
+                dotted: 'Kropkowane',
+                dashed: 'Kreskowane',
+                heavyDash: 'Grube kreskowane',
+                heavyDashDot: 'Grube kreskowo-kropkowe',
+                thick: 'Grube',
+                wave: 'Faliste',
+                doubleWave: 'Podwójne faliste',
+            },
             textColor: {
                 main: 'Kolor tekstu',
             },
@@ -88,11 +106,11 @@ const locale: typeof enUS = {
             pageSetup: 'Ustawienia strony',
             breaks: 'Podziały',
             columnBreak: 'Podział kolumny',
-            sectionBreakNextPage: 'Podział sekcji (Następna strona)',
-            sectionBreakContinuous: 'Podział sekcji (Ciągły)',
-            sectionBreakNextColumn: 'Podział sekcji (Następna kolumna)',
-            sectionBreakEvenPage: 'Podział sekcji (Strona parzysta)',
-            sectionBreakOddPage: 'Podział sekcji (Strona nieparzysta)',
+            sectionBreakNextPage: 'Podział sekcji (następna strona)',
+            sectionBreakContinuous: 'Podział sekcji (ciągły)',
+            sectionBreakNextColumn: 'Podział sekcji (następna kolumna)',
+            sectionBreakEvenPage: 'Podział sekcji (strona parzysta)',
+            sectionBreakOddPage: 'Podział sekcji (strona nieparzysta)',
             heading: {
                 tooltip: 'Nagłówek',
                 normal: 'Tekst normalny',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Usuń tabelę',
         },
         headerFooter: {
+            navigation: 'Nawigacja',
+            options: 'Opcje',
+            position: 'Pozycja',
+            refreshFields: 'Aktualizuj pola',
+            pageNumber: 'Numer strony',
+            currentPage: 'Bieżąca strona',
+            totalPages: 'Liczba stron',
+            dateTime: 'Data i godzina',
+            updateAutomatically: 'Aktualizuj automatycznie',
+            insertFailed: 'Dokument zmienił się lub nie można go edytować. Zamknij okno i spróbuj ponownie.',
+            goToHeader: 'Przejdź do nagłówka',
+            goToFooter: 'Przejdź do stopki',
+
             linkToPrevious: 'Połącz z poprzednim',
             header: 'Nagłówek',
             footer: 'Stopka',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Ustawienia sekcji',
             },
             paragraphSetting: {
+                wordWrap: 'Zezwalaj na zawijanie tekstu łacińskiego w środku wyrazu',
                 alignment: 'Wyrównanie',
                 indentation: 'Wcięcie',
                 left: 'Lewe',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Zmniejsz wcięcie',
             defaultTextColor: 'Domyślny kolor tekstu',
             noBackground: 'Brak tła',
+        },
+        heading: {
+            collapse: 'Zwiń',
+            expand: 'Rozwiń',
         },
         'page-settings': {
             'document-setting': 'Ustawienia dokumentu',

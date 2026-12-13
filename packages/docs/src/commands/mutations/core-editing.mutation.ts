@@ -27,7 +27,6 @@ import type {
     TPriority,
 } from '@univerjs/core';
 import type { DocumentViewModel, ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
 import {
     CommandType,
     CustomRangeType,
@@ -42,6 +41,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
+import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
@@ -73,6 +73,8 @@ export interface IRichTextEditingMutationParams extends IMutationCommonParams {
     noNeedSetTextRange?: boolean;
     isCompositionEnd?: boolean;
     noHistory?: boolean;
+    /** Skip automatic undo history while retaining collaboration for a manually owned history item. */
+    skipHistory?: boolean;
     // Do you need to compose the undo and redo of history, and compose of the change states.
     debounce?: boolean;
     options?: { [key: string]: boolean };
@@ -260,19 +262,17 @@ function scheduleDocumentSelectionUpdate(
             textRanges: logicalTextRanges,
             rectRanges: [],
             isEditing,
-            options: params.options,
+            options: { ...params.options, preserveInputStyle: false },
         }, selectionTarget);
     }
     const updatedSelection = selectionManager.getSelectionInfo(selectionTarget);
     queueMicrotask(() => {
-        if (selectionManager.getSelectionInfo(selectionTarget) !== updatedSelection) {
+        if (selectionManager.__getCurrentSelection()?.unitId !== unitId ||
+            selectionManager.getSelectionInfo(selectionTarget) !== updatedSelection) {
             return;
         }
-        if (updatedSelection == null) {
-            selectionManager.replaceDocRanges(logicalTextRanges, selectionTarget, isEditing, params.options);
-        } else {
-            selectionManager.refreshSelection(selectionTarget, isEditing);
-        }
+        // Editing and history establish new input intent; geometry-only refreshes preserve it.
+        selectionManager.replaceDocRanges(logicalTextRanges, selectionTarget, isEditing, params.options);
     });
 }
 
@@ -294,6 +294,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             prevTextRanges,
             trigger,
             noHistory,
+            skipHistory,
             isCompositionEnd,
             debounce,
             isEditing = true,
@@ -302,11 +303,11 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         } = params;
         const isSync = Boolean(paramsIsSync || options?.fromCollab || options?.fromChangeset);
         const univerInstanceService = accessor.get(IUniverInstanceService);
-        const renderManagerService = accessor.get(IRenderManagerService);
+        const renderManagerService = accessor.has(IRenderManagerService) ? accessor.get(IRenderManagerService) : undefined;
         const docStateEmitService = accessor.get(DocStateEmitService);
 
         const documentDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
-        const documentViewModel = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService).getViewModel();
+        const documentViewModel = renderManagerService?.getRenderUnitById(unitId)?.with(DocSkeletonManagerService).getViewModel();
         if (documentDataModel == null) {
             throw new Error(`DocumentDataModel not found for unitId: ${unitId}`);
         }
@@ -372,6 +373,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             segmentId,
             trigger,
             noHistory,
+            skipHistory,
             debounce,
             redoState: {
                 ...(presentation ? { layoutState: params.layoutState } : {}),

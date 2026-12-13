@@ -16,7 +16,6 @@
 
 import type { IRangeThemeStyleItem, ISetRangeThemeMutationParams } from '@univerjs/sheets';
 import type { IAddTableThemeCommandParams, ISetSheetTableCommandParams, ITableSetConfig } from '@univerjs/sheets-table';
-import type { LocaleKey } from '../../locale/types';
 import { ColorKit, ErrorService, ICommandService, LocaleService } from '@univerjs/core';
 import { borderClassName, clsx, ColorPicker, Dropdown } from '@univerjs/design';
 import { CloseIcon, DownIcon, IncreaseIcon } from '@univerjs/icons';
@@ -30,7 +29,7 @@ import {
     TableManager,
 } from '@univerjs/sheets-table';
 import { useDependency, useObservable } from '@univerjs/ui';
-import { useEffect, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
 import {
     TABLE_BORDER_DEFAULT,
     TABLE_BORDER_NONE,
@@ -71,12 +70,10 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
     const rangeThemeModel = useDependency(SheetRangeThemeModel);
     const sheetTableThemeUIController = useDependency(SheetTableThemeUIController);
 
-    const rangeThemeMapChanged = useObservable(rangeThemeModel.rangeThemeMapChange$);
-    const tableRefresh = useObservable(sheetTableThemeUIController.refreshTable$);
+    useObservable(rangeThemeModel.rangeThemeMapChange$);
+    useObservable(sheetTableThemeUIController.refreshTable$);
 
     const errorService = useDependency(ErrorService);
-
-    const [, setRefresh] = useState(Math.random);
 
     const themeConfig = useObservable(tableManager.tableThemeChanged$, {
         theme: table?.getTableStyleId(),
@@ -142,11 +139,9 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
         });
     };
 
-    useEffect(() => {
-        setRefresh(Math.random());
-    }, [rangeThemeMapChanged, tableRefresh]);
-
-    if (!table) return null;
+    if (!table) {
+        return null;
+    }
 
     const headerBgIsDark = new ColorKit(headerBg).isDark();
     const firstRowBgIsDark = new ColorKit(firstRowBg).isDark();
@@ -211,7 +206,7 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
     ];
 
     return (
-        <div dir={direction} className="univer-flex univer-flex-col univer-gap-5 univer-pb-4">
+        <div dir={direction} className="univer-flex univer-flex-col univer-gap-5">
             <section className="univer-flex univer-flex-col univer-gap-2">
                 <h5
                     className="
@@ -223,6 +218,7 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                 </h5>
                 <div className="univer-grid univer-grid-cols-6 univer-gap-2">
                     {defaultRangeThemes.map((item) => {
+                        const label = localeService.t<LocaleKey>('sheets-table-ui.defaultStyleNumber', item.slice(TABLE_DEFAULT_NAME_PREFIX.length));
                         const rangeThemeItem = rangeThemeModel.getDefaultRangeThemeStyle(item);
                         const rowBackgrounds = [
                             rangeThemeItem?.getHeaderRowStyle()?.bg?.rgb || TABLE_DEFAULT_BG_COLOR,
@@ -236,15 +232,15 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                             <button
                                 key={item}
                                 type="button"
-                                title={item}
-                                aria-label={item}
+                                title={label}
+                                aria-label={label}
                                 aria-pressed={selected}
                                 className={clsx(`
                                   univer-flex univer-h-12 univer-w-full univer-cursor-pointer univer-flex-col
                                   univer-overflow-hidden univer-rounded-lg univer-bg-gray-0 univer-p-1 univer-shadow-sm
-                                  univer-transition-all
+                                  univer-outline-none univer-transition-all
                                   hover:univer-border-gray-400 hover:univer-shadow-md
-                                  focus:univer-outline-none focus:univer-ring-2 focus:univer-ring-primary-200
+                                  focus-visible:univer-ring-2 focus-visible:univer-ring-primary-200
                                   dark:!univer-bg-gray-800
                                 `, borderClassName, {
                                     '!univer-border-primary-500 univer-ring-2 univer-ring-primary-100': selected,
@@ -289,10 +285,10 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                         className="
                           univer-flex univer-h-12 univer-w-full univer-cursor-pointer univer-items-center
                           univer-justify-center univer-rounded-lg univer-border univer-border-dashed
-                          univer-border-gray-300 univer-bg-gray-0 univer-p-0 univer-text-gray-500
+                          univer-border-gray-300 univer-bg-gray-0 univer-p-0 univer-text-gray-500 univer-outline-none
                           univer-transition-colors
                           hover:univer-border-primary-500 hover:univer-text-primary-600
-                          focus:univer-outline-none focus:univer-ring-2 focus:univer-ring-primary-200
+                          focus-visible:univer-ring-2 focus-visible:univer-ring-primary-200
                           dark:!univer-border-gray-600 dark:!univer-bg-gray-900 dark:!univer-text-gray-300
                         "
                         onClick={handleAddCustomTheme}
@@ -300,6 +296,8 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                         <IncreaseIcon className="univer-size-4" />
                     </button>
                     {customRangeThemes.map((item) => {
+                        const styleNumber = item.slice(TABLE_CUSTOM_NAME_PREFIX.length);
+                        const label = localeService.t<LocaleKey>('sheets-table-ui.customStyleNumber', styleNumber);
                         const rangeThemeItem = rangeThemeModel.getCustomRangeThemeStyle(unitId, item);
                         const rowBackgrounds = [
                             rangeThemeItem?.getHeaderRowStyle()?.bg?.rgb,
@@ -313,15 +311,15 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                             <div key={item} className="univer-group univer-relative univer-h-12 univer-min-w-0">
                                 <button
                                     type="button"
-                                    title={item}
-                                    aria-label={item}
+                                    title={label}
+                                    aria-label={label}
                                     aria-pressed={selected}
                                     className={clsx(`
                                       univer-flex univer-size-full univer-cursor-pointer univer-flex-col
                                       univer-overflow-hidden univer-rounded-lg univer-bg-gray-0 univer-p-1
-                                      univer-shadow-sm univer-transition-all
+                                      univer-shadow-sm univer-outline-none univer-transition-all
                                       hover:univer-border-gray-400 hover:univer-shadow-md
-                                      focus:univer-outline-none focus:univer-ring-2 focus:univer-ring-primary-200
+                                      focus-visible:univer-ring-2 focus-visible:univer-ring-primary-200
                                       dark:!univer-bg-gray-900
                                     `, borderClassName, {
                                         '!univer-border-primary-500 univer-ring-2 univer-ring-primary-100': selected,
@@ -342,16 +340,16 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                                 <button
                                     type="button"
                                     data-u-comp="sheet-table-theme-remove"
-                                    aria-label={`${localeService.t<LocaleKey>('sheets-table-ui.customStyle')} ${item}`}
+                                    aria-label={localeService.t<LocaleKey>('sheets-table-ui.removeCustomStyle', styleNumber)}
                                     className={clsx(`
                                       univer-absolute univer-right-[-6px] univer-top-[-6px] univer-z-10 univer-flex
                                       univer-size-5 univer-cursor-pointer univer-items-center univer-justify-center
                                       univer-rounded-full univer-border univer-border-solid univer-border-gray-200
                                       univer-bg-gray-0 univer-p-0 univer-text-gray-500 univer-shadow-sm
-                                      univer-transition-all
+                                      univer-outline-none univer-transition-all
                                       hover:univer-border-red-200 hover:univer-bg-red-50 hover:univer-text-red-600
-                                      focus:univer-opacity-100 focus:univer-outline-none focus:univer-ring-2
-                                      focus:univer-ring-primary-200
+                                      focus:univer-opacity-100
+                                      focus-visible:univer-ring-2 focus-visible:univer-ring-primary-200
                                       rtl:univer-left-[-6px] rtl:univer-right-auto
                                       dark:!univer-border-gray-600 dark:!univer-bg-gray-900
                                     `, {
@@ -408,9 +406,9 @@ export const SheetTableThemePanel = (props: ISheetTableThemePanelProps) => {
                                         className={clsx(`
                                           univer-flex univer-h-10 univer-cursor-pointer univer-items-center univer-gap-2
                                           univer-rounded-md univer-bg-gray-0 univer-px-2 univer-text-gray-600
-                                          univer-transition-colors
+                                          univer-outline-none univer-transition-colors
                                           hover:univer-bg-gray-100
-                                          focus:univer-outline-none focus:univer-ring-2 focus:univer-ring-primary-200
+                                          focus-visible:univer-ring-2 focus-visible:univer-ring-primary-200
                                           dark:!univer-bg-gray-900 dark:!univer-text-gray-300
                                         `, borderClassName)}
                                     >

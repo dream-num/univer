@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'Prepnúť filter',
         },
         permission: {
-            filterErr: 'Nemáte povolenie používať filter.',
+            filterErr: 'Rozsah je chránený a nemáte oprávnenie na filtrovanie. Ak chcete filtrovať, kontaktujte tvorcu.',
         },
         panel: {
             'clear-filter': 'Vymazať filter',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Len filtrovať',
             'search-placeholder': 'Použite medzeru na oddelenie kľúčových slov',
             'select-all': 'Vybrať všetko',
+            'clear-selection': 'Zrušiť výber',
+            'selection-count': 'Vybraté: {0} z {1}',
             'input-values-placeholder': 'Zadajte hodnoty',
             and: 'A',
             or: 'ALEBO',

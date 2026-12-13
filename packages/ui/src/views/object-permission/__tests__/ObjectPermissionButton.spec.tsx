@@ -43,6 +43,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ComponentManager } from '../../../common/component-manager';
 import { IconManager } from '../../../common/icon-manager';
 import enUS from '../../../locale/en-US';
+import {
+    ContextMenuHostService,
+    IContextMenuHostService,
+} from '../../../services/contextmenu/contextmenu-host.service';
 import { DesktopDialogService } from '../../../services/dialog/desktop-dialog.service';
 import { IDialogService } from '../../../services/dialog/dialog.service';
 import { IUIPartsService, UIPartsService } from '../../../services/parts/parts.service';
@@ -92,6 +96,7 @@ function setup(options: { capable?: boolean; manage?: boolean; delete?: boolean;
     univer.createUnit(UniverInstanceType.UNIVER_DOC, { id: 'doc', title: 'Document', body: { dataStream: '\r\n' } });
     const injector = univer.__getInjector();
     injector.add([TestRuleModel]);
+    injector.add([ComponentManager]);
     const rules = injector.get(TestRuleModel);
     injector.get(IConfigService).setConfig(OBJECT_PERMISSION_CONFIG_KEY, options.capable === false ? [] : [UnitObject.Document, UnitObject.DocumentEntity]);
     injector.get(ObjectPermissionService).registerRuleModel(UnitObject.Document, rules, 'test.mutation.permission');
@@ -187,39 +192,39 @@ describe('ObjectPermissionButton', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
         fireEvent.click(await screen.findByText('Selected members'));
         expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
-        await screen.findByRole('checkbox', { name: /^Alice / });
+        await screen.findByRole('checkbox', { name: /^Alice/ });
         expect(screen.getAllByRole('dialog')).toHaveLength(1);
         expect(screen.queryByText('Reader')).toBeNull();
         const search = screen.getByRole('textbox', { name: 'Search people' });
         fireEvent.change(search, { target: { value: '  ALICE  ' } });
         expect(screen.queryByText('Bob')).toBeNull();
-        fireEvent.click(screen.getByRole('checkbox', { name: /^Alice / }));
+        fireEvent.click(screen.getByRole('checkbox', { name: /^Alice/ }));
         fireEvent.change(search, { target: { value: 'missing' } });
         expect(screen.getByText('No matching people')).toBeTruthy();
         expect(screen.getByText('Selected: 1')).toBeTruthy();
         fireEvent.change(search, { target: { value: 'bob' } });
-        fireEvent.click(screen.getByRole('checkbox', { name: /^Bob / }));
+        fireEvent.click(screen.getByRole('checkbox', { name: /^Bob/ }));
         expect(create).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
         expect(create.mock.calls[0][0].documentObject?.collaborators.map((user) => user.id)).toEqual(['alice', 'bob']);
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
-        await waitFor(() => expect((screen.getByRole('checkbox', { name: /^Alice / }) as HTMLInputElement).checked).toBe(true));
-        expect((screen.getByRole('checkbox', { name: /^Bob / }) as HTMLInputElement).checked).toBe(true);
+        await waitFor(() => expect((screen.getByRole('checkbox', { name: /^Alice/ }) as HTMLInputElement).checked).toBe(true));
+        expect((screen.getByRole('checkbox', { name: /^Bob/ }) as HTMLInputElement).checked).toBe(true);
     });
 
     it('discards unsaved choices on Cancel and supports deselecting a person inline', async () => {
         const { create } = setup();
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
         fireEvent.click(await screen.findByText('Selected members'));
-        fireEvent.click(await screen.findByRole('checkbox', { name: /^Editor / }));
+        fireEvent.click(await screen.findByRole('checkbox', { name: /^Editor/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(create).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
         fireEvent.click(await screen.findByText('Selected members'));
-        const editor = await screen.findByRole('checkbox', { name: /^Editor / });
+        const editor = await screen.findByRole('checkbox', { name: /^Editor/ });
         expect((editor as HTMLInputElement).checked).toBe(false);
         fireEvent.click(editor);
         expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);
@@ -238,7 +243,7 @@ describe('ObjectPermissionButton', () => {
         expect(await screen.findByRole('alert')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-        expect(await screen.findByRole('checkbox', { name: /^Editor / })).toBeTruthy();
+        expect(await screen.findByRole('checkbox', { name: /^Editor/ })).toBeTruthy();
         fireEvent.change(screen.getByRole('textbox', { name: 'Search people' }), { target: { value: 'edi' } });
         expect(listCollaborators.mock.calls.map(([request]) => request.objectID)).toEqual(['doc', 'doc']);
         expect(create).not.toHaveBeenCalled();
@@ -252,7 +257,7 @@ describe('ObjectPermissionButton', () => {
         ] });
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
         fireEvent.click(await screen.findByText('Selected members'));
-        const owner = await screen.findByRole('checkbox', { name: /^Alice / });
+        const owner = await screen.findByRole('checkbox', { name: /^Alice/ });
         expect(owner.hasAttribute('disabled')).toBe(true);
         expect(screen.getByText('File owner, inherited access')).toBeTruthy();
         expect(screen.getByText('File editor')).toBeTruthy();
@@ -273,10 +278,10 @@ describe('ObjectPermissionButton', () => {
         }));
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
         await screen.findByText('File owner');
-        expect(screen.getAllByRole('checkbox', { name: /^Alice / })).toHaveLength(1);
-        expect((screen.getByRole('checkbox', { name: /^Alice / }) as HTMLInputElement).checked).toBe(true);
-        expect((screen.getByRole('checkbox', { name: /^Bob / }) as HTMLInputElement).checked).toBe(true);
-        fireEvent.click(screen.getByRole('checkbox', { name: /^Alice / }));
+        expect(screen.getAllByRole('checkbox', { name: /^Alice/ })).toHaveLength(1);
+        expect((screen.getByRole('checkbox', { name: /^Alice/ }) as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByRole('checkbox', { name: /^Bob/ }) as HTMLInputElement).checked).toBe(true);
+        fireEvent.click(screen.getByRole('checkbox', { name: /^Alice/ }));
         expect(screen.getByText('Selected: 1')).toBeTruthy();
     });
 
@@ -285,10 +290,10 @@ describe('ObjectPermissionButton', () => {
         create.mockRejectedValueOnce(new Error('Offline'));
         fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
         fireEvent.click(await screen.findByText('Selected members'));
-        fireEvent.click(await screen.findByRole('checkbox', { name: /^Editor / }));
+        fireEvent.click(await screen.findByRole('checkbox', { name: /^Editor/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await screen.findByRole('alert');
-        expect((screen.getByRole('checkbox', { name: /^Editor / }) as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByRole('checkbox', { name: /^Editor/ }) as HTMLInputElement).checked).toBe(true);
         expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -311,9 +316,9 @@ describe('workbench object permission dialog', () => {
         const context = setup();
         context.view.unmount();
         const { injector, target } = context;
-        injector.add([ComponentManager]);
         injector.add([IconManager]);
         injector.add([IUIPartsService, { useClass: UIPartsService }]);
+        injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
         injector.add([IDialogService, { useClass: DesktopDialogService }]);
         injector.get(ComponentManager).register(OBJECT_PERMISSION_DIALOG, ObjectPermissionDialog);
         const openDialog = () => {
@@ -353,7 +358,7 @@ describe('workbench object permission dialog', () => {
         const { create } = openHostedDialog();
         fireEvent.click(await screen.findByText('Selected members'));
         fireEvent.change(screen.getByRole('textbox', { name: 'Search people' }), { target: { value: 'editor' } });
-        fireEvent.click(await screen.findByRole('checkbox', { name: /^Editor / }));
+        fireEvent.click(await screen.findByRole('checkbox', { name: /^Editor/ }));
         expect(screen.getAllByRole('dialog')).toHaveLength(1);
         expect(create).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));

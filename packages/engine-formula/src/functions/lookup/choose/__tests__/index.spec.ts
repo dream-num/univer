@@ -14,19 +14,33 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Choose } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Choose } from '../index';
 
 describe('Test choose function', () => {
-    const testFunction = new Choose(FUNCTION_NAMES_LOOKUP.CHOOSE);
+    let testFunction: Choose;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.CHOOSE);
+    });
 
     describe('Choose', () => {
+        it('keeps a one-element array selector as an array result', () => {
+            const result = testFunction.calculate(
+                ArrayValueObject.create('{2}'),
+                NumberValueObject.create(11),
+                NumberValueObject.create(22)
+            );
+            expect(result.isArray()).toBe(true);
+            expect(getObjectValue(result)).toEqual([[22]]);
+        });
         it('Index num and value', async () => {
             const indexNum = NumberValueObject.create(2);
             const value1 = NumberValueObject.create(11);

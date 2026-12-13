@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: 'Dán đặc biệt',
             title: 'Tùy chọn dán',
             source: 'Giữ định dạng nguồn',
             destination: 'Khớp định dạng đích',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: 'Thu gọn công cụ',
         },
         layout: {
+            locating: 'Đang tìm vị trí đích. Bạn sẽ được chuyển đến đó khi bố cục sẵn sàng.',
+            targetMissing: 'Không tìm thấy đích của liên kết.',
             progress: 'Đang dàn trang tài liệu…',
+            updating: 'Đang cập nhật bố cục…',
+            editedProgress: 'Đang dàn trang tài liệu đã chỉnh sửa…',
             recovering: 'Đang khôi phục bố cục tài liệu…',
         },
         toolbar: {
+            zoom: 'Thu phóng',
+            fullscreen: 'Toàn màn hình',
             font: 'Phông chữ',
             fontSize: 'Cỡ chữ',
             bold: 'In đậm',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'Chỉ số dưới',
             superscript: 'Chỉ số trên',
             underline: 'Gạch chân',
+            underlineStyle: {
+                single: 'Nét đơn',
+                double: 'Nét đôi',
+                dotted: 'Nét chấm',
+                dashed: 'Nét đứt',
+                heavyDash: 'Nét đứt đậm',
+                heavyDashDot: 'Nét gạch chấm đậm',
+                thick: 'Nét liền đậm',
+                wave: 'Nét lượn sóng',
+                doubleWave: 'Nét lượn sóng đôi',
+            },
             textColor: {
                 main: 'Màu chữ',
             },
@@ -88,11 +106,11 @@ const locale: typeof enUS = {
             pageSetup: 'Cài đặt trang',
             breaks: 'Ngắt',
             columnBreak: 'Ngắt cột',
-            sectionBreakNextPage: 'Ngắt phần (Trang tiếp theo)',
-            sectionBreakContinuous: 'Ngắt phần (Liên tục)',
-            sectionBreakNextColumn: 'Ngắt phần (Cột tiếp theo)',
-            sectionBreakEvenPage: 'Ngắt phần (Trang chẵn)',
-            sectionBreakOddPage: 'Ngắt phần (Trang lẻ)',
+            sectionBreakNextPage: 'Ngắt phần (trang tiếp theo)',
+            sectionBreakContinuous: 'Ngắt phần (liên tục)',
+            sectionBreakNextColumn: 'Ngắt phần (cột tiếp theo)',
+            sectionBreakEvenPage: 'Ngắt phần (trang chẵn)',
+            sectionBreakOddPage: 'Ngắt phần (trang lẻ)',
             heading: {
                 tooltip: 'Tiêu đề',
                 normal: 'Văn bản thường',
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: 'Xóa bảng',
         },
         headerFooter: {
+            navigation: 'Điều hướng',
+            options: 'Tùy chọn',
+            position: 'Vị trí',
+            refreshFields: 'Cập nhật trường',
+            pageNumber: 'Số trang',
+            currentPage: 'Trang hiện tại',
+            totalPages: 'Tổng số trang',
+            dateTime: 'Ngày và giờ',
+            updateAutomatically: 'Tự động cập nhật',
+            insertFailed: 'Tài liệu đã thay đổi hoặc không thể chỉnh sửa. Đóng hộp thoại và thử lại.',
+            goToHeader: 'Đi đến đầu trang',
+            goToFooter: 'Đi đến chân trang',
+
             linkToPrevious: 'Liên kết với phần trước',
             header: 'Đầu trang',
             footer: 'Chân trang',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: 'Cài đặt phần',
             },
             paragraphSetting: {
+                wordWrap: 'Cho phép ngắt dòng văn bản Latinh ở giữa từ',
                 alignment: 'Căn chỉnh',
                 indentation: 'Thụt lề',
                 left: 'Trái',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: 'Giảm thụt lề',
             defaultTextColor: 'Màu văn bản mặc định',
             noBackground: 'Không có nền',
+        },
+        heading: {
+            collapse: 'Thu gọn',
+            expand: 'Mở rộng',
         },
         'page-settings': {
             'document-setting': 'Cài đặt tài liệu',

@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-ui': {
         pasteOptions: {
+            special: '選擇性貼上',
             title: '貼上選項',
             source: '保留來源格式',
             destination: '符合目標格式',
@@ -51,10 +52,16 @@ const locale: typeof enUS = {
             collapse: '收起工具',
         },
         layout: {
+            locating: '正在定位到正文，排版就緒後會自動跳轉。',
+            targetMissing: '找不到此連結指向的正文。',
             progress: '正在排版文件…',
+            updating: '正在更新排版…',
+            editedProgress: '正在排版修改後的文件…',
             recovering: '正在恢復文件排版…',
         },
         toolbar: {
+            zoom: '縮放',
+            fullscreen: '全螢幕',
             font: '字型',
             fontSize: '字號',
             bold: '粗體',
@@ -63,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '下標',
             superscript: '上標',
             underline: '底線',
+            underlineStyle: {
+                single: '單線',
+                double: '雙線',
+                dotted: '點線',
+                dashed: '虛線',
+                heavyDash: '粗虛線',
+                heavyDashDot: '粗點劃線',
+                thick: '粗實線',
+                wave: '波浪線',
+                doubleWave: '雙波浪線',
+            },
             textColor: {
                 main: '文字顏色',
             },
@@ -117,6 +135,19 @@ const locale: typeof enUS = {
             deleteTable: '刪除表格',
         },
         headerFooter: {
+            navigation: '導覽',
+            options: '選項',
+            position: '位置',
+            refreshFields: '更新欄位',
+            pageNumber: '頁碼',
+            currentPage: '目前頁碼',
+            totalPages: '總頁數',
+            dateTime: '日期與時間',
+            updateAutomatically: '自動更新',
+            insertFailed: '文件已變更或無法編輯，請關閉對話框後重試。',
+            goToHeader: '移至頁首',
+            goToFooter: '移至頁尾',
+
             linkToPrevious: '連結到上一節',
             header: '頁眉',
             footer: '頁腳',
@@ -169,6 +200,7 @@ const locale: typeof enUS = {
                 sectionSetting: '節設定',
             },
             paragraphSetting: {
+                wordWrap: '允許英文字元在字中換行',
                 alignment: '對齊',
                 indentation: '縮排',
                 left: '左',
@@ -227,6 +259,10 @@ const locale: typeof enUS = {
             decreaseIndent: '減少縮進',
             defaultTextColor: '預設文字顏色',
             noBackground: '無背景色',
+        },
+        heading: {
+            collapse: '收合',
+            expand: '展開',
         },
         'page-settings': {
             'document-setting': '文件設定',

@@ -15,24 +15,19 @@
  */
 
 import type { Injector, IWorkbookData } from '@univerjs/core';
+import { CellValueType, LocaleType } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
-import { CellValueType, LocaleType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { FUNCTION_NAMES_LOGICAL } from '../../../logical/function-names';
-import { If } from '../../../logical/if';
 import { getObjectValue } from '../../../util';
-import { FUNCTION_NAMES_COMPATIBILITY } from '../../function-names';
-import { Rank } from '../index';
 
 const getTestWorkbookData = (): IWorkbookData => {
     return {
@@ -100,6 +95,10 @@ const getTestWorkbookData = (): IWorkbookData => {
                             t: CellValueType.NUMBER,
                         },
                     },
+                    3: Object.fromEntries(
+                        [41, 60, 55.00000000000001, 43, 55.99999999999999, 43.00000000000001, 76, 63.000000000000014]
+                            .map((v, column) => [column, { v, t: CellValueType.NUMBER }])
+                    ),
                 },
             },
         },
@@ -118,15 +117,14 @@ describe('Test rank function', () => {
     let calculate: (formula: string) => (string | number | boolean | null)[][] | string | number | boolean;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed(getTestWorkbookData());
+        const testBed = createIndexedFormulaTestBed(getTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
 
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
 
@@ -159,11 +157,6 @@ describe('Test rank function', () => {
             testBed.unitId
         );
 
-        functionService.registerExecutors(
-            new Rank(FUNCTION_NAMES_COMPATIBILITY.RANK),
-            new If(FUNCTION_NAMES_LOGICAL.IF)
-        );
-
         calculate = (formula: string) => {
             const lexerNode = lexer.treeBuilder(formula);
 
@@ -187,7 +180,7 @@ describe('Test rank function', () => {
         });
 
         it('Integer rank values are not tied with near-integer floating tails', async () => {
-            const result = await calculate('=RANK(43,{41,60,55.00000000000001,43,55.99999999999999,43.00000000000001,76,63.000000000000014},0)');
+            const result = await calculate('=RANK(43,A4:H4,0)');
             expect(result).toStrictEqual(7);
         });
 

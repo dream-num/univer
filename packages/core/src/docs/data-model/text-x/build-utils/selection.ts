@@ -46,38 +46,98 @@ export function isSegmentIntersects(start: number, end: number, start2: number, 
     return Math.max(start, start2) <= Math.min(end, end2);
 }
 
-export function getParagraphsInRange(activeRange: ITextRange, paragraphs: IParagraph[], dataStream: string, paragraphRanges?: IParagraphRange[]) {
-    const { startOffset, endOffset } = activeRange;
-    const fullParagraphs = paragraphRanges ?? transformParagraphs(paragraphs, dataStream);
+export function getParagraphsInRange(
+    activeRange: ITextRange,
+    paragraphs: IParagraph[],
+    dataStream: string,
+    paragraphRanges?: IParagraphRange[]
+): IParagraphRange[] {
     const results: IParagraphRange[] = [];
-
-    let start = -1;
-
-    for (let i = 0; i < fullParagraphs.length; i++) {
-        const paragraph = fullParagraphs[i];
-        const { startIndex } = paragraph;
-        if ((startOffset > start && startOffset <= startIndex) || (endOffset > start && endOffset <= startIndex)) {
-            results.push(paragraph);
-        } else if (startIndex >= startOffset && startIndex <= endOffset) {
-            results.push(paragraph);
-        }
-
-        start = startIndex;
+    if (paragraphRanges != null) {
+        scanMatchingParagraphIndices(activeRange, paragraphRanges, 0, paragraphRanges.length, (index) => {
+            results.push(paragraphRanges[index]);
+        });
+        return results;
     }
 
+    scanMatchingParagraphIndices(activeRange, paragraphs, 0, paragraphs.length, (index) => {
+        results.push(transformParagraph(paragraphs[index], dataStream));
+    });
     return results;
 }
 
-export function getParagraphsInRanges(ranges: readonly ITextRange[], paragraphs: IParagraph[], dataStream: string) {
-    const results: IParagraphRange[] = [];
-    const fullParagraphs = transformParagraphs(paragraphs, dataStream);
-    for (const range of ranges) {
-        const ps = getParagraphsInRange(range, paragraphs, dataStream, fullParagraphs);
-
-        results.push(...ps);
+export function getParagraphsInRanges(
+    ranges: readonly ITextRange[],
+    paragraphs: IParagraph[],
+    dataStream: string
+): IParagraphRange[] {
+    if (ranges.length === 0 || paragraphs.length === 0) {
+        return [];
+    }
+    if (ranges.length === 1) {
+        return getParagraphsInRange(ranges[0], paragraphs, dataStream);
     }
 
+    const results: IParagraphRange[] = [];
+    const ordered = hasOrderedParagraphs(paragraphs);
+    const transformedByIndex = new Map<number, IParagraphRange>();
+    for (const range of ranges) {
+        let first = 0;
+        let limit = paragraphs.length;
+        if (ordered && range.startOffset <= range.endOffset) {
+            first = findParagraphAtOrAfter(paragraphs, range.startOffset);
+            limit = Math.min(limit, findParagraphAtOrAfter(paragraphs, range.endOffset) + 1);
+        }
+        scanMatchingParagraphIndices(range, paragraphs, first, limit, (index) => {
+            let transformed = transformedByIndex.get(index);
+            if (transformed == null) {
+                transformed = transformParagraph(paragraphs[index], dataStream);
+                transformedByIndex.set(index, transformed);
+            }
+            results.push(transformed);
+        });
+    }
     return results;
+}
+
+function hasOrderedParagraphs(paragraphs: readonly Pick<IParagraph, 'startIndex'>[]): boolean {
+    // The document model normally stores paragraph marks in stream order.
+    // The public helper also accepts arrays supplied directly by consumers.
+    for (let index = 1; index < paragraphs.length; index++) {
+        if (!(paragraphs[index - 1].startIndex < paragraphs[index].startIndex)) return false;
+    }
+    return true;
+}
+
+function scanMatchingParagraphIndices(
+    range: ITextRange,
+    paragraphs: readonly Pick<IParagraph, 'startIndex'>[],
+    first: number,
+    limit: number,
+    onMatch: (index: number) => void
+): void {
+    const { startOffset, endOffset } = range;
+    let previousEnd = paragraphs[first - 1]?.startIndex ?? -1;
+    for (let index = first; index < limit; index++) {
+        const { startIndex } = paragraphs[index];
+        if ((startOffset > previousEnd && startOffset <= startIndex) ||
+            (endOffset > previousEnd && endOffset <= startIndex) ||
+            (startIndex >= startOffset && startIndex <= endOffset)) {
+            onMatch(index);
+        }
+        previousEnd = startIndex;
+    }
+}
+
+function findParagraphAtOrAfter(paragraphs: readonly Pick<IParagraph, 'startIndex'>[], offset: number): number {
+    let low = 0;
+    let high = paragraphs.length;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (paragraphs[middle].startIndex < offset) low = middle + 1;
+        else high = middle;
+    }
+    return low;
 }
 
 const NOT_PARAGRAPH_TOKENS: string[] = [
@@ -89,25 +149,18 @@ const NOT_PARAGRAPH_TOKENS: string[] = [
     DataStreamTreeTokenType.TABLE_CELL_END,
 
 ];
-export function transformParagraphs(paragraphs: IParagraph[], dataStream: string) {
-    const results: IParagraphRange[] = [];
-
-    for (let i = 0; i < paragraphs.length; i++) {
-        const paragraph = paragraphs[i];
-        const { startIndex } = paragraph;
-
-        let j = startIndex - 1;
-
-        while (!NOT_PARAGRAPH_TOKENS.includes(dataStream[j]) && j >= 0) {
-            j--;
-        }
-
-        results.push({
-            ...paragraph,
-            paragraphStart: j + 1,
-            paragraphEnd: paragraph.startIndex,
-        });
+function transformParagraph(paragraph: IParagraph, dataStream: string): IParagraphRange {
+    let index = paragraph.startIndex - 1;
+    while (index >= 0 && !NOT_PARAGRAPH_TOKENS.includes(dataStream[index])) {
+        index--;
     }
+    return {
+        ...paragraph,
+        paragraphStart: index + 1,
+        paragraphEnd: paragraph.startIndex,
+    };
+}
 
-    return results;
+export function transformParagraphs(paragraphs: IParagraph[], dataStream: string): IParagraphRange[] {
+    return paragraphs.map((paragraph) => transformParagraph(paragraph, dataStream));
 }

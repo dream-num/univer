@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
+            stopIfTrue: 'Anhalten, wenn wahr',
             createRule: 'Regel erstellen',
             clear: 'Alle Regeln löschen',
             range: 'Bereich anwenden',
@@ -167,11 +168,6 @@ const locale: typeof enUS = {
             notBlank: 'Bedingung darf nicht leer sein',
             formulaError: 'Falsche Formel',
             rangeError: 'Ungültige Auswahl',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'Der Bereich ist geschützt und Sie haben keine Berechtigung, Stile festzulegen. Um Stile festzulegen, wenden Sie sich bitte an den Ersteller.',
-            },
         },
     },
 };

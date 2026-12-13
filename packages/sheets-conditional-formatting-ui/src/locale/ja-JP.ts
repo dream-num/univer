@@ -52,6 +52,7 @@ const locale: typeof enUS = {
             lessThanOrEqual: '≤',
         },
         panel: {
+            stopIfTrue: '条件を満たす場合は停止',
             createRule: '新しいルール',
             clear: 'ルールのクリア',
             range: '適用先',
@@ -166,11 +167,6 @@ const locale: typeof enUS = {
             notBlank: '条件を入力してください。',
             formulaError: '数式が正しくありません。',
             rangeError: '範囲が正しくありません。',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'この範囲は保護されており、スタイルを変更する権限がありません。変更するには作成者に連絡してください。',
-            },
         },
     },
 };

@@ -14,17 +14,18 @@
  * limitations under the License.
  */
 
-import type { Ctor } from '@univerjs/core';
-import type { IFunctionNames } from '../basics/function';
-import type { IUniverEngineFormulaConfig } from '../config/config';
-import type { BaseFunction } from '../functions/base-function';
+import type { IAccessor } from '@univerjs/core';
 import { Disposable, ICommandService, IConfigService, Inject, Optional } from '@univerjs/core';
 import { DataSyncPrimaryController } from '@univerjs/rpc';
+import type { IUniverEngineFormulaConfig } from '../config/config';
 import { OtherFormulaMarkDirty } from '../commands/mutations/formula.mutation';
 import { RegisterFunctionMutation } from '../commands/mutations/register-function.mutation';
 import { SetArrayFormulaDataMutation } from '../commands/mutations/set-array-formula-data.mutation';
 import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '../commands/mutations/set-defined-name.mutation';
-import { RemoveFeatureCalculationMutation, SetFeatureCalculationMutation } from '../commands/mutations/set-feature-calculation.mutation';
+import {
+    RemoveFeatureCalculationMutation,
+    SetFeatureCalculationMutation,
+} from '../commands/mutations/set-feature-calculation.mutation';
 import {
     SetCellFormulaDependencyCalculationMutation,
     SetCellFormulaDependencyCalculationResultMutation,
@@ -45,7 +46,11 @@ import {
 import { SetFormulaDataMutation } from '../commands/mutations/set-formula-data.mutation';
 import { SetImageFormulaDataMutation } from '../commands/mutations/set-image-formula-data.mutation';
 import { RemoveOtherFormulaMutation, SetOtherFormulaMutation } from '../commands/mutations/set-other-formula.mutation';
-import { RemoveSuperTableMutation, SetSuperTableMutation, SetSuperTableOptionMutation } from '../commands/mutations/set-super-table.mutation';
+import {
+    RemoveSuperTableMutation,
+    SetSuperTableMutation,
+    SetSuperTableOptionMutation,
+} from '../commands/mutations/set-super-table.mutation';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../config/config';
 import { ALL_IMPLEMENTED_FUNCTIONS } from '../functions';
 import { IFunctionService } from '../services/function.service';
@@ -54,7 +59,7 @@ import { RegisterOtherFormulaService } from '../services/register-other-formula.
 type FormulaDataSyncController = Pick<
     DataSyncPrimaryController,
     'registerSyncingMutations' | 'syncUnitMutations' | 'waitForPendingMutations'
->;
+> & Partial<Pick<DataSyncPrimaryController, 'registerNonSnapshotMutations'>>;
 
 export class FormulaController extends Disposable {
     private readonly _syncedOtherFormulaUnits = new Set<string>();
@@ -128,21 +133,46 @@ export class FormulaController extends Disposable {
             RegisterFunctionMutation,
         ].forEach((mutation) => {
             this._commandService.registerCommand(mutation);
-            this._dataSyncPrimaryController?.registerSyncingMutations(mutation);
+            // The local trigger service sends the resulting calculation request to the Worker.
+            if (mutation.id !== SetTriggerFormulaCalculationStartMutation.id) {
+                this._dataSyncPrimaryController?.registerSyncingMutations(mutation);
+            }
+        });
+
+        [
+            SetFormulaDataMutation,
+            SetArrayFormulaDataMutation,
+            SetImageFormulaDataMutation,
+            SetFormulaCalculationStartMutation,
+            SetTriggerFormulaCalculationStartMutation,
+            SetFormulaStringBatchCalculationMutation,
+            SetFormulaStringBatchCalculationResultMutation,
+            SetQueryFormulaDependencyMutation,
+            SetQueryFormulaDependencyResultMutation,
+            SetFormulaCalculationStopMutation,
+            SetFormulaCalculationNotificationMutation,
+            SetFormulaCalculationResultMutation,
+            SetQueryFormulaDependencyAllMutation,
+            SetQueryFormulaDependencyAllResultMutation,
+            SetFormulaDependencyCalculationMutation,
+            SetFormulaDependencyCalculationResultMutation,
+            SetCellFormulaDependencyCalculationMutation,
+            SetCellFormulaDependencyCalculationResultMutation,
+        ].forEach((mutation) => {
+            this._dataSyncPrimaryController?.registerNonSnapshotMutations?.(mutation);
         });
     }
 
     private _registerFunctions() {
         const config = this._configService.getConfig<IUniverEngineFormulaConfig>(ENGINE_FORMULA_PLUGIN_CONFIG_KEY);
 
-        const functions: BaseFunction[] = ALL_IMPLEMENTED_FUNCTIONS.concat(config?.function ?? [])
-            .map((registerObject) => {
-                const Func = registerObject[0] as Ctor<BaseFunction>;
-                const name = registerObject[1] as IFunctionNames;
-
-                return new Func(name);
-            });
-
-        this._functionService.registerExecutors(...functions);
+        const registrations = config?.functionRegistry ?? [
+            ...ALL_IMPLEMENTED_FUNCTIONS.map(([Func, name]) => ({
+                name,
+                create: (injector: IAccessor) => new Func(name, injector),
+            })),
+            ...(config?.function ?? []).map(([Func, name]) => ({ name, create: () => new Func(name) })),
+        ];
+        this.disposeWithMe(this._functionService.registerFunctionFactories(...registrations));
     }
 }

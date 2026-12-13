@@ -15,7 +15,6 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import type { IUniverSheetsFormulaUIConfig } from './config/config';
 import {
     DependentOn,
     IConfigService,
@@ -33,6 +32,7 @@ import { UniverSheetsPlugin } from '@univerjs/sheets';
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import { BuiltInUIPart, connectInjector, IUIPartsService } from '@univerjs/ui';
+import type { IUniverSheetsFormulaUIConfig } from './config/config';
 import pkg from '../package.json';
 import { FORMULA_UI_PLUGIN_NAME } from './common/plugin-name';
 import {
@@ -44,7 +44,6 @@ import { FormulaAlertRenderController } from './controllers/formula-alert-render
 import { FormulaClipboardController } from './controllers/formula-clipboard.controller';
 import { FormulaEditorShowController } from './controllers/formula-editor-show.controller';
 import { FormulaRenderManagerController } from './controllers/formula-render.controller';
-import { FormulaReorderController } from './controllers/formula-reorder.controller';
 import { ImageFormulaRenderController } from './controllers/image-formula-render.controller';
 import { ShowFormulasRenderController } from './controllers/show-formulas-render.controller';
 import { FormulaUIController } from './controllers/ui.controller';
@@ -103,7 +102,6 @@ export class UniverSheetsFormulaUIPlugin extends Plugin {
             [FormulaClipboardController],
             [FormulaEditorShowController],
             [FormulaRenderManagerController],
-            [FormulaReorderController],
             [ImageFormulaRenderController],
             [ShowFormulasRenderController],
         ]);
@@ -135,10 +133,6 @@ export class UniverSheetsFormulaUIPlugin extends Plugin {
             [ImageFormulaRenderController],
             [ShowFormulasRenderController],
         ]);
-    }
-
-    override onSteady(): void {
-        this._injector.get(FormulaReorderController);
     }
 
     private _initUIPart(): void {

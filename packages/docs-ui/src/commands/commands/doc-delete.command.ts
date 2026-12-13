@@ -37,9 +37,11 @@ import type { IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-
 import {
     BlockType,
     BuildTextUtils,
+    checkParagraphHasIndentByStyle,
     CommandType,
     DataStreamTreeTokenType,
     DeleteDirection,
+    Direction,
     getBlockRangeInterval,
     getParagraphContentStartOffset,
     getRichTextEditPath,
@@ -48,6 +50,7 @@ import {
     IUniverInstanceService,
     JSONX,
     PositionedObjectLayoutType,
+    resolveDocumentParagraphBullet,
     sequenceExecuteAsync,
     SHEET_EDITOR_UNITS,
     TextX,
@@ -61,13 +64,15 @@ import {
     DocHistoryAction,
     DocSelectionManagerService,
     RichTextEditingMutation,
+    SetHeadingCollapsedCommand,
     UpdateTextCommand,
 } from '@univerjs/docs';
-import { getParagraphByGlyph, hasListGlyph, isFirstGlyph, isIndentByGlyph } from '@univerjs/engine-render';
+import { isFirstGlyph } from '@univerjs/engine-render';
 import { DocAutoFormatService } from '../../services/doc-auto-format.service';
 import { DocMenuStyleService } from '../../services/doc-menu-style.service';
 import { IEditorService } from '../../services/editor/editor-manager.service';
 import { isHorizontalLineParagraph } from '../../utils/horizontal-line';
+import { MoveSelectionOperation } from '../operations/doc-cursor.operation';
 import { getCommandSkeleton } from '../util';
 import { CutContentCommand } from './clipboard.inner.command';
 import { captureTextFormat } from './format-painter.command';
@@ -169,7 +174,6 @@ interface IMergeTwoParagraphParams {
 export const MergeTwoParagraphCommand: ICommand<IMergeTwoParagraphParams> = {
     id: 'doc.command.merge-two-paragraph',
     type: CommandType.COMMAND,
-    // eslint-disable-next-line max-lines-per-function
     handler: async (accessor, params: IMergeTwoParagraphParams) => {
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
@@ -292,7 +296,6 @@ export const MergeTwoParagraphCommand: ICommand<IMergeTwoParagraphParams> = {
 export const RemoveHorizontalLineCommand: ICommand = {
     id: 'doc.command.remove-horizontal-line',
     type: CommandType.COMMAND,
-    // eslint-disable-next-line max-lines-per-function
     handler: async (accessor) => {
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
@@ -441,13 +444,30 @@ export function isDeleteOffsetInsideBlockRange(body: IDocumentBody, offset: numb
     }) ?? false;
 }
 
+export interface IDeleteBoundaryParams {
+    granularity?: 'word' | 'line';
+}
+
+function selectDeleteBoundary(accessor: IAccessor, direction: Direction, granularity: 'word' | 'line'): boolean {
+    const selections = accessor.get(DocSelectionManagerService);
+    if (selections.getActiveTextRange()?.collapsed && !selections.getRectRanges()?.length) {
+        accessor.get(ICommandService).syncExecuteCommand(MoveSelectionOperation.id, { direction, granularity });
+        return selections.getActiveTextRange()?.collapsed === false;
+    }
+
+    return true;
+}
+
 // Handle BACKSPACE key.
-export const DeleteLeftCommand: ICommand = {
+export const DeleteLeftCommand: ICommand<IDeleteBoundaryParams> = {
     id: 'doc.command.delete-left',
 
     type: CommandType.COMMAND,
-    // eslint-disable-next-line max-lines-per-function, complexity
-    handler: async (accessor) => {
+    handler: async (accessor, params) => {
+        if (params?.granularity && !selectDeleteBoundary(accessor, Direction.LEFT, params.granularity)) {
+            return true;
+        }
+
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const commandService = accessor.get(ICommandService);
@@ -502,6 +522,17 @@ export const DeleteLeftCommand: ICommand = {
             return false;
         }
 
+        if (activeRange.collapsed && !segmentId) {
+            const hidden = docSkeletonManagerService?.getViewModel().getCollapsedHeadingAtOffset(activeRange.startOffset - 1);
+            if (hidden) {
+                return commandService.executeCommand(SetHeadingCollapsedCommand.id, {
+                    unitId,
+                    paragraphId: hidden.paragraphId,
+                    collapsed: false,
+                });
+            }
+        }
+
         const originalLength = body.dataStream.length;
         const typingStyle = captureDeletedTypingStyle(accessor, docDataModel, body, activeRange);
         const actualRange = activeRange;
@@ -515,34 +546,33 @@ export const DeleteLeftCommand: ICommand = {
 
         const curGlyph = skeleton.findNodeByCharIndex(startOffset, segmentId, segmentPage);
 
-        // is in bullet list?
-        const isBullet = hasListGlyph(curGlyph);
-        // is in indented paragraph?
-        const isIndent = isIndentByGlyph(curGlyph, body);
-
+        const preGlyph = skeleton.findNodeByCharIndex(startOffset - 1, segmentId, segmentPage);
+        const afterParagraphBreak = body.dataStream[startOffset - 1] === DataStreamTreeTokenType.PARAGRAPH;
+        // A Worker publication can still describe the paragraph before Enter split it.
+        // Resolve the editing target and its list style against the current story.
+        const candidate = collapsed && (afterParagraphBreak || startOffset === 0 || isFirstGlyph(curGlyph))
+            ? body.paragraphs?.find((item) => item.startIndex >= startOffset)
+            : undefined;
+        const paragraph = candidate && getParagraphContentStartOffset(body, candidate) === startOffset &&
+            !isDeleteOffsetInsideBlockRange(body, startOffset)
+            ? candidate
+            : undefined;
+        const isBullet = paragraph && resolveDocumentParagraphBullet(docDataModel.getSnapshot(), paragraph);
         let cursor = startOffset;
 
-        // Get the deleted glyph. It maybe null or undefined when the curGlyph is first glyph in skeleton.
-        const preGlyph = skeleton.findNodeByCharIndex(startOffset - 1, segmentId, segmentPage);
-        const isInBlockRange = isDeleteOffsetInsideBlockRange(body, startOffset);
+        if (paragraph && (isBullet || checkParagraphHasIndentByStyle(paragraph.paragraphStyle))) {
+            const paragraphIndex = paragraph.startIndex;
 
-        const isUpdateParagraph =
-            !isInBlockRange && isFirstGlyph(curGlyph) && preGlyph !== curGlyph && (isBullet === true || isIndent === true);
-
-        if (isUpdateParagraph && collapsed) {
-            const paragraph = getParagraphByGlyph(curGlyph, body);
-
-            if (paragraph == null) {
-                return false;
-            }
-
-            const paragraphIndex = paragraph?.startIndex;
-
-            const updateParagraph: IParagraph = { startIndex: 0, paragraphId: paragraph.paragraphId };
+            const updateParagraph: IParagraph = { ...paragraph, startIndex: 0 };
 
             const paragraphStyle = paragraph.paragraphStyle;
 
-            if (isBullet === true) {
+            if (isBullet) {
+                if (resolveDocumentParagraphBullet(docDataModel.getSnapshot(), { styleId: paragraph.styleId })) {
+                    updateParagraph.bullet = null;
+                } else {
+                    delete updateParagraph.bullet;
+                }
                 if (paragraphStyle) {
                     updateParagraph.paragraphStyle = { ...paragraphStyle };
                     // TODO: It maybe need to update codes bellow when we support nested list.
@@ -552,7 +582,7 @@ export const DeleteLeftCommand: ICommand = {
                         updateParagraph.paragraphStyle.hanging = undefined;
                     }
                 }
-            } else if (isIndent === true) {
+            } else {
                 const bullet = paragraph.bullet;
 
                 if (bullet) {
@@ -592,11 +622,7 @@ export const DeleteLeftCommand: ICommand = {
             });
         } else {
             if (collapsed === true) {
-                // No need to delete when the cursor is at the first position of the first paragraph.
-                if (preGlyph == null) {
-                    return true;
-                }
-                if (preGlyph.content === DataStreamTreeTokenType.PARAGRAPH) {
+                if (afterParagraphBreak) {
                     const paragraph = body.paragraphs?.find((p) => p.startIndex === startOffset - 1);
                     const paragraphStart = paragraph == null ? 0 : getParagraphContentStartOffset(body, paragraph);
                     const paragraphDataStream = paragraph == null
@@ -611,6 +637,8 @@ export const DeleteLeftCommand: ICommand = {
                             range: actualRange,
                         });
                     }
+                } else if (preGlyph == null) {
+                    return true;
                 } else if (preGlyph.streamType === '\b') {
                     const drawing = docDataModel.getSnapshot().drawings?.[preGlyph.drawingId ?? ''];
 
@@ -682,12 +710,15 @@ export const DeleteLeftCommand: ICommand = {
 };
 
 // handle Delete key
-export const DeleteRightCommand: ICommand = {
+export const DeleteRightCommand: ICommand<IDeleteBoundaryParams> = {
     id: 'doc.command.delete-right',
     type: CommandType.COMMAND,
 
-    // eslint-disable-next-line max-lines-per-function, complexity
-    handler: async (accessor) => {
+    handler: async (accessor, params) => {
+        if (params?.granularity && !selectDeleteBoundary(accessor, Direction.RIGHT, params.granularity)) {
+            return true;
+        }
+
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const docDataModel = univerInstanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
@@ -732,6 +763,17 @@ export const DeleteRightCommand: ICommand = {
         const body = docDataModel?.getSelfOrHeaderFooterModel(segmentId)?.getBody();
         if (!docDataModel || !body) {
             return false;
+        }
+
+        if (activeRange.collapsed && !segmentId) {
+            const hidden = docSkeletonManagerService?.getViewModel().getCollapsedHeadingAtOffset(activeRange.startOffset + 1);
+            if (hidden) {
+                return commandService.executeCommand(SetHeadingCollapsedCommand.id, {
+                    unitId: docDataModel.getUnitId(),
+                    paragraphId: hidden.paragraphId,
+                    collapsed: false,
+                });
+            }
         }
 
         const actualRange = activeRange;

@@ -15,9 +15,13 @@
  */
 
 import type { IRange, Workbook } from '@univerjs/core';
+import { Disposable, generateRandomId, Inject, IUniverInstanceService, LocaleService } from '@univerjs/core';
+import { getSheetCommandTarget } from '@univerjs/sheets';
+import { BehaviorSubject, Subject } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
 import type {
     ITableAddedEvent,
+    ITableColumnJson,
     ITableDeletedEvent,
     ITableFilterChangedEvent,
     ITableFilterItem,
@@ -33,16 +37,15 @@ import type {
     ITableResource,
     ITableSetConfig,
     ITableThemeChangedEvent,
+    TableMetaType,
 } from '../types/type';
-import { Disposable, generateRandomId, Inject, IUniverInstanceService, LocaleService } from '@univerjs/core';
-import { getSheetCommandTarget } from '@univerjs/sheets';
-import { BehaviorSubject, Subject } from 'rxjs';
 import {
     IRangeOperationTypeEnum,
 } from '../types/type';
 import { convertCellDataToString, getColumnName } from '../util';
 import { Table } from './table';
 import { TableColumn } from './table-column';
+import { hasTableDxfStyles } from './table-dxf';
 
 export class TableManager extends Disposable {
     private _tableMap: Map<string, Map<string, Table>>;
@@ -106,10 +109,16 @@ export class TableManager extends Disposable {
      * @param {ITableOptions} [options] Other options of the table.
      * @returns {string} The table id.
      */
-    addTable(unitId: string, subUnitId: string, name: string, range: ITableRange, header?: string[], initId?: string, options?: ITableOptions): string {
+    addTable(unitId: string, subUnitId: string, name: string, range: ITableRange, header?: string[], initId?: string, options?: ITableOptions, meta?: TableMetaType): string {
         const id = initId ?? generateRandomId();
         const tableHeader = header || this.getColumnHeader(unitId, subUnitId, range);
         const table = new Table(id, name, range, tableHeader, options);
+        if (meta !== undefined) {
+            table.setTableMeta(meta);
+        }
+        if (options?.columns && hasTableDxfStyles({ meta, columns: options.columns })) {
+            options.columns.forEach((column, index) => table.getTableColumnByIndex(index)?.setMeta(column.meta));
+        }
         // set subunit id to table
         table.setSubunitId(subUnitId);
         const unitMap = this._ensureUnit(unitId);
@@ -275,6 +284,12 @@ export class TableManager extends Disposable {
         }
     }
 
+    createInsertedColumns(table: Table, count: number, columns?: ITableColumnJson[]): ITableColumnJson[] {
+        const prefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
+        return Array.from({ length: count }, (_, index) => columns?.[index] ??
+            new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + index + 1, prefix)).toJSON());
+    }
+
     operationTableRowCol(unitId: string, tableId: string, config: ITableRangeRowColOperation) {
         const table = this.getTableById(unitId, tableId);
         if (!table) return;
@@ -290,9 +305,13 @@ export class TableManager extends Disposable {
                 for (let i = 0; i < count; i++) {
                     // There is no need to enforce column name uniqueness.
                     const columnPrefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
-                    const column = new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + 1 + i, columnPrefix));
-                    if (columnsJson?.[i]) {
-                        column.fromJSON(columnsJson[i]);
+                    const definition = columnsJson?.[i];
+                    const column = new TableColumn(
+                        definition?.id ?? generateRandomId(),
+                        definition?.displayName ?? getColumnName(table.getColumnsCount() + 1 + i, columnPrefix)
+                    );
+                    if (definition) {
+                        column.fromJSON(definition);
                     }
                     const columnIndex = index + i - oldRange.startColumn;
                     table.insertColumn(columnIndex, column);
@@ -364,6 +383,26 @@ export class TableManager extends Disposable {
         });
     }
 
+    moveTable(unitId: string, tableId: string, subUnitId: string, range: ITableRange) {
+        const table = this.getTableById(unitId, tableId);
+        if (!table) {
+            return;
+        }
+        const oldRange = table.getRange();
+        const oldSubUnitId = table.getSubunitId();
+        table.setSubunitId(subUnitId);
+        table.setRange({ ...range });
+        this._tableRangeChanged$.next({
+            unitId,
+            subUnitId,
+            oldSubUnitId,
+            tableId,
+            range: { ...range },
+            oldRange,
+        });
+        this._tableFilterChanged$.next({ unitId, subUnitId, oldSubUnitId, tableId });
+    }
+
     setTableByConfig(unitId: string, tableId: string, config: ITableSetConfig) {
         const unitMap = this._tableMap.get(unitId);
         const table = unitMap?.get(tableId);
@@ -372,6 +411,7 @@ export class TableManager extends Disposable {
         }
         const subUnitId = table.getSubunitId();
         const { name, updateRange, rowColOperation, theme, sortInfo, options, filterButtons } = config;
+        const rowVisibilityChanged = options && table.setRowVisibility(options);
         if (config.calculatedColumn) {
             const column = table.getColumn(config.calculatedColumn.columnId);
             if (column) {
@@ -406,6 +446,9 @@ export class TableManager extends Disposable {
         }
         if (updateRange) {
             this.updateTableRange(unitId, tableId, updateRange);
+        } else if (!rowColOperation && rowVisibilityChanged) {
+            // Structured references use the data rows even when the outer bounds stay the same.
+            this.updateTableRange(unitId, tableId, { newRange: table.getRange() });
         }
         if (theme) {
             const oldTheme = table.getTableStyleId() ?? 'default';
@@ -421,12 +464,6 @@ export class TableManager extends Disposable {
 
         if ('sortInfo' in config) {
             table.getTableFilters().setSortInfo(sortInfo);
-        }
-
-        if (options) {
-            if (options.showHeader !== undefined) {
-                table.setShowHeader(options.showHeader);
-            }
         }
     }
 
@@ -474,7 +511,7 @@ export class TableManager extends Disposable {
                 tables = data[subUnitId].tables;
             } else if (Array.isArray(data[subUnitId])) {
                 // for older versions, where tables were not nested under subUnitId
-                tables = data[subUnitId] as any as ITableJson[];
+                tables = data[subUnitId] as unknown as ITableJson[];
             }
             if (!tables) {
                 return;

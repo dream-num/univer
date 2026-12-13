@@ -29,7 +29,6 @@ export { ToggleShowFormulasOperation } from './commands/operations/toggle-show-f
 export type { IToggleShowFormulasOperationParams } from './commands/operations/toggle-show-formulas.operation';
 export { genFormulaRefSelectionStyle } from './common/selection';
 export type { IUniverSheetsFormulaUIConfig } from './config/config';
-export { FormulaReorderController } from './controllers/formula-reorder.controller';
 export { menuSchema as SheetsFormulaUIMenuSchema } from './menu/schema';
 export { UniverSheetsFormulaMobileUIPlugin } from './mobile-plugin';
 export { UniverSheetsFormulaUIPlugin } from './plugin';
@@ -41,6 +40,7 @@ export { SheetsShowFormulasService } from './services/show-formulas.service';
 export type { IShowFormulasChange } from './services/show-formulas.service';
 export { FormulaEditor } from './views/formula-editor/index';
 export type { IFormulaEditorRef } from './views/formula-editor/index';
+export { MORE_FUNCTIONS_COMPONENT } from './views/more-functions/interface';
 export { RangeSelector } from './views/range-selector/index';
 export type { IRangeSelectorInstance, IRangeSelectorProps } from './views/range-selector/index';
 export { MobileRangeSelector } from './views/range-selector/MobileRangeSelector';

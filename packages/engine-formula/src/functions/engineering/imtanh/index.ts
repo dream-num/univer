@@ -14,21 +14,17 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { isRealNum } from '@univerjs/core';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { Complex } from '../../../basics/complex';
 import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ComplexArgumentFunction } from '../complex-arithmetic';
 
-export class Imtanh extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
+export class Imtanh extends ComplexArgumentFunction {
+    protected override calculateArgument(inumber: BaseValueObject): BaseValueObject {
         const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
 
         if (isError) {
@@ -39,7 +35,7 @@ export class Imtanh extends BaseFunction {
 
         const inumberValue = `${inumberObject.getValue()}`;
 
-        const complex = new Complex(inumberValue);
+        const complex = new Complex(inumberValue, this.getDateSystem());
 
         if (complex.isError()) {
             return ErrorValueObject.create(ErrorType.NUM);

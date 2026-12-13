@@ -14,294 +14,66 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Leftb } from '../index';
 
-describe('Test LEFTB function', () => {
-    const testFunction = new Leftb(FUNCTION_NAMES_TEXT.LEFTB);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Extracts characters from array',
+        args: [[['Hello'], ['World'], ['Test'], ['Example']], [[1], [2], [3], [4]]],
+        expected: [['H'], ['Wo'], ['Tes'], ['Exam']],
+    },
+    {
+        label: 'Extracts characters from array by specifying single numChar',
+        args: [[['Hello'], ['World'], ['New World'], ['Example']], 3],
+        expected: [['Hel'], ['Wor'], ['New'], ['Exa']],
+    },
+    { label: 'Handles extracting CJK, first byte', args: [[['销售额'], ['から'], ['이트']]], expected: [['销'], ['か'], ['이']] },
+    {
+        label: 'Handles extracting CJK, first character',
+        args: [[['销售额'], ['から'], ['이트']], 2],
+        expected: [['销售'], ['から'], ['이트']],
+    },
+    { label: 'Handles extracting from text with emojis', args: ['Hello 😊 World', 9], expected: 'Hello 😊 W' },
+    {
+        label: 'Handles extracting multiple languages',
+        args: [[['销售额'], ['uから'], ['이u트'], ['이트u']], 3],
+        expected: [['销售额'], ['uから'], ['이u트'], ['이트u']],
+    },
+    { label: 'Handles extracting with numChars as zero', args: ['Hello', 0], expected: '' },
+    {
+        label: 'Handles numChars not provided for array',
+        args: [[['Hello'], ['World'], ['Test'], ['Example']]],
+        expected: [['H'], ['W'], ['T'], ['E']],
+    },
+    { label: 'More test', args: [',。、；:{}', 4], expected: ',。、；' },
+    {
+        label: 'More test',
+        args: ['Hello中文o😊Wo😊rld', [[3, 5, 7, 10, 15]]],
+        expected: [['Hel', 'Hello', 'Hello中文', 'Hello中文o😊W', 'Hello中文o😊Wo😊rld']],
+    },
+    { label: 'More test', args: [{ number: 0.01, format: '0%' }, 2], expected: '0.' },
+    { label: 'Should handle emojis and byte length correctly', args: ['😊Hello', 3], expected: '😊He' },
+    { label: 'Should handle zero byte length correctly', args: ['Hello', 0], expected: '' },
+    {
+        label: 'Should return ErrorType.VALUE for negative byte length',
+        args: ['Hello', -1],
+        expected: { error: ErrorType.VALUE },
+    },
+    { label: 'Should return full text if byte length exceeds text length', args: ['Hello', 10], expected: 'Hello' },
+    { label: 'Should return leftmost bytes of a single text', args: ['Hello World', 5], expected: 'Hello' },
+    {
+        label: 'Text is array, numBytes is array',
+        args: [[[1, ' ', 1.23, true, false, null, 0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], [[1], [' '], [1.23], [true], [false], [null], [0], [100], [2.34], ['test'], [-3], [{ error: ErrorType.NAME }]]],
+        expected: [['1', ' ', '1', 'T', 'F', '', '0', '1', '2', 't', '-', { error: ErrorType.NAME }], [{ error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }], ['1', ' ', '1', 'T', 'F', '', '0', '1', '2', 't', '-', { error: ErrorType.NAME }], ['1', ' ', '1', 'T', 'F', '', '0', '1', '2', 't', '-', { error: ErrorType.NAME }], ['', '', '', '', '', '', '', '', '', '', '', { error: ErrorType.NAME }], ['', '', '', '', '', '', '', '', '', '', '', { error: ErrorType.NAME }], ['', '', '', '', '', '', '', '', '', '', '', { error: ErrorType.NAME }], ['1', ' ', '1.23', 'TRUE', 'FALSE', '', '0', '100', '2.34', 'test', '-3', { error: ErrorType.NAME }], ['1', ' ', '1.', 'TR', 'FA', '', '0', '10', '2.', 'te', '-3', { error: ErrorType.NAME }], [{ error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }], [{ error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }], [{ error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }, { error: ErrorType.NAME }]],
+    },
+];
 
-    describe('Leftb', () => {
-        describe('Single Value Tests', () => {
-            it('Should return leftmost bytes of a single text', () => {
-                const text = StringValueObject.create('Hello World');
-                const numBytes = NumberValueObject.create(5);
-                const result = testFunction.calculate(text, numBytes);
-                expect(getObjectValue(result)).toStrictEqual('Hello');
-            });
-
-            it('Should return full text if byte length exceeds text length', () => {
-                const text = StringValueObject.create('Hello');
-                const numBytes = NumberValueObject.create(10); // Exceeding text length
-                const result = testFunction.calculate(text, numBytes);
-                expect(getObjectValue(result)).toStrictEqual('Hello');
-            });
-
-            it('Should handle zero byte length correctly', () => {
-                const text = StringValueObject.create('Hello');
-                const numBytes = NumberValueObject.create(0); // Zero byte length
-                const result = testFunction.calculate(text, numBytes);
-                expect(getObjectValue(result)).toStrictEqual('');
-            });
-
-            it('Should return ErrorType.VALUE for negative byte length', () => {
-                const text = StringValueObject.create('Hello');
-                const numBytes = NumberValueObject.create(-1); // Negative byte length
-                const result = testFunction.calculate(text, numBytes);
-                expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-            });
-
-            it('Should handle emojis and byte length correctly', () => {
-                const text = StringValueObject.create('😊Hello');
-                const numBytes = NumberValueObject.create(3); // Bytes needed to capture '😊'
-                const result = testFunction.calculate(text, numBytes);
-                expect(getObjectValue(result)).toStrictEqual('😊');
-            });
-        });
-
-        it('Extracts characters from array by specifying single numChar', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['Hello'],
-                    ['World'],
-                    ['New World'],
-                    ['Example'],
-                ]),
-                rowCount: 4,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numBytes = NumberValueObject.create(3);
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['Hel'], // First character of 'Hello'
-                ['Wor'], // First two characters of 'World'
-                ['New'], // First three characters of 'Test'
-                ['Exa'], // First four characters of 'Example'
-            ]);
-        });
-
-        it('Extracts characters from array', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['Hello'],
-                    ['World'],
-                    ['Test'],
-                    ['Example'],
-                ]),
-                rowCount: 4,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numBytes = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    [1],
-                    [2],
-                    [3],
-                    [4],
-                ]),
-                rowCount: 4,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['H'], // First character of 'Hello'
-                ['Wo'], // First two characters of 'World'
-                ['Tes'], // First three characters of 'Test'
-                ['Exam'], // First four characters of 'Example'
-            ]);
-        });
-
-        it('Handles numChars not provided for array', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['Hello'],
-                    ['World'],
-                    ['Test'],
-                    ['Example'],
-                ]),
-                rowCount: 4,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['H'], // Default to first character of 'Hello'
-                ['W'], // Default to first character of 'World'
-                ['T'], // Default to first character of 'Test'
-                ['E'], // Default to first character of 'Example'
-            ]);
-        });
-
-        it('Handles extracting from text with emojis', () => {
-            const text = StringValueObject.create('Hello 😊 World');
-            const numBytes = NumberValueObject.create(9);
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual('Hello 😊');
-        });
-
-        it('Handles extracting with numChars as zero', () => {
-            const text = StringValueObject.create('Hello');
-            const numBytes = NumberValueObject.create(0);
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual('');
-        });
-
-        it('Handles extracting CJK, first byte', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['销售额'],
-                    ['から'],
-                    ['이트'],
-                ]),
-                rowCount: 3,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['销'],
-                ['か'],
-                ['이'],
-            ]);
-        });
-
-        it('Handles extracting CJK, first character', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['销售额'],
-                    ['から'],
-                    ['이트'],
-                ]),
-                rowCount: 3,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numBytes = NumberValueObject.create(2);
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['销'],
-                ['か'],
-                ['이'],
-            ]);
-        });
-
-        it('Handles extracting multiple languages', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['销售额'],
-                    ['uから'],
-                    ['이u트'],
-                    ['이트u'],
-                ]),
-                rowCount: 4,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numBytes = NumberValueObject.create(3);
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['销售'],
-                ['uか'],
-                ['이u'],
-                ['이트'],
-            ]);
-        });
-
-        it('Text is array, numBytes is array', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null, 0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 1,
-                columnCount: 12,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numBytes = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    [1],
-                    [' '],
-                    [1.23],
-                    [true],
-                    [false],
-                    [null],
-                    [0],
-                    ['100'],
-                    ['2.34'],
-                    ['test'],
-                    [-3],
-                    [ErrorType.NAME],
-                ]),
-                rowCount: 12,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text, numBytes);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['1', ' ', '1', 'T', 'F', '', '0', '1', '2', 't', '-', ErrorType.NAME],
-                [ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
-                ['1', ' ', '1', 'T', 'F', '', '0', '1', '2', 't', '-', ErrorType.NAME],
-                ['1', ' ', '1', 'T', 'F', '', '0', '1', '2', 't', '-', ErrorType.NAME],
-                ['', '', '', '', '', '', '', '', '', '', '', ErrorType.NAME],
-                ['', '', '', '', '', '', '', '', '', '', '', ErrorType.NAME],
-                ['', '', '', '', '', '', '', '', '', '', '', ErrorType.NAME],
-                ['1', ' ', '1.23', 'TRUE', 'FALSE', '', '0', '100', '2.34', 'test', '-3', ErrorType.NAME],
-                ['1', ' ', '1.', 'TR', 'FA', '', '0', '10', '2.', 'te', '-3', ErrorType.NAME],
-                [ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
-                [ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
-                [ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME, ErrorType.NAME],
-            ]);
-        });
-
-        it('More test', () => {
-            const text = StringValueObject.create(',。、；:{}');
-            const numChars = NumberValueObject.create(4);
-            const result = testFunction.calculate(text, numChars);
-            expect(getObjectValue(result)).toStrictEqual(',。、');
-
-            const text2 = StringValueObject.create('Hello中文o😊Wo😊rld');
-            const numChars2 = ArrayValueObject.create('{3,5,7,10,15}');
-            const result2 = testFunction.calculate(text2, numChars2);
-            expect(getObjectValue(result2)).toStrictEqual([
-                ['Hel', 'Hello', 'Hello中', 'Hello中文o', 'Hello中文o😊W'],
-            ]);
-
-            const text3 = NumberValueObject.create(0.01, '0%');
-            const numChars3 = NumberValueObject.create(2);
-            const result3 = testFunction.calculate(text3, numChars3);
-            expect(getObjectValue(result3)).toStrictEqual('1%');
-        });
+describe('LEFTB', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.LEFTB, testCase);
     });
 });

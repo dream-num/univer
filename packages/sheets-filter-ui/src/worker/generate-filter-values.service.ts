@@ -16,8 +16,6 @@
 
 import type { IRange, Nullable, Styles, Workbook, Worksheet } from '@univerjs/core';
 import type { FilterColumn } from '@univerjs/sheets-filter';
-import type { LocaleKey } from '../locale/types';
-import type { IFilterByValueItem, IFilterByValueWithTreeItem } from '../services/sheets-filter-panel.service';
 import {
     createIdentifier,
     Disposable,
@@ -30,6 +28,8 @@ import {
     numfmt,
 } from '@univerjs/core';
 import { FilterBy } from '@univerjs/sheets-filter';
+import type { LocaleKey } from '../locale/types';
+import type { IFilterByValueWithTreeItem } from '../services/sheets-filter-panel.service';
 
 export interface ISheetsGenerateFilterValuesService {
     getFilterValues(params: {
@@ -88,75 +88,6 @@ export class SheetsGenerateFilterValuesService extends Disposable {
             workbook.getStyles()
         );
     }
-}
-
-export function getFilterByValueItems(
-    filters: boolean,
-    blankChecked: boolean,
-    localeService: LocaleService,
-    iterateRange: IRange,
-    worksheet: Worksheet,
-    alreadyChecked: Set<string>,
-    filteredOutRowsByOtherColumns: Set<number>
-): IFilterByValueItem[] {
-    const items: IFilterByValueItem[] = [];
-    const itemsByKey: Record<string, IFilterByValueItem> = {};
-
-    let index = 0;
-    let emptyCount = 0;
-    for (const cell of worksheet.iterateByColumn(iterateRange, false, false)) { // iterate and do not skip empty cells
-        const { row, rowSpan = 1 } = cell;
-
-        let rowIndex = 0;
-        while (rowIndex < rowSpan) {
-            const targetRow = row + rowIndex;
-
-            if (filteredOutRowsByOtherColumns.has(targetRow)) {
-                rowIndex++;
-                continue;
-            }
-
-            const value = cell?.value ? extractPureTextFromCell(cell.value) : '';
-            if (!value) {
-                emptyCount += 1;
-                rowIndex += rowSpan;
-                continue;
-            }
-
-            if (!itemsByKey[value]) {
-                const item: IFilterByValueItem = {
-                    value,
-                    checked: alreadyChecked.size ? alreadyChecked.has(value) : !blankChecked,
-                    count: 1,
-                    index,
-                    isEmpty: false,
-                };
-
-                itemsByKey[value] = item;
-                items.push(item);
-            } else {
-                itemsByKey[value].count++;
-            }
-            rowIndex++;
-        }
-
-        index++;
-    }
-
-    const initialBlankChecked = filters ? blankChecked : true;
-    if (emptyCount > 0) {
-        const item: IFilterByValueItem = {
-            value: localeService.t<LocaleKey>('sheets-filter-ui.panel.empty'),
-            checked: initialBlankChecked,
-            count: emptyCount,
-            index,
-            isEmpty: true,
-        };
-
-        items.push(item);
-    }
-
-    return items;
 }
 
 // eslint-disable-next-line max-lines-per-function, complexity

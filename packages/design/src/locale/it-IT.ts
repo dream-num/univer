@@ -19,6 +19,8 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Notifiche',
+            clearInput: 'Cancella input',
             closeBadge: 'Chiudi badge',
             close: 'Chiudi',
             menu: 'Menu',
@@ -64,11 +66,15 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Tonalità',
+            opacity: 'Opacità',
+            spectrum: 'Spettro dei colori',
             more: 'Altri Colori',
-            cancel: 'annulla',
+            cancel: 'Annulla',
             confirm: 'OK',
         },
         GradientColorPicker: {
+            add: 'Aggiungi punto sfumatura',
             linear: 'Lineare',
             radial: 'Radiale',
             angular: 'Angolare',

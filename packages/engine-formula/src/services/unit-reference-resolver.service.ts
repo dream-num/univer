@@ -21,6 +21,8 @@ import { IFormulaCurrentConfigService } from './current-data.service';
 
 export type FormulaUnitReferenceKind = 'a1' | 'table';
 
+export type IFormulaUnitReferenceData = Pick<IFormulaCurrentConfigService, 'getUnitNameMap' | 'getUnitData' | 'getExternalReferences'>;
+
 export interface IFormulaUnitReferenceResolveInput {
     hostUnitId: string;
     qualifier: string;
@@ -57,7 +59,7 @@ export function normalizeFormulaUnitName(name: string): string {
 export class FormulaUnitReferenceResolver implements IFormulaUnitReferenceResolver {
     constructor(
         @IFormulaCurrentConfigService
-        protected readonly _currentConfigService: IFormulaCurrentConfigService
+        protected readonly _currentConfigService: IFormulaUnitReferenceData
     ) {}
 
     resolve({

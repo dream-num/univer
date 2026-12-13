@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 
+import type { DatabaseCriterionEvaluator } from '../../../basics/database';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { checkCriteria, checkDatabase, checkField, isCriteriaMatch } from '../../../basics/database';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { databaseFunction } from '../database-criteria';
 
 export class Daverage extends BaseFunction {
     override minParams = 3;
@@ -27,6 +29,10 @@ export class Daverage extends BaseFunction {
     override maxParams = 3;
 
     override calculate(database: BaseValueObject, field: BaseValueObject, criteria: BaseValueObject) {
+        return this.calculateWithCriterion(database, field, criteria);
+    }
+
+    calculateWithCriterion(database: BaseValueObject, field: BaseValueObject, criteria: BaseValueObject, evaluateCriterion?: DatabaseCriterionEvaluator) {
         const { isError: databaseIsError, errorObject: databaseErrorObject, databaseValues } = checkDatabase(database);
 
         if (databaseIsError) {
@@ -55,7 +61,7 @@ export class Daverage extends BaseFunction {
                 continue;
             }
 
-            if (isCriteriaMatch(criteriaValues, databaseValues, r, criteria.getDateSystem())) {
+            if (isCriteriaMatch(criteriaValues, databaseValues, r, criteria.getDateSystem(), evaluateCriterion)) {
                 sum += value;
                 count++;
             }
@@ -68,3 +74,5 @@ export class Daverage extends BaseFunction {
         return NumberValueObject.create(sum / count);
     }
 }
+
+export const DaverageFunction: ReturnType<typeof databaseFunction> = databaseFunction(Daverage);

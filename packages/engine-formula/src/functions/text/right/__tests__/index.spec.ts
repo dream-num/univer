@@ -14,86 +14,35 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Right } from '../index';
 
-describe('Test right function', () => {
-    const testFunction = new Right(FUNCTION_NAMES_TEXT.RIGHT);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'More test', args: [',。、；:{}', 4], expected: '；:{}' },
+    {
+        label: 'More test',
+        args: ['Hello中文o😊Wo😊rld', [[3, 5, 7, 9, 15]]],
+        expected: [['rld', 'o😊rld', '😊Wo😊rld', '文o😊Wo😊rld', 'Hello中文o😊Wo😊rld']],
+    },
+    { label: 'More test', args: [{ number: 0.01, format: '0%' }, 2], expected: '01' },
+    { label: 'NumChars value test', args: ['Univer', -2], expected: { error: ErrorType.VALUE } },
+    { label: 'NumChars value test', args: ['Univer', false], expected: '' },
+    { label: 'NumChars value test', args: ['Univer', 6], expected: 'Univer' },
+    { label: 'NumChars value test', args: ['Univer', { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'NumChars value test', args: ['Univer', 'test'], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', '中文测试', true, false, null], [0, { number: 40941, format: 'yyyy-m-d' }, 2.34, '2-way street', -3, { error: ErrorType.NAME }]], 2],
+        expected: [['1', ' ', '测试', 'UE', 'SE', ''], ['0', '41', '34', 'et', '-3', { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is normal', args: ['Univer'], expected: 'r' },
+];
 
-    describe('Right', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create('Univer');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual('r');
-        });
-
-        it('NumChars value test', () => {
-            const text = StringValueObject.create('Univer');
-            const numChars = NumberValueObject.create(-2);
-            const result = testFunction.calculate(text, numChars);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-
-            const numChars2 = BooleanValueObject.create(false);
-            const result2 = testFunction.calculate(text, numChars2);
-            expect(getObjectValue(result2)).toStrictEqual('');
-
-            const numChars3 = NumberValueObject.create(6);
-            const result3 = testFunction.calculate(text, numChars3);
-            expect(getObjectValue(result3)).toStrictEqual('Univer');
-
-            const numChars4 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(text, numChars4);
-            expect(getObjectValue(result4)).toStrictEqual(ErrorType.NAME);
-
-            const numChars5 = StringValueObject.create('test');
-            const result5 = testFunction.calculate(text, numChars5);
-            expect(getObjectValue(result5)).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const text = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', '中文测试', true, false, null],
-                    [0, '2012-2-2', '2.34', '2-way street', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const numChars = NumberValueObject.create(2);
-            const result = testFunction.calculate(text, numChars);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['1', ' ', '测试', 'UE', 'SE', ''],
-                ['0', '-2', '34', 'et', '-3', ErrorType.NAME],
-            ]);
-        });
-
-        it('More test', () => {
-            const text = StringValueObject.create(',。、；:{}');
-            const numChars = NumberValueObject.create(4);
-            const result = testFunction.calculate(text, numChars);
-            expect(getObjectValue(result)).toStrictEqual('；:{}');
-
-            const text2 = StringValueObject.create('Hello中文o😊Wo😊rld');
-            const numChars2 = ArrayValueObject.create('{3,5,7,9,15}');
-            const result2 = testFunction.calculate(text2, numChars2);
-            expect(getObjectValue(result2)).toStrictEqual([
-                ['rld', '😊rld', 'Wo😊rld', '😊Wo😊rld', 'llo中文o😊Wo😊rld'],
-            ]);
-
-            const text3 = NumberValueObject.create(0.01, '0%');
-            const numChars3 = NumberValueObject.create(2);
-            const result3 = testFunction.calculate(text3, numChars3);
-            expect(getObjectValue(result3)).toStrictEqual('1%');
-        });
+describe('RIGHT', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.RIGHT, testCase);
     });
 });

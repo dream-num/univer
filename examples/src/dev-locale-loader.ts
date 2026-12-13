@@ -1,9 +1,7 @@
+import { mergeLocales } from '@univerjs/core';
 import type { WorkbenchLocale } from './workbench-settings';
 
-import { mergeLocales } from '@univerjs/core';
-import { WORKBENCH_LOCALE_META } from './workbench-settings';
-
-type DevLocaleProduct = 'docs' | 'sheets' | 'slides';
+type DevLocaleProduct = 'docs' | 'sheets';
 type LocalePack = Record<string, unknown>;
 
 interface IDevLocaleResponse {
@@ -20,8 +18,7 @@ export async function loadDevLocale(
     locale: WorkbenchLocale,
     fetchLocale: typeof fetch = fetch
 ) {
-    const localeTag = WORKBENCH_LOCALE_META[locale].tag;
-    const search = new URLSearchParams({ locale: localeTag, product });
+    const search = new URLSearchParams({ locale, product });
     const response = await fetchLocale(`/__univer_examples_locale?${search}`, {
         headers: { accept: 'application/json' },
     });
@@ -29,11 +26,11 @@ export async function loadDevLocale(
 
     if (!response.ok) {
         const detail = typeof payload.error === 'string' ? ` ${payload.error}` : '';
-        throw new Error(`Could not load ${product} locale ${localeTag}.${detail}`);
+        throw new Error(`Could not load ${product} locale ${locale}.${detail}`);
     }
 
     if (!Array.isArray(payload.packs) || !payload.packs.every(isLocalePack)) {
-        throw new Error(`Received invalid ${product} locale data for ${localeTag}.`);
+        throw new Error(`Received invalid ${product} locale data for ${locale}.`);
     }
 
     return mergeLocales(...payload.packs);

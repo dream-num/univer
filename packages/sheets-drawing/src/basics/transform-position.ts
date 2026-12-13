@@ -17,8 +17,8 @@
 import type { ITransformState, Nullable } from '@univerjs/core';
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ISheetSkeletonManagerParam } from '@univerjs/sheets';
-import type { ISheetDrawingPosition } from '../services/sheet-drawing.service';
 import { convertPositionSheetOverGridToAbsolute } from '@univerjs/sheets';
+import type { ISheetDrawingPosition } from '../services/sheet-drawing.service';
 
 export function drawingPositionToTransform(position: ISheetDrawingPosition, sheetSkeletonParam: Nullable<ISheetSkeletonManagerParam>): Nullable<ITransformState> {
     if (!sheetSkeletonParam) return;
@@ -55,8 +55,8 @@ export function drawingPositionToTransform(position: ISheetDrawingPosition, shee
 // use transform and originSize convert to  ISheetDrawingPosition
 export function transformToDrawingPosition(transform: ITransformState, skeleton: SpreadsheetSkeleton): ISheetDrawingPosition {
     const { left = 0, top = 0, width = 0, height = 0, flipY = false, flipX = false, angle = 0, skewX = 0, skewY = 0 } = transform;
-    const startSelectionCell = skeleton.getCellIndexAndOffsetByPosition(left, top);
-    const endSelectionCell = skeleton.getCellIndexAndOffsetByPosition(left + width, top + height);
+    const startSelectionCell = skeleton.getCellIndexAndOffsetByPosition(left, top, 1, 1, { x: 0, y: 0 });
+    const endSelectionCell = skeleton.getCellIndexAndOffsetByPosition(left + width, top + height, 1, 1, { x: 0, y: 0 });
 
     return {
         flipY,
@@ -81,23 +81,14 @@ export function transformToDrawingPosition(transform: ITransformState, skeleton:
 export function transformToAxisAlignPosition(transform: ITransformState, skeleton: SpreadsheetSkeleton): ISheetDrawingPosition {
     const { left = 0, top = 0, width = 0, height = 0, angle = 0 } = transform;
 
-    const norm = ((angle % 360) + 360) % 360;
+    const bounds = isDrawingAxisSwapped(angle)
+        ? { left: left + (width - height) / 2, top: top + (height - width) / 2, width: height, height: width }
+        : { left, top, width, height };
+    const { from, to } = transformToDrawingPosition(bounds, skeleton);
+    return { from, to };
+}
 
-    const useSwappedAxis =
-        (norm >= 45 && norm < 135) ||
-        (norm >= 225 && norm < 315);
-
-    if (!useSwappedAxis) {
-        return transformToDrawingPosition(transform, skeleton);
-    }
-
-    const rotatedTransform = {
-        ...transform,
-        left: left + width / 2 - height / 2,
-        top: top + height / 2 - width / 2,
-        width: height,
-        height: width,
-    };
-
-    return transformToDrawingPosition(rotatedTransform, skeleton);
+export function isDrawingAxisSwapped(angle = 0): boolean {
+    const normalized = ((angle % 360) + 360) % 360;
+    return (normalized >= 45 && normalized < 135) || (normalized >= 225 && normalized < 315);
 }

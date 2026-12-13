@@ -16,7 +16,6 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-
 import type { IRibbonGridLayout } from './menu-manager.service';
 
 export type OneOrMany<T> = T | T[];
@@ -51,6 +50,8 @@ interface IMenuItemBase<TLocaleKey extends string, TValue> {
      */
     commandId?: string;
 
+    /** Keep keyboard focus on the trigger when a toolbar action opens its own UI. */
+    keepFocusOnTrigger?: boolean;
     subId?: string;
     title?: TLocaleKey;
     description?: string;
@@ -90,9 +91,15 @@ export interface IValueOption<TLocaleKey extends string = string, TValue = undef
     commandId?: string;
 }
 
+export function isSingleEmbeddedMenuPanel(options: readonly IValueOption[]) {
+    const label = options.length === 1 ? options[0].label : undefined;
+    return typeof label === 'object' && label?.hoverable === false && label.props?.embedded === true;
+}
+
 export interface ICustomComponentProps<T> {
     value: T;
     onChange: (v: T) => void;
+    ariaLabel?: string;
 }
 
 export interface IMenuSelectorItem<

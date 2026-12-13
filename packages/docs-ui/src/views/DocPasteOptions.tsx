@@ -14,16 +14,17 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../locale/types';
-import type { DocPasteMode } from '../services/clipboard/paste-options';
 import { ICommandService, LocaleService } from '@univerjs/core';
 import { Button, DropdownMenu } from '@univerjs/design';
-import { DocPasteOptionsIcon } from '@univerjs/icons';
+import { DocPasteOptionsIcon, DownIcon } from '@univerjs/icons';
 import { ILayoutService, useDependency, useObservable } from '@univerjs/ui';
 import { useState } from 'react';
+import type { LocaleKey } from '../locale/types';
+import type { DocPasteMode } from '../services/clipboard/paste-options';
 import { DocChangePasteModeCommand } from '../commands/commands/clipboard.command';
 import { IDocClipboardService } from '../services/clipboard/clipboard.service';
 import { DOC_PASTE_OPTIONS } from '../services/clipboard/paste-options';
+import { IEditorService } from '../services/editor/editor-manager.service';
 
 export const DOC_PASTE_OPTIONS_COMPONENT = 'docs-ui.paste-options';
 
@@ -32,9 +33,19 @@ export function DocPasteOptions() {
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const layoutService = useDependency(ILayoutService);
+    const editorService = useDependency(IEditorService);
     const state = useObservable(clipboard.pasteOptions$, null);
     const [busy, setBusy] = useState(false);
     const [open, setOpen] = useState(false);
+
+    const focusEditor = () => {
+        const editor = state && clipboard.isPasteOptionsEnabled(state.unitId) && editorService.getEditor(state.unitId);
+        if (editor) {
+            editor.focus();
+        } else {
+            layoutService.focus();
+        }
+    };
 
     const changeMode = async (value: DocPasteMode) => {
         setBusy(true);
@@ -42,7 +53,7 @@ export function DocPasteOptions() {
             await commandService.executeCommand(DocChangePasteModeCommand.id, { value });
         } finally {
             setBusy(false);
-            layoutService.focus();
+            focusEditor();
         }
     };
 
@@ -52,12 +63,13 @@ export function DocPasteOptions() {
 
     return (
         <DropdownMenu
+            data-u-editor-interaction-boundary="true"
             align="start"
             open={open}
             onOpenChange={setOpen}
             onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                layoutService.focus();
+                focusEditor();
             }}
             onEscapeKeyDown={() => clipboard.dismissPasteOptions()}
             items={DOC_PASTE_OPTIONS.map((option) => ({
@@ -70,6 +82,7 @@ export function DocPasteOptions() {
             }))}
         >
             <Button
+                data-u-editor-interaction-boundary="true"
                 size="small"
                 disabled={busy}
                 aria-label={localeService.t<LocaleKey>('docs-ui.pasteOptions.title')}
@@ -78,15 +91,13 @@ export function DocPasteOptions() {
                 onKeyDown={(event) => {
                     if (event.key === 'Escape') {
                         clipboard.dismissPasteOptions();
-                        layoutService.focus();
+                        focusEditor();
                     }
                 }}
                 className="univer-shadow-sm"
             >
                 <DocPasteOptionsIcon className="!univer-size-5" aria-hidden="true" />
-                <svg className="!univer-size-2" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                    <path d="m1 2 3 4 3-4Z" fill="currentColor" />
-                </svg>
+                <DownIcon className="!univer-size-2" aria-hidden="true" />
             </Button>
         </DropdownMenu>
     );

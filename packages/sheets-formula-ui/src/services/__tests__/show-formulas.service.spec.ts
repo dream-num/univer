@@ -15,9 +15,9 @@
  */
 
 import type { IUniverInstanceService } from '@univerjs/core';
-import type { IShowFormulasChange } from '../show-formulas.service';
 import { Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
+import type { IShowFormulasChange } from '../show-formulas.service';
 import { SheetsShowFormulasService } from '../show-formulas.service';
 
 function createService() {

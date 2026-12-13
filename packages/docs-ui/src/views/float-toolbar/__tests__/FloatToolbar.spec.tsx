@@ -25,11 +25,14 @@ import {
     ILogService,
     Injector,
     LocaleService,
+    LocaleType,
     toDisposable,
 } from '@univerjs/core';
 import {
     ComponentManager,
+    ContextMenuHostService,
     IconManager,
+    IContextMenuHostService,
     ILayoutService,
     IMenuManagerService,
     IShortcutService,
@@ -46,6 +49,7 @@ import {
     SetInlineFormatBoldCommand,
     SetInlineFormatTextBackgroundColorCommand,
 } from '../../../commands/commands/inline-format.command';
+import enUS from '../../../locale/en-US';
 import { FLOAT_TEXT_STYLE_MENU_ID, FLOAT_TOOLBAR_MENU_POSITION } from '../../../menu/menu';
 import { DocLayoutInteractionService } from '../../../services/doc-layout-interaction.service';
 import { FloatToolbar, resolveFloatToolbarMenus } from '../FloatToolbar';
@@ -81,12 +85,6 @@ class TestMenuManagerService {
             return this._ribbonMenus;
         }
         return [];
-    }
-}
-
-class TestLocaleService {
-    t(key: string): string {
-        return key;
     }
 }
 
@@ -172,12 +170,17 @@ function createToolbarTestBed() {
     injector.add([IMenuManagerService, { useClass: TestMenuManagerService as never }]);
     injector.add([ICommandService, { useClass: CommandService }]);
     injector.add([IConfigService, { useClass: ConfigService }]);
-    injector.add([LocaleService, { useClass: TestLocaleService as never }]);
+    injector.add([LocaleService]);
+    injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
     injector.add([ILayoutService, { useClass: TestLayoutService as never }]);
     injector.add([IShortcutService, { useClass: TestShortcutService as never }]);
     injector.add([ILogService, { useClass: TestLogService as never }]);
     injector.add([ComponentManager]);
     injector.add([IconManager]);
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     return {
         injector,
@@ -251,14 +254,19 @@ describe('FloatToolbar', () => {
         }
     });
 
-    it('fades outside the safe area and dismisses only once without prior hover', () => {
+    it('waits for popup placement before fading and dismissing on pointer movement', () => {
         const testBed = createToolbarTestBed();
         const onDismiss = vi.fn();
         ({ root, container } = renderToolbar(testBed.injector, [], onDismiss));
         const toolbar = container.querySelector<HTMLElement>('[data-doc-float-toolbar]')!;
-        vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue({ left: 100, right: 300, top: 100, bottom: 160 } as DOMRect);
+        vi.spyOn(toolbar, 'getBoundingClientRect')
+            .mockReturnValueOnce({ left: -9999, right: -9799, top: -9999, bottom: -9939 } as DOMRect)
+            .mockReturnValue({ left: 100, right: 300, top: 100, bottom: 160 } as DOMRect);
         const move = (y: number) => act(() => document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: y })));
 
+        move(169);
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(toolbar.style.opacity).toBe('');
         move(170);
         expect(toolbar.style.opacity).toBe('1');
         move(210);

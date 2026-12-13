@@ -372,6 +372,14 @@
             "data": "{}"
         },
         {
+            "name": "SHEET_EXTERNAL_DATA_PLUGIN",
+            "data": "{\"links\":[]}"
+        },
+        {
+            "name": "UNIVER_EXTERNAL_REFERENCE_PLUGIN",
+            "data": "{\"references\":{}}"
+        },
+        {
             "name": "SHEET_DEFINED_NAME_PLUGIN",
             "data": "{}"
         },

@@ -29,6 +29,7 @@ import {
     IContextService,
     Inject,
     IUniverInstanceService,
+    SheetTypes,
     ThemeService,
     toDisposable,
     UniverInstanceType,
@@ -39,6 +40,7 @@ import {
     convertTransformToOffsetX,
     convertTransformToOffsetY,
     DeviceInputEventType,
+    getFocusedRenderForUnit,
     IRenderManagerService,
 } from '@univerjs/engine-render';
 import {
@@ -58,6 +60,7 @@ export interface IEditorBridgeServiceVisibleParam {
     keycode?: KeyCode;
     isShift?: boolean;
     initialValue?: string;
+    pointerPosition?: { x: number; y: number };
 }
 
 export interface ICurrentEditCellParam {
@@ -111,6 +114,10 @@ export interface IEditorBridgeService {
      * Do not use it directly. Use the `SetCellEditVisibleOperation` command instead.
      */
     changeVisible(param: IEditorBridgeServiceVisibleParam): void;
+    /**
+     * Mark the open editor content as pending submission. Besides user edits, an external write that
+     * replaces the edited cell's content is marked too, so the draft still wins when editing ends.
+     */
     changeEditorDirty(dirtyStatus: boolean): void;
     getEditorDirty(): boolean;
     isVisible(): IEditorBridgeServiceVisibleParam;
@@ -173,11 +180,11 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
             this._currentEditCell = null;
         }));
 
-        this._univerInstanceService.getTypeOfUnitDisposed$(UniverInstanceType.UNIVER_SHEET).subscribe((unit) => {
+        this.disposeWithMe(this._univerInstanceService.getTypeOfUnitDisposed$(UniverInstanceType.UNIVER_SHEET).subscribe((unit) => {
             if (unit.getUnitId() === this._currentEditCellState?.unitId) {
                 this._clearCurrentEditCellState();
             }
-        });
+        }));
     }
 
     refreshEditCellState() {
@@ -197,21 +204,33 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
     }
 
     refreshEditCellPosition(resetSizeOnly?: boolean) {
-        if (!this._currentEditCell || !this._currentEditCellState) return;
+        if (!this._currentEditCell || !this._currentEditCellState) {
+            return;
+        }
 
-        const { unitId, sheetId, primary, scene, engine } = this._currentEditCell;
+        const { unitId, sheetId, primary: selectedCell, scene, engine } = this._currentEditCell;
         const workbook = this._getWorkbookForEditUnit(unitId);
-        if (!workbook || workbook.getUnitId() !== unitId) return;
+        if (!workbook || workbook.getUnitId() !== unitId) {
+            return;
+        }
 
         const worksheet = workbook.getActiveSheet();
-        if (!worksheet || worksheet.getSheetId() !== sheetId) return;
+        if (!worksheet || worksheet.getSheetId() !== sheetId) {
+            return;
+        }
 
-        const renderUnit = this._renderManagerService.getRenderUnitById(unitId);
-        if (!renderUnit) return;
+        const renderUnit = getFocusedRenderForUnit(this._renderManagerService, unitId);
+        if (!renderUnit) {
+            return;
+        }
 
-        const skeleton = this._sheetSkeletonService.getSkeleton(unitId, sheetId);
-        if (!skeleton) return;
+        const skeleton = this._sheetSkeletonService.getDisplaySkeleton(unitId, sheetId, scene)
+            ?? this._sheetSkeletonService.getSkeleton(unitId, sheetId);
+        if (!skeleton) {
+            return;
+        }
 
+        const primary = worksheet.getCellInfoInMergeData(selectedCell.actualRow, selectedCell.actualColumn);
         const primaryWithCoord = attachPrimaryWithCoord(skeleton, primary);
         const actualRangeWithCoord = convertCellToRange(primaryWithCoord);
         const canvasOffset = getCanvasOffsetByEngine(engine);
@@ -220,7 +239,9 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
 
         const { scaleX, scaleY } = scene.getAncestorScale();
         const viewport = getViewportByCell(primary.startRow, primary.startColumn, scene, worksheet);
-        if (!viewport) return;
+        if (!viewport) {
+            return;
+        }
         const scrollXY = scene.getViewportScrollXY(viewport);
 
         startX = convertTransformToOffsetX(startX, scaleX, scrollXY);
@@ -250,6 +271,11 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
     }
 
     setEditCell(param: ICurrentEditCellParam) {
+        const workbook = this._getWorkbookForEditUnit(param.unitId);
+        if (this._getSheetType(workbook) === SheetTypes.CHART ||
+            workbook?.getSheetBySheetId(param.sheetId)?.getConfig().type === SheetTypes.CHART) {
+            return;
+        }
         this._currentEditCell = param;
 
         /**
@@ -324,23 +350,35 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
         }
     }
 
-    // eslint-disable-next-line max-lines-per-function, complexity
     getLatestEditCellState() {
-        if (!this._currentEditCell) return;
+        if (!this._currentEditCell) {
+            return;
+        }
 
-        const { unitId, sheetId, primary, scene, engine } = this._currentEditCell;
+        const { unitId, sheetId, primary: selectedCell, scene, engine } = this._currentEditCell;
         const workbook = this._getWorkbookForEditUnit(unitId);
-        if (!workbook || workbook.getUnitId() !== unitId) return;
+        if (!workbook || workbook.getUnitId() !== unitId) {
+            return;
+        }
 
-        const worksheet = workbook.getActiveSheet();
-        if (!worksheet || worksheet.getSheetId() !== sheetId) return;
+        const worksheet = workbook.getSheetBySheetId(sheetId);
+        if (!worksheet || workbook.getActiveSheet() !== worksheet ||
+            (worksheet.getConfig().type ?? SheetTypes.GRID) !== SheetTypes.GRID) {
+            return;
+        }
 
-        const renderUnit = this._renderManagerService.getRenderUnitById(unitId);
-        if (!renderUnit) return;
+        const renderUnit = getFocusedRenderForUnit(this._renderManagerService, unitId);
+        if (!renderUnit) {
+            return;
+        }
 
-        const skeleton = this._sheetSkeletonService.getSkeleton(unitId, sheetId);
-        if (!skeleton) return;
+        const displaySkeleton = this._sheetSkeletonService.getDisplaySkeleton(unitId, sheetId, scene);
+        const skeleton = displaySkeleton ?? this._sheetSkeletonService.getSkeleton(unitId, sheetId);
+        if (!skeleton) {
+            return;
+        }
 
+        const primary = worksheet.getCellInfoInMergeData(selectedCell.actualRow, selectedCell.actualColumn);
         const { startRow, startColumn } = primary;
         const primaryWithCoord = attachPrimaryWithCoord(skeleton, primary);
         const actualRangeWithCoord = convertCellToRange(primaryWithCoord);
@@ -350,7 +388,9 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
 
         const { scaleX, scaleY } = scene.getAncestorScale();
         const viewport = getViewportByCell(startRow, startColumn, scene, worksheet);
-        if (!viewport) return;
+        if (!viewport) {
+            return;
+        }
         const scrollXY = scene.getViewportScrollXY(viewport);
 
         startX = convertTransformToOffsetX(startX, scaleX, scrollXY);
@@ -369,10 +409,10 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
         };
 
         let documentLayoutObject: Nullable<IDocumentLayoutObject>;
-        const cell = this._sheetInterceptorService.writeCellInterceptor.fetchThroughInterceptors(BEFORE_CELL_EDIT)(
-            worksheet.getCell(startRow, startColumn),
-            location
-        );
+        const displayCell = displaySkeleton
+            ? displaySkeleton.getCell(startRow, startColumn)
+            : worksheet.getCell(startRow, startColumn);
+        const cell = this._sheetInterceptorService.writeCellInterceptor.fetchThroughInterceptors(BEFORE_CELL_EDIT)(displayCell, location);
 
         documentLayoutObject = cell && worksheet.getCellDocumentModelWithFormula(cell, location.row, location.col);
 
@@ -440,6 +480,10 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
         };
     }
 
+    private _getSheetType(workbook: Nullable<Workbook>): SheetTypes | undefined {
+        return workbook?.getActiveSheet()?.getConfig().type;
+    }
+
     private _getWorkbookForEditUnit(unitId: string): Nullable<Workbook> {
         return this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET) ??
             this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
@@ -450,6 +494,9 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
     }
 
     changeVisible(params: IEditorBridgeServiceVisibleParam) {
+        if (params.visible && this._getSheetType(this._getWorkbookForEditUnit(params.unitId)) === SheetTypes.CHART) {
+            return;
+        }
         this._visibleParams = params;
 
         // Reset the dirty status when the editor is visible.

@@ -21,7 +21,7 @@ import { DocSelectAllCommand, DocSelectWordCommand } from '../commands/commands/
 import { DOC_CARET_MENU_ID } from '../consts/mobile-context';
 import { PasteMenuFactory, PasteSpecialMenuFactory, SelectAllMenuFactory, SelectWordMenuFactory } from './context-menu';
 
-export const mobileMenuSchema: MenuSchemaType = {
+export const mobileMenuSchema = {
     [ContextMenuPosition.MAIN_AREA]: {
         [ContextMenuGroup.QUICK]: {
             [DocSelectWordCommand.id]: { order: 3, menuItemFactory: SelectWordMenuFactory },
@@ -35,10 +35,6 @@ export const mobileMenuSchema: MenuSchemaType = {
                 order: 0,
                 menuItemFactory: PasteMenuFactory,
             },
-            [DocPasteSpecialCommand.id]: {
-                order: 0.5,
-                menuItemFactory: PasteSpecialMenuFactory,
-            },
             [DocSelectWordCommand.id]: {
                 order: 1,
                 menuItemFactory: SelectWordMenuFactory,
@@ -48,6 +44,13 @@ export const mobileMenuSchema: MenuSchemaType = {
                 menuItemFactory: SelectAllMenuFactory,
             },
         },
+        [ContextMenuGroup.FORMAT]: {
+            order: 1,
+            [DocPasteSpecialCommand.id]: {
+                order: 0,
+                menuItemFactory: PasteSpecialMenuFactory,
+            },
+        },
     },
 
-};
+} satisfies MenuSchemaType;

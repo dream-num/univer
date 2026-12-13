@@ -61,19 +61,27 @@ import {
     LifecycleService,
     LifecycleStages,
     Optional,
+    SheetTypes,
+    toDisposable,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import { disposeDrawingRenderObject, insertGroupObject } from '@univerjs/drawing-ui';
+import {
+    disposeDrawingRenderObject,
+    insertGroupObject,
+    setDrawingDefaultKeepRatio,
+    syncDrawingKeepRatio,
+} from '@univerjs/drawing-ui';
 import {
     DEFAULT_TRANSFORMER_CONFIG,
     DRAWING_OBJECT_LAYER_INDEX,
+    Image,
     IRenderManagerService,
     ObjectType,
     Rect,
-    Image as RenderImage,
     SHEET_VIEWPORT_KEY,
+    Vector2,
 } from '@univerjs/engine-render';
 import {
     COMMAND_LISTENER_SKELETON_CHANGE,
@@ -83,13 +91,15 @@ import {
     SetWorksheetRowAutoHeightMutation,
 } from '@univerjs/sheets';
 import {
+    applySheetDrawingPlacement,
     DrawingApplyType,
+    getSheetDrawingPlacement,
     InsertSheetDrawingCommand,
     ISheetDrawingService,
     SetDrawingApplyMutation,
     SetSheetDrawingCommand,
+    SheetDrawingAnchorType,
     transformToAxisAlignPosition,
-    transformToDrawingPosition,
 } from '@univerjs/sheets-drawing';
 import {
     ISheetSelectionRenderService,
@@ -152,6 +162,8 @@ export interface ICanvasFloatDomInfo {
     scrollDirectionResponse?: ScrollDirectionResponse; // update float dom pos by scrolling
     domAnchor?: IDOMAnchor;
     id: string;
+    /** Query attributes for float doms created without a backing drawing. */
+    runtimeMetadata?: Pick<ICanvasFloatDom, 'componentKey' | 'data' | 'allowTransform'>;
     domId?: string; // Ensure unique id for dom element at runtime
     floatDomConfig?: IFloatDom;
     runtimeMounted?: boolean;
@@ -309,32 +321,39 @@ export function resolveFloatDomMoveDragTransform(
     };
 }
 
-export function applyFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): void {
-    const data = floatDomParam.data;
-    if (!data || typeof data !== 'object') {
-        return;
+export function applyFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): boolean | undefined {
+    if (!isEmbedFloatDomData(floatDomParam)) {
+        return undefined;
     }
 
-    const embedData = data as {
-        version?: number;
-        embedId?: string;
-        resizeBehavior?: string;
-    };
-    if (embedData.version !== 1 || typeof embedData.embedId !== 'string') {
-        return;
-    }
-
+    const embedData = floatDomParam.data as { resizeBehavior?: string };
+    const keepRatio = embedData.resizeBehavior === 'aspect-ratio';
     rect.transformerConfig = {
         ...SHEET_EMBED_FLOAT_DOM_TRANSFORMER_CONFIG,
-        keepRatio: embedData.resizeBehavior === 'aspect-ratio',
+        keepRatio,
     };
+    return keepRatio;
 }
 
 export function applySheetChartTransformerConfig(rect: BaseObject): void {
     rect.transformerConfig = {
         ...rect.transformerConfig,
         ...SHEET_CHART_TRANSFORMER_CONFIG,
+        moveEnabled: rect.transformerConfig?.moveEnabled ?? SHEET_CHART_TRANSFORMER_CONFIG.moveEnabled,
+        resizeEnabled: rect.transformerConfig?.resizeEnabled ?? SHEET_CHART_TRANSFORMER_CONFIG.resizeEnabled,
     };
+}
+
+function applySheetFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): void {
+    let defaultKeepRatio = applyFloatDomTransformerConfig(rect, floatDomParam);
+    if (floatDomParam.drawingType === DrawingTypeEnum.DRAWING_CHART) {
+        applySheetChartTransformerConfig(rect);
+        defaultKeepRatio = SHEET_CHART_TRANSFORMER_CONFIG.keepRatio;
+    }
+    if (defaultKeepRatio !== undefined) {
+        setDrawingDefaultKeepRatio(rect, defaultKeepRatio);
+    }
+    syncDrawingKeepRatio(rect, floatDomParam);
 }
 
 function isStage2RuntimeEmbedFloatDom(floatDomParam: Pick<IFloatDomData, 'data'>): boolean {
@@ -602,8 +621,8 @@ export function transformBound2DOMBound(posOfFloatObject: IBoundRectNoAngle, sce
     const { boundsOfViewArea: specBoundsOfViewArea, scrollDirectionResponse } = floatDomInfo || {};
     const { rowHeaderWidth, columnHeaderHeight } = skeleton;
     const boundsOfViewArea = {
-        top: skipBoundsOfViewArea ? 0 : columnHeaderHeight,
-        left: skipBoundsOfViewArea ? 0 : rowHeaderWidth,
+        top: skipBoundsOfViewArea ? 0 : columnHeaderHeight * scaleY,
+        left: skipBoundsOfViewArea ? 0 : rowHeaderWidth * scaleX,
     };
     if (specBoundsOfViewArea) {
         if (Tools.isDefine(boundsOfViewArea.top)) {
@@ -745,6 +764,14 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
     private _remove$ = new Subject<{ unitId: string; subUnitId: string; id: string }>();
     remove$ = this._remove$.asObservable();
+    private readonly _moveTransformConstraints = new Set<(drawing: ISheetDrawing, transform: ITransformState) => ITransformState>();
+
+    registerMoveTransformConstraint(constraint: (drawing: ISheetDrawing, transform: ITransformState) => ITransformState): IDisposable {
+        this._moveTransformConstraints.add(constraint);
+        return toDisposable(() => this._moveTransformConstraints.delete(constraint));
+    }
+
+    private readonly _floatDomMoveDisposables = new Map<string, IDisposable>();
     private readonly _renderObjectFactories = new Map<DrawingTypeEnum, SheetFloatDomRenderObjectFactory[]>();
 
     constructor(
@@ -763,6 +790,32 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         this._deleteListener();
         this._bindScrollEvent();
         this._bindEmbedFloatDragHandleEvent();
+        this.disposeWithMe(this._renderManagerService.disposed$.subscribe((unitId) => {
+            for (const info of Array.from(this._domLayerInfoMap.values())) {
+                if (info.unitId === unitId) {
+                    this._removeDom(info.id);
+                }
+            }
+        }));
+        this.disposeWithMe(this._univerInstanceService.unitDisposed$.subscribe((unit) => {
+            for (const info of Array.from(this._domLayerInfoMap.values())) {
+                if (info.unitId === unit.getUnitId()) {
+                    this._removeDom(info.id);
+                }
+            }
+        }));
+    }
+
+    override dispose(): void {
+        this._moveTransformConstraints.clear();
+        for (const id of Array.from(this._domLayerInfoMap.keys())) {
+            this._removeDom(id);
+        }
+        this._renderObjectFactories.clear();
+        this._transformChange$.complete();
+        this._add$.complete();
+        this._remove$.complete();
+        super.dispose();
     }
 
     /**
@@ -801,14 +854,31 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         return factory?.(context) ?? new Rect(context.key, context.config);
     }
 
+    private _forwardWheelToCanvas(canvas: HTMLCanvasElement, event: WheelEvent): void {
+        // Cancel the native default only when the host canvas consumed the forwarded event.
+        if (!canvas.dispatchEvent(new WheelEvent(event.type, event))) {
+            event.preventDefault();
+        }
+    }
+
     private _bindScrollEvent() {
-        this._lifecycleService.lifecycle$.pipe(filter((s) => s === LifecycleStages.Rendered), take(1)).subscribe(() => {
+        this.disposeWithMe(this._lifecycleService.lifecycle$.pipe(filter((s) => s === LifecycleStages.Rendered), take(1)).subscribe(() => {
             this._scrollUpdateListener();
-        });
+        }));
     }
 
     getFloatDomInfo(id: string) {
         return this._domLayerInfoMap.get(id);
+    }
+
+    updateFloatDomEventOptions(id: string, eventOptions: IFloatDom['eventOptions']): void {
+        const info = this._domLayerInfoMap.get(id);
+        if (!info?.floatDomConfig) {
+            return;
+        }
+        // Remounts use this cached configuration rather than the current UI layer.
+        info.floatDomConfig = { ...info.floatDomConfig, eventOptions };
+        this._canvasFloatDomService.updateFloatDom(id, { eventOptions });
     }
 
     getFloatDomsBySubUnitId(unitId: string, subUnitId: string) {
@@ -850,7 +920,20 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             return;
         }
 
-        const { scene, transformer } = renderObject;
+        this._floatDomMoveDisposables.get(info.id)?.dispose();
+        const { scene, transformer, canvas } = renderObject;
+        const isCurrentHost = () => this._domLayerInfoMap.get(info.id) === info &&
+            this._getSceneAndTransformerByDrawingSearch(info.unitId)?.scene === scene &&
+            this._univerInstanceService.getUnit<Workbook>(info.unitId, UniverInstanceType.UNIVER_SHEET)?.getActiveSheet().getSheetId() === info.subUnitId;
+        const isChartSheet = this._univerInstanceService.getUnit<Workbook>(info.unitId, UniverInstanceType.UNIVER_SHEET)
+            ?.getSheetBySheetId(info.subUnitId)
+            ?.getConfig()
+            .type === SheetTypes.CHART;
+        const toScenePoint = (point: { clientX: number; clientY: number }) => {
+            const bounds = canvas.getBoundingClientRect();
+            return scene.getMainViewport().transformVector2SceneCoord(Vector2.FromArray([point.clientX - bounds.left, point.clientY - bounds.top]));
+        };
+        const startPoint = isChartSheet ? toScenePoint({ clientX: dragState.startClientX, clientY: dragState.startClientY }) : undefined;
         if (info.rect.oKey) {
             transformer.clearControlByIds([info.rect.oKey]);
             scene.getTransformer()?.clearSelectedObjects();
@@ -861,18 +944,35 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                 return;
             }
 
+            if (!isCurrentHost()) {
+                return;
+            }
             pointerEvent.preventDefault();
-            const nextTransform = resolveFloatDomMoveDragTransform(dragState, pointerEvent, scene);
-            info.rect.transformByState(nextTransform as ITransformState);
+            const point = startPoint && toScenePoint(pointerEvent);
+            const nextTransform = point && startPoint
+                ? { left: dragState.startLeft + point.x - startPoint.x, top: dragState.startTop + point.y - startPoint.y }
+                : resolveFloatDomMoveDragTransform(dragState, pointerEvent, scene);
+            const drawing = this._sheetDrawingService.getDrawingByParam({ unitId: info.unitId, subUnitId: info.subUnitId, drawingId: info.id });
+            if (drawing?.anchorType === SheetDrawingAnchorType.None) {
+                const next = { ...drawing, transform: { ...drawing.transform, ...nextTransform } };
+                let transform = applySheetDrawingPlacement(drawing, getSheetDrawingPlacement(next)).transform as ITransformState;
+                for (const constraint of this._moveTransformConstraints) {
+                    transform = constraint(drawing, transform);
+                }
+                info.rect.transformByState(transform);
+            } else {
+                info.rect.transformByState(nextTransform as ITransformState);
+            }
         };
         const handlePointerUp = (pointerEvent: PointerEvent) => {
             if (dragState.pointerId != null && pointerEvent.pointerId !== dragState.pointerId) {
                 return;
             }
 
-            window.removeEventListener('pointermove', handlePointerMove, true);
-            window.removeEventListener('pointerup', handlePointerUp, true);
-            window.removeEventListener('pointercancel', handlePointerCancel, true);
+            cleanupDrag();
+            if (!isCurrentHost()) {
+                return;
+            }
 
             pointerEvent.preventDefault();
             if (info.rect.left !== dragState.startLeft || info.rect.top !== dragState.startTop) {
@@ -887,9 +987,10 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                 return;
             }
 
-            window.removeEventListener('pointermove', handlePointerMove, true);
-            window.removeEventListener('pointerup', handlePointerUp, true);
-            window.removeEventListener('pointercancel', handlePointerCancel, true);
+            cleanupDrag();
+            if (!isCurrentHost()) {
+                return;
+            }
             info.rect.transformByState({
                 left: dragState.startLeft,
                 top: dragState.startTop,
@@ -899,6 +1000,13 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             }
         };
 
+        const cleanupDrag = () => {
+            this._floatDomMoveDisposables.delete(info.id);
+            window.removeEventListener('pointermove', handlePointerMove, true);
+            window.removeEventListener('pointerup', handlePointerUp, true);
+            window.removeEventListener('pointercancel', handlePointerCancel, true);
+        };
+        this._floatDomMoveDisposables.set(info.id, { dispose: cleanupDrag });
         window.addEventListener('pointermove', handlePointerMove, true);
         window.addEventListener('pointerup', handlePointerUp, true);
         window.addEventListener('pointercancel', handlePointerCancel, true);
@@ -911,7 +1019,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             subUnitId: info.subUnitId,
             drawingId: info.id,
         }) as ISheetDrawing | undefined;
-        if (!skeletonParam || !drawing?.transform) {
+        if (!drawing?.transform || this._domLayerInfoMap.get(info.id) !== info) {
             return;
         }
 
@@ -927,9 +1035,19 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             skewX: info.rect.skewX,
             skewY: info.rect.skewY,
         } as ITransformState;
-        const sheetTransform = transformToDrawingPosition(transform, skeletonParam.skeleton);
+        if (drawing.anchorType === SheetDrawingAnchorType.None) {
+            const next = { ...drawing, transform };
+            this._commandService.syncExecuteCommand<ISetDrawingCommandParams>(SetSheetDrawingCommand.id, {
+                unitId: info.unitId,
+                drawings: [applySheetDrawingPlacement(drawing, getSheetDrawingPlacement(next))],
+            });
+            return;
+        }
+        if (!skeletonParam) {
+            return;
+        }
         const axisAlignSheetTransform = transformToAxisAlignPosition(transform, skeletonParam.skeleton);
-        if (!sheetTransform || !axisAlignSheetTransform) {
+        if (!axisAlignSheetTransform) {
             return;
         }
 
@@ -938,7 +1056,6 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             drawings: [{
                 ...drawing,
                 transform,
-                sheetTransform,
                 axisAlignSheetTransform,
             }],
         });
@@ -994,13 +1111,13 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
         const previewObjectKey = this._getFloatDomPreviewObjectKey(rectShapeKey);
         const existingPreviewObject = scene.getObject(previewObjectKey);
-        if (existingPreviewObject instanceof RenderImage) {
+        if (existingPreviewObject instanceof Image) {
             existingPreviewObject.changeSource(preview.image);
             this._syncPreviewObjectTransform(existingPreviewObject, rect);
             return existingPreviewObject;
         }
 
-        const previewObject = new RenderImage(previewObjectKey, {
+        const previewObject = new Image(previewObjectKey, {
             left: rect.left,
             top: rect.top,
             width: rect.width,
@@ -1162,13 +1279,10 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         return drawingIndex < 0 ? drawingOrder.length - 1 : drawingIndex;
     }
 
-    // eslint-disable-next-line max-lines-per-function
     private _drawingAddListener() {
         this.disposeWithMe(
 
-            // eslint-disable-next-line max-lines-per-function
             this._drawingManagerService.add$.subscribe((params: IDrawingSearch[]) => {
-                // eslint-disable-next-line max-lines-per-function
                 (params).forEach((param) => {
                     const { unitId, subUnitId, drawingId } = param;
                     const target = getSheetCommandTarget(this._univerInstanceService, { unitId, subUnitId });
@@ -1186,7 +1300,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                     }
 
                     const skeleton = this._renderManagerService.getRenderUnitById(unitId)?.with(SheetSkeletonManagerService).getSkeletonParam(subUnitId);
-                    if (!skeleton) {
+                    if (!skeleton && (target.worksheet.getConfig().type !== SheetTypes.CHART || (floatDomParam as ISheetFloatDom).anchorType !== SheetDrawingAnchorType.None)) {
                         return;
                     }
 
@@ -1224,10 +1338,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
                     if (rectShape != null) {
                         this._removeTopLevelDuplicateIfGrouped(scene, rectShapeKey, rectShape);
-                        applyFloatDomTransformerConfig(rectShape, floatDomParam);
-                        if (drawingType === DrawingTypeEnum.DRAWING_CHART) {
-                            applySheetChartTransformerConfig(rectShape);
-                        }
+                        applySheetFloatDomTransformerConfig(rectShape, floatDomParam);
                         rectShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
                         this._syncFloatDomRect(drawingId, rectShape);
                         if (shouldUseFloatDomPreviewObject(floatDomParam)) {
@@ -1244,6 +1355,11 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         top,
                         width,
                         height,
+                        angle,
+                        flipX,
+                        flipY,
+                        skewX,
+                        skewY,
                         zIndex: this._getDrawingZIndex(unitId, subUnitId, drawingId),
                     };
 
@@ -1272,10 +1388,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         drawingType,
                         data,
                     });
-                    applyFloatDomTransformerConfig(rect, floatDomParam);
-                    if (isChart) {
-                        applySheetChartTransformerConfig(rect);
-                    }
+                    applySheetFloatDomTransformerConfig(rect, floatDomParam);
 
                     if (isChart) {
                         rect.objectType = ObjectType.CHART;
@@ -1306,7 +1419,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         });
                         previewSubscription && disposableCollection.add(previewSubscription);
                     }
-                    const initPosition = calcSheetFloatDomPosition(rect, renderObject.renderUnit.scene, skeleton.skeleton, target.worksheet);
+                    const initPosition = this._calculateFloatDomPosition(rect, renderObject.renderUnit.scene, target.worksheet, skeleton?.skeleton);
                     const position$ = new BehaviorSubject<IFloatDomLayout>(initPosition);
 
                     const domId = `${SHEET_FLOAT_DOM_PREFIX}${generateRandomId(6)}`;
@@ -1314,14 +1427,15 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                     const shouldSyncEmbedRuntimeStage = isEmbedFloatDomData(floatDomParam);
                     let info: ICanvasFloatDomInfo | undefined;
                     const handleRuntimeStageEnter = (stage: ICanvasFloatDomInfo['runtimeStage']) => {
-                        if (info) {
-                            info.runtimeStage = stage;
-                            info.runtimeMounted = shouldAutoMountRuntime || stage === 'stage2';
-                            if (shouldUpdateFloatDomLayerOnRuntimeStageChange(floatDomParam)) {
-                                this._canvasFloatDomService.updateFloatDom(drawingId, {
-                                    eventPassThrough: shouldPassThroughFloatDomRuntimeEvents(floatDomParam, stage),
-                                });
-                            }
+                        if (!info || this._domLayerInfoMap.get(drawingId) !== info) {
+                            return;
+                        }
+                        info.runtimeStage = stage;
+                        info.runtimeMounted = shouldAutoMountRuntime || stage === 'stage2';
+                        if (shouldUpdateFloatDomLayerOnRuntimeStageChange(floatDomParam)) {
+                            this._canvasFloatDomService.updateFloatDom(drawingId, {
+                                eventPassThrough: shouldPassThroughFloatDomRuntimeEvents(floatDomParam, stage),
+                            });
                         }
                         const currentRenderObject = this._getSceneAndTransformerByDrawingSearch(unitId);
                         syncFloatDomHostSelectionOnStageEnter(stage, currentRenderObject, rect);
@@ -1332,6 +1446,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         domId,
                         componentKey: floatDomParam.componentKey,
                         eventPassThrough: shouldPassThroughFloatDomRuntimeEvents(floatDomParam, 'inactive'),
+                        preventBrowserZoom: true,
                         preserveOnFocusChange: shouldPreserveFloatDomOnFocusChange(floatDomParam),
                         onPointerDown: (evt) => {
                             if (shouldForwardSheetHostedEmbedFloatDomEvent(floatDomParam, evt)) {
@@ -1350,7 +1465,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         },
                         onWheel: (evt: WheelEvent) => {
                             if (shouldForwardSheetHostedEmbedFloatDomEvent(floatDomParam, evt)) {
-                                canvas.dispatchEvent(new WheelEvent(evt.type, evt));
+                                this._forwardWheelToCanvas(canvas, evt);
                             }
                         },
                         data,
@@ -1455,7 +1570,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                     }
 
                     const listener = rect.onTransformChange$.subscribeEvent(() => {
-                        const newPosition = calcSheetFloatDomPosition(rect, renderObject.renderUnit.scene, skeleton.skeleton, target.worksheet);
+                        const newPosition = this._calculateFloatDomPosition(rect, renderObject.renderUnit.scene, target.worksheet, skeleton?.skeleton);
                         position$.next(
                             newPosition
                         );
@@ -1471,7 +1586,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         }
                     });
                     listener && disposableCollection.add(listener);
-                    this._bindFloatDomScroll(disposableCollection, info, renderObject.renderUnit.scene, skeleton.skeleton, target.worksheet);
+                    this._bindFloatDomScroll(disposableCollection, info, renderObject.renderUnit.scene, skeleton?.skeleton, target.worksheet);
                     this._domLayerInfoMap.set(drawingId, info);
                 });
             })
@@ -1508,13 +1623,13 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                 .map((info) => info.id);
             const target = getSheetCommandTarget(this._univerInstanceService, { unitId, subUnitId });
             const skeleton = this._renderManagerService.getRenderUnitById(unitId)?.with(SheetSkeletonManagerService).getSkeletonParam(subUnitId);
-            if (!renderObject || !target || !skeleton) {
+            if (!renderObject || !target || (!skeleton && target.worksheet.getConfig().type !== SheetTypes.CHART)) {
                 return;
             }
             ids.forEach((id) => {
                 const floatDomInfo = this._domLayerInfoMap.get(id);
                 if (floatDomInfo) {
-                    const position = calcSheetFloatDomPosition(floatDomInfo.rect, renderObject.renderUnit.scene, skeleton.skeleton, target.worksheet, floatDomInfo);
+                    const position = this._calculateFloatDomPosition(floatDomInfo.rect, renderObject.renderUnit.scene, target.worksheet, skeleton?.skeleton, floatDomInfo);
                     floatDomInfo.position$.next(position);
                 }
             });
@@ -1559,7 +1674,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         disposableCollection: DisposableCollection,
         info: ICanvasFloatDomInfo,
         scene: Scene,
-        skeleton: SpreadsheetSkeleton,
+        skeleton: SpreadsheetSkeleton | undefined,
         worksheet: Worksheet
     ): void {
         const viewport = scene.getViewport(SHEET_VIEWPORT_KEY.VIEW_MAIN);
@@ -1567,9 +1682,45 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             return;
         }
 
-        disposableCollection.add(fromEventSubject(viewport.onScrollAfter$).subscribe(() => {
-            info.position$.next(calcSheetFloatDomPosition(info.rect, scene, skeleton, worksheet, info));
-        }));
+        const updatePosition = () => {
+            if (this._domLayerInfoMap.get(info.id) !== info) {
+                return;
+            }
+            info.position$.next(this._calculateFloatDomPosition(info.rect, scene, worksheet, skeleton, info));
+        };
+        disposableCollection.add(fromEventSubject(viewport.onScrollAfter$).subscribe(updatePosition));
+        if (worksheet.getConfig().type === SheetTypes.CHART) {
+            disposableCollection.add(scene.onTransformChange$.subscribeEvent(updatePosition));
+            disposableCollection.add(viewport.onResized$.subscribe(updatePosition));
+        }
+    }
+
+    private _calculateFloatDomPosition(
+        rect: BaseObject,
+        scene: Scene,
+        worksheet: Worksheet,
+        skeleton?: SpreadsheetSkeleton,
+        info?: ICanvasFloatDomInfo
+    ): IFloatDomLayout {
+        if (skeleton) {
+            return calcSheetFloatDomPosition(rect, scene, skeleton, worksheet, info);
+        }
+        const viewport = scene.getMainViewport();
+        const center = viewport.getAbsoluteVector(Vector2.FromArray([rect.left + rect.width / 2, rect.top + rect.height / 2]));
+        const { scaleX, scaleY, angle } = scene.transform.decompose();
+        const width = rect.width * scaleX;
+        const height = rect.height * scaleY;
+        // FloatDom rotates its wrapper around the center, so its extents must stay unrotated.
+        return {
+            startX: center.x - width / 2,
+            startY: center.y - height / 2,
+            endX: center.x + width / 2,
+            endY: center.y + height / 2,
+            width,
+            height,
+            rotate: rect.angle + angle,
+            absolute: { left: false, top: false },
+        };
     }
 
     updateFloatDomProps(unitId: string, subUnitId: string, id: string, props: Record<string, any>) {
@@ -1775,7 +1926,6 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             drawingId: id,
             drawingType: layer.type || DrawingTypeEnum.DRAWING_DOM,
             componentKey,
-            sheetTransform,
             transform: {
                 left: initPosition.startX,
                 top: initPosition.startY,
@@ -1805,6 +1955,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             return;
         }
         const { unitId, subUnitId } = info;
+        this._floatDomMoveDisposables.get(id)?.dispose();
         this._domLayerInfoMap.delete(id);
 
         info.dispose.dispose();
@@ -1862,6 +2013,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         const scene = renderObject.scene;
         const { scaleX } = scene.getAncestorScale();
         const domPosFromRange = calcDomPositionByAnchor(rangePosition, domAnchor, scaleX);
+        const locks = this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId: id })?.locks;
 
         const sheetDrawingParam: ISheetFloatDom = {
             unitId,
@@ -1869,7 +2021,6 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             drawingId: id,
             drawingType: config.type || DrawingTypeEnum.DRAWING_DOM,
             componentKey,
-            sheetTransform,
             axisAlignSheetTransform: sheetTransform,
             transform: {
                 left: domPosFromRange.startX,
@@ -1879,6 +2030,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             } as ITransformState,
             data,
             allowTransform,
+            locks,
         };
 
         {
@@ -1936,9 +2088,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
             if (rectShape != null) {
                 this._removeTopLevelDuplicateIfGrouped(scene, rectShapeKey, rectShape);
-                if (drawingType === DrawingTypeEnum.DRAWING_CHART) {
-                    applySheetChartTransformerConfig(rectShape);
-                }
+                applySheetFloatDomTransformerConfig(rectShape, floatDomParam);
                 rectShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
                 this._syncFloatDomRect(drawingId, rectShape);
                 return;
@@ -1980,8 +2130,8 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
             if (isChart) {
                 domRect.setObjectType(ObjectType.CHART);
-                applySheetChartTransformerConfig(domRect);
             }
+            applySheetFloatDomTransformerConfig(domRect, floatDomParam);
 
             scene.addObject(domRect, DRAWING_OBJECT_LAYER_INDEX);
             if (floatDomParam.allowTransform !== false) {
@@ -1992,24 +2142,14 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             }
             const disposableCollection = new DisposableCollection();
 
-            const viewMain = scene.getMainViewport();
-            const { rowHeaderWidth, columnHeaderHeight } = skeletonParam.skeleton;
-
-            const boundsOfViewArea: IBoundRectNoAngle = {
-                top: columnHeaderHeight,
-                left: rowHeaderWidth,
-                bottom: viewMain.bottom,
-                right: viewMain.right,
-            };
-
             const floatDomInfo = {
                 dispose: disposableCollection,
                 rect: domRect,
-                boundsOfViewArea,
                 domAnchor,
                 unitId,
                 subUnitId,
                 id: drawingId,
+                runtimeMetadata: { componentKey, data, allowTransform },
             } as unknown as ICanvasFloatDomInfo;
 
             const initedPosition = calcSheetFloatDomPosition(domRect, renderObject.renderUnit.scene, skeletonParam.skeleton, target.worksheet, floatDomInfo);
@@ -2020,12 +2160,13 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             let floatDomCfg: IFloatDom = {
                 position$,
                 id: drawingId,
+                preventBrowserZoom: true,
                 componentKey: floatDomParam.componentKey,
                 onPointerDown: () => { },
                 onPointerMove: () => { },
                 onPointerUp: () => { },
                 onWheel: (evt: WheelEvent) => {
-                    canvas.dispatchEvent(new WheelEvent(evt.type, evt));
+                    this._forwardWheelToCanvas(canvas, evt);
                 },
                 data,
                 unitId,
@@ -2140,7 +2281,6 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             drawingId: id,
             drawingType: config.type || DrawingTypeEnum.DRAWING_DOM,
             componentKey,
-            sheetTransform,
             axisAlignSheetTransform: sheetTransform,
             transform: {
                 left: headerCellPosition.startX,
@@ -2253,6 +2393,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                 boundsOfViewArea,
                 domAnchor: domLayoutParam,
                 scrollDirectionResponse: ScrollDirectionResponse.HORIZONTAL,
+                runtimeMetadata: { componentKey, data, allowTransform },
             } as unknown as ICanvasFloatDomInfo;
 
             const initedPosition = calcSheetFloatDomPosition(domRect, renderObject.renderUnit.scene, skeleton.skeleton, target.worksheet, floatDomInfo);
@@ -2262,12 +2403,13 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             let floatDomCfg: IFloatDom = {
                 position$,
                 id: drawingId,
+                preventBrowserZoom: true,
                 componentKey: floatDomParam.componentKey,
                 onPointerDown: () => { },
                 onPointerMove: () => { },
                 onPointerUp: () => { },
                 onWheel: (evt: WheelEvent) => {
-                    canvas.dispatchEvent(new WheelEvent(evt.type, evt));
+                    this._forwardWheelToCanvas(canvas, evt);
                 },
                 data,
                 unitId,

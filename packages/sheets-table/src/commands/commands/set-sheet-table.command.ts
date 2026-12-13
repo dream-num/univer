@@ -57,7 +57,7 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
             return false;
         }
 
-        const { unitId, tableId, name, updateRange, rowColOperation, theme, filterButtons } = params;
+        const { unitId, tableId, name, updateRange, rowColOperation, theme, filterButtons, options } = params;
         const tableManager = accessor.get(TableManager);
         const table = tableManager.getTableById(unitId, tableId);
 
@@ -126,17 +126,16 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
                 columns: Object.fromEntries(entries),
             };
         }
-        const localeService = accessor.get(LocaleService);
-        const existingNamesSet = getExistingNamesSet(unitId, {
-            univerInstanceService: accessor.get(IUniverInstanceService),
-            tableManager,
-            definedNamesService: accessor.get(IDefinedNamesService),
-        });
-
         if (name) {
+            const existingNamesSet = getExistingNamesSet(unitId, {
+                univerInstanceService: accessor.get(IUniverInstanceService),
+                tableManager,
+                definedNamesService: accessor.get(IDefinedNamesService),
+            });
             const tableNameValidation = validateSheetTableName(name, existingNamesSet);
             if (!tableNameValidation.valid) {
                 const logService = accessor.get(ILogService);
+                const localeService = accessor.get(LocaleService);
                 logService.warn(localeService.t<LocaleKey>('sheets-table.tableNameError'));
                 return false;
             }
@@ -152,14 +151,29 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
                 index: rowColOperation.index,
                 count: rowColOperation.count,
             };
-            newTableConfig.rowColOperation = rowColOperation;
+            newTableConfig.rowColOperation = { ...rowColOperation };
+            if (rowColOperation.rowColType === 'column') {
+                const { index, count, columnsJson } = rowColOperation;
+                if (rowColOperation.operationType === IRangeOperationTypeEnum.Insert) {
+                    newTableConfig.rowColOperation.columnsJson = tableManager.createInsertedColumns(table, count, columnsJson);
+                } else {
+                    const first = index - table.getRange().startColumn;
+                    oldTableConfig.rowColOperation.columnsJson = table.getTableInfo().columns.slice(first, first + count);
+                }
+            }
         }
 
         if (updateRange) {
-            oldTableConfig.updateRange = {
-                newRange: table.getRange(),
-            };
+            oldTableConfig.updateRange = { newRange: table.getRange() };
             newTableConfig.updateRange = updateRange;
+        }
+
+        if (options) {
+            oldTableConfig.options = {
+                ...(options.showHeader !== undefined && { showHeader: table.isShowHeader() }),
+                ...(options.showFooter !== undefined && { showFooter: table.isShowFooter() }),
+            };
+            newTableConfig.options = options;
         }
 
         if (theme) {

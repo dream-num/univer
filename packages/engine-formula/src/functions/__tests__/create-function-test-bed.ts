@@ -17,7 +17,6 @@
 /* eslint-disable max-lines-per-function */
 
 import type { Dependency, IWorkbookData, Workbook } from '@univerjs/core';
-import type { ISheetData } from '../../basics/common';
 import {
     CellValueType,
     ILogService,
@@ -31,6 +30,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { ISheetData } from '../../basics/common';
 import { Lexer } from '../../engine/analysis/lexer';
 import { LexerTreeBuilder } from '../../engine/analysis/lexer-tree-builder';
 import { AstTreeBuilder } from '../../engine/analysis/parser';
@@ -54,6 +54,8 @@ import {
     IFormulaExternalReferenceDataLoader,
     NoopFormulaExternalReferenceDataLoader,
 } from '../../services/external-reference-data-loader.service';
+import { FormulaCacheService } from '../../services/formula-cache.service';
+import { FormulaResultService } from '../../services/formula-result.service';
 import { FunctionService, IFunctionService } from '../../services/function.service';
 import { HyperlinkEngineFormulaService, IHyperlinkEngineFormulaService } from '../../services/hyperlink-engine-formula.service';
 import { IOtherFormulaManagerService, OtherFormulaManagerService } from '../../services/other-formula-manager.service';
@@ -61,8 +63,10 @@ import { FormulaRuntimeService, IFormulaRuntimeService } from '../../services/ru
 import { ISheetRowFilteredService, SheetRowFilteredService } from '../../services/sheet-row-filtered.service';
 import { ISuperTableService, SuperTableService } from '../../services/super-table.service';
 import { FormulaUnitReferenceResolver, IFormulaUnitReferenceResolver } from '../../services/unit-reference-resolver.service';
+import { FUNCTION_NAMES_META } from '../meta/function-names';
+import { Minus } from '../meta/minus';
 
-const getTestWorkbookData = (): IWorkbookData => {
+export const getFunctionTestWorkbookData = (): IWorkbookData => {
     return {
         id: 'test',
         appVersion: '3.0.0-alpha',
@@ -176,8 +180,10 @@ export function createFunctionTestBed(workbookData?: IWorkbookData, dependencies
 
         override onStarting(): void {
             const injector = this._injector;
+            injector.add([FormulaResultService, { useValue: { applyResult: async () => {}, applyTreeResult: async () => {} } } as never]);
             injector.add([ICalculateFormulaService, { useClass: CalculateFormulaService }]);
             injector.add([Lexer]);
+            injector.add([FormulaCacheService]);
             injector.add([LexerTreeBuilder]);
 
             injector.add([IFormulaCurrentConfigService, { useClass: FormulaCurrentConfigService }]);
@@ -212,13 +218,15 @@ export function createFunctionTestBed(workbookData?: IWorkbookData, dependencies
     }
 
     univer.registerPlugin(TestPlugin);
-    const sheet = univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData || getTestWorkbookData());
+    const sheet = univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData || getFunctionTestWorkbookData());
 
     const univerInstanceService = get(IUniverInstanceService);
     univerInstanceService.focusUnit('test');
 
     const logService = get(ILogService);
     logService.setLogLevel(LogLevel.SILENT); // change this to `true` to debug tests via logs
+
+    get(IFunctionService).registerExecutors(injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS));
 
     const sheetData: ISheetData = {};
     const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;

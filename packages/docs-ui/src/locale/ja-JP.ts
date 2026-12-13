@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'ドキュメントをレイアウトしています…',
             updating: 'レイアウトを更新しています…',
             editedProgress: '編集後のドキュメントをレイアウトしています…',
+            resolvingPagination: '改ページ位置を調整しています…',
+            updatingPages: 'ページを更新しています…',
             recovering: 'ドキュメントのレイアウトを復元しています…',
         },
         toolbar: {

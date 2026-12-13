@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'در حال صفحه‌آرایی سند…',
             updating: 'در حال به‌روزرسانی صفحه‌آرایی…',
             editedProgress: 'در حال صفحه‌آرایی سند ویرایش‌شده…',
+            resolvingPagination: 'در حال تنظیم صفحه‌بندی…',
+            updatingPages: 'در حال به‌روزرسانی صفحه‌ها…',
             recovering: 'در حال بازیابی صفحه‌آرایی سند…',
         },
         toolbar: {

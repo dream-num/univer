@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'S’està maquetant el document…',
             updating: 'S’està actualitzant la maquetació…',
             editedProgress: 'S’està maquetant el document modificat…',
+            resolvingPagination: 'S’està ajustant la paginació…',
+            updatingPages: 'S’estan actualitzant les pàgines…',
             recovering: 'S’està restaurant el disseny del document…',
         },
         toolbar: {

@@ -109,6 +109,8 @@ const locale = {
             progress: 'Laying out document…',
             updating: 'Updating layout…',
             editedProgress: 'Laying out edited document…',
+            resolvingPagination: 'Finalizing pagination…',
+            updatingPages: 'Updating pages…',
             recovering: 'Restoring document layout…',
         },
         toolbar: {

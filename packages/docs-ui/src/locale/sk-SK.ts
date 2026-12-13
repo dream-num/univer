@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'Rozkladá sa dokument…',
             updating: 'Aktualizuje sa rozloženie…',
             editedProgress: 'Upravuje sa rozloženie zmeneného dokumentu…',
+            resolvingPagination: 'Upravuje sa stránkovanie…',
+            updatingPages: 'Aktualizujú sa strany…',
             recovering: 'Obnovuje sa rozloženie dokumentu…',
         },
         toolbar: {

@@ -232,7 +232,10 @@ describe('FDocument in Node', () => {
             paragraphs: [{ startIndex: 2, paragraphId: 'body' }],
             customBlocks: [{ startIndex: 1, blockId: 'marker', noteType: type, noteId: '1' }],
             customRanges: [{
-                rangeId: 'ref', startIndex: 0, endIndex: 0, wholeEntity: true,
+                rangeId: 'ref',
+                startIndex: 0,
+                endIndex: 0,
+                wholeEntity: true,
                 rangeType: type === 'footnote' ? CustomRangeType.FOOTNOTE : CustomRangeType.ENDNOTE,
                 properties: { noteId },
             }],
@@ -243,7 +246,9 @@ describe('FDocument in Node', () => {
             const block = body.customBlocks!.pop()!;
             body.dataStream = '\uFFFCA\r\n';
             body.revisions!.pending = {
-                kind: 'delete', author: { name: 'Bob' }, at: { offset: 2, bias: 'left' },
+                kind: 'delete',
+                author: { name: 'Bob' },
+                at: { offset: 2, bias: 'left' },
                 fragment: { dataStream: '\b', customBlocks: [{ ...block, startIndex: 0 }] },
             };
         } else if (mode === 'removed') {
@@ -251,7 +256,9 @@ describe('FDocument in Node', () => {
                 dataStream: 'A\r\n',
                 paragraphs: [{ startIndex: 1, paragraphId: 'body' }],
                 revisions: { ref: {
-                    kind: 'delete', author: { name: 'Alice' }, at: { offset: 0, bias: 'left' },
+                    kind: 'delete',
+                    author: { name: 'Alice' },
+                    at: { offset: 0, bias: 'left' },
                     fragment: { dataStream: '\uFFFC', customRanges: data.body!.customRanges },
                 } },
             };

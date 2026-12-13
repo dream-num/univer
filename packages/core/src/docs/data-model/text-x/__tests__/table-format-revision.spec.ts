@@ -99,6 +99,23 @@ describe('reviewing Word tables', () => {
         expect(() => projectRemovedTableCell(original, positions, inner.rows[0].cells[0])).toThrow('Missing revised table cell');
     });
 
+    it('fits a restored Word span between omitted columns without consuming the next cell', () => {
+        const body = bodyFor(stream([['A', 'B'], ['C', 'D'], ['E', 'F', 'G', 'H']]));
+        const positions = getTableFormatPositions(body, 't')!;
+        const original = table([[{}, { columnSpan: 3 }], [{ columnSpan: 2 }, {}], [{}, {}, {}, {}]], [10, 20, 30, 40]);
+        const row = original.tableRows[1];
+        row.gridBefore = 1;
+        row.gridAfter = 1;
+
+        const result = projectRemovedTableCell(original, positions, positions.rows[0].cells[1])!;
+        expect(result.tableRows[0].tableCells).toEqual([{ columnSpan: 4 }]);
+        expect(result.tableRows[1]).toMatchObject({ gridBefore: 1, gridAfter: 1, tableCells: [{ columnSpan: 1 }, {}] });
+        expect(row.tableCells[0].columnSpan).toBe(2);
+
+        row.gridAfter = 2;
+        expect(() => projectRemovedTableCell(original, positions, positions.rows[0].cells[1])).toThrow('Invalid revised cell span');
+    });
+
     it.each(['empty', 'comment', 'peer deletion'] as const)('preserves independently anchored content beside a deleted cell control (%s)', (neighbor) => {
         const body = bodyFor(stream([['delete', '', 'keep']]));
         const [first, second] = getTableFormatPositions(body, 't')!.rows[0].cells;

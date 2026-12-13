@@ -242,6 +242,49 @@ describe('tracked table formatting', () => {
         }
     });
 
+    it('can accept a cell deletion after accepting the grid and rejecting a span in another row', () => {
+        const source = tableDocument();
+        const body = source.body!;
+        const table = source.tableSource!.t;
+        const rows = ['ABC', 'DEF'].map((text) => T.TABLE_ROW_START + [...text].map((c) =>
+            `${T.TABLE_CELL_START + c}\r\n${T.TABLE_CELL_END}`).join('') + T.TABLE_ROW_END);
+        const stream = T.TABLE_START + rows.join('') + T.TABLE_END;
+        body.dataStream = `${stream}\r\n`;
+        body.tables![0].endIndex = stream.length;
+        const separators = [...body.dataStream].flatMap((c, i) => c === '\r' ? [i] : []);
+        body.paragraphs = separators.map((startIndex) => ({ startIndex, paragraphId: `p-${startIndex}` }));
+        body.sectionBreaks = separators.map((i) => ({ startIndex: i + 1, sectionId: `s-${i}` }));
+        const columns = (count: number) => Array.from({ length: count }, () => structuredClone(table.tableColumns[0]));
+        table.tableColumns = columns(4);
+        const { trHeight } = table.tableRows[0];
+        table.tableRows = [
+            { trHeight, tableCells: [{}, {}, { columnSpan: 2 }] },
+            { trHeight, tableCells: [{ columnSpan: 2 }, {}, {}] },
+        ];
+        const imported = { author: editor, source: { part: 'word/document.xml' }, tableId: 't' };
+        const spans = (start: number) => [{ start, end: start + 1 }];
+        body.revisions = {
+            grid: { ...imported, kind: 'format', target: 'tableGrid', spans: spans(0), properties: [{ key: 'tableColumns', before: columns(5), after: columns(4) }] },
+            span: { ...imported, kind: 'format', target: 'tableCell', spans: spans(stream.indexOf('E') - 1), properties: [{ key: 'columnSpan', before: 2 }] },
+            cell: { kind: 'deleteTableCell', author: editor, tableCell: { tableId: 't' }, spans: spans(stream.indexOf('B') - 1) },
+        };
+        const bed = createTestBed(source);
+        try {
+            for (const revisionId of ['grid', 'span', 'cell']) {
+                const vote = { kind: 'decision', revisionId, decision: revisionId === 'span' ? 'reject' : 'accept', author: editor, date: '2026-12-07' } as const;
+                const actions = buildDocumentReviewActions(bed.doc, '', vote);
+                validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, editor.id);
+                bed.doc.apply(actions);
+            }
+            const result = bed.doc.getSnapshot().tableSource!.t;
+            expect(result.tableColumns.map((c) => c.size.width.v)).toEqual([200, 100, 100]);
+            expect(result.tableRows.map((r) => r.tableCells.map((c) => c.columnSpan ?? 1))).toEqual([[1, 2], [1, 1, 1]]);
+            expect(bed.doc.getBody()!.dataStream.replace(/[^A-F]/g, '')).toBe('ACDEF');
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it('preserves an omitted trailing column when rejecting split cells on a restored grid', () => {
         const size = (v: number) => ({ type: TableSizeType.SPECIFIED, width: { v } });
         const rows = ['ABC', 'DEF'].map((letters) => T.TABLE_ROW_START + [...letters].map((c) =>

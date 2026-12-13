@@ -135,6 +135,43 @@ export function getDeletedCellControlEffect(body: IDocumentBody, revision: IDocu
     ] };
 }
 
+function resolveReviewedRowCells(row: ITable['tableRows'][number], columns: ITableColumn[]) {
+    let x = row.gridBefore ?? 0;
+    const limit = columns.length - (row.gridAfter ?? 0);
+    let extraTracks = limit - x;
+    let remainingCells = 0;
+    for (const cell of row.tableCells) {
+        const span = cell.columnSpan ?? 1;
+        if (!Number.isSafeInteger(span) || span < 0) throw new Error('Invalid revised cell span.');
+        extraTracks -= span;
+        if (span > 0) remainingCells++;
+    }
+    if (remainingCells > limit - x) throw new Error('Invalid revised cell span.');
+    return row.tableCells.map((cell) => {
+        const start = x;
+        const span = cell.columnSpan ?? 1;
+        // A restored Word span may refer to a wider grid than the one accepted
+        // independently. Reserve a track for each remaining physical cell.
+        if (span > 0) remainingCells--;
+        x += Math.min(span, limit - start - remainingCells);
+        // After a grid revision is rejected, unmodified rows can refer to a cell that
+        // spans several restored tracks using only its preferred absolute width.
+        if (extraTracks > 0 && x === start + 1 && cell.tcWidthType === 'dxa' && cell.size?.type === TableSizeType.SPECIFIED) {
+            const preferred = cell.size.width.v;
+            let sum = columns[start].size?.width.v ?? 0;
+            for (let count = 1; count <= extraTracks && sum < preferred - 0.000001; count++) {
+                sum += columns[x + count - 1].size?.width.v ?? 0;
+                if (Math.abs(sum - preferred) < 0.000001) {
+                    x += count;
+                    extraTracks -= count;
+                    break;
+                }
+            }
+        }
+        return { cell, start, end: x };
+    });
+}
+
 /** Remove a retained Word cell, keeping grid lines that still separate cells in any row. */
 export function projectRemovedTableCell(table: ITable, positions: ITableFormatPositions, anchor: number): ITable | undefined {
     const rowIndex = positions.rows.findIndex((row) => row.cells.includes(anchor));
@@ -145,28 +182,7 @@ export function projectRemovedTableCell(table: ITable, positions: ITableFormatPo
     let reservedEdge = false;
     const surviving = table.tableRows.flatMap((row, index) => {
         if (row.tableCells.length !== positions.rows[index].cells.length) throw new Error('Invalid revised table row.');
-        let x = row.gridBefore ?? 0;
-        let extraTracks = columns.length - x - (row.gridAfter ?? 0) - row.tableCells.reduce((n, cell) => n + (cell.columnSpan ?? 1), 0);
-        const cells = row.tableCells.map((cell) => {
-            const start = x;
-            x += cell.columnSpan ?? 1;
-            // After a grid revision is rejected, unmodified rows can refer to a cell that
-            // spans several restored tracks using only its preferred absolute width.
-            if (extraTracks > 0 && x === start + 1 && cell.tcWidthType === 'dxa' && cell.size?.type === TableSizeType.SPECIFIED) {
-                const preferred = cell.size.width.v;
-                let sum = columns[start].size?.width.v ?? 0;
-                for (let count = 1; count <= extraTracks && sum < preferred - 0.000001; count++) {
-                    sum += columns[x + count - 1].size?.width.v ?? 0;
-                    if (Math.abs(sum - preferred) < 0.000001) {
-                        x += count;
-                        extraTracks -= count;
-                        break;
-                    }
-                }
-            }
-            if (x > columns.length) throw new Error('Invalid revised cell span.');
-            return { cell, start, end: x };
-        });
+        const cells = resolveReviewedRowCells(row, columns);
         if (index === rowIndex) {
             const [removed] = cells.splice(cellIndex, 1);
             if (!cells.length) return [];

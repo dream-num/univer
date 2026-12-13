@@ -15,8 +15,9 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { createIdentifier, Disposable } from '@univerjs/core';
+import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../types/comment-reaction';
+import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 
 export type ThreadCommentJSON = {
     id: string;
@@ -28,14 +29,21 @@ export type ThreadCommentJSON = {
 type Success = boolean;
 
 export interface IThreadCommentDataSource {
+    /** The collaboration server validates commenter ranges and derives their Docs decorations. */
+    readonly derivesDocumentCommentAnchors?: boolean;
+
     /**
      * handler for add-comment, throw error means fail and stop the process.
      */
     addComment: (comment: IThreadComment) => Promise<IThreadComment>;
+    /** Query this caller's reaction summary. Never persist the viewer-specific result in a shared snapshot. */
+    getCommentReactions?: (target: IThreadCommentReactionTarget) => Promise<IThreadCommentReactionResult>;
+    /** Set the authenticated caller's membership and return their updated summary. */
+    setCommentReaction?: (options: ISetThreadCommentReactionOptions) => Promise<IThreadCommentReactionResult>;
     /**
-     * handler for update-comment, throw error means fail and stop the process.
+     * Persist the full comment. The optional change set distinguishes a text-only edit from an explicit attachment replacement.
      */
-    updateComment: (comment: IThreadComment) => Promise<Success>;
+    updateComment: (comment: IThreadComment, changes?: Pick<IThreadComment, 'attachments'>) => Promise<Success>;
     resolveComment: (comment: IThreadComment) => Promise<Success>;
     /**
      * handler for delete-comment, throw error means fail and stop the process.
@@ -66,9 +74,9 @@ export interface IThreadCommentDataSourceService {
      */
     addComment: (comment: IThreadComment) => Promise<IThreadComment>;
     /**
-     * handler for update-comment, throw error means fail and stop the process.
+     * Persist the full comment. The optional change set distinguishes a text-only edit from an explicit attachment replacement.
      */
-    updateComment: (comment: IThreadComment) => Promise<Success>;
+    updateComment: (comment: IThreadComment, changes?: Pick<IThreadComment, 'attachments'>) => Promise<Success>;
     /**
      * handler for resolve-comment, throw error means fail and stop the process.
      */
@@ -134,9 +142,9 @@ export class ThreadCommentDataSourceService extends Disposable implements IThrea
         return request;
     }
 
-    async updateComment(comment: IThreadComment) {
+    async updateComment(comment: IThreadComment, changes?: Pick<IThreadComment, 'attachments'>) {
         if (this._dataSource) {
-            return this._dataSource.updateComment(comment);
+            return this._dataSource.updateComment(comment, changes);
         }
         return true;
     }

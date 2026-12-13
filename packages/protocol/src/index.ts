@@ -149,6 +149,7 @@ export type {
 export type {
     IAddCommentRequest,
     IAddCommentResponse,
+    ICommentReaction,
     ICommentService,
     IDeleteCommentRequest,
     IDeleteCommentResponse,
@@ -159,6 +160,8 @@ export type {
     IReply,
     IReplyCommentRequest,
     IReplyCommentResponse,
+    ISetCommentReactionRequest,
+    ISetCommentReactionResponse,
     ISolvedCommentRequest,
     ISolvedCommentResponse,
     IThread,

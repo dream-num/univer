@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Balas atau tambahkan orang lain dengan @',
             reply: 'Komentar',
+            cancelReply: 'Batalkan balasan ke komentar ini',
             cancel: 'Batal',
             save: 'Simpan',
+            saveUnconfirmed: 'Komentar belum dipastikan tersimpan. Draf tetap di sini. Tidak ada percobaan ulang otomatis. Periksa utas sebelum mencoba lagi.',
         },
         item: {
+            reply: 'Balas',
+            showOriginal: 'Lihat komentar asli',
+            backToReply: 'Kembali ke balasan',
+            deletedComment: 'Komentar dihapus',
             markResolved: 'Tandai sebagai terselesaikan',
             markUnresolved: 'Tandai sebagai belum terselesaikan',
             edit: 'Edit',

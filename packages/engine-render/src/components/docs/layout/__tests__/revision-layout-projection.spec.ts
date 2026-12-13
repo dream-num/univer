@@ -21,9 +21,10 @@ import {
     DocumentBlockRangeType,
     DocumentFlavor,
     SpacingRule,
+    TextX,
     ThemeService,
 } from '@univerjs/core';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
 import { Vector2 } from '../../../../basics/vector2';
 import { CanvasColorService, ICanvasColorService } from '../../../../services/canvas-color.service';
@@ -40,6 +41,32 @@ import {
     setDocumentReviewView,
     setDocumentRevisionAppearance,
 } from '../revision-layout-projection';
+
+it('maps inline deletions before and on terminators like the rich text projection', () => {
+    const author = { name: 'Ada' };
+    const body: IDocumentBody = {
+        dataStream: 'ab\rcd\ref\r\n',
+        paragraphs: [2, 5, 8].map((startIndex) => ({ startIndex, paragraphId: String(startIndex) })),
+        sectionBreaks: [{ startIndex: 9, sectionId: 'last' }],
+        revisions: {
+            first: { kind: 'delete', author, at: { offset: 0, bias: 'left' }, fragment: { dataStream: '旧' } },
+            second: { kind: 'delete', author, at: { offset: 2, bias: 'left' }, fragment: { dataStream: '稿' } },
+            third: { kind: 'delete', author, at: { offset: 2, bias: 'right' }, fragment: { dataStream: '🙂' } },
+            last: { kind: 'delete', author, at: { offset: 7, bias: 'left' }, fragment: { dataStream: 'xyz' } },
+        },
+    };
+    const apply = vi.spyOn(TextX, 'apply');
+    onTestFinished(() => apply.mockRestore());
+    const projected = projectDocumentRevisionBody(body, 'allMarkup', false)!;
+    expect(apply).not.toHaveBeenCalled();
+    const rich = projectDocumentRevisionBody({ ...body, renderedPageBreaks: [4] }, 'allMarkup', false)!;
+    expect(apply).toHaveBeenCalledOnce();
+    expect(projected.body.paragraphs?.map((item) => item.startIndex)).toEqual([6, 9, 15]);
+    expect(projected.body.sectionBreaks?.[0].startIndex).toBe(16);
+    expect(rich.body).toMatchObject(projected.body);
+    expect(projected.offsets).toEqual(rich.offsets);
+    expect(body.paragraphs?.[0].startIndex).toBe(2);
+});
 
 it('projects a pending callout background to its base in Original and keeps the live setting intact', () => {
     const body: IDocumentBody = {

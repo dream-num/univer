@@ -179,7 +179,9 @@ import {
 import {
     getDocumentReviewView,
     getReviewDisplayOffset,
+    getReviewEditAnchor,
     getReviewMarkerInset,
+    getReviewPaginationInput,
     hasDocumentReviewMarkup,
     markReviewStories,
     projectDocumentRevisionSnapshot,
@@ -1386,6 +1388,11 @@ type PageFieldInputs = Pick<ILayoutContext, 'fieldPageCount' | 'headerFooterFiel
     references?: { resources: Omit<IDocumentData, 'body'>; bodies: Map<string, IDocumentBody> };
 };
 
+interface IReviewCheckpoint {
+    document: IDocumentData;
+    skeleton: IDocumentSkeletonCached;
+}
+
 interface IIncrementalLayoutState {
     continuousTextBase?: { skeleton: IDocumentSkeletonCached; wrapTables: ReturnType<typeof getTableWrapBounds>[] };
     continuousPublicationCache?: IContinuousPublicationCache;
@@ -2300,6 +2307,7 @@ export class DocumentSkeleton extends Skeleton {
     private _pendingPageReferences?: Map<number, IDocumentPageReferenceResult>;
     private _referenceLayoutSnapshot?: IDocumentData;
     private _referenceSourceCheckpoint?: IDocumentSkeletonCached;
+    private _reviewCheckpoint?: IReviewCheckpoint;
     private _referenceProjectedCheckpoint?: { document: IDocumentData; skeleton: IDocumentSkeletonCached; undo: Array<() => void>; fields?: PageFieldInputs };
     private _fieldInputs?: PageFieldInputs;
     private _calculatedDataModel?: DocumentDataModel;
@@ -2424,6 +2432,7 @@ export class DocumentSkeleton extends Skeleton {
         this._continuousPreview = undefined;
         this._continuousViewportState = undefined;
         this._referenceSourceCheckpoint = undefined;
+        this._reviewCheckpoint = undefined;
         this._referenceProjectedCheckpoint = undefined;
         this._fieldInputs = undefined;
         this._referenceLayoutSnapshot = undefined;
@@ -2463,25 +2472,26 @@ export class DocumentSkeleton extends Skeleton {
         this._externalProtectedPages = null;
         this._externalProtectedContinuousLayout = null;
         this._externalContinuousTablePatches = undefined;
-        let ctx = this._prepareLayoutContext();
-        while (true) {
-            this._skeletonData = this._createSkeleton(ctx, bounds);
-            const retry = this._prepareFieldCountRetry(ctx);
-            if (retry == null) {
-                break;
+        // A review projection already contains the full display story. Only fields
+        // or a failed mapping need a separate pagination of the editable body.
+        this._skeletonData = this._projectReferenceLayout(() => {
+            let ctx = this._prepareLayoutContext();
+            while (true) {
+                const skeleton = this._createSkeleton(ctx, bounds);
+                const retry = this._prepareFieldCountRetry(ctx);
+                if (retry == null) {
+                    this._paginationMetrics = ctx.paginationMetrics ?? null;
+                    return skeleton;
+                }
+                ctx = retry;
             }
-            ctx = retry;
-        }
-        if (this._skeletonData) {
-            this._skeletonData = this._projectReferenceLayout(this._skeletonData);
-        }
+        });
         this._lastCompleteSkeletonData = this._skeletonData;
         if (this._skeletonData) this._layoutBodyText.set(this._skeletonData, dataModel.getBody()?.dataStream ?? '');
         this._completedHeadingCollapseSignature = this._getHeadingCollapseSignature();
         this._publishedHeadingCollapseSignature = this._completedHeadingCollapseSignature;
         this._completedPageCount = this._skeletonData?.pages.length;
         this._pendingInvalidationAnchor = null;
-        this._paginationMetrics = ctx.paginationMetrics ?? null;
         this._calculatedDataModel = dataModel;
         this._calculatedMutationRevision = mutationRevision;
         this.makeDirty(false);
@@ -2498,7 +2508,9 @@ export class DocumentSkeleton extends Skeleton {
         return this._referenceLayoutSnapshot ?? this.getViewModel().getSnapshot();
     }
 
-    private _projectReferenceLayout(skeleton: IDocumentSkeletonCached): IDocumentSkeletonCached {
+    private _projectReferenceLayout(layoutSource: () => IDocumentSkeletonCached): IDocumentSkeletonCached {
+        const previous = this._reviewCheckpoint;
+        this._reviewCheckpoint = undefined;
         this._pendingPageReferences = undefined;
         // Synchronous calculation replaces both coordinate spaces in one call.
         this._referenceSourceCheckpoint = undefined;
@@ -2508,18 +2520,23 @@ export class DocumentSkeleton extends Skeleton {
         const source = this.getViewModel();
         const model = source.getDataModel();
         const resolver = hasDocumentReferenceLayout(model) ? getDocumentReferenceLayoutResolver(model) : undefined;
-        if (!resolver && !hasDocumentReviewMarkup(model)) return skeleton;
+        if (!resolver && !hasDocumentReviewMarkup(model)) return layoutSource();
         const original = source.getSnapshot();
         const reviewView = getDocumentReviewView(model);
         const review = projectDocumentRevisionSnapshot(model);
         if (!resolver && !review) {
+            const skeleton = layoutSource();
             if (reviewView === 'simpleMarkup' || reviewView === 'allMarkup') markReviewStories(model, skeleton, reviewView === 'allMarkup');
             return skeleton;
         }
-        const layout = (document: IDocumentData): IDocumentSkeletonCached => {
+        const layout = (document: IDocumentData, retain = false): IDocumentSkeletonCached => {
             const projected = this._createReferenceSkeleton(document, review?.layouts, review ? resolver : undefined);
             try {
+                if (retain) {
+                    return this._paginateReview(projected.skeleton, document, previous);
+                }
                 projected.skeleton.calculate();
+                if (review) this._paginationMetrics = projected.skeleton.getPaginationMetrics();
                 return projected.skeleton.getSkeletonData()!;
             } finally {
                 projected.dispose();
@@ -2527,18 +2544,59 @@ export class DocumentSkeleton extends Skeleton {
         };
         if (review) {
             const { document, layouts } = review;
-            const measured = layout(document);
+            const measured = layout(document, !resolver && !hasDocumentHeaderFooterReferenceLayout(model));
             if (remapReferenceLayout(original, document, measured, layouts)) {
                 this._referenceLayoutSnapshot = document;
                 if (reviewView === 'allMarkup' || reviewView === 'simpleMarkup') markReviewStories(model, measured, reviewView === 'allMarkup');
                 return measured;
             }
         }
+        this._reviewCheckpoint = undefined;
+        const skeleton = layoutSource();
         const projection = resolver && projectDocumentReferenceLayout(original, skeleton, resolver, layout);
         this._referenceLayoutSnapshot = projection?.document;
         const result = projection?.skeleton ?? skeleton;
         if (reviewView === 'simpleMarkup' || reviewView === 'allMarkup') markReviewStories(model, result, reviewView === 'allMarkup');
         return result;
+    }
+
+    private _paginateReview(target: DocumentSkeleton, document: IDocumentData, previous?: IReviewCheckpoint): IDocumentSkeletonCached {
+        const model = this.getViewModel().getDataModel();
+        const input = getReviewPaginationInput(document);
+        // A paint invalidation without a model edit can mean fonts have changed.
+        let invalidation: IDocumentLayoutInvalidation | undefined;
+        if (previous && input && this._calculatedDataModel === model && this._calculatedMutationRevision !== model.getMutationRevision()) {
+            const anchor = getReviewEditAnchor(previous.document.body!, input.body!);
+            invalidation = getReferenceLayoutInvalidation(previous.document, input, anchor);
+        }
+        if (previous && invalidation) {
+            target._lastCompleteSkeletonData = previous.skeleton;
+            target._layoutBodyText.set(previous.skeleton, previous.document.body!.dataStream);
+            const generation = target.startIncrementalLayout({ reason: 'edit', anchor: invalidation.oldStart, invalidation });
+            let progress = target.stepIncrementalLayout(generation, Infinity);
+            while (!progress.complete && !progress.cancelled) {
+                progress = target.stepIncrementalLayout(generation, Infinity);
+            }
+            if (progress.cancelled) target.calculate();
+        } else {
+            target.calculate();
+        }
+        this._paginationMetrics = target.getPaginationMetrics();
+        const measured = target.getSkeletonData()!;
+        if (!input || measured.pages.length < 2) return measured;
+
+        // Mapping modifies glyphs and parent ranges in place. Keep native
+        // display coordinates private for the next incremental pagination.
+        this._reviewCheckpoint = { document: input, skeleton: measured };
+        const lines = new WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>();
+        const published = getNullSkeleton();
+        published.st = measured.st;
+        published.ed = measured.ed;
+        published.left = measured.left;
+        published.top = measured.top;
+        published.pages = measured.pages.map((page) => clonePageFlow(page, undefined, -1, lines));
+        this._copySkeletonResources(measured, published, Infinity, lines);
+        return published;
     }
 
     private _createReferenceSkeleton(document: IDocumentData, layouts?: ReadonlyMap<string, IDocumentRevisionLayout>, resolver?: IDocumentReferenceLayoutResolver) {

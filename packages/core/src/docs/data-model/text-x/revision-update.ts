@@ -238,8 +238,13 @@ export function transformRevisionAnchors(
     }
     const left = new Map(getRevisionAnchors(own).map((item) => [item.id, item]));
     const right = new Map(getRevisionAnchors(peer).map((item) => [item.id, item]));
+    // An insertion moves anchors implicitly. Copying the peer's deletion metadata
+    // would turn a direct edit into an explicit (and stale) revision update.
+    if (!left.size && !ownFirst && !own.some((action) => action.t === TextXActionType.DELETE)) return [];
+    const removed = new Set(getRevisionUpdates(peer).filter((update) => update.revision === null).map((update) => update.revisionId));
     const result: IDocumentRevisionAnchor[] = [];
     for (const id of new Set([...left.keys(), ...right.keys()])) {
+        if (removed.has(id)) continue;
         const original = left.get(id) ?? right.get(id)!;
         const { before, bias } = original;
         const afterLeft = left.get(id)?.after ?? moveOffset(own, before, bias);
@@ -311,9 +316,18 @@ export function revisionsAfterActions(doc: IDocumentBody, actions: TextXAction[]
             throw new Error('Duplicate split deletion identity.');
         }
     }
-    const revisions = { ...doc.revisions };
-    const move = revisionPositionMap(actions);
-    for (const [id, revision] of Object.entries(revisions)) revisions[id] = move(revision);
+    // Build the next map in one pass. Metadata-only decisions preserve all
+    // surviving positions and need no per-revision transform.
+    const revisions: NonNullable<IDocumentBody['revisions']> = Object.create(null);
+    if (doc.revisions) {
+        const move = actions.some((action) => action.t !== TextXActionType.RETAIN && action.len > 0)
+            ? revisionPositionMap(actions)
+            : undefined;
+        for (const id of Object.keys(doc.revisions)) {
+            const revision = doc.revisions[id];
+            revisions[id] = move ? move(revision) : revision;
+        }
+    }
     for (const { id, after } of getRevisionAnchors(actions)) {
         if (!Number.isSafeInteger(after) || after < 0 || after > length) throw new Error('Invalid revision anchor offset.');
         const revision = revisions[id];

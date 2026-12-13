@@ -167,6 +167,7 @@ import { formatNoteNumber, resolveNoteReferences } from './note-numbering';
 import { layoutPagelessDocumentNotes } from './pageless-note-layout';
 import {
     applyReferenceLayoutPatch,
+    clearPublishedReview,
     getInitialReferenceLayoutInvalidation,
     getReferenceLayoutInvalidation,
     getRenderedRevisionLayout,
@@ -2308,6 +2309,7 @@ export class DocumentSkeleton extends Skeleton {
     private _referenceLayoutSnapshot?: IDocumentData;
     private _referenceSourceCheckpoint?: IDocumentSkeletonCached;
     private _reviewCheckpoint?: IReviewCheckpoint;
+    private _publishedReview?: ReturnType<typeof projectDocumentRevisionSnapshot>;
     private _referenceProjectedCheckpoint?: { document: IDocumentData; skeleton: IDocumentSkeletonCached; undo: Array<() => void>; fields?: PageFieldInputs };
     private _fieldInputs?: PageFieldInputs;
     private _calculatedDataModel?: DocumentDataModel;
@@ -2509,6 +2511,7 @@ export class DocumentSkeleton extends Skeleton {
     }
 
     private _projectReferenceLayout(layoutSource: () => IDocumentSkeletonCached): IDocumentSkeletonCached {
+        this._publishedReview = undefined;
         const previous = this._reviewCheckpoint;
         this._reviewCheckpoint = undefined;
         this._pendingPageReferences = undefined;
@@ -2595,6 +2598,7 @@ export class DocumentSkeleton extends Skeleton {
         published.left = measured.left;
         published.top = measured.top;
         published.pages = measured.pages.map((page) => clonePageFlow(page, undefined, -1, lines));
+        setPageParent(published.pages, published);
         this._copySkeletonResources(measured, published, Infinity, lines);
         return published;
     }
@@ -5119,6 +5123,27 @@ export class DocumentSkeleton extends Skeleton {
         return this._appliedContinuousWorkerLayout?.version;
     }
 
+    get requiresReviewLayout(): boolean {
+        // Include the transition back to clean text: the last displayed pages
+        // can still contain removed glyphs until their replacements arrive.
+        return this._publishedReview != null || hasDocumentReviewMarkup(this.getViewModel().getDataModel());
+    }
+
+    private _mapReviewPages(skeleton: IDocumentSkeletonCached, indices: number[], complete: boolean, materialization = false): void {
+        const model = this._docViewModel.getDataModel();
+        const review = this._publishedReview;
+        if (review) {
+            remapReferenceLayout(model.getSnapshot(), review.document, skeleton, review.layouts, undefined, { indices, complete, materialization });
+        } else {
+            clearPublishedReview(skeleton);
+        }
+        if (!hasDocumentReviewMarkup(model)) return;
+        const view = getDocumentReviewView(model);
+        if (view === 'simpleMarkup' || view === 'allMarkup') {
+            markReviewStories(model, { ...skeleton, pages: indices.map((index) => skeleton.pages[index]) }, view === 'allMarkup');
+        }
+    }
+
     applyLayoutPublication(
         publication: IDocumentLayoutGeometryPublication,
         progress: IDocumentLayoutProgress,
@@ -5133,9 +5158,10 @@ export class DocumentSkeleton extends Skeleton {
             for (const result of publication.pageReferences) this._pendingPageReferences.set(result.start, result);
         }
         if (publication.kind === 'page' && publication.referenceLayout !== undefined) {
+            this._publishedReview = publication.review ? projectDocumentRevisionSnapshot(this._docViewModel.getDataModel()) : undefined;
             this._referenceLayoutSnapshot = publication.referenceLayout === null
-                ? undefined
-                : applyReferenceLayoutPatch(this._docViewModel.getSnapshot(), publication.referenceLayout) as IDocumentData;
+                ? this._publishedReview?.document
+                : applyReferenceLayoutPatch(this._publishedReview?.document ?? this._docViewModel.getSnapshot(), publication.referenceLayout) as IDocumentData;
         }
         const warmed = this._continuousPreview;
         if (publication.kind === 'block' && progress.reason === 'initial' && warmed && warmed.source === this._skeletonData &&
@@ -5258,6 +5284,9 @@ export class DocumentSkeleton extends Skeleton {
         if (publication.kind === 'block') this._recordOpeningGeometry(skeletonData, progress);
         if (progress.complete) {
             this._completeExternalLayout(skeletonData, publication, progress.pageCount);
+        }
+        if (publication.kind === 'page') {
+            this._mapReviewPages(skeletonData, pageUpdates!.map(({ pageIndex }) => pageIndex), progress.complete);
         }
 
         this._skeletonData = skeletonData;
@@ -5520,6 +5549,7 @@ export class DocumentSkeleton extends Skeleton {
             skeletonData,
             this.getLayoutSnapshot()
         );
+        this._mapReviewPages(skeletonData, [publication.pageIndex], false, true);
         const baseline = this._appliedPaginatedLayout;
         if (baseline && !this._externalLayoutProgress) {
             baseline.pages[publication.pageIndex] = publication.page;

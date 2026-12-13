@@ -20,9 +20,9 @@ import type {
     DocumentReviewView,
     IDocumentBody,
     IDocumentData,
-    IDocumentReviewDiagnostic,
     IDocumentDeleteRevision,
     IDocumentReview,
+    IDocumentReviewDiagnostic,
     IDocumentReviewFilter,
     IDocumentRevision,
     IDocumentRevisionAuthor,
@@ -385,8 +385,7 @@ export class DocReviewService extends RxDisposable {
         const render = this._injector.has(IRenderManagerService) && this._injector.get(IRenderManagerService).getRenderUnitById(document.getUnitId());
         if (render) {
             const manager = render.with(DocSkeletonManagerService);
-            manager.getSkeleton().makeDirty(true);
-            manager.recalculate();
+            manager.requestLayout();
         }
     }
 }

@@ -103,12 +103,18 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
     if (first > rows.length) return;
     const position = first === rows.length ? rows[first - 1].end : rows[first].start;
     const adjacent = [table.tableRows[first - 1], table.tableRows[first]].filter(Boolean);
+    // Imported horizontal merges can represent several grid columns with one
+    // physical cell. The body must contain one empty cell per physical cell.
+    const cellCount = inserted.get(first)?.tableCells?.length;
+    if (!cellCount) return;
     const json = JSONX.getInstance();
     let metadata: JSONXActions = null;
     for (let index = first; index < first + inserted.size; index++) {
         const row = inserted.get(index);
-        if (!row || !adjacent.some((r) => Tools.diffValue(r, row)) || row.tableCells.length !== table.tableColumns.length ||
-            row.tableCells.some((c) => (c.columnSpan ?? 1) > 1 || (c.rowSpan ?? 1) > 1 || 'docxVerticalMerge' in c)) {
+        if (!row || !adjacent.some((r) => Tools.diffValue(r, row)) || row.tableCells.length !== cellCount ||
+            row.tableCells.some((c) => !Number.isSafeInteger(c.columnSpan ?? 1) || (c.columnSpan ?? 1) < 1 ||
+                (c.rowSpan ?? 1) !== 1 || 'docxVerticalMerge' in c) ||
+            row.tableCells.reduce((width, cell) => width + (cell.columnSpan ?? 1), 0) !== table.tableColumns.length) {
             return;
         }
         metadata = JSONX.compose(metadata, json.insertOp([...tablePath, tableId, 'tableRows', index], row));
@@ -116,7 +122,7 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
     const [retain, insert] = edit;
     if (edit.length !== 2 || retain.t !== TextXActionType.RETAIN || retain.len !== position || Object.keys(retain).length !== 2 ||
         insert.t !== TextXActionType.INSERT || Object.keys(insert).some((key) => !['t', 'len', 'body'].includes(key)) || insert.len !== insert.body.dataStream.length ||
-        !isEmptyRowContent(insert.body, table.tableColumns.length, inserted.size)) {
+        !isEmptyRowContent(insert.body, cellCount, inserted.size)) {
         return;
     }
     const occupied = new Set([...(body.paragraphs ?? []).map((p) => p.paragraphId), ...(body.sectionBreaks ?? []).map((s) => s.sectionId)]);

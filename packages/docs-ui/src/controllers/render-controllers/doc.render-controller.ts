@@ -48,6 +48,7 @@ import {
     JSON1,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
+    Optional,
     PositionedObjectLayoutType,
     RxDisposable,
     TextXActionType,
@@ -56,6 +57,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    DocInterceptorService,
     DocLayoutExecutorService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
@@ -610,7 +612,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         @Inject(ThemeService) private readonly _themeService: ThemeService,
         @Inject(DocLayoutExecutorService) private readonly _docLayoutExecutorService: DocLayoutExecutorService,
         @Inject(DocLayoutInteractionService) private readonly _docLayoutInteractionService: DocLayoutInteractionService,
-        @ILogService private readonly _logService: ILogService
+        @ILogService private readonly _logService: ILogService,
+        @Optional(DocInterceptorService) private readonly _docInterceptorService?: DocInterceptorService
     ) {
         super();
 
@@ -1382,6 +1385,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             this._docLayoutExecutorService,
             {
                 ...workerOptions,
+                decorationPresentations: this._docInterceptorService?.getDecorationPresentations(),
                 ...(appliedPageCount == null ? {} : { appliedPageCount }),
                 ...(acknowledgedLayoutVersion == null
                     ? {}

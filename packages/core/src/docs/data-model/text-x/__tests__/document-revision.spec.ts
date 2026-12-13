@@ -982,6 +982,27 @@ describe('tracked document text', () => {
         expect(body.customRanges).toEqual([field]);
     });
 
+    it.each(['accept', 'reject'] as const)('keeps a multi-paragraph field result together on %s', (decision) => {
+        const field = { rangeId: 'toc', rangeType: CustomRangeType.FIELD, startIndex: 0, endIndex: 6, properties: { fieldType: 'TOC', instruction: 'TOC' } };
+        const link = { rangeId: 'page', rangeType: CustomRangeType.FIELD, startIndex: 1, endIndex: 3, properties: { fieldType: 'PAGEREF' } };
+        const body: IDocumentBody = {
+            dataStream: '\x1F\x1F1\x1E\rB\x1E\r\n',
+            customRanges: [structuredClone(field), structuredClone(link)],
+            paragraphs: [{ startIndex: 4, paragraphId: 'entry' }, { startIndex: 7, paragraphId: 'last' }],
+        };
+        const original = structuredClone(body);
+        TextX.apply(body, track(body, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.INSERT, len: 3, valueRangeId: 'toc', body: { dataStream: 'C\rD', paragraphs: [{ startIndex: 1, paragraphId: 'next' }] } },
+            { t: TextXActionType.DELETE, len: 5, valueRangeId: 'toc' },
+        ], 'A'));
+        expect(Object.keys(body.revisions!)).toEqual(['A1', 'A2']);
+        for (const id of ['A1', 'A2']) TextX.apply(body, buildDocumentRevisionDecision(body, id, decision));
+        expect(body.dataStream).toBe(decision === 'reject' ? original.dataStream : '\x1FC\rD\x1E\r\n');
+        expect(body.customRanges?.map((range) => range.rangeId)).toEqual(decision === 'reject' ? ['toc', 'page'] : ['toc']);
+        if (decision === 'reject') expect(body.paragraphs).toEqual(original.paragraphs);
+    });
+
     it('restores a whole multi-paragraph field and its stable ID', () => {
         const field = { rangeType: CustomRangeType.FIELD, rangeId: 'toc', startIndex: 1, endIndex: 6, properties: { fieldType: 'TOC' } };
         const body: IDocumentBody = { dataStream: 'A\x1FX\rY!\x1EB\r\n', customRanges: [field], paragraphs: [{ startIndex: 3, paragraphId: 'entry' }] };

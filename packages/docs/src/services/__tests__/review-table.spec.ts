@@ -501,8 +501,19 @@ describe('tracked table formatting', () => {
         }
     });
 
-    it.each(['accept', 'reject'] as const)('resolves an inserted row and its metadata on %s', (decision) => {
-        const bed = tableFixture();
+    it.each([
+        ['accept', 1],
+        ['reject', 1],
+        ['accept', 2],
+        ['reject', 2],
+    ] as const)('resolves an inserted row on %s with a cell spanning %i columns', (decision, span) => {
+        const source = tableDocument();
+        const table = source.tableSource!.t;
+        if (span > 1) {
+            table.tableColumns.push(structuredClone(table.tableColumns[0]));
+            table.tableRows[0].tableCells[0].columnSpan = span;
+        }
+        const bed = createTestBed(source);
         try {
             const before = structuredClone(bed.doc.getBody()!);
             const firstRow = bed.doc.getSnapshot().tableSource!.t.tableRows[0];
